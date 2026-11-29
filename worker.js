@@ -4182,7 +4182,7 @@ async function handleChat(request, env, ctx) {
           await syncUserCreditsAndProfile(cfg, user.id, remainingCredits);
         }
 
-        if (!settlement.duplicate && (appliedExtra > 0 || appliedWebSearch)) {
+        if (!settlement.duplicate && appliedExtra > 0) {
           const ledgerDescription = appliedWebSearch && appliedExtra === webSearchSurcharge && appliedExtra > 0
             ? `Web search grounding (${parsed.tier.toUpperCase()})`
             : (appliedWebSearch

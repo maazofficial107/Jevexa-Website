@@ -4837,7 +4837,7 @@
                     .limit(50),
                 supabaseClient
                     .from('credit_reservations')
-                    .select('reserved_credits,service,status,created_at')
+                    .select('reserved_credits,service,status,created_at,completed_at')
                     .eq('user_id', userData.user.id)
                     .in('status', ['reserved', 'released'])
                     .order('created_at', { ascending: false })
@@ -4861,12 +4861,14 @@
                         : 'Failed AI request — credits released',
                     service: reservation.service,
                     status: reservation.status,
-                    created_at: reservation.created_at,
+                    created_at: reservation.status === 'released'
+                        ? (reservation.completed_at || reservation.created_at)
+                        : reservation.created_at,
                     amountLabel: reservation.status === 'reserved'
                         ? `${reservation.reserved_credits} held`
                         : `${reservation.reserved_credits} released`
                 }))
-            ].sort((left, right) => new Date(right.created_at) - new Date(left.created_at)).slice(0, 50);
+            ].sort((left, right) => (Date.parse(right.created_at || '') || 0) - (Date.parse(left.created_at || '') || 0)).slice(0, 50);
             if (!entries.length) {
                 const empty = document.createElement('p');
                 empty.className = 'settings-muted';
@@ -4895,9 +4897,11 @@
                 });
             }
 
-            const session = await getSession();
-            const pricing = await requestJson('/api/credits/pricing', session);
-            appendServicePricing(pricing.services);
+            try {
+                const session = await getSession();
+                const pricing = await requestJson('/api/credits/pricing', session);
+                appendServicePricing(pricing.services);
+            } catch (_) {}
         } catch (error) {
             const message = document.createElement('p');
             message.className = 'settings-muted';

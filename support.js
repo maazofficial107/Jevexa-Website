@@ -185,12 +185,12 @@
                 return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 3.0x, Deep Reasoning 18.0x; Web Search +5 cr; Image +2 / PDF +4 / ZIP +5). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
             }
             if (/tool|feature|ocr|crm|content|social|analytics|workflow/i.test(q)) {
-                return "JEVEXA AI Studio mein **10 live business tools** shamil hain: AI Chat, Content Generation, Email & Outreach AI, Mini CRM, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, aur Data Management.";
+                return "JEVEXA AI Studio mein **9 live business tools** shamil hain: AI Chat, Content Generation, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, Data Management, aur Mini CRM.";
             }
-            return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 10 AI tools, Web Search ya Thinking levels ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein.";
+            return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 9 AI tools, Web Search ya Thinking levels ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein.";
         }
         if (/^(?:hi|hello|hey|aoa|salam|good\s+(?:morning|afternoon|evening))\b[!.?]*$/i.test(raw)) {
-            return "Hello! Welcome to JEVEXA Support. How can I help you today? Feel free to ask about our plans (/pricing), credits, any of our 10 AI tools, or account troubleshooting.";
+            return "Hello! Welcome to JEVEXA Support. How can I help you today? Feel free to ask about our plans (/pricing), credits, any of our 9 AI tools, or account troubleshooting.";
         }
         if (/offline|connect|network|internet|connection/i.test(q)) {
             return "Every JEVEXA workspace monitors your live connection status (`Online` / `Offline`).\n• If your connection drops, workspaces immediately switch to **Offline** and pause cloud requests so no credits are wasted.\n• Once your internet reconnects, status switches back to **Online** automatically.";
@@ -202,10 +202,10 @@
             return "You can cancel your monthly or annual JEVEXA plan anytime before the next billing cycle via Account Settings or billing@jevexa.net.\n• Eligible refund requests within **7 days** of purchase (if less than **10%** of credits are used) are processed within 24 hours (Mon–Sat) via billing@jevexa.net or +92 323 7776107.\n• Read full details at /refund-policy or click **Talk to Human Agent**.";
         }
         if (/\bpro\b.*(?:cost|price|pricing|much|include)|(?:cost|price|pricing).*\bpro\b/i.test(q)) {
-            return "The **Pro Plan** is **$15/mo** (or **$12/mo** billed annually at **$144/yr**, saving 20%):\n• **10,000 credits/month** across all 10 AI Studio tools\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\nCompare all plans at /pricing.";
+            return "The **Pro Plan** is **$15/mo** (or **$12/mo** billed annually at **$144/yr**, saving 20%):\n• **10,000 credits/month** across all 9 AI Studio tools\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\nCompare all plans at /pricing.";
         }
         if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow)\b/i.test(q)) {
-            return "JEVEXA AI Studio includes **10 live business tools**: AI Chat, Content Generation, Email & Outreach AI, Mini CRM, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, and Data Management. Test them right now with your **100 free credits**!";
+            return "JEVEXA AI Studio includes **9 live business tools**: AI Chat, Content Generation, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, Data Management, and Mini CRM. Test them right now with your **100 free credits**!";
         }
         if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|safepay|paddle|payfast/i.test(q)) {
             return "JEVEXA offers 4 paid monthly SaaS plans (plus 100 free starter credits) with an automatic **20% annual discount** and cancel-anytime control:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), Thinking OFF\n• **Lite ($5/mo · $48/yr):** 2,500 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 10,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 22,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 40,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\nVisit /pricing or /checkout to compare, or click **Talk to Human Agent**!";
@@ -222,7 +222,7 @@
         if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {
             return "To sign in or create an account:\n• Click **Get Started** or **Login** in the top-right navigation bar.\n• New accounts receive **100 free welcome credits** right away.\n• Use **Forgot password?** in the login dialog if you need a reset.";
         }
-        return "Happy to help! Ask me about JEVEXA plans (/pricing), credit rates, Web Search & Thinking modes, file uploads, or any of our 10 AI tools—or click **Talk to Human Agent** for direct account support.";
+        return "Happy to help! Ask me about JEVEXA plans (/pricing), credit rates, Web Search & Thinking modes, file uploads, or any of our 9 AI tools—or click **Talk to Human Agent** for direct account support.";
     }
 
     function isCurrentlyOffline() {

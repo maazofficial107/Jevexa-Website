@@ -119,7 +119,6 @@
     const drawerAiSummary = document.getElementById('crmDrawerAiSummary');
     const drawerAiAction = document.getElementById('crmDrawerAiAction');
     const drawerAiScoreBtn = document.getElementById('crmAiScoreBtn');
-    const drawerDraftOutreachBtn = document.getElementById('crmDraftOutreachBtn');
     const drawerEditBtn = document.getElementById('crmDrawerEditBtn');
     const drawerDeleteBtn = document.getElementById('crmDrawerDeleteBtn');
     const drawerNoteInput = document.getElementById('crmDrawerNoteInput');
@@ -1112,7 +1111,7 @@
                 drawerAiSummary.textContent = lead.ai_summary || 'AI qualified lead with tailored recommendations.';
             }
             if (drawerAiAction) {
-                drawerAiAction.textContent = lead.suggested_outreach_angle || 'Follow up with personalized outreach sequence.';
+                drawerAiAction.textContent = lead.suggested_next_step || lead.suggested_outreach_angle || 'Review account notes and prepare next scheduled check-in.';
             }
             if (lead.ai_score_credits !== null && lead.ai_score_credits !== undefined) {
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(drawerAiScoreBox, lead.ai_score_credits, {
@@ -1175,9 +1174,9 @@
     function formatActivityType(type) {
         switch (type) {
             case 'stage_change': return 'Stage Changed';
-            case 'ai_score': return 'AI Lead Scored';
-            case 'email_generated': return 'Outreach Sequence Drafted';
-            case 'email_sent': return 'Email Sent';
+            case 'ai_score': return 'AI Qualification Scored';
+            case 'email_generated': return 'Draft Generated';
+            case 'email_sent': return 'Communication Logged';
             default: return 'Note Added';
         }
     }
@@ -1250,16 +1249,16 @@
         return {
             lead_score: score,
             conversion_likelihood: likelihood,
-            summary: `${name} at ${company} represents a ${likelihood.toLowerCase()}-intent prospect with ${role ? role : "decision-making authority"} and an estimated deal scope of $${dealValue.toLocaleString()}.`,
+            summary: `${name} at ${company} represents a ${likelihood.toLowerCase()}-readiness client inquiry with ${role ? role : "decision-making authority"} and an estimated scope of $${dealValue.toLocaleString()}.`,
             pain_points: [
                 "Manual multi-step business overhead",
                 "Fragmented software tool sprawl",
                 "Need for scalable client turnaround times"
             ],
             recommended_action: score >= 75
-                ? "Initiate high-touch outreach sequence and propose a 15-minute workflow alignment call."
-                : "Send nurture sequence highlighting automation ROI and customer case studies.",
-            suggested_outreach_angle: `Focus on how automated workflows can eliminate manual processing for ${company}.`
+                ? "Prepare a tailored project scope document and schedule a requested alignment call."
+                : "Update account notes with relevant product documentation and review requirements at next check-in.",
+            suggested_next_step: `Review how unified workflow tools can simplify document and data operations for ${company}.`
         };
     }
 
@@ -1279,7 +1278,7 @@
             const offlineFallback = deterministicClientCrmScore(lead);
             lead.lead_score = offlineFallback.lead_score;
             lead.ai_summary = offlineFallback.summary;
-            lead.suggested_outreach_angle = offlineFallback.suggested_outreach_angle;
+            lead.suggested_next_step = offlineFallback.suggested_next_step;
             lead.ai_score_credits = 0;
             lead.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
             lead.ai_score_note = 'Offline local engine (no charge)';
@@ -1342,8 +1341,8 @@
             lead.ai_score_credits = usage?.used ?? (Number.isInteger(data.charged_credits) ? data.charged_credits : (Number.isInteger(data.credits_used) ? data.credits_used : 1));
             lead.ai_score_remaining = usage?.remaining ?? (Number.isInteger(data.remaining_credits) ? data.remaining_credits : undefined);
             lead.ai_score_note = null;
-            if (data.suggested_outreach_angle) {
-                lead.suggested_outreach_angle = data.suggested_outreach_angle;
+            if (data.suggested_next_step || data.suggested_outreach_angle) {
+                lead.suggested_next_step = data.suggested_next_step || data.suggested_outreach_angle;
             }
             try {
                 sessionStorage.setItem('jevexa_crm_leads_cache', JSON.stringify(state.leads));
@@ -1375,7 +1374,7 @@
             const fallback = deterministicClientCrmScore(lead);
             lead.lead_score = fallback.lead_score;
             lead.ai_summary = fallback.summary;
-            lead.suggested_outreach_angle = fallback.suggested_outreach_angle;
+            lead.suggested_next_step = fallback.suggested_next_step;
             lead.ai_score_credits = 0;
             lead.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
             lead.ai_score_note = 'Local engine (no charge)';
@@ -1394,24 +1393,6 @@
                 drawerAiScoreBtn.disabled = false;
                 drawerAiScoreBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> <span>AI Score & Strategy</span>';
             }
-        }
-    }
-
-    // Shortcut: Draft Outreach Email -> Handoff to Email & Outreach AI
-    function handleDraftOutreachShortcut() {
-        const leadId = state.selectedLeadId;
-        const lead = state.leads.find(l => l.id === leadId);
-        if (!lead) return;
-
-        closeLeadDrawer();
-        if (typeof window.JEVEXA_STUDIO?.openOutreach === 'function') {
-            window.JEVEXA_STUDIO.openOutreach(lead);
-        } else if (typeof window.openOutreachWorkspace === 'function') {
-            window.openOutreachWorkspace(true, lead);
-        } else if (typeof window.JEVEXA_OUTREACH?.prefillLead === 'function') {
-            window.JEVEXA_OUTREACH.prefillLead(lead);
-        } else if (typeof window.JEVEXA_OUTREACH?.openWithLead === 'function') {
-            window.JEVEXA_OUTREACH.openWithLead(lead);
         }
     }
 
@@ -1498,7 +1479,6 @@
         bindSafe(drawerBackdrop, 'click', closeLeadDrawer);
         bindSafe(drawerAddNoteBtn, 'click', handleAddNote);
         bindSafe(drawerAiScoreBtn, 'click', handleAiScore);
-        bindSafe(drawerDraftOutreachBtn, 'click', handleDraftOutreachShortcut);
         bindSafe(drawerEditBtn, 'click', () => {
             const lead = state.leads.find(l => l.id === state.selectedLeadId);
             if (lead) {

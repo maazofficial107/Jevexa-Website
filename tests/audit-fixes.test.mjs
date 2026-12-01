@@ -47,7 +47,6 @@ test("Full Suite UI & Reset Contracts: zero native confirm/prompt dialogs, initi
     workflowsJs: await readFile(new URL("../workflows.js", import.meta.url), "utf8"),
     dataJs: await readFile(new URL("../data-mgmt.js", import.meta.url), "utf8"),
     crmJs: await readFile(new URL("../crm.js", import.meta.url), "utf8"),
-    outreachJs: await readFile(new URL("../outreach.js", import.meta.url), "utf8"),
     adminHtml: await readFile(new URL("../admin.html", import.meta.url), "utf8"),
     stylesCss: await readFile(new URL("../styles.css", import.meta.url), "utf8")
   };
@@ -74,8 +73,7 @@ test("Full Suite UI & Reset Contracts: zero native confirm/prompt dialogs, initi
     "JEVEXA_TEAM?.resetOnLogout",
     "JEVEXA_WORKFLOWS?.resetOnLogout",
     "JEVEXA_DATA_MGMT?.resetOnLogout",
-    "JEVEXA_CRM?.resetOnLogout",
-    "JEVEXA_OUTREACH?.resetOnLogout"
+    "JEVEXA_CRM?.resetOnLogout"
   ]) {
     assert.ok(files.scriptJs.includes(hook), `script.js logoutUser must call ${hook}`);
   }

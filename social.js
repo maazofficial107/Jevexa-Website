@@ -151,11 +151,11 @@
             cta: "Read our full engineering breakdown in the link in comments."
         },
         relatable_meme: {
-            topic: "POV: You spent 4 hours writing cold emails manually, only to realize an AI agent could have drafted 20 personalized sequences in 90 seconds.",
+            topic: "POV: You spent 4 hours formatting spreadsheets and reports manually, only to realize an AI workflow could organize everything cleanly in 90 seconds.",
             platform: "instagram",
             tone: "casual",
             goal: "engagement",
-            cta: "Tag a founder who needs to upgrade their outbound stack!"
+            cta: "What repetitive admin task would you automate first?"
         }
     };
 

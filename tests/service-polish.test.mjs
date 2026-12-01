@@ -35,9 +35,8 @@ test("Visual Polish: dark workspace controls, OCR card, Analytics panels, and cu
     }
 });
 
-test("Copy & UI Context Cleanup across index.html and outreach.js", async () => {
+test("Copy & UI Context Cleanup across index.html", async () => {
     const html = await readAsset("index.html");
-    const outreachJs = await readAsset("outreach.js");
 
     // Outdated "two tools / three releases / Verification pending" claims removed
     assert.doesNotMatch(html, /The other eight AI tools will roll out across three releases/i);
@@ -49,9 +48,9 @@ test("Copy & UI Context Cleanup across index.html and outreach.js", async () => 
     assert.match(html, /<h3 id="ocrVendorName"[^>]*>Apex Cloud Computing Inc\.<\/h3>/);
     assert.match(html, /<strong id="ocrTotal">\$757\.75<\/strong>/);
 
-    // Outreach clean placeholder signature
-    assert.ok(outreachJs.includes("[Your Name]"));
-    assert.doesNotMatch(outreachJs, /Jevexa AI Automation Studio/);
+    // Zero cold outreach copy or removed outreach workspace
+    assert.doesNotMatch(html, /id="outreachWorkspace"/);
+    assert.doesNotMatch(html, /Cold Outreach/i);
 });
 
 test("Service 01 & 02: Attachment empty-file guard and whitespace brief validation", async () => {
@@ -129,14 +128,10 @@ test("Service 05, 06, 07, 08: Fetch lock reset, Team PATCH/DELETE validation, Wo
     assert.match(dataJs, /function ensureCleanedRecordsForExport\(/);
 });
 
-test("Service 09 & 10: CRM CSV guards, session cache sync, and Outreach UUID-safe CRM sync", async () => {
+test("Service 09: CRM CSV guards and session cache sync", async () => {
     const crmJs = await readAsset("crm.js");
-    const outreachJs = await readAsset("outreach.js");
 
     assert.match(crmJs, /async function handleCsvImport\(file\)[\s\S]*?if\s*\(file\.size === 0\)/);
     assert.match(crmJs, /file\.size > 5 \* 1024 \* 1024/);
     assert.match(crmJs, /sessionStorage\.setItem\('jevexa_crm_leads_cache'/);
-
-    assert.match(outreachJs, /uuidPattern\.test\(state\.currentSequenceId\)/);
-    assert.match(outreachJs, /fetch\('\/api\/crm\/leads'/);
 });

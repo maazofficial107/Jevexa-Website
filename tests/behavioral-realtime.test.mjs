@@ -267,8 +267,8 @@ test('6. Workflow Automation Behavioral: template loading, adding steps, step re
     assert.ok(workflowFile.includes('workflow-step-edit-form'));
 
     let steps = [
-        { id: 'step_1', name: 'AI Lead Scoring', desc: 'Score inbound lead' },
-        { id: 'step_2', name: 'Draft Outreach', desc: 'Generate cold sequence' },
+        { id: 'step_1', name: 'AI Account Triage', desc: 'Categorize inbound inquiry' },
+        { id: 'step_2', name: 'Draft Internal Summary', desc: 'Prepare structured next-step brief' },
         { id: 'step_3', name: 'Log KPIs', desc: 'Record analytics' }
     ];
 
@@ -347,34 +347,20 @@ Marcus Vance,marcus.invalid-email,555-3419,15/11/2026,-500`;
     assert.equal(anomalies[0].value, 'marcus.invalid-email');
 });
 
-test('8. Email & Outreach AI Behavioral: 3-step sequence generation, step switching, and Gmail compose', () => {
-    const outreachFile = fs.readFileSync('outreach.js', 'utf8');
+test('8. Paddle Compliance Behavioral: Outbound outreach removed and Terms AUP enforced', () => {
+    assert.equal(fs.existsSync('outreach.js'), false, 'outreach.js must be removed');
+    const workerFile = fs.readFileSync('worker.js', 'utf8');
+    const indexHtml = fs.readFileSync('index.html', 'utf8');
+    const termsHtml = fs.readFileSync('terms.html', 'utf8');
 
-    assert.ok(outreachFile.includes('deterministicClientOutreach'));
-    assert.ok(outreachFile.includes('switchStep'));
-    assert.ok(outreachFile.includes('handleOpenInGmail'));
-    assert.ok(outreachFile.includes('handleCopyEmail'));
-
-    // Test sequence generation
-    const recipient = "Alex Rivera";
-    const company = "CloudScale Inc";
-    const role = "VP of Operations";
-    const cta = "Book a 15-minute intro call";
-
-    const subject1 = `Quick question regarding ${company}'s growth`;
-    const body1 = `Hi ${recipient},\n\nI noticed your work as ${role} at ${company}...\n\n${cta}`;
-
-    assert.ok(subject1.includes("CloudScale Inc"));
-    assert.ok(body1.includes("Alex Rivera"));
-    assert.ok(body1.includes("Book a 15-minute intro call"));
-
-    // Gmail Web Compose URL Construction
-    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent("alex@cloudscale.io")}&su=${encodeURIComponent(subject1)}&body=${encodeURIComponent(body1)}`;
-    assert.ok(gmailUrl.startsWith('https://mail.google.com/mail/?view=cm&fs=1'));
-    assert.ok(gmailUrl.includes('alex%40cloudscale.io'));
+    assert.equal(workerFile.includes('/api/outreach/generate'), false);
+    assert.equal(workerFile.includes('/api/outreach/sequences'), false);
+    assert.equal(indexHtml.includes('id="outreachWorkspace"'), false);
+    assert.match(termsHtml, /unsolicited bulk messaging/i);
+    assert.match(termsHtml, /cold outreach/i);
 });
 
-test('9. Worker Endpoints & Routing Verification across all 10 Services', async () => {
+test('9. Worker Endpoints & Routing Verification across all 9 Services', async () => {
     const workerFile = fs.readFileSync('worker.js', 'utf8');
 
     const expectedEndpoints = [
@@ -382,8 +368,6 @@ test('9. Worker Endpoints & Routing Verification across all 10 Services', async 
         '/api/content',
         '/api/crm/leads',
         '/api/crm/score',
-        '/api/outreach/generate',
-        '/api/outreach/sequences',
         '/api/ocr/extract',
         '/api/social/generate',
         '/api/analytics/report',
@@ -529,7 +513,6 @@ test('14. Full-Stack Behavioral: Event wiring, reactive counters, modal manageme
     const contentCode = fs.readFileSync('content.js', 'utf8');
     const scriptCode = fs.readFileSync('script.js', 'utf8');
     const crmCode = fs.readFileSync('crm.js', 'utf8');
-    const outreachCode = fs.readFileSync('outreach.js', 'utf8');
     const ocrCode = fs.readFileSync('ocr.js', 'utf8');
     const socialCode = fs.readFileSync('social.js', 'utf8');
     const teamCode = fs.readFileSync('team.js', 'utf8');
@@ -541,18 +524,14 @@ test('14. Full-Stack Behavioral: Event wiring, reactive counters, modal manageme
     assert.ok(contentCode.includes("if (downloadMdButton) downloadMdButton.disabled = true;"), 'content.js must disable downloadMdButton in-flight');
     assert.ok(contentCode.includes("closeHistoryDrawer();"), 'content.js must close history drawer on escape');
 
-    // 2. Script.js: inner modal escape protection and dual crm/outreach listener registration
+    // 2. Script.js: inner modal escape protection and dual crm listener registration
     assert.ok(scriptCode.includes("#contentHistoryDrawer.open"), 'script.js must protect content history drawer from closing workspace on Escape');
     assert.ok(scriptCode.includes("window.addEventListener('crm:ready'"), 'script.js must listen on window for crm:ready');
     assert.ok(scriptCode.includes("document.addEventListener('crm:ready'"), 'script.js must listen on document for crm:ready');
-    assert.ok(scriptCode.includes("window.addEventListener('outreach:ready'"), 'script.js must listen on window for outreach:ready');
-    assert.ok(scriptCode.includes("document.addEventListener('outreach:ready'"), 'script.js must listen on document for outreach:ready');
 
-    // 3. CRM & Outreach: dual dispatch to window and document
+    // 3. CRM: dual dispatch to window and document
     assert.ok(crmCode.includes("window.dispatchEvent(new CustomEvent('crm:ready'))"), 'crm.js dispatches crm:ready on window');
     assert.ok(crmCode.includes("document.dispatchEvent(new CustomEvent('crm:ready'))"), 'crm.js dispatches crm:ready on document');
-    assert.ok(outreachCode.includes("window.dispatchEvent(new CustomEvent('outreach:ready'))"), 'outreach.js dispatches outreach:ready on window');
-    assert.ok(outreachCode.includes("document.dispatchEvent(new CustomEvent('outreach:ready'))"), 'outreach.js dispatches outreach:ready on document');
 
     // 4. OCR: deterministic client OCR checks sample presets
     assert.ok(ocrCode.includes("for (const [key, sampleText] of Object.entries(SAMPLE_DOCS))"), 'ocr.js checks SAMPLE_DOCS');
@@ -571,23 +550,17 @@ test('14. Full-Stack Behavioral: Event wiring, reactive counters, modal manageme
     assert.ok(premiumCode.includes("!window.JEVEXA_SAFE_INTERACTION"), 'premium.js yields newsletter handling to script.js');
 });
 
-test('15. Workflows & Outreach Exports: JSON pipeline export, run history CSV export, and sequence Markdown export', () => {
+test('15. Workflows Exports: JSON pipeline export and run history CSV export', () => {
     const workflowsCode = fs.readFileSync('workflows.js', 'utf8');
-    const outreachCode = fs.readFileSync('outreach.js', 'utf8');
 
     // 1. Workflows JSON & CSV export handlers
     assert.ok(workflowsCode.includes('exportWorkflowJson'), 'workflows.js defines exportWorkflowJson');
     assert.ok(workflowsCode.includes('exportRunsCsv'), 'workflows.js defines exportRunsCsv');
     assert.ok(workflowsCode.includes("download = `Jevexa_Workflow_"), 'workflows.js names workflow JSON download correctly');
     assert.ok(workflowsCode.includes("download = `Jevexa_Workflow_Runs_"), 'workflows.js names run history CSV download correctly');
-
-    // 2. Outreach Markdown export handler
-    assert.ok(outreachCode.includes('exportSequenceMarkdown'), 'outreach.js defines exportSequenceMarkdown');
-    assert.ok(outreachCode.includes("download = `Jevexa_Outreach_Sequence_"), 'outreach.js names sequence Markdown download correctly');
-    assert.ok(outreachCode.includes('# JEVEXA OUTREACH SEQUENCE'), 'outreach.js formats Markdown output with clean headings');
 });
 
-test('16. Micro-Level Full-Platform Behavioral: Zero State Leakage, Drawer Backdrops, Fallback Scoring & Sequence Reliability, Touch Ergonomics', () => {
+test('16. Micro-Level Full-Platform Behavioral: Zero State Leakage, Drawer Backdrops, Fallback Scoring & Touch Ergonomics', () => {
     const scriptCode = fs.readFileSync('script.js', 'utf8');
     const contentCode = fs.readFileSync('content.js', 'utf8');
     const creditsCode = fs.readFileSync('credits.js', 'utf8');
@@ -596,7 +569,6 @@ test('16. Micro-Level Full-Platform Behavioral: Zero State Leakage, Drawer Backd
 
     // 1. Zero state leakage: Drawer backdrops and modals cleaned in closeAllWorkspacesAndModals
     assert.ok(scriptCode.includes('crmDrawerBackdrop'), 'script.js cleans crmDrawerBackdrop on workspace close');
-    assert.ok(scriptCode.includes('outreachHistoryBackdrop'), 'script.js cleans outreachHistoryBackdrop on workspace close');
     assert.ok(scriptCode.includes('contentHistoryBackdrop'), 'script.js cleans contentHistoryBackdrop on workspace close');
     assert.ok(scriptCode.includes('teamModalBackdrop'), 'script.js cleans teamModalBackdrop on workspace close');
 
@@ -605,9 +577,8 @@ test('16. Micro-Level Full-Platform Behavioral: Zero State Leakage, Drawer Backd
     assert.ok(contentCode.includes('window.openContentHistoryDrawer = openHistoryDrawer;'), 'content.js exposes openContentHistoryDrawer');
     assert.ok(scriptCode.includes('window.closeContentHistoryDrawer?.();'), 'script.js invokes closeContentHistoryDrawer on workspace close');
 
-    // 3. Mini CRM & Outreach: Drawer cleanup on workspace close
+    // 3. Mini CRM & Team: Drawer cleanup on workspace close
     assert.ok(scriptCode.includes('window.JEVEXA_CRM?.closeLeadDrawer?.();'), 'script.js closes CRM lead drawer on exit');
-    assert.ok(scriptCode.includes('window.JEVEXA_OUTREACH?.closeHistoryDrawer?.();'), 'script.js closes Outreach history drawer on exit');
     assert.ok(scriptCode.includes('window.JEVEXA_TEAM?.closeInvite?.();'), 'script.js closes Team invite modal on exit');
 
     // 4. Chat input auto-height reset on message dispatch
@@ -615,18 +586,15 @@ test('16. Micro-Level Full-Platform Behavioral: Zero State Leakage, Drawer Backd
 
     // 5. Infallible AI Fallbacks in worker.js
     assert.ok(workerCode.includes('function deterministicCrmScore('), 'worker.js defines deterministicCrmScore');
-    assert.ok(workerCode.includes('function deterministicOutreachGenerate('), 'worker.js defines deterministicOutreachGenerate');
     assert.ok(workerCode.includes('const fallbackScore = deterministicCrmScore(parsed.lead);'), 'handleCrmScore falls back to deterministic scoring');
-    assert.ok(workerCode.includes('const fallbackSeq = deterministicOutreachGenerate(parsed);'), 'handleOutreachGenerate falls back to deterministic sequences');
 
     // 6. Touch Ergonomics: >= 42px touch targets on mobile
     assert.ok(/\.workspace-back-btn\s*\{[\s\S]*?min-height:\s*42px;/.test(stylesCode), 'workspace-back-btn has min-height >= 42px');
-    assert.ok(/#outreachHistoryBtn\s*\{[\s\S]*?min-height:\s*42px;/.test(stylesCode), 'outreachHistoryBtn has min-height >= 42px on mobile');
     assert.ok(/\.chatbot-header-settings-btn\s*\{[\s\S]*?min-height:\s*42px;/.test(stylesCode), 'chatbot-header-settings-btn is >= 42px');
     assert.ok(/\.chat-scroll-bottom-btn[\s\S]*?min-height:\s*42px;/.test(stylesCode), 'chat-scroll-bottom-btn is >= 42px');
 });
 
-test('17. Full 10-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Lifecycle, and Race Prevention', () => {
+test('17. Full 9-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Lifecycle, and Race Prevention', () => {
     const scriptCode = fs.readFileSync('script.js', 'utf8');
     const crmCode = fs.readFileSync('crm.js', 'utf8');
     const teamCode = fs.readFileSync('team.js', 'utf8');
@@ -637,7 +605,6 @@ test('17. Full 10-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Life
     const socialCode = fs.readFileSync('social.js', 'utf8');
     const analyticsCode = fs.readFileSync('analytics.js', 'utf8');
     const dataCode = fs.readFileSync('data-mgmt.js', 'utf8');
-    const outreachCode = fs.readFileSync('outreach.js', 'utf8');
 
     // 1. CRM Deterministic Client Fallback
     assert.ok(crmCode.includes('function deterministicClientCrmScore('), 'crm.js defines deterministicClientCrmScore');
@@ -687,7 +654,7 @@ test('17. Full 10-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Life
     // 5. Chat customization modal exposure
     assert.ok(creditsCode.includes('window.closeChatCustomizationModal = closeModal;'), 'credits.js exposes window.closeChatCustomizationModal');
 
-    // 6. Complete 10/10 Service Action Matrix Verification
+    // 6. Complete 9/9 Service Action Matrix Verification
     // Service 01: Chatbot (generate, model switch, history, chips, clean reset)
     assert.ok(creditsCode.includes('chatSend') && creditsCode.includes('createChatSession'));
     // Service 02: Content (generate, presets, copy, txt/md download, history drawer)
@@ -704,10 +671,8 @@ test('17. Full 10-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Life
     assert.ok(workflowsCode.includes('runWorkflow') && workflowsCode.includes('exportWorkflowJson') && workflowsCode.includes('exportRunsCsv'));
     // Service 08: Data (sample load, file upload, clean dataset, stats, copy, csv/json download)
     assert.ok(dataCode.includes('cleanDatasetLocally') && dataCode.includes('downloadCsvBtn') && dataCode.includes('copyClipboardBtn'));
-    // Service 09: CRM (add/edit lead, ai score, search/filter, csv import/export, outreach handoff)
-    assert.ok(crmCode.includes('exportCsv') && crmCode.includes('handleCsvImport') && crmCode.includes('handleDraftOutreachShortcut'));
-    // Service 10: Outreach (generate 3-step sequence, step switcher, edit fields, copy, gmail compose, md export)
-    assert.ok(outreachCode.includes('exportSequenceMarkdown') && outreachCode.includes('handleOpenInGmail') && outreachCode.includes('handleCopyEmail'));
+    // Service 09: CRM (add/edit lead, ai triage, search/filter, csv import/export)
+    assert.ok(crmCode.includes('exportCsv') && crmCode.includes('handleCsvImport') && crmCode.includes('handleAiScore'));
 });
 
 test('18. Chatbot Behavioral: Sidebar Row Layout, Truncation, 3-Dot Menu Dropdown & In-App Custom Delete Modal Verification', () => {

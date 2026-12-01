@@ -141,7 +141,7 @@
                 "Top-of-funnel relies heavily on organic inbound; paid acquisition efficiency requires continuous testing"
             ],
             actions: [
-                "Deploy automated lead scoring & outreach sequences to convert high-intent inbound visitors within 15 minutes",
+                "Streamline self-serve onboarding guides and documentation to help inbound trial users activate within 15 minutes",
                 "Introduce annual prepaid contracts with a 20% discount to accelerate upfront non-dilutive working capital",
                 "Implement proactive customer health scoring in CRM to prevent churn before renewal cycles"
             ]
@@ -1019,7 +1019,7 @@
                     expenses: comparePrice,
                     profit: savings,
                     margin: discount,
-                    growth: p.source || 'Scraped Metadata',
+                    growth: p.source || 'Store Metadata',
                     isProduct: true
                 };
             });
@@ -1156,7 +1156,7 @@
 
         // Update Pagination Controls
         if (el.tableRowCount) {
-            const label = state.activeTableMode === 'scraped_products' ? 'scraped catalog products' : 'entries';
+            const label = state.activeTableMode === 'scraped_products' ? 'store catalog products' : 'entries';
             el.tableRowCount.textContent = totalRows > 0 ? `Showing ${startIdx + 1}–${Math.min(startIdx + pageRows.length, totalRows)} of ${totalRows} ${label}` : 'No matching records found';
         }
         if (el.tablePageNum) {
@@ -1550,7 +1550,7 @@
                     if (el.tableNotice) {
                         el.tableNotice.hidden = false;
                         if (el.noticeText) {
-                            el.noticeText.textContent = `Displaying ${d.products.length} live products extracted from ${url}. Pricing and discounts reflect real scraped store metadata.`;
+                            el.noticeText.textContent = `Displaying ${d.products.length} catalog products extracted from ${url}. Pricing and discounts reflect public storefront metadata.`;
                         }
                     }
                 }
@@ -2105,7 +2105,7 @@
                 ].map(escCsv).join(','));
 
                 const filename = isProd
-                    ? `Jevexa_Scraped_Catalog_${new Date().toISOString().split('T')[0]}.csv`
+                    ? `Jevexa_Store_Catalog_${new Date().toISOString().split('T')[0]}.csv`
                     : `Jevexa_Analytical_Breakdown_${new Date().toISOString().split('T')[0]}.csv`;
 
                 const csv = [headers.join(','), ...csvLines].join('\n');

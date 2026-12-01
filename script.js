@@ -145,7 +145,6 @@ function closeAllWorkspacesAndModals() {
     const workspaceIds = [
         'contentWorkspace',
         'crmWorkspace',
-        'outreachWorkspace',
         'ocrWorkspace',
         'socialWorkspace',
         'analyticsWorkspace',
@@ -166,8 +165,6 @@ function closeAllWorkspacesAndModals() {
         'crmDrawerBackdrop',
         'crmLeadDrawer',
         'crmLeadModal',
-        'outreachHistoryDrawer',
-        'outreachHistoryBackdrop',
         'contentHistoryDrawer',
         'contentHistoryBackdrop',
         'teamInviteModal',
@@ -198,7 +195,6 @@ function closeAllWorkspacesAndModals() {
     }
     window.closeContentHistoryDrawer?.();
     window.JEVEXA_CRM?.closeLeadDrawer?.();
-    window.JEVEXA_OUTREACH?.closeHistoryDrawer?.();
     window.JEVEXA_TEAM?.closeInvite?.();
 
     const activationModal = document.getElementById('activationModal');
@@ -2383,7 +2379,6 @@ async function logoutUser() {
     window.JEVEXA_WORKFLOWS?.resetOnLogout?.();
     window.JEVEXA_DATA_MGMT?.resetOnLogout?.();
     window.JEVEXA_CRM?.resetOnLogout?.();
-    window.JEVEXA_OUTREACH?.resetOnLogout?.();
 
     // Clean up all modals and backdrops
     closeLogin();
@@ -2409,10 +2404,6 @@ async function logoutUser() {
     if (crmDrawer) { crmDrawer.hidden = true; crmDrawer.classList.remove('open'); }
     const crmBackdrop = document.getElementById('crmDrawerBackdrop');
     if (crmBackdrop) { crmBackdrop.hidden = true; crmBackdrop.classList.remove('open'); }
-    const outreachDrawer = document.getElementById('outreachHistoryDrawer');
-    if (outreachDrawer) { outreachDrawer.hidden = true; outreachDrawer.classList.remove('open'); }
-    const outreachBackdrop = document.getElementById('outreachHistoryBackdrop');
-    if (outreachBackdrop) { outreachBackdrop.hidden = true; outreachBackdrop.classList.remove('open'); }
     const teamModal = document.getElementById('teamInviteModal');
     if (teamModal) { teamModal.hidden = true; teamModal.classList.remove('open'); }
     const teamBackdrop = document.getElementById('teamModalBackdrop');
@@ -2506,11 +2497,9 @@ function applyAuthState(user) {
             localStorage.removeItem('jevexa_team_members_cache');
             localStorage.removeItem('jevexa_team_audit_cache');
             localStorage.removeItem('jevexa_workflow_runs_cache');
-            localStorage.removeItem('jevexa_cached_outreach_sequences');
             localStorage.removeItem('jevexa_content_history');
             localStorage.removeItem('jevexa_social_calendar_cache');
             sessionStorage.removeItem('jevexa_crm_leads_cache');
-            sessionStorage.removeItem('jevexa_outreach_sequences_cache');
             document.documentElement.classList.remove('jevexa-authenticated-pending');
         } catch (_) {}
     }
@@ -2674,7 +2663,7 @@ function initHeroFeatureOrbit() {
         [
             { title: 'Document AI & OCR', state: 'Live' },
             { title: 'Mini CRM', state: 'Live' },
-            { title: 'Email & Outreach AI', state: 'Live' }
+            { title: 'Data Management', state: 'Live' }
         ],
         [
             { title: 'Workflow Automation', state: 'Live' },
@@ -3344,7 +3333,7 @@ function initializeLockedFeatureInteractions() {
                 if (event.target.closest('a, button')) return;
                 const featureName = card.querySelector('h3')?.textContent || 'this feature';
                 const number = card.querySelector('.feature-number')?.textContent || '';
-                const requiredPlan = ['06', '07'].includes(number) ? 'Pro' : ['08', '09', '10'].includes(number) ? 'Max' : 'Lite';
+                const requiredPlan = ['06', '07'].includes(number) ? 'Pro' : ['08', '09'].includes(number) ? 'Max' : 'Lite';
                 openUpgradeModal(requiredPlan, featureName, card);
             });
         }
@@ -5004,7 +4993,7 @@ const JEVEXA_PLANS = {
             id: 'content-generator',
             name: 'Content Generation',
             shortName: 'Content AI',
-            tagline: 'High-converting business copy, articles, social captions, and email campaigns.',
+            tagline: 'Clear business copy, blog articles, social captions, and product descriptions.',
             icon: 'fas fa-pen-nib',
             status: 'live',
             route: '/tools/content-generator',
@@ -5088,22 +5077,10 @@ const JEVEXA_PLANS = {
             id: 'crm',
             name: 'Mini CRM',
             shortName: 'Mini CRM',
-            tagline: 'Pipeline deal tracking, contact timeline history, and lead scoring.',
+            tagline: 'Pipeline deal tracking, contact timeline history, and AI deal qualification.',
             icon: 'fas fa-address-book',
             status: 'live',
             route: '/tools/crm',
-            badge: 'LIVE NOW',
-            badgeType: 'live',
-            actionText: 'Open Workspace'
-        },
-        {
-            id: 'email-outreach',
-            name: 'Email & Outreach AI',
-            shortName: 'Outreach AI',
-            tagline: 'Personalized cold outreach sequences, follow-ups, and inbox automation.',
-            icon: 'fas fa-envelope-open-text',
-            status: 'live',
-            route: '/tools/outreach',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5115,7 +5092,6 @@ const JEVEXA_PLANS = {
     const contentWorkspace = document.getElementById('contentWorkspace');
     const chatbotWindow = document.getElementById('chatbotWindow');
     const crmWorkspace = document.getElementById('crmWorkspace');
-    const outreachWorkspace = document.getElementById('outreachWorkspace');
     const ocrWorkspace = document.getElementById('ocrWorkspace');
     const socialWorkspace = document.getElementById('socialWorkspace');
     const analyticsWorkspace = document.getElementById('analyticsWorkspace');
@@ -5131,7 +5107,6 @@ const JEVEXA_PLANS = {
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
         crm: { src: '/crm.js', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/outreach.js', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
         ocr: { src: '/ocr.js', globalCheck: () => Boolean(window.JEVEXA_OCR) },
         social: { src: '/social.js', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
         analytics: { src: '/analytics.js', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
@@ -5263,12 +5238,9 @@ const JEVEXA_PLANS = {
         '/tools/workflows': { title: 'AI Workflow Automation Builder | JEVEXA AI Studio', desc: 'Automate multi-step AI pipelines and CRM actions.' },
         '/tools/data-management': { title: 'AI Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate and normalize CSV/JSON datasets cleanly.' },
         '/tools/data': { title: 'AI Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate and normalize CSV/JSON datasets cleanly.' },
-        '/tools/mini-crm': { title: 'AI Mini CRM & Lead Scoring | JEVEXA AI Studio', desc: 'Manage deals and score leads with AI.' },
-        '/tools/crm': { title: 'AI Mini CRM & Lead Scoring | JEVEXA AI Studio', desc: 'Manage deals and score leads with AI.' },
-        '/tools/outreach-generator': { title: 'AI Outreach Sequence Generator | JEVEXA AI Studio', desc: 'Craft personalized B2B cold email sequences.' },
-        '/tools/outreach': { title: 'AI Outreach Sequence Generator | JEVEXA AI Studio', desc: 'Craft personalized B2B cold email sequences.' },
-        '/tools/email-outreach': { title: 'AI Outreach Sequence Generator | JEVEXA AI Studio', desc: 'Craft personalized B2B cold email sequences.' },
-        '/login': { title: 'Sign In | JEVEXA AI Studio', desc: 'Sign in to access all 10 JEVEXA AI tools and your credit wallet.' },
+        '/tools/mini-crm': { title: 'AI Mini CRM & Deal Pipeline | JEVEXA AI Studio', desc: 'Manage client pipelines and qualify inbound inquiries with AI.' },
+        '/tools/crm': { title: 'AI Mini CRM & Deal Pipeline | JEVEXA AI Studio', desc: 'Manage client pipelines and qualify inbound inquiries with AI.' },
+        '/login': { title: 'Sign In | JEVEXA AI Studio', desc: 'Sign in to access all 9 JEVEXA AI tools and your credit wallet.' },
         '/signup': { title: 'Create Account — 100 Free Credits | JEVEXA AI Studio', desc: 'Create your free JEVEXA account and start with 100 welcome credits.' }
     };
 
@@ -5288,7 +5260,6 @@ const JEVEXA_PLANS = {
         if (except !== 'chat') closeChatWorkspace(false);
         if (except !== 'content') closeContentWorkspace(false);
         if (except !== 'crm') closeCrmWorkspace(false);
-        if (except !== 'outreach') closeOutreachWorkspace(false);
         if (except !== 'ocr') closeOcrWorkspace(false);
         if (except !== 'social') closeSocialWorkspace(false);
         if (except !== 'analytics') closeAnalyticsWorkspace(false);
@@ -5304,7 +5275,7 @@ const JEVEXA_PLANS = {
         if (!except) {
             document.body.classList.remove('workspace-open', 'chat-modal-open', 'modal-open', 'drawer-open');
         }
-        [contentWorkspace, crmWorkspace, outreachWorkspace, ocrWorkspace, socialWorkspace, analyticsWorkspace, teamAdminWorkspace, workflowsWorkspace, dataWorkspace].forEach(ws => {
+        [contentWorkspace, crmWorkspace, ocrWorkspace, socialWorkspace, analyticsWorkspace, teamAdminWorkspace, workflowsWorkspace, dataWorkspace].forEach(ws => {
             if (ws && (!except || ws.id !== `${except}Workspace`)) {
                 ws.scrollTop = 0;
                 const wrap = ws.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
@@ -5425,57 +5396,6 @@ const JEVEXA_PLANS = {
             crmWorkspace.classList.remove('open');
             crmWorkspace.setAttribute('aria-hidden', 'true');
             crmWorkspace.hidden = true;
-            document.body.classList.remove('workspace-open');
-        }
-        if (pushState) {
-            returnToStudio();
-        }
-    }
-
-    function openOutreachWorkspace(pushState = true, lead = null) {
-        captureStudioScroll(pushState);
-        finishLoading();
-        closeAllWorkspaces('outreach');
-        if (outreachWorkspace) {
-            outreachWorkspace.removeAttribute('hidden');
-            outreachWorkspace.hidden = false;
-            outreachWorkspace.classList.add('open');
-            outreachWorkspace.setAttribute('aria-hidden', 'false');
-            outreachWorkspace.scrollTop = 0;
-            const scrollWrap = outreachWorkspace.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
-            if (scrollWrap) scrollWrap.scrollTop = 0;
-            document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
-            const initOutreach = () => {
-                window.JEVEXA_OUTREACH?.init?.();
-                if (lead) {
-                    if (typeof window.JEVEXA_OUTREACH?.prefillLead === 'function') {
-                        window.JEVEXA_OUTREACH.prefillLead(lead);
-                    } else if (typeof window.JEVEXA_OUTREACH?.openWithLead === 'function') {
-                        window.JEVEXA_OUTREACH.openWithLead(lead);
-                    }
-                }
-            };
-            ensureWorkspaceModule('outreach', outreachWorkspace).then(() => {
-                if (window.JEVEXA_OUTREACH?.init) {
-                    initOutreach();
-                } else {
-                    window.addEventListener('outreach:ready', initOutreach, { once: true });
-                    document.addEventListener('outreach:ready', initOutreach, { once: true });
-                }
-            });
-        }
-        if (pushState) {
-            navigateToRoute('/tools/outreach');
-        }
-    }
-
-    function closeOutreachWorkspace(pushState = true) {
-        window.JEVEXA_OUTREACH?.closeHistoryDrawer?.();
-        if (outreachWorkspace) {
-            outreachWorkspace.classList.remove('open');
-            outreachWorkspace.setAttribute('aria-hidden', 'true');
-            outreachWorkspace.hidden = true;
             document.body.classList.remove('workspace-open');
         }
         if (pushState) {
@@ -5779,9 +5699,7 @@ const JEVEXA_PLANS = {
             'data': 'data',
             'data-management': 'data',
             'crm': 'crm',
-            'mini-crm': 'crm',
-            'outreach': 'email-outreach',
-            'outreach-generator': 'email-outreach'
+            'mini-crm': 'crm'
         };
         updateClientSeoForRoute(cleanPath);
 
@@ -5801,7 +5719,6 @@ const JEVEXA_PLANS = {
                 closeChatWorkspace(false);
                 closeContentWorkspace(false);
                 closeCrmWorkspace(false);
-                closeOutreachWorkspace(false);
                 setTimeout(() => {
                     pricingEl.scrollIntoView({ behavior: 'smooth' });
                 }, 50);
@@ -5817,9 +5734,6 @@ const JEVEXA_PLANS = {
             return;
         } else if (cleanPath === '/tools/mini-crm' || cleanPath === '/tools/crm' || cleanHash === '#/tools/mini-crm' || cleanHash === '#/tools/crm' || cleanHash === '#crmWorkspace' || cleanHash === '#crmTool') {
             openExactServiceWorkspace('crm', false);
-            return;
-        } else if (cleanPath === '/tools/outreach-generator' || cleanPath === '/tools/outreach' || cleanPath === '/tools/email-outreach' || cleanHash === '#/tools/outreach-generator' || cleanHash === '#/tools/outreach' || cleanHash === '#/tools/email-outreach' || cleanHash === '#outreachWorkspace' || cleanHash === '#outreachTool') {
-            openExactServiceWorkspace('outreach', false);
             return;
         } else if (cleanPath === '/tools/ocr-extractor' || cleanPath === '/tools/ocr' || cleanHash === '#/tools/ocr-extractor' || cleanHash === '#/tools/ocr' || cleanHash === '#ocrWorkspace' || cleanHash === '#ocrTool') {
             openOcrWorkspace(false);
@@ -5847,7 +5761,6 @@ const JEVEXA_PLANS = {
                 if (tool.id === 'chatbot') openChatWorkspace(false);
                 else if (tool.id === 'content-generator') openContentWorkspace(false);
                 else if (tool.id === 'crm') openCrmWorkspace(false);
-                else if (tool.id === 'email-outreach') openOutreachWorkspace(false);
                 else if (tool.id === 'ocr') openOcrWorkspace(false);
                 else if (tool.id === 'social') openSocialWorkspace(false);
                 else if (tool.id === 'analytics') openAnalyticsWorkspace(false);
@@ -5870,7 +5783,7 @@ const JEVEXA_PLANS = {
         // Section anchor (e.g. #how, #contact, #pricing, #features, #faq, #reviews, #home)
         if (hash && hash !== '#' && !hash.startsWith('#/tools')) {
             const targetId = hash.replace(/^#/, '');
-            const workspaceIds = ['chatbotWindow', 'contentWorkspace', 'ocrWorkspace', 'socialWorkspace', 'analyticsWorkspace', 'teamAdminWorkspace', 'workflowsWorkspace', 'dataWorkspace', 'crmWorkspace', 'outreachWorkspace', 'chatTool', 'contentTool', 'ocrTool', 'socialTool', 'analyticsTool', 'teamTool', 'workflowsTool', 'dataTool', 'crmTool', 'outreachTool'];
+            const workspaceIds = ['chatbotWindow', 'contentWorkspace', 'ocrWorkspace', 'socialWorkspace', 'analyticsWorkspace', 'teamAdminWorkspace', 'workflowsWorkspace', 'dataWorkspace', 'crmWorkspace', 'chatTool', 'contentTool', 'ocrTool', 'socialTool', 'analyticsTool', 'teamTool', 'workflowsTool', 'dataTool', 'crmTool'];
             if (workspaceIds.includes(targetId)) {
                 return;
             }
@@ -5900,7 +5813,6 @@ const JEVEXA_PLANS = {
         openChat: () => openChatWorkspace(true),
         openContent: () => openContentWorkspace(true),
         openCrm: () => openCrmWorkspace(true),
-        openOutreach: (lead) => openOutreachWorkspace(true, lead),
         openOcr: () => openOcrWorkspace(true),
         openSocial: () => openSocialWorkspace(true),
         openAnalytics: () => openAnalyticsWorkspace(true),
@@ -5979,17 +5891,6 @@ const JEVEXA_PLANS = {
                 }
                 openCrmWorkspace(pushState);
                 break;
-            case '10':
-            case 'outreach':
-            case 'email-outreach':
-                if (!currentUser) {
-                    storePendingServiceIntent('outreach');
-                    showToast?.('Please sign in or create an account to open Email & Outreach AI.');
-                    openAuthModal?.('signup');
-                    return false;
-                }
-                openOutreachWorkspace(pushState);
-                break;
             default:
                 return false;
         }
@@ -6017,7 +5918,6 @@ const JEVEXA_PLANS = {
         if (link?.classList?.contains('workflows-tool-link')) return 'workflows';
         if (link?.classList?.contains('data-tool-link')) return 'data';
         if (link?.classList?.contains('crm-tool-link')) return 'crm';
-        if (link?.classList?.contains('outreach-tool-link')) return 'outreach';
         const target = el.dataset?.serviceTarget || el.getAttribute?.('data-service-target') || link?.getAttribute?.('href') || el.getAttribute?.('href') || '';
         if (target === '#chatbotWindow' || target === '#chatTool') return 'chatbot';
         if (target === '#contentWorkspace' || target === '#contentTool') return 'content';
@@ -6028,7 +5928,6 @@ const JEVEXA_PLANS = {
         if (target === '#workflowsWorkspace' || target === '#workflowsTool') return 'workflows';
         if (target === '#dataWorkspace' || target === '#dataTool') return 'data';
         if (target === '#crmWorkspace' || target === '#crmTool') return 'crm';
-        if (target === '#outreachWorkspace' || target === '#outreachTool') return 'outreach';
         return null;
     }
 
@@ -6076,15 +5975,13 @@ const JEVEXA_PLANS = {
         });
     }
 
-    // "← Back to Studio" and Close buttons across all 10 workspaces
+    // "← Back to Studio" and Close buttons across all 9 workspaces
     bindAction(document.getElementById('chatBackToStudio'), 'click', () => returnToStudio(true));
     bindAction(document.getElementById('chatbotClose'), 'click', () => returnToStudio(true));
     bindAction(document.getElementById('contentBackToStudio'), 'click', () => returnToStudio(true));
     bindAction(document.getElementById('contentWorkspaceClose'), 'click', () => returnToStudio(true));
     bindAction(document.getElementById('crmBackToStudio'), 'click', () => returnToStudio(true));
     bindAction(document.getElementById('crmWorkspaceClose'), 'click', () => returnToStudio(true));
-    bindAction(document.getElementById('outreachBackToStudio'), 'click', () => returnToStudio(true));
-    bindAction(document.getElementById('outreachWorkspaceClose'), 'click', () => returnToStudio(true));
     bindAction(document.getElementById('ocrBackToStudio'), 'click', () => returnToStudio(true));
     bindAction(document.getElementById('ocrWorkspaceClose'), 'click', () => returnToStudio(true));
     bindAction(document.getElementById('socialBackToStudio'), 'click', () => returnToStudio(true));
@@ -6112,7 +6009,7 @@ const JEVEXA_PLANS = {
         }
     }
 
-    // Wire all 10 service cards: clicking anywhere on the card opens that exact service workspace
+    // Wire all 9 service cards: clicking anywhere on the card opens that exact service workspace
     document.querySelectorAll('.feature-card').forEach(card => {
         const serviceId = getServiceIdFromElement(card);
         if (!serviceId) return;
@@ -6123,7 +6020,7 @@ const JEVEXA_PLANS = {
         });
     });
 
-    // Wire all .feature-try-link elements across 01 to 10
+    // Wire all .feature-try-link elements across 01 to 09
     document.querySelectorAll('.feature-try-link').forEach(link => {
         const serviceId = getServiceIdFromElement(link) || getServiceIdFromElement(link.closest('.feature-card'));
 
@@ -6167,22 +6064,6 @@ const JEVEXA_PLANS = {
                 return;
             }
             openCrmWorkspace(true);
-        });
-    });
-    document.querySelectorAll('.outreach-tool-link').forEach(link => {
-        bindAction(link, 'click', (event) => {
-            if (event) {
-                event.preventDefault();
-                event.stopPropagation();
-                if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
-            }
-            if (!currentUser) {
-                storePendingServiceIntent('outreach');
-                showToast?.('Please sign in or create an account to open Email & Outreach AI.');
-                openAuthModal?.('signup');
-                return;
-            }
-            openOutreachWorkspace(true);
         });
     });
     document.querySelectorAll('.ocr-tool-link').forEach(link => {
@@ -6268,7 +6149,7 @@ const JEVEXA_PLANS = {
                 return;
             }
             const hasActiveInnerModal = document.querySelector(
-                '.crm-modal-backdrop.open, #crmLeadModal:not([hidden]), #crmLeadDrawer.open, #outreachHistoryDrawer.open, #contentHistoryDrawer.open, #contentHistoryDrawer:not([hidden]), .crm-lead-drawer.open, .upgrade-modal.open, #upgradeModal.is-open, .auth-modal.open, #teamInviteModal:not([hidden]), #workflowExecModal:not([hidden]), #chatCustomizationModal:not([hidden]), #chatConfirmModal:not([hidden]), #chatConfirmModal.open, .chat-history-dropdown-menu, .selector-menu:not([hidden]), .chat-select-menu:not([hidden]), #chatbotWindow.chat-history-open, #supportModal:not([hidden]), #activationModal.open'
+                '.crm-modal-backdrop.open, #crmLeadModal:not([hidden]), #crmLeadDrawer.open, #contentHistoryDrawer.open, #contentHistoryDrawer:not([hidden]), .crm-lead-drawer.open, .upgrade-modal.open, #upgradeModal.is-open, .auth-modal.open, #teamInviteModal:not([hidden]), #workflowExecModal:not([hidden]), #chatCustomizationModal:not([hidden]), #chatConfirmModal:not([hidden]), #chatConfirmModal.open, .chat-history-dropdown-menu, .selector-menu:not([hidden]), .chat-select-menu:not([hidden]), #chatbotWindow.chat-history-open, #supportModal:not([hidden]), #activationModal.open'
             );
             const activeModalOrDrawer = hasActiveInnerModal;
             if (activeModalOrDrawer) {
@@ -6278,7 +6159,6 @@ const JEVEXA_PLANS = {
                 contentWorkspace?.classList.contains('open') ||
                 chatbotWindow?.classList.contains('open') ||
                 crmWorkspace?.classList.contains('open') ||
-                outreachWorkspace?.classList.contains('open') ||
                 ocrWorkspace?.classList.contains('open') ||
                 socialWorkspace?.classList.contains('open') ||
                 analyticsWorkspace?.classList.contains('open') ||

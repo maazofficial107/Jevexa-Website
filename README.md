@@ -1,6 +1,6 @@
 # JEVEXA — AI Tools for Businesses
 
-A 10-tool AI platform for businesses, with AI Chat, Content Generation, and a credit wallet live today.
+A 9-tool AI platform for businesses, with AI Chat, Content Generation, and a credit wallet live today.
 
 ## What's Included
 
@@ -19,18 +19,17 @@ A 10-tool AI platform for businesses, with AI Chat, Content Generation, and a cr
 - Premium preloader
 
 ### AI Tool Suite
-JEVEXA features 10 specialized AI tools in one unified studio. **All 10 tools are live and unlocked** today:
+JEVEXA features 9 specialized AI tools in one unified studio. **All 9 tools are live and unlocked** today:
 
 1. AI Chat — Live
 2. Content Generation — Live
-3. Email & Outreach AI — Live
-4. Mini CRM — Live
-5. Document AI & OCR — Live
-6. Social Media Assistant — Live
-7. Business Analytics — Live
-8. User & Admin Management — Live
-9. Workflow Automation — Live
-10. Data Management — Live
+3. Mini CRM — Live
+4. Document AI & OCR — Live
+5. Social Media Assistant — Live
+6. Business Analytics — Live
+7. User & Admin Management — Live
+8. Workflow Automation — Live
+9. Data Management — Live
 
 ### Premium Chatbot
 - Luxury floating button (glow + rotating ring + gradient core + AI badge)

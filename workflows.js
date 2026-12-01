@@ -1,6 +1,6 @@
 /**
  * JEVEXA AI Studio - Workflow Automation Workspace Controller
- * Handles multi-step autonomous sequence builder (Lead -> CRM Score -> Cold Outreach -> Social Draft -> Analytics),
+ * Handles multi-step autonomous sequence builder (Inquiry -> CRM Score -> Content Draft -> Social Draft -> Analytics),
  * step-by-step visual execution progress, run history logs, and pipeline templates.
  */
 (() => {
@@ -28,7 +28,7 @@
 
     const STEP_ACTION_LABELS = {
         score_lead: 'AI Score / Analyze',
-        generate_outreach: 'Draft Email / Outreach',
+        draft_content: 'Draft Content / Summary',
         social_draft: 'Draft Social Post',
         analytics_log: 'Log Analytics / KPIs',
         webhook: 'Webhook / Alert',
@@ -37,11 +37,11 @@
 
     const TEMPLATES = {
         lead_conversion: {
-            name: "Inbound Lead Conversion Pipeline",
-            trigger: { type: "crm_lead", name: "When New Inbound Lead is Added" },
+            name: "Inbound Inquiry Triage Pipeline",
+            trigger: { type: "crm_lead", name: "When New Inbound Inquiry is Logged" },
             steps: [
-                { id: "step_1", type: "score_lead", name: "AI Lead Scoring & Qualification", desc: "Calculates conversion likelihood and identifies top pain points." },
-                { id: "step_2", type: "generate_outreach", name: "Draft Personalized 3-Step Sequence", desc: "Generates custom initial email and Day 3/Day 7 follow-ups." }
+                { id: "step_1", type: "score_lead", name: "AI Inquiry Qualification & Summary", desc: "Evaluates project scope and summarizes key client requirements." },
+                { id: "step_2", type: "draft_content", name: "Draft Discovery Call Agenda", desc: "Prepares a structured meeting brief and follow-up checklist for the team." }
             ]
         },
         content_repurposing: {
@@ -50,7 +50,7 @@
             steps: [
                 { id: "step_1", type: "social_draft", name: "Draft High-Impact LinkedIn Post", desc: "Extracts 3 core lessons with professional formatting." },
                 { id: "step_2", type: "social_draft", name: "Draft Twitter / X Thread Hook", desc: "Formats punchy hook under 280 characters with hashtags." },
-                { id: "step_3", type: "generate_outreach", name: "Draft Subscriber Newsletter Teaser", desc: "Composes email broadcast sharing the main takeaway." }
+                { id: "step_3", type: "draft_content", name: "Draft Executive Blog Summary", desc: "Composes a concise executive digest sharing the main takeaway." }
             ]
         },
         expense_audit: {
@@ -113,7 +113,7 @@
         runs: loadCachedWorkflowRuns() || [
             {
                 id: 'run_init_1',
-                name: 'Inbound Lead Conversion Pipeline',
+                name: 'Inbound Inquiry Triage Pipeline',
                 stepsCount: 2,
                 durationMs: 115,
                 status: 'Success',
@@ -390,7 +390,7 @@
             { type: "analytics_log", name: "Record Pipeline Value & Log KPIs", desc: "Records pipeline conversion event into Business Analytics dashboard." },
             { type: "score_lead", name: "AI Context Enrichment & Tagging", desc: "Enriches payload with historical CRM context, intent scoring, and tags." },
             { type: "webhook", name: "Real-Time Webhook & Slack Alert", desc: "Dispatches formatted JSON alert to webhooks, Slack channels, and Discord." },
-            { type: "generate_outreach", name: "Automated Follow-Up Dispatch", desc: "Generates and queues personalized follow-up email messaging." }
+            { type: "draft_content", name: "AI Content Summary & Formatting", desc: "Generates a clean summary or internal brief from workflow context." }
         ];
 
         const choice = catalog[(newIndex - 1) % catalog.length];

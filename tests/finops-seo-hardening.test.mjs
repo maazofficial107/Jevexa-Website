@@ -223,10 +223,11 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
     "/pricing", "/refund-policy",
     "/tools/ai-chatbot", "/tools/content-generator", "/tools/ocr-extractor",
     "/tools/social-media-assistant", "/tools/business-analytics", "/tools/team-admin",
-    "/tools/workflow-automation", "/tools/data-management", "/tools/mini-crm", "/tools/outreach-generator"
+    "/tools/workflow-automation", "/tools/data-management", "/tools/mini-crm"
   ]) {
     assert.ok(sitemapXml.includes(`https://jevexa.net${slug}`), `sitemap.xml must include ${slug}`);
   }
+  assert.ok(!sitemapXml.includes("outreach"), "sitemap.xml must not include outreach routes");
 
   const mockAssetsEnv = {
     ASSETS: {

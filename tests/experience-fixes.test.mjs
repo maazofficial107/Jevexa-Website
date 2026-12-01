@@ -80,7 +80,6 @@ test("1. Universal Toast Z-Index & Clipboard Coverage across all copy handlers",
   const socialJs = await readAsset("social.js");
   const analyticsJs = await readAsset("analytics.js");
   const dataJs = await readAsset("data-mgmt.js");
-  const outreachJs = await readAsset("outreach.js");
 
   const toastBlockMatch = styles.match(/\.toast\s*\{[\s\S]*?z-index:\s*(\d+)/);
   assert.ok(toastBlockMatch, ".toast block must specify z-index");
@@ -94,8 +93,7 @@ test("1. Universal Toast Z-Index & Clipboard Coverage across all copy handlers",
     ["ocr.js", ocrJs],
     ["social.js", socialJs],
     ["analytics.js", analyticsJs],
-    ["data-mgmt.js", dataJs],
-    ["outreach.js", outreachJs]
+    ["data-mgmt.js", dataJs]
   ]) {
     assert.match(code, /JEVEXA_COPY_TO_CLIPBOARD/, `${name} must use universal JEVEXA_COPY_TO_CLIPBOARD helper`);
   }
@@ -426,8 +424,7 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Cli
       ["ocrCopyTextBtn", ""],
       ["socialCopyPostBtn", "document.getElementById('socialPostBody').value = 'Live post draft copy'"],
       ["analyticsCopyReportBtn", ""],
-      ["dataCopyClipboardBtn", ""],
-      ["outreachCopyEmailBtn", "document.getElementById('outreachEmailSubject').value = 'Hello'; document.getElementById('outreachEmailBody').value = 'Body copy';"]
+      ["dataCopyClipboardBtn", ""]
     ]) {
       await cdp.eval(`
         window.__LAST_COPIED = null;

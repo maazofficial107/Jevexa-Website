@@ -3456,16 +3456,16 @@
             return "Here is a high-converting blog outline you can use right away:\n\n1. **Hook:** State the industry challenge and why previous solutions fall short.\n2. **The Core Shift:** Introduce AI-driven automation as the competitive edge.\n3. **Practical Framework:** Step-by-step implementation guide with tangible metrics.\n4. **Call to Action:** Direct readers to test the workflow.\n\n*Tip:* Our live **Content Generation** tool drafts complete articles with customizable tone and length! Sign in to get 100 free credits to generate yours.";
         }
         if (/draft an email|email/i.test(q)) {
-            return "Here is a professional outreach email template:\n\n**Subject:** Streamlining your AI workflow at [Company Name]\n\nHi [First Name],\n\nI noticed your team is scaling operations and thought you might be interested in automating repetitive content and customer queries.\n\nAt JEVEXA, our AI tools help teams save 15+ hours weekly with intelligent chat, automated drafting, and workflow integrations. Would you be open to a quick 5-minute look this week?\n\nBest regards,\n[Your Name]\n\n*Tip:* You can generate personalized email sequences using our Content Generation tool with your 100 free credits!";
+            return "Here is a helpful customer onboarding email template you can customize:\n\n**Subject:** Welcome to [Your Workspace] — Quick Setup Guide\n\nHi [First Name],\n\nThanks for signing up! Here are three quick steps to get started:\n1. Explore your dashboard and settings.\n2. Upload your first document or create a project brief.\n3. Reach out to our support team anytime if you have questions.\n\nBest regards,\n[Your Name]\n\n*Tip:* You can draft product updates, articles, and customer communications using our **Content Generation** tool with your 100 free credits!";
         }
         if (/credit|token|balance|cost|quota/i.test(q)) {
-            return "JEVEXA credits power all 10 live studio tools with transparent unit economics:\n• **100 Free Welcome Credits:** Included immediately upon sign-up.\n• **Token-Weighted Chat:** Usage scales cleanly across Fast / Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x) + attachment surcharges.\n• **Real-Time Web Search:** +5 credits per grounded search request (Pro 15/day, Max 50/day, Ultra 150/day).\n• **Monthly & Annual SaaS Plans:** Lite ($5/mo), Pro ($15/mo), Max ($29/mo), and Ultra ($49/mo) with **20% annual savings**, cancel-anytime control, and a 7-day refund policy!";
+            return "JEVEXA credits power all 9 live studio tools with transparent unit economics:\n• **100 Free Welcome Credits:** Included immediately upon sign-up.\n• **Token-Weighted Chat:** Usage scales cleanly across Fast / Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x) + attachment surcharges.\n• **Real-Time Web Search:** +5 credits per grounded search request (Pro 15/day, Max 50/day, Ultra 150/day).\n• **Monthly & Annual SaaS Plans:** Lite ($5/mo), Pro ($15/mo), Max ($29/mo), and Ultra ($49/mo) with **20% annual savings**, cancel-anytime control, and a 7-day refund policy!";
         }
         if (/price|pricing|plan|ultra|pro|lite|max|annual|discount/i.test(q)) {
             return "JEVEXA offers 4 paid monthly SaaS plans (plus 100 free starter credits) with an automatic 20% annual billing discount:\n• **Free ($0):** 100 welcome credits, Fast / Core Engine (1.0x), thinking OFF\n• **Lite:** $5/mo ($4/mo annual, $48/yr) — 2,500 monthly credits, Pro Engine (3.0x), PDF + ZIP unlocked\n• **Pro:** $15/mo ($12/mo annual, $144/yr) — 10,000 monthly credits, Low/Medium thinking, Web Search (15/day, +5 cr/req)\n• **Max:** $29/mo ($23.20/mo annual, $278.40/yr) — 22,000 monthly credits, Deep Reasoning Engine (18.0x), High thinking & priority queues, Web Search (50/day)\n• **Ultra:** $49/mo ($39.20/mo annual, $470.40/yr) — 40,000 monthly credits, Maximum Deep Reasoning & priority compute, Max thinking depth, Web Search (150/day).\nAll plans renew automatically and can be cancelled anytime via Account Settings or billing@jevexa.net.";
         }
         if (/tool|feature|capabilities|model|ocr|crm/i.test(q)) {
-            return "All 10 JEVEXA AI Studio tools are live today: AI Chat, Content Generation, Email & Outreach AI, Mini CRM, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, and Data Management. Sign in to test all 10 tools with 100 free credits!";
+            return "All 9 JEVEXA AI Studio tools are live today: AI Chat, Content Generation, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, Data Management, and Mini CRM. Sign in to test all 9 tools with 100 free credits!";
         }
         return "I can help with that! As your JEVEXA AI Assistant, I can draft comprehensive responses, analyze technical topics, explore business automation strategies, or guide you through our studio tools. Let me know what specific focus or format you prefer!";
     }
@@ -4777,7 +4777,8 @@
             'voice_ai',
             'lead_scoring',
             'data_enrichment',
-            'enterprise_security'
+            'enterprise_security',
+            'email_outreach'
         ]);
         const chatTierMultipliers = {
             ai_chat: 1.0,

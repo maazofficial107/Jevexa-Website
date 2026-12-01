@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-test('Codebase Integrity: index.html workspaces and structure for all 10 services', () => {
+test('Codebase Integrity: index.html workspaces and structure for all 9 services', () => {
   const indexHtml = fs.readFileSync('index.html', 'utf8');
 
   const services = [
@@ -14,8 +14,7 @@ test('Codebase Integrity: index.html workspaces and structure for all 10 service
     { id: 'admin', name: '06: User & Admin Management', selector: 'teamAdminWorkspace' },
     { id: 'workflows', name: '07: Workflow Automation', selector: 'workflowsWorkspace' },
     { id: 'data', name: '08: Data Management', selector: 'dataWorkspace' },
-    { id: 'crm', name: '09: Mini CRM', selector: 'crmWorkspace' },
-    { id: 'outreach', name: '10: Email & Outreach AI', selector: 'outreachWorkspace' }
+    { id: 'crm', name: '09: Mini CRM', selector: 'crmWorkspace' }
   ];
 
   for (const s of services) {
@@ -84,7 +83,7 @@ test('Codebase Integrity: HTML data-jevexa-action attributes handled in client s
   }
 
   const allJsFiles = [
-    'script.js', 'credits.js', 'content.js', 'crm.js', 'outreach.js',
+    'script.js', 'credits.js', 'content.js', 'crm.js',
     'ocr.js', 'social.js', 'analytics.js', 'team.js', 'workflows.js',
     'data-mgmt.js', 'support.js', 'premium.js'
   ];
@@ -104,7 +103,7 @@ test('Codebase Integrity: All client API endpoints are handled in worker.js', ()
   const endpointRegex = /fetch\(['"`](\/api\/[^'"`?${]+)/g;
 
   const clientFiles = [
-    'script.js', 'credits.js', 'content.js', 'crm.js', 'outreach.js',
+    'script.js', 'credits.js', 'content.js', 'crm.js',
     'ocr.js', 'social.js', 'analytics.js', 'team.js', 'workflows.js',
     'data-mgmt.js', 'support.js', 'premium.js'
   ];

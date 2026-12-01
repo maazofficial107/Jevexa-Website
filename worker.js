@@ -38,7 +38,8 @@ const LEGACY_RETIRED_SERVICE_KEYS = new Set([
   "voice_ai",
   "lead_scoring",
   "data_enrichment",
-  "enterprise_security"
+  "enterprise_security",
+  "email_outreach"
 ]);
 
 const TIER_PLAN_LIMITS = Object.freeze({
@@ -96,11 +97,11 @@ const TIER_PLAN_LIMITS = Object.freeze({
 const SYSTEM_PROMPT = `You are JEVEXA AI Assistant — the friendly, sharp and natural AI voice of JEVEXA AI Automation Studio (jevexa.net).
 
 ABOUT JEVEXA:
-- JEVEXA features 10 live AI tools for businesses:
-  * AI Chat, Content Generation, Email & Outreach AI, Mini CRM, and Document AI & OCR.
+- JEVEXA features 9 live AI tools for businesses:
+  * AI Chat, Content Generation, Mini CRM, and Document AI & OCR.
   * Social Media Assistant, Business Analytics, and User & Admin Management.
   * Workflow Automation and Data Management.
-  All 10 tools are live and unlocked in the unified studio workspace.
+  All 9 tools are live and unlocked in the unified studio workspace.
 - The app also provides account sign-in, a credit wallet, and a 100-credit welcome grant for new accounts.
 
 PRICING (facts — quote exactly):
@@ -2685,42 +2686,6 @@ function parseCrmScorePayload(body) {
   };
 }
 
-function parseOutreachPayload(body) {
-  const goal = typeof body?.goal === "string" ? body.goal.trim() : "";
-  if (!goal || goal.length > 2000) {
-    return { error: "Campaign value proposition or goal must be between 1 and 2,000 characters." };
-  }
-  if (typeof body?.requestId !== "string" || !REQUEST_ID_PATTERN.test(body.requestId)) {
-    return { error: "A valid request ID is required." };
-  }
-
-  const recipientName = typeof body?.recipient_name === "string" ? body.recipient_name.trim().slice(0, 200) : "Prospect";
-  const recipientEmail = typeof body?.recipient_email === "string" ? body.recipient_email.trim().slice(0, 200) : "";
-  const company = typeof body?.company === "string" ? body.company.trim().slice(0, 200) : "";
-  const role = typeof body?.role === "string" ? body.role.trim().slice(0, 200) : "";
-  const website = typeof body?.website === "string" ? body.website.trim().slice(0, 300) : "";
-  const tone = typeof body?.tone === "string" ? body.tone.trim().slice(0, 50) : "professional";
-  const callToAction = typeof body?.call_to_action === "string" ? body.call_to_action.trim().slice(0, 300) : "Book a 15-minute intro call";
-  const personalizationDepth = typeof body?.personalization_depth === "string" ? body.personalization_depth.trim() : "standard";
-  const leadId = typeof body?.lead_id === "string" && REQUEST_ID_PATTERN.test(body.lead_id) ? body.lead_id : null;
-
-  return {
-    lead_id: leadId,
-    recipient_name: recipientName,
-    recipient_email: recipientEmail,
-    company,
-    role,
-    website,
-    goal,
-    tone,
-    call_to_action: callToAction,
-    personalization_depth: personalizationDepth,
-    maxTokens: 1800,
-    estimatedTokens: Math.min(4500, 1800 + Math.ceil((goal.length + recipientName.length + company.length) / 3)),
-    requestId: body.requestId
-  };
-}
-
 function parseLlmJson(rawText) {
   if (!rawText || typeof rawText !== "string") return null;
   let cleaned = rawText.trim();
@@ -2741,40 +2706,17 @@ function parseLlmJson(rawText) {
   }
 }
 
-const CRM_SCORE_SYSTEM_PROMPT = `You are an elite B2B Sales Director and CRM Deal Qualification AI for JEVEXA AI Studio.
-Analyze the provided lead details (contact, role, company, deal value, stage, notes) with ruthless precision.
+const CRM_SCORE_SYSTEM_PROMPT = `You are a CRM Deal Qualification & Account Management AI for JEVEXA AI Studio.
+Analyze the provided inbound inquiry or client account details (contact, role, company, deal value, stage, notes) accurately.
 You must return ONLY a valid, raw JSON object (without markdown code blocks, backticks, or extra commentary).
 JSON Schema:
 {
   "lead_score": 85,
   "conversion_likelihood": "High",
-  "summary": "2-3 sentence executive synthesis of this prospect opportunity and context",
-  "pain_points": ["specific pain point 1", "specific pain point 2", "specific pain point 3"],
-  "recommended_action": "tactical high-impact next step for the sales rep to advance the deal",
-  "suggested_outreach_angle": "compelling hook or angle for cold outreach or follow-up email"
-}`;
-
-const OUTREACH_SYSTEM_PROMPT = `You are a world-class cold email copywriter and outbound sales strategist for JEVEXA AI Studio.
-Generate a high-converting, personalized 3-step outreach sequence based on the prospect and offer details.
-The copy must be human, compelling, clear, and focused on recipient value with zero generic fluff.
-Return ONLY a valid, raw JSON object (without markdown code blocks, backticks, or commentary).
-JSON Schema:
-{
-  "initial": {
-    "subject": "punchy curiosity-inducing subject line under 7 words",
-    "alternative_subject": "compelling A/B test variant subject line",
-    "body": "personalized cold outreach email: concise, 75-150 words, clear value prop, low-friction CTA"
-  },
-  "followup_1": {
-    "day": "Day 3",
-    "subject": "follow-up subject or Re: initial subject",
-    "body": "quick bump/value-add follow-up: 50-90 words, sharing a brief perspective, social proof or metric"
-  },
-  "followup_2": {
-    "day": "Day 7",
-    "subject": "final polite check-in or breakup subject",
-    "body": "low-pressure 40-70 word closing email respecting their time with clear, easy exit or future touchpoint"
-  }
+  "summary": "2-3 sentence executive synthesis of this client account and project context",
+  "pain_points": ["specific requirement 1", "specific requirement 2", "specific requirement 3"],
+  "recommended_action": "practical next account management step to support the client inquiry",
+  "suggested_next_step": "helpful agenda or topic for the next scheduled client consultation or reply"
 }`;
 
 const OCR_SYSTEM_PROMPT = `You are JEVEXA Document AI & OCR Engine.
@@ -5170,9 +5112,9 @@ async function handleCrmScore(request, env) {
     : 75;
   const safeLikelihood = scoreData?.conversion_likelihood || (safeLeadScore >= 70 ? "High" : safeLeadScore >= 40 ? "Medium" : "Low");
   const safeSummary = scoreData?.summary || "Lead scored by JEVEXA AI based on available contact profile and parameters.";
-  const safePainPoints = Array.isArray(scoreData?.pain_points) ? scoreData.pain_points : ["Sales pipeline efficiency", "Workflow turnaround"];
-  const safeRecommendedAction = scoreData?.recommended_action || "Schedule a 15-minute qualification call with this prospect.";
-  const safeOutreachAngle = scoreData?.suggested_outreach_angle || "Focus on addressing manual operational overhead with AI automation.";
+  const safePainPoints = Array.isArray(scoreData?.pain_points) ? scoreData.pain_points : ["Pipeline efficiency", "Workflow turnaround"];
+  const safeRecommendedAction = scoreData?.recommended_action || "Schedule a 15-minute alignment call with this client contact.";
+  const safeNextStep = scoreData?.suggested_next_step || scoreData?.suggested_outreach_angle || "Focus on addressing manual operational overhead with AI automation.";
 
   const usage = calculateUsageCredits({
     tier: "lite",
@@ -5229,425 +5171,7 @@ async function handleCrmScore(request, env) {
     summary: safeSummary,
     pain_points: safePainPoints,
     recommended_action: safeRecommendedAction,
-    suggested_outreach_angle: safeOutreachAngle,
-    ...buildCreditUsageFields(chargedCredits, remainingCredits, totalTokens),
-    requestId: parsed.requestId
-  });
-}
-
-async function handleOutreachGenerate(request, env) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: JSON_HEADERS });
-  }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-
-  const parsedBody = await readRequestJson(request, 16384);
-  if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
-  const parsed = parseOutreachPayload(parsedBody.body);
-  if (parsed.error) return json({ error: parsed.error }, 400);
-
-  const idempotencyKey = request.headers.get("Idempotency-Key");
-  if (idempotencyKey && (idempotencyKey !== parsed.requestId || !REQUEST_ID_PATTERN.test(idempotencyKey))) {
-    return json({ error: "The request ID does not match the idempotency key." }, 400);
-  }
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Credit service is not configured." }, 503);
-  }
-
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before generating outreach sequences." }, 401);
-
-  const outreachPlan = await getUserAccountTier(user.id, cfg);
-  const outreachBurnCheck = await enforceFreeDailyBurnCap(cfg, user.id, outreachPlan, 1);
-  if (!outreachBurnCheck.allowed) {
-    return json({
-      error: `Free plan is capped at ${outreachBurnCheck.limit} credits per day (${outreachBurnCheck.usedToday}/${outreachBurnCheck.limit} used today). Upgrade to Lite ($5/mo) for 2,500 credits.`,
-      code: "daily_burn_limit_reached",
-      dailyLimit: outreachBurnCheck.limit,
-      dailyUsed: outreachBurnCheck.usedToday
-    }, 429);
-  }
-
-  const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
-  const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
-  const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
-  if (!geminiApiKey && !groqApiKey && !openRouterApiKey) {
-    return json({
-      error: "AI service is currently being configured. Please contact JEVEXA Support."
-    }, 503);
-  }
-
-  let reservationResponse;
-  let reservation;
-  try {
-    reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
-      p_user_id: user.id,
-      p_request_id: parsed.requestId,
-      p_service: "email_outreach",
-      p_estimated_tokens: parsed.estimatedTokens
-    });
-    reservation = await readJsonResponse(reservationResponse);
-  } catch (error) {
-    console.error("Outreach credit reservation failed:", error?.message || "network", parsed.requestId);
-    return json({
-      error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
-      requestId: parsed.requestId
-    }, 503);
-  }
-
-  const needsOutreachFallback = !reservationResponse.ok || (reservation && !reservation.ok && reservation.error !== "insufficient_credits" && reservation.error !== "rate_limited" && !reservation.duplicate);
-  if (needsOutreachFallback) {
-    try {
-      const fallbackResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
-        p_user_id: user.id,
-        p_request_id: parsed.requestId,
-        p_service: "ai_chat",
-        p_estimated_tokens: parsed.estimatedTokens
-      });
-      const fallbackReservation = await readJsonResponse(fallbackResponse);
-      if (fallbackResponse.ok && (fallbackReservation?.ok || fallbackReservation?.error === "insufficient_credits" || fallbackReservation?.error === "rate_limited" || fallbackReservation?.duplicate)) {
-        reservationResponse = fallbackResponse;
-        reservation = fallbackReservation;
-      }
-    } catch (fbErr) {
-      console.warn("Outreach base reservation fallback notice:", fbErr?.message || fbErr, parsed.requestId);
-    }
-  }
-
-  const needsDirectOutreachFallback = !reservationResponse.ok || (reservation && !reservation.ok && reservation.error !== "insufficient_credits" && reservation.error !== "rate_limited" && !reservation.duplicate);
-  if (needsDirectOutreachFallback) {
-    try {
-      const balRes = await sbRequest(
-        cfg,
-        `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-      );
-      const balRows = await readJsonResponse(balRes);
-      if (balRes.ok && Array.isArray(balRows) && balRows.length > 0) {
-        const currentBal = Number.isInteger(balRows[0]?.balance) ? balRows[0].balance : 0;
-        const estimatedCredits = Math.max(1, Math.ceil(parsed.estimatedTokens / 1000));
-        if (currentBal < estimatedCredits) {
-          return json({
-            error: "You do not have enough credits to generate this sequence.",
-            code: "insufficient_credits",
-            requiredCredits: estimatedCredits,
-            availableCredits: currentBal
-          }, 402);
-        }
-        const patchRes = await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              balance: currentBal - estimatedCredits,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        if (patchRes.ok) {
-          reservation = {
-            ok: true,
-            duplicate: false,
-            status: "reserved",
-            reserved_credits: estimatedCredits,
-            balance: currentBal - estimatedCredits,
-            fallbackDirect: true
-          };
-          reservationResponse = { ok: true, status: 200 };
-        }
-      }
-    } catch (directErr) {
-      console.warn("Direct outreach reservation fallback notice:", directErr?.message || directErr, parsed.requestId);
-    }
-  }
-
-  if (!reservationResponse.ok || !reservation || typeof reservation !== "object" || Array.isArray(reservation)) {
-    return json({
-      error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
-      requestId: parsed.requestId
-    }, 503);
-  }
-
-  if (reservation.duplicate) {
-    return json({
-      error: reservation.status === "reserved"
-        ? "This outreach sequence is already generating. Please wait before retrying."
-        : "This outreach sequence has already been processed.",
-      status: reservation.status,
-      requestId: parsed.requestId,
-      balance: reservation.balance
-    }, 409);
-  }
-
-  if (!reservation.ok) {
-    if (reservation.error === "rate_limited") {
-      return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
-    }
-    if (reservation.error === "insufficient_credits") {
-      return json({
-        error: "You do not have enough credits to generate this sequence.",
-        code: "insufficient_credits",
-        requiredCredits: reservation.required_credits || 1,
-        availableCredits: reservation.available_credits || 0
-      }, 402);
-    }
-    return json({ error: "Could not confirm credit reservation. Please try again." }, 503);
-  }
-
-  const releaseWithError = async (message, status) => {
-    if (reservation?.fallbackDirect) {
-      try {
-        await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              balance: (reservation.balance || 0) + (reservation.reserved_credits || 1),
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-      } catch (refundErr) {
-        console.error("Direct outreach refund notice:", refundErr?.message || refundErr, parsed.requestId);
-      }
-      return json({ error: message, requestId: parsed.requestId }, status);
-    }
-    const released = await releaseChatReservation(cfg, user.id, parsed.requestId);
-    return json({
-      error: released ? message : "Sequence generation failed and its credit reservation is being held for safe reconciliation.",
-      requestId: parsed.requestId
-    }, status);
-  };
-
-  const promptUserContent = `Campaign Details:\nRecipient: ${parsed.recipient_name}\nRecipient Email: ${parsed.recipient_email || "N/A"}\nCompany: ${parsed.company || "N/A"}\nRole: ${parsed.role || "N/A"}\nWebsite: ${parsed.website || "N/A"}\nTone: ${parsed.tone}\nCall To Action: ${parsed.call_to_action}\nPersonalization Depth: ${parsed.personalization_depth}\nValue Proposition & Goal: ${parsed.goal}`;
-
-  let rawReply = "";
-  let totalTokens = parsed.estimatedTokens;
-  let promptTokens = null;
-  let completionTokens = null;
-  let tokenCountMeasured = false;
-  let executionSuccess = false;
-  let lastProviderError = null;
-
-  const executeGroq = async () => {
-    if (!groqApiKey) return false;
-    const groqModels = getGroqModels(env);
-    const res = await executeGroqWithFallback({
-      apiKey: groqApiKey,
-      systemInstruction: OUTREACH_SYSTEM_PROMPT,
-      messages: [{ role: "user", content: promptUserContent }],
-      maxTokens: parsed.maxTokens,
-      temperature: 0.7,
-      requestId: parsed.requestId,
-      serviceName: "Outreach",
-      models: groqModels
-    });
-    if (res.ok && res.reply) {
-      rawReply = res.reply;
-      promptTokens = res.promptTokens;
-      completionTokens = res.completionTokens;
-      if (Number.isInteger(res.totalTokens) && res.totalTokens > 0) {
-        totalTokens = res.totalTokens;
-        tokenCountMeasured = true;
-      }
-      executionSuccess = true;
-      return true;
-    }
-    lastProviderError = res;
-    return false;
-  };
-
-  const executeGemini = async () => {
-    if (!geminiApiKey) return false;
-    const contents = [{ role: "user", parts: [{ text: promptUserContent }] }];
-    const res = await executeGeminiWithFallback({
-      apiKey: geminiApiKey,
-      systemInstruction: OUTREACH_SYSTEM_PROMPT,
-      contents,
-      generationConfig: { temperature: 0.7, maxOutputTokens: parsed.maxTokens },
-      requestId: parsed.requestId,
-      serviceName: "Outreach",
-      models: getGeminiModelsForTier("lite", env)
-    });
-    if (res.ok && res.reply) {
-      rawReply = res.reply;
-      promptTokens = res.promptTokens;
-      completionTokens = res.completionTokens;
-      if (Number.isInteger(res.totalTokens) && res.totalTokens > 0) {
-        totalTokens = res.totalTokens;
-        tokenCountMeasured = true;
-      }
-      executionSuccess = true;
-      return true;
-    }
-    lastProviderError = res;
-    return false;
-  };
-
-  const executeOpenRouter = async () => {
-    if (!openRouterApiKey) return false;
-    const res = await executeOpenRouterWithFallback({
-      apiKey: openRouterApiKey,
-      systemInstruction: OUTREACH_SYSTEM_PROMPT,
-      messages: [{ role: "user", content: promptUserContent }],
-      maxTokens: parsed.maxTokens,
-      temperature: 0.7,
-      requestId: parsed.requestId,
-      serviceName: "Outreach",
-      model: DEFAULT_OPENROUTER_MODELS.lite,
-      fallbackModel: DEFAULT_OPENROUTER_MODELS.max
-    });
-    if (res.ok && res.reply) {
-      rawReply = res.reply;
-      promptTokens = res.promptTokens;
-      completionTokens = res.completionTokens;
-      if (Number.isInteger(res.totalTokens) && res.totalTokens > 0) {
-        totalTokens = res.totalTokens;
-        tokenCountMeasured = true;
-      }
-      executionSuccess = true;
-      return true;
-    }
-    lastProviderError = res;
-    return false;
-  };
-
-  const primaryIsGroq = env?.AI_PRIMARY_PROVIDER === "groq";
-  if (!primaryIsGroq && geminiApiKey) {
-    await executeGemini();
-    if (!executionSuccess) await executeGroq();
-    if (!executionSuccess) await executeOpenRouter();
-  } else {
-    await executeGroq();
-    if (!executionSuccess) await executeGemini();
-    if (!executionSuccess) await executeOpenRouter();
-  }
-
-  if (!executionSuccess) {
-    const fallbackSeq = deterministicOutreachGenerate(parsed);
-    rawReply = JSON.stringify(fallbackSeq);
-    executionSuccess = true;
-  }
-
-  let seqData = parseLlmJson(rawReply);
-  if (!seqData || !seqData.initial) {
-    seqData = {
-      initial: {
-        subject: `Quick question regarding ${parsed.company || "your workflow"}`,
-        alternative_subject: `Idea for ${parsed.recipient_name} at ${parsed.company || "your team"}`,
-        body: rawReply.slice(0, 500)
-      },
-      followup_1: {
-        day: "Day 3",
-        subject: `Following up on ${parsed.company || "our note"}`,
-        body: "Hi " + parsed.recipient_name + ",\n\nFollowing up on my previous note. Would you have 10 minutes this Thursday to connect?\n\nBest regards,"
-      },
-      followup_2: {
-        day: "Day 7",
-        subject: `Permission to close file?`,
-        body: "Hi " + parsed.recipient_name + ",\n\nI realize you're busy! If timing isn't right, no problem at all. Feel free to reach out whenever automation is on your roadmap.\n\nBest,"
-      }
-    };
-  }
-
-  const safeSequence = {
-    initial: {
-      subject: seqData.initial?.subject || `Quick question for ${parsed.recipient_name}`,
-      alternative_subject: seqData.initial?.alternative_subject || `Ideas for ${parsed.company || "your team"}`,
-      body: seqData.initial?.body || rawReply
-    },
-    followup_1: {
-      day: "Day 3",
-      subject: seqData.followup_1?.subject || `Re: ${seqData.initial?.subject || "Quick note"}`,
-      body: seqData.followup_1?.body || "Just bumping this to the top of your inbox."
-    },
-    followup_2: {
-      day: "Day 7",
-      subject: seqData.followup_2?.subject || "Final check-in",
-      body: seqData.followup_2?.body || "Assuming you're focused on other priorities right now. Wishing you the best!"
-    }
-  };
-
-  const usage = calculateUsageCredits({
-    tier: "lite",
-    thinkingLevel: "low",
-    promptTokens,
-    completionTokens,
-    totalTokens: tokenCountMeasured ? totalTokens : null,
-    inputText: promptUserContent,
-    outputText: rawReply,
-    service: "email_outreach"
-  });
-  totalTokens = usage.totalTokens;
-
-  const settlement = await settleServiceCredits({
-    cfg,
-    user,
-    requestId: parsed.requestId,
-    reservation,
-    usageCredits: usage.credits,
-    totalTokens: usage.totalTokens,
-    defaultTokens: 1500
-  });
-  const chargedCredits = settlement.chargedCredits;
-  const remainingCredits = settlement.remainingCredits;
-
-  let sequenceId = null;
-  try {
-    const insertRes = await sbRequest(cfg, "/rest/v1/outreach_sequences", {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        user_id: user.id,
-        lead_id: parsed.lead_id || null,
-        recipient_name: parsed.recipient_name,
-        recipient_email: parsed.recipient_email,
-        company: parsed.company,
-        goal: parsed.goal,
-        tone: parsed.tone,
-        initial_subject: safeSequence.initial.subject,
-        initial_body: safeSequence.initial.body,
-        followup_1_subject: safeSequence.followup_1.subject,
-        followup_1_body: safeSequence.followup_1.body,
-        followup_2_subject: safeSequence.followup_2.subject,
-        followup_2_body: safeSequence.followup_2.body,
-        status: "Draft",
-        created_at: new Date().toISOString()
-      })
-    });
-    const insertedRows = await readJsonResponse(insertRes);
-    if (insertRes.ok && Array.isArray(insertedRows) && insertedRows.length > 0) {
-      sequenceId = insertedRows[0].id;
-    }
-    if (parsed.lead_id) {
-      await sbRequest(cfg, "/rest/v1/crm_activities", {
-        method: "POST",
-        body: JSON.stringify({
-          user_id: user.id,
-          lead_id: parsed.lead_id,
-          type: "email_generated",
-          description: `Generated 3-step outreach campaign: "${safeSequence.initial.subject}"`
-        })
-      }).catch(() => {});
-    }
-  } catch (dbErr) {
-    console.warn("Could not persist outreach sequence to DB:", dbErr?.message || dbErr);
-  }
-
-  return json({
-    ok: true,
-    sequence_id: sequenceId,
-    sequence: safeSequence,
+    suggested_next_step: safeNextStep,
     ...buildCreditUsageFields(chargedCredits, remainingCredits, totalTokens),
     requestId: parsed.requestId
   });
@@ -5794,7 +5318,7 @@ async function handleCrmLeads(request, env) {
     const allowedPatchFields = [
       "name", "email", "phone", "company", "role", "website",
       "deal_value", "stage", "notes", "next_followup_at",
-      "lead_score", "ai_summary", "suggested_outreach_angle"
+      "lead_score", "ai_summary"
     ];
     const updates = { updated_at: new Date().toISOString() };
     for (const field of allowedPatchFields) {
@@ -5851,128 +5375,13 @@ async function handleCrmLeads(request, env) {
   return json({ error: "Method not allowed." }, 405);
 }
 
-async function handleOutreachSequences(request, env) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: JSON_HEADERS });
-  }
-
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Database service is not configured." }, 503);
-  }
-
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in to manage sequences." }, 401);
-
-  const url = new URL(request.url);
-
-  if (request.method === "GET" || request.method === "HEAD") {
-    if (request.method === "HEAD") {
-      return new Response(null, { status: 200, headers: JSON_HEADERS });
-    }
-    try {
-      const res = await sbRequest(
-        cfg,
-        `/rest/v1/outreach_sequences?user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc`
-      );
-      const seqs = await readJsonResponse(res);
-      return json({ ok: true, sequences: Array.isArray(seqs) ? seqs : [] });
-    } catch (err) {
-      return json({ error: "Could not fetch sequences." }, 500);
-    }
-  }
-
-  if (request.method === "PATCH") {
-    const parsedBody = await readRequestJson(request, 8192);
-    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
-    const body = parsedBody.body;
-    const seqId = body?.id || url.pathname.split("/").pop();
-    if (!seqId || !REQUEST_ID_PATTERN.test(seqId)) {
-      return json({ error: "Valid sequence ID required." }, 400);
-    }
-
-    const status = body?.status;
-    const syncCrm = body?.sync_crm === true;
-    const leadId = body?.lead_id;
-
-    try {
-      if (status) {
-        await sbRequest(
-          cfg,
-          `/rest/v1/outreach_sequences?id=eq.${encodeURIComponent(seqId)}&user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({ status })
-          }
-        );
-      }
-
-      if (status === "Sent" && syncCrm && leadId) {
-        const nextFollowup = new Date(Date.now() + 3 * 86400000).toISOString();
-        await sbRequest(
-          cfg,
-          `/rest/v1/crm_leads?id=eq.${encodeURIComponent(leadId)}&user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              stage: "Contacted",
-              last_contacted_at: new Date().toISOString(),
-              next_followup_at: nextFollowup,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        await sbRequest(cfg, "/rest/v1/crm_activities", {
-          method: "POST",
-          body: JSON.stringify({
-            user_id: user.id,
-            lead_id: leadId,
-            type: "email_sent",
-            description: `Outreach email marked as sent. Lead stage moved to Contacted; follow-up scheduled for 3 days.`
-          })
-        }).catch(() => {});
-      }
-
-      return json({ ok: true });
-    } catch (err) {
-      return json({ error: "Could not update sequence." }, 500);
-    }
-  }
-
-  if (request.method === "DELETE") {
-    const seqId = url.searchParams.get("id") || url.pathname.split("/").pop();
-    if (!seqId || !REQUEST_ID_PATTERN.test(seqId)) {
-      return json({ error: "Valid sequence ID required." }, 400);
-    }
-    try {
-      const delRes = await sbRequest(
-        cfg,
-        `/rest/v1/outreach_sequences?id=eq.${encodeURIComponent(seqId)}&user_id=eq.${encodeURIComponent(user.id)}`,
-        { method: "DELETE" }
-      );
-      return json({ ok: delRes.ok });
-    } catch (err) {
-      return json({ error: "Could not delete sequence." }, 500);
-    }
-  }
-
-  return json({ error: "Method not allowed." }, 405);
-}
-
 // ============================================================================
-// 10-TOOL SUITE: OCR, SOCIAL, ANALYTICS, TEAM ADMIN, WORKFLOWS, DATA HANDLERS
+// 9-TOOL SUITE: OCR, SOCIAL, ANALYTICS, TEAM ADMIN, WORKFLOWS, DATA HANDLERS
 // ============================================================================
 
 function deterministicCrmScore(lead = {}) {
-  const name = lead.name || "Prospective Client";
-  const company = lead.company || "Enterprise Lead";
+  const name = lead.name || "Client Contact";
+  const company = lead.company || "Client Account";
   const role = String(lead.role || "").toLowerCase();
   const dealValue = Number(lead.deal_value) || 0;
   const stage = lead.stage || "New";
@@ -5997,43 +5406,16 @@ function deterministicCrmScore(lead = {}) {
   return {
     lead_score: score,
     conversion_likelihood: likelihood,
-    summary: `${name} at ${company} represents a ${likelihood.toLowerCase()}-intent prospect with ${role ? role : "decision-making authority"} and an estimated deal scope of $${dealValue.toLocaleString()}.`,
+    summary: `${name} at ${company} represents a ${likelihood.toLowerCase()}-readiness client inquiry with ${role ? role : "decision-making authority"} and an estimated scope of $${dealValue.toLocaleString()}.`,
     pain_points: [
       "Manual multi-step business overhead",
       "Fragmented software tool sprawl",
       "Need for scalable client turnaround times"
     ],
     recommended_action: score >= 75
-      ? "Initiate high-touch outreach sequence and propose a 15-minute workflow alignment call."
-      : "Send nurture sequence highlighting automation ROI and customer case studies.",
-    suggested_outreach_angle: `Focus on how automated workflows can eliminate manual processing for ${company}.`
-  };
-}
-
-function deterministicOutreachGenerate({ goal, recipient_name, company, tone, offer } = {}) {
-  const name = recipient_name || "there";
-  const comp = company || "your team";
-  const t = String(tone || "professional").toLowerCase();
-
-  const isCasual = t === "casual" || t === "friendly";
-  const greeting = isCasual ? `Hey ${name},` : `Hi ${name},`;
-
-  return {
-    initial: {
-      subject: `Quick question regarding ${comp}'s automation stack`,
-      alternative_subject: `Idea for ${name} & ${comp}`,
-      body: `${greeting}\n\nI came across ${comp} and noticed your team has been scaling operations recently.\n\nMost teams in your space spend 10+ hours a week managing manual data flow and disconnected tools. We built Jevexa AI Studio to unify chatbots, content engines, document OCR, and CRM outreach into one single workflow.\n\n${offer || "Would you be open to a 10-minute chat this Thursday to see how much overhead this could save your team?"}\n\nBest regards,\nJEVEXA AI Team`
-    },
-    followup_1: {
-      day: "Day 3",
-      subject: `Re: Quick question regarding ${comp}'s automation stack`,
-      body: `${greeting}\n\nFollowing up on my note from earlier this week. I know inboxes get crowded fast!\n\nJust wanted to share a quick 2-minute overview showing how teams streamline client turnaround by 60% without adding headcount.\n\nWould later this week or early next week work better for a quick touchbase?\n\nBest,\nJEVEXA AI Team`
-    },
-    followup_2: {
-      day: "Day 7",
-      subject: `Permission to close the loop?`,
-      body: `${greeting}\n\nI realize you're focused on higher-priority initiatives right now! If the timing isn't right, no worries at all.\n\nI'll step back for now, but feel free to bookmark jevexa.net whenever workflow automation becomes a priority for ${comp}.\n\nWishing you continued success,\nJEVEXA AI Team`
-    }
+      ? "Prepare a tailored project scope document and schedule a requested alignment call."
+      : "Update account notes with relevant product documentation and review requirements at next scheduled check-in.",
+    suggested_next_step: `Review how unified workflow tools can simplify document and data operations for ${company}.`
   };
 }
 
@@ -6183,8 +5565,8 @@ function deterministicAnalyticsReport(metrics, businessType, timeframe) {
         `Strong cash generation with a net profit margin of ${netMargin}%.`
       ],
       top_risks: [
-        `Acquisition velocity may saturate organic channels; consider dedicated outbound experiments.`,
-        `Customer expansion revenue represents <15% of ARR; prioritize upsell workflows.`
+        `Acquisition velocity may rely heavily on organic search; diversify content marketing and partner referrals.`,
+        `Customer expansion revenue represents <15% of ARR; prioritize product-led onboarding workflows.`
       ],
       forecast: {
         conservative: Math.round(totalRevenue * conservativeGrowth),
@@ -6218,17 +5600,17 @@ function deterministicWorkflowRun(steps, inputData) {
         lead_score: 88,
         conversion_likelihood: "High",
         status: "Qualified",
-        action: `Lead ${leadName} at ${leadCompany} verified. Ready for immediate outreach.`
+        action: `Inbound inquiry from ${leadName} at ${leadCompany} analyzed and ready for team review.`
       };
       currentContext.leadScore = stepOutput;
-    } else if (stepType === "generate_outreach") {
+    } else if (stepType === "draft_content") {
       stepOutput = {
-        sequence_status: "Drafted",
-        steps_count: 3,
-        primary_subject: `Quick question regarding ${currentContext.company || "your infrastructure"}`,
-        ready_to_send: true
+        content_status: "Drafted",
+        format: "Summary & Brief",
+        primary_subject: `Executive brief for ${currentContext.company || "your project"}`,
+        ready_for_review: true
       };
-      currentContext.outreach = stepOutput;
+      currentContext.draftContent = stepOutput;
     } else if (stepType === "social_draft") {
       stepOutput = {
         platform: "linkedin",
@@ -7049,7 +6431,7 @@ async function handleAnalyticsFetchUrl(request, env) {
     }
   }
 
-  // 2. Website / E-Commerce Store URL Scraping & Signal Extraction
+  // 2. Website / E-Commerce Store URL Signal Audit (user-submitted URL)
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 9500);
   const startTime = Date.now();
@@ -8217,11 +7599,11 @@ function generateContextualSupportResponse(message, history = []) {
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 3.0x, Deep Reasoning 18.0x; Web Search +5 cr; Image +2 / PDF +4 / ZIP +5). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
     }
-    return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 10 AI tools, Web Search ya account madad ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein ya hello@jevexa.net par email karein.";
+    return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 9 AI tools, Web Search ya account madad ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein ya hello@jevexa.net par email karein.";
   }
 
   if (/^(?:hi|hello|hey|aoa|salam|good\s+(?:morning|afternoon|evening))\b[!.?]*$/i.test(raw)) {
-    return "Hello! Welcome to JEVEXA Support. How can I help you today? Feel free to ask about our plans (/pricing), credits, any of our 10 AI tools, or account troubleshooting.";
+    return "Hello! Welcome to JEVEXA Support. How can I help you today? Feel free to ask about our plans (/pricing), credits, any of our 9 AI tools, or account troubleshooting.";
   }
 
   if (/offline|connect|network|internet|connection/i.test(q)) {
@@ -8237,7 +7619,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$12/mo** billed annually at **$144/yr**, saving 20%):\n• **10,000 credits/month** across all 10 AI Studio tools\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\nCompare all plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$12/mo** billed annually at **$144/yr**, saving 20%):\n• **10,000 credits/month** across all 9 AI Studio tools\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\nCompare all plans at /pricing.";
   }
 
   if (/credit|token|balance|quota|rate limit|welcome|per message/i.test(q)) {
@@ -8249,7 +7631,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|data)\b/i.test(q)) {
-    return "JEVEXA AI Studio includes **10 live business tools** accessible from the main studio:\n• **AI Chat** (multi-engine, memory, file uploads & Web Search)\n• **Content Generation** & **Email Outreach AI**\n• **Document AI & OCR**, **Business Analytics** & **Data Management**\n• **Mini CRM**, **Social Media Assistant**, **Workflow Automation** & **Team Admin**\nSign in to test all 10 tools with your 100 free credits!";
+    return "JEVEXA AI Studio includes **9 live business tools** accessible from the main studio:\n• **AI Chat** (multi-engine, memory, file uploads & Web Search)\n• **Content Generation** (blogs, copywriting, product descriptions)\n• **Document AI & OCR**, **Business Analytics** & **Data Management**\n• **Mini CRM**, **Social Media Assistant**, **Workflow Automation** & **Team Admin**\nSign in to test all 9 tools with your 100 free credits!";
   }
 
   if (/think|reasoning|model|search|upload|attachment|pdf|zip|file/i.test(q)) {
@@ -8264,7 +7646,7 @@ function generateContextualSupportResponse(message, history = []) {
     return "To sign in or create your account:\n• Click **Get Started** or **Login** in the top navigation bar.\n• New accounts receive **100 free welcome credits** immediately.\n• If you forgot your password, click **Forgot password?** inside the sign-in dialog to reset it.";
   }
 
-  return "Happy to help! Tell me what you'd like to know about JEVEXA—such as plan pricing (/pricing), credit usage, Web Search, file uploads, or any of our 10 AI tools—and I'll give you a direct answer. You can also click **Talk to Human Agent** anytime.";
+  return "Happy to help! Tell me what you'd like to know about JEVEXA—such as plan pricing (/pricing), credit usage, Web Search, file uploads, or any of our 9 AI tools—and I'll give you a direct answer. You can also click **Talk to Human Agent** anytime.";
 }
 
 async function handleSupportAi(request, env) {
@@ -8307,7 +7689,7 @@ RESPONSE STYLE:
 LANGUAGE RULE: Always respond in ${detectedLang.label || "the exact language and script of the user's message"} (English, Roman Urdu, Urdu script, Arabic, Hindi, etc.).
 
 ACCURATE PLATFORM FACTS:
-- 10 live Studio tools: AI Chat, Content Generation, Email & Outreach AI, Mini CRM, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, and Data Management.
+- 9 live Studio tools: AI Chat, Content Generation, Mini CRM, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, and Data Management.
 - Plans (one-time credit purchases, no auto-renewal, 20% annual discount, 7-day refund policy if <10% used at /refund-policy):
   * Free ($0): 100 welcome credits (15 cr/day cap), Core Engine (1.0x), Thinking Off, Web Search locked, up to 5 images (5 MB).
   * Lite ($5/mo, $48/yr): 2,500 credits/mo, Pro Engine (3.0x), Thinking Off, Images + PDF + ZIP unlocked.
@@ -9439,19 +8821,11 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/data": { alias: "/tools/data-management" },
   "/tools/mini-crm": {
     canonical: "/tools/mini-crm",
-    title: "AI Mini CRM & Intelligent Lead Scoring | JEVEXA",
-    description: "Track prospects, score lead readiness with AI, log pipeline stages, and trigger personalized follow-ups.",
-    h1: "AI Mini CRM &amp; <span class=\"text-gradient\">Lead Scoring</span>"
+    title: "AI Mini CRM & Deal Pipeline Management | JEVEXA",
+    description: "Track client accounts, qualify inbound inquiries with AI, log pipeline stages, and organize follow-up notes.",
+    h1: "AI Mini CRM &amp; <span class=\"text-gradient\">Pipeline Workspace</span>"
   },
-  "/tools/crm": { alias: "/tools/mini-crm" },
-  "/tools/outreach-generator": {
-    canonical: "/tools/outreach-generator",
-    title: "AI Email & Cold Outreach Sequence Generator | JEVEXA",
-    description: "Build personalized multi-touch cold email sequences, follow-ups, and objection replies designed for B2B conversion.",
-    h1: "AI Outreach <span class=\"text-gradient\">Sequence Generator</span>"
-  },
-  "/tools/outreach": { alias: "/tools/outreach-generator" },
-  "/tools/email-outreach": { alias: "/tools/outreach-generator" }
+  "/tools/crm": { alias: "/tools/mini-crm" }
 });
 
 function resolveToolSeoMeta(pathname) {
@@ -9525,14 +8899,6 @@ export default {
 
     if (url.pathname === "/api/crm/leads" || url.pathname.startsWith("/api/crm/leads/")) {
       return handleCrmLeads(request, env, ctx);
-    }
-
-    if (url.pathname === "/api/outreach/generate") {
-      return handleOutreachGenerate(request, env, ctx);
-    }
-
-    if (url.pathname === "/api/outreach/sequences" || url.pathname.startsWith("/api/outreach/sequences/")) {
-      return handleOutreachSequences(request, env, ctx);
     }
 
     if (url.pathname === "/api/ocr/extract") {
@@ -9658,7 +9024,6 @@ export default {
                 { service_key: "ai_chat_ultra", display_name: "AI Chat — Ultra Reasoning (Priority)", integration_status: "available", fixed_credits: 18, credits_per_1000_tokens: null, enabled: true },
                 { service_key: "content_generation", display_name: "Content Generation", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
                 { service_key: "mini_crm", display_name: "Mini CRM", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "email_outreach", display_name: "Email & Outreach AI", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
                 { service_key: "document_ocr", display_name: "Document AI & OCR", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
                 { service_key: "social_assistant", display_name: "Social Media Assistant", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
                 { service_key: "business_analytics", display_name: "Business Analytics", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },

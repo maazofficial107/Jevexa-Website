@@ -187,7 +187,7 @@ test("3. Worker chat responses always emit charged_credits, creditsUsed, credits
   }
 });
 
-test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Offline->Online across all 10 workspaces, guaranteed Used Credits & clean Support AI", async (t) => {
+test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Offline->Online across all 9 workspaces, guaranteed Used Credits & clean Support AI", async (t) => {
   const chromeBin = findChromeBinary();
   if (!chromeBin) {
     t.skip("Chrome/Edge binary not found");
@@ -448,8 +448,8 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         t2
       };
     })()`);
-    assert.equal(headerCheck.badgeCount, 10, "All 10 workspaces must render a connectivity badge");
-    assert.equal(headerCheck.allOnline, true, "All 10 connectivity badges must initialize to Online");
+    assert.equal(headerCheck.badgeCount, 9, "All 9 workspaces must render a connectivity badge");
+    assert.equal(headerCheck.allOnline, true, "All 9 connectivity badges must initialize to Online");
     assert.equal(headerCheck.titleText, "Jevexa AI", "Header badge must show Jevexa AI");
     assert.equal(headerCheck.chatStatusText, "AI chat • Online");
     assert.ok(headerCheck.headerHeight <= 40, `Compact top header must be <= 40px (got ${headerCheck.headerHeight})`);
@@ -671,7 +671,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
       };
     })()`);
     assert.equal(offlineState.bodyOffline, true);
-    assert.equal(offlineState.allOffline, true, "All 10 workspaces must switch immediately to Offline");
+    assert.equal(offlineState.allOffline, true, "All 9 workspaces must switch immediately to Offline");
     assert.equal(offlineState.chatStatus, "Offline");
     assert.match(offlineState.creditNotice, /offline/i);
     assert.equal(offlineState.userMsgCount, 1, "Offline send must not append or send message");
@@ -690,7 +690,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
       };
     })()`);
     assert.equal(restoredState.bodyOffline, false);
-    assert.equal(restoredState.allOnline, true, "All 10 workspaces must automatically switch back to Online");
+    assert.equal(restoredState.allOnline, true, "All 9 workspaces must automatically switch back to Online");
 
     // D. Verify Support AI client sanitization strips raw *** artifacts
     await cdp.eval(`

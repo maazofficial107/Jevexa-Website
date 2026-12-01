@@ -3313,8 +3313,8 @@ function initializePackagePricing() {
         amount.dataset.yearly = String(plan.annualEligible ? annualEquivalent : plan.monthlyPrice);
         amount.dataset.annualEligible = String(plan.annualEligible);
         amount.textContent = formatPackagePrice(plan.monthlyPrice);
-        period.dataset.monthlyLabel = plan.annualEligible ? 'monthly credit package' : 'credit package';
-        period.dataset.yearlyLabel = plan.annualEligible ? 'per month (annual equivalent)' : 'credit package';
+        period.dataset.monthlyLabel = plan.annualEligible ? 'per month' : 'per plan';
+        period.dataset.yearlyLabel = plan.annualEligible ? 'per month (billed annually)' : 'per plan';
         if (!plan.annualEligible) return;
         if (!original || !annualNote) {
             console.error(`Annual pricing markup is incomplete for "${planName}".`);
@@ -3323,13 +3323,13 @@ function initializePackagePricing() {
         original.textContent = `$${formatPackagePrice(plan.monthlyPrice)} / mo`;
         original.hidden = true;
         const annualTotal = annualEquivalent * 12;
-        annualNote.textContent = `$${formatPackagePrice(annualTotal, true)} for 12 months, paid once`;
+        annualNote.textContent = `$${formatPackagePrice(annualTotal, true)} billed annually · cancel anytime`;
         annualNote.hidden = true;
         const badge20 = card.querySelector('[data-badge-20-off]');
         if (badge20) badge20.hidden = true;
         const discountTag = card.querySelector('[data-annual-discount]');
         if (discountTag) {
-            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with the annual package · paid once`;
+            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr)`;
         }
     });
 }
@@ -4652,7 +4652,7 @@ const JEVEXA_PLANS = {
     const sandboxCheckoutAvailable = window.JEVEXA_SUPABASE_CONFIG?.safepaySandboxEnabled === true;
     const checkoutNotice = document.getElementById('pricingCheckoutNotice');
     if (checkoutNotice && sandboxCheckoutAvailable) {
-        checkoutNotice.textContent = 'Safepay sandbox checkout is active for testing. Purchases are one-time and do not auto-renew.';
+        checkoutNotice.textContent = 'Secure subscription checkout is active. Monthly and annual plans renew automatically and can be cancelled anytime.';
     }
     const planCreditMap = { starter: '2,500', pro: '10,000', business: '22,000', ultra: '40,000' };
     document.querySelectorAll('[data-plan]').forEach(button => {
@@ -4680,12 +4680,14 @@ const JEVEXA_PLANS = {
         const descEl = document.getElementById('activationModalDesc');
         const planInput = document.getElementById('activationPlanInput');
         const cycleInput = document.getElementById('activationCycleInput');
+        const checkoutLink = document.getElementById('activationCheckoutLink');
         const emailInput = document.getElementById('activationEmail');
         const statusEl = document.getElementById('activationStatus');
-        if (titleEl) titleEl.textContent = `Activate ${planMeta.name} (${cycle === 'yearly' ? 'Annual' : 'Monthly'})`;
-        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${displayTotal} (${creditsLabel} cr/mo). Submit your email or WhatsApp for your payment link and priority activation.`;
+        if (titleEl) titleEl.textContent = `Subscribe to ${planMeta.name} (${cycle === 'yearly' ? 'Annual' : 'Monthly'})`;
+        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${displayTotal}${cycle === 'yearly' ? '/yr' : '/mo'} (${creditsLabel} cr/mo · cancel anytime). Submit your email or WhatsApp for your checkout link.`;
         if (planInput) planInput.value = normalizedPlan;
         if (cycleInput) cycleInput.value = cycle;
+        if (checkoutLink) checkoutLink.href = `/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${cycle === 'yearly' ? 'annual' : 'monthly'}`;
         if (emailInput && currentUser?.email && !emailInput.value) emailInput.value = currentUser.email;
         if (statusEl) { statusEl.hidden = true; statusEl.textContent = ''; }
         modal.hidden = false;

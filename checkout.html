@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout &amp; Plan Summary | JEVEXA AI Automation Studio</title>
+    <meta name="description" content="Complete your JEVEXA monthly or annual SaaS subscription checkout. Instant digital credit activation across Lite ($5/mo), Pro ($15/mo), Max ($29/mo), and Ultra ($49/mo).">
+    <meta name="keywords" content="JEVEXA, checkout, AI subscription, Lite, Pro, Max, Ultra, digital SaaS checkout">
+    <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#0a0a1f">
+    <link rel="canonical" href="https://jevexa.net/checkout">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="JEVEXA AI Automation Studio">
+    <meta property="og:title" content="Checkout &amp; Plan Summary | JEVEXA AI Automation Studio">
+    <meta property="og:description" content="Review your selected JEVEXA SaaS plan, monthly credit allocation, digital delivery terms, and proceed to secure payment.">
+    <meta property="og:url" content="https://jevexa.net/checkout">
+    <meta property="og:image" content="https://jevexa.net/assets/og-image.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Checkout &amp; Plan Summary | JEVEXA AI Automation Studio">
+    <meta name="twitter:description" content="Review your selected JEVEXA SaaS plan, monthly credit allocation, digital delivery terms, and proceed to secure payment.">
+    <meta name="twitter:image" content="https://jevexa.net/assets/og-image.png">
+
+    <base href="/">
+
+    <!-- Icons -->
+    <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
+    <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
+    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/premium.css">
+</head>
+<body>
+    <div class="mesh-bg">
+        <div class="mesh-blob blob-1"></div>
+        <div class="mesh-blob blob-2"></div>
+        <div class="mesh-blob blob-3"></div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="navbar" id="navbar">
+        <div class="nav-container">
+            <a href="/" class="logo">
+                <span class="logo-icon"><i class="fas fa-robot"></i></span>
+                <div class="logo-texts">
+                    <span class="logo-text">JEVEXA</span>
+                    <span class="logo-sub">AI STUDIO</span>
+                </div>
+            </a>
+            <ul class="nav-links" id="navLinks">
+                <li><a href="/" class="nav-link">Home</a></li>
+                <li><a href="/#features" class="nav-link">Features</a></li>
+                <li><a href="/pricing" class="nav-link">Pricing</a></li>
+                <li><a href="/about" class="nav-link">About</a></li>
+                <li><a href="/contact" class="nav-link">Contact</a></li>
+                <li class="nav-link-mobile"><a href="/" class="nav-link nav-link-cta">Open Studio</a></li>
+            </ul>
+            <div class="nav-actions">
+                <a href="/pricing" class="btn btn-nav">
+                    <span>All Plans</span>
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+                <button type="button" class="mobile-toggle" id="mobileToggle" aria-label="Open navigation menu" aria-controls="navLinks" aria-expanded="false">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="public-page">
+        <div class="container">
+            <div class="page-hero">
+                <span class="page-tag"><i class="fas fa-lock"></i> Secure SaaS Checkout</span>
+                <h1 class="page-title">Plan <span class="gradient-text">Checkout</span></h1>
+                <p class="page-subtitle">Select your monthly or annual subscription plan below. Credits unlock automatically in your account wallet within seconds after payment confirmation.</p>
+            </div>
+
+            <div class="checkout-shell">
+                <!-- Left: Plan Selection & Customer Details -->
+                <div class="checkout-panel glass">
+                    <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-bottom:14px;">1. Select Your Subscription Plan</h2>
+
+                    <div class="checkout-plan-tabs" role="tablist" aria-label="Choose JEVEXA plan">
+                        <button type="button" class="checkout-plan-tab" data-checkout-plan="lite" aria-selected="false">
+                            <strong>Lite</strong>
+                            <span>$5/mo</span>
+                        </button>
+                        <button type="button" class="checkout-plan-tab active" data-checkout-plan="pro" aria-selected="true">
+                            <strong>Pro</strong>
+                            <span>$15/mo</span>
+                        </button>
+                        <button type="button" class="checkout-plan-tab" data-checkout-plan="max" aria-selected="false">
+                            <strong>Max</strong>
+                            <span>$29/mo</span>
+                        </button>
+                        <button type="button" class="checkout-plan-tab" data-checkout-plan="ultra" aria-selected="false">
+                            <strong>Ultra</strong>
+                            <span>$49/mo</span>
+                        </button>
+                    </div>
+
+                    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:24px;">
+                        <button type="button" class="btn btn-primary" data-checkout-cycle="monthly" id="checkoutMonthlyBtn" style="flex:1; min-width:140px; justify-content:center;">Monthly Billing</button>
+                        <button type="button" class="btn btn-outline" data-checkout-cycle="annual" id="checkoutAnnualBtn" style="flex:1; min-width:140px; justify-content:center;">Annual Billing (Save 20%)</button>
+                    </div>
+
+                    <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:12px;">2. Account &amp; Payment Confirmation</h2>
+                    <form id="checkoutForm" style="display:flex; flex-direction:column; gap:14px;">
+                        <div>
+                            <label for="checkoutEmail" style="display:block; font-size:0.86rem; font-weight:600; color:var(--text); margin-bottom:6px;">Account Email *</label>
+                            <input id="checkoutEmail" type="email" required placeholder="you@company.com" autocomplete="email" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:0.95rem;">
+                        </div>
+                        <div>
+                            <label for="checkoutWhatsapp" style="display:block; font-size:0.86rem; font-weight:600; color:var(--text); margin-bottom:6px;">WhatsApp / Phone (Optional)</label>
+                            <input id="checkoutWhatsapp" type="text" placeholder="+92 323 7776107" autocomplete="tel" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:0.95rem;">
+                        </div>
+
+                        <p style="font-size:0.84rem; color:var(--text-muted); line-height:1.55;">
+                            Payments are processed securely via authorized third-party payment processors &amp; Merchant of Record partners (including Paddle, PayFast, and Safepay). By continuing, you agree to our
+                            <a href="/terms" style="color:var(--cyan);">Terms of Service</a>,
+                            <a href="/privacy-policy" style="color:var(--cyan);">Privacy Policy</a>,
+                            <a href="/refund-policy" style="color:var(--cyan);">Refund Policy</a>, and
+                            <a href="/service-delivery-policy" style="color:var(--cyan);">Service Delivery Policy</a>.
+                        </p>
+
+                        <div id="checkoutStatus" role="status" aria-live="polite" style="display:none; padding:12px 14px; border-radius:10px; font-size:0.9rem; line-height:1.5;"></div>
+
+                        <button id="checkoutSubmitBtn" type="submit" class="btn btn-primary" style="width:100%; justify-content:center; padding:14px;">
+                            <span>Continue to Payment</span>
+                            <i class="fas fa-arrow-right"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Right: Live Order Summary -->
+                <aside class="checkout-panel glass" aria-label="Subscription order summary">
+                    <div class="badge" style="margin-bottom:12px;"><i class="fas fa-receipt"></i> ORDER SUMMARY</div>
+                    <h2 id="summaryPlanName" style="font-family:var(--font-display); font-size:1.45rem; margin-bottom:6px;">JEVEXA Pro Plan</h2>
+                    <p id="summaryPlanTagline" style="font-size:0.9rem; color:var(--text-muted); margin-bottom:18px;">For creators &amp; builders with live web search</p>
+
+                    <div class="checkout-summary-row">
+                        <span>Billing Cycle</span>
+                        <strong id="summaryCycle">Monthly (Auto-renews)</strong>
+                    </div>
+                    <div class="checkout-summary-row">
+                        <span>Credit Allocation</span>
+                        <strong id="summaryCredits">10,000 credits / month</strong>
+                    </div>
+                    <div class="checkout-summary-row">
+                        <span>AI Engines Included</span>
+                        <strong id="summaryEngines">Core (1.0x) &amp; Pro (3.0x)</strong>
+                    </div>
+                    <div class="checkout-summary-row">
+                        <span>Thinking &amp; Search</span>
+                        <strong id="summaryPerks">Low/Med Thinking · 15 searches/day</strong>
+                    </div>
+                    <div class="checkout-summary-row">
+                        <span>Included Studio Tools</span>
+                        <strong>All 10 Live AI Tools</strong>
+                    </div>
+
+                    <div class="checkout-summary-total">
+                        <div>
+                            <span style="display:block; font-size:0.82rem; color:var(--text-muted);">Total Due Today</span>
+                            <span id="summaryRenewalNote" style="font-size:0.8rem; color:var(--text-secondary);">Renews monthly · Cancel anytime</span>
+                        </div>
+                        <strong class="total-price" id="summaryTotalPrice">$15.00</strong>
+                    </div>
+
+                    <ul class="checkout-compliance-list">
+                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> Credits unlock automatically in your account wallet within seconds (15 minutes max) after payment confirmation. No physical goods shipped.</span></li>
+                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancel Anytime &amp; 7-Day Refund:</strong> Cancel before your next billing cycle via Account Settings or <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a>. Eligible 7-day refunds (&lt;10% credits used) processed within 24h (Mon–Sat).</span></li>
+                        <li><i class="fas fa-headset"></i> <span><strong>Merchant Support:</strong> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></span></li>
+                    </ul>
+                </aside>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-grid">
+                <div class="footer-brand">
+                    <a href="/" class="logo">
+                        <span class="logo-icon"><i class="fas fa-robot"></i></span>
+                        <div class="logo-texts">
+                            <span class="logo-text">JEVEXA</span>
+                            <span class="logo-sub">AI STUDIO</span>
+                        </div>
+                    </a>
+                    <p>Autonomous multi-model AI Studio engineering chatbots, automated copy generation, and intelligent business tooling.</p>
+                    <div class="footer-business-info">
+                        <p><strong>JEVEXA (Individual / Sole Proprietorship)</strong></p>
+                        <p><i class="fas fa-location-dot" aria-hidden="true"></i> Yazman, Punjab, Pakistan</p>
+                        <p><i class="fas fa-phone" aria-hidden="true"></i> <a href="tel:+923237776107">+92 323 7776107</a></p>
+                        <p><i class="fas fa-envelope" aria-hidden="true"></i> Support: <a href="mailto:hello@jevexa.net">hello@jevexa.net</a> · Billing: <a href="mailto:billing@jevexa.net">billing@jevexa.net</a></p>
+                    </div>
+                </div>
+                <div class="footer-links-group">
+                    <div>
+                        <h4>Product</h4>
+                        <a href="/#features">Features</a>
+                        <a href="/pricing">Pricing</a>
+                        <a href="/checkout">Checkout</a>
+                        <a href="/#how">Process</a>
+                        <a href="/#faq">FAQ</a>
+                    </div>
+                    <div>
+                        <h4>Company</h4>
+                        <a href="/about">About Us</a>
+                        <a href="/privacy-policy#security">Security</a>
+                        <a href="/contact">Contact</a>
+                    </div>
+                    <div>
+                        <h4>Legal</h4>
+                        <a href="/terms">Terms of Service</a>
+                        <a href="/privacy-policy">Privacy Policy</a>
+                        <a href="/refund-policy">Refund Policy</a>
+                        <a href="/service-delivery-policy">Service Delivery Policy</a>
+                    </div>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>© 2026 JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            const toggle = document.getElementById('mobileToggle');
+            const navLinks = document.getElementById('navLinks');
+            if (toggle && navLinks) {
+                toggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const isOpen = navLinks.classList.toggle('open');
+                    toggle.classList.toggle('active', isOpen);
+                    toggle.setAttribute('aria-expanded', String(isOpen));
+                });
+                document.addEventListener('click', (e) => {
+                    if (navLinks.classList.contains('open') && !navLinks.contains(e.target) && !toggle.contains(e.target)) {
+                        navLinks.classList.remove('open');
+                        toggle.classList.remove('active');
+                        toggle.setAttribute('aria-expanded', 'false');
+                    }
+                });
+            }
+
+            const PLANS = {
+                lite: {
+                    name: 'JEVEXA Lite Plan',
+                    tagline: 'Fast daily AI & document workflows',
+                    monthlyPrice: 5,
+                    annualPrice: 48,
+                    monthlyCredits: '2,500 credits / month',
+                    annualCredits: '30,000 credits / year (2,500/mo)',
+                    engines: 'Core (1.0x) & Pro (3.0x)',
+                    perks: 'PDF & ZIP uploads (10 MB)'
+                },
+                pro: {
+                    name: 'JEVEXA Pro Plan',
+                    tagline: 'For creators & builders with live web search',
+                    monthlyPrice: 15,
+                    annualPrice: 144,
+                    monthlyCredits: '10,000 credits / month',
+                    annualCredits: '120,000 credits / year (10,000/mo)',
+                    engines: 'Core (1.0x) & Pro (3.0x)',
+                    perks: 'Low/Med Thinking · 15 searches/day'
+                },
+                max: {
+                    name: 'JEVEXA Max Plan',
+                    tagline: 'Deep reasoning & high-volume team workflows',
+                    monthlyPrice: 29,
+                    annualPrice: 278.40,
+                    monthlyCredits: '22,000 credits / month',
+                    annualCredits: '264,000 credits / year (22,000/mo)',
+                    engines: 'Core, Pro & Deep Reasoning (18.0x)',
+                    perks: 'High Thinking · 50 searches/day · 50 seats'
+                },
+                ultra: {
+                    name: 'JEVEXA Ultra Plan',
+                    tagline: 'Maximum reasoning depth & agency scale',
+                    monthlyPrice: 49,
+                    annualPrice: 470.40,
+                    monthlyCredits: '40,000 credits / month',
+                    annualCredits: '480,000 credits / year (40,000/mo)',
+                    engines: 'Ultra Deep Reasoning Priority (18.0x)',
+                    perks: 'Max Thinking · 150 searches/day · 250 seats'
+                }
+            };
+
+            const params = new URLSearchParams(window.location.search || '');
+            const rawPlan = (params.get('plan') || 'pro').trim().toLowerCase();
+            const aliasMap = { starter: 'lite', lite: 'lite', pro: 'pro', business: 'max', max: 'max', ultra: 'ultra' };
+            let selectedPlan = aliasMap[rawPlan] || 'pro';
+            const rawCycle = (params.get('cycle') || 'monthly').trim().toLowerCase();
+            let selectedCycle = (rawCycle === 'annual' || rawCycle === 'yearly') ? 'annual' : 'monthly';
+
+            function renderSummary() {
+                const plan = PLANS[selectedPlan] || PLANS.pro;
+                const isAnnual = selectedCycle === 'annual';
+                const price = isAnnual ? plan.annualPrice : plan.monthlyPrice;
+
+                document.querySelectorAll('[data-checkout-plan]').forEach(btn => {
+                    const active = btn.getAttribute('data-checkout-plan') === selectedPlan;
+                    btn.classList.toggle('active', active);
+                    btn.setAttribute('aria-selected', String(active));
+                });
+
+                const monthlyBtn = document.getElementById('checkoutMonthlyBtn');
+                const annualBtn = document.getElementById('checkoutAnnualBtn');
+                if (monthlyBtn && annualBtn) {
+                    monthlyBtn.className = isAnnual ? 'btn btn-outline' : 'btn btn-primary';
+                    annualBtn.className = isAnnual ? 'btn btn-primary' : 'btn btn-outline';
+                }
+
+                document.getElementById('summaryPlanName').textContent = plan.name;
+                document.getElementById('summaryPlanTagline').textContent = plan.tagline;
+                document.getElementById('summaryCycle').textContent = isAnnual ? 'Annual (Save 20%)' : 'Monthly (Auto-renews)';
+                document.getElementById('summaryCredits').textContent = isAnnual ? plan.annualCredits : plan.monthlyCredits;
+                document.getElementById('summaryEngines').textContent = plan.engines;
+                document.getElementById('summaryPerks').textContent = plan.perks;
+                document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}`;
+                document.getElementById('summaryRenewalNote').textContent = isAnnual
+                    ? 'Billed annually · Cancel anytime'
+                    : 'Renews monthly · Cancel anytime';
+            }
+
+            document.querySelectorAll('[data-checkout-plan]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    selectedPlan = btn.getAttribute('data-checkout-plan') || 'pro';
+                    renderSummary();
+                });
+            });
+
+            document.querySelectorAll('[data-checkout-cycle]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    selectedCycle = btn.getAttribute('data-checkout-cycle') === 'annual' ? 'annual' : 'monthly';
+                    renderSummary();
+                });
+            });
+
+            renderSummary();
+
+            const form = document.getElementById('checkoutForm');
+            const submitBtn = document.getElementById('checkoutSubmitBtn');
+            const statusBox = document.getElementById('checkoutStatus');
+
+            form?.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const email = document.getElementById('checkoutEmail')?.value?.trim() || '';
+                const whatsapp = document.getElementById('checkoutWhatsapp')?.value?.trim() || '';
+                if (!email) return;
+
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span>Processing…</span> <i class="fas fa-spinner fa-spin"></i>';
+                statusBox.style.display = 'none';
+
+                try {
+                    const res = await fetch('/api/billing/request-activation', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            plan: selectedPlan,
+                            cycle: selectedCycle === 'annual' ? 'yearly' : 'monthly',
+                            email,
+                            whatsapp
+                        })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    statusBox.style.display = 'block';
+                    if (res.ok && data.ok) {
+                        statusBox.style.background = 'rgba(34, 197, 94, 0.15)';
+                        statusBox.style.color = '#4ade80';
+                        statusBox.textContent = data.message || 'Checkout request received! We will send your payment link to your inbox shortly (within 24 hours Mon–Sat).';
+                        form.reset();
+                    } else {
+                        statusBox.style.background = 'rgba(239, 68, 68, 0.15)';
+                        statusBox.style.color = '#f87171';
+                        statusBox.textContent = data.error || 'Could not initiate checkout right now. Please email billing@jevexa.net.';
+                    }
+                } catch {
+                    statusBox.style.display = 'block';
+                    statusBox.style.background = 'rgba(239, 68, 68, 0.15)';
+                    statusBox.style.color = '#f87171';
+                    statusBox.textContent = 'Network error. Please email billing@jevexa.net or call +92 323 7776107.';
+                } finally {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<span>Continue to Payment</span> <i class="fas fa-arrow-right"></i>';
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

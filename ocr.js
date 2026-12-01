@@ -106,7 +106,7 @@ Tax ID: 94-3829104
 INVOICE #: INV-2026-8842
 Date: 2026-11-15
 Due Date: 2026-11-29
-Billed To: Jevexa Operations LLC (ops@jevexa.net)
+Billed To: JEVEXA (billing@jevexa.net)
 
 Items:
 1. High-Performance GPU Cluster Node (Nov 2026) - Qty: 1 - Unit Price: $450.00 - Total: $450.00

@@ -18063,6 +18063,258 @@ html.jevexa-reduce-motion *::after {
     }
 }
 
+/* Global Footer Business Identity & Contact Details */
+.footer-brand .footer-business-info {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-width: 340px;
+}
+.footer-brand .footer-business-info p {
+    margin: 0;
+    max-width: none;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.footer-brand .footer-business-info i {
+    color: var(--cyan);
+    width: 14px;
+    text-align: center;
+    flex-shrink: 0;
+}
+.footer-brand .footer-business-info strong {
+    color: var(--text);
+    font-weight: 600;
+}
+.footer-brand .footer-business-info a {
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: color 0.25s ease;
+}
+.footer-brand .footer-business-info a:hover {
+    color: var(--cyan);
+    text-decoration: underline;
+}
+
+/* Business & Support Contact Card (/contact) */
+.business-contact-card {
+    padding: 24px;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(145deg, rgba(139, 92, 246, 0.14), rgba(6, 182, 212, 0.08));
+    border: 1px solid rgba(167, 139, 250, 0.35);
+    margin-bottom: 18px;
+    backdrop-filter: blur(16px);
+}
+.business-contact-card h3 {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.business-contact-card h3 i {
+    color: var(--cyan);
+}
+.business-contact-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.business-contact-list li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.92rem;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+.business-contact-list li span.bc-label {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+.business-contact-list li a {
+    color: var(--cyan);
+    font-weight: 600;
+    text-decoration: none;
+}
+.business-contact-list li a:hover {
+    text-decoration: underline;
+}
+
+/* Public Tool Catalog Grid on /pricing */
+.pricing-catalog-wrap {
+    margin-top: 40px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 28px;
+}
+.pricing-catalog-wrap h2 {
+    font-size: 1.35rem;
+    margin-bottom: 8px;
+}
+.pricing-catalog-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+    gap: 14px;
+    margin-top: 18px;
+}
+.pricing-catalog-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    text-decoration: none;
+    color: var(--text);
+    transition: border-color 0.25s ease, transform 0.25s ease;
+}
+.pricing-catalog-item:hover {
+    border-color: rgba(34, 211, 238, 0.45);
+    transform: translateY(-2px);
+}
+.pricing-catalog-item strong {
+    font-size: 0.96rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.pricing-catalog-item strong i {
+    color: var(--cyan);
+}
+.pricing-catalog-item span {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    line-height: 1.45;
+}
+
+/* Checkout Page (/checkout) */
+.checkout-shell {
+    max-width: 1060px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 28px;
+    align-items: start;
+}
+.checkout-panel {
+    padding: 32px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(18px);
+}
+.checkout-plan-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+}
+.checkout-plan-tab {
+    padding: 12px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-secondary);
+    cursor: pointer;
+    text-align: center;
+    font: inherit;
+    transition: all 0.2s ease;
+}
+.checkout-plan-tab strong {
+    display: block;
+    color: var(--text);
+    font-size: 0.96rem;
+}
+.checkout-plan-tab span {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+.checkout-plan-tab.active {
+    border-color: var(--primary);
+    background: rgba(139, 92, 246, 0.16);
+    box-shadow: 0 0 24px rgba(139, 92, 246, 0.22);
+}
+.checkout-summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.93rem;
+    color: var(--text-secondary);
+}
+.checkout-summary-row:last-of-type {
+    border-bottom: 0;
+}
+.checkout-summary-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(139, 92, 246, 0.3);
+}
+.checkout-summary-total strong.total-price {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    background: var(--gradient-text);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+.checkout-compliance-list {
+    list-style: none;
+    padding: 0;
+    margin: 18px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+}
+.checkout-compliance-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    line-height: 1.5;
+}
+.checkout-compliance-list li i {
+    color: var(--cyan);
+    margin-top: 3px;
+    flex-shrink: 0;
+}
+@media (max-width: 860px) {
+    .checkout-shell {
+        grid-template-columns: 1fr;
+    }
+    .checkout-plan-tabs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+
 
 
 

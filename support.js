@@ -93,7 +93,7 @@
         const lines = cleanText.split(/\n/);
         lines.forEach((line, lineIdx) => {
             if (lineIdx > 0) parent.appendChild(document.createElement('br'));
-            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|about|contact|terms|privacy-policy)\b|hello@jevexa\.net)/g;
+            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|privacy-policy)\b|hello@jevexa\.net|billing@jevexa\.net)/g;
             let lastIndex = 0;
             let match;
             while ((match = tokenPattern.exec(line)) !== null) {
@@ -114,9 +114,9 @@
                     code.className = 'support-inline-code';
                     code.textContent = tok.slice(1, -1);
                     parent.appendChild(code);
-                } else if (tok === 'hello@jevexa.net') {
+                } else if (tok === 'hello@jevexa.net' || tok === 'billing@jevexa.net') {
                     const link = document.createElement('a');
-                    link.href = 'mailto:hello@jevexa.net';
+                    link.href = `mailto:${tok}`;
                     link.textContent = tok;
                     link.style.cssText = 'color:#22d3ee; text-decoration:underline;';
                     parent.appendChild(link);
@@ -199,7 +199,7 @@
             return "If a credit reservation is ever held after an interrupted request:\n• Stale pending holds older than **15–30 seconds** release automatically and return credits to your wallet.\n• Click **Talk to Human Agent** below if you need manual account assistance.";
         }
         if (/refund|cancel|money\s*back/i.test(q)) {
-            return "All JEVEXA credit packages are **one-time purchases** (no auto-renewal).\n• Eligible for a full refund within **7 days** if less than **10%** of credits are consumed.\n• Read full details at /refund-policy or click **Talk to Human Agent**.";
+            return "You can cancel your monthly or annual JEVEXA plan anytime before the next billing cycle via Account Settings or billing@jevexa.net.\n• Eligible refund requests within **7 days** of purchase (if less than **10%** of credits are used) are processed within 24 hours (Mon–Sat) via billing@jevexa.net or +92 323 7776107.\n• Read full details at /refund-policy or click **Talk to Human Agent**.";
         }
         if (/\bpro\b.*(?:cost|price|pricing|much|include)|(?:cost|price|pricing).*\bpro\b/i.test(q)) {
             return "The **Pro Plan** is **$15/mo** (or **$12/mo** billed annually at **$144/yr**, saving 20%):\n• **10,000 credits/month** across all 10 AI Studio tools\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\nCompare all plans at /pricing.";
@@ -207,8 +207,8 @@
         if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow)\b/i.test(q)) {
             return "JEVEXA AI Studio includes **10 live business tools**: AI Chat, Content Generation, Email & Outreach AI, Mini CRM, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, and Data Management. Test them right now with your **100 free credits**!";
         }
-        if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|safepay/i.test(q)) {
-            return "JEVEXA offers 5 transparent plans with an automatic **20% annual discount** (one-time purchases, no auto-renewal):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), Thinking OFF\n• **Lite ($5/mo · $48/yr):** 2,500 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 10,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 22,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 40,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\nVisit /pricing to compare or click **Talk to Human Agent**!";
+        if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|safepay|paddle|payfast/i.test(q)) {
+            return "JEVEXA offers 4 paid monthly SaaS plans (plus 100 free starter credits) with an automatic **20% annual discount** and cancel-anytime control:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), Thinking OFF\n• **Lite ($5/mo · $48/yr):** 2,500 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 10,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 22,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 40,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\nVisit /pricing or /checkout to compare, or click **Talk to Human Agent**!";
         }
         if (/credit|token|balance|cost|quota|rate limit|welcome/i.test(q)) {
             return "JEVEXA includes **100 free welcome credits** (no card required), and every output shows **Used credit** and **Remaining credit** right underneath.\n• **Engines:** Core (1.0x), Pro (3.0x), Deep Reasoning (18.0x)\n• **Add-ons:** Web Search (+5 cr/req), Image (+2 cr), PDF (+4 cr), ZIP (+5 cr)\nProtected by our **7-day refund policy** (/refund-policy) when <10% of credits are consumed.";

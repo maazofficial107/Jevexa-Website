@@ -1114,7 +1114,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /data-pricing-plan="ultra"/);
   assert.match(html, /data-original-monthly/);
   assert.match(html, /data-annual-price/);
-  assert.match(html, /Credit packages are one-time purchases, never recurring subscriptions/);
+  assert.match(html, /Monthly plans renew automatically and can be cancelled anytime/);
   assert.match(script, /monthlyPrice: 49, annualEligible: true/);
   assert.match(html, /Start free with 100 credits/);
   assert.match(html, /src="\/?assets\/logo\.svg" alt="JEVEXA AI"/);
@@ -1581,7 +1581,7 @@ test("credit quote safely falls back to tier default pricing when database rpc e
 test("production pricing UI provides graceful instant activation fallback alongside verified Safepay flow", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
-  assert.match(html, /One-time credit packages backed by our 7-day refund policy/);
+  assert.match(html, /Monthly &amp; annual SaaS plans with cancel-anytime control and our 7-day refund policy/);
   assert.match(html, /id="activationModal"/);
   assert.match(script, /openActivationModal/);
   assert.match(script, /sandboxCheckoutAvailable = window\.JEVEXA_SUPABASE_CONFIG\?\.safepaySandboxEnabled === true/);
@@ -4938,7 +4938,11 @@ test("Edge Hardening: Route normalization for /admin, /pricing, and trailing sla
     { path: "/admin/", expectedAsset: "/admin.html" },
     { path: "/pricing", expectedAsset: "/pricing.html" },
     { path: "/pricing/", expectedAsset: "/pricing.html" },
-    { path: "/refund-policy", expectedAsset: "/refund-policy.html" }
+    { path: "/refund-policy", expectedAsset: "/refund-policy.html" },
+    { path: "/service-delivery-policy", expectedAsset: "/service-delivery-policy.html" },
+    { path: "/service-delivery-policy/", expectedAsset: "/service-delivery-policy.html" },
+    { path: "/checkout", expectedAsset: "/checkout.html" },
+    { path: "/checkout/", expectedAsset: "/checkout.html" }
   ];
 
   for (const { path, expectedAsset } of routeTests) {
@@ -7303,7 +7307,8 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   // 8. Zero hardcoded http:// subresources or canonical links in HTML/JS/CSS/SEO configs
   const filesToAudit = [
     "../index.html", "../pricing.html", "../about.html", "../contact.html",
-    "../privacy-policy.html", "../terms.html", "../refund-policy.html", "../admin.html",
+    "../privacy-policy.html", "../terms.html", "../refund-policy.html",
+    "../service-delivery-policy.html", "../checkout.html", "../admin.html",
     "../script.js", "../credits.js", "../crm.js", "../styles.css", "../premium.css",
     "../robots.txt", "../site.webmanifest"
   ];
@@ -7313,6 +7318,63 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   }
   const sitemapXml = await readFile(new URL("../sitemap.xml", import.meta.url), "utf8");
   assert.doesNotMatch(sitemapXml, /<loc>\s*http:\/\//i, "sitemap.xml <loc> entries must use https://");
+});
+
+test("Universal Payment Gateway Compliance: entity identity, legal policy suite, unified SaaS pricing, and /checkout", async () => {
+  const publicHtmlFiles = [
+    "../index.html",
+    "../pricing.html",
+    "../contact.html",
+    "../about.html",
+    "../terms.html",
+    "../privacy-policy.html",
+    "../refund-policy.html",
+    "../service-delivery-policy.html",
+    "../checkout.html"
+  ];
+
+  for (const rel of publicHtmlFiles) {
+    const html = await readFile(new URL(rel, import.meta.url), "utf8");
+    assert.doesNotMatch(html, /Jevexa Operations LLC/i, `${rel} must not contain unverified LLC name`);
+    assert.doesNotMatch(html, /never recurring subscriptions|no recurring subscriptions|one-time credit packages|paid once/i, `${rel} must not contain conflicting non-subscription claims`);
+    assert.match(html, /JEVEXA \(Individual \/ Sole Proprietorship\)/, `${rel} must display standardized entity branding`);
+    assert.match(html, /Yazman, Punjab, Pakistan/, `${rel} must display standardized location`);
+    assert.match(html, /href="tel:\+923237776107"/, `${rel} must display clickable phone link`);
+    assert.match(html, /hello@jevexa\.net/, `${rel} must display support email`);
+    assert.match(html, /billing@jevexa\.net/, `${rel} must display billing email`);
+    assert.match(html, /href="\/terms"/, `${rel} footer must link /terms`);
+    assert.match(html, /href="\/privacy-policy"/, `${rel} footer must link /privacy-policy`);
+    assert.match(html, /href="\/refund-policy"/, `${rel} footer must link /refund-policy`);
+    assert.match(html, /href="\/service-delivery-policy"/, `${rel} footer must link /service-delivery-policy`);
+    assert.match(html, /<base href="\/"/i, `${rel} must have <base href="/">`);
+  }
+
+  const contactHtml = await readFile(new URL("../contact.html", import.meta.url), "utf8");
+  assert.match(contactHtml, /Business &amp; Support Contact/);
+
+  const deliveryHtml = await readFile(new URL("../service-delivery-policy.html", import.meta.url), "utf8");
+  assert.match(deliveryHtml, /100% digital/i);
+  assert.match(deliveryHtml, /15 minutes/i);
+
+  const refundHtml = await readFile(new URL("../refund-policy.html", import.meta.url), "utf8");
+  assert.match(refundHtml, /cancel/i);
+  assert.match(refundHtml, /7 calendar days/i);
+  assert.match(refundHtml, /10%/);
+
+  const pricingHtml = await readFile(new URL("../pricing.html", import.meta.url), "utf8");
+  for (const planPrice of ["$5", "$15", "$29", "$49"]) {
+    assert.ok(pricingHtml.includes(planPrice), `pricing.html must include ${planPrice}`);
+  }
+  assert.match(pricingHtml, /All 10 Live AI Tools Included/i);
+
+  const checkoutHtml = await readFile(new URL("../checkout.html", import.meta.url), "utf8");
+  assert.match(checkoutHtml, /data-checkout-plan="lite"/);
+  assert.match(checkoutHtml, /data-checkout-plan="pro"/);
+  assert.match(checkoutHtml, /data-checkout-plan="max"/);
+  assert.match(checkoutHtml, /data-checkout-plan="ultra"/);
+
+  const ocrJs = await readFile(new URL("../ocr.js", import.meta.url), "utf8");
+  assert.doesNotMatch(ocrJs, /Jevexa Operations LLC/i);
 });
 
 

@@ -544,7 +544,15 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
       document.getElementById('loginPassword').value = 'secret123';
       document.getElementById('authSubmitButton').click();
     `);
-    await cdp.eval(`new Promise(r => setTimeout(r, 250))`);
+    await cdp.eval(`new Promise(r => {
+      const deadline = Date.now() + 3000;
+      const check = () => {
+        const c = document.getElementById('creditsCount')?.textContent;
+        if ((c && c !== '—') || Date.now() >= deadline) r();
+        else setTimeout(check, 40);
+      };
+      check();
+    })`);
     const hydrated = await cdp.eval(`({
       modalClosed: !document.getElementById('loginModal').classList.contains('open'),
       hasAccountUI: Boolean(document.getElementById('jevexaAccountUI')),
@@ -601,7 +609,15 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
 
     // Verify locked Web Search click opens Pro Upgrade Modal smoothly
     await cdp.eval(`document.getElementById('chatWebSearchBtn').click()`);
-    await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
+    await cdp.eval(`new Promise(r => {
+      const deadline = Date.now() + 1500;
+      const check = () => {
+        const btn = document.querySelector('#chatMessages .message.user [data-chat-action="copy-user"]');
+        if (btn?.classList.contains('is-copied') || Date.now() >= deadline) r();
+        else setTimeout(check, 30);
+      };
+      check();
+    })`);
     const webUpgradeState = await cdp.eval(`({
       modalHidden: document.getElementById('upgradeModal')?.hidden,
       requiredPlan: document.getElementById('upgradeModal')?.dataset.requiredPlan,
@@ -619,7 +635,15 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
       navigator.clipboard.writeText = async (t) => { window.__COPIED_TEXT = t; };
       document.querySelector('#chatMessages .message.user [data-chat-action="copy-user"]').click();
     `);
-    await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
+    await cdp.eval(`new Promise(r => {
+      const deadline = Date.now() + 1500;
+      const check = () => {
+        const btn = document.querySelector('#chatMessages .message.user [data-chat-action="copy-user"]');
+        if (btn?.classList.contains('is-copied') || Date.now() >= deadline) r();
+        else setTimeout(check, 30);
+      };
+      check();
+    })`);
     const copyResult = await cdp.eval(`({
       copiedText: window.__COPIED_TEXT,
       btnText: document.querySelector('#chatMessages .message.user [data-chat-action="copy-user"]').textContent.trim(),

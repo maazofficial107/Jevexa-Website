@@ -123,7 +123,7 @@
             { text: "The biggest bottleneck in business AI isn't the model. It's the workflow glue.", score: 92 },
             { text: "POV: You cut your AI software expenses by 60% without losing quality.", score: 88 }
         ],
-        hashtags: ['#BusinessAI', '#Productivity', '#Automation', '#TechLeadership', '#SaaS'],
+        hashtags: ['#BusinessAI', '#Productivity', '#Automation', '#TechInsights', '#SaaS'],
         best_time: 'Tuesday at 10:00 AM EST',
         strategy_tip: 'Ask an open-ended question in the final line to drive high-value comments in the first 60 minutes.'
     };
@@ -173,7 +173,7 @@
 
         let postBody = '';
         let platformLimit = 3000;
-        let hashtags = ['#BusinessAI', '#Automation', '#Productivity', '#TechLeadership', '#GrowthStrategy'];
+        let hashtags = ['#BusinessAI', '#Automation', '#Productivity', '#TechInsights', '#GrowthStrategy'];
         let bestTime = 'Tuesday & Thursday at 8:45 AM EST';
 
         if (normPlatform === 'twitter' || normPlatform === 'x') {
@@ -193,13 +193,13 @@
             bestTime = 'Wednesday at 1:00 PM EST';
         } else if (normPlatform === 'instagram') {
             platformLimit = 2200;
-            postBody = `✨ Here is what nobody tells you about ${cleanTopic}.\n\nWhen we first started scaling operations, we focused on doing more. What actually drove 3x output was simplifying.\n\n📌 3 Rules to Remember:\n1. Eliminate manual friction before adding tools\n2. Prioritize repeatable pipelines\n3. Protect high-leverage focus hours\n\n💬 ${normCta}`;
+            postBody = `✨ Here is what nobody tells you about ${cleanTopic}.\n\nWhen we first started scaling operations, we focused on doing more. What actually drove 3x output was simplifying.\n\n📌 3 Rules to Remember:\n1. Eliminate manual friction before adding tools\n2. Prioritize repeatable workflows\n3. Protect high-leverage focus hours\n\n💬 ${normCta}`;
             hashtags = ['#BusinessGrowth', '#EntrepreneurMindset', '#AutomationTools', '#SmartWork', '#StartupLife'];
             bestTime = 'Wednesday at 6:00 PM EST';
         } else {
             // LinkedIn / Professional
-            postBody = `Most operators struggle with ${cleanTopic}.\n\nNot because they lack ambition, but because their systems are fragmented across too many manual steps.\n\nHere are 3 actionable principles we follow to streamline execution:\n\n1. Standardize Inputs: Build consistent data formats before executing workflows.\n2. Leverage Modular AI: Use focused tools for specific steps rather than monolithic prompts.\n3. Measure Lead Time: The true metric of efficiency is how fast an idea turns into a deliverable.\n\n${normCta}`;
-            hashtags = ['#BusinessAI', '#Productivity', '#Automation', '#TechLeadership', '#SaaS'];
+            postBody = `Most operators struggle with ${cleanTopic}.\n\nNot because they lack ambition, but because their systems are fragmented across too many manual steps.\n\nHere are 3 actionable principles we follow to streamline execution:\n\n1. Standardize Inputs: Build consistent data formats before executing workflows.\n2. Leverage Modular AI: Use focused tools for specific steps rather than monolithic prompts.\n3. Measure Turnaround Time: The true metric of efficiency is how fast an idea turns into a deliverable.\n\n${normCta}`;
+            hashtags = ['#BusinessAI', '#Productivity', '#Automation', '#TechInsights', '#SaaS'];
             bestTime = 'Tuesday at 10:00 AM EST';
         }
 

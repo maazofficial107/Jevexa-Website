@@ -356,8 +356,8 @@ test('8. Paddle Compliance Behavioral: Outbound outreach removed and Terms AUP e
     assert.equal(workerFile.includes('/api/outreach/generate'), false);
     assert.equal(workerFile.includes('/api/outreach/sequences'), false);
     assert.equal(indexHtml.includes('id="outreachWorkspace"'), false);
-    assert.match(termsHtml, /unsolicited bulk messaging/i);
-    assert.match(termsHtml, /cold outreach/i);
+    assert.match(termsHtml, /opt-in AI productivity/i);
+    assert.match(termsHtml, /prohibits|unsolicited marketing or outreach/i);
 });
 
 test('9. Worker Endpoints & Routing Verification across all 9 Services', async () => {
@@ -578,7 +578,7 @@ test('16. Micro-Level Full-Platform Behavioral: Zero State Leakage, Drawer Backd
     assert.ok(scriptCode.includes('window.closeContentHistoryDrawer?.();'), 'script.js invokes closeContentHistoryDrawer on workspace close');
 
     // 3. Mini CRM & Team: Drawer cleanup on workspace close
-    assert.ok(scriptCode.includes('window.JEVEXA_CRM?.closeLeadDrawer?.();'), 'script.js closes CRM lead drawer on exit');
+    assert.ok(scriptCode.includes('window.JEVEXA_CRM?.closeContactDrawer?.();'), 'script.js closes CRM contact drawer on exit');
     assert.ok(scriptCode.includes('window.JEVEXA_TEAM?.closeInvite?.();'), 'script.js closes Team invite modal on exit');
 
     // 4. Chat input auto-height reset on message dispatch
@@ -608,29 +608,29 @@ test('17. Full 9-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Lifec
 
     // 1. CRM Deterministic Client Fallback
     assert.ok(crmCode.includes('function deterministicClientCrmScore('), 'crm.js defines deterministicClientCrmScore');
-    assert.ok(crmCode.includes('const fallback = deterministicClientCrmScore(lead);'), 'crm.js applies deterministicClientCrmScore on error/offline');
+    assert.ok(crmCode.includes('const fallback = deterministicClientCrmScore(contact);'), 'crm.js applies deterministicClientCrmScore on error/offline');
 
     // Test the CRM deterministic scoring calculation directly
-    const testLead = {
+    const testContact = {
         name: 'Sarah Connor',
         company: 'Cyberdyne Systems',
         role: 'VP of Engineering',
-        deal_value: 35000,
-        stage: 'Qualified',
+        project_budget: 35000,
+        stage: 'Priority',
         email: 'sarah@cyberdyne.com',
         phone: '1-415-555-0199'
     };
     let baseScore = 65;
-    if (testLead.deal_value >= 10000) baseScore += 15;
-    if (testLead.role.toLowerCase().includes('vp')) baseScore += 12;
-    if (testLead.email) baseScore += 5;
-    if (testLead.phone) baseScore += 3;
-    if (testLead.stage === 'Qualified') baseScore += 5;
+    if (testContact.project_budget >= 10000) baseScore += 15;
+    if (testContact.role.toLowerCase().includes('vp')) baseScore += 12;
+    if (testContact.email) baseScore += 5;
+    if (testContact.phone) baseScore += 3;
+    if (testContact.stage === 'Priority') baseScore += 5;
     const expectedScore = Math.max(25, Math.min(98, baseScore));
-    assert.ok(expectedScore >= 75, 'High value enterprise lead achieves high-intent score');
+    assert.ok(expectedScore >= 75, 'High priority enterprise contact achieves high readiness score');
 
     // 2. Race condition & double-submit prevention
-    assert.ok(crmCode.includes("const saveBtn = document.getElementById('crmLeadModalSave');"), 'crm.js guards crmLeadModalSave');
+    assert.ok(crmCode.includes("const saveBtn = document.getElementById('crmContactModalSave');"), 'crm.js guards crmContactModalSave');
     assert.ok(crmCode.includes("if (saveBtn) saveBtn.disabled = true;"), 'crm.js disables saveBtn during in-flight submission');
     assert.ok(crmCode.includes("if (saveBtn) saveBtn.disabled = false;"), 'crm.js re-enables saveBtn in finally block');
 

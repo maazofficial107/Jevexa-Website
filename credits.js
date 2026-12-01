@@ -2342,7 +2342,7 @@
 
         const addMemoryBtn = document.getElementById('chatAddMemoryBtn');
         const newMemoryInput = document.getElementById('chatNewMemoryInput');
-        const handleAddMemory = () => {
+        const submitMemoryEntry = () => {
             const limits = getUserPlanMemoryLimits();
             const text = newMemoryInput?.value.trim();
             if (!text) return;
@@ -2368,11 +2368,11 @@
             saveMemories(historyUserId);
             syncMemoryToServer('POST', { content: newMem.content });
         };
-        bindSafe(addMemoryBtn, 'click', handleAddMemory);
+        bindSafe(addMemoryBtn, 'click', submitMemoryEntry);
         newMemoryInput?.addEventListener('keydown', e => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                handleAddMemory();
+                submitMemoryEntry();
             }
         });
     }
@@ -3447,10 +3447,10 @@
             return `I am currently operating as **${activeModelName}** in JEVEXA AI Studio. My reasoning depth and responses are powered by active ${activeModelName} configuration with transparent token-weighted credit accounting.`;
         }
         if (/^(hi|hello|hey|greetings|howdy|salam|aoa)\b/i.test(q)) {
-            return `Hello! I am ${activeModelName}, your intelligent automation assistant. Ready to help you draft content, brainstorm marketing strategies, explain our AI tools, or automate business workflows. What would you like to work on today?`;
+            return `Hello! I am ${activeModelName}, your intelligent workspace assistant. Ready to help you draft content, organize project ideas, explain our AI tools, or streamline daily workflows. What would you like to work on today?`;
         }
         if (/who are you|what can you do|what is jevexa/i.test(q)) {
-            return `I am ${activeModelName}, the core assistant for JEVEXA AI Studio. I help teams automate operations, draft high-performing marketing & business copy, analyze documents (PDF & ZIP on Paid plans), and streamline workflows with dedicated AI tools.`;
+            return `I am ${activeModelName}, the core assistant for JEVEXA AI Studio. I help teams organize operations, draft clear documentation & business notes, analyze documents (PDF & ZIP on Paid plans), and streamline workflows with dedicated AI tools.`;
         }
         if (/blog|write a blog/i.test(q)) {
             return "Here is a high-converting blog outline you can use right away:\n\n1. **Hook:** State the industry challenge and why previous solutions fall short.\n2. **The Core Shift:** Introduce AI-driven automation as the competitive edge.\n3. **Practical Framework:** Step-by-step implementation guide with tangible metrics.\n4. **Call to Action:** Direct readers to test the workflow.\n\n*Tip:* Our live **Content Generation** tool drafts complete articles with customizable tone and length! Sign in to get 100 free credits to generate yours.";
@@ -4775,10 +4775,8 @@
             'user_admin',
             'rpa',
             'voice_ai',
-            'lead_scoring',
             'data_enrichment',
-            'enterprise_security',
-            'email_outreach'
+            'enterprise_security'
         ]);
         const chatTierMultipliers = {
             ai_chat: 1.0,

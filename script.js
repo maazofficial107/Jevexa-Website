@@ -163,8 +163,8 @@ function closeAllWorkspacesAndModals() {
 
     const drawerBackdropIds = [
         'crmDrawerBackdrop',
-        'crmLeadDrawer',
-        'crmLeadModal',
+        'crmContactDrawer',
+        'crmContactModal',
         'contentHistoryDrawer',
         'contentHistoryBackdrop',
         'teamInviteModal',
@@ -194,7 +194,7 @@ function closeAllWorkspacesAndModals() {
         window.closeChatCustomizationModal();
     }
     window.closeContentHistoryDrawer?.();
-    window.JEVEXA_CRM?.closeLeadDrawer?.();
+    window.JEVEXA_CRM?.closeContactDrawer?.();
     window.JEVEXA_TEAM?.closeInvite?.();
 
     const activationModal = document.getElementById('activationModal');
@@ -2398,9 +2398,9 @@ async function logoutUser() {
         chatCustomModal.style.display = 'none';
         chatCustomModal.classList.remove('open');
     }
-    const crmModal = document.getElementById('crmLeadModal');
+    const crmModal = document.getElementById('crmContactModal');
     if (crmModal) { crmModal.hidden = true; crmModal.classList.remove('open'); }
-    const crmDrawer = document.getElementById('crmLeadDrawer');
+    const crmDrawer = document.getElementById('crmContactDrawer');
     if (crmDrawer) { crmDrawer.hidden = true; crmDrawer.classList.remove('open'); }
     const crmBackdrop = document.getElementById('crmDrawerBackdrop');
     if (crmBackdrop) { crmBackdrop.hidden = true; crmBackdrop.classList.remove('open'); }
@@ -2499,7 +2499,7 @@ function applyAuthState(user) {
             localStorage.removeItem('jevexa_workflow_runs_cache');
             localStorage.removeItem('jevexa_content_history');
             localStorage.removeItem('jevexa_social_calendar_cache');
-            sessionStorage.removeItem('jevexa_crm_leads_cache');
+            sessionStorage.removeItem('jevexa_crm_contacts_cache');
             document.documentElement.classList.remove('jevexa-authenticated-pending');
         } catch (_) {}
     }
@@ -3619,7 +3619,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
     try {
 
-        // 1. Save lead to Supabase
+        // 1. Save contact inquiry to Supabase
 
         const response = await fetch(
 
@@ -5053,7 +5053,7 @@ const JEVEXA_PLANS = {
             id: 'workflows',
             name: 'Workflow Automation',
             shortName: 'Workflows',
-            tagline: 'Autonomous multi-step sequence builder connecting your entire tool stack.',
+            tagline: 'Visual multi-step task builder for organizing internal workspace routines.',
             icon: 'fas fa-diagram-project',
             status: 'live',
             route: '/tools/workflows',
@@ -5077,7 +5077,7 @@ const JEVEXA_PLANS = {
             id: 'crm',
             name: 'Mini CRM',
             shortName: 'Mini CRM',
-            tagline: 'Pipeline deal tracking, contact timeline history, and AI deal qualification.',
+            tagline: 'Internal client notes, contact timeline history, and AI workspace summaries.',
             icon: 'fas fa-address-book',
             status: 'live',
             route: '/tools/crm',
@@ -5223,23 +5223,23 @@ const JEVEXA_PLANS = {
     const ROUTE_SEO_META = {
         '/tools/ai-chatbot': { title: 'AI Chatbot & Deep Reasoning Assistant | JEVEXA AI Studio', desc: 'Run token-weighted Jevexa AI chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x).' },
         '/tools/chatbot': { title: 'AI Chatbot & Deep Reasoning Assistant | JEVEXA AI Studio', desc: 'Run token-weighted Jevexa AI chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x).' },
-        '/tools/content-generator': { title: 'AI Content Generator | JEVEXA AI Studio', desc: 'Generate blogs, marketing emails, and ad copy in seconds.' },
-        '/tools/content': { title: 'AI Content Generator | JEVEXA AI Studio', desc: 'Generate blogs, marketing emails, and ad copy in seconds.' },
+        '/tools/content-generator': { title: 'AI Content Generator | JEVEXA AI Studio', desc: 'Draft articles, workspace memos, and product copy in seconds.' },
+        '/tools/content': { title: 'AI Content Generator | JEVEXA AI Studio', desc: 'Draft articles, workspace memos, and product copy in seconds.' },
         '/tools/ocr-extractor': { title: 'AI Document & Invoice OCR Extractor | JEVEXA AI Studio', desc: 'Extract structured line items, totals, and JSON/CSV from invoices and PDFs.' },
         '/tools/ocr': { title: 'AI Document & Invoice OCR Extractor | JEVEXA AI Studio', desc: 'Extract structured line items, totals, and JSON/CSV from invoices and PDFs.' },
-        '/tools/social-media-assistant': { title: 'AI Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, hooks, and content calendars.' },
-        '/tools/social': { title: 'AI Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, hooks, and content calendars.' },
+        '/tools/social-media-assistant': { title: 'AI Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, ideas, and content calendars.' },
+        '/tools/social': { title: 'AI Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, ideas, and content calendars.' },
         '/tools/business-analytics': { title: 'AI Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, unit economics, and predictive growth forecasts.' },
         '/tools/analytics': { title: 'AI Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, unit economics, and predictive growth forecasts.' },
         '/tools/team-admin': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage seats, roles, and audit trails for your AI studio.' },
         '/tools/admin': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage seats, roles, and audit trails for your AI studio.' },
         '/tools/team': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage seats, roles, and audit trails for your AI studio.' },
-        '/tools/workflow-automation': { title: 'AI Workflow Automation Builder | JEVEXA AI Studio', desc: 'Automate multi-step AI pipelines and CRM actions.' },
-        '/tools/workflows': { title: 'AI Workflow Automation Builder | JEVEXA AI Studio', desc: 'Automate multi-step AI pipelines and CRM actions.' },
+        '/tools/workflow-automation': { title: 'AI Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step AI routines and internal workspace actions.' },
+        '/tools/workflows': { title: 'AI Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step AI routines and internal workspace actions.' },
         '/tools/data-management': { title: 'AI Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate and normalize CSV/JSON datasets cleanly.' },
         '/tools/data': { title: 'AI Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate and normalize CSV/JSON datasets cleanly.' },
-        '/tools/mini-crm': { title: 'AI Mini CRM & Deal Pipeline | JEVEXA AI Studio', desc: 'Manage client pipelines and qualify inbound inquiries with AI.' },
-        '/tools/crm': { title: 'AI Mini CRM & Deal Pipeline | JEVEXA AI Studio', desc: 'Manage client pipelines and qualify inbound inquiries with AI.' },
+        '/tools/mini-crm': { title: 'AI Mini CRM & Client Notes Workspace | JEVEXA AI Studio', desc: 'Organize client notes, track project milestones, and generate AI workspace summaries.' },
+        '/tools/crm': { title: 'AI Mini CRM & Client Notes Workspace | JEVEXA AI Studio', desc: 'Organize client notes, track project milestones, and generate AI workspace summaries.' },
         '/login': { title: 'Sign In | JEVEXA AI Studio', desc: 'Sign in to access all 9 JEVEXA AI tools and your credit wallet.' },
         '/signup': { title: 'Create Account — 100 Free Credits | JEVEXA AI Studio', desc: 'Create your free JEVEXA account and start with 100 welcome credits.' }
     };
@@ -5376,11 +5376,11 @@ const JEVEXA_PLANS = {
             document.body.classList.add('workspace-open');
             syncWorkspaceCredits();
             ensureWorkspaceModule('crm', crmWorkspace).then(() => {
-                if (window.JEVEXA_CRM?.fetchLeads) {
-                    window.JEVEXA_CRM.fetchLeads();
+                if (window.JEVEXA_CRM?.fetchContacts) {
+                    window.JEVEXA_CRM.fetchContacts();
                 } else {
-                    window.addEventListener('crm:ready', () => window.JEVEXA_CRM?.fetchLeads?.(), { once: true });
-                    document.addEventListener('crm:ready', () => window.JEVEXA_CRM?.fetchLeads?.(), { once: true });
+                    window.addEventListener('crm:ready', () => window.JEVEXA_CRM?.fetchContacts?.(), { once: true });
+                    document.addEventListener('crm:ready', () => window.JEVEXA_CRM?.fetchContacts?.(), { once: true });
                 }
             });
         }
@@ -5390,8 +5390,8 @@ const JEVEXA_PLANS = {
     }
 
     function closeCrmWorkspace(pushState = true) {
-        window.JEVEXA_CRM?.closeLeadDrawer?.();
-        window.JEVEXA_CRM?.closeLeadModal?.();
+        window.JEVEXA_CRM?.closeContactDrawer?.();
+        window.JEVEXA_CRM?.closeContactModal?.();
         if (crmWorkspace) {
             crmWorkspace.classList.remove('open');
             crmWorkspace.setAttribute('aria-hidden', 'true');
@@ -6149,7 +6149,7 @@ const JEVEXA_PLANS = {
                 return;
             }
             const hasActiveInnerModal = document.querySelector(
-                '.crm-modal-backdrop.open, #crmLeadModal:not([hidden]), #crmLeadDrawer.open, #contentHistoryDrawer.open, #contentHistoryDrawer:not([hidden]), .crm-lead-drawer.open, .upgrade-modal.open, #upgradeModal.is-open, .auth-modal.open, #teamInviteModal:not([hidden]), #workflowExecModal:not([hidden]), #chatCustomizationModal:not([hidden]), #chatConfirmModal:not([hidden]), #chatConfirmModal.open, .chat-history-dropdown-menu, .selector-menu:not([hidden]), .chat-select-menu:not([hidden]), #chatbotWindow.chat-history-open, #supportModal:not([hidden]), #activationModal.open'
+                '.crm-modal-backdrop.open, #crmContactModal:not([hidden]), #crmContactDrawer.open, #contentHistoryDrawer.open, #contentHistoryDrawer:not([hidden]), .crm-record-drawer.open, .upgrade-modal.open, #upgradeModal.is-open, .auth-modal.open, #teamInviteModal:not([hidden]), #workflowExecModal:not([hidden]), #chatCustomizationModal:not([hidden]), #chatConfirmModal:not([hidden]), #chatConfirmModal.open, .chat-history-dropdown-menu, .selector-menu:not([hidden]), .chat-select-menu:not([hidden]), #chatbotWindow.chat-history-open, #supportModal:not([hidden]), #activationModal.open'
             );
             const activeModalOrDrawer = hasActiveInnerModal;
             if (activeModalOrDrawer) {

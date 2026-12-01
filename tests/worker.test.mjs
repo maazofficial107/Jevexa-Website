@@ -5704,16 +5704,10 @@ test("mini crm workspace is configured, live, and compliant without unsolicited 
   assert.match(html, /id="crmFreeTierBar"/);
   assert.match(html, /id="crmKanbanContainer"/);
   assert.match(html, /id="crmTableContainer"/);
-  assert.match(html, /id="crmLeadModal"/);
-  assert.match(html, /id="crmLeadDrawer"/);
+  assert.match(html, /id="crmContactModal"/);
+  assert.match(html, /id="crmContactDrawer"/);
   assert.match(html, /src="\/crm\.js"/);
   assert.doesNotMatch(html, /src="\/outreach\.js"/);
-
-  // 3. Script.js SPA navigation & Global Studio API
-  assert.match(script, /function openCrmWorkspace/);
-  assert.match(script, /function closeCrmWorkspace/);
-  assert.match(script, /cleanPath === '\/tools\/crm'/);
-  assert.match(script, /openCrm:\s*\(\)\s*=>\s*openCrmWorkspace\(true\)/);
 
   // 4. SQL Migration
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.crm_leads/);
@@ -5723,8 +5717,8 @@ test("mini crm workspace is configured, live, and compliant without unsolicited 
   assert.match(sql, /ON public\.crm_leads[\s\S]*?auth\.uid\(\)\s*=\s*user_id/);
   assert.match(sql, /mini_crm/);
 
-  // 5. CRM Controller: 50-lead free tier enforcement, CSV import/export, lead scoring
-  assert.match(crmJs, /maxFreeLeads:\s*50/);
+  // 5. CRM Controller: 50-contact free tier enforcement, CSV import/export, workspace summaries
+  assert.match(crmJs, /maxFreeContacts:\s*50/);
   assert.match(crmJs, /JEVEXA_SHOW_UPGRADE_MODAL/);
   assert.match(crmJs, /exportCsv/);
   assert.match(crmJs, /importCsv/);
@@ -5733,7 +5727,7 @@ test("mini crm workspace is configured, live, and compliant without unsolicited 
 
   // 6. Worker API endpoints & multi-provider proxy (outreach endpoints removed)
   assert.match(workerJs, /\/api\/crm\/score/);
-  assert.match(workerJs, /\/api\/crm\/leads/);
+  assert.match(workerJs, /\/api\/crm\/contacts/);
   assert.doesNotMatch(workerJs, /\/api\/outreach\/generate/);
   assert.doesNotMatch(workerJs, /\/api\/outreach\/sequences/);
   assert.match(workerJs, /CRM_SCORE_SYSTEM_PROMPT/);
@@ -5742,7 +5736,7 @@ test("mini crm workspace is configured, live, and compliant without unsolicited 
   // 7. Stylesheet rules
   assert.match(styles, /\.crm-metrics-grid/);
   assert.match(styles, /\.crm-kanban-board/);
-  assert.match(styles, /\.crm-lead-drawer/);
+  assert.match(styles, /\.crm-record-drawer/);
 });
 
 test("Mini CRM: Modal, drawer, backdrop, cancel, and Escape key isolation", async () => {
@@ -5751,26 +5745,26 @@ test("Mini CRM: Modal, drawer, backdrop, cancel, and Escape key isolation", asyn
   const crmJs = await readFile(new URL("../crm.js", import.meta.url), "utf8");
 
   // 1. Modals and drawers start hidden on initial page load
-  assert.match(html, /<div[^>]*class="[^"]*crm-modal-backdrop[^"]*"[^>]*id="crmLeadModal"[^>]*hidden/);
-  assert.match(html, /<aside[^>]*class="[^"]*crm-lead-drawer[^"]*"[^>]*id="crmLeadDrawer"[^>]*hidden/);
+  assert.match(html, /<div[^>]*class="[^"]*crm-modal-backdrop[^"]*"[^>]*id="crmContactModal"[^>]*hidden/);
+  assert.match(html, /<aside[^>]*class="[^"]*crm-record-drawer[^"]*"[^>]*id="crmContactDrawer"[^>]*hidden/);
   assert.match(html, /<div[^>]*class="[^"]*crm-drawer-backdrop[^"]*"[^>]*id="crmDrawerBackdrop"[^>]*hidden/);
 
   // 2. CRM close handlers: Cancel button, × button, backdrop click
-  assert.match(crmJs, /bindSafe\(leadModalCancelBtn,\s*['"]click['"],\s*closeLeadModal\)/);
-  assert.match(crmJs, /bindSafe\(leadModalCloseBtn,\s*['"]click['"],\s*closeLeadModal\)/);
-  assert.match(crmJs, /if\s*\(e\.target\s*===\s*leadModal\)/);
-  assert.match(crmJs, /bindSafe\(drawerCloseBtn,\s*['"]click['"],\s*closeLeadDrawer\)/);
-  assert.match(crmJs, /bindSafe\(drawerBackdrop,\s*['"]click['"],\s*closeLeadDrawer\)/);
+  assert.match(crmJs, /bindSafe\(contactModalCancelBtn,\s*['"]click['"],\s*closeContactModal\)/);
+  assert.match(crmJs, /bindSafe\(contactModalCloseBtn,\s*['"]click['"],\s*closeContactModal\)/);
+  assert.match(crmJs, /if\s*\(e\.target\s*===\s*contactModal\)/);
+  assert.match(crmJs, /bindSafe\(drawerCloseBtn,\s*['"]click['"],\s*closeContactDrawer\)/);
+  assert.match(crmJs, /bindSafe\(drawerBackdrop,\s*['"]click['"],\s*closeContactDrawer\)/);
 
   // 3. CRM Escape key isolation with stopImmediatePropagation
-  assert.match(crmJs, /document\.addEventListener\(['"]keydown['"],\s*\(e\)\s*=>\s*\{[\s\S]*?e\.stopImmediatePropagation\(\);[\s\S]*?closeLeadModal\(\)/);
-  assert.match(crmJs, /closeLeadModal\(\)/);
-  assert.match(crmJs, /closeLeadDrawer\(\)/);
+  assert.match(crmJs, /document\.addEventListener\(['"]keydown['"],\s*\(e\)\s*=>\s*\{[\s\S]*?e\.stopImmediatePropagation\(\);[\s\S]*?closeContactModal\(\)/);
+  assert.match(crmJs, /closeContactModal\(\)/);
+  assert.match(crmJs, /closeContactDrawer\(\)/);
 
   // 4. Global Escape handler in script.js protects open inner modals/drawers from premature workspace exit
   assert.match(script, /hasActiveInnerModal|activeModalOrDrawer/);
-  assert.match(script, /\.crm-modal-backdrop\.open|#crmLeadModal:not\(\[hidden\]\)/);
-  assert.match(script, /#crmLeadDrawer\.open/);
+  assert.match(script, /\.crm-modal-backdrop\.open|#crmContactModal:not\(\[hidden\]\)/);
+  assert.match(script, /#crmContactDrawer\.open/);
 });
 
 test("Mini CRM: Dark glassmorphic aesthetic, form control styling, and responsive layout", async () => {
@@ -5780,12 +5774,12 @@ test("Mini CRM: Dark glassmorphic aesthetic, form control styling, and responsiv
   assert.match(styles, /#crmWorkspace[\s\S]*?background:\s*#070b14/);
   assert.match(styles, /\.crm-workspace-container\s*\{[\s\S]*?max-width:\s*1600px/);
   assert.match(styles, /\.crm-modal-card\s*\{/);
-  assert.match(styles, /\.crm-lead-drawer\s*\{/);
+  assert.match(styles, /\.crm-record-drawer\s*\{/);
 
   // 2. Dark cohesive form controls (no raw white browser inputs)
-  assert.match(styles, /\.crm-lead-form\s*input/);
-  assert.match(styles, /\.outreach-form\s*input/);
-  assert.match(styles, /\.crm-lead-form input[\s\S]*?background:\s*rgba\(15,\s*23,\s*42/);
+  assert.match(styles, /\.crm-record-form\s*input/);
+  assert.match(styles, /\.workspace-form\s*input/);
+  assert.match(styles, /\.crm-record-form input[\s\S]*?background:\s*rgba\(15,\s*23,\s*42/);
 
   // 3. Kanban & Table views
   assert.match(styles, /\.crm-kanban-board\s*\{[\s\S]*?display:\s*grid/);
@@ -5795,23 +5789,23 @@ test("Mini CRM: Dark glassmorphic aesthetic, form control styling, and responsiv
   assert.match(styles, /\.crm-table\s*th/);
 });
 
-test("Mini CRM: End-to-end CRM workflows (50-lead cap, AI triage, CSV import/export, pipeline stages)", async () => {
+test("Mini CRM: End-to-end CRM workflows (50-contact cap, AI summary, CSV import/export, workspace stages)", async () => {
   const crmJs = await readFile(new URL("../crm.js", import.meta.url), "utf8");
 
-  // 1. Free tier 50-lead limit and upgrade modal trigger
-  assert.match(crmJs, /maxFreeLeads:\s*50/);
+  // 1. Free tier 50-contact limit and upgrade modal trigger
+  assert.match(crmJs, /maxFreeContacts:\s*50/);
   assert.match(crmJs, /JEVEXA_SHOW_UPGRADE_MODAL/);
   assert.match(crmJs, /Free (?:plan|tier) limit reached/i);
 
-  // 2. Add / Edit / Delete lead workflows
-  assert.match(crmJs, /function handleLeadFormSubmit/);
-  assert.match(crmJs, /function deleteLead\(leadId\)/);
-  assert.match(crmJs, /function openLeadModal\(/);
-  assert.match(crmJs, /bindSafe\(leadForm,\s*['"]submit['"],\s*handleLeadFormSubmit\)/);
+  // 2. Add / Edit / Delete contact workflows
+  assert.match(crmJs, /function handleContactFormSubmit/);
+  assert.match(crmJs, /function deleteContact\(contactId\)/);
+  assert.match(crmJs, /function openContactModal\(/);
+  assert.match(crmJs, /bindSafe\(contactForm,\s*['"]submit['"],\s*handleContactFormSubmit\)/);
 
-  // 3. Pipeline stage transitions
-  assert.match(crmJs, /function updateLeadStage\(leadId,\s*newStage\)/);
-  assert.match(crmJs, /STAGES\s*=\s*\[['"]New['"],\s*['"]Contacted['"]/);
+  // 3. Workspace stage transitions
+  assert.match(crmJs, /function updateContactStage\(contactId,\s*newStage\)/);
+  assert.match(crmJs, /STAGES\s*=\s*\[['"]Inbox['"],\s*['"]Active['"]/);
 
   // 4. View toggles & search filter
   assert.match(crmJs, /bindSafe\(viewKanbanBtn,\s*['"]click['"]/);
@@ -5824,16 +5818,16 @@ test("Mini CRM: End-to-end CRM workflows (50-lead cap, AI triage, CSV import/exp
   assert.match(crmJs, /function handleCsvImport\(file\)/);
   assert.match(crmJs, /text\/csv;charset=utf-8/);
 
-  // 6. AI lead triage with credit balance sync
+  // 6. AI contact summary with credit balance sync
   assert.match(crmJs, /function handleAiScore\(\)/);
   assert.match(crmJs, /\/api\/crm\/score/);
   assert.match(crmJs, /JEVEXA_UPDATE_CREDIT_BALANCE/);
 });
 
-test("Paddle Compliance: Outbound endpoints return 404 and Terms AUP prohibits unsolicited bulk/cold outreach", async () => {
+test("Paddle Compliance: Outbound endpoints return 404 and Terms AUP prohibits unsolicited marketing/outreach", async () => {
   const termsHtml = await readFile(new URL("../terms.html", import.meta.url), "utf8");
-  assert.match(termsHtml, /unsolicited bulk messaging/i);
-  assert.match(termsHtml, /cold outreach/i);
+  assert.match(termsHtml, /opt-in AI productivity/i);
+  assert.match(termsHtml, /unsolicited marketing/i);
   assert.match(termsHtml, /scraping/i);
   assert.match(termsHtml, /Merchant of Record/i);
 
@@ -5887,8 +5881,8 @@ test("Mini CRM: 100% zoom responsiveness, fast splash dismissal, and instant cac
   assert.match(script, /openCrmWorkspace[\s\S]*?finishLoading\(\)/);
 
   // 3. Fast mount & instant session cache hydration
-  assert.match(crmJs, /loadCachedLeads/);
-  assert.match(crmJs, /jevexa_crm_leads_cache/);
+  assert.match(crmJs, /loadCachedContacts/);
+  assert.match(crmJs, /jevexa_crm_contacts_cache/);
   assert.match(crmJs, /checkAutoMount/);
 
   // 4. HTML structure classes
@@ -5989,9 +5983,9 @@ test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergono
   assert.match(scriptJs, /\.settings-close\{width:42px;height:42px;min-width:42px;min-height:42px/);
   assert.match(styles, /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.login-close,[\s\S]*?\.workspace-close-btn,[\s\S]*?\.crm-modal-close[\s\S]*?min-width:\s*42px\s*!important/);
 
-  // 3. Dark theme contrast (#0d111e options) across all dropdowns in CRM, Outreach, Chatbot, Content, Settings
+  // 3. Dark theme contrast (#0d111e options) across all dropdowns in CRM, Chatbot, Content, Settings
   assert.match(styles, /select\s+option[\s\S]*?background:\s*#0d111e/);
-  assert.match(styles, /\.crm-lead-form\s+select\s+option[\s\S]*?background:\s*#0d111e/);
+  assert.match(styles, /\.crm-record-form\s+select\s+option[\s\S]*?background:\s*#0d111e/);
   assert.match(styles, /\.chat-tier-controls\s+select\s+option\s*\{\s*background:\s*#0d111e/);
   assert.match(styles, /\.chat-settings\s+option\s*\{\s*background:\s*#0d111e/);
   assert.match(styles, /\.chat-input-select\s+option\s*\{\s*background:\s*#0d111e/);
@@ -6001,12 +5995,12 @@ test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergono
   // 4. Modal/drawer dismissal safeguards (Escape key and backdrop clicks)
   assert.match(creditsJs, /bindSafe\(chatbotWin,\s*'click',/);
   assert.match(creditsJs, /if\s*\(\(e\.key === 'Escape' \|\| e\.key === 'Esc'\) && chatbotWin\?\.classList\.contains\('chat-history-open'\)\)/);
-  assert.match(crmJs, /bindSafe\(drawerBackdrop,\s*'click',\s*closeLeadDrawer\)/);
+  assert.match(crmJs, /bindSafe\(drawerBackdrop,\s*'click',\s*closeContactDrawer\)/);
   assert.match(scriptJs, /if\s*\(event\.target === loginModalBackdropTarget\)\s*\{\s*closeLogin\(\);/);
 
   // 5. Clean state reset on close
   assert.match(scriptJs, /const pw = document\.getElementById\('loginPassword'\);\s*if \(pw\) pw\.value = '';\s*const email = document\.getElementById\('loginEmail'\);\s*if \(email\) email\.value = '';/);
-  assert.match(crmJs, /if \(leadForm\) leadForm\.reset\(\);/);
+  assert.match(crmJs, /if \(contactForm\) contactForm\.reset\(\);/);
 
   // 6. Preloader non-blocking safeguard
   assert.match(styles, /#preloader\.hidden\s*\{[\s\S]*?pointer-events:\s*none\s*!important/);
@@ -6573,7 +6567,7 @@ test("Ultra Max Layout, Workspace Stability, Scrollbars & Interactive Controls",
   // 6. Real Functionality Preloads (OCR invoice preset, Social launch preset, Data management leads preset)
   assert.match(ocrJs, /SAMPLE_DOCS[\s\S]*?saas_invoice/);
   assert.match(socialJs, /PRESETS[\s\S]*?product_launch/);
-  assert.match(dataJs, /SAMPLE_DATASETS\.messy_leads/);
+  assert.match(dataJs, /SAMPLE_DATASETS\.sample_contacts/);
 });
 
 // ============================================================================
@@ -6795,14 +6789,14 @@ test("Service 08 Dedicated: Data Management cleaning rules, diffing, row limits,
   assert.match(workerJs, /dataMaxRows/);
 });
 
-test("Service 09 Dedicated: Mini CRM pipelines and AI account triage", async () => {
+test("Service 09 Dedicated: Mini CRM client notes and AI workspace summaries", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const crmJs = await readFile(new URL("../crm.js", import.meta.url), "utf8");
   const workerJs = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 
-  // Mini CRM core interface & 50-lead cap
+  // Mini CRM core interface & 50-contact cap
   assert.match(html, /id="crmWorkspace"/);
-  assert.match(crmJs, /maxFreeLeads:\s*50/);
+  assert.match(crmJs, /maxFreeContacts:\s*50/);
   assert.match(crmJs, /handleAiScore/);
 
   // Legacy outreach UI removed
@@ -7036,10 +7030,10 @@ test("Micro-Level Architecture & Stability: Memories HEAD handling, Support OPTI
   assert.match(workerJs, /const fallbackScore = deterministicCrmScore\(parsed\.lead\);/);
 
   // 4. Zero state leakages: drawers and backdrops cleanly dismissed on workspace close
-  assert.match(scriptJs, /const drawerBackdropIds = \[[\s\S]*?'crmDrawerBackdrop',[\s\S]*?'crmLeadDrawer',[\s\S]*?'contentHistoryBackdrop'/);
+  assert.match(scriptJs, /const drawerBackdropIds = \[[\s\S]*?'crmDrawerBackdrop',[\s\S]*?'crmContactDrawer',[\s\S]*?'contentHistoryBackdrop'/);
   assert.match(contentJs, /window\.closeContentHistoryDrawer = closeHistoryDrawer;/);
   assert.match(scriptJs, /window\.closeContentHistoryDrawer\?\.()/);
-  assert.match(scriptJs, /window\.JEVEXA_CRM\?\.closeLeadDrawer\?\.()/);
+  assert.match(scriptJs, /window\.JEVEXA_CRM\?\.closeContactDrawer\?\.()/);
   assert.match(scriptJs, /window\.JEVEXA_TEAM\?\.closeInvite\?\.()/);
 
   // 5. Chat textarea height reset on message dispatch

@@ -362,7 +362,7 @@
                         </div>
                         <div class="tool-card-content">
                             <h3 class="tool-card-title">Social Media Assistant</h3>
-                            <p class="tool-card-desc">Viral caption drafting, platform scheduling, and engagement analytics.</p>
+                            <p class="tool-card-desc">Personal post drafting, content calendar organization, and formatting assistance.</p>
                         </div>
                         <div class="tool-card-footer">
                             <span class="tool-card-cta live-cta">Open Workspace <i class="fas fa-arrow-right"></i></span>
@@ -422,7 +422,7 @@
                         </div>
                         <div class="tool-card-content">
                             <h3 class="tool-card-title">Workflow Automation</h3>
-                            <p class="tool-card-desc">Autonomous multi-step sequence builder connecting your entire tool stack.</p>
+                            <p class="tool-card-desc">Visual multi-step task builder for organizing internal workspace routines.</p>
                         </div>
                         <div class="tool-card-footer">
                             <span class="tool-card-cta live-cta">Open Workspace <i class="fas fa-arrow-right"></i></span>
@@ -462,7 +462,7 @@
                         </div>
                         <div class="tool-card-content">
                             <h3 class="tool-card-title">Mini CRM</h3>
-                            <p class="tool-card-desc">Client pipeline tracking, contact timeline history, and AI deal qualification.</p>
+                            <p class="tool-card-desc">Internal client notes, contact timeline history, and AI workspace summaries.</p>
                         </div>
                         <div class="tool-card-footer">
                             <span class="tool-card-cta live-cta">Open Workspace <i class="fas fa-arrow-right"></i></span>
@@ -757,11 +757,11 @@
                     <span class="service-chip live"><i class="fas fa-circle"></i> Live</span>
                     <div class="feature-icon"><i class="fas fa-address-book"></i></div>
                     <h3>Mini CRM</h3>
-                    <p>Keep client notes and follow-ups together in one simple place.</p>
+                    <p>Keep client notes, project tasks, and meeting summaries together in one place.</p>
                     <ul class="feature-list">
-                        <li><i class="fas fa-check"></i> Organize client account details</li>
-                        <li><i class="fas fa-check"></i> Track deal stages and next steps</li>
-                        <li><i class="fas fa-check"></i> Designed for everyday business workflows</li>
+                        <li><i class="fas fa-check"></i> Organize workspace client notes</li>
+                        <li><i class="fas fa-check"></i> Track project stages and personal reminders</li>
+                        <li><i class="fas fa-check"></i> Designed for internal team productivity</li>
                     </ul>
                     <a class="crm-tool-link feature-try-link" href="#crmWorkspace" data-service-id="crm" data-service-number="09" role="button">Try Mini CRM <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                 </div>
@@ -811,7 +811,7 @@
                     <div class="section-header workspace-section-header">
                         <span class="section-tag"><i class="fas fa-pen-nib"></i> Live AI Tool</span>
                         <h2 class="section-title" id="contentToolTitle">Create Business <span class="gradient-text">Content</span></h2>
-                        <p class="section-desc">Generate blog posts, social captions, emails, product descriptions, or short copy tailored to your tone and audience. Cloud AI usage settles in credits by measured tokens.</p>
+                        <p class="section-desc">Draft articles, workspace memos, meeting notes, product documentation, or short summaries tailored to your tone. Cloud AI usage settles in credits by measured tokens.</p>
                     </div>
                     <div class="content-tool-panel glass workspace-panel">
                         <form id="contentForm" class="content-tool-form">
@@ -836,7 +836,7 @@
                                     <select id="contentType" name="type" required>
                                         <option value="blog">Blog post</option>
                                         <option value="caption">Social caption</option>
-                                        <option value="email">Email draft</option>
+                                        <option value="email">Workspace memo &amp; reply draft</option>
                                         <option value="product">Product description</option>
                                         <option value="social">Short social post</option>
                                     </select>
@@ -883,16 +883,16 @@
         </div>
 
         <!-- Content History Drawer -->
-        <div id="contentHistoryDrawer" class="crm-lead-drawer" aria-hidden="true" hidden>
-            <div class="crm-lead-drawer-backdrop" id="contentHistoryBackdrop"></div>
-            <div class="crm-lead-drawer-panel glassmorphic">
-                <div class="crm-lead-drawer-header">
+        <div id="contentHistoryDrawer" class="crm-record-drawer" aria-hidden="true" hidden>
+            <div class="crm-record-drawer-backdrop" id="contentHistoryBackdrop"></div>
+            <div class="crm-record-drawer-panel glassmorphic">
+                <div class="crm-record-drawer-header">
                     <h3><i class="fas fa-clock-rotate-left"></i> Content History</h3>
-                    <button type="button" id="contentHistoryClose" class="crm-lead-drawer-close" aria-label="Close content history">×</button>
+                    <button type="button" id="contentHistoryClose" class="crm-record-drawer-close" aria-label="Close content history">×</button>
                 </div>
-                <div class="crm-lead-drawer-body" id="contentHistoryList" style="padding:16px; overflow-y:auto; max-height:calc(100vh - 140px);">
+                <div class="crm-record-drawer-body" id="contentHistoryList" style="padding:16px; overflow-y:auto; max-height:calc(100vh - 140px);">
                 </div>
-                <div class="crm-lead-drawer-footer" style="padding:12px 16px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+                <div class="crm-record-drawer-footer" style="padding:12px 16px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-size:12px; color:var(--text-muted);" id="contentHistoryFooterCount">0 saved items</span>
                     <button type="button" id="contentClearHistoryBtn" class="btn btn-xs btn-outline" style="color:#ef4444;"><i class="fas fa-trash-can"></i> Clear History</button>
                 </div>
@@ -938,46 +938,46 @@
                 <div class="container workspace-container crm-workspace-container">
                     <div class="section-header workspace-section-header">
                         <span class="section-tag"><i class="fas fa-address-book"></i> Live AI Tool</span>
-                        <h2 class="section-title" id="crmToolTitle">Pipeline &amp; Deal <span class="gradient-text">CRM</span></h2>
-                        <p class="section-desc">Track client interactions, organize deals across visual stages, and qualify prospects with AI-powered scoring.</p>
+                        <h2 class="section-title" id="crmToolTitle">Client Notes &amp; <span class="gradient-text">Workspace</span></h2>
+                        <p class="section-desc">Organize client notes, track internal project milestones, and generate AI workspace summaries.</p>
                     </div>
 
-                    <!-- Pipeline Metrics Bar -->
+                    <!-- Workspace Metrics Bar -->
                     <div class="crm-metrics-grid">
                         <div class="crm-metric-card glass">
                             <div class="crm-metric-icon"><i class="fas fa-users"></i></div>
                             <div class="crm-metric-data">
-                                <span class="crm-metric-label">Total Leads</span>
-                                <strong class="crm-metric-val" id="crmMetricTotalLeads">0</strong>
+                                <span class="crm-metric-label">Total Contacts</span>
+                                <strong class="crm-metric-val" id="crmMetricTotalContacts">0</strong>
                             </div>
                         </div>
                         <div class="crm-metric-card glass">
-                            <div class="crm-metric-icon"><i class="fas fa-funnel-dollar"></i></div>
+                            <div class="crm-metric-icon"><i class="fas fa-briefcase"></i></div>
                             <div class="crm-metric-data">
-                                <span class="crm-metric-label">Pipeline Value</span>
-                                <strong class="crm-metric-val" id="crmMetricPipelineVal">$0</strong>
+                                <span class="crm-metric-label">Project Scope</span>
+                                <strong class="crm-metric-val" id="crmMetricScopeVal">$0</strong>
                             </div>
                         </div>
                         <div class="crm-metric-card glass">
                             <div class="crm-metric-icon"><i class="fas fa-trophy"></i></div>
                             <div class="crm-metric-data">
-                                <span class="crm-metric-label">Qualified &amp; Won</span>
-                                <strong class="crm-metric-val" id="crmMetricQualifiedCount">0</strong>
+                                <span class="crm-metric-label">Priority &amp; Completed</span>
+                                <strong class="crm-metric-val" id="crmMetricActiveCount">0</strong>
                             </div>
                         </div>
                         <div class="crm-metric-card glass">
                             <div class="crm-metric-icon"><i class="fas fa-wand-magic-sparkles"></i></div>
                             <div class="crm-metric-data">
-                                <span class="crm-metric-label">Avg AI Lead Score</span>
+                                <span class="crm-metric-label">Avg Priority Index</span>
                                 <strong class="crm-metric-val" id="crmMetricAvgScore">—</strong>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Plan Tier Free Leads Progress Bar -->
+                    <!-- Plan Tier Free Contacts Progress Bar -->
                     <div class="crm-tier-bar glass" id="crmFreeTierBar">
                         <div class="crm-tier-info">
-                            <span id="crmFreeTierText"><strong>0 / 50</strong> Free Leads Used</span>
+                            <span id="crmFreeTierText"><strong>0 / 50</strong> Free Contacts Used</span>
                             <div class="crm-progress-track">
                                 <div class="crm-progress-fill" id="crmFreeTierProgress" style="width: 0%;"></div>
                             </div>
@@ -994,24 +994,24 @@
                             </div>
                             <div class="crm-search-wrap">
                                 <i class="fas fa-search crm-search-icon"></i>
-                                <input type="text" id="crmSearchInput" class="crm-search-input" placeholder="Search name, company, email..." aria-label="Search leads">
+                                <input type="text" id="crmSearchInput" class="crm-search-input" placeholder="Search name, company, email..." aria-label="Search contacts">
                             </div>
                             <div class="crm-filter-group">
                                 <select id="crmFilterStage" class="crm-select" aria-label="Filter by stage">
                                     <option value="all">All Stages</option>
-                                    <option value="New">New</option>
-                                    <option value="Contacted">Contacted</option>
-                                    <option value="Replied">Replied</option>
-                                    <option value="Qualified">Qualified</option>
-                                    <option value="Won">Won</option>
-                                    <option value="Lost">Lost</option>
+                                    <option value="Inbox">Inbox</option>
+                                    <option value="Active">Active</option>
+                                    <option value="In Review">In Review</option>
+                                    <option value="Priority">Priority</option>
+                                    <option value="Completed">Completed</option>
+                                    <option value="Archived">Archived</option>
                                 </select>
-                                <select id="crmFilterScore" class="crm-select" aria-label="Filter by AI score">
-                                    <option value="all">All Scores</option>
+                                <select id="crmFilterScore" class="crm-select" aria-label="Filter by priority score">
+                                    <option value="all">All Priorities</option>
                                     <option value="high">High (70–100)</option>
                                     <option value="medium">Medium (40–69)</option>
                                     <option value="low">Low (0–39)</option>
-                                    <option value="unscored">Unscored</option>
+                                    <option value="unscored">Unindexed</option>
                                 </select>
                             </div>
                         </div>
@@ -1019,7 +1019,7 @@
                             <input type="file" id="crmCsvFileInput" accept=".csv" hidden>
                             <button type="button" class="btn btn-sm btn-outline" id="crmImportCsvBtn" aria-label="Import CSV"><i class="fas fa-file-import"></i> <span>Import CSV</span></button>
                             <button type="button" class="btn btn-sm btn-outline" id="crmExportCsvBtn" aria-label="Export CSV"><i class="fas fa-file-export"></i> <span>Export CSV</span></button>
-                            <button type="button" class="btn btn-sm btn-primary" id="crmAddLeadBtn" aria-label="Add Lead"><i class="fas fa-plus"></i> <span>Add Lead</span></button>
+                            <button type="button" class="btn btn-sm btn-primary" id="crmAddContactBtn" aria-label="Add Contact"><i class="fas fa-plus"></i> <span>Add Contact</span></button>
                         </div>
                     </div>
 
@@ -1032,88 +1032,88 @@
             </section>
         </div>
 
-        <!-- Add / Edit Lead Modal -->
-        <div class="crm-modal-backdrop" id="crmLeadModal" hidden>
-            <div class="crm-modal-card glass" role="dialog" aria-modal="true" aria-labelledby="crmLeadModalTitle">
+        <!-- Add / Edit Contact Modal -->
+        <div class="crm-modal-backdrop" id="crmContactModal" hidden>
+            <div class="crm-modal-card glass" role="dialog" aria-modal="true" aria-labelledby="crmContactModalTitle">
                 <div class="crm-modal-header">
-                    <h3 id="crmLeadModalTitle">Add New CRM Lead</h3>
-                    <button type="button" class="crm-modal-close" id="crmLeadModalClose" aria-label="Close modal">×</button>
+                    <h3 id="crmContactModalTitle">Add Workspace Contact</h3>
+                    <button type="button" class="crm-modal-close" id="crmContactModalClose" aria-label="Close modal">×</button>
                 </div>
-                <form id="crmLeadForm" class="crm-lead-form">
-                    <input type="hidden" id="crmLeadId">
+                <form id="crmContactForm" class="crm-record-form">
+                    <input type="hidden" id="crmContactId">
                     <div class="crm-form-row">
                         <div class="crm-form-field">
-                            <label for="crmLeadName">Full Name *</label>
-                            <input type="text" id="crmLeadName" required placeholder="e.g. Sarah Jenkins">
+                            <label for="crmContactName">Full Name *</label>
+                            <input type="text" id="crmContactName" required placeholder="e.g. Sarah Jenkins">
                         </div>
                         <div class="crm-form-field">
-                            <label for="crmLeadCompany">Company</label>
-                            <input type="text" id="crmLeadCompany" placeholder="e.g. Acme Corp">
+                            <label for="crmContactCompany">Company / Organization</label>
+                            <input type="text" id="crmContactCompany" placeholder="e.g. Acme Corp">
                         </div>
                     </div>
                     <div class="crm-form-row">
                         <div class="crm-form-field">
-                            <label for="crmLeadRole">Job Role / Title</label>
-                            <input type="text" id="crmLeadRole" placeholder="e.g. VP of Operations">
+                            <label for="crmContactRole">Job Role / Title</label>
+                            <input type="text" id="crmContactRole" placeholder="e.g. VP of Operations">
                         </div>
                         <div class="crm-form-field">
-                            <label for="crmLeadEmail">Email Address</label>
-                            <input type="email" id="crmLeadEmail" placeholder="sarah@acme.com">
-                        </div>
-                    </div>
-                    <div class="crm-form-row">
-                        <div class="crm-form-field">
-                            <label for="crmLeadPhone">Phone</label>
-                            <input type="tel" id="crmLeadPhone" placeholder="+1 (555) 000-0000">
-                        </div>
-                        <div class="crm-form-field">
-                            <label for="crmLeadWebsite">Website</label>
-                            <input type="url" id="crmLeadWebsite" placeholder="https://acme.com">
+                            <label for="crmContactEmail">Email Address</label>
+                            <input type="email" id="crmContactEmail" placeholder="sarah@acme.com">
                         </div>
                     </div>
                     <div class="crm-form-row">
                         <div class="crm-form-field">
-                            <label for="crmLeadValue">Deal Value ($)</label>
-                            <input type="number" id="crmLeadValue" min="0" step="100" placeholder="0">
+                            <label for="crmContactPhone">Phone</label>
+                            <input type="tel" id="crmContactPhone" placeholder="+1 (555) 000-0000">
                         </div>
                         <div class="crm-form-field">
-                            <label for="crmLeadStage">Pipeline Stage</label>
-                            <select id="crmLeadStage">
-                                <option value="New">New</option>
-                                <option value="Contacted">Contacted</option>
-                                <option value="Replied">Replied</option>
-                                <option value="Qualified">Qualified</option>
-                                <option value="Won">Won</option>
-                                <option value="Lost">Lost</option>
+                            <label for="crmContactWebsite">Website</label>
+                            <input type="url" id="crmContactWebsite" placeholder="https://acme.com">
+                        </div>
+                    </div>
+                    <div class="crm-form-row">
+                        <div class="crm-form-field">
+                            <label for="crmContactValue">Project Budget ($)</label>
+                            <input type="number" id="crmContactValue" min="0" step="100" placeholder="0">
+                        </div>
+                        <div class="crm-form-field">
+                            <label for="crmContactStage">Workspace Stage</label>
+                            <select id="crmContactStage">
+                                <option value="Inbox">Inbox</option>
+                                <option value="Active">Active</option>
+                                <option value="In Review">In Review</option>
+                                <option value="Priority">Priority</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Archived">Archived</option>
                             </select>
                         </div>
                     </div>
                     <div class="crm-form-field">
-                        <label for="crmLeadFollowup">Next Follow-up Date</label>
-                        <input type="date" id="crmLeadFollowup">
+                        <label for="crmContactReminder">Next Check-in Date</label>
+                        <input type="date" id="crmContactReminder">
                     </div>
                     <div class="crm-form-field">
-                        <label for="crmLeadNotes">Notes / Background</label>
-                        <textarea id="crmLeadNotes" rows="3" placeholder="Context, specific pain points, or previous conversations..."></textarea>
+                        <label for="crmContactNotes">Notes / Background</label>
+                        <textarea id="crmContactNotes" rows="3" placeholder="Project context, meeting notes, or requirements..."></textarea>
                     </div>
                     <div class="crm-modal-actions">
-                        <button type="button" class="btn btn-outline" id="crmLeadModalCancel">Cancel</button>
-                        <button type="submit" class="btn btn-primary" id="crmLeadModalSave">Save Lead</button>
+                        <button type="button" class="btn btn-outline" id="crmContactModalCancel">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="crmContactModalSave">Save Contact</button>
                     </div>
                 </form>
             </div>
         </div>
 
-        <!-- Lead Detail Drawer -->
+        <!-- Contact Detail Drawer -->
         <div class="crm-drawer-backdrop" id="crmDrawerBackdrop" hidden></div>
-        <aside class="crm-lead-drawer glass" id="crmLeadDrawer" role="dialog" aria-modal="true" aria-label="Lead Details Drawer" hidden>
+        <aside class="crm-record-drawer glass" id="crmContactDrawer" role="dialog" aria-modal="true" aria-label="Contact Notes Drawer" hidden>
             <div class="crm-drawer-header">
                 <div class="crm-drawer-identity">
-                    <h3 id="crmDrawerLeadName">Lead Details</h3>
-                    <span id="crmDrawerLeadRoleCompany" class="crm-drawer-sub">Company &amp; Role</span>
+                    <h3 id="crmDrawerContactName">Contact Notes</h3>
+                    <span id="crmDrawerContactRoleCompany" class="crm-drawer-sub">Company &amp; Role</span>
                 </div>
                 <div class="crm-drawer-head-right">
-                    <span id="crmDrawerLeadStageBadge" class="crm-stage-pill stage-new">New</span>
+                    <span id="crmDrawerContactStageBadge" class="crm-stage-pill stage-inbox">Inbox</span>
                     <button type="button" class="crm-drawer-close" id="crmDrawerClose" aria-label="Close drawer">×</button>
                 </div>
             </div>
@@ -1121,10 +1121,10 @@
             <div class="crm-drawer-body">
                 <div class="crm-drawer-actions">
                     <button type="button" class="btn btn-sm btn-gradient-sparkle" id="crmAiScoreBtn">
-                        <i class="fas fa-wand-magic-sparkles"></i> <span>AI Score &amp; Strategy</span>
+                        <i class="fas fa-wand-magic-sparkles"></i> <span>AI Summary &amp; Priority</span>
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline" id="crmDrawerEditBtn" title="Edit Lead"><i class="fas fa-pencil-alt"></i></button>
-                    <button type="button" class="btn btn-sm btn-outline btn-del" id="crmDrawerDeleteBtn" title="Delete Lead"><i class="fas fa-trash-alt"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline" id="crmDrawerEditBtn" title="Edit Contact"><i class="fas fa-pencil-alt"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline btn-del" id="crmDrawerDeleteBtn" title="Delete Contact"><i class="fas fa-trash-alt"></i></button>
                 </div>
 
                 <div class="crm-ai-score-card glass" id="crmDrawerAiScoreBox" hidden>
@@ -1134,14 +1134,14 @@
                             <span class="score-circle-denom">/100</span>
                         </div>
                         <div class="crm-ai-score-meta">
-                            <span class="crm-ai-tag"><i class="fas fa-sparkles"></i> AI QUALIFICATION</span>
-                            <strong class="crm-ai-likelihood high" id="crmDrawerAiLikelihood">High Likelihood</strong>
+                            <span class="crm-ai-tag"><i class="fas fa-sparkles"></i> AI WORKSPACE SUMMARY</span>
+                            <strong class="crm-ai-likelihood high" id="crmDrawerAiLikelihood">High Priority</strong>
                         </div>
                     </div>
                     <p class="crm-ai-summary" id="crmDrawerAiSummary">Executive synthesis...</p>
                     <div class="crm-ai-action-block">
-                        <span class="crm-ai-sub-tag">Recommended Action</span>
-                        <p class="crm-ai-action-text" id="crmDrawerAiAction">Schedule discovery call.</p>
+                        <span class="crm-ai-sub-tag">Recommended Next Step</span>
+                        <p class="crm-ai-action-text" id="crmDrawerAiAction">Review project notes and action items.</p>
                     </div>
                 </div>
 
@@ -1161,23 +1161,23 @@
                             <span class="crm-info-val" id="crmDrawerWebsite">—</span>
                         </div>
                         <div class="crm-info-item">
-                            <span class="crm-info-label">Deal Value</span>
+                            <span class="crm-info-label">Project Budget</span>
                             <strong class="crm-info-val" id="crmDrawerValue">$0</strong>
                         </div>
                         <div class="crm-info-item">
-                            <span class="crm-info-label">Next Follow-up</span>
-                            <span class="crm-info-val" id="crmDrawerFollowup">—</span>
+                            <span class="crm-info-label">Next Check-in</span>
+                            <span class="crm-info-val" id="crmDrawerReminder">—</span>
                         </div>
                         <div class="crm-info-item">
-                            <span class="crm-info-label">Last Contacted</span>
+                            <span class="crm-info-label">Last Updated</span>
                             <span class="crm-info-val" id="crmDrawerLastContacted">—</span>
                         </div>
                     </div>
                 </div>
 
                 <div class="crm-detail-section">
-                    <h4 class="crm-section-heading">Lead Notes</h4>
-                    <p class="crm-lead-notes-text" id="crmDrawerNotes">No notes added.</p>
+                    <h4 class="crm-section-heading">Workspace Notes</h4>
+                    <p class="crm-record-notes-text" id="crmDrawerNotes">No notes added.</p>
                 </div>
 
                 <div class="crm-add-note-box">
@@ -1397,17 +1397,17 @@
                 <div class="container workspace-container">
                     <div class="section-header">
                         <span class="section-tag"><i class="fas fa-share-nodes"></i> Multi-Platform AI</span>
-                        <h2 class="section-title" id="socialToolTitle">Social Post &amp; Hook <span class="gradient-text">Engine</span></h2>
+                        <h2 class="section-title" id="socialToolTitle">Social Post &amp; Draft <span class="gradient-text">Engine</span></h2>
                     </div>
                     <div class="tool-workspace-grid">
                         <div class="tool-pane-setup glass">
                             <div class="pane-head">
-                                <span class="crm-ai-tag"><i class="fas fa-pen-fancy"></i> CAMPAIGN SETUP</span>
+                                <span class="crm-ai-tag"><i class="fas fa-pen-fancy"></i> CONTENT SETUP</span>
                                 <h3>Post Parameters</h3>
                             </div>
-                            <form id="socialForm" class="outreach-form">
+                            <form id="socialForm" class="workspace-form">
                                 <div class="ocr-form-group">
-                                    <label for="socialPresetSelect">Quick Campaign Preset</label>
+                                    <label for="socialPresetSelect">Quick Draft Preset</label>
                                     <select id="socialPresetSelect" class="crm-select">
                                         <option value="">-- Choose Preset --</option>
                                         <option value="product_launch" selected>Product Launch Announcement</option>
@@ -1418,7 +1418,7 @@
                                 </div>
                                 <div class="ocr-form-group">
                                     <label for="socialTopic">Topic or Core Message *</label>
-                                    <textarea id="socialTopic" rows="4" required placeholder="What is your post about? (e.g. We just launched our automated lead qualification tool...)"></textarea>
+                                    <textarea id="socialTopic" rows="4" required placeholder="What is your post about? (e.g. Sharing key productivity takeaways from our weekly workspace review...)"></textarea>
                                 </div>
                                 <div class="crm-form-row">
                                     <div class="crm-form-col">
@@ -1444,29 +1444,29 @@
                                 </div>
                                 <div class="crm-form-row">
                                     <div class="crm-form-col">
-                                        <label for="socialGoal">Campaign Goal</label>
+                                        <label for="socialGoal">Drafting Goal</label>
                                         <select id="socialGoal" class="crm-select">
                                             <option value="engagement">Max Comments &amp; Discussion</option>
                                             <option value="clicks">Link Clicks &amp; Traffic</option>
-                                            <option value="awareness">Brand Reach &amp; Virality</option>
-                                            <option value="sales">Product Updates &amp; Launches</option>
+                                            <option value="awareness">Clarity &amp; Storytelling</option>
+                                            <option value="updates">Product Updates &amp; Notes</option>
                                         </select>
                                     </div>
                                     <div class="crm-form-col">
-                                        <label for="socialCta">Call to Action (CTA)</label>
+                                        <label for="socialCta">Closing Question / Note</label>
                                         <input type="text" id="socialCta" placeholder="e.g. Drop your thoughts below!">
                                     </div>
                                 </div>
                                 <button type="submit" class="btn btn-primary btn-generate" id="socialGenerateBtn">
-                                    <i class="fas fa-wand-magic-sparkles"></i> Generate Viral Draft &amp; Hooks
+                                    <i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft &amp; Ideas
                                 </button>
                                 <p id="socialStatus" class="social-status-msg" role="status" aria-live="polite"></p>
                             </form>
                         </div>
                         <div class="tool-pane-preview glass" id="socialPreviewContainer">
                             <div class="pane-head">
-                                <span class="crm-ai-tag"><i class="fas fa-fire"></i> HOOK VARIATIONS</span>
-                                <h3>Scroll-Stopping Hooks</h3>
+                                <span class="crm-ai-tag"><i class="fas fa-fire"></i> OPENING IDEAS</span>
+                                <h3>Opening Angle Ideas</h3>
                             </div>
                             <div id="socialHooksContainer" class="social-hooks-grid"></div>
                             <div class="social-editor-box">
@@ -1623,7 +1623,7 @@
                                     <div class="dropzone-content">
                                         <div class="dropzone-icon"><i class="fas fa-file-import"></i></div>
                                         <div class="dropzone-text">
-                                            <h4>Drop your sales or financial export here, or <span class="browse-link">browse</span></h4>
+                                            <h4>Drop your revenue or financial export here, or <span class="browse-link">browse</span></h4>
                                             <p>Supports CSV, TSV, JSON, and XLSX exports from Shopify, Stripe, WooCommerce, QuickBooks, or POS</p>
                                         </div>
                                         <div class="dropzone-actions">
@@ -1697,7 +1697,7 @@
                                             <div class="audit-badges-wrap" id="analyticsStackBadges"></div>
                                         </div>
                                         <div class="audit-section-group">
-                                            <span class="audit-group-title"><i class="fas fa-bullseye"></i> Marketing &amp; Ad Tracking Pixels:</span>
+                                            <span class="audit-group-title"><i class="fas fa-bullseye"></i> Analytics &amp; Tag Signals:</span>
                                             <div class="audit-badges-wrap" id="analyticsPixelBadges"></div>
                                         </div>
                                         <div class="audit-section-group">
@@ -1737,7 +1737,7 @@
                                         </div>
                                     </div>
                                     <div class="manual-field">
-                                        <label for="analyticsInputAdSpend">Marketing / Ad Spend</label>
+                                        <label for="analyticsInputAdSpend">Growth / Operations Spend</label>
                                         <div class="input-with-symbol">
                                             <span class="input-currency-symbol">$</span>
                                             <input type="number" id="analyticsInputAdSpend" class="crm-input" placeholder="8500" min="0" step="any" />
@@ -2087,7 +2087,7 @@
                                 </thead>
                                 <tbody>
                                     <tr><td>AI Chat &amp; Content Tools</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Read-only</td></tr>
-                                    <tr><td>CRM &amp; Pipeline Management</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Assigned Only</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
+                                    <tr><td>Client Notes &amp; Workspace</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Assigned Only</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
                                     <tr><td>Document AI &amp; Data Tools</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
                                     <tr><td>Workflow Automation Builder</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Edit</td><td><i class="fas fa-play text-cyan"></i> Run Only</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
                                     <tr><td>Billing &amp; Credit Management</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> View</td><td><i class="fas fa-times text-muted"></i> No</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
@@ -2171,7 +2171,7 @@
                 </div>
                 <div class="workspace-title-group">
                     <h1 class="workspace-tool-name">Workflow Automation</h1>
-                    <span class="workspace-tool-tagline">Autonomous multi-step sequence builder connecting your entire tool stack</span>
+                    <span class="workspace-tool-tagline">Visual multi-step task builder for organizing internal workspace routines</span>
                 </div>
             </div>
             <div class="workspace-top-right">
@@ -2192,21 +2192,21 @@
             <section id="workflowsTool" class="content-tool-section workspace-mode" aria-labelledby="workflowsToolTitle">
                 <div class="container workspace-container">
                     <div class="section-header">
-                        <span class="section-tag"><i class="fas fa-network-wired"></i> Autonomous Pipelines</span>
-                        <h2 class="section-title" id="workflowsToolTitle">Multi-Step Sequence <span class="gradient-text">Builder</span></h2>
+                        <span class="section-tag"><i class="fas fa-network-wired"></i> Workspace Routines</span>
+                        <h2 class="section-title" id="workflowsToolTitle">Multi-Step Workflow <span class="gradient-text">Builder</span></h2>
                     </div>
 
-                    <!-- Pipeline Builder View -->
+                    <!-- Workflow Builder View -->
                     <div class="workflows-builder-card glass">
                         <div class="builder-toolbar">
                             <div class="builder-title-block">
-                                <span class="crm-ai-tag"><i class="fas fa-sliders"></i> PIPELINE TEMPLATE</span>
-                                <h3 id="workflowBuilderTitle">Inbound Inquiry Triage Pipeline</h3>
+                                <span class="crm-ai-tag"><i class="fas fa-sliders"></i> WORKFLOW TEMPLATE</span>
+                                <h3 id="workflowBuilderTitle">Client Note &amp; Brief Summary</h3>
                             </div>
                             <div class="builder-controls">
                                 <label for="workflowsTemplateSelect">Load Template:</label>
                                 <select id="workflowsTemplateSelect" class="crm-select">
-                                    <option value="lead_conversion" selected>Inbound Inquiry Triage</option>
+                                    <option value="workspace_triage" selected>Client Note &amp; Brief Summary</option>
                                     <option value="content_repurposing">Content Repurposing Engine</option>
                                     <option value="expense_audit">Expense &amp; Receipt Auditor</option>
                                 </select>
@@ -2320,7 +2320,7 @@
                             <div class="ocr-form-group">
                                 <label for="dataPresetSelect">Quick Sample Dataset</label>
                                 <select id="dataPresetSelect" class="crm-select">
-                                    <option value="messy_leads" selected>Messy CRM Leads (Duplicates &amp; Bad Phone Formatting)</option>
+                                    <option value="sample_contacts" selected>Sample Contact Directory (Duplicates &amp; Formatting Cleanup)</option>
                                     <option value="ecommerce_orders">E-Commerce Orders (Mixed Date Formats)</option>
                                 </select>
                             </div>
@@ -3587,7 +3587,7 @@
                             <div class="chat-form-group">
                                 <label for="chatCustomAbout"><strong>What would you like Jevexa AI to know about you?</strong></label>
                                 <p class="chat-form-hint">Your role, industry, preferences, or technical background (e.g. "Full-stack developer building SaaS in Node.js &amp; Python").</p>
-                                <textarea id="chatCustomAbout" rows="3" maxlength="1000" placeholder="e.g. Lead engineer, prefers modular clean architecture, direct answers..."></textarea>
+                                <textarea id="chatCustomAbout" rows="3" maxlength="1000" placeholder="e.g. Senior software engineer, prefers modular clean architecture, direct answers..."></textarea>
                             </div>
                             <div class="chat-form-group">
                                 <label for="chatCustomResponse"><strong>How would you like Jevexa AI to respond?</strong></label>

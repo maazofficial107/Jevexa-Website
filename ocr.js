@@ -140,7 +140,7 @@ Client: Horizon Ventures
 
 Services Rendered:
 - Phase 1 System Architecture Discovery: 10 hrs @ $150.00 = $1,500.00
-- AI Automation Pipeline Blueprint: 15 hrs @ $150.00 = $2,250.00
+- AI Automation Workflow Blueprint: 15 hrs @ $150.00 = $2,250.00
 
 Subtotal: $3,750.00
 Tax: $0.00
@@ -197,7 +197,7 @@ Terms: Net 30`
             currency: "USD",
             line_items: [
                 { description: "Phase 1 System Architecture Discovery (10 hrs)", quantity: 10, unit_price: 150.00, total: 1500.00 },
-                { description: "AI Automation Pipeline Blueprint (15 hrs)", quantity: 15, unit_price: 150.00, total: 2250.00 }
+                { description: "AI Automation Workflow Blueprint (15 hrs)", quantity: 15, unit_price: 150.00, total: 2250.00 }
             ],
             subtotal: 3750.00,
             tax_amount: 0.00,

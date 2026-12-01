@@ -106,7 +106,7 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   const crmRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/mini-crm"), mockAssetsEnv);
   assert.equal(crmRouteRes.status, 200);
   const crmHtml = await crmRouteRes.text();
-  assert.match(crmHtml, /<title>AI Mini CRM &amp; Deal Pipeline Management \| JEVEXA<\/title>/);
+  assert.match(crmHtml, /<title>AI Mini CRM &amp; Client Notes Workspace \| JEVEXA<\/title>/);
 
   const nestedAssetRes = await worker.fetch(new Request("https://jevexa.net/tools/ai-chatbot/script.js"), mockAssetsEnv);
   assert.equal(nestedAssetRes.status, 200);
@@ -404,22 +404,27 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       }));
       return;
     }
-    if (pathname === "/api/crm/leads") {
+    if (pathname === "/api/crm/contacts") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
         ok: true,
-        leads: [{ id: "lead-e2e-1", name: "Sarah Jenkins", company: "Acme Corp", role: "VP Ops", email: "sarah@acme.com", deal_value: 25000, stage: "qualified", notes: "Ready to scale automation." }]
+        contacts: [{ id: "contact-e2e-1", name: "Sarah Jenkins", company: "Acme Corp", role: "VP Ops", email: "sarah@acme.com", project_budget: 25000, stage: "Priority", notes: "Ready to scale automation." }]
       }));
+      return;
+    }
+    if (pathname === "/api/crm/activities") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, activities: [] }));
       return;
     }
     if (pathname === "/api/crm/score" && req.method === "POST") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
         ok: true,
-        lead_score: 92,
-        conversion_likelihood: "High",
-        summary: "Strong enterprise automation fit.",
-        suggested_next_step: "Propose workflow consolidation pilot.",
+        priority_score: 92,
+        priority_level: "High",
+        summary: "Strong enterprise workspace fit.",
+        suggested_next_step: "Review workflow consolidation pilot.",
         charged_credits: 2,
         credits_used: 2,
         remaining_credits: 9930
@@ -721,8 +726,8 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
 
     const crmFooter = await runLazyServiceAndAwaitFooter(
       "crm",
-      "Boolean(window.JEVEXA_CRM && window.JEVEXA_CRM.getLeads().length)",
-      "window.JEVEXA_CRM.openLeadDrawer(window.JEVEXA_CRM.getLeads()[0].id); document.getElementById('crmAiScoreBtn').click();",
+      "Boolean(window.JEVEXA_CRM && window.JEVEXA_CRM.getContacts().length)",
+      "window.JEVEXA_CRM.openContactDrawer(window.JEVEXA_CRM.getContacts()[0].id); document.getElementById('crmAiScoreBtn').click();",
       "crmScoreCreditReceipt"
     );
     assertUsedBeforeRemaining(crmFooter, 2, 9930, "Mini CRM");

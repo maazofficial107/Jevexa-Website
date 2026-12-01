@@ -2657,29 +2657,65 @@ function parseContentPayload(body) {
   };
 }
 
+function normalizeContactStage(stage) {
+  const s = String(stage || "Inbox").trim();
+  const map = {
+    "New": "Inbox",
+    "Contacted": "Active",
+    "Replied": "In Review",
+    "Qualified": "Priority",
+    "Won": "Completed",
+    "Lost": "Archived"
+  };
+  return map[s] || s || "Inbox";
+}
+
+function serializeWorkspaceContact(row = {}) {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    name: row.name,
+    email: row.email || null,
+    phone: row.phone || null,
+    company: row.company || null,
+    role: row.role || null,
+    website: row.website || null,
+    project_budget: Number(row.deal_value) || 0,
+    stage: normalizeContactStage(row.stage),
+    priority_score: typeof row.lead_score === "number" ? row.lead_score : null,
+    ai_summary: row.ai_summary || null,
+    notes: row.notes || null,
+    reminder_at: row.next_followup_at || null,
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  };
+}
+
 function parseCrmScorePayload(body) {
-  const lead = body?.lead;
-  if (!lead || typeof lead !== "object" || Array.isArray(lead)) {
-    return { error: "Lead details are required." };
+  const usedLegacyShape = Boolean(body?.lead && !body?.contact);
+  const record = body?.contact || body?.lead;
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    return { error: "Contact details are required." };
   }
-  const name = typeof lead.name === "string" ? lead.name.trim() : "";
+  const name = typeof record.name === "string" ? record.name.trim() : "";
   if (!name || name.length > 200) {
-    return { error: "Lead name must be between 1 and 200 characters." };
+    return { error: "Contact name must be between 1 and 200 characters." };
   }
   if (typeof body?.requestId !== "string" || !REQUEST_ID_PATTERN.test(body.requestId)) {
     return { error: "A valid request ID is required." };
   }
 
-  const company = typeof lead.company === "string" ? lead.company.trim().slice(0, 200) : "";
-  const role = typeof lead.role === "string" ? lead.role.trim().slice(0, 200) : "";
-  const website = typeof lead.website === "string" ? lead.website.trim().slice(0, 300) : "";
-  const dealValue = Number(lead.deal_value) || 0;
-  const stage = typeof lead.stage === "string" ? lead.stage.trim() : "New";
-  const notes = typeof lead.notes === "string" ? lead.notes.trim().slice(0, 2000) : "";
-  const id = typeof lead.id === "string" && REQUEST_ID_PATTERN.test(lead.id) ? lead.id : null;
+  const company = typeof record.company === "string" ? record.company.trim().slice(0, 200) : "";
+  const role = typeof record.role === "string" ? record.role.trim().slice(0, 200) : "";
+  const website = typeof record.website === "string" ? record.website.trim().slice(0, 300) : "";
+  const budget = Number(record.project_budget ?? record.deal_value) || 0;
+  const stage = normalizeContactStage(typeof record.stage === "string" ? record.stage.trim() : "Inbox");
+  const notes = typeof record.notes === "string" ? record.notes.trim().slice(0, 2000) : "";
+  const id = typeof record.id === "string" && REQUEST_ID_PATTERN.test(record.id) ? record.id : null;
 
   return {
-    lead: { id, name, company, role, website, deal_value: dealValue, stage, notes },
+    usedLegacyShape,
+    lead: { id, name, company, role, website, deal_value: budget, stage, notes },
     maxTokens: 1000,
     estimatedTokens: Math.min(3500, 1200 + Math.ceil((name.length + company.length + notes.length) / 3)),
     requestId: body.requestId
@@ -2706,17 +2742,17 @@ function parseLlmJson(rawText) {
   }
 }
 
-const CRM_SCORE_SYSTEM_PROMPT = `You are a CRM Deal Qualification & Account Management AI for JEVEXA AI Studio.
-Analyze the provided inbound inquiry or client account details (contact, role, company, deal value, stage, notes) accurately.
+const CRM_SCORE_SYSTEM_PROMPT = `You are a Workspace Notes & Client Productivity AI for JEVEXA AI Studio.
+Analyze the provided workspace contact and project notes (contact, role, organization, project budget, stage, notes) accurately.
 You must return ONLY a valid, raw JSON object (without markdown code blocks, backticks, or extra commentary).
 JSON Schema:
 {
-  "lead_score": 85,
-  "conversion_likelihood": "High",
+  "priority_score": 85,
+  "priority_level": "High",
   "summary": "2-3 sentence executive synthesis of this client account and project context",
-  "pain_points": ["specific requirement 1", "specific requirement 2", "specific requirement 3"],
-  "recommended_action": "practical next account management step to support the client inquiry",
-  "suggested_next_step": "helpful agenda or topic for the next scheduled client consultation or reply"
+  "key_topics": ["specific requirement 1", "specific requirement 2", "specific requirement 3"],
+  "recommended_action": "practical next internal workspace step to organize this project",
+  "suggested_next_step": "helpful agenda or topic for the next scheduled client consultation or review"
 }`;
 
 const OCR_SYSTEM_PROMPT = `You are JEVEXA Document AI & OCR Engine.
@@ -2748,7 +2784,7 @@ JSON Schema:
 }`;
 
 const SOCIAL_SYSTEM_PROMPT = `You are JEVEXA Social Media Assistant.
-Generate platform-optimized social media content based on the user's topic, platform, tone, and campaign goal.
+Generate platform-optimized social media content based on the user's topic, platform, tone, and drafting goal.
 Return STRICTLY a valid, raw JSON object (without markdown code blocks, backticks, or commentary).
 JSON Schema:
 {
@@ -5107,14 +5143,17 @@ async function handleCrmScore(request, env) {
   }
 
   const scoreData = parseLlmJson(rawReply);
-  const safeLeadScore = scoreData && Number.isInteger(scoreData.lead_score)
-    ? Math.max(0, Math.min(100, Math.round(scoreData.lead_score)))
-    : 75;
-  const safeLikelihood = scoreData?.conversion_likelihood || (safeLeadScore >= 70 ? "High" : safeLeadScore >= 40 ? "Medium" : "Low");
-  const safeSummary = scoreData?.summary || "Lead scored by JEVEXA AI based on available contact profile and parameters.";
-  const safePainPoints = Array.isArray(scoreData?.pain_points) ? scoreData.pain_points : ["Pipeline efficiency", "Workflow turnaround"];
-  const safeRecommendedAction = scoreData?.recommended_action || "Schedule a 15-minute alignment call with this client contact.";
-  const safeNextStep = scoreData?.suggested_next_step || scoreData?.suggested_outreach_angle || "Focus on addressing manual operational overhead with AI automation.";
+  const parsedScore = scoreData && Number.isInteger(scoreData.priority_score)
+    ? scoreData.priority_score
+    : (scoreData && Number.isInteger(scoreData.lead_score) ? scoreData.lead_score : 75);
+  const safeLeadScore = Math.max(0, Math.min(100, Math.round(parsedScore)));
+  const safeLikelihood = scoreData?.priority_level || scoreData?.conversion_likelihood || (safeLeadScore >= 70 ? "High" : safeLeadScore >= 40 ? "Medium" : "Low");
+  const safeSummary = scoreData?.summary || "Workspace summary generated by JEVEXA AI based on available contact profile and notes.";
+  const safePainPoints = Array.isArray(scoreData?.key_topics)
+    ? scoreData.key_topics
+    : (Array.isArray(scoreData?.pain_points) ? scoreData.pain_points : ["Workflow efficiency", "Project turnaround"]);
+  const safeRecommendedAction = scoreData?.recommended_action || "Review workspace notes and prepare next scheduled check-in.";
+  const safeNextStep = scoreData?.suggested_next_step || "Focus on simplifying manual operational overhead with workspace AI tools.";
 
   const usage = calculateUsageCredits({
     tier: "lite",
@@ -5166,10 +5205,11 @@ async function handleCrmScore(request, env) {
 
   return json({
     ok: true,
-    lead_score: safeLeadScore,
-    conversion_likelihood: safeLikelihood,
+    priority_score: safeLeadScore,
+    priority_level: safeLikelihood,
+    ...(parsed.usedLegacyShape ? { lead_score: safeLeadScore, conversion_likelihood: safeLikelihood, pain_points: safePainPoints } : {}),
     summary: safeSummary,
-    pain_points: safePainPoints,
+    key_topics: safePainPoints,
     recommended_action: safeRecommendedAction,
     suggested_next_step: safeNextStep,
     ...buildCreditUsageFields(chargedCredits, remainingCredits, totalTokens),
@@ -5375,6 +5415,295 @@ async function handleCrmLeads(request, env) {
   return json({ error: "Method not allowed." }, 405);
 }
 
+async function handleCrmContacts(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
+
+  let cfg;
+  try {
+    cfg = getSupabaseConfig(env);
+  } catch {
+    return json({ error: "Database service is not configured." }, 503);
+  }
+
+  let user;
+  try {
+    user = await getAuthenticatedUser(request, cfg);
+  } catch {
+    return json({ error: "Could not verify your session. Please sign in again." }, 503);
+  }
+  if (!user) return json({ error: "Please sign in to manage workspace contacts." }, 401);
+
+  const url = new URL(request.url);
+
+  if (request.method === "GET" || request.method === "HEAD") {
+    if (request.method === "HEAD") {
+      return new Response(null, { status: 200, headers: JSON_HEADERS });
+    }
+    try {
+      const res = await sbRequest(
+        cfg,
+        `/rest/v1/crm_leads?user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc`
+      );
+      const rows = await readJsonResponse(res);
+      if (res.ok && Array.isArray(rows)) {
+        return json({ ok: true, contacts: rows.map(serializeWorkspaceContact) });
+      }
+      return json({ ok: true, contacts: [] });
+    } catch (err) {
+      return json({ error: "Could not fetch contacts: " + (err?.message || "error") }, 500);
+    }
+  }
+
+  if (request.method === "POST") {
+    const parsedBody = await readRequestJson(request, 262144);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
+    const body = parsedBody.body || {};
+
+    const incomingItems = Array.isArray(body.contacts) ? body.contacts : [body];
+    if (incomingItems.length === 0) {
+      return json({ error: "At least one contact is required." }, 400);
+    }
+
+    let userPlan = "free";
+    try {
+      const tierRes = await sbRequest(
+        cfg,
+        `/rest/v1/user_credits?select=plan,balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
+      );
+      const tierRows = await readJsonResponse(tierRes);
+      if (tierRes.ok && Array.isArray(tierRows) && tierRows.length > 0) {
+        userPlan = typeof tierRows[0]?.plan === "string" ? tierRows[0].plan.trim().toLowerCase() : "free";
+      }
+    } catch (_) {}
+
+    const isPaid = ["lite", "starter", "pro", "max", "business", "ultra"].includes(userPlan);
+    if (!isPaid) {
+      try {
+        const countRes = await sbRequest(
+          cfg,
+          `/rest/v1/crm_leads?select=id&user_id=eq.${encodeURIComponent(user.id)}`
+        );
+        const existingRows = await readJsonResponse(countRes);
+        const existingCount = countRes.ok && Array.isArray(existingRows) ? existingRows.length : 0;
+        if (existingCount >= 50 || existingCount + incomingItems.length > 50) {
+          return json({
+            error: "Free tier limit reached (50 active contacts). Upgrade to Pro for unlimited contacts.",
+            code: "contact_limit_reached"
+          }, 403);
+        }
+      } catch (_) {}
+    }
+
+    const nowIso = new Date().toISOString();
+    const rowsToInsert = [];
+    for (const item of incomingItems) {
+      const name = typeof item?.name === "string" ? item.name.trim() : "";
+      if (!name) continue;
+      let reminderAt = null;
+      const rawReminder = item?.reminder_at ?? item?.next_followup_at;
+      if (rawReminder) {
+        const parsedDate = new Date(rawReminder);
+        if (isNaN(parsedDate.getTime())) {
+          return json({ error: "Invalid check-in date format." }, 400);
+        }
+        reminderAt = parsedDate.toISOString();
+      }
+      rowsToInsert.push({
+        user_id: user.id,
+        name,
+        email: typeof item?.email === "string" ? item.email.trim() : null,
+        phone: typeof item?.phone === "string" ? item.phone.trim() : null,
+        company: typeof item?.company === "string" ? item.company.trim() : null,
+        role: typeof item?.role === "string" ? item.role.trim() : null,
+        website: typeof item?.website === "string" ? item.website.trim() : null,
+        deal_value: Number(item?.project_budget ?? item?.deal_value) || 0,
+        stage: normalizeContactStage(typeof item?.stage === "string" ? item.stage.trim() : "Inbox"),
+        lead_score: typeof item?.priority_score === "number" ? item.priority_score : null,
+        notes: typeof item?.notes === "string" ? item.notes.trim() : null,
+        next_followup_at: reminderAt,
+        created_at: nowIso,
+        updated_at: nowIso
+      });
+    }
+
+    if (rowsToInsert.length === 0) {
+      return json({ error: "Contact name is required." }, 400);
+    }
+
+    try {
+      const insertRes = await sbRequest(cfg, "/rest/v1/crm_leads", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(Array.isArray(body.contacts) ? rowsToInsert : rowsToInsert[0])
+      });
+      const inserted = await readJsonResponse(insertRes);
+      if (insertRes.ok && Array.isArray(inserted) && inserted.length > 0) {
+        const serialized = inserted.map(serializeWorkspaceContact);
+        if (!Array.isArray(body.contacts)) {
+          const created = serialized[0];
+          await sbRequest(cfg, "/rest/v1/crm_activities", {
+            method: "POST",
+            body: JSON.stringify({
+              user_id: user.id,
+              lead_id: created.id,
+              type: "note",
+              description: `Contact created in stage: ${created.stage}`
+            })
+          }).catch(() => {});
+          return json({ ok: true, contact: created }, 201);
+        }
+        return json({ ok: true, contacts: serialized }, 201);
+      }
+      return json({ error: "Could not save contact." }, 500);
+    } catch (err) {
+      return json({ error: "Database error: " + (err?.message || "error") }, 500);
+    }
+  }
+
+  if (request.method === "PATCH") {
+    const parsedBody = await readRequestJson(request, 8192);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
+    const body = parsedBody.body || {};
+    const contactId = body?.id || url.pathname.split("/").pop();
+    if (!contactId || !REQUEST_ID_PATTERN.test(contactId)) {
+      return json({ error: "Valid contact ID required." }, 400);
+    }
+
+    const updates = { updated_at: new Date().toISOString() };
+    for (const field of ["name", "email", "phone", "company", "role", "website", "notes", "ai_summary"]) {
+      if (Object.hasOwn(body, field)) updates[field] = body[field];
+    }
+    if (Object.hasOwn(body, "stage")) updates.stage = normalizeContactStage(body.stage);
+    if (Object.hasOwn(body, "project_budget") || Object.hasOwn(body, "deal_value")) {
+      updates.deal_value = Number(body.project_budget ?? body.deal_value) || 0;
+    }
+    if (Object.hasOwn(body, "priority_score") || Object.hasOwn(body, "lead_score")) {
+      updates.lead_score = body.priority_score ?? body.lead_score;
+    }
+    if (Object.hasOwn(body, "reminder_at") || Object.hasOwn(body, "next_followup_at")) {
+      const rawReminder = body.reminder_at ?? body.next_followup_at;
+      if (rawReminder) {
+        const parsedDate = new Date(rawReminder);
+        if (isNaN(parsedDate.getTime())) {
+          return json({ error: "Invalid check-in date format." }, 400);
+        }
+        updates.next_followup_at = parsedDate.toISOString();
+      } else {
+        updates.next_followup_at = null;
+      }
+    }
+
+    try {
+      const patchRes = await sbRequest(
+        cfg,
+        `/rest/v1/crm_leads?id=eq.${encodeURIComponent(contactId)}&user_id=eq.${encodeURIComponent(user.id)}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(updates)
+        }
+      );
+      const patched = await readJsonResponse(patchRes);
+      if (patchRes.ok && Array.isArray(patched) && patched.length > 0) {
+        return json({ ok: true, contact: serializeWorkspaceContact(patched[0]) });
+      }
+      return json({ error: "Could not update contact." }, 500);
+    } catch (err) {
+      return json({ error: "Database error: " + (err?.message || "error") }, 500);
+    }
+  }
+
+  if (request.method === "DELETE") {
+    const contactId = url.searchParams.get("id") || url.pathname.split("/").pop();
+    if (!contactId || !REQUEST_ID_PATTERN.test(contactId)) {
+      return json({ error: "Valid contact ID required." }, 400);
+    }
+    try {
+      const delRes = await sbRequest(
+        cfg,
+        `/rest/v1/crm_leads?id=eq.${encodeURIComponent(contactId)}&user_id=eq.${encodeURIComponent(user.id)}`,
+        { method: "DELETE" }
+      );
+      return json({ ok: delRes.ok });
+    } catch (err) {
+      return json({ error: "Could not delete contact." }, 500);
+    }
+  }
+
+  return json({ error: "Method not allowed." }, 405);
+}
+
+async function handleCrmActivities(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
+
+  let cfg;
+  try {
+    cfg = getSupabaseConfig(env);
+  } catch {
+    return json({ error: "Database service is not configured." }, 503);
+  }
+
+  let user;
+  try {
+    user = await getAuthenticatedUser(request, cfg);
+  } catch {
+    return json({ error: "Could not verify your session. Please sign in again." }, 503);
+  }
+  if (!user) return json({ error: "Please sign in to access contact notes." }, 401);
+
+  const url = new URL(request.url);
+  if (request.method === "GET") {
+    const contactId = url.searchParams.get("contactId");
+    if (!contactId || !REQUEST_ID_PATTERN.test(contactId)) {
+      return json({ ok: true, activities: [] });
+    }
+    try {
+      const res = await sbRequest(
+        cfg,
+        `/rest/v1/crm_activities?user_id=eq.${encodeURIComponent(user.id)}&lead_id=eq.${encodeURIComponent(contactId)}&order=created_at.desc`
+      );
+      const rows = await readJsonResponse(res);
+      return json({ ok: true, activities: res.ok && Array.isArray(rows) ? rows : [] });
+    } catch (err) {
+      return json({ error: "Could not load activities." }, 500);
+    }
+  }
+
+  if (request.method === "POST") {
+    const parsedBody = await readRequestJson(request, 8192);
+    if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
+    const body = parsedBody.body || {};
+    const contactId = body.contactId;
+    const description = typeof body.description === "string" ? body.description.trim().slice(0, 2000) : "";
+    const type = typeof body.type === "string" ? body.type.trim().slice(0, 50) : "note";
+    if (!contactId || !REQUEST_ID_PATTERN.test(contactId) || !description) {
+      return json({ error: "Valid contactId and description are required." }, 400);
+    }
+    try {
+      const res = await sbRequest(cfg, "/rest/v1/crm_activities", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          user_id: user.id,
+          lead_id: contactId,
+          type,
+          description
+        })
+      });
+      const inserted = await readJsonResponse(res);
+      return json({ ok: res.ok, activity: Array.isArray(inserted) ? inserted[0] : null }, res.ok ? 201 : 500);
+    } catch (err) {
+      return json({ error: "Could not save note." }, 500);
+    }
+  }
+
+  return json({ error: "Method not allowed." }, 405);
+}
+
 // ============================================================================
 // 9-TOOL SUITE: OCR, SOCIAL, ANALYTICS, TEAM ADMIN, WORKFLOWS, DATA HANDLERS
 // ============================================================================
@@ -5503,11 +5832,11 @@ function deterministicSocialGenerate(topic, platform, tone, goal, cta) {
     hashtags = ["#SmallBusiness", "#Workflows", "#DigitalGrowth"];
   } else if (normPlatform === "instagram") {
     platformLimit = 2200;
-    postBody = `✨ Here is what nobody tells you about ${topic}.\n\nWhen we first started optimizing our operations, we focused on doing more. What actually drove 3x output was streamlining.\n\n📌 3 Rules to Remember:\n1. Eliminate friction before adding tools\n2. Prioritize repeatable pipelines\n3. Protect high-leverage creative hours\n\n💬 ${normCta}`;
+    postBody = `✨ Here is what nobody tells you about ${topic}.\n\nWhen we first started optimizing our operations, we focused on doing more. What actually drove 3x output was streamlining.\n\n📌 3 Rules to Remember:\n1. Eliminate friction before adding tools\n2. Prioritize repeatable workflows\n3. Protect high-leverage creative hours\n\n💬 ${normCta}`;
     hashtags = ["#BusinessGrowth", "#EntrepreneurMindset", "#AutomationTools", "#SmartWork", "#StartupLife"];
   } else {
     // Default: LinkedIn / Professional
-    postBody = `Most operators struggle with ${topic}.\n\nNot because they lack ambition, but because their systems are fragmented across too many manual steps.\n\nHere are 3 actionable principles we follow to streamline execution:\n\n1. Standardize Inputs: Build consistent data formats before executing workflows.\n2. Leverage Modular AI: Use focused tools for specific steps rather than monolithic prompts.\n3. Measure Lead Time: The true metric of efficiency is how fast an idea turns into a deliverable.\n\n${normCta}`;
+    postBody = `Most operators struggle with ${topic}.\n\nNot because they lack ambition, but because their systems are fragmented across too many manual steps.\n\nHere are 3 actionable principles we follow to streamline execution:\n\n1. Standardize Inputs: Build consistent data formats before executing workflows.\n2. Leverage Modular AI: Use focused tools for specific steps rather than monolithic prompts.\n3. Measure Turnaround Time: The true metric of efficiency is how fast an idea turns into a deliverable.\n\n${normCta}`;
   }
 
   return {
@@ -5565,7 +5894,7 @@ function deterministicAnalyticsReport(metrics, businessType, timeframe) {
         `Strong cash generation with a net profit margin of ${netMargin}%.`
       ],
       top_risks: [
-        `Acquisition velocity may rely heavily on organic search; diversify content marketing and partner referrals.`,
+        `Acquisition velocity relies heavily on organic search; diversify content creation and partner referrals.`,
         `Customer expansion revenue represents <15% of ARR; prioritize product-led onboarding workflows.`
       ],
       forecast: {
@@ -5577,7 +5906,7 @@ function deterministicAnalyticsReport(metrics, businessType, timeframe) {
       strategic_actions: [
         `Increase acquisition budget by 20% on the top 2 performing channels while LTV/CAC remains > 5x.`,
         `Deploy automated Day 45 customer success check-ins to boost annual renewals.`,
-        `Implement workflow automations to reduce sales cycle turnaround from 14 days to under 6 days.`
+        `Implement workflow automations to reduce onboarding turnaround from 14 days to under 6 days.`
       ]
     }
   };
@@ -5593,16 +5922,16 @@ function deterministicWorkflowRun(steps, inputData) {
     const stepType = step.type || "custom";
     let stepOutput = {};
 
-    if (stepType === "score_lead") {
-      const leadName = currentContext.name || "Alex Rivera";
-      const leadCompany = currentContext.company || "CloudScale Inc";
+    if (stepType === "summarize_record" || stepType === "score_lead") {
+      const contactName = currentContext.record?.name || currentContext.name || "Alex Rivera";
+      const contactOrg = currentContext.record?.company || currentContext.company || "CloudScale Inc";
       stepOutput = {
-        lead_score: 88,
-        conversion_likelihood: "High",
-        status: "Qualified",
-        action: `Inbound inquiry from ${leadName} at ${leadCompany} analyzed and ready for team review.`
+        priority_score: 88,
+        priority_level: "High",
+        status: "Priority",
+        action: `Workspace note for ${contactName} at ${contactOrg} summarized and ready for team review.`
       };
-      currentContext.leadScore = stepOutput;
+      currentContext.recordSummary = stepOutput;
     } else if (stepType === "draft_content") {
       stepOutput = {
         content_status: "Drafted",
@@ -6944,6 +7273,9 @@ async function handleTeamMembers(request, env) {
 
   return json({ error: "Method not allowed." }, 405);
 }
+
+
+
 
 async function handleTeamInvite(request, env) {
   if (request.method === "OPTIONS") {
@@ -8497,6 +8829,9 @@ async function handleMemories(request, env) {
   return json({ error: "Method not allowed." }, 405);
 }
 
+
+
+
 function sanitizeSessionMessages(rawMessages) {
   if (!Array.isArray(rawMessages)) return [];
   return rawMessages
@@ -8622,6 +8957,9 @@ async function handleChatSessions(request, env) {
 
   return json({ error: "Method not allowed." }, 405);
 }
+
+
+
 
 function getAssetMimeType(pathname) {
   const clean = String(pathname || "").split("?")[0].split("#")[0].toLowerCase();
@@ -8771,8 +9109,8 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/chatbot": { alias: "/tools/ai-chatbot" },
   "/tools/content-generator": {
     canonical: "/tools/content-generator",
-    title: "AI Content Generator for Blogs, Emails & Ads | JEVEXA",
-    description: "Generate conversion-ready blogs, product copy, newsletters, and marketing scripts tailored to brand tone and length in seconds.",
+    title: "AI Content Generator for Articles, Notes & Copy | JEVEXA",
+    description: "Generate clear articles, product copy, workspace memos, and documentation drafts tailored to your tone and length in seconds.",
     h1: "AI Content <span class=\"text-gradient\">Generator</span>"
   },
   "/tools/content": { alias: "/tools/content-generator" },
@@ -8785,8 +9123,8 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/ocr": { alias: "/tools/ocr-extractor" },
   "/tools/social-media-assistant": {
     canonical: "/tools/social-media-assistant",
-    title: "AI Social Media Assistant & Post Scheduler | JEVEXA",
-    description: "Craft platform-tailored LinkedIn, X, Instagram, and TikTok campaigns with hashtag strategy and multi-week content calendars.",
+    title: "AI Social Media Assistant & Content Planner | JEVEXA",
+    description: "Draft platform-tailored LinkedIn, X, Instagram, and Threads posts with hashtag ideas and organized content calendars.",
     h1: "AI Social Media <span class=\"text-gradient\">Assistant</span>"
   },
   "/tools/social": { alias: "/tools/social-media-assistant" },
@@ -8808,7 +9146,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/workflow-automation": {
     canonical: "/tools/workflow-automation",
     title: "AI Workflow Automation Builder | JEVEXA",
-    description: "Chain triggers, AI classification, webhooks, and CRM actions into automated multi-step business pipelines.",
+    description: "Chain triggers, AI summaries, webhooks, and workspace actions into organized multi-step productivity routines.",
     h1: "AI Workflow <span class=\"text-gradient\">Automation</span>"
   },
   "/tools/workflows": { alias: "/tools/workflow-automation" },
@@ -8821,9 +9159,9 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/data": { alias: "/tools/data-management" },
   "/tools/mini-crm": {
     canonical: "/tools/mini-crm",
-    title: "AI Mini CRM & Deal Pipeline Management | JEVEXA",
-    description: "Track client accounts, qualify inbound inquiries with AI, log pipeline stages, and organize follow-up notes.",
-    h1: "AI Mini CRM &amp; <span class=\"text-gradient\">Pipeline Workspace</span>"
+    title: "AI Mini CRM & Client Notes Workspace | JEVEXA",
+    description: "Organize client accounts, summarize workspace notes with AI, track project stages, and keep personal check-in reminders.",
+    h1: "AI Mini CRM &amp; <span class=\"text-gradient\">Client Notes</span>"
   },
   "/tools/crm": { alias: "/tools/mini-crm" }
 });
@@ -8895,6 +9233,14 @@ export default {
 
     if (url.pathname === "/api/crm/score") {
       return handleCrmScore(request, env, ctx);
+    }
+
+    if (url.pathname === "/api/crm/contacts" || url.pathname.startsWith("/api/crm/contacts/")) {
+      return handleCrmContacts(request, env, ctx);
+    }
+
+    if (url.pathname === "/api/crm/activities") {
+      return handleCrmActivities(request, env, ctx);
     }
 
     if (url.pathname === "/api/crm/leads" || url.pathname.startsWith("/api/crm/leads/")) {

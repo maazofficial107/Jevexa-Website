@@ -1,7 +1,7 @@
 /**
  * JEVEXA AI Studio - Workflow Automation Workspace Controller
- * Handles multi-step autonomous sequence builder (Inquiry -> CRM Score -> Content Draft -> Social Draft -> Analytics),
- * step-by-step visual execution progress, run history logs, and pipeline templates.
+ * Handles multi-step workflow builder (Workspace Note -> AI Summary -> Content Draft -> Social Draft -> Analytics),
+ * step-by-step visual execution progress, run history logs, and workflow templates.
  */
 (() => {
     'use strict';
@@ -27,7 +27,7 @@
     }
 
     const STEP_ACTION_LABELS = {
-        score_lead: 'AI Score / Analyze',
+        summarize_record: 'AI Summary / Analyze',
         draft_content: 'Draft Content / Summary',
         social_draft: 'Draft Social Post',
         analytics_log: 'Log Analytics / KPIs',
@@ -36,12 +36,12 @@
     };
 
     const TEMPLATES = {
-        lead_conversion: {
-            name: "Inbound Inquiry Triage Pipeline",
-            trigger: { type: "crm_lead", name: "When New Inbound Inquiry is Logged" },
+        workspace_triage: {
+            name: "Client Note & Brief Summary",
+            trigger: { type: "workspace_note", name: "When New Workspace Note is Logged" },
             steps: [
-                { id: "step_1", type: "score_lead", name: "AI Inquiry Qualification & Summary", desc: "Evaluates project scope and summarizes key client requirements." },
-                { id: "step_2", type: "draft_content", name: "Draft Discovery Call Agenda", desc: "Prepares a structured meeting brief and follow-up checklist for the team." }
+                { id: "step_1", type: "summarize_record", name: "AI Note Summary & Context", desc: "Evaluates project scope and summarizes key client requirements." },
+                { id: "step_2", type: "draft_content", name: "Draft Meeting Agenda", desc: "Prepares a structured meeting brief and action checklist for the team." }
             ]
         },
         content_repurposing: {
@@ -57,7 +57,7 @@
             name: "Smart Expense & Receipt Processing",
             trigger: { type: "document_upload", name: "When Vendor Receipt or Invoice is Uploaded" },
             steps: [
-                { id: "step_1", type: "score_lead", name: "Extract Document OCR & Line Items", desc: "Extracts vendor, invoice number, line items, and totals." },
+                { id: "step_1", type: "summarize_record", name: "Extract Document OCR & Line Items", desc: "Extracts vendor, invoice number, line items, and totals." },
                 { id: "step_2", type: "analytics_log", name: "Reconcile Against Monthly Budget", desc: "Matches against expense budget and flags anomalies." }
             ]
         }
@@ -107,13 +107,13 @@
     }
 
     const state = {
-        templateKey: 'lead_conversion',
+        templateKey: 'workspace_triage',
         currentWorkflow: null,
         steps: [],
         runs: loadCachedWorkflowRuns() || [
             {
                 id: 'run_init_1',
-                name: 'Inbound Inquiry Triage Pipeline',
+                name: 'Client Note & Brief Summary',
                 stepsCount: 2,
                 durationMs: 115,
                 status: 'Success',
@@ -178,7 +178,7 @@
     }
 
     function loadTemplate(key, persist = true) {
-        const resolvedKey = TEMPLATES[key] ? key : 'lead_conversion';
+        const resolvedKey = TEMPLATES[key] ? key : 'workspace_triage';
         const tmpl = TEMPLATES[resolvedKey];
         state.templateKey = resolvedKey;
         state.currentWorkflow = { name: tmpl.name, trigger: tmpl.trigger ? { ...tmpl.trigger } : { type: 'manual' } };
@@ -363,7 +363,7 @@
                 commitPendingStepEdit();
                 const idx = Number(e.currentTarget.dataset.stepIndex);
                 if (state.steps.length <= 1) {
-                    window.showToast?.('A workflow pipeline must have at least one step.');
+                    window.showToast?.('A workflow must have at least one step.');
                     return;
                 }
                 const removed = state.steps.splice(idx, 1)[0];
@@ -373,7 +373,7 @@
                     statusEl.textContent = `Removed "${removed?.name || 'step'}". ${state.steps.length} active steps remaining.`;
                     statusEl.className = 'workflow-status-msg info';
                 }
-                window.showToast?.('Step removed from pipeline.');
+                window.showToast?.('Step removed from workflow.');
             });
         });
     }
@@ -381,14 +381,14 @@
     function addCustomStep() {
         commitPendingStepEdit();
         if (state.steps.length >= state.maxSteps) {
-            window.showToast?.(`Pipeline step limit (${state.maxSteps}) reached. Upgrade plan to build deeper pipelines.`);
+            window.showToast?.(`Workflow step limit (${state.maxSteps}) reached. Upgrade plan to build longer workflows.`);
             return;
         }
 
         const newIndex = state.steps.length + 1;
         const catalog = [
-            { type: "analytics_log", name: "Record Pipeline Value & Log KPIs", desc: "Records pipeline conversion event into Business Analytics dashboard." },
-            { type: "score_lead", name: "AI Context Enrichment & Tagging", desc: "Enriches payload with historical CRM context, intent scoring, and tags." },
+            { type: "analytics_log", name: "Record Workspace Metrics & Log KPIs", desc: "Records workspace milestone event into Business Analytics dashboard." },
+            { type: "summarize_record", name: "AI Context Enrichment & Tagging", desc: "Enriches payload with historical workspace context, priority tags, and summary." },
             { type: "webhook", name: "Real-Time Webhook & Slack Alert", desc: "Dispatches formatted JSON alert to webhooks, Slack channels, and Discord." },
             { type: "draft_content", name: "AI Content Summary & Formatting", desc: "Generates a clean summary or internal brief from workflow context." }
         ];
@@ -409,7 +409,7 @@
         }
         window.showToast?.(`Added Step ${newIndex}: "${choice.name}"!`);
         if (statusEl) {
-            statusEl.textContent = `Pipeline updated: ${state.steps.length} active steps. Ready to execute.`;
+            statusEl.textContent = `Workflow updated: ${state.steps.length} active steps. Ready to execute.`;
             statusEl.className = 'workflow-status-msg info';
         }
     }
@@ -425,7 +425,7 @@
         state.isRunning = true;
         if (runWorkflowBtn) {
             runWorkflowBtn.disabled = true;
-            runWorkflowBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Executing Sequence...';
+            runWorkflowBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Running Workflow...';
         }
 
         if (execModal) {
@@ -434,18 +434,18 @@
             execModal.classList.add('open');
         }
         if (execProgressFill) execProgressFill.style.width = '10%';
-        if (execProgressText) execProgressText.textContent = `Initializing pipeline with ${state.steps.length} steps...`;
-        if (execLogsEl) execLogsEl.innerHTML = '<div class="exec-log-line info" style="color:#38bdf8; padding:4px 0;">⚡ Pipeline runner initialized. Validating steps...</div>';
+        if (execProgressText) execProgressText.textContent = `Initializing workflow with ${state.steps.length} steps...`;
+        if (execLogsEl) execLogsEl.innerHTML = '<div class="exec-log-line info" style="color:#38bdf8; padding:4px 0;">⚡ Workflow runner initialized. Validating steps...</div>';
 
         const requestId = generateUuid();
         const payload = {
             requestId,
-            name: state.currentWorkflow?.name || "Automated Pipeline",
+            name: state.currentWorkflow?.name || "Automated Workflow",
             trigger: state.currentWorkflow?.trigger || { type: "manual" },
             steps: state.steps,
             inputData: {
-                lead: { name: "Alex Rivera", company: "CloudScale Inc", deal_value: 15000 },
-                topic: "Enterprise AI Automation Launch"
+                record: { name: "Alex Rivera", company: "CloudScale Inc", budget: 15000 },
+                topic: "Workspace Productivity Summary"
             }
         };
 
@@ -471,12 +471,12 @@
             }
 
             if (execProgressText) {
-                execProgressText.textContent = `Pipeline completed successfully (100%) in ${state.steps.length * 35 + 20}ms!`;
+                execProgressText.textContent = `Workflow completed successfully (100%) in ${state.steps.length * 35 + 20}ms!`;
             }
 
             const historyEntry = {
                 id: requestId,
-                name: state.currentWorkflow?.name || "Pipeline",
+                name: state.currentWorkflow?.name || "Workflow",
                 stepsCount: state.steps.length,
                 durationMs: state.steps.length * 35 + 20,
                 status: "Success",
@@ -566,7 +566,7 @@
             const chargedNote = wfCharged !== null && wfRemaining !== undefined
                 ? ` (${engineLabel}   Used credit: ${wfCharged}   Remaining credit: ${wfRemaining})`
                 : (wfCharged ? ` (${engineLabel}   Used credit: ${wfCharged})` : '');
-            if (execProgressText) execProgressText.textContent = `Sequence completed successfully in ${result.durationMs || 120}ms!${chargedNote}`;
+            if (execProgressText) execProgressText.textContent = `Workflow completed successfully in ${result.durationMs || 120}ms!${chargedNote}`;
 
             if (typeof wfRemaining === 'number') {
                 window.JEVEXA_UPDATE_CREDIT_BALANCE?.(wfRemaining);
@@ -598,7 +598,7 @@
             // Record to history
             const historyEntry = {
                 id: requestId,
-                name: state.currentWorkflow?.name || "Pipeline",
+                name: state.currentWorkflow?.name || "Workflow",
                 stepsCount: state.steps.length,
                 durationMs: result.durationMs || 120,
                 status: "Success",
@@ -678,7 +678,7 @@
     function exportWorkflowJson() {
         if (commitPendingStepEdit()) renderSteps();
         const wf = {
-            name: state.currentWorkflow?.name || "Custom Pipeline",
+            name: state.currentWorkflow?.name || "Custom Workflow",
             template: state.templateKey || (templateSelect ? templateSelect.value : 'custom'),
             trigger: state.currentWorkflow?.trigger || { type: 'manual' },
             exportedAt: new Date().toISOString(),
@@ -688,7 +688,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `Jevexa_Workflow_${(state.currentWorkflow?.name || 'Pipeline').replace(/\s+/g, '_')}.json`;
+        a.download = `Jevexa_Workflow_${(state.currentWorkflow?.name || 'Routine').replace(/\s+/g, '_')}.json`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -767,21 +767,21 @@
         }
 
         const savedState = loadCachedWorkflowState();
-        if (savedState) {
-            state.templateKey = savedState.templateKey || 'lead_conversion';
-            state.currentWorkflow = savedState.currentWorkflow || TEMPLATES[state.templateKey] || TEMPLATES.lead_conversion;
+        if (savedState && TEMPLATES[savedState.templateKey]) {
+            state.templateKey = savedState.templateKey || 'workspace_triage';
+            state.currentWorkflow = savedState.currentWorkflow || TEMPLATES[state.templateKey] || TEMPLATES.workspace_triage;
             state.steps = savedState.steps;
             if (templateSelect && TEMPLATES[state.templateKey]) {
                 templateSelect.value = state.templateKey;
             }
-            if (workflowTitleEl) workflowTitleEl.textContent = state.currentWorkflow?.name || 'Custom Pipeline';
+            if (workflowTitleEl) workflowTitleEl.textContent = state.currentWorkflow?.name || 'Custom Workflow';
             renderSteps();
             if (statusEl) {
-                statusEl.textContent = `Restored saved pipeline: ${state.currentWorkflow?.name || 'Pipeline'} (${state.steps.length} steps).`;
+                statusEl.textContent = `Restored saved workflow: ${state.currentWorkflow?.name || 'Workflow'} (${state.steps.length} steps).`;
                 statusEl.className = 'workflow-status-msg info';
             }
         } else {
-            loadTemplate('lead_conversion', false);
+            loadTemplate('workspace_triage', false);
         }
         renderHistory();
     }
@@ -805,8 +805,8 @@
             window.JEVEXA_WORKFLOWS.closeExecModal();
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#workflowExecModal .workflow-exec-body'), 'workflowExecCreditReceipt');
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#workflowsWorkspace .workflows-builder-card'), 'workflowCreditReceipt');
-            if (templateSelect) templateSelect.value = 'lead_conversion';
-            loadTemplate('lead_conversion', false);
+            if (templateSelect) templateSelect.value = 'workspace_triage';
+            loadTemplate('workspace_triage', false);
             renderHistory();
         },
         closeExecModal: () => {

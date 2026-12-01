@@ -38,7 +38,7 @@
     }
 
     const SAMPLE_DATASETS = {
-        messy_leads: `Name,Email,Phone,Created_Date,Deal_Value
+        sample_contacts: `Name,Email,Phone,Created_Date,Budget
 Alex Rivera,ALEX@CLOUDSCALE.IO,14155552671,11/04/2026,$15000
 Sarah Chen , sarah.chen@fintech.co ,(415) 555-8902, 2026-11-08 , 28500
 Alex Rivera,alex@cloudscale.io, 415-555-2671 ,11/04/2026,$15000
@@ -699,7 +699,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
         // Helper to ensure non-empty records exist before export
         function ensureCleanedRecordsForExport() {
             if (!state.cleanedRecords.length) {
-                const text = pasteInput ? pasteInput.value.trim() : SAMPLE_DATASETS.messy_leads;
+                const text = pasteInput ? pasteInput.value.trim() : SAMPLE_DATASETS.sample_contacts;
                 if (text) {
                     const local = cleanDatasetLocally(text);
                     renderResults(local, text);
@@ -777,7 +777,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
         });
 
         // Load and clean initial default dataset so counters are never 0
-        const defaultSample = presetSelect?.value && SAMPLE_DATASETS[presetSelect.value] ? SAMPLE_DATASETS[presetSelect.value] : SAMPLE_DATASETS.messy_leads;
+        const defaultSample = presetSelect?.value && SAMPLE_DATASETS[presetSelect.value] ? SAMPLE_DATASETS[presetSelect.value] : SAMPLE_DATASETS.sample_contacts;
         if (pasteInput && !pasteInput.value) {
             pasteInput.value = defaultSample;
         }
@@ -801,8 +801,8 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             state.isProcessing = false;
             if (fileInput) fileInput.value = '';
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#dataWorkspace .tool-pane-preview'), 'dataCreditReceipt');
-            const sample = SAMPLE_DATASETS.messy_leads;
-            if (presetSelect) presetSelect.value = 'messy_leads';
+            const sample = SAMPLE_DATASETS.sample_contacts;
+            if (presetSelect) presetSelect.value = 'sample_contacts';
             if (pasteInput) pasteInput.value = sample;
             if (statusEl) { statusEl.textContent = ''; statusEl.className = 'data-status-msg'; }
             renderResults(cleanDatasetLocally(sample), sample);

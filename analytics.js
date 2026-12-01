@@ -137,13 +137,13 @@
                 "Low logo churn at 2.1% indicating strong product-market fit and recurring software retention"
             ],
             risks: [
-                "Sales cycle lengthens for enterprise prospects with custom data security requirements",
+                "Review cycle lengthens for enterprise accounts with custom data security requirements",
                 "Top-of-funnel relies heavily on organic inbound; paid acquisition efficiency requires continuous testing"
             ],
             actions: [
                 "Streamline self-serve onboarding guides and documentation to help inbound trial users activate within 15 minutes",
                 "Introduce annual prepaid contracts with a 20% discount to accelerate upfront non-dilutive working capital",
-                "Implement proactive customer health scoring in CRM to prevent churn before renewal cycles"
+                "Implement proactive customer health notes in Mini CRM to support timely renewals"
             ]
         },
         agency_35k: {
@@ -169,7 +169,7 @@
             ],
             strengths: [
                 "Elite customer lifetime value ($12,500) yielding a 10.4x LTV/CAC ratio",
-                "Industry-leading client retention with monthly churn contained at 1.2%",
+                "Top-tier client retention with monthly churn contained at 1.2%",
                 "Lean operational model generating healthy 60% net profit margins"
             ],
             risks: [
@@ -315,11 +315,11 @@
             if (!mapping.date && /(date|timestamp|day|time|period|createdat|orderdate)/.test(norm)) mapping.date = h;
             if (!mapping.revenue && /(revenue|sales|gross|gmv|amount|price|subtotal|totalrevenue|incometotal)/.test(norm)) mapping.revenue = h;
             if (!mapping.expenses && /(expense|cogs|cost|spend|fees|costofgoods|operationalcost)/.test(norm)) mapping.expenses = h;
-            if (!mapping.adSpend && /(adspend|adcost|marketing|advertising|campaignspend|fbads|googleads)/.test(norm)) mapping.adSpend = h;
+            if (!mapping.adSpend && /(adspend|adcost|marketing|advertising|adbudget|fbads|gads)/.test(norm)) mapping.adSpend = h;
             if (!mapping.orders && /(order|orders|transactions|salescount|quantity|units)/.test(norm)) mapping.orders = h;
             if (!mapping.customers && /(customer|customers|users|clients|accounts|subscribers)/.test(norm)) mapping.customers = h;
             if (!mapping.churn && /(churn|churned|refund|refunds|returns|cancellations)/.test(norm)) mapping.churn = h;
-            if (!mapping.channel && /(channel|source|medium|campaign|category|product|item|brand|segment)/.test(norm)) mapping.channel = h;
+            if (!mapping.channel && /(channel|source|medium|initiative|category|product|item|brand|segment)/.test(norm)) mapping.channel = h;
         });
 
         return mapping;
@@ -495,7 +495,7 @@
             },
             strategic_actions: [
                 `Reinvest 15% of net profit into the highest-converting customer acquisition channel.`,
-                `Institute automated follow-up sequences to reduce churn and lift customer lifetime value.`,
+                `Institute regular account check-ins to reduce churn and lift customer lifetime value.`,
                 `Review vendor and operating expenses monthly to maintain net margin above ${state.targetMargin}%.`
             ]
         };
@@ -1476,7 +1476,7 @@
                     el.stackBadges.innerHTML = stacks.map(st => `<span class="audit-chip active"><i class="fas fa-layer-group"></i> ${escapeHtml(st)}</span>`).join('');
                 }
 
-                // 2. Marketing & Ad Tracking Pixels
+                // 2. Analytics & Tag Signals
                 if (el.pixelBadges) {
                     if (d.pixels && d.pixels.length > 0) {
                         el.pixelBadges.innerHTML = d.pixels.map(pix => `<span class="audit-chip active"><i class="fas fa-check-circle" style="color:#34d399;"></i> ${escapeHtml(pix)}</span>`).join('');
@@ -1528,7 +1528,7 @@
                             <strong>${d.ctaCount || 0} CTAs detected</strong>
                         </div>
                         <div class="preview-stat-item">
-                            <span class="label">Forms &amp; Lead Captures:</span>
+                            <span class="label">Forms &amp; Inquiry Inputs:</span>
                             <strong>${d.formsCount || 0} forms detected</strong>
                         </div>
                     `;
@@ -1612,7 +1612,7 @@
             'Refunds_Count'
         ];
 
-        const channels = ['Shopify Direct', 'Meta Ads', 'Google Shopping', 'Email Marketing'];
+        const channels = ['Shopify Direct', 'Meta Ads', 'Google Shopping', 'Direct Newsletter'];
         const rows = [];
         const today = new Date();
 

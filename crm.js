@@ -1,8 +1,8 @@
 /**
  * JEVEXA AI Studio - Mini CRM Workspace Controller
- * Handles lead management, Kanban board, table view, CSV import/export,
- * 50-lead free tier enforcement, lead detail drawer, activity timeline,
- * and token-metered AI Lead Scoring with real-time balance sync.
+ * Handles internal workspace contacts, Kanban board, table view, CSV import/export,
+ * 50-contact free tier enforcement, contact detail drawer, activity timeline,
+ * and token-metered AI Workspace Summary & Priority indexing with real-time balance sync.
  */
 (() => {
     'use strict';
@@ -26,7 +26,7 @@
         return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     }
 
-    // Helper: RFC4122 v4 UUID generator (guaranteed to match /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+    // Helper: RFC4122 v4 UUID generator
     function generateUuid() {
         if (typeof window.crypto?.randomUUID === 'function') {
             try {
@@ -40,19 +40,26 @@
         });
     }
 
+    const STAGES = ['Inbox', 'Active', 'In Review', 'Priority', 'Completed', 'Archived'];
+    const CACHE_KEY = 'jevexa_crm_contacts_cache';
+
+    function stageCssClass(stage) {
+        return String(stage || 'Inbox').toLowerCase().replace(/\s+/g, '-');
+    }
+
     // State
     const state = {
-        leads: [],
-        activities: {}, // leadId -> array of activities
+        contacts: [],
+        activities: {}, // contactId -> array of activities
         activeView: 'kanban', // 'kanban' | 'table'
-        selectedLeadId: null,
+        selectedContactId: null,
         userPlan: 'free',
         searchQuery: '',
         filterStage: 'all',
         filterScore: 'all',
-        maxFreeLeads: 50,
+        maxFreeContacts: 50,
         isAiScoring: false,
-        isLoadingLeads: false
+        isLoadingContacts: false
     };
 
     // DOM Elements
@@ -66,15 +73,15 @@
     const searchInput = document.getElementById('crmSearchInput');
     const stageFilter = document.getElementById('crmFilterStage');
     const scoreFilter = document.getElementById('crmFilterScore');
-    const addLeadBtn = document.getElementById('crmAddLeadBtn');
+    const addContactBtn = document.getElementById('crmAddContactBtn');
     const importCsvBtn = document.getElementById('crmImportCsvBtn');
     const csvFileInput = document.getElementById('crmCsvFileInput');
     const exportCsvBtn = document.getElementById('crmExportCsvBtn');
 
     // Metrics elements
-    const metricTotalLeads = document.getElementById('crmMetricTotalLeads');
-    const metricPipelineVal = document.getElementById('crmMetricPipelineVal');
-    const metricQualifiedCount = document.getElementById('crmMetricQualifiedCount');
+    const metricTotalContacts = document.getElementById('crmMetricTotalContacts');
+    const metricScopeVal = document.getElementById('crmMetricScopeVal');
+    const metricActiveCount = document.getElementById('crmMetricActiveCount');
     const metricAvgScore = document.getElementById('crmMetricAvgScore');
     const freeTierBar = document.getElementById('crmFreeTierBar');
     const freeTierProgress = document.getElementById('crmFreeTierProgress');
@@ -82,36 +89,36 @@
     const freeTierUpgradeBtn = document.getElementById('crmFreeTierUpgradeBtn');
 
     // Modal elements
-    const leadModal = document.getElementById('crmLeadModal');
-    const leadForm = document.getElementById('crmLeadForm');
-    const leadModalTitle = document.getElementById('crmLeadModalTitle');
-    const leadModalCloseBtn = document.getElementById('crmLeadModalClose');
-    const leadModalCancelBtn = document.getElementById('crmLeadModalCancel');
-    const leadIdInput = document.getElementById('crmLeadId');
-    const leadNameInput = document.getElementById('crmLeadName');
-    const leadEmailInput = document.getElementById('crmLeadEmail');
-    const leadPhoneInput = document.getElementById('crmLeadPhone');
-    const leadCompanyInput = document.getElementById('crmLeadCompany');
-    const leadRoleInput = document.getElementById('crmLeadRole');
-    const leadWebsiteInput = document.getElementById('crmLeadWebsite');
-    const leadValueInput = document.getElementById('crmLeadValue');
-    const leadStageInput = document.getElementById('crmLeadStage');
-    const leadFollowupInput = document.getElementById('crmLeadFollowup');
-    const leadNotesInput = document.getElementById('crmLeadNotes');
+    const contactModal = document.getElementById('crmContactModal');
+    const contactForm = document.getElementById('crmContactForm');
+    const contactModalTitle = document.getElementById('crmContactModalTitle');
+    const contactModalCloseBtn = document.getElementById('crmContactModalClose');
+    const contactModalCancelBtn = document.getElementById('crmContactModalCancel');
+    const contactIdInput = document.getElementById('crmContactId');
+    const contactNameInput = document.getElementById('crmContactName');
+    const contactEmailInput = document.getElementById('crmContactEmail');
+    const contactPhoneInput = document.getElementById('crmContactPhone');
+    const contactCompanyInput = document.getElementById('crmContactCompany');
+    const contactRoleInput = document.getElementById('crmContactRole');
+    const contactWebsiteInput = document.getElementById('crmContactWebsite');
+    const contactValueInput = document.getElementById('crmContactValue');
+    const contactStageInput = document.getElementById('crmContactStage');
+    const contactReminderInput = document.getElementById('crmContactReminder');
+    const contactNotesInput = document.getElementById('crmContactNotes');
 
     // Drawer elements
-    const leadDrawer = document.getElementById('crmLeadDrawer');
+    const contactDrawer = document.getElementById('crmContactDrawer');
     const drawerBackdrop = document.getElementById('crmDrawerBackdrop');
     const drawerCloseBtn = document.getElementById('crmDrawerClose');
-    const drawerLeadName = document.getElementById('crmDrawerLeadName');
-    const drawerLeadRoleCompany = document.getElementById('crmDrawerLeadRoleCompany');
-    const drawerLeadStageBadge = document.getElementById('crmDrawerLeadStageBadge');
+    const drawerContactName = document.getElementById('crmDrawerContactName');
+    const drawerContactRoleCompany = document.getElementById('crmDrawerContactRoleCompany');
+    const drawerContactStageBadge = document.getElementById('crmDrawerContactStageBadge');
     const drawerEmail = document.getElementById('crmDrawerEmail');
     const drawerPhone = document.getElementById('crmDrawerPhone');
     const drawerWebsite = document.getElementById('crmDrawerWebsite');
     const drawerValue = document.getElementById('crmDrawerValue');
-    const drawerFollowup = document.getElementById('crmDrawerFollowup');
-    const drawerLastContacted = document.getElementById('crmDrawerLastContacted');
+    const drawerReminder = document.getElementById('crmDrawerReminder');
+    const drawerLastUpdated = document.getElementById('crmDrawerLastContacted');
     const drawerNotes = document.getElementById('crmDrawerNotes');
     const drawerAiScoreBox = document.getElementById('crmDrawerAiScoreBox');
     const drawerAiScoreValue = document.getElementById('crmDrawerAiScoreValue');
@@ -125,13 +132,11 @@
     const drawerAddNoteBtn = document.getElementById('crmDrawerAddNoteBtn');
     const drawerTimeline = document.getElementById('crmActivityTimeline');
 
-    // Helper: format currency
     function formatCurrency(val) {
         const num = Number(val) || 0;
         return '$' + num.toLocaleString('en-US', { maximumFractionDigits: 0 });
     }
 
-    // Helper: escape HTML
     function escapeHtml(str) {
         if (!str) return '';
         return String(str)
@@ -142,7 +147,6 @@
             .replace(/'/g, '&#39;');
     }
 
-    // Helper: get current session
     async function getSession() {
         if (typeof window.supabaseClient === 'undefined' || !window.supabaseClient?.auth?.getSession) {
             return null;
@@ -155,7 +159,6 @@
         }
     }
 
-    // Check user plan
     async function checkUserPlan() {
         const session = await getSession();
         if (!session?.user?.id) {
@@ -183,13 +186,18 @@
         return ['lite', 'starter', 'pro', 'max', 'business', 'ultra'].includes(state.userPlan);
     }
 
-    function loadCachedLeads() {
+    function getContactScore(contact) {
+        if (typeof contact?.priority_score === 'number') return contact.priority_score;
+        return null;
+    }
+
+    function loadCachedContacts() {
         try {
-            const raw = sessionStorage.getItem('jevexa_crm_leads_cache');
+            const raw = sessionStorage.getItem(CACHE_KEY);
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed) && parsed.length > 0) {
-                    state.leads = parsed;
+                    state.contacts = parsed;
                     renderAll();
                     return true;
                 }
@@ -198,58 +206,45 @@
         return false;
     }
 
-    // Load leads
-    async function fetchLeads() {
-        if (state.leads.length === 0) {
-            loadCachedLeads();
+    function saveCachedContacts() {
+        try {
+            sessionStorage.setItem(CACHE_KEY, JSON.stringify(state.contacts));
+        } catch (_) {}
+    }
+
+    // Load contacts via Worker API
+    async function fetchContacts() {
+        if (state.contacts.length === 0) {
+            loadCachedContacts();
         }
 
         const session = await getSession();
         if (!session?.user?.id) {
-            state.leads = [];
+            state.contacts = [];
             renderAll();
             return;
         }
 
-        state.isLoadingLeads = true;
+        state.isLoadingContacts = true;
         try {
             await checkUserPlan();
 
-            // Try backend API proxy first, fallback to Supabase Client
-            let leads = null;
-            try {
-                const res = await fetch('/api/crm/leads', {
-                    headers: { 'Authorization': `Bearer ${session.access_token}` }
-                });
-                if (res.ok) {
-                    const data = await res.json();
-                    if (Array.isArray(data?.leads)) leads = data.leads;
-                }
-            } catch (_) {}
-
-            if (!leads) {
-                const { data, error } = await window.supabaseClient
-                    .from('crm_leads')
-                    .select('*')
-                    .order('created_at', { ascending: false });
-                if (!error && Array.isArray(data)) {
-                    leads = data;
-                }
-            }
-
-            if (leads) {
-                state.leads = leads;
-                try {
-                    sessionStorage.setItem('jevexa_crm_leads_cache', JSON.stringify(leads));
-                } catch (_) {}
+            const res = await fetch('/api/crm/contacts', {
+                headers: { 'Authorization': `Bearer ${session.access_token}` }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                const list = Array.isArray(data?.contacts) ? data.contacts : [];
+                state.contacts = list;
+                saveCachedContacts();
             }
         } catch (err) {
-            console.error('Error fetching leads:', err);
+            console.error('Error fetching contacts:', err);
             if (typeof window.showToast === 'function') {
-                window.showToast('Could not load CRM leads. Please try again.');
+                window.showToast('Could not load workspace contacts. Please try again.');
             }
         } finally {
-            state.isLoadingLeads = false;
+            state.isLoadingContacts = false;
             renderAll();
             if (typeof window.JEVEXA_SYNC_WORKSPACE_CREDITS === 'function') {
                 window.JEVEXA_SYNC_WORKSPACE_CREDITS();
@@ -257,44 +252,44 @@
         }
     }
 
-    // Load activities for a lead
-    async function fetchActivities(leadId) {
-        if (!leadId) return [];
+    // Load activities for a contact via Worker API
+    async function fetchActivities(contactId) {
+        if (!contactId) return [];
         const session = await getSession();
         if (!session) return [];
 
         try {
-            const { data, error } = await window.supabaseClient
-                .from('crm_activities')
-                .select('*')
-                .eq('lead_id', leadId)
-                .order('created_at', { ascending: false });
-            if (!error && Array.isArray(data)) {
-                state.activities[leadId] = data;
-                return data;
+            const res = await fetch(`/api/crm/activities?contactId=${encodeURIComponent(contactId)}`, {
+                headers: { 'Authorization': `Bearer ${session.access_token}` }
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (Array.isArray(data?.activities)) {
+                    state.activities[contactId] = data.activities;
+                    return data.activities;
+                }
             }
         } catch (err) {
             console.warn('Error fetching activities:', err);
         }
-        return [];
+        return state.activities[contactId] || [];
     }
 
-    // Filter leads
-    function getFilteredLeads() {
+    function getFilteredContacts() {
         const q = state.searchQuery.trim().toLowerCase();
-        return state.leads.filter(lead => {
+        return state.contacts.filter(contact => {
             if (q) {
-                const matchName = lead.name?.toLowerCase().includes(q);
-                const matchCompany = lead.company?.toLowerCase().includes(q);
-                const matchEmail = lead.email?.toLowerCase().includes(q);
-                const matchRole = lead.role?.toLowerCase().includes(q);
+                const matchName = contact.name?.toLowerCase().includes(q);
+                const matchCompany = contact.company?.toLowerCase().includes(q);
+                const matchEmail = contact.email?.toLowerCase().includes(q);
+                const matchRole = contact.role?.toLowerCase().includes(q);
                 if (!matchName && !matchCompany && !matchEmail && !matchRole) return false;
             }
-            if (state.filterStage !== 'all' && lead.stage !== state.filterStage) {
+            if (state.filterStage !== 'all' && contact.stage !== state.filterStage) {
                 return false;
             }
             if (state.filterScore !== 'all') {
-                const score = lead.lead_score;
+                const score = getContactScore(contact);
                 if (state.filterScore === 'unscored' && (score !== null && score !== undefined)) return false;
                 if (state.filterScore === 'high' && (score === null || score < 70)) return false;
                 if (state.filterScore === 'medium' && (score === null || score < 40 || score >= 70)) return false;
@@ -304,90 +299,87 @@
         });
     }
 
-    // Render Metrics Bar & Free Tier Progress
     function renderMetrics() {
-        const total = state.leads.length;
-        let pipelineVal = 0;
-        let qualifiedCount = 0;
+        const total = state.contacts.length;
+        let scopeVal = 0;
+        let activeCount = 0;
         let totalScore = 0;
         let scoredCount = 0;
 
-        state.leads.forEach(lead => {
-            pipelineVal += Number(lead.deal_value) || 0;
-            if (['Qualified', 'Won'].includes(lead.stage)) qualifiedCount++;
-            if (typeof lead.lead_score === 'number' && lead.lead_score >= 0) {
-                totalScore += lead.lead_score;
+        state.contacts.forEach(contact => {
+            scopeVal += Number(contact.project_budget) || 0;
+            if (['Priority', 'Completed'].includes(contact.stage)) activeCount++;
+            const score = getContactScore(contact);
+            if (typeof score === 'number' && score >= 0) {
+                totalScore += score;
                 scoredCount++;
             }
         });
 
         const avgScore = scoredCount > 0 ? Math.round(totalScore / scoredCount) : 0;
 
-        if (metricTotalLeads) metricTotalLeads.textContent = String(total);
-        if (metricPipelineVal) metricPipelineVal.textContent = formatCurrency(pipelineVal);
-        if (metricQualifiedCount) metricQualifiedCount.textContent = String(qualifiedCount);
+        if (metricTotalContacts) metricTotalContacts.textContent = String(total);
+        if (metricScopeVal) metricScopeVal.textContent = formatCurrency(scopeVal);
+        if (metricActiveCount) metricActiveCount.textContent = String(activeCount);
         if (metricAvgScore) metricAvgScore.textContent = scoredCount > 0 ? `${avgScore}/100` : '—';
 
-        // Free tier progress bar
         if (freeTierBar) {
             if (isPaidPlan()) {
                 if (freeTierProgress) {
                     freeTierProgress.style.width = '100%';
                     freeTierProgress.className = 'crm-progress-fill is-unlimited';
                 }
-                if (freeTierText) freeTierText.innerHTML = `<strong>${total} Leads</strong> <span class="badge-tier-unlimited"><i class="fas fa-crown"></i> Unlimited</span>`;
+                if (freeTierText) freeTierText.innerHTML = `<strong>${total} Contacts</strong> <span class="badge-tier-unlimited"><i class="fas fa-crown"></i> Unlimited</span>`;
                 if (freeTierUpgradeBtn) freeTierUpgradeBtn.hidden = true;
             } else {
-                const pct = Math.min(100, Math.round((total / state.maxFreeLeads) * 100));
+                const pct = Math.min(100, Math.round((total / state.maxFreeContacts) * 100));
                 if (freeTierProgress) {
                     freeTierProgress.style.width = `${pct}%`;
                     freeTierProgress.className = pct >= 90 ? 'crm-progress-fill is-danger' : pct >= 70 ? 'crm-progress-fill is-warning' : 'crm-progress-fill';
                 }
                 if (freeTierText) {
-                    freeTierText.innerHTML = `<strong>${total} / ${state.maxFreeLeads}</strong> Free Leads Used`;
+                    freeTierText.innerHTML = `<strong>${total} / ${state.maxFreeContacts}</strong> Free Contacts Used`;
                 }
                 if (freeTierUpgradeBtn) freeTierUpgradeBtn.hidden = false;
             }
         }
     }
 
-    // Render Kanban Board
-    const STAGES = ['New', 'Contacted', 'Replied', 'Qualified', 'Won', 'Lost'];
-
     function renderKanban() {
         if (!kanbanContainer) return;
-        const filtered = getFilteredLeads();
+        const filtered = getFilteredContacts();
 
         const columnsHtml = STAGES.map(stage => {
-            const stageLeads = filtered.filter(l => l.stage === stage);
-            const stageVal = stageLeads.reduce((acc, l) => acc + (Number(l.deal_value) || 0), 0);
+            const stageContacts = filtered.filter(c => (c.stage || 'Inbox') === stage);
+            const stageVal = stageContacts.reduce((acc, c) => acc + (Number(c.project_budget) || 0), 0);
 
-            const cardsHtml = stageLeads.map(lead => {
-                const scorePill = lead.lead_score !== null && lead.lead_score !== undefined
-                    ? `<span class="crm-score-pill ${lead.lead_score >= 70 ? 'score-high' : lead.lead_score >= 40 ? 'score-med' : 'score-low'}"><i class="fas fa-bolt"></i> ${lead.lead_score}</span>`
-                    : `<span class="crm-score-pill score-none">Unscored</span>`;
+            const cardsHtml = stageContacts.map(contact => {
+                const score = getContactScore(contact);
+                const scorePill = score !== null && score !== undefined
+                    ? `<span class="crm-score-pill ${score >= 70 ? 'score-high' : score >= 40 ? 'score-med' : 'score-low'}"><i class="fas fa-bolt"></i> ${score}</span>`
+                    : `<span class="crm-score-pill score-none">Unindexed</span>`;
 
-                const followupBadge = lead.next_followup_at
-                    ? `<span class="crm-card-followup"><i class="far fa-calendar-alt"></i> ${new Date(lead.next_followup_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>`
+                const reminderBadge = contact.reminder_at
+                    ? `<span class="crm-card-reminder"><i class="far fa-calendar-alt"></i> ${new Date(contact.reminder_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>`
                     : '';
 
                 return `
-                    <div class="crm-kanban-card" data-lead-id="${lead.id}" tabindex="0" role="button" aria-label="Lead: ${escapeHtml(lead.name)}">
+                    <div class="crm-kanban-card" data-contact-id="${contact.id}" tabindex="0" role="button" aria-label="Contact: ${escapeHtml(contact.name)}">
                         <div class="crm-card-header">
-                            <h4 class="crm-card-title">${escapeHtml(lead.name)}</h4>
-                            <span class="crm-card-value">${formatCurrency(lead.deal_value)}</span>
+                            <h4 class="crm-card-title">${escapeHtml(contact.name)}</h4>
+                            <span class="crm-card-value">${formatCurrency(contact.project_budget)}</span>
                         </div>
                         <div class="crm-card-sub">
-                            ${lead.role ? `<span>${escapeHtml(lead.role)}</span>` : ''}
-                            ${lead.role && lead.company ? `<span>•</span>` : ''}
-                            ${lead.company ? `<strong>${escapeHtml(lead.company)}</strong>` : ''}
+                            ${contact.role ? `<span>${escapeHtml(contact.role)}</span>` : ''}
+                            ${contact.role && contact.company ? `<span>•</span>` : ''}
+                            ${contact.company ? `<strong>${escapeHtml(contact.company)}</strong>` : ''}
                         </div>
                         <div class="crm-card-meta">
                             ${scorePill}
-                            ${followupBadge}
+                            ${reminderBadge}
                         </div>
                         <div class="crm-card-actions" onclick="event.stopPropagation()">
-                            <select class="crm-stage-mover" data-lead-id="${lead.id}" aria-label="Change stage for ${escapeHtml(lead.name)}">
+                            <select class="crm-stage-mover" data-contact-id="${contact.id}" aria-label="Change stage for ${escapeHtml(contact.name)}">
                                 ${STAGES.map(s => `<option value="${s}" ${s === stage ? 'selected' : ''}>Move: ${s}</option>`).join('')}
                             </select>
                         </div>
@@ -399,14 +391,14 @@
                 <div class="crm-kanban-col" data-stage="${stage}">
                     <div class="crm-col-header">
                         <div class="crm-col-title-wrap">
-                            <span class="crm-col-dot stage-${stage.toLowerCase()}"></span>
+                            <span class="crm-col-dot stage-${stageCssClass(stage)}"></span>
                             <h3 class="crm-col-title">${stage}</h3>
-                            <span class="crm-col-count">${stageLeads.length}</span>
+                            <span class="crm-col-count">${stageContacts.length}</span>
                         </div>
                         <span class="crm-col-val">${formatCurrency(stageVal)}</span>
                     </div>
                     <div class="crm-col-body">
-                        ${cardsHtml.length > 0 ? cardsHtml : `<div class="crm-col-empty">No leads in ${stage}</div>`}
+                        ${cardsHtml.length > 0 ? cardsHtml : `<div class="crm-col-empty">No contacts in ${stage}</div>`}
                     </div>
                 </div>
             `;
@@ -414,77 +406,75 @@
 
         kanbanContainer.innerHTML = columnsHtml;
 
-        // Card clicks open drawer
         kanbanContainer.querySelectorAll('.crm-kanban-card').forEach(card => {
-            const leadId = card.dataset.leadId;
-            card.addEventListener('click', () => openLeadDrawer(leadId));
+            const contactId = card.dataset.contactId;
+            card.addEventListener('click', () => openContactDrawer(contactId));
             card.addEventListener('keydown', e => {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    openLeadDrawer(leadId);
+                    openContactDrawer(contactId);
                 }
             });
         });
 
-        // Stage changer dropdown
         kanbanContainer.querySelectorAll('.crm-stage-mover').forEach(select => {
             select.addEventListener('change', async (e) => {
-                const leadId = select.dataset.leadId;
+                const contactId = select.dataset.contactId;
                 const newStage = e.target.value;
-                await updateLeadStage(leadId, newStage);
+                await updateContactStage(contactId, newStage);
             });
         });
     }
 
-    // Render Table View
     function renderTable() {
         if (!tableContainer) return;
-        const filtered = getFilteredLeads();
+        const filtered = getFilteredContacts();
 
         if (filtered.length === 0) {
             tableContainer.innerHTML = `
                 <div class="crm-table-empty">
                     <i class="fas fa-search"></i>
-                    <p>No leads match your current search and filters.</p>
+                    <p>No contacts match your current search and filters.</p>
                 </div>
             `;
             return;
         }
 
-        const rowsHtml = filtered.map(lead => {
-            const scoreBadge = lead.lead_score !== null && lead.lead_score !== undefined
-                ? `<span class="crm-score-pill ${lead.lead_score >= 70 ? 'score-high' : lead.lead_score >= 40 ? 'score-med' : 'score-low'}">${lead.lead_score}</span>`
+        const rowsHtml = filtered.map(contact => {
+            const score = getContactScore(contact);
+            const scoreBadge = score !== null && score !== undefined
+                ? `<span class="crm-score-pill ${score >= 70 ? 'score-high' : score >= 40 ? 'score-med' : 'score-low'}">${score}</span>`
                 : `<span class="crm-score-pill score-none">—</span>`;
 
-            const followupStr = lead.next_followup_at
-                ? new Date(lead.next_followup_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+            const reminderStr = contact.reminder_at
+                ? new Date(contact.reminder_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
                 : '—';
 
             return `
-                <tr data-lead-id="${lead.id}">
+                <tr data-contact-id="${contact.id}">
                     <td>
                         <div class="crm-table-name-cell">
-                            <strong>${escapeHtml(lead.name)}</strong>
-                            <small>${escapeHtml(lead.role || 'No title')}</small>
+                            <strong>${escapeHtml(contact.name)}</strong>
+                            <small>${escapeHtml(contact.role || 'No title')}</small>
                         </div>
                     </td>
                     <td>
                         <div class="crm-table-company-cell">
-                            <span>${escapeHtml(lead.company || '—')}</span>
-                            ${(() => { const safeSite = normalizeExternalUrl(lead.website); return safeSite ? `<a href="${escapeHtml(safeSite)}" target="_blank" rel="noopener noreferrer" class="crm-web-link"><i class="fas fa-external-link-alt"></i></a>` : ''; })()}
+                            <span>${escapeHtml(contact.company || '—')}</span>
+                            ${(() => { const safeSite = normalizeExternalUrl(contact.website); return safeSite ? `<a href="${escapeHtml(safeSite)}" target="_blank" rel="noopener noreferrer" class="crm-web-link"><i class="fas fa-external-link-alt"></i></a>` : ''; })()}
                         </div>
                     </td>
                     <td>
-                        <span class="crm-stage-pill stage-${lead.stage?.toLowerCase() || 'new'}">${escapeHtml(lead.stage || 'New')}</span>
+                        <span class="crm-stage-pill stage-${stageCssClass(contact.stage || 'Inbox')}">${escapeHtml(contact.stage || 'Inbox')}</span>
                     </td>
-                    <td><strong>${formatCurrency(lead.deal_value)}</strong></td>
+                    <td><strong>${formatCurrency(contact.project_budget)}</strong></td>
                     <td>${scoreBadge}</td>
-                    <td>${followupStr}</td>
+                    <td>${reminderStr}</td>
                     <td>
                         <div class="crm-table-actions">
-                            <button type="button" class="crm-row-btn crm-view-btn" data-lead-id="${lead.id}" title="View Details" aria-label="View Details"><i class="fas fa-eye"></i></button>
-                            <button type="button" class="crm-row-btn crm-edit-btn" data-lead-id="${lead.id}" title="Edit Lead" aria-label="Edit Lead"><i class="fas fa-pencil-alt"></i></button>
-                            <button type="button" class="crm-row-btn crm-del-btn" data-lead-id="${lead.id}" title="Delete Lead" aria-label="Delete Lead"><i class="fas fa-trash-alt"></i></button>
+                            <button type="button" class="crm-row-btn crm-view-btn" data-contact-id="${contact.id}" title="View Notes" aria-label="View Notes"><i class="fas fa-eye"></i></button>
+                            <button type="button" class="crm-row-btn crm-edit-btn" data-contact-id="${contact.id}" title="Edit Contact" aria-label="Edit Contact"><i class="fas fa-pencil-alt"></i></button>
+                            <button type="button" class="crm-row-btn crm-del-btn" data-contact-id="${contact.id}" title="Delete Contact" aria-label="Delete Contact"><i class="fas fa-trash-alt"></i></button>
                         </div>
                     </td>
                 </tr>
@@ -495,12 +485,12 @@
             <table class="crm-table" role="table">
                 <thead>
                     <tr>
-                        <th>Lead / Contact</th>
-                        <th>Company</th>
+                        <th>Workspace Contact</th>
+                        <th>Organization</th>
                         <th>Stage</th>
-                        <th>Deal Value</th>
-                        <th>AI Score</th>
-                        <th>Next Follow-up</th>
+                        <th>Project Budget</th>
+                        <th>Priority</th>
+                        <th>Next Check-in</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -511,20 +501,19 @@
         `;
 
         tableContainer.querySelectorAll('.crm-view-btn').forEach(btn => {
-            btn.addEventListener('click', () => openLeadDrawer(btn.dataset.leadId));
+            btn.addEventListener('click', () => openContactDrawer(btn.dataset.contactId));
         });
         tableContainer.querySelectorAll('.crm-edit-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                const lead = state.leads.find(l => l.id === btn.dataset.leadId);
-                if (lead) openLeadModal(lead);
+                const contact = state.contacts.find(c => c.id === btn.dataset.contactId);
+                if (contact) openContactModal(contact);
             });
         });
         tableContainer.querySelectorAll('.crm-del-btn').forEach(btn => {
-            btn.addEventListener('click', () => deleteLead(btn.dataset.leadId));
+            btn.addEventListener('click', () => deleteContact(btn.dataset.contactId));
         });
     }
 
-    // Render All
     function renderAll() {
         renderMetrics();
         if (state.activeView === 'kanban') {
@@ -538,106 +527,111 @@
         }
     }
 
-    // Update Stage
-    async function updateLeadStage(leadId, newStage) {
+    async function updateContactStage(contactId, newStage) {
         const session = await getSession();
         if (!session) return;
-        const lead = state.leads.find(l => l.id === leadId);
-        if (!lead || lead.stage === newStage) return;
+        const contact = state.contacts.find(c => c.id === contactId);
+        if (!contact || contact.stage === newStage) return;
 
-        const oldStage = lead.stage;
-        lead.stage = newStage;
-        try { sessionStorage.setItem('jevexa_crm_leads_cache', JSON.stringify(state.leads)); } catch (_) {}
+        const oldStage = contact.stage;
+        contact.stage = newStage;
+        saveCachedContacts();
         renderAll();
 
         try {
-            await window.supabaseClient
-                .from('crm_leads')
-                .update({ stage: newStage, updated_at: new Date().toISOString() })
-                .eq('id', leadId)
-                .eq('user_id', session.user.id);
+            const res = await fetch(`/api/crm/contacts/${encodeURIComponent(contactId)}`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({ stage: newStage })
+            });
+            if (!res.ok) throw new Error('Stage update failed');
 
-            // Log activity
-            await window.supabaseClient
-                .from('crm_activities')
-                .insert({
-                    user_id: session.user.id,
-                    lead_id: leadId,
+            await fetch('/api/crm/activities', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({
+                    contactId,
                     type: 'stage_change',
-                    description: `Moved stage from ${oldStage} to ${newStage}`
-                });
+                    description: `Moved workspace stage from ${oldStage} to ${newStage}`
+                })
+            }).catch(() => {});
 
-            if (state.selectedLeadId === leadId) {
-                await renderDrawerTimeline(leadId);
-                if (drawerLeadStageBadge) {
-                    drawerLeadStageBadge.textContent = newStage;
-                    drawerLeadStageBadge.className = `crm-stage-pill stage-${newStage.toLowerCase()}`;
+            if (state.selectedContactId === contactId) {
+                await renderDrawerTimeline(contactId);
+                if (drawerContactStageBadge) {
+                    drawerContactStageBadge.textContent = newStage;
+                    drawerContactStageBadge.className = `crm-stage-pill stage-${stageCssClass(newStage)}`;
                 }
             }
             if (typeof window.showToast === 'function') {
-                window.showToast(`Lead moved to ${newStage}`);
+                window.showToast(`Contact moved to ${newStage}`);
             }
         } catch (err) {
             console.error('Error updating stage:', err);
-            lead.stage = oldStage;
+            contact.stage = oldStage;
+            saveCachedContacts();
             renderAll();
         }
     }
 
-    // Lead Modal (Add / Edit) - Strict open/close state handling
-    function openLeadModal(leadToEdit = null) {
-        if (!leadToEdit && !isPaidPlan() && state.leads.length >= state.maxFreeLeads) {
+    function openContactModal(contactToEdit = null) {
+        if (!contactToEdit && !isPaidPlan() && state.contacts.length >= state.maxFreeContacts) {
             if (typeof window.showToast === 'function') {
-                window.showToast(`Free plan limit reached (${state.maxFreeLeads} leads). Please upgrade to Pro for unlimited leads.`);
+                window.showToast(`Free plan limit reached (${state.maxFreeContacts} contacts). Please upgrade to Pro for unlimited contacts.`);
             }
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM leads');
+                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts');
             }
             return;
         }
 
-        if (leadModalTitle) {
-            leadModalTitle.textContent = leadToEdit ? 'Edit CRM Lead' : 'Add New CRM Lead';
+        if (contactModalTitle) {
+            contactModalTitle.textContent = contactToEdit ? 'Edit Workspace Contact' : 'Add Workspace Contact';
         }
-        if (leadIdInput) leadIdInput.value = leadToEdit ? leadToEdit.id : '';
-        if (leadNameInput) leadNameInput.value = leadToEdit ? leadToEdit.name : '';
-        if (leadEmailInput) leadEmailInput.value = leadToEdit ? (leadToEdit.email || '') : '';
-        if (leadPhoneInput) leadPhoneInput.value = leadToEdit ? (leadToEdit.phone || '') : '';
-        if (leadCompanyInput) leadCompanyInput.value = leadToEdit ? (leadToEdit.company || '') : '';
-        if (leadRoleInput) leadRoleInput.value = leadToEdit ? (leadToEdit.role || '') : '';
-        if (leadWebsiteInput) leadWebsiteInput.value = leadToEdit ? (leadToEdit.website || '') : '';
-        if (leadValueInput) leadValueInput.value = leadToEdit ? (leadToEdit.deal_value || 0) : '';
-        if (leadStageInput) leadStageInput.value = leadToEdit ? leadToEdit.stage : 'New';
-        if (leadFollowupInput) {
-            leadFollowupInput.value = leadToEdit && leadToEdit.next_followup_at
-                ? leadToEdit.next_followup_at.split('T')[0]
+        if (contactIdInput) contactIdInput.value = contactToEdit ? contactToEdit.id : '';
+        if (contactNameInput) contactNameInput.value = contactToEdit ? contactToEdit.name : '';
+        if (contactEmailInput) contactEmailInput.value = contactToEdit ? (contactToEdit.email || '') : '';
+        if (contactPhoneInput) contactPhoneInput.value = contactToEdit ? (contactToEdit.phone || '') : '';
+        if (contactCompanyInput) contactCompanyInput.value = contactToEdit ? (contactToEdit.company || '') : '';
+        if (contactRoleInput) contactRoleInput.value = contactToEdit ? (contactToEdit.role || '') : '';
+        if (contactWebsiteInput) contactWebsiteInput.value = contactToEdit ? (contactToEdit.website || '') : '';
+        if (contactValueInput) contactValueInput.value = contactToEdit ? (contactToEdit.project_budget || 0) : '';
+        if (contactStageInput) contactStageInput.value = contactToEdit ? (contactToEdit.stage || 'Inbox') : 'Inbox';
+        if (contactReminderInput) {
+            contactReminderInput.value = contactToEdit && contactToEdit.reminder_at
+                ? contactToEdit.reminder_at.split('T')[0]
                 : '';
         }
-        if (leadNotesInput) leadNotesInput.value = leadToEdit ? (leadToEdit.notes || '') : '';
+        if (contactNotesInput) contactNotesInput.value = contactToEdit ? (contactToEdit.notes || '') : '';
 
-        if (leadModal) {
-            leadModal.hidden = false;
-            leadModal.removeAttribute('hidden');
-            leadModal.classList.add('open');
-            leadModal.setAttribute('aria-hidden', 'false');
-            setTimeout(() => leadNameInput?.focus(), 60);
+        if (contactModal) {
+            contactModal.hidden = false;
+            contactModal.removeAttribute('hidden');
+            contactModal.classList.add('open');
+            contactModal.setAttribute('aria-hidden', 'false');
+            setTimeout(() => contactNameInput?.focus(), 60);
         }
     }
 
-    function closeLeadModal() {
-        if (leadModal) {
-            leadModal.classList.remove('open');
-            leadModal.setAttribute('aria-hidden', 'true');
-            leadModal.setAttribute('hidden', '');
-            leadModal.hidden = true;
+    function closeContactModal() {
+        if (contactModal) {
+            contactModal.classList.remove('open');
+            contactModal.setAttribute('aria-hidden', 'true');
+            contactModal.setAttribute('hidden', '');
+            contactModal.hidden = true;
         }
-        if (leadForm) leadForm.reset();
+        if (contactForm) contactForm.reset();
     }
 
-    // Save Lead Form Submit
-    async function handleLeadFormSubmit(e) {
+    async function handleContactFormSubmit(e) {
         e.preventDefault();
-        const saveBtn = document.getElementById('crmLeadModalSave');
+        const saveBtn = document.getElementById('crmContactModalSave');
         const session = await getSession();
         if (!session?.user?.id) {
             if (typeof window.openAuthModal === 'function') window.openAuthModal('signup');
@@ -645,17 +639,17 @@
             return;
         }
 
-        const id = leadIdInput?.value?.trim() || null;
-        const name = leadNameInput?.value?.trim() || '';
+        const id = contactIdInput?.value?.trim() || null;
+        const name = contactNameInput?.value?.trim() || '';
         if (!name) {
-            if (typeof window.showToast === 'function') window.showToast('Lead name is required.');
+            if (typeof window.showToast === 'function') window.showToast('Contact name is required.');
             return;
         }
 
-        if (!id && !isPaidPlan() && state.leads.length >= state.maxFreeLeads) {
-            closeLeadModal();
+        if (!id && !isPaidPlan() && state.contacts.length >= state.maxFreeContacts) {
+            closeContactModal();
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM leads');
+                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts');
             }
             return;
         }
@@ -663,122 +657,74 @@
         if (saveBtn) saveBtn.disabled = true;
 
         const payload = {
-            user_id: session.user.id,
             name,
-            email: leadEmailInput?.value?.trim() || null,
-            phone: leadPhoneInput?.value?.trim() || null,
-            company: leadCompanyInput?.value?.trim() || null,
-            role: leadRoleInput?.value?.trim() || null,
-            website: leadWebsiteInput?.value?.trim() || null,
-            deal_value: Number(leadValueInput?.value) || 0,
-            stage: leadStageInput?.value || 'New',
-            next_followup_at: leadFollowupInput?.value ? new Date(leadFollowupInput.value).toISOString() : null,
-            notes: leadNotesInput?.value?.trim() || null,
-            updated_at: new Date().toISOString()
+            email: contactEmailInput?.value?.trim() || null,
+            phone: contactPhoneInput?.value?.trim() || null,
+            company: contactCompanyInput?.value?.trim() || null,
+            role: contactRoleInput?.value?.trim() || null,
+            website: contactWebsiteInput?.value?.trim() || null,
+            project_budget: Number(contactValueInput?.value) || 0,
+            stage: contactStageInput?.value || 'Inbox',
+            reminder_at: contactReminderInput?.value ? new Date(contactReminderInput.value).toISOString() : null,
+            notes: contactNotesInput?.value?.trim() || null
         };
 
         try {
             if (id) {
-                // Update existing lead
-                let updatedData = null;
-                try {
-                    const res = await fetch(`/api/crm/leads/${encodeURIComponent(id)}`, {
-                        method: 'PATCH',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${session.access_token}`
-                        },
-                        body: JSON.stringify(payload)
-                    });
-                    if (res.ok) {
-                        const resJson = await res.json();
-                        if (resJson?.lead) updatedData = resJson.lead;
-                    }
-                } catch (_) {}
-
-                if (!updatedData) {
-                    const { data, error } = await window.supabaseClient
-                        .from('crm_leads')
-                        .update(payload)
-                        .eq('id', id)
-                        .eq('user_id', session.user.id)
-                        .select()
-                        .single();
-                    if (error) throw error;
-                    updatedData = data;
+                const res = await fetch(`/api/crm/contacts/${encodeURIComponent(id)}`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session.access_token}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const resJson = await res.json().catch(() => ({}));
+                if (!res.ok || !resJson?.contact) {
+                    throw new Error(resJson?.error || 'Could not update contact.');
                 }
 
-                const idx = state.leads.findIndex(l => l.id === id);
-                if (idx !== -1 && updatedData) {
-                    state.leads[idx] = { ...state.leads[idx], ...updatedData };
+                const idx = state.contacts.findIndex(c => c.id === id);
+                if (idx !== -1) {
+                    state.contacts[idx] = { ...state.contacts[idx], ...resJson.contact };
                 }
-                if (typeof window.showToast === 'function') window.showToast('Lead updated successfully!');
+                saveCachedContacts();
+                if (typeof window.showToast === 'function') window.showToast('Contact updated successfully!');
             } else {
-                // Create new lead
-                payload.created_at = new Date().toISOString();
-                let createdData = null;
-                try {
-                    const res = await fetch('/api/crm/leads', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${session.access_token}`
-                        },
-                        body: JSON.stringify(payload)
-                    });
-                    if (res.ok) {
-                        const resJson = await res.json();
-                        if (resJson?.lead) createdData = resJson.lead;
-                    }
-                } catch (_) {}
-
-                if (!createdData) {
-                    const { data, error } = await window.supabaseClient
-                        .from('crm_leads')
-                        .insert(payload)
-                        .select()
-                        .single();
-                    if (error) throw error;
-                    createdData = data;
+                const res = await fetch('/api/crm/contacts', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session.access_token}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const resJson = await res.json().catch(() => ({}));
+                if (!res.ok || !resJson?.contact) {
+                    throw new Error(resJson?.error || 'Could not create contact.');
                 }
 
-                if (createdData) {
-                    state.leads.unshift(createdData);
-                    try {
-                        sessionStorage.setItem('jevexa_crm_leads_cache', JSON.stringify(state.leads));
-                    } catch (_) {}
-                    try {
-                        await window.supabaseClient
-                            .from('crm_activities')
-                            .insert({
-                                user_id: session.user.id,
-                                lead_id: createdData.id,
-                                type: 'note',
-                                description: `Lead created with initial stage: ${createdData.stage}`
-                            });
-                    } catch (_) {}
-                }
-
-                if (typeof window.showToast === 'function') window.showToast('Lead created successfully!');
+                state.contacts.unshift(resJson.contact);
+                saveCachedContacts();
+                if (typeof window.showToast === 'function') window.showToast('Contact saved successfully!');
             }
 
-            closeLeadModal();
+            closeContactModal();
             renderAll();
         } catch (err) {
-            console.error('Error saving lead:', err);
-            if (typeof window.showToast === 'function') window.showToast('Could not save lead: ' + (err.message || 'Error'));
+            console.error('Error saving contact:', err);
+            if (typeof window.showToast === 'function') window.showToast('Could not save contact: ' + (err.message || 'Error'));
         } finally {
             if (saveBtn) saveBtn.disabled = false;
         }
     }
 
-    // Delete Lead
-    async function deleteLead(leadId) {
+    async function deleteContact(contactId) {
         const confirmed = typeof window.JEVEXA_CONFIRM === 'function'
             ? await window.JEVEXA_CONFIRM({
-                title: 'Delete lead?',
-                message: 'Are you sure you want to delete this lead? All associated activities will also be removed.',
-                confirmText: 'Delete Lead',
+                title: 'Delete contact?',
+                message: 'Are you sure you want to delete this workspace contact? All associated notes will also be removed.',
+                confirmText: 'Delete Contact',
                 danger: true,
                 iconClass: 'fa-trash-can'
             })
@@ -790,50 +736,35 @@
         if (!session?.user?.id) return;
 
         try {
-            let deleted = false;
-            try {
-                const res = await fetch(`/api/crm/leads/${encodeURIComponent(leadId)}`, {
-                    method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${session.access_token}` }
-                });
-                if (res.ok) deleted = true;
-            } catch (_) {}
+            const res = await fetch(`/api/crm/contacts/${encodeURIComponent(contactId)}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${session.access_token}` }
+            });
+            if (!res.ok) throw new Error('Delete failed');
 
-            if (!deleted) {
-                const { error } = await window.supabaseClient
-                    .from('crm_leads')
-                    .delete()
-                    .eq('id', leadId)
-                    .eq('user_id', session.user.id);
-                if (error) throw error;
-            }
-
-            state.leads = state.leads.filter(l => l.id !== leadId);
-            try {
-                sessionStorage.setItem('jevexa_crm_leads_cache', JSON.stringify(state.leads));
-            } catch (_) {}
-            if (state.selectedLeadId === leadId) closeLeadDrawer();
+            state.contacts = state.contacts.filter(c => c.id !== contactId);
+            saveCachedContacts();
+            if (state.selectedContactId === contactId) closeContactDrawer();
             renderAll();
-            if (typeof window.showToast === 'function') window.showToast('Lead deleted.');
+            if (typeof window.showToast === 'function') window.showToast('Contact deleted.');
         } catch (err) {
-            console.error('Error deleting lead:', err);
-            if (typeof window.showToast === 'function') window.showToast('Could not delete lead.');
+            console.error('Error deleting contact:', err);
+            if (typeof window.showToast === 'function') window.showToast('Could not delete contact.');
         }
     }
 
-    // CSV Export
     function exportCsv() {
-        if (state.leads.length === 0) {
-            if (typeof window.showToast === 'function') window.showToast('No leads available to export.');
+        if (state.contacts.length === 0) {
+            if (typeof window.showToast === 'function') window.showToast('No contacts available to export.');
             return;
         }
 
-        const headers = ['name', 'email', 'phone', 'company', 'role', 'website', 'deal_value', 'stage', 'lead_score', 'notes', 'next_followup_at'];
+        const headers = ['name', 'email', 'phone', 'company', 'role', 'website', 'project_budget', 'stage', 'priority_score', 'notes', 'reminder_at'];
         const csvRows = [headers.join(',')];
 
-        state.leads.forEach(lead => {
+        state.contacts.forEach(contact => {
             const row = headers.map(h => {
-                let val = lead[h] ?? '';
+                let val = contact[h] ?? '';
                 if (typeof val === 'string') {
                     val = `"${val.replace(/"/g, '""')}"`;
                 }
@@ -846,12 +777,12 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `jevexa-crm-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `jevexa-crm-contacts-${new Date().toISOString().slice(0, 10)}.csv`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        if (typeof window.showToast === 'function') window.showToast(`Exported ${state.leads.length} leads to CSV.`);
+        if (typeof window.showToast === 'function') window.showToast(`Exported ${state.contacts.length} contacts to CSV.`);
     }
 
     function parseCsvRows(rawText) {
@@ -888,7 +819,6 @@
         return rows;
     }
 
-    // CSV Import
     async function handleCsvImport(file) {
         if (!file) return;
         if (file.size === 0) {
@@ -906,7 +836,7 @@
         }
 
         if (window.JEVEXA_CONNECTIVITY?.isOnline() === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-            window.showToast?.('⚠️ You are currently offline. Please reconnect to import leads.');
+            window.showToast?.('⚠️ You are currently offline. Please reconnect to import contacts.');
             return;
         }
 
@@ -921,91 +851,96 @@
                 }
 
                 const headers = parsedRows[0].map(h => h.trim().toLowerCase());
-                const newLeads = [];
+                const newContacts = [];
 
                 for (let i = 1; i < parsedRows.length; i++) {
                     const cleanValues = parsedRows[i];
 
-                    const leadObj = {
-                        user_id: session.user.id,
-                        deal_value: 0,
-                        stage: 'New'
+                    const contactObj = {
+                        project_budget: 0,
+                        stage: 'Inbox'
                     };
 
                     headers.forEach((h, idx) => {
                         const val = cleanValues[idx] || '';
-                        if (h === 'name') leadObj.name = val;
-                        else if (h === 'email') leadObj.email = val;
-                        else if (h === 'phone') leadObj.phone = val;
-                        else if (h === 'company') leadObj.company = val;
-                        else if (h === 'role') leadObj.role = val;
-                        else if (h === 'website') leadObj.website = val;
-                        else if (h.includes('value')) leadObj.deal_value = Number(String(val).replace(/[^0-9.-]/g, '')) || 0;
-                        else if (h === 'stage' && STAGES.includes(val)) leadObj.stage = val;
-                        else if (h.includes('score')) leadObj.lead_score = val ? (Number(val) || null) : null;
-                        else if (h === 'notes') leadObj.notes = val;
-                        else if (h.includes('followup')) {
+                        if (h === 'name') contactObj.name = val;
+                        else if (h === 'email') contactObj.email = val;
+                        else if (h === 'phone') contactObj.phone = val;
+                        else if (h === 'company') contactObj.company = val;
+                        else if (h === 'role') contactObj.role = val;
+                        else if (h === 'website') contactObj.website = val;
+                        else if (h.includes('value') || h.includes('budget')) contactObj.project_budget = Number(String(val).replace(/[^0-9.-]/g, '')) || 0;
+                        else if (h === 'stage' && STAGES.includes(val)) contactObj.stage = val;
+                        else if (h.includes('score')) contactObj.priority_score = val ? (Number(val) || null) : null;
+                        else if (h === 'notes') contactObj.notes = val;
+                        else if (h.includes('reminder') || h.includes('checkin')) {
                             if (val) {
                                 const parsedDate = new Date(val);
-                                leadObj.next_followup_at = !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+                                contactObj.reminder_at = !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null;
                             } else {
-                                leadObj.next_followup_at = null;
+                                contactObj.reminder_at = null;
                             }
                         }
                     });
 
-                    if (leadObj.name) {
-                        newLeads.push(leadObj);
+                    if (contactObj.name) {
+                        newContacts.push(contactObj);
                     }
                 }
 
-                if (newLeads.length === 0) {
-                    if (typeof window.showToast === 'function') window.showToast('No valid leads found in CSV.');
+                if (newContacts.length === 0) {
+                    if (typeof window.showToast === 'function') window.showToast('No valid contacts found in CSV.');
                     return;
                 }
 
-                let leadsToInsert = newLeads;
+                let contactsToInsert = newContacts;
                 let capReached = false;
                 if (!isPaidPlan()) {
-                    const availableSlots = Math.max(0, state.maxFreeLeads - state.leads.length);
-                    if (newLeads.length > availableSlots) {
+                    const availableSlots = Math.max(0, state.maxFreeContacts - state.contacts.length);
+                    if (newContacts.length > availableSlots) {
                         capReached = true;
-                        leadsToInsert = newLeads.slice(0, availableSlots);
+                        contactsToInsert = newContacts.slice(0, availableSlots);
                     }
                 }
 
-                if (leadsToInsert.length === 0) {
+                if (contactsToInsert.length === 0) {
                     if (typeof window.showToast === 'function') {
-                        window.showToast(`Free plan limit reached (${state.maxFreeLeads} leads). Upgrade to Pro to import.`);
+                        window.showToast(`Free plan limit reached (${state.maxFreeContacts} contacts). Upgrade to Pro to import.`);
                     }
                     if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                        window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM leads');
+                        window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts');
                     }
                     return;
                 }
 
-                const { data, error } = await window.supabaseClient
-                    .from('crm_leads')
-                    .insert(leadsToInsert)
-                    .select();
+                const res = await fetch('/api/crm/contacts', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session.access_token}`
+                    },
+                    body: JSON.stringify({ contacts: contactsToInsert })
+                });
+                const resJson = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(resJson?.error || 'Import failed');
 
-                if (error) throw error;
-                if (Array.isArray(data)) {
-                    state.leads = [...data, ...state.leads];
-                    try { sessionStorage.setItem('jevexa_crm_leads_cache', JSON.stringify(state.leads)); } catch (_) {}
+                const inserted = Array.isArray(resJson?.contacts) ? resJson.contacts : [];
+                if (inserted.length > 0) {
+                    state.contacts = [...inserted, ...state.contacts];
+                    saveCachedContacts();
                     renderAll();
                 }
 
                 if (capReached) {
                     if (typeof window.showToast === 'function') {
-                        window.showToast(`Imported ${leadsToInsert.length} leads. ${newLeads.length - leadsToInsert.length} skipped due to 50-lead Free tier limit.`);
+                        window.showToast(`Imported ${contactsToInsert.length} contacts. ${newContacts.length - contactsToInsert.length} skipped due to 50-contact Free tier limit.`);
                     }
                     if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                        setTimeout(() => window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM leads'), 800);
+                        setTimeout(() => window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts'), 800);
                     }
                 } else {
                     if (typeof window.showToast === 'function') {
-                        window.showToast(`Successfully imported ${leadsToInsert.length} leads!`);
+                        window.showToast(`Successfully imported ${contactsToInsert.length} contacts!`);
                     }
                 }
             } catch (err) {
@@ -1016,61 +951,61 @@
         reader.readAsText(file);
     }
 
-    // Lead Detail Drawer - Strict open/close state handling
-    async function openLeadDrawer(leadId) {
-        const lead = state.leads.find(l => l.id === leadId);
-        if (!lead) return;
-        state.selectedLeadId = leadId;
+    async function openContactDrawer(contactId) {
+        const contact = state.contacts.find(c => c.id === contactId);
+        if (!contact) return;
+        state.selectedContactId = contactId;
 
-        if (drawerLeadName) drawerLeadName.textContent = lead.name;
-        if (drawerLeadRoleCompany) {
-            const role = lead.role || '';
-            const company = lead.company || '';
-            drawerLeadRoleCompany.textContent = (role && company) ? `${role} at ${company}` : (role || company || 'No company specified');
+        if (drawerContactName) drawerContactName.textContent = contact.name;
+        if (drawerContactRoleCompany) {
+            const role = contact.role || '';
+            const company = contact.company || '';
+            drawerContactRoleCompany.textContent = (role && company) ? `${role} at ${company}` : (role || company || 'No organization specified');
         }
-        if (drawerLeadStageBadge) {
-            drawerLeadStageBadge.textContent = lead.stage;
-            drawerLeadStageBadge.className = `crm-stage-pill stage-${lead.stage.toLowerCase()}`;
+        if (drawerContactStageBadge) {
+            const st = contact.stage || 'Inbox';
+            drawerContactStageBadge.textContent = st;
+            drawerContactStageBadge.className = `crm-stage-pill stage-${stageCssClass(st)}`;
         }
         if (drawerEmail) {
-            drawerEmail.innerHTML = lead.email
-                ? `<a href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a>`
+            drawerEmail.innerHTML = contact.email
+                ? `<a href="mailto:${escapeHtml(contact.email)}">${escapeHtml(contact.email)}</a>`
                 : '<span class="text-muted">Not provided</span>';
         }
         if (drawerPhone) {
-            drawerPhone.innerHTML = lead.phone
-                ? `<a href="tel:${escapeHtml(lead.phone)}">${escapeHtml(lead.phone)}</a>`
+            drawerPhone.innerHTML = contact.phone
+                ? `<a href="tel:${escapeHtml(contact.phone)}">${escapeHtml(contact.phone)}</a>`
                 : '<span class="text-muted">Not provided</span>';
         }
         if (drawerWebsite) {
-            const safeSite = normalizeExternalUrl(lead.website);
+            const safeSite = normalizeExternalUrl(contact.website);
             drawerWebsite.innerHTML = safeSite
-                ? `<a href="${escapeHtml(safeSite)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lead.website)} <i class="fas fa-external-link-alt"></i></a>`
+                ? `<a href="${escapeHtml(safeSite)}" target="_blank" rel="noopener noreferrer">${escapeHtml(contact.website)} <i class="fas fa-external-link-alt"></i></a>`
                 : '<span class="text-muted">Not provided</span>';
         }
-        if (drawerValue) drawerValue.textContent = formatCurrency(lead.deal_value);
-        if (drawerFollowup) {
-            drawerFollowup.textContent = lead.next_followup_at
-                ? new Date(lead.next_followup_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+        if (drawerValue) drawerValue.textContent = formatCurrency(contact.project_budget);
+        if (drawerReminder) {
+            drawerReminder.textContent = contact.reminder_at
+                ? new Date(contact.reminder_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
                 : 'None scheduled';
         }
-        if (drawerLastContacted) {
-            drawerLastContacted.textContent = lead.last_contacted_at
-                ? new Date(lead.last_contacted_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-                : 'Never';
+        if (drawerLastUpdated) {
+            drawerLastUpdated.textContent = contact.updated_at
+                ? new Date(contact.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                : 'Recently';
         }
         if (drawerNotes) {
-            drawerNotes.textContent = lead.notes || 'No notes added yet.';
+            drawerNotes.textContent = contact.notes || 'No notes added yet.';
         }
 
-        renderAiStrategyBox(lead);
-        await renderDrawerTimeline(leadId);
+        renderAiStrategyBox(contact);
+        await renderDrawerTimeline(contactId);
 
-        if (leadDrawer) {
-            leadDrawer.hidden = false;
-            leadDrawer.removeAttribute('hidden');
-            leadDrawer.classList.add('open');
-            leadDrawer.setAttribute('aria-hidden', 'false');
+        if (contactDrawer) {
+            contactDrawer.hidden = false;
+            contactDrawer.removeAttribute('hidden');
+            contactDrawer.classList.add('open');
+            contactDrawer.setAttribute('aria-hidden', 'false');
         }
         if (drawerBackdrop) {
             drawerBackdrop.hidden = false;
@@ -1080,13 +1015,13 @@
         }
     }
 
-    function closeLeadDrawer() {
-        state.selectedLeadId = null;
-        if (leadDrawer) {
-            leadDrawer.classList.remove('open');
-            leadDrawer.setAttribute('aria-hidden', 'true');
-            leadDrawer.setAttribute('hidden', '');
-            leadDrawer.hidden = true;
+    function closeContactDrawer() {
+        state.selectedContactId = null;
+        if (contactDrawer) {
+            contactDrawer.classList.remove('open');
+            contactDrawer.setAttribute('aria-hidden', 'true');
+            contactDrawer.setAttribute('hidden', '');
+            contactDrawer.hidden = true;
         }
         if (drawerBackdrop) {
             drawerBackdrop.classList.remove('open');
@@ -1096,29 +1031,30 @@
         }
     }
 
-    function renderAiStrategyBox(lead) {
+    function renderAiStrategyBox(contact) {
         if (!drawerAiScoreBox) return;
-        if (lead.lead_score !== null && lead.lead_score !== undefined) {
+        const score = getContactScore(contact);
+        if (score !== null && score !== undefined) {
             drawerAiScoreBox.hidden = false;
             drawerAiScoreBox.removeAttribute('hidden');
-            if (drawerAiScoreValue) drawerAiScoreValue.textContent = String(lead.lead_score);
+            if (drawerAiScoreValue) drawerAiScoreValue.textContent = String(score);
             if (drawerAiLikelihood) {
-                const likelihood = lead.lead_score >= 70 ? 'High Likelihood' : lead.lead_score >= 40 ? 'Medium Likelihood' : 'Low Likelihood';
-                drawerAiLikelihood.textContent = likelihood;
-                drawerAiLikelihood.className = `crm-ai-likelihood ${lead.lead_score >= 70 ? 'high' : lead.lead_score >= 40 ? 'med' : 'low'}`;
+                const priorityLabel = score >= 70 ? 'High Priority' : score >= 40 ? 'Medium Priority' : 'Low Priority';
+                drawerAiLikelihood.textContent = priorityLabel;
+                drawerAiLikelihood.className = `crm-ai-likelihood ${score >= 70 ? 'high' : score >= 40 ? 'med' : 'low'}`;
             }
             if (drawerAiSummary) {
-                drawerAiSummary.textContent = lead.ai_summary || 'AI qualified lead with tailored recommendations.';
+                drawerAiSummary.textContent = contact.ai_summary || 'AI workspace summary generated from available contact notes.';
             }
             if (drawerAiAction) {
-                drawerAiAction.textContent = lead.suggested_next_step || lead.suggested_outreach_angle || 'Review account notes and prepare next scheduled check-in.';
+                drawerAiAction.textContent = contact.suggested_next_step || 'Review account notes and prepare next scheduled check-in.';
             }
-            if (lead.ai_score_credits !== null && lead.ai_score_credits !== undefined) {
-                window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(drawerAiScoreBox, lead.ai_score_credits, {
+            if (contact.ai_score_credits !== null && contact.ai_score_credits !== undefined) {
+                window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(drawerAiScoreBox, contact.ai_score_credits, {
                     id: 'crmScoreCreditReceipt',
-                    remaining: lead.ai_score_remaining,
-                    allowZero: lead.ai_score_credits === 0,
-                    note: lead.ai_score_note || undefined
+                    remaining: contact.ai_score_remaining,
+                    allowZero: contact.ai_score_credits === 0,
+                    note: contact.ai_score_note || undefined
                 });
             } else {
                 window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(drawerAiScoreBox, 'crmScoreCreditReceipt');
@@ -1130,13 +1066,13 @@
         }
     }
 
-    async function renderDrawerTimeline(leadId) {
+    async function renderDrawerTimeline(contactId) {
         if (!drawerTimeline) return;
         drawerTimeline.innerHTML = '<div class="crm-timeline-loading"><i class="fas fa-circle-notch fa-spin"></i> Loading activity...</div>';
 
-        const activities = await fetchActivities(leadId);
+        const activities = await fetchActivities(contactId);
         if (activities.length === 0) {
-            drawerTimeline.innerHTML = '<div class="crm-timeline-empty">No activity recorded for this lead yet.</div>';
+            drawerTimeline.innerHTML = '<div class="crm-timeline-empty">No activity recorded for this contact yet.</div>';
             return;
         }
 
@@ -1144,8 +1080,8 @@
             note: 'fa-sticky-note',
             stage_change: 'fa-exchange-alt',
             ai_score: 'fa-wand-magic-sparkles',
-            email_generated: 'fa-envelope-open-text',
-            email_sent: 'fa-paper-plane'
+            email_generated: 'fa-file-lines',
+            email_sent: 'fa-check-circle'
         };
 
         const timelineHtml = activities.map(act => {
@@ -1173,18 +1109,17 @@
 
     function formatActivityType(type) {
         switch (type) {
-            case 'stage_change': return 'Stage Changed';
-            case 'ai_score': return 'AI Qualification Scored';
-            case 'email_generated': return 'Draft Generated';
-            case 'email_sent': return 'Communication Logged';
+            case 'stage_change': return 'Stage Updated';
+            case 'ai_score': return 'AI Summary Generated';
+            case 'email_generated': return 'Memo Drafted';
+            case 'email_sent': return 'Note Logged';
             default: return 'Note Added';
         }
     }
 
-    // Add Note to Lead
-    async function handleAddNote() {
-        const leadId = state.selectedLeadId;
-        if (!leadId || !drawerNoteInput) return;
+    async function submitContactNote() {
+        const contactId = state.selectedContactId;
+        if (!contactId || !drawerNoteInput) return;
         const note = drawerNoteInput.value.trim();
         if (!note) return;
 
@@ -1195,24 +1130,28 @@
         }
 
         if (window.JEVEXA_CONNECTIVITY?.isOnline() === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-            window.showToast?.('⚠️ You are currently offline. Please reconnect to save lead notes.');
+            window.showToast?.('⚠️ You are currently offline. Please reconnect to save workspace notes.');
             return;
         }
 
         if (drawerAddNoteBtn) drawerAddNoteBtn.disabled = true;
         try {
-            const { error } = await window.supabaseClient
-                .from('crm_activities')
-                .insert({
-                    user_id: session.user.id,
-                    lead_id: leadId,
+            const res = await fetch('/api/crm/activities', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({
+                    contactId,
                     type: 'note',
                     description: note
-                });
-            if (error) throw error;
+                })
+            });
+            if (!res.ok) throw new Error('Could not save note');
 
             drawerNoteInput.value = '';
-            await renderDrawerTimeline(leadId);
+            await renderDrawerTimeline(contactId);
             if (typeof window.showToast === 'function') window.showToast('Note added to timeline.');
         } catch (err) {
             console.error('Error adding note:', err);
@@ -1222,51 +1161,50 @@
         }
     }
 
-    function deterministicClientCrmScore(lead = {}) {
-        const name = lead.name || "Prospective Client";
-        const company = lead.company || "Enterprise Lead";
-        const role = String(lead.role || "").toLowerCase();
-        const dealValue = Number(lead.deal_value) || 0;
-        const stage = lead.stage || "New";
+    function deterministicClientCrmScore(contact = {}) {
+        const name = contact.name || "Workspace Contact";
+        const company = contact.company || "Client Organization";
+        const role = String(contact.role || "").toLowerCase();
+        const budget = Number(contact.project_budget) || 0;
+        const stage = contact.stage || "Inbox";
 
         let baseScore = 65;
-        if (dealValue >= 10000) baseScore += 15;
-        else if (dealValue >= 2500) baseScore += 8;
+        if (budget >= 10000) baseScore += 15;
+        else if (budget >= 2500) baseScore += 8;
 
         if (role.includes("founder") || role.includes("ceo") || role.includes("vp") || role.includes("head") || role.includes("director")) {
             baseScore += 12;
-        } else if (role.includes("manager") || role.includes("lead")) {
+        } else if (role.includes("manager") || role.includes("principal")) {
             baseScore += 6;
         }
 
-        if (lead.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)) baseScore += 5;
-        if (lead.phone) baseScore += 3;
-        if (stage === "Qualified" || stage === "Proposal") baseScore += 5;
+        if (contact.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email)) baseScore += 5;
+        if (contact.phone) baseScore += 3;
+        if (stage === "Priority" || stage === "In Review") baseScore += 5;
 
         const score = Math.max(25, Math.min(98, baseScore));
-        const likelihood = score >= 75 ? "High" : score >= 50 ? "Medium" : "Low";
+        const priorityLevel = score >= 75 ? "High" : score >= 50 ? "Medium" : "Low";
 
         return {
-            lead_score: score,
-            conversion_likelihood: likelihood,
-            summary: `${name} at ${company} represents a ${likelihood.toLowerCase()}-readiness client inquiry with ${role ? role : "decision-making authority"} and an estimated scope of $${dealValue.toLocaleString()}.`,
-            pain_points: [
-                "Manual multi-step business overhead",
-                "Fragmented software tool sprawl",
-                "Need for scalable client turnaround times"
+            priority_score: score,
+            priority_level: priorityLevel,
+            summary: `${name} at ${company} is marked as ${priorityLevel.toLowerCase()}-priority with ${role ? role : "key project ownership"} and an estimated scope of $${budget.toLocaleString()}.`,
+            key_topics: [
+                "Manual multi-step administrative tasks",
+                "Consolidating workspace tools",
+                "Improving project turnaround time"
             ],
             recommended_action: score >= 75
-                ? "Prepare a tailored project scope document and schedule a requested alignment call."
-                : "Update account notes with relevant product documentation and review requirements at next check-in.",
-            suggested_next_step: `Review how unified workflow tools can simplify document and data operations for ${company}.`
+                ? "Prepare a structured project brief and review milestones at your next scheduled meeting."
+                : "Update workspace notes with current requirements and review at next check-in.",
+            suggested_next_step: `Summarize how unified workspace tools can simplify document and data tasks for ${company}.`
         };
     }
 
-    // AI Score & Strategy Action
     async function handleAiScore() {
-        const leadId = state.selectedLeadId;
-        const lead = state.leads.find(l => l.id === leadId);
-        if (!lead || state.isAiScoring) return;
+        const contactId = state.selectedContactId;
+        const contact = state.contacts.find(c => c.id === contactId);
+        if (!contact || state.isAiScoring) return;
 
         const session = await getSession();
         if (!session?.user?.id) {
@@ -1275,23 +1213,23 @@
         }
 
         if (window.JEVEXA_CONNECTIVITY?.isOnline() === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-            const offlineFallback = deterministicClientCrmScore(lead);
-            lead.lead_score = offlineFallback.lead_score;
-            lead.ai_summary = offlineFallback.summary;
-            lead.suggested_next_step = offlineFallback.suggested_next_step;
-            lead.ai_score_credits = 0;
-            lead.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
-            lead.ai_score_note = 'Offline local engine (no charge)';
-            renderAiStrategyBox(lead);
+            const offlineFallback = deterministicClientCrmScore(contact);
+            contact.priority_score = offlineFallback.priority_score;
+            contact.ai_summary = offlineFallback.summary;
+            contact.suggested_next_step = offlineFallback.suggested_next_step;
+            contact.ai_score_credits = 0;
+            contact.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
+            contact.ai_score_note = 'Offline local engine (no charge)';
+            renderAiStrategyBox(contact);
             renderAll();
-            window.showToast?.('⚠️ You are currently offline — scored locally (0 credits charged). Reconnect for Cloud CRM AI.');
+            window.showToast?.('⚠️ You are currently offline — summarized locally (0 credits charged). Reconnect for Cloud AI.');
             return;
         }
 
         state.isAiScoring = true;
         if (drawerAiScoreBtn) {
             drawerAiScoreBtn.disabled = true;
-            drawerAiScoreBtn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> <span>Scoring Lead…</span>';
+            drawerAiScoreBtn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> <span>Summarizing…</span>';
         }
 
         const requestId = generateUuid();
@@ -1308,15 +1246,15 @@
                     'Idempotency-Key': requestId
                 },
                 body: JSON.stringify({
-                    lead: {
-                        id: lead.id,
-                        name: lead.name,
-                        company: lead.company,
-                        role: lead.role,
-                        website: lead.website,
-                        deal_value: lead.deal_value,
-                        stage: lead.stage,
-                        notes: lead.notes
+                    contact: {
+                        id: contact.id,
+                        name: contact.name,
+                        company: contact.company,
+                        role: contact.role,
+                        website: contact.website,
+                        project_budget: contact.project_budget,
+                        stage: contact.stage,
+                        notes: contact.notes
                     },
                     requestId
                 })
@@ -1326,99 +1264,94 @@
             if (!res.ok) {
                 if (res.status === 402) {
                     if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                        window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'AI Lead Scoring credits');
+                        window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'AI Workspace Summary credits');
                     }
                 }
-                const err = new Error(data?.error || 'AI scoring request failed.');
+                const err = new Error(data?.error || 'AI summary request failed.');
                 err.status = res.status;
                 throw err;
             }
 
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(data);
-            lead.lead_score = data.lead_score;
-            lead.ai_summary = data.summary;
-            lead.ai_score_credits = usage?.used ?? (Number.isInteger(data.charged_credits) ? data.charged_credits : (Number.isInteger(data.credits_used) ? data.credits_used : 1));
-            lead.ai_score_remaining = usage?.remaining ?? (Number.isInteger(data.remaining_credits) ? data.remaining_credits : undefined);
-            lead.ai_score_note = null;
-            if (data.suggested_next_step || data.suggested_outreach_angle) {
-                lead.suggested_next_step = data.suggested_next_step || data.suggested_outreach_angle;
+            const scoreVal = typeof data.priority_score === 'number' ? data.priority_score : 75;
+            const levelVal = data.priority_level || (scoreVal >= 70 ? 'High' : scoreVal >= 40 ? 'Medium' : 'Low');
+            contact.priority_score = scoreVal;
+            contact.ai_summary = data.summary;
+            contact.ai_score_credits = usage?.used ?? (Number.isInteger(data.charged_credits) ? data.charged_credits : (Number.isInteger(data.credits_used) ? data.credits_used : 1));
+            contact.ai_score_remaining = usage?.remaining ?? (Number.isInteger(data.remaining_credits) ? data.remaining_credits : undefined);
+            contact.ai_score_note = null;
+            if (data.suggested_next_step) {
+                contact.suggested_next_step = data.suggested_next_step;
             }
-            try {
-                sessionStorage.setItem('jevexa_crm_leads_cache', JSON.stringify(state.leads));
-            } catch (_) {}
+            saveCachedContacts();
 
-            // Immediately update credits in UI
-            if (typeof lead.ai_score_remaining === 'number') {
+            if (typeof contact.ai_score_remaining === 'number') {
                 if (typeof window.JEVEXA_UPDATE_CREDIT_BALANCE === 'function') {
-                    window.JEVEXA_UPDATE_CREDIT_BALANCE(lead.ai_score_remaining);
+                    window.JEVEXA_UPDATE_CREDIT_BALANCE(contact.ai_score_remaining);
                 }
                 if (typeof window.JEVEXA_SYNC_WORKSPACE_CREDITS === 'function') {
                     window.JEVEXA_SYNC_WORKSPACE_CREDITS();
                 }
             }
 
-            renderAiStrategyBox(lead);
+            renderAiStrategyBox(contact);
             renderAll();
-            await renderDrawerTimeline(leadId);
+            await renderDrawerTimeline(contactId);
 
             if (typeof window.showToast === 'function') {
-                window.showToast(`AI Score generated: ${data.lead_score}/100 (${data.conversion_likelihood})`);
+                window.showToast(`AI Summary ready: ${scoreVal}/100 (${levelVal} Priority)`);
             }
         } catch (err) {
             if (err?.status && err.status >= 400 && err.status < 500) {
-                window.showToast?.(err.message || 'Could not score lead.');
+                window.showToast?.(err.message || 'Could not summarize contact.');
                 return;
             }
-            console.warn('AI Score API request failed, applying deterministic fallback:', err);
-            const fallback = deterministicClientCrmScore(lead);
-            lead.lead_score = fallback.lead_score;
-            lead.ai_summary = fallback.summary;
-            lead.suggested_next_step = fallback.suggested_next_step;
-            lead.ai_score_credits = 0;
-            lead.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
-            lead.ai_score_note = 'Local engine (no charge)';
+            console.warn('AI Summary API request failed, applying deterministic fallback:', err);
+            const fallback = deterministicClientCrmScore(contact);
+            contact.priority_score = fallback.priority_score;
+            contact.ai_summary = fallback.summary;
+            contact.suggested_next_step = fallback.suggested_next_step;
+            contact.ai_score_credits = 0;
+            contact.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
+            contact.ai_score_note = 'Local engine (no charge)';
 
-            renderAiStrategyBox(lead);
+            renderAiStrategyBox(contact);
             renderAll();
-            await renderDrawerTimeline(leadId);
+            await renderDrawerTimeline(contactId);
 
             if (typeof window.showToast === 'function') {
-                window.showToast(`AI Score generated (Offline Fallback): ${fallback.lead_score}/100 (${fallback.conversion_likelihood})`);
+                window.showToast(`AI Summary generated (Local Fallback): ${fallback.priority_score}/100 (${fallback.priority_level})`);
             }
         } finally {
             clearTimeout(crmScoreTimeoutId);
             state.isAiScoring = false;
             if (drawerAiScoreBtn) {
                 drawerAiScoreBtn.disabled = false;
-                drawerAiScoreBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> <span>AI Score & Strategy</span>';
+                drawerAiScoreBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> <span>AI Summary & Priority</span>';
             }
         }
     }
 
-    // Initialize event listeners
     function initEvents() {
-        // Ensure starting closed
-        closeLeadModal();
-        closeLeadDrawer();
+        closeContactModal();
+        closeContactDrawer();
 
-        // Workspace back / close buttons
         bindSafe(backBtn, 'click', () => {
-            closeLeadModal();
-            closeLeadDrawer();
+            closeContactModal();
+            closeContactDrawer();
             if (typeof window.returnToStudio === 'function') {
                 window.returnToStudio();
             }
         });
         bindSafe(closeBtn, 'click', () => {
-            closeLeadModal();
-            closeLeadDrawer();
+            closeContactModal();
+            closeContactDrawer();
             if (typeof window.returnToStudio === 'function') {
                 window.returnToStudio();
             }
         });
 
-        // View switcher
         bindSafe(viewKanbanBtn, 'click', () => {
             state.activeView = 'kanban';
             viewKanbanBtn?.classList.add('active');
@@ -1432,7 +1365,6 @@
             renderAll();
         });
 
-        // Search & Filters
         bindSafe(searchInput, 'input', () => {
             state.searchQuery = searchInput.value;
             renderAll();
@@ -1446,19 +1378,17 @@
             renderAll();
         });
 
-        // Add lead & Modal handlers
-        bindSafe(addLeadBtn, 'click', () => openLeadModal());
-        bindSafe(leadModalCloseBtn, 'click', closeLeadModal);
-        bindSafe(leadModalCancelBtn, 'click', closeLeadModal);
-        bindSafe(leadModal, 'click', (e) => {
-            if (e.target === leadModal) {
+        bindSafe(addContactBtn, 'click', () => openContactModal());
+        bindSafe(contactModalCloseBtn, 'click', closeContactModal);
+        bindSafe(contactModalCancelBtn, 'click', closeContactModal);
+        bindSafe(contactModal, 'click', (e) => {
+            if (e.target === contactModal) {
                 e.preventDefault();
-                closeLeadModal();
+                closeContactModal();
             }
         });
-        bindSafe(leadForm, 'submit', handleLeadFormSubmit);
+        bindSafe(contactForm, 'submit', handleContactFormSubmit);
 
-        // CSV Export & Import
         bindSafe(exportCsvBtn, 'click', exportCsv);
         bindSafe(importCsvBtn, 'click', () => csvFileInput?.click());
         bindSafe(csvFileInput, 'change', (e) => {
@@ -1467,82 +1397,77 @@
             csvFileInput.value = '';
         });
 
-        // Free tier upgrade trigger
         bindSafe(freeTierUpgradeBtn, 'click', () => {
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM leads');
+                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts');
             }
         });
 
-        // Drawer handlers
-        bindSafe(drawerCloseBtn, 'click', closeLeadDrawer);
-        bindSafe(drawerBackdrop, 'click', closeLeadDrawer);
-        bindSafe(drawerAddNoteBtn, 'click', handleAddNote);
+        bindSafe(drawerCloseBtn, 'click', closeContactDrawer);
+        bindSafe(drawerBackdrop, 'click', closeContactDrawer);
+        bindSafe(drawerAddNoteBtn, 'click', submitContactNote);
         bindSafe(drawerAiScoreBtn, 'click', handleAiScore);
         bindSafe(drawerEditBtn, 'click', () => {
-            const lead = state.leads.find(l => l.id === state.selectedLeadId);
-            if (lead) {
-                closeLeadDrawer();
-                openLeadModal(lead);
+            const contact = state.contacts.find(c => c.id === state.selectedContactId);
+            if (contact) {
+                closeContactDrawer();
+                openContactModal(contact);
             }
         });
         bindSafe(drawerDeleteBtn, 'click', () => {
-            if (state.selectedLeadId) deleteLead(state.selectedLeadId);
+            if (state.selectedContactId) deleteContact(state.selectedContactId);
         });
 
-        // Escape key to close modal/drawer safely with event propagation stopped
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' || e.key === 'Esc') {
-                const isModalOpen = leadModal && (!leadModal.hidden || leadModal.classList.contains('open'));
-                const isDrawerOpen = leadDrawer && (!leadDrawer.hidden || leadDrawer.classList.contains('open'));
+                const isModalOpen = contactModal && (!contactModal.hidden || contactModal.classList.contains('open'));
+                const isDrawerOpen = contactDrawer && (!contactDrawer.hidden || contactDrawer.classList.contains('open'));
 
                 if (isModalOpen) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
-                    closeLeadModal();
+                    closeContactModal();
                 } else if (isDrawerOpen) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
-                    closeLeadDrawer();
+                    closeContactDrawer();
                 }
             }
         });
     }
 
-    // Public API
     window.JEVEXA_CRM = {
-        fetchLeads,
-        openLeadDrawer,
-        closeLeadDrawer,
-        openLeadModal,
-        closeLeadModal,
-        deleteLead,
+        fetchContacts,
+        openContactDrawer,
+        closeContactDrawer,
+        openContactModal,
+        closeContactModal,
+        deleteContact,
         exportCsv,
-        getLeads: () => state.leads,
+        getContacts: () => state.contacts,
         resetOnLogout: () => {
-            state.leads = [];
-            state.selectedLeadId = null;
-            state.isLoadingLeads = false;
+            state.contacts = [];
+            state.selectedContactId = null;
+            state.isLoadingContacts = false;
             state.isAiScoring = false;
-            try { sessionStorage.removeItem('jevexa_crm_leads_cache'); } catch (_) {}
+            try { sessionStorage.removeItem(CACHE_KEY); } catch (_) {}
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(drawerAiScoreBox, 'crmScoreCreditReceipt');
-            closeLeadModal();
-            closeLeadDrawer();
+            closeContactModal();
+            closeContactDrawer();
             renderAll();
         }
     };
 
     function checkAutoMount() {
-        loadCachedLeads();
+        loadCachedContacts();
         initEvents();
         if (workspace && (!workspace.hidden || workspace.classList.contains('open') || window.location.pathname === '/tools/crm')) {
-            fetchLeads();
+            fetchContacts();
         }
         window.dispatchEvent(new CustomEvent('crm:ready'));
         document.dispatchEvent(new CustomEvent('crm:ready'));
     }
 
-    // Auto-init on DOMContentLoaded or immediate
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', checkAutoMount);
     } else {

@@ -187,7 +187,7 @@ test("3. Worker chat responses always emit charged_credits, creditsUsed, credits
   }
 });
 
-test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Offline->Online across all 9 workspaces, guaranteed Used Credits & clean Support AI", async (t) => {
+test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Offline->Online across all 10 workspaces, guaranteed Used Credits & clean Support AI", async (t) => {
   const chromeBin = findChromeBinary();
   if (!chromeBin) {
     t.skip("Chrome/Edge binary not found");
@@ -448,8 +448,8 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         t2
       };
     })()`);
-    assert.equal(headerCheck.badgeCount, 9, "All 9 workspaces must render a connectivity badge");
-    assert.equal(headerCheck.allOnline, true, "All 9 connectivity badges must initialize to Online");
+    assert.equal(headerCheck.badgeCount, 10, "All 10 workspaces must render a connectivity badge");
+    assert.equal(headerCheck.allOnline, true, "All 10 connectivity badges must initialize to Online");
     assert.equal(headerCheck.titleText, "Jevexa AI", "Header badge must show Jevexa AI");
     assert.equal(headerCheck.chatStatusText, "AI chat • Online");
     assert.ok(headerCheck.headerHeight <= 40, `Compact top header must be <= 40px (got ${headerCheck.headerHeight})`);

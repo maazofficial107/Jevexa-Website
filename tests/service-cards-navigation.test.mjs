@@ -16,11 +16,12 @@ const EXPECTED_SERVICES = [
   { num: '06', id: 'admin', title: 'User & Admin Management', linkClass: 'team-tool-link', targetWorkspace: 'teamAdminWorkspace', route: '/tools/admin', requiresAuth: true },
   { num: '07', id: 'workflows', title: 'Workflow Automation', linkClass: 'workflows-tool-link', targetWorkspace: 'workflowsWorkspace', route: '/tools/workflows', requiresAuth: true },
   { num: '08', id: 'data', title: 'Data Management', linkClass: 'data-tool-link', targetWorkspace: 'dataWorkspace', route: '/tools/data' },
-  { num: '09', id: 'crm', title: 'Mini CRM', linkClass: 'crm-tool-link', targetWorkspace: 'crmWorkspace', route: '/tools/crm', requiresAuth: true }
+  { num: '09', id: 'crm', title: 'Mini CRM', linkClass: 'crm-tool-link', targetWorkspace: 'crmWorkspace', route: '/tools/crm', requiresAuth: true },
+  { num: '10', id: 'outreach', title: 'Email & Outreach AI', linkClass: 'outreach-tool-link', targetWorkspace: 'outreachWorkspace', route: '/tools/outreach', requiresAuth: true }
 ];
 
-test('1. Exact 1-to-1 Service Card Declarations in index.html for all 9 Services (01 to 09)', () => {
-  // Extract all 9 feature cards
+test('1. Exact 1-to-1 Service Card Declarations in index.html for all 10 Services (01 to 10)', () => {
+  // Extract all 10 feature cards
   const cardRegex = /<div class="feature-card glass tilt-card"[^>]*>([\s\S]*?)<\/div>\s*(?=<div class="feature-card|<\/div>\s*<\/div>\s*<\/section>)/g;
   const cards = [];
   let match;
@@ -28,7 +29,7 @@ test('1. Exact 1-to-1 Service Card Declarations in index.html for all 9 Services
     cards.push(match[1]);
   }
 
-  assert.equal(cards.length, 9, 'Must have exactly 9 feature cards in the features grid');
+  assert.equal(cards.length, 10, 'Must have exactly 10 feature cards in the features grid');
 
   EXPECTED_SERVICES.forEach((expected, index) => {
     const cardContent = cards[index];
@@ -85,6 +86,7 @@ test('2. Client Workspace Router & Handlers in script.js support all 10 Services
   assert.ok(scriptJs.includes("cleanPath === '/tools/workflows'"), 'handleCurrentRoute must handle /tools/workflows');
   assert.ok(scriptJs.includes("cleanPath === '/tools/data'"), 'handleCurrentRoute must handle /tools/data');
   assert.ok(scriptJs.includes("cleanPath === '/tools/crm'"), 'handleCurrentRoute must handle /tools/crm');
+  assert.ok(scriptJs.includes("cleanPath === '/tools/outreach'"), 'handleCurrentRoute must handle /tools/outreach');
 });
 
 test('3. Behavioral DOM Simulation: Clicking Try on all 10 Services opens exact workspace and isolates state', () => {

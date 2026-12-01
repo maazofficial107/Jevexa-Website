@@ -621,8 +621,8 @@ test("credit UI starts without a fabricated balance and displays only persisted 
 test("homepage metrics reflect the staged tool release without fabricating activity", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(html, /data-count="100">0<\/span>[\s\S]*?New Account Grant/);
-  assert.match(html, /data-count="9">0<\/span>[\s\S]*?Live AI Tools/);
-  assert.match(html, /data-count="9">0<\/span>[\s\S]*?AI Tools/);
+  assert.match(html, /data-count="10">0<\/span>[\s\S]*?Live AI Tools/);
+  assert.match(html, /data-count="10">0<\/span>[\s\S]*?AI Tools/);
   assert.match(html, /id="heroFeatureOrbit"/);
   assert.match(html, /AI Chat/);
   assert.doesNotMatch(html, /Platform Status|Service Catalog[\s\S]*?Limited availability/);
@@ -1054,17 +1054,17 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.doesNotMatch(publicCopy, /Full white-label is on|we offer full <strong>RPA|Voice AI & Call Agents<\/strong> can answer/);
   assert.doesNotMatch(publicCopy, /simple AI tools|solo founder|tools for solo business|coming soon: more tools/i);
   assert.doesNotMatch(readme, /simple AI tools|solo founder|Stage [123]/i);
-  assert.match(html, /9 AI Tools for Your <span class="gradient-text">Business<\/span>/);
+  assert.match(html, /10 AI Tools for Your <span class="gradient-text">Business<\/span>/);
   assert.doesNotMatch(html, /<h3>Release [123]<\/h3>/);
   assert.match(html, /id="tryChatLink"/);
   assert.match(html, /id="heroFeatureOrbit"/);
-  assert.match(html, /9 AI Tools • One Credit Wallet/);
+  assert.match(html, /10 AI Tools • One Credit Wallet/);
   assert.match(html, /100 welcome credits included/);
   assert.match(html, /Fast daily AI workflows/);
   assert.match(html, /Built for creators &amp; builders/);
   assert.match(html, /Deep reasoning &amp; high-volume team execution/);
-  assert.match(html, /All 9 AI tools are live and unlocked/);
-  assert.match(html, /9 AI tools for your business\. One credit wallet\. Start free with 100 credits\./);
+  assert.match(html, /All 10 AI tools are live and unlocked/);
+  assert.match(html, /10 AI tools for your business\. One credit wallet\. Start free with 100 credits\./);
   assert.equal((html.match(/data-hero-feature-card/g) || []).length, 3);
   assert.match(html, /AI Chat[\s\S]*?Document AI &amp; OCR[\s\S]*?Workflow Automation/);
   assert.match(script, /function initHeroFeatureOrbit\(\)/);
@@ -1075,12 +1075,12 @@ test("public copy does not promise unavailable services or fabricate customer ra
   const marquee = html.slice(marqueeStart, marqueeEnd);
   const marqueeItems = (marquee.match(/<span><i class="fas [^"]+"><\/i>\s*([^<]+)<\/span>/g) || [])
     .map((item) => item.replace(/^[\s\S]*<\/i>\s*/, "").replace(/<\/span>$/, ""));
-  assert.equal(marqueeItems.length, 18);
+  assert.equal(marqueeItems.length, 20);
   assert.deepEqual(marqueeItems, [
-    "AI Chatbots", "Content Generation", "Mini CRM",
+    "AI Chatbots", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
     "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
     "User &amp; Admin Management", "Workflow Automation", "Data Management",
-    "AI Chatbots", "Content Generation", "Mini CRM",
+    "AI Chatbots", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
     "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
     "User &amp; Admin Management", "Workflow Automation", "Data Management"
   ]);
@@ -1091,22 +1091,22 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(script, /hoverTarget\.addEventListener\('mouseenter', \(\) =>/);
   assert.match(script, /hoverTarget\.addEventListener\('mouseleave', \(\) =>/);
   assert.match(script, /window\.addEventListener\('jevexa-motion-change', updateMotionPreference\)/);
-  assert.match(workerSource, /JEVEXA features 9 live AI tools for businesses/);
+  assert.match(workerSource, /JEVEXA features 10 live AI tools for businesses/);
   assert.doesNotMatch(workerSource, /Release [123]/);
   assert.doesNotMatch(html, /class="stars"/);
-  assert.equal((html.match(/class="feature-card glass tilt-card"/g) || []).length, 9);
-  assert.equal((html.match(/class="service-chip live"/g) || []).length, 9);
+  assert.equal((html.match(/class="feature-card glass tilt-card"/g) || []).length, 10);
+  assert.equal((html.match(/class="service-chip live"/g) || []).length, 10);
   assert.equal((html.match(/class="service-chip soon"/g) || []).length, 0);
   assert.equal((html.match(/class="feature-stage-heading"/g) || []).length, 0);
   for (const tool of [
-    "AI Chat", "Content Generation", "Mini CRM",
+    "AI Chat", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
     "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
     "User &amp; Admin Management", "Workflow Automation", "Data Management"
   ]) {
     assert.ok(html.includes(tool), `Missing staged tool card: ${tool}`);
   }
-  assert.match(html, /All 9 AI tools are live and unlocked/);
-  assert.match(html, /<strong>9<\/strong>[\s\S]*?Live AI tools/);
+  assert.match(html, /All 10 AI tools are live and unlocked/);
+  assert.match(html, /<strong>10<\/strong>[\s\S]*?Live AI tools/);
   assert.match(html, /<strong>100%<\/strong>[\s\S]*?Suite Unlocked/);
   assert.match(html, /data-pricing-plan="starter"/);
   assert.match(html, /data-pricing-plan="pro"/);
@@ -2066,7 +2066,7 @@ test("support AI accurately answers full studio FAQs (plans, credits, tools, rec
     { q: "What are the pricing tiers and plans?", expect: [/Lite/i, /Pro/i, /Max/i, /Ultra/i, /20%/] },
     { q: "How much does Ultra cost annually?", expect: [/Ultra/i, /20%/] },
     { q: "What does chat cost per message on Lite and Pro?", expect: [/Lite/i, /Pro/i, /500 token|credit/i] },
-    { q: "What tools are live today versus planned?", expect: [/AI Chat/i, /Content Generation/i, /9 live business tools/i] },
+    { q: "What tools are live today versus planned?", expect: [/AI Chat/i, /Content Generation/i, /10 live business tools/i] },
     { q: "How do I fix awaiting safe reconciliation lock?", expect: [/awaiting reconciliation|reconcil|hold/i, /release/i] },
     { q: "Who can I contact for human support?", expect: [/Talk to Human/i, /24 hours/i] }
   ];
@@ -2099,7 +2099,7 @@ test("zero startup error toasts and safe DOM query iterations", async () => {
 });
 
 
-test("hero tools launcher grid renders 9 live tools cleanly without Coming Soon dead-ends", async () => {
+test("hero tools launcher grid renders 10 live tools cleanly without Coming Soon dead-ends", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
@@ -2110,12 +2110,12 @@ test("hero tools launcher grid renders 9 live tools cleanly without Coming Soon 
   assert.match(html, /data-tool-filter="all"/);
   assert.match(html, /data-tool-filter="live"/);
 
-  // Exactly 9 tool cards in grid
+  // Exactly 10 tool cards in grid
   const toolCards = html.match(/class="tool-launcher-card\s+tool-live"/g) || [];
-  assert.equal(toolCards.length, 9, "Launcher grid must contain all 9 live AI tools");
+  assert.equal(toolCards.length, 10, "Launcher grid must contain all 10 live AI tools");
 
-  // All 9 Live Tools
-  const allToolIds = ["chatbot", "content-generator", "crm", "ocr", "social", "analytics", "admin", "workflows", "data"];
+  // All 10 Live Tools
+  const allToolIds = ["chatbot", "content-generator", "crm", "email-outreach", "ocr", "social", "analytics", "admin", "workflows", "data"];
   for (const id of allToolIds) {
     assert.match(html, new RegExp(`data-tool-id="${id}"\\s+data-status="live"`));
   }
@@ -2128,7 +2128,7 @@ test("hero tools launcher grid renders 9 live tools cleanly without Coming Soon 
   assert.match(script, /route:\s*['"]\/tools\/chatbot['"]/);
   assert.match(script, /route:\s*['"]\/tools\/content-generator['"]/);
   assert.match(script, /route:\s*['"]\/tools\/crm['"]/);
-  assert.doesNotMatch(script, /route:\s*['"]\/tools\/outreach['"]/);
+  assert.match(script, /route:\s*['"]\/tools\/outreach['"]/);
 
   // Visual hierarchy, live-first ordering, badges, and action cues
   assert.match(html, /class="tool-status-badge badge-live">[\s\S]*?LIVE NOW/);
@@ -5683,23 +5683,25 @@ test("Flagship upgrade: Unclipped sidebar three-dots menu with portal positionin
   assert.match(styles, /@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*?\.chat-menu-item\s*\{[\s\S]*?min-height:\s*40px;/);
 });
 
-test("mini crm workspace is configured, live, and compliant without unsolicited outbound tools", async () => {
+test("mini crm & email outreach workspaces are configured, live, and compliant", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
   const crmJs = await readFile(new URL("../crm.js", import.meta.url), "utf8");
+  const outreachJs = await readFile(new URL("../outreach.js", import.meta.url), "utf8");
   const workerJs = await readFile(new URL("../worker.js", import.meta.url), "utf8");
   const sql = await readFile(new URL("../supabase/migrations/crm_and_outreach.sql", import.meta.url), "utf8");
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
 
   // 1. Hub counter & status badges
-  assert.match(html, /9 LIVE NOW • FULL SUITE UNLOCKED/);
-  assert.match(html, /Live \(9\)/);
+  assert.match(html, /10 LIVE NOW • FULL SUITE UNLOCKED/);
+  assert.match(html, /Live \(10\)/);
   assert.match(html, /data-tool-id="crm"[^>]*data-status="live"/);
-  assert.doesNotMatch(html, /data-tool-id="email-outreach"/);
+  assert.match(html, /data-tool-id="email-outreach"[^>]*data-status="live"/);
 
   // 2. DOM Workspace containers
   assert.match(html, /id="crmWorkspace"/);
-  assert.doesNotMatch(html, /id="outreachWorkspace"/);
+  assert.match(html, /id="outreachWorkspace"/);
+  assert.match(html, /id="outreachComplianceCheck"/);
   assert.match(html, /class="crm-metrics-grid"/);
   assert.match(html, /id="crmFreeTierBar"/);
   assert.match(html, /id="crmKanbanContainer"/);
@@ -5707,36 +5709,44 @@ test("mini crm workspace is configured, live, and compliant without unsolicited 
   assert.match(html, /id="crmContactModal"/);
   assert.match(html, /id="crmContactDrawer"/);
   assert.match(html, /src="\/crm\.js"/);
-  assert.doesNotMatch(html, /src="\/outreach\.js"/);
+  assert.match(html, /src="\/outreach\.js"/);
 
   // 4. SQL Migration
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.crm_leads/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.crm_activities/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.outreach_sequences/);
   assert.match(sql, /ALTER TABLE public\.crm_leads ENABLE ROW LEVEL SECURITY/);
   assert.match(sql, /ALTER TABLE public\.crm_activities ENABLE ROW LEVEL SECURITY/);
   assert.match(sql, /ON public\.crm_leads[\s\S]*?auth\.uid\(\)\s*=\s*user_id/);
   assert.match(sql, /mini_crm/);
+  assert.match(sql, /email_outreach/);
 
-  // 5. CRM Controller: 50-contact free tier enforcement, CSV import/export, workspace summaries
+  // 5. CRM & Outreach Controllers
   assert.match(crmJs, /maxFreeContacts:\s*50/);
   assert.match(crmJs, /JEVEXA_SHOW_UPGRADE_MODAL/);
   assert.match(crmJs, /exportCsv/);
   assert.match(crmJs, /importCsv/);
   assert.match(crmJs, /\/api\/crm\/score/);
   assert.match(crmJs, /JEVEXA_UPDATE_CREDIT_BALANCE/);
+  assert.match(outreachJs, /\/api\/outreach\/generate/);
+  assert.match(outreachJs, /outreachComplianceCheck/);
 
-  // 6. Worker API endpoints & multi-provider proxy (outreach endpoints removed)
+  // 6. Worker API endpoints & multi-provider proxy
   assert.match(workerJs, /\/api\/crm\/score/);
   assert.match(workerJs, /\/api\/crm\/contacts/);
-  assert.doesNotMatch(workerJs, /\/api\/outreach\/generate/);
-  assert.doesNotMatch(workerJs, /\/api\/outreach\/sequences/);
+  assert.match(workerJs, /\/api\/outreach\/generate/);
+  assert.match(workerJs, /\/api\/outreach\/sequences/);
   assert.match(workerJs, /CRM_SCORE_SYSTEM_PROMPT/);
+  assert.match(workerJs, /OUTREACH_SYSTEM_PROMPT/);
   assert.match(workerJs, /handleCrmScore/);
+  assert.match(workerJs, /handleOutreachGenerate/);
 
   // 7. Stylesheet rules
   assert.match(styles, /\.crm-metrics-grid/);
   assert.match(styles, /\.crm-kanban-board/);
   assert.match(styles, /\.crm-record-drawer/);
+  assert.match(styles, /\.outreach-workspace-grid/);
+  assert.match(styles, /\.outreach-compliance-box/);
 });
 
 test("Mini CRM: Modal, drawer, backdrop, cancel, and Escape key isolation", async () => {
@@ -5824,21 +5834,37 @@ test("Mini CRM: End-to-end CRM workflows (50-contact cap, AI summary, CSV import
   assert.match(crmJs, /JEVEXA_UPDATE_CREDIT_BALANCE/);
 });
 
-test("Paddle Compliance: Outbound endpoints return 404 and Terms AUP prohibits unsolicited marketing/outreach", async () => {
+test("Email & Outreach AI Compliance: Terms AUP, UI checkbox, and server compliance & generation gate", async () => {
   const termsHtml = await readFile(new URL("../terms.html", import.meta.url), "utf8");
-  assert.match(termsHtml, /opt-in AI productivity/i);
-  assert.match(termsHtml, /unsolicited marketing/i);
-  assert.match(termsHtml, /scraping/i);
-  assert.match(termsHtml, /Merchant of Record/i);
+  assert.match(termsHtml, /Email &amp; Outreach AI/i);
+  assert.match(termsHtml, /CAN-SPAM/i);
+  assert.match(termsHtml, /GDPR/i);
+  assert.match(termsHtml, /unsolicited bulk spam/i);
+  assert.match(termsHtml, /Safepay/i);
 
   const workerModule = await import("../worker.js");
   const worker = workerModule.default;
-  const outRes = await worker.fetch(new Request("https://jevexa.net/api/outreach/generate", {
+  const unconfirmedRes = await worker.fetch(new Request("https://jevexa.net/api/outreach/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ goal: "test" })
+    body: JSON.stringify({
+      goal: "test",
+      requestId: "11111111-1111-4111-8111-111111111111",
+      compliance_confirmed: false
+    })
   }), env, {});
-  assert.strictEqual(outRes.status, 404);
+  assert.strictEqual(unconfirmedRes.status, 400);
+
+  const unauthRes = await worker.fetch(new Request("https://jevexa.net/api/outreach/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      goal: "Automate client onboarding",
+      requestId: "11111111-1111-4111-8111-111111111112",
+      compliance_confirmed: true
+    })
+  }), env, {});
+  assert.strictEqual(unauthRes.status, 401);
 });
 
 test("Worker Credit Metering & Fallback: Robust CRM scoring without tier pricing errors", async () => {
@@ -6475,7 +6501,7 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
 
   // 1. Stats Grid: Redundant 10 AI Tools removed and replaced with clean highlight
   assert.match(html, /<span class="stat-number" data-count="100">0<\/span>[\s\S]*?<span class="stat-label">New Account Grant<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="9">0<\/span>[\s\S]*?<span class="stat-label">Live AI Tools<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="10">0<\/span>[\s\S]*?<span class="stat-label">Live AI Tools<\/span>/);
   assert.match(html, /<span class="stat-number" data-count="1">0<\/span>[\s\S]*?<span class="stat-label">Unified Credit Wallet<\/span>/);
   assert.doesNotMatch(html, /<span class="stat-label">AI Tools<\/span>/);
 
@@ -6799,12 +6825,12 @@ test("Service 09 Dedicated: Mini CRM client notes and AI workspace summaries", a
   assert.match(crmJs, /maxFreeContacts:\s*50/);
   assert.match(crmJs, /handleAiScore/);
 
-  // Legacy outreach UI removed
-  assert.doesNotMatch(html, /id="outreachWorkspace"/);
+  // Outreach workspace & handler restored
+  assert.match(html, /id="outreachWorkspace"/);
 
   // Multi-provider cascade in worker
   assert.match(workerJs, /handleCrmScore/);
-  assert.doesNotMatch(workerJs, /handleOutreachGenerate/);
+  assert.match(workerJs, /handleOutreachGenerate/);
 });
 
 test("Global Suite Dedicated: Auth, clean logout, language persistence, billing toggle, and /tools/* routing", async () => {
@@ -6824,7 +6850,7 @@ test("Global Suite Dedicated: Auth, clean logout, language persistence, billing 
   assert.match(scriptJs, /function setBillingCycle/);
   assert.match(scriptJs, /toggleBillingCycle/);
 
-  // Full /tools/* SPA routing in script and worker (9 live services)
+  // Full /tools/* SPA routing in script and worker (10 live services)
   const expectedRoutes = [
     "/tools/chatbot",
     "/tools/content-generator",
@@ -6834,20 +6860,20 @@ test("Global Suite Dedicated: Auth, clean logout, language persistence, billing 
     "/tools/admin",
     "/tools/workflows",
     "/tools/data",
-    "/tools/crm"
+    "/tools/crm",
+    "/tools/outreach"
   ];
   for (const route of expectedRoutes) {
     assert.match(scriptJs, new RegExp(`'${route}'`));
   }
-  assert.doesNotMatch(scriptJs, /'\/tools\/outreach'/);
   assert.match(workerJs, /url\.pathname\.startsWith\("\/tools\/"\)/);
 
   // Hub layout: Left-side line-wise stack with no inner scroll trap
   assert.match(styles, /\.tools-launcher-grid\s*\{[\s\S]*?max-height:\s*none/);
   assert.match(styles, /\.tools-launcher-grid\s*\{[\s\S]*?grid-template-columns:\s*1fr;/);
 
-  // Exact 01 through 09 numbering in hub and feature cards
-  for (let i = 1; i <= 9; i++) {
+  // Exact 01 through 10 numbering in hub and feature cards
+  for (let i = 1; i <= 10; i++) {
     const num = String(i).padStart(2, "0");
     assert.match(html, new RegExp(`<span class="tool-card-num">${num}</span>`));
     assert.match(html, new RegExp(`<span class="feature-number">${num}</span>`));
@@ -6944,14 +6970,14 @@ test("Architectural & Service Modernization: (Jevexa AI) removal, edge 304 handl
   assert.match(styles, /\.ocr-dropzone,\s*\.data-upload-zone/);
   assert.match(styles, /MODERN DOCUMENT AI & OCR & DATA MANAGEMENT LAYOUT OVERHAUL/);
 
-  // 6. 9 Services registered in toolsConfig
-  const tools = ["chatbot", "content-generator", "ocr", "social", "analytics", "admin", "workflows", "data", "crm"];
+  // 6. 10 Services registered in toolsConfig
+  const tools = ["chatbot", "content-generator", "ocr", "social", "analytics", "admin", "workflows", "data", "crm", "email-outreach"];
   for (const toolId of tools) {
     assert.match(scriptJs, new RegExp(`id:\\s*'${toolId}'`));
   }
 });
 
-test("Service Excellence & Full Platform Integrity: 9/9 working services, interactive previews, sub-page mobile navigation, and seamless card launches", async () => {
+test("Service Excellence & Full Platform Integrity: 10/10 working services, interactive previews, sub-page mobile navigation, and seamless card launches", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const aboutHtml = await readFile(new URL("../about.html", import.meta.url), "utf8");
   const contactHtml = await readFile(new URL("../contact.html", import.meta.url), "utf8");
@@ -6976,10 +7002,11 @@ test("Service Excellence & Full Platform Integrity: 9/9 working services, intera
   assert.match(termsHtml, /id="mobileToggle"/);
   assert.match(privacyHtml, /id="mobileToggle"/);
 
-  // 4. Card click launches all 9 workspaces seamlessly
+  // 4. Card click launches all 10 workspaces seamlessly
   assert.match(scriptJs, /openChatWorkspace\(true\)/);
   assert.match(scriptJs, /openContentWorkspace\(true\)/);
   assert.match(scriptJs, /openCrmWorkspace\(true\)/);
+  assert.match(scriptJs, /openOutreachWorkspace\(true\)/);
   assert.match(scriptJs, /openOcrWorkspace\(true\)/);
   assert.match(scriptJs, /openSocialWorkspace\(true\)/);
   assert.match(scriptJs, /openAnalyticsWorkspace\(true\)/);
@@ -7025,15 +7052,18 @@ test("Micro-Level Architecture & Stability: Memories HEAD handling, Support OPTI
   assert.match(workerJs, /async function handleSupportTicket[\s\S]*?if \(request\.method === "OPTIONS"\) \{\s*return new Response\(null, \{ status: 204, headers: JSON_HEADERS \}\);/);
   assert.match(workerJs, /async function handleSupportAi[\s\S]*?if \(request\.method === "OPTIONS"\) \{\s*return new Response\(null, \{ status: 204, headers: JSON_HEADERS \}\);/);
 
-  // 3. Mini CRM deterministic fallback guarantees 100% infallible execution
+  // 3. Mini CRM & Outreach deterministic fallbacks guarantee 100% infallible execution
   assert.match(workerJs, /function deterministicCrmScore\(lead = \{\}\)/);
+  assert.match(workerJs, /function deterministicOutreachGenerate\(\{ goal, recipient_name, company, tone, offer \} = \{\}\)/);
   assert.match(workerJs, /const fallbackScore = deterministicCrmScore\(parsed\.lead\);/);
+  assert.match(workerJs, /const fallbackSeq = deterministicOutreachGenerate\(parsed\);/);
 
   // 4. Zero state leakages: drawers and backdrops cleanly dismissed on workspace close
-  assert.match(scriptJs, /const drawerBackdropIds = \[[\s\S]*?'crmDrawerBackdrop',[\s\S]*?'crmContactDrawer',[\s\S]*?'contentHistoryBackdrop'/);
+  assert.match(scriptJs, /const drawerBackdropIds = \[[\s\S]*?'crmDrawerBackdrop',[\s\S]*?'crmContactDrawer',[\s\S]*?'crmContactModal',[\s\S]*?'outreachHistoryDrawer',[\s\S]*?'outreachHistoryBackdrop',[\s\S]*?'contentHistoryDrawer',[\s\S]*?'contentHistoryBackdrop'/);
   assert.match(contentJs, /window\.closeContentHistoryDrawer = closeHistoryDrawer;/);
   assert.match(scriptJs, /window\.closeContentHistoryDrawer\?\.()/);
   assert.match(scriptJs, /window\.JEVEXA_CRM\?\.closeContactDrawer\?\.()/);
+  assert.match(scriptJs, /window\.JEVEXA_OUTREACH\?\.closeHistoryDrawer\?\.()/);
   assert.match(scriptJs, /window\.JEVEXA_TEAM\?\.closeInvite\?\.()/);
 
   // 5. Chat textarea height reset on message dispatch
@@ -7256,7 +7286,7 @@ test("Universal Payment Gateway Compliance: entity identity, legal policy suite,
   for (const planPrice of ["$5", "$15", "$29", "$49"]) {
     assert.ok(pricingHtml.includes(planPrice), `pricing.html must include ${planPrice}`);
   }
-  assert.match(pricingHtml, /All 9 Live AI Tools Included/i);
+  assert.match(pricingHtml, /All 10 Live AI Tools Included/i);
 
   const checkoutHtml = await readFile(new URL("../checkout.html", import.meta.url), "utf8");
   assert.match(checkoutHtml, /data-checkout-plan="lite"/);

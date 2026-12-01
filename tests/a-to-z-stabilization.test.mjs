@@ -103,6 +103,11 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   assert.match(adminHtml, /<title>Team Admin &amp; Role-Based Access Workspace \| JEVEXA<\/title>/);
   assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexa\.net\/tools\/team-admin">/);
 
+  const outreachRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/email-outreach"), mockAssetsEnv);
+  assert.equal(outreachRouteRes.status, 200);
+  const outreachHtml = await outreachRouteRes.text();
+  assert.match(outreachHtml, /<title>AI Email &amp; Outreach Sequence Generator \| JEVEXA<\/title>/);
+
   const crmRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/mini-crm"), mockAssetsEnv);
   assert.equal(crmRouteRes.status, 200);
   const crmHtml = await crmRouteRes.text();
@@ -201,7 +206,7 @@ test("A-to-Z 2: Pricing page navigation, plan query highlighting, Support & Auth
   assert.match(scriptJs, /window\.JEVEXA_CLEAR_USED_CREDITS_FOOTER\s*=/);
   assert.match(scriptJs, /'\/tools\/admin':\s*\{/);
   assert.match(scriptJs, /'\/tools\/mini-crm':\s*\{/);
-  assert.doesNotMatch(scriptJs, /'\/tools\/email-outreach':\s*\{/);
+  assert.match(scriptJs, /'\/tools\/email-outreach':\s*\{/);
   assert.doesNotMatch(scriptJs, /hello@jevexa\.ai/);
 });
 
@@ -444,6 +449,27 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     if (pathname === "/api/team/audit") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true, logs: [] }));
+      return;
+    }
+    if (pathname === "/api/outreach/sequences") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, sequences: [] }));
+      return;
+    }
+    if (pathname === "/api/outreach/generate" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        ok: true,
+        tier: "Core Engine",
+        charged_credits: 3,
+        credits_used: 3,
+        remaining_credits: 9927,
+        sequence: {
+          initial: { subject: "Quick AI workflow idea", alternative_subject: "B2B pipeline idea", body: "Hi Alex,\n\nLet us save your ops team 10 hours a week." },
+          followup_1: { day: "Day 3", subject: "Re: Quick AI workflow idea", body: "Following up cleanly." },
+          followup_2: { day: "Day 7", subject: "Final note", body: "Closing the loop." }
+        }
+      }));
       return;
     }
 
@@ -741,6 +767,16 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assertUsedBeforeRemaining(teamFooter, 0, 9930, "Team Admin");
     assert.match(teamFooter, /Included in plan/);
 
+    const outreachFooter = await runLazyServiceAndAwaitFooter(
+      "outreach",
+      "Boolean(window.JEVEXA_OUTREACH)",
+      "document.getElementById('outreachComplianceCheck').checked=true; document.getElementById('outreachValueProp').value='Automated lead scoring and CRM outreach in one studio'; document.getElementById('outreachForm').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));",
+      "outreachCreditReceipt"
+    );
+    assertUsedBeforeRemaining(outreachFooter, 3, 9927, "Outreach");
+    const outreachCopied = await cdp.eval(`document.getElementById('outreachCopyEmailBtn').click(); window.__COPIED`);
+    assert.doesNotMatch(outreachCopied, /Used credit/);
+
     // 5. Support Assistant interactive check
     await cdp.eval(`
       window.JEVEXA_CLOSE_ALL_WORKSPACES?.();
@@ -773,7 +809,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     await cdp.eval(`window.logoutUser?.();`);
     await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
     const postLogoutHidden = await cdp.eval(`
-      ['contentCreditReceipt','ocrCreditReceipt','socialCreditReceipt','analyticsCreditReceipt','workflowCreditReceipt','dataCreditReceipt']
+      ['contentCreditReceipt','ocrCreditReceipt','socialCreditReceipt','analyticsCreditReceipt','workflowCreditReceipt','dataCreditReceipt','outreachCreditReceipt']
         .every(id => { const el = document.getElementById(id); return !el || el.hidden; })
     `);
     assert.equal(postLogoutHidden, true, "All service credit receipts must hide on logout");

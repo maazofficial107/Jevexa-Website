@@ -92,7 +92,7 @@
             <article class="legal-wrapper glass">
                 <section class="legal-section">
                     <h2><i class="fas fa-info-circle"></i> 1. Overview &amp; Scope</h2>
-                    <p>This Privacy Policy explains how JEVEXA (Individual / Sole Proprietorship) ("JEVEXA", "we", "us", or "our"), operating from Yazman, Punjab, Pakistan via <code>jevexa.net</code> and associated subdomains, collects, processes, stores, and protects your information when you use our 100% digital AI SaaS platform, AI Chatbot, Content Generation workspaces, credit wallet, and related automation services (collectively, the "Services").</p>
+                    <p>This Privacy Policy explains how JEVEXA (Individual / Sole Proprietorship) ("JEVEXA", "we", "us", or "our"), operating from Yazman, Punjab, Pakistan via <code>jevexa.net</code> and associated subdomains, collects, processes, stores, and protects your information when you use our 100% digital AI SaaS platform across all 10 live AI tools (AI Chatbot, Content Generation, Email &amp; Outreach AI, Mini CRM, Document AI &amp; OCR, Social Media Assistant, Business Analytics, User &amp; Admin Management, Workflow Automation, and Data Management), credit wallet, and related automation services (collectively, the "Services").</p>
                     <p>By accessing or using JEVEXA, you acknowledge and agree to the practices described in this policy. If you do not agree, please discontinue using the Services immediately.</p>
                 </section>
 
@@ -102,7 +102,7 @@
                     <ul>
                         <li><strong>Account &amp; Authentication Credentials:</strong> When you register or authenticate via Supabase Auth (email/password or OAuth providers such as Google or GitHub), we store your primary email address, full name, profile picture URI (if provided by OAuth), unique user UUID, and account timestamp metadata.</li>
                         <li><strong>Subscription, Credit Balance &amp; Transaction Ledger:</strong> To power our credit wallet and subscription plans, we maintain records of your active plan tier, monthly credit allocations, welcome grants (100 free credits upon verified registration), usage deductions, billing references, and idempotency request logs.</li>
-                        <li><strong>AI Prompts &amp; Uploaded Assets:</strong> When using the AI Chatbot or Content Generation workspaces, prompts, documents (PDF, TXT), and images are transmitted over encrypted TLS 1.3 to our Cloudflare Worker proxy for transient execution.</li>
+                        <li><strong>AI Prompts, Sequences &amp; Uploaded Assets:</strong> When using the AI Chatbot, Content Generation, Email &amp; Outreach AI, Mini CRM, or Document AI &amp; OCR workspaces, prompts, contact/sequence drafts you choose to store, documents (PDF, TXT), and images are transmitted over encrypted TLS 1.3 to our Cloudflare Worker proxy and stored under strict Row Level Security (RLS). You are responsible for ensuring you have lawful rights and permission to process any recipient contact details you enter.</li>
                         <li><strong>Technical &amp; Telemetry Data:</strong> IP address, device user-agent, operating system, and request headers for rate limiting, DDoS prevention, anti-abuse measures, and automated session maintenance.</li>
                     </ul>
                 </section>
@@ -123,7 +123,7 @@
                     <ul>
                         <li><strong>Row Level Security (RLS):</strong> All Supabase PostgreSQL tables enforce strict Row Level Security policies. Users can only query and read their own credit balance, transactions, and session state.</li>
                         <li><strong>Edge Proxy Protection:</strong> All traffic terminates at Cloudflare edge workers with automated rate limiting, WAF (Web Application Firewall), DDoS shielding, and modern HTTP/3 and TLS 1.3 encryption.</li>
-                        <li><strong>Zero Credit Card Storage:</strong> Payment checkouts are conducted via PCI-DSS compliant authorized third-party payment processors and Merchant of Record partners (including Paddle and local banking/card processors such as PayFast and Safepay). JEVEXA servers never touch, collect, or store full credit card numbers, CVVs, or bank credentials.</li>
+                        <li><strong>Zero Credit Card Storage:</strong> Payment checkouts are conducted via PCI-DSS compliant authorized third-party payment processors (including Safepay, PayFast, and authorized card/banking gateways). JEVEXA servers never touch, collect, or store full credit card numbers, CVVs, or bank credentials.</li>
                     </ul>
                 </section>
 

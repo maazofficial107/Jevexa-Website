@@ -48,9 +48,9 @@ test("Copy & UI Context Cleanup across index.html", async () => {
     assert.match(html, /<h3 id="ocrVendorName"[^>]*>Apex Cloud Computing Inc\.<\/h3>/);
     assert.match(html, /<strong id="ocrTotal">\$757\.75<\/strong>/);
 
-    // Zero cold outreach copy or removed outreach workspace
-    assert.doesNotMatch(html, /id="outreachWorkspace"/);
-    assert.doesNotMatch(html, /Cold Outreach/i);
+    // Restored Email & Outreach AI workspace with compliance safeguard
+    assert.match(html, /id="outreachWorkspace"/);
+    assert.match(html, /id="outreachComplianceCheck"/);
 });
 
 test("Service 01 & 02: Attachment empty-file guard and whitespace brief validation", async () => {

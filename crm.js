@@ -126,6 +126,7 @@
     const drawerAiSummary = document.getElementById('crmDrawerAiSummary');
     const drawerAiAction = document.getElementById('crmDrawerAiAction');
     const drawerAiScoreBtn = document.getElementById('crmAiScoreBtn');
+    const drawerDraftOutreachBtn = document.getElementById('crmDraftOutreachBtn');
     const drawerEditBtn = document.getElementById('crmDrawerEditBtn');
     const drawerDeleteBtn = document.getElementById('crmDrawerDeleteBtn');
     const drawerNoteInput = document.getElementById('crmDrawerNoteInput');
@@ -1407,6 +1408,18 @@
         bindSafe(drawerBackdrop, 'click', closeContactDrawer);
         bindSafe(drawerAddNoteBtn, 'click', submitContactNote);
         bindSafe(drawerAiScoreBtn, 'click', handleAiScore);
+        bindSafe(drawerDraftOutreachBtn, 'click', () => {
+            const contact = state.contacts.find(c => c.id === state.selectedContactId);
+            if (!contact) return;
+            closeContactDrawer();
+            if (typeof window.JEVEXA_STUDIO?.openOutreach === 'function') {
+                window.JEVEXA_STUDIO.openOutreach(contact);
+            } else if (typeof window.openOutreachWorkspace === 'function') {
+                window.openOutreachWorkspace(true, contact);
+            } else if (typeof window.JEVEXA_OUTREACH?.prefillLead === 'function') {
+                window.JEVEXA_OUTREACH.prefillLead(contact);
+            }
+        });
         bindSafe(drawerEditBtn, 'click', () => {
             const contact = state.contacts.find(c => c.id === state.selectedContactId);
             if (contact) {
@@ -1438,6 +1451,7 @@
 
     window.JEVEXA_CRM = {
         fetchContacts,
+        fetchLeads: fetchContacts,
         openContactDrawer,
         closeContactDrawer,
         openContactModal,
@@ -1445,6 +1459,7 @@
         deleteContact,
         exportCsv,
         getContacts: () => state.contacts,
+        getLeads: () => state.contacts,
         resetOnLogout: () => {
             state.contacts = [];
             state.selectedContactId = null;

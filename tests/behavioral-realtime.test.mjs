@@ -347,20 +347,24 @@ Marcus Vance,marcus.invalid-email,555-3419,15/11/2026,-500`;
     assert.equal(anomalies[0].value, 'marcus.invalid-email');
 });
 
-test('8. Paddle Compliance Behavioral: Outbound outreach removed and Terms AUP enforced', () => {
-    assert.equal(fs.existsSync('outreach.js'), false, 'outreach.js must be removed');
+test('8. Email & Outreach Restoration Behavioral: Outreach workspace, compliance checkbox & Terms AUP enforced', () => {
+    assert.equal(fs.existsSync('outreach.js'), true, 'outreach.js must be restored');
     const workerFile = fs.readFileSync('worker.js', 'utf8');
     const indexHtml = fs.readFileSync('index.html', 'utf8');
+    const outreachJs = fs.readFileSync('outreach.js', 'utf8');
     const termsHtml = fs.readFileSync('terms.html', 'utf8');
 
-    assert.equal(workerFile.includes('/api/outreach/generate'), false);
-    assert.equal(workerFile.includes('/api/outreach/sequences'), false);
-    assert.equal(indexHtml.includes('id="outreachWorkspace"'), false);
-    assert.match(termsHtml, /opt-in AI productivity/i);
-    assert.match(termsHtml, /prohibits|unsolicited marketing or outreach/i);
+    assert.equal(workerFile.includes('/api/outreach/generate'), true);
+    assert.equal(workerFile.includes('/api/outreach/sequences'), true);
+    assert.equal(indexHtml.includes('id="outreachWorkspace"'), true);
+    assert.equal(indexHtml.includes('id="outreachComplianceCheck"'), true);
+    assert.equal(outreachJs.includes('outreachComplianceCheck'), true);
+    assert.match(termsHtml, /Email &amp; Outreach AI/i);
+    assert.match(termsHtml, /CAN-SPAM/i);
+    assert.match(termsHtml, /unsolicited bulk spam/i);
 });
 
-test('9. Worker Endpoints & Routing Verification across all 9 Services', async () => {
+test('9. Worker Endpoints & Routing Verification across all 10 Services', async () => {
     const workerFile = fs.readFileSync('worker.js', 'utf8');
 
     const expectedEndpoints = [
@@ -368,6 +372,8 @@ test('9. Worker Endpoints & Routing Verification across all 9 Services', async (
         '/api/content',
         '/api/crm/leads',
         '/api/crm/score',
+        '/api/outreach/generate',
+        '/api/outreach/sequences',
         '/api/ocr/extract',
         '/api/social/generate',
         '/api/analytics/report',
@@ -594,9 +600,10 @@ test('16. Micro-Level Full-Platform Behavioral: Zero State Leakage, Drawer Backd
     assert.ok(/\.chat-scroll-bottom-btn[\s\S]*?min-height:\s*42px;/.test(stylesCode), 'chat-scroll-bottom-btn is >= 42px');
 });
 
-test('17. Full 9-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Lifecycle, and Race Prevention', () => {
+test('17. Full 10-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Lifecycle, and Race Prevention', () => {
     const scriptCode = fs.readFileSync('script.js', 'utf8');
     const crmCode = fs.readFileSync('crm.js', 'utf8');
+    const outreachCode = fs.readFileSync('outreach.js', 'utf8');
     const teamCode = fs.readFileSync('team.js', 'utf8');
     const workflowsCode = fs.readFileSync('workflows.js', 'utf8');
     const creditsCode = fs.readFileSync('credits.js', 'utf8');
@@ -654,7 +661,7 @@ test('17. Full 9-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Lifec
     // 5. Chat customization modal exposure
     assert.ok(creditsCode.includes('window.closeChatCustomizationModal = closeModal;'), 'credits.js exposes window.closeChatCustomizationModal');
 
-    // 6. Complete 9/9 Service Action Matrix Verification
+    // 6. Complete 10/10 Service Action Matrix Verification
     // Service 01: Chatbot (generate, model switch, history, chips, clean reset)
     assert.ok(creditsCode.includes('chatSend') && creditsCode.includes('createChatSession'));
     // Service 02: Content (generate, presets, copy, txt/md download, history drawer)
@@ -673,6 +680,8 @@ test('17. Full 9-Service Real Action Integrity, Fail-Safe Fallbacks, Modal Lifec
     assert.ok(dataCode.includes('cleanDatasetLocally') && dataCode.includes('downloadCsvBtn') && dataCode.includes('copyClipboardBtn'));
     // Service 09: CRM (add/edit lead, ai triage, search/filter, csv import/export)
     assert.ok(crmCode.includes('exportCsv') && crmCode.includes('handleCsvImport') && crmCode.includes('handleAiScore'));
+    // Service 10: Outreach (3-step sequence, compliance check, A/B subject, Gmail open, CRM sync, md export)
+    assert.ok(outreachCode.includes('exportSequenceMarkdown') && outreachCode.includes('handleOpenInGmail') && outreachCode.includes('handleSyncCrm'));
 });
 
 test('18. Chatbot Behavioral: Sidebar Row Layout, Truncation, 3-Dot Menu Dropdown & In-App Custom Delete Modal Verification', () => {

@@ -511,6 +511,19 @@ const DEFAULT_OPENROUTER_MODELS = Object.freeze({
 });
 const OPENROUTER_VISION_MODEL = "google/gemini-2.5-flash";
 const OPENROUTER_VISION_FALLBACK = "openai/gpt-4o-mini";
+const GEMINI_IMAGE_MODELS_BY_TIER = Object.freeze({
+  lite: Object.freeze(["gemini-2.5-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"]),
+  pro: Object.freeze(["gemini-3.1-flash-image", "gemini-2.5-flash-image", "gemini-3.1-flash-lite-image"]),
+  max: Object.freeze(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-2.5-flash-image"]),
+  ultra: Object.freeze(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-2.5-flash-image"])
+});
+const OPENROUTER_IMAGE_MODELS_BY_TIER = Object.freeze({
+  lite: Object.freeze(["google/gemini-2.5-flash-image", "google/gemini-3.1-flash-lite-image", "google/gemini-3.1-flash-image"]),
+  pro: Object.freeze(["google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image", "google/gemini-3.1-flash-lite-image"]),
+  max: Object.freeze(["google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image"]),
+  ultra: Object.freeze(["google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image"])
+});
+const CHAT_GENERATED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const CHAT_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const CHAT_FILE_TYPES = new Set(["application/pdf", "application/zip", "application/x-zip-compressed"]);
 const SUPPORT_AI_RATE_WINDOW_MS = 60_000;
@@ -2430,6 +2443,461 @@ function getOpenRouterModel(env, tier) {
     : null;
 }
 
+function detectChatImageIntent(message, attachments = []) {
+  const raw = typeof message === "string" ? message.trim() : "";
+  if (!raw) return { isImageRequest: false, prompt: "" };
+
+  const slashMatch = raw.match(/^(?:\/image|\/img|\/imagine|\/draw|\/pic)\s+([\s\S]+)$/i);
+  if (slashMatch) {
+    const prompt = slashMatch[1].trim();
+    return prompt ? { isImageRequest: true, prompt } : { isImageRequest: false, prompt: "" };
+  }
+
+  // Never hijack coding, markup, prompt-writing, conceptual Q&A, or idiom phrases
+  if (/^(?:how\s+(?:do|can|to|does|should|would)|what\s+(?:is|are)|why\s+(?:is|are|do|does)|explain\s+|define\s+|compare\s+|difference\s+between|tell\s+me\s+(?:how|what|why)|can\s+you\s+explain)\b/i.test(raw)) {
+    return { isImageRequest: false, prompt: "" };
+  }
+  if (/\b(?:how\s+to\s+(?:create|generate|make|draw|design)|kaise\s+banate\s+hain|kaise\s+bante\s+hain|kaise\s+karte\s+hain|code\s+to\s+(?:create|generate|draw|render)|svg\s+code|html\s+code|css\s+(?:art|code)|<img\b)\b/i.test(raw)) {
+    return { isImageRequest: false, prompt: "" };
+  }
+  if (/\b(?:write|give|show|create|generate|build|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:prompt|midjourney\s+prompt|dall-?e\s+prompt|stable\s+diffusion\s+prompt|code|script|html|css|svg\s+code|react\s+component|component|function|program|tutorial|guide|article|blog|email|essay|sql|json|table|regex|ascii\s+art|mermaid)\b/i.test(raw)) {
+    return { isImageRequest: false, prompt: "" };
+  }
+  if (/\b(?:draw\s+(?:a\s+)?conclusion|draw\s+conclusions|draw\s+attention|draw\s+(?:a\s+)?parallel|draw\s+(?:a\s+)?comparison|draw\s+up\s+(?:a\s+)?(?:plan|contract|list)|big\s+picture|mental\s+picture|picture\s+this|take\s+a\s+(?:photo|picture|screenshot))\b/i.test(raw)) {
+    return { isImageRequest: false, prompt: "" };
+  }
+
+  // If user attached file(s) and asks to describe/analyze/OCR without asking to generate/restyle a new picture
+  const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+  if (hasAttachments
+    && /\b(?:describe|analyze|analyse|summarize|summarise|read|extract|ocr|what\s+is\s+in|what's\s+in|review|check|inspect|transcribe|explain)\b/i.test(raw)
+    && !/\b(?:transform|restyle|reimagine|convert|turn\s+this|generate\s+(?:a\s+|an\s+)?new|create\s+(?:a\s+|an\s+)?new|make\s+(?:a\s+|an\s+)?new)\b/i.test(raw)) {
+    return { isImageRequest: false, prompt: "" };
+  }
+
+  const enVerbNoun = /(?:^|\b)(?:generate|create|make|draw|paint|sketch|design|render|illustrate|craft|produce|visualize|imagine)(?:\s+(?:me|us|for\s+me))?(?:\s+(?:a|an|the|some|one|1))?(?:\s+[a-z0-9.,'-]+){0,6}\s+(?:image|images|img|pic|pics|picture|pictures|photo|photos|photograph|photographs|illustration|illustrations|artwork|portrait|portraits|logo|logos|icon|icons|wallpaper|wallpapers|poster|posters|avatar|avatars|thumbnail|thumbnails|banner|banners|caricature|cartoon|painting|drawing|sketch|sticker|emblem|mascot)\b/i;
+  const enDrawSubject = /^(?:please\s+|can\s+you\s+|could\s+you\s+|hey\s+|hi\s+)?(?:draw|paint|sketch)\s+(?:me\s+)?(?:a|an|the|some)?\s*(?!conclusion|conclusions|parallel|comparison|attention|up|card|breath|line|table|chart|graph|diagram|flowchart|code)\S.{2,}/i;
+  const enShowGiveWant = /\b(?:show\s+me|give\s+me|i\s+(?:want|need))\s+(?:a|an)\s+(?:[a-z0-9-]+\s+){0,4}(?:pic|picture|photo|photograph|image|illustration|drawing|painting|portrait|logo|wallpaper|poster|artwork)\s+(?:of|for|showing|with|in)\b/i;
+  const enLeadingNoun = /^(?:an?\s+)?(?:image|pic|picture|photo|photograph|illustration|portrait|wallpaper|poster|logo|artwork|drawing|painting)\s+(?:of|for|showing|depicting)\s+\S.{2,}/i;
+
+  const romanUrduNoun = /\b(?:tasveer|tasweer|tasvir|tasveerein|tasviren|pic|pics|photo|photos|image|images|picture|pictures|sketch|logo|poster|wallpaper|cartoon|drawing|painting|portrait|dp|avatar)\b/i;
+  const romanUrduVerb = /\b(?:banao|bana\s*do|banado|bnao|bna\s*do|bnado|banaye|banayein|bana\s*dein|banadein|bana\s*den|banaden|taiyar\s*karo|tayar\s*karo|taiyar\s*kardo|tayar\s*kardo|dikhao|dikha\s*do|dikhado|draw\s*karo|create\s*karo|generate\s*karo|make\s*karo|design\s*karo)\b/i;
+  const urduNoun = /(?:تصویر|تصویریں|فوٹو|امیج|پکچر|لوگو|خاکہ|پوسٹر)/;
+  const urduVerb = /(?:بناؤ|بناو|بنا\s*دو|بنادو|بنائیں|بنا\s*دیں|بنادیں|تیار\s*کرو|دکھاؤ|دکھا\s*دو)/;
+
+  const isEnImage = enVerbNoun.test(raw) || enDrawSubject.test(raw) || enShowGiveWant.test(raw) || enLeadingNoun.test(raw);
+  const isRomanUrduImage = romanUrduNoun.test(raw) && romanUrduVerb.test(raw);
+  const isUrduScriptImage = urduNoun.test(raw) && urduVerb.test(raw);
+
+  if (isEnImage || isRomanUrduImage || isUrduScriptImage) {
+    return { isImageRequest: true, prompt: raw };
+  }
+
+  return { isImageRequest: false, prompt: "" };
+}
+
+function checkImagePromptSafety(prompt) {
+  const clean = typeof prompt === "string" ? prompt.trim() : "";
+  if (!clean) {
+    return { safe: false, message: "Please describe the image you want to generate." };
+  }
+  if (clean.length > 4000) {
+    return { safe: false, message: "Image prompt is too long. Please keep it under 4,000 characters." };
+  }
+  const blockedPatterns = [
+    /\b(?:csam|child\s*(?:porn|sex|nude|naked|erotic)|underage\s*(?:nude|sex|porn)|minor\s*(?:nude|sex|porn)|loli|shota)\b/i,
+    /\b(?:explicit\s+porn|pornography|hardcore\s+sex|nude\s+(?:girl|boy|woman|man|celebrity)|deepfake\s+nude)\b/i,
+    /\b(?:how\s+to\s+commit\s+suicide|self-?harm\s+tutorial|terrorist\s+bomb\s+blueprint)\b/i
+  ];
+  for (const pattern of blockedPatterns) {
+    if (pattern.test(clean)) {
+      return {
+        safe: false,
+        message: "This image request was blocked by JEVEXA safety guidelines. No credits were charged."
+      };
+    }
+  }
+  return { safe: true };
+}
+
+function getGeminiImageModelsForTier(tier, env = {}) {
+  const custom = typeof env?.GEMINI_IMAGE_MODEL === "string" ? env.GEMINI_IMAGE_MODEL.trim() : "";
+  const defaults = GEMINI_IMAGE_MODELS_BY_TIER[tier] || GEMINI_IMAGE_MODELS_BY_TIER.lite;
+  return custom ? Array.from(new Set([custom, ...defaults])) : [...defaults];
+}
+
+function getOpenRouterImageModelsForTier(tier, env = {}) {
+  const custom = typeof env?.OPENROUTER_IMAGE_MODEL === "string" ? env.OPENROUTER_IMAGE_MODEL.trim() : "";
+  const defaults = OPENROUTER_IMAGE_MODELS_BY_TIER[tier] || OPENROUTER_IMAGE_MODELS_BY_TIER.lite;
+  const validCustom = custom && /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\/[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(custom)
+    ? custom
+    : "";
+  return validCustom ? Array.from(new Set([validCustom, ...defaults])) : [...defaults];
+}
+
+function normalizeImageMimeType(rawMime = "") {
+  const clean = String(rawMime || "").trim().toLowerCase().split(";")[0];
+  if (clean === "image/jpg") return "image/jpeg";
+  if (CHAT_GENERATED_IMAGE_TYPES.has(clean)) return clean;
+  if (clean === "image/gif") return "image/png";
+  return "image/png";
+}
+
+function buildImageGenerationInstruction(userPrompt) {
+  return `Generate a high-quality, visually accurate image that faithfully matches the user's request, preserving every requested subject, style, colors, text, composition, and detail:\n\n${userPrompt}`;
+}
+
+async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
+  if (!rawCandidate) return null;
+  if (typeof rawCandidate === "string") {
+    const trimmed = rawCandidate.trim();
+    const dataMatch = trimmed.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (dataMatch) {
+      const mimeType = normalizeImageMimeType(dataMatch[1]);
+      const cleanB64 = dataMatch[2].replace(/\s+/g, "");
+      if (cleanB64.length >= 16) {
+        return { mimeType, base64: cleanB64, dataUrl: `data:${mimeType};base64,${cleanB64}` };
+      }
+    }
+    if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
+      try {
+        const res = await fetch(trimmed, { method: "GET", signal });
+        if (!res.ok) return null;
+        const mimeType = normalizeImageMimeType(res.headers.get("Content-Type") || "image/png");
+        const buf = await res.arrayBuffer();
+        if (!buf || buf.byteLength === 0 || buf.byteLength > 10 * 1024 * 1024) return null;
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          bin += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        const cleanB64 = btoa(bin);
+        return { mimeType, base64: cleanB64, dataUrl: `data:${mimeType};base64,${cleanB64}` };
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+async function executeGeminiImageGeneration({
+  apiKey,
+  prompt,
+  attachments = [],
+  tier = "lite",
+  models = getGeminiImageModelsForTier(tier),
+  requestId = "gemini-image",
+  externalSignal = null
+}) {
+  let lastStatus = 0;
+  let lastErrorMsg = "";
+
+  const userParts = [{ text: buildImageGenerationInstruction(prompt) }];
+  for (const att of attachments || []) {
+    if (!att || !CHAT_IMAGE_TYPES.has(att.type) || typeof att.data !== "string") continue;
+    const m = att.data.match(/^data:[^;]+;base64,(.+)$/);
+    if (m?.[1]) {
+      userParts.push({ inlineData: { mimeType: att.type, data: m[1] } });
+    }
+  }
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const hasNext = i < models.length - 1;
+    const nextModel = models[i + 1];
+    const timer = createStreamTimeoutController({ ttfbMs: 38000, idleMs: 20000, totalMs: 50000, externalSignal });
+
+    try {
+      const response = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
+        method: "POST",
+        signal: timer.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: userParts }],
+          generationConfig: {
+            responseModalities: ["IMAGE", "TEXT"]
+          }
+        })
+      });
+      const data = await readJsonResponse(response);
+      timer.cleanup();
+
+      if (response.ok) {
+        const blockReason = data?.promptFeedback?.blockReason;
+        const candidate = data?.candidates?.[0];
+        const finishReason = candidate?.finishReason;
+        if (blockReason || finishReason === "SAFETY" || finishReason === "IMAGE_SAFETY" || finishReason === "PROHIBITED_CONTENT") {
+          return {
+            ok: false,
+            safetyBlocked: true,
+            status: 400,
+            message: "The image request was filtered by AI safety guidelines. Reserved credits were released; please rephrase your request."
+          };
+        }
+
+        const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+        let imageData = null;
+        const textSnippets = [];
+        for (const part of parts) {
+          if (part?.inlineData?.data && typeof part.inlineData.data === "string") {
+            const mimeType = normalizeImageMimeType(part.inlineData.mimeType || "image/png");
+            const cleanB64 = part.inlineData.data.replace(/\s+/g, "");
+            if (cleanB64.length >= 16) {
+              imageData = { mimeType, base64: cleanB64, dataUrl: `data:${mimeType};base64,${cleanB64}` };
+            }
+          } else if (typeof part?.text === "string" && !part?.thought && part.text.trim()) {
+            textSnippets.push(part.text.trim());
+          }
+        }
+
+        if (imageData) {
+          const totalTokens = data?.usageMetadata?.totalTokenCount;
+          const promptTokens = data?.usageMetadata?.promptTokenCount;
+          const completionTokens = data?.usageMetadata?.candidatesTokenCount;
+          const thinkingTokens = Number.isInteger(data?.usageMetadata?.thoughtsTokenCount) ? data.usageMetadata.thoughtsTokenCount : 0;
+          return {
+            ok: true,
+            provider: "Gemini",
+            model,
+            imageDataUrl: imageData.dataUrl,
+            imageMimeType: imageData.mimeType,
+            caption: textSnippets.join(" ").trim(),
+            totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
+            promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
+            completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+            thinkingTokens
+          };
+        }
+
+        if (hasNext) {
+          console.warn(`Gemini image ${model} returned no image part, trying ${nextModel} (${requestId})`);
+          continue;
+        }
+        return {
+          ok: false,
+          status: 502,
+          message: "Gemini did not return an image. Checking fallback provider."
+        };
+      }
+
+      lastStatus = response.status;
+      const errorMsg = String(data?.error?.message || response.statusText || "").slice(0, 300);
+      lastErrorMsg = errorMsg;
+      console.error(`Gemini image ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
+
+      if (hasNext && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
+        continue;
+      }
+      return {
+        ok: false,
+        status: response.status,
+        message: errorMsg ? `Gemini image error (${response.status}): ${errorMsg}` : `Gemini image error (${response.status})`,
+        isRateLimit: response.status === 429,
+        isAuthError: response.status === 401 || response.status === 403
+      };
+    } catch (err) {
+      timer.cleanup();
+      if (timer.isExternalAbort()) {
+        return { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
+      }
+      const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
+      lastErrorMsg = isTimeout ? "timeout" : err?.message || "network";
+      console.error(`Gemini image ${model} error: ${lastErrorMsg} (${requestId})`);
+      if (hasNext) continue;
+      return {
+        ok: false,
+        timedOut: isTimeout,
+        networkError: !isTimeout,
+        status: isTimeout ? 504 : 502,
+        message: `Gemini image request failed: ${lastErrorMsg}`
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus || 502,
+    message: lastErrorMsg || "Gemini image generation failed.",
+    isRateLimit: lastStatus === 429,
+    isAuthError: lastStatus === 401 || lastStatus === 403
+  };
+}
+
+async function executeOpenRouterImageGeneration({
+  apiKey,
+  prompt,
+  attachments = [],
+  tier = "lite",
+  models = getOpenRouterImageModelsForTier(tier),
+  requestId = "openrouter-image",
+  externalSignal = null
+}) {
+  let lastStatus = 0;
+  let lastErrorMsg = "";
+
+  const userContent = [{ type: "text", text: buildImageGenerationInstruction(prompt) }];
+  for (const att of attachments || []) {
+    if (!att || !CHAT_IMAGE_TYPES.has(att.type) || typeof att.data !== "string") continue;
+    userContent.push({ type: "image_url", image_url: { url: att.data } });
+  }
+
+  for (let i = 0; i < models.length; i++) {
+    const currentModel = models[i];
+    const hasNext = i < models.length - 1;
+    const nextModel = models[i + 1];
+    const timer = createStreamTimeoutController({ ttfbMs: 42000, idleMs: 20000, totalMs: 55000, externalSignal });
+
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        signal: timer.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`,
+          "HTTP-Referer": "https://jevexa.net",
+          "X-Title": "Jevexa"
+        },
+        body: JSON.stringify({
+          model: currentModel,
+          messages: [{ role: "user", content: userContent }],
+          modalities: ["image", "text"]
+        })
+      });
+      const data = await readJsonResponse(response);
+      timer.cleanup();
+
+      if (response.ok) {
+        const choice = data?.choices?.[0];
+        const msg = choice?.message || {};
+        const finishReason = String(choice?.finish_reason || "").toUpperCase();
+        if (finishReason === "CONTENT_FILTER" || finishReason === "SAFETY") {
+          return {
+            ok: false,
+            safetyBlocked: true,
+            status: 400,
+            message: "The image request was filtered by AI safety guidelines. Reserved credits were released; please rephrase your request."
+          };
+        }
+
+        const candidateSources = [];
+        const textSnippets = [];
+        if (Array.isArray(msg.images)) {
+          for (const img of msg.images) {
+            if (typeof img === "string") candidateSources.push(img);
+            else if (typeof img?.image_url?.url === "string") candidateSources.push(img.image_url.url);
+            else if (typeof img?.url === "string") candidateSources.push(img.url);
+            else if (typeof img?.b64_json === "string") candidateSources.push(`data:image/png;base64,${img.b64_json}`);
+          }
+        }
+        if (Array.isArray(msg.content)) {
+          for (const part of msg.content) {
+            if (part?.type === "image_url" && typeof part?.image_url?.url === "string") {
+              candidateSources.push(part.image_url.url);
+            } else if (part?.type === "image" && typeof part?.data === "string") {
+              const mime = normalizeImageMimeType(part.mime_type || part.mimeType || "image/png");
+              candidateSources.push(`data:${mime};base64,${part.data}`);
+            } else if (part?.inline_data?.data) {
+              const mime = normalizeImageMimeType(part.inline_data.mime_type || "image/png");
+              candidateSources.push(`data:${mime};base64,${part.inline_data.data}`);
+            } else if (typeof part?.text === "string" && part.text.trim()) {
+              textSnippets.push(part.text.trim());
+            }
+          }
+        } else if (typeof msg.content === "string" && msg.content.trim()) {
+          const dataUrlMatch = msg.content.match(/data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+/i);
+          if (dataUrlMatch) {
+            candidateSources.push(dataUrlMatch[0]);
+          } else {
+            textSnippets.push(msg.content.trim());
+          }
+        }
+
+        let resolvedImage = null;
+        for (const src of candidateSources) {
+          resolvedImage = await normalizeGeneratedImageCandidate(src, externalSignal);
+          if (resolvedImage) break;
+        }
+
+        if (resolvedImage) {
+          const totalTokens = data?.usage?.total_tokens;
+          const promptTokens = data?.usage?.prompt_tokens;
+          const completionTokens = data?.usage?.completion_tokens;
+          const thinkingTokens = Number.isInteger(data?.usage?.completion_tokens_details?.reasoning_tokens)
+            ? data.usage.completion_tokens_details.reasoning_tokens
+            : (Number.isInteger(data?.usage?.reasoning_tokens) ? data.usage.reasoning_tokens : 0);
+          return {
+            ok: true,
+            provider: "OpenRouter",
+            model: currentModel,
+            imageDataUrl: resolvedImage.dataUrl,
+            imageMimeType: resolvedImage.mimeType,
+            caption: textSnippets.join(" ").trim(),
+            totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
+            promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
+            completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+            thinkingTokens
+          };
+        }
+
+        if (hasNext) {
+          console.warn(`OpenRouter image ${currentModel} returned no image, failing over to ${nextModel} (${requestId})`);
+          continue;
+        }
+        return {
+          ok: false,
+          status: 502,
+          message: "Image generation failed to return a picture. Reserved credits were released."
+        };
+      }
+
+      lastStatus = response.status;
+      const errorMsg = String(data?.error?.message || response.statusText || "").slice(0, 300);
+      lastErrorMsg = errorMsg;
+      console.error(`OpenRouter image ${currentModel} returned ${response.status}: ${errorMsg} (${requestId})`);
+
+      if (hasNext && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
+        continue;
+      }
+      return {
+        ok: false,
+        status: response.status,
+        message: errorMsg ? `OpenRouter image error (${response.status}): ${errorMsg}` : `OpenRouter image error (${response.status})`,
+        isRateLimit: response.status === 429,
+        isAuthError: response.status === 401 || response.status === 403
+      };
+    } catch (err) {
+      timer.cleanup();
+      if (timer.isExternalAbort()) {
+        return { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
+      }
+      const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
+      lastErrorMsg = isTimeout ? "timeout" : err?.message || "network";
+      console.error(`OpenRouter image ${currentModel} error: ${lastErrorMsg} (${requestId})`);
+      if (hasNext) continue;
+      return {
+        ok: false,
+        timedOut: isTimeout,
+        networkError: !isTimeout,
+        status: isTimeout ? 504 : 502,
+        message: `OpenRouter image request failed: ${lastErrorMsg}`
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus || 502,
+    message: lastErrorMsg || "OpenRouter image generation failed.",
+    isRateLimit: lastStatus === 429,
+    isAuthError: lastStatus === 401 || lastStatus === 403
+  };
+}
+
 function base64ByteLength(value) {
   const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
   return Math.max(0, Math.floor(value.length * 3 / 4) - padding);
@@ -3426,6 +3894,16 @@ async function handleChat(request, env, ctx) {
 
   const parsed = parseChatPayload(body);
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
+  const imageIntent = detectChatImageIntent(parsed.message, parsed.attachments);
+  if (imageIntent.isImageRequest) {
+    if (!geminiApiKey && !openRouterApiKey) {
+      return json({ error: "AI image generation is being configured. Please contact support." }, 503);
+    }
+    const safetyCheck = checkImagePromptSafety(imageIntent.prompt);
+    if (!safetyCheck.safe) {
+      return json({ error: safetyCheck.message, code: "safety_blocked" }, 400);
+    }
+  }
   const requestId = request.headers.get("Idempotency-Key") || body.requestId;
   if (typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId)) {
     return json({ error: "A valid request ID is required. Please retry the message." }, 400);
@@ -3882,10 +4360,144 @@ async function handleChat(request, env, ctx) {
   let webSearchGrounded = false;
   let lastProviderError = null;
   let activeProviderName = "AI";
+  let generatedImageResult = null;
 
   const effectiveTemperature = effectiveThinkingLevel === "max"
     ? 0.45
     : (effectiveThinkingLevel === "off" ? 0.6 : 0.55);
+
+  const runImageGenerationCascade = async ({ onStatus = null } = {}) => {
+    await onStatus?.({
+      phase: "image_preparing",
+      isImageGeneration: true,
+      progressTarget: 15,
+      tier: parsed.tier,
+      model: activeModelName,
+      requestId
+    });
+
+    const imageAttachments = Array.isArray(parsed.attachments)
+      ? parsed.attachments.filter(a => a && CHAT_IMAGE_TYPES.has(a.type))
+      : [];
+
+    if (geminiApiKey) {
+      await onStatus?.({
+        phase: "image_connecting",
+        isImageGeneration: true,
+        progressTarget: 32,
+        tier: parsed.tier,
+        model: activeModelName,
+        requestId
+      });
+      await onStatus?.({
+        phase: "image_rendering",
+        isImageGeneration: true,
+        progressTarget: 55,
+        tier: parsed.tier,
+        model: activeModelName,
+        requestId
+      });
+      const geminiModels = getGeminiImageModelsForTier(parsed.tier, env);
+      const geminiImg = await executeGeminiImageGeneration({
+        apiKey: geminiApiKey,
+        prompt: imageIntent.prompt,
+        attachments: imageAttachments,
+        tier: parsed.tier,
+        models: geminiModels,
+        requestId,
+        externalSignal: request.signal
+      });
+      if (geminiImg.ok && geminiImg.imageDataUrl) {
+        generatedImageResult = {
+          imageDataUrl: geminiImg.imageDataUrl,
+          imageMimeType: geminiImg.imageMimeType,
+          imagePrompt: imageIntent.prompt
+        };
+        reply = geminiImg.caption || `Generated image for: ${imageIntent.prompt.slice(0, 160)}`;
+        promptTokens = geminiImg.promptTokens;
+        completionTokens = geminiImg.completionTokens;
+        thinkingTokens = Number.isInteger(geminiImg.thinkingTokens) ? geminiImg.thinkingTokens : 0;
+        if (Number.isInteger(geminiImg.totalTokens) && geminiImg.totalTokens > 0) {
+          totalTokens = geminiImg.totalTokens;
+          tokenCountMeasured = true;
+        }
+        executionSuccess = true;
+        webSearchGrounded = false;
+        activeProviderName = "Gemini";
+        await onStatus?.({
+          phase: "image_credits",
+          isImageGeneration: true,
+          progressTarget: 96,
+          tier: parsed.tier,
+          model: activeModelName,
+          requestId
+        });
+        return "ok";
+      }
+      lastProviderError = geminiImg;
+      if (geminiImg.aborted) return "aborted";
+      if (geminiImg.safetyBlocked) return "safety_blocked";
+      console.warn(`Gemini image generation failed (${geminiImg.status || geminiImg.message || "error"}), checking OpenRouter fallback (${requestId})`);
+    }
+
+    if (request.signal?.aborted) {
+      lastProviderError = { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
+      return "aborted";
+    }
+
+    if (openRouterApiKey) {
+      await onStatus?.({
+        phase: geminiApiKey ? "image_failover" : "image_connecting",
+        isImageGeneration: true,
+        progressTarget: 62,
+        tier: parsed.tier,
+        model: activeModelName,
+        requestId
+      });
+      const openRouterModels = getOpenRouterImageModelsForTier(parsed.tier, env);
+      const orImg = await executeOpenRouterImageGeneration({
+        apiKey: openRouterApiKey,
+        prompt: imageIntent.prompt,
+        attachments: imageAttachments,
+        tier: parsed.tier,
+        models: openRouterModels,
+        requestId,
+        externalSignal: request.signal
+      });
+      if (orImg.ok && orImg.imageDataUrl) {
+        generatedImageResult = {
+          imageDataUrl: orImg.imageDataUrl,
+          imageMimeType: orImg.imageMimeType,
+          imagePrompt: imageIntent.prompt
+        };
+        reply = orImg.caption || `Generated image for: ${imageIntent.prompt.slice(0, 160)}`;
+        promptTokens = orImg.promptTokens;
+        completionTokens = orImg.completionTokens;
+        thinkingTokens = Number.isInteger(orImg.thinkingTokens) ? orImg.thinkingTokens : 0;
+        if (Number.isInteger(orImg.totalTokens) && orImg.totalTokens > 0) {
+          totalTokens = orImg.totalTokens;
+          tokenCountMeasured = true;
+        }
+        executionSuccess = true;
+        webSearchGrounded = false;
+        activeProviderName = "OpenRouter";
+        await onStatus?.({
+          phase: "image_credits",
+          isImageGeneration: true,
+          progressTarget: 96,
+          tier: parsed.tier,
+          model: activeModelName,
+          requestId
+        });
+        return "ok";
+      }
+      lastProviderError = orImg;
+      if (orImg.aborted) return "aborted";
+      if (orImg.safetyBlocked) return "safety_blocked";
+    }
+
+    return "failed";
+  };
 
   const executeGroqChat = async ({ stream = false, onToken = null } = {}) => {
     if (!groqApiKey) return false;
@@ -4084,6 +4696,7 @@ async function handleChat(request, env, ctx) {
       attachment_surcharge: usage.attachmentSurcharge,
       web_search: appliedWebSearch,
       web_search_surcharge: webSearchSurcharge,
+      image_generation: Boolean(generatedImageResult),
       tier: parsed.tier
     };
 
@@ -4285,7 +4898,18 @@ async function handleChat(request, env, ctx) {
         usageEstimated: !tokenCountMeasured,
         detectedLanguage: languageResolution.language,
         switchedLanguage: languageResolution.switchedNow ? languageResolution.language : null,
-        requestId
+        requestId,
+        ...(generatedImageResult ? {
+          isImageGeneration: true,
+          imageDataUrl: generatedImageResult.imageDataUrl,
+          imageMimeType: generatedImageResult.imageMimeType,
+          imagePrompt: generatedImageResult.imagePrompt,
+          images: [{
+            dataUrl: generatedImageResult.imageDataUrl,
+            mimeType: generatedImageResult.imageMimeType,
+            prompt: generatedImageResult.imagePrompt
+          }]
+        } : {})
       }
     };
   };
@@ -4301,14 +4925,33 @@ async function handleChat(request, env, ctx) {
     };
 
     const pumpPromise = (async () => {
+      let heartbeatTimer = null;
       try {
-        await writeEvent("status", { phase: "thinking", tier: parsed.tier, model: activeModelName, requestId });
-        const cascadeStatus = await runProviderCascade({
-          stream: true,
-          onToken: async (delta) => {
-            await writeEvent("token", { text: delta });
-          }
-        });
+        let cascadeStatus;
+        if (imageIntent.isImageRequest) {
+          heartbeatTimer = setInterval(() => {
+            void writeEvent("status", {
+              phase: "image_rendering",
+              isImageGeneration: true,
+              tier: parsed.tier,
+              model: activeModelName,
+              requestId
+            });
+          }, 4000);
+          cascadeStatus = await runImageGenerationCascade({
+            onStatus: async (evt) => {
+              await writeEvent("status", evt);
+            }
+          });
+        } else {
+          await writeEvent("status", { phase: "thinking", tier: parsed.tier, model: activeModelName, requestId });
+          cascadeStatus = await runProviderCascade({
+            stream: true,
+            onToken: async (delta) => {
+              await writeEvent("token", { text: delta });
+            }
+          });
+        }
 
         if (cascadeStatus === "aborted" || request.signal?.aborted) {
           await releaseReservationSafe();
@@ -4356,6 +4999,10 @@ async function handleChat(request, env, ctx) {
           requestId
         });
       } finally {
+        if (heartbeatTimer) {
+          clearInterval(heartbeatTimer);
+          heartbeatTimer = null;
+        }
         try { await writer.close(); } catch { /* ignore */ }
       }
     })();
@@ -4364,7 +5011,9 @@ async function handleChat(request, env, ctx) {
     return new Response(readable, { status: 200, headers: SSE_HEADERS });
   }
 
-  const cascadeOutcome = await runProviderCascade({ stream: false });
+  const cascadeOutcome = imageIntent.isImageRequest
+    ? await runImageGenerationCascade()
+    : await runProviderCascade({ stream: false });
   if (cascadeOutcome === "safety_blocked") {
     return releaseWithError(lastProviderError.message, 400);
   }
@@ -4373,6 +5022,18 @@ async function handleChat(request, env, ctx) {
   }
 
   if (!executionSuccess) {
+    if (imageIntent.isImageRequest) {
+      if (lastProviderError?.timedOut) {
+        return releaseWithError("Image generation timed out. Reserved credits were released; please try again.", 504);
+      }
+      if (lastProviderError?.isRateLimit) {
+        return releaseWithError("Image generation is busy right now. Reserved credits were released; please try again shortly.", 429);
+      }
+      if (lastProviderError?.isAuthError) {
+        return releaseWithError("Image service configuration needs attention. Reserved credits were released.", 502);
+      }
+      return releaseWithError(lastProviderError?.message || "Image generation failed. Reserved credits were released.", 502);
+    }
     if (lastProviderError?.timedOut) {
       return json({
         error: "The AI request timed out and its outcome could not be confirmed. The reservation remains held; do not retry with a new request ID.",
@@ -9451,6 +10112,13 @@ function sanitizeSessionMessages(rawMessages) {
         if (typeof m.meta.modelName === "string") cleanMeta.modelName = m.meta.modelName.slice(0, 64);
         if (m.meta.webSearch === true) cleanMeta.webSearch = true;
         if (Number.isInteger(m.meta.webSearchSurcharge) && m.meta.webSearchSurcharge > 0) cleanMeta.webSearchSurcharge = m.meta.webSearchSurcharge;
+        if (m.meta.isImageGeneration === true) cleanMeta.isImageGeneration = true;
+        if (typeof m.meta.imagePrompt === "string" && m.meta.imagePrompt.trim()) {
+          cleanMeta.imagePrompt = m.meta.imagePrompt.trim().slice(0, 500);
+        }
+        if (typeof m.meta.imageMimeType === "string" && CHAT_GENERATED_IMAGE_TYPES.has(m.meta.imageMimeType)) {
+          cleanMeta.imageMimeType = m.meta.imageMimeType;
+        }
         if (Object.keys(cleanMeta).length > 0) entry.meta = cleanMeta;
       }
       return entry;
@@ -10138,4 +10806,13 @@ export default {
       });
     }
   }
+};
+
+export {
+  detectChatImageIntent,
+  checkImagePromptSafety,
+  calculateUsageCredits,
+  sanitizeSessionMessages,
+  getGeminiImageModelsForTier,
+  getOpenRouterImageModelsForTier
 };

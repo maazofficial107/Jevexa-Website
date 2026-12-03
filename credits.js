@@ -1214,6 +1214,34 @@
     window.addEventListener('resize', closeChatMenu, { passive: true });
     window.addEventListener('scroll', closeChatMenu, { passive: true });
 
+    function stripHeavyImagePayloadsFromSessions(sessionsList, preserveNewestCount = 1) {
+        if (!Array.isArray(sessionsList)) return [];
+        return sessionsList.map((sess, sIdx) => {
+            if (!sess || !Array.isArray(sess.messages)) return sess;
+            if (sIdx < preserveNewestCount) return sess;
+            return {
+                ...sess,
+                messages: sess.messages.map(msg => {
+                    if (!msg?.meta?.imageDataUrl) return msg;
+                    const { imageDataUrl: _omit, ...restMeta } = msg.meta;
+                    return { ...msg, meta: restMeta };
+                })
+            };
+        });
+    }
+
+    function sanitizeSessionForRemoteSync(payload) {
+        if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) return payload;
+        return {
+            ...payload,
+            messages: payload.messages.map(msg => {
+                if (!msg?.meta?.imageDataUrl) return msg;
+                const { imageDataUrl: _omit, ...restMeta } = msg.meta;
+                return { ...msg, meta: restMeta };
+            })
+        };
+    }
+
     function saveChatSessions() {
         if (!historyUserId) return true;
         try {
@@ -1222,10 +1250,23 @@
             return true;
         } catch (error) {
             if (error?.name === 'QuotaExceededError' || (error?.code === 22) || (error?.code === 1014) || error?.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
+                // First shed heavy base64 image blobs from older local sessions before dropping sessions
+                try {
+                    const compactOlder = stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 1);
+                    localStorage.setItem(conversationKey(historyUserId), JSON.stringify(compactOlder));
+                    renderChatHistory();
+                    return true;
+                } catch {}
+                try {
+                    const compactAll = stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 0);
+                    localStorage.setItem(conversationKey(historyUserId), JSON.stringify(compactAll));
+                    renderChatHistory();
+                    return true;
+                } catch {}
                 const pruneCount = Math.max(1, Math.ceil(chatSessions.length / 3));
                 chatSessions.splice(-pruneCount, pruneCount);
                 try {
-                    localStorage.setItem(conversationKey(historyUserId), JSON.stringify(chatSessions.slice(0, 30)));
+                    localStorage.setItem(conversationKey(historyUserId), JSON.stringify(stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 0)));
                     renderChatHistory();
                     console.warn('Chat storage was full; pruned', pruneCount, 'oldest sessions.');
                     return true;
@@ -1329,6 +1370,7 @@
                 const url = method === 'DELETE'
                     ? (payload?.all ? '/api/chat/sessions?all=true' : `/api/chat/sessions?id=${encodeURIComponent(payload.id)}`)
                     : '/api/chat/sessions';
+                const remotePayload = method === 'DELETE' ? undefined : sanitizeSessionForRemoteSync(payload);
                 await fetch(url, {
                     method,
                     keepalive: Boolean(keepalive),
@@ -1336,7 +1378,7 @@
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${session.access_token}`
                     },
-                    body: method === 'DELETE' ? undefined : JSON.stringify({ session: payload })
+                    body: method === 'DELETE' ? undefined : JSON.stringify({ session: remotePayload })
                 }).catch(() => {});
             } catch (_) {}
         });
@@ -3061,6 +3103,136 @@
         return { row, col, content, body };
     }
 
+    function detectClientImageIntent(message, attachments = []) {
+        const raw = typeof message === 'string' ? message.trim() : '';
+        if (!raw) return false;
+        if (/^(?:\/image|\/img|\/imagine|\/draw|\/pic)\s+\S/i.test(raw)) return true;
+        if (/^(?:how\s+(?:do|can|to|does|should|would)|what\s+(?:is|are)|why\s+(?:is|are|do|does)|explain\s+|define\s+|compare\s+|difference\s+between|tell\s+me\s+(?:how|what|why)|can\s+you\s+explain)\b/i.test(raw)) return false;
+        if (/\b(?:how\s+to\s+(?:create|generate|make|draw|design)|kaise\s+banate\s+hain|kaise\s+bante\s+hain|kaise\s+karte\s+hain|code\s+to\s+(?:create|generate|draw|render)|svg\s+code|html\s+code|css\s+(?:art|code)|<img\b)\b/i.test(raw)) return false;
+        if (/\b(?:write|give|show|create|generate|build|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:prompt|midjourney\s+prompt|dall-?e\s+prompt|stable\s+diffusion\s+prompt|code|script|html|css|svg\s+code|react\s+component|component|function|program|tutorial|guide|article|blog|email|essay|sql|json|table|regex|ascii\s+art|mermaid)\b/i.test(raw)) return false;
+        if (/\b(?:draw\s+(?:a\s+)?conclusion|draw\s+conclusions|draw\s+attention|draw\s+(?:a\s+)?parallel|draw\s+(?:a\s+)?comparison|draw\s+up\s+(?:a\s+)?(?:plan|contract|list)|big\s+picture|mental\s+picture|picture\s+this|take\s+a\s+(?:photo|picture|screenshot))\b/i.test(raw)) return false;
+        const hasAtts = Array.isArray(attachments) && attachments.length > 0;
+        if (hasAtts
+            && /\b(?:describe|analyze|analyse|summarize|summarise|read|extract|ocr|what\s+is\s+in|what's\s+in|review|check|inspect|transcribe|explain)\b/i.test(raw)
+            && !/\b(?:transform|restyle|reimagine|convert|turn\s+this|generate\s+(?:a\s+|an\s+)?new|create\s+(?:a\s+|an\s+)?new|make\s+(?:a\s+|an\s+)?new)\b/i.test(raw)) {
+            return false;
+        }
+        const enVerbNoun = /(?:^|\b)(?:generate|create|make|draw|paint|sketch|design|render|illustrate|craft|produce|visualize|imagine)(?:\s+(?:me|us|for\s+me))?(?:\s+(?:a|an|the|some|one|1))?(?:\s+[a-z0-9.,'-]+){0,6}\s+(?:image|images|img|pic|pics|picture|pictures|photo|photos|photograph|photographs|illustration|illustrations|artwork|portrait|portraits|logo|logos|icon|icons|wallpaper|wallpapers|poster|posters|avatar|avatars|thumbnail|thumbnails|banner|banners|caricature|cartoon|painting|drawing|sketch|sticker|emblem|mascot)\b/i;
+        const enDrawSubject = /^(?:please\s+|can\s+you\s+|could\s+you\s+|hey\s+|hi\s+)?(?:draw|paint|sketch)\s+(?:me\s+)?(?:a|an|the|some)?\s*(?!conclusion|conclusions|parallel|comparison|attention|up|card|breath|line|table|chart|graph|diagram|flowchart|code)\S.{2,}/i;
+        const enShowGiveWant = /\b(?:show\s+me|give\s+me|i\s+(?:want|need))\s+(?:a|an)\s+(?:[a-z0-9-]+\s+){0,4}(?:pic|picture|photo|photograph|image|illustration|drawing|painting|portrait|logo|wallpaper|poster|artwork)\s+(?:of|for|showing|with|in)\b/i;
+        const enLeadingNoun = /^(?:an?\s+)?(?:image|pic|picture|photo|photograph|illustration|portrait|wallpaper|poster|logo|artwork|drawing|painting)\s+(?:of|for|showing|depicting)\s+\S.{2,}/i;
+        const romanUrduNoun = /\b(?:tasveer|tasweer|tasvir|tasveerein|tasviren|pic|pics|photo|photos|image|images|picture|pictures|sketch|logo|poster|wallpaper|cartoon|drawing|painting|portrait|dp|avatar)\b/i;
+        const romanUrduVerb = /\b(?:banao|bana\s*do|banado|bnao|bna\s*do|bnado|banaye|banayein|bana\s*dein|banadein|bana\s*den|banaden|taiyar\s*karo|tayar\s*karo|taiyar\s*kardo|tayar\s*kardo|dikhao|dikha\s*do|dikhado|draw\s*karo|create\s*karo|generate\s*karo|make\s*karo|design\s*karo)\b/i;
+        const urduNoun = /(?:تصویر|تصویریں|فوٹو|امیج|پکچر|لوگو|خاکہ|پوسٹر)/;
+        const urduVerb = /(?:بناؤ|بناو|بنا\s*دو|بنادو|بنائیں|بنا\s*دیں|بنادیں|تیار\s*کرو|دکھاؤ|دکھا\s*دو)/;
+        return enVerbNoun.test(raw) || enDrawSubject.test(raw) || enShowGiveWant.test(raw) || enLeadingNoun.test(raw)
+            || (romanUrduNoun.test(raw) && romanUrduVerb.test(raw))
+            || (urduNoun.test(raw) && urduVerb.test(raw));
+    }
+    window.JEVEXA_DETECT_IMAGE_INTENT = detectClientImageIntent;
+
+    function isValidGeneratedImageDataUrl(url) {
+        return typeof url === 'string' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url.trim());
+    }
+
+    function buildGeneratedImageElement(meta, captionText) {
+        const wrap = document.createElement('div');
+        wrap.className = 'chat-generated-image-wrap';
+
+        if (isValidGeneratedImageDataUrl(meta?.imageDataUrl)) {
+            const frame = document.createElement('div');
+            frame.className = 'chat-generated-image-frame';
+
+            const img = document.createElement('img');
+            img.className = 'chat-generated-image';
+            img.src = meta.imageDataUrl.trim();
+            img.alt = meta.imagePrompt ? `AI generated image: ${String(meta.imagePrompt).slice(0, 140)}` : 'AI generated image';
+            img.loading = 'eager';
+            img.decoding = 'async';
+            frame.appendChild(img);
+            wrap.appendChild(frame);
+
+            const actions = document.createElement('div');
+            actions.className = 'chat-generated-image-actions';
+
+            const dlBtn = document.createElement('button');
+            dlBtn.type = 'button';
+            dlBtn.className = 'chat-image-download-btn';
+            dlBtn.dataset.chatAction = 'download-image';
+            dlBtn.setAttribute('aria-label', 'Download generated image');
+            dlBtn.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Download</span>';
+            actions.appendChild(dlBtn);
+
+            if (meta.imagePrompt) {
+                const badge = document.createElement('span');
+                badge.className = 'chat-generated-image-badge';
+                badge.textContent = 'AI Image';
+                actions.appendChild(badge);
+            }
+            wrap.appendChild(actions);
+
+            if (captionText && captionText.trim()) {
+                const cap = document.createElement('p');
+                cap.className = 'chat-generated-image-caption';
+                cap.textContent = captionText.trim();
+                wrap.appendChild(cap);
+            }
+            return wrap;
+        }
+
+        const restored = document.createElement('div');
+        restored.className = 'chat-generated-image-restored';
+        const info = document.createElement('div');
+        info.className = 'chat-generated-image-restored-text';
+        info.innerHTML = `<i class="fas fa-image" aria-hidden="true"></i><span>${escapeMarkdownHtml(meta?.imagePrompt ? `Generated image: ${String(meta.imagePrompt).slice(0, 160)}` : (captionText || 'Generated AI image'))}</span>`;
+        restored.appendChild(info);
+
+        if (meta?.imagePrompt) {
+            const regenBtn = document.createElement('button');
+            regenBtn.type = 'button';
+            regenBtn.className = 'chat-image-download-btn';
+            regenBtn.dataset.chatAction = 'regenerate-image';
+            regenBtn.dataset.imagePrompt = String(meta.imagePrompt).slice(0, 500);
+            regenBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Generate Again</span>';
+            restored.appendChild(regenBtn);
+        }
+        wrap.appendChild(restored);
+        return wrap;
+    }
+
+    function downloadGeneratedImageDataUrl(dataUrl, promptText = '') {
+        if (!isValidGeneratedImageDataUrl(dataUrl)) {
+            throw new Error('Image data is unavailable for download.');
+        }
+        const match = dataUrl.trim().match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+        if (!match) throw new Error('Invalid image format.');
+        const mime = match[1].toLowerCase();
+        const ext = mime === 'image/jpeg' || mime === 'image/jpg' ? 'jpg' : (mime === 'image/webp' ? 'webp' : (mime === 'image/gif' ? 'gif' : 'png'));
+        const slug = String(promptText || 'jevexa-image')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 32) || 'jevexa-image';
+        const filename = `${slug}-${Date.now()}.${ext}`;
+
+        const binary = atob(match[2]);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: mime });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = filename;
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+        return filename;
+    }
+
     function appendMessage(text, user = false, index = conversation.length, meta = null) {
         if (!messages) return;
         const row = document.createElement('div');
@@ -3075,7 +3247,11 @@
         content.className = 'msg-content';
         const body = document.createElement('div');
         body.className = 'msg-body';
-        body.innerHTML = renderMarkdown(text);
+        if (!user && meta?.isImageGeneration) {
+            body.appendChild(buildGeneratedImageElement(meta, text));
+        } else {
+            body.innerHTML = renderMarkdown(text);
+        }
         content.appendChild(body);
         if (user) {
             const col = document.createElement('div');
@@ -3107,6 +3283,7 @@
     let activeStreamFinalizeFn = null;
     let typingStatusTimer = null;
     let typingPhaseTimeouts = [];
+    let imageProgressState = null;
 
     function clearTypingTimers() {
         if (typingStatusTimer) {
@@ -3117,6 +3294,151 @@
             typingPhaseTimeouts.forEach(t => clearTimeout(t));
             typingPhaseTimeouts = [];
         }
+    }
+
+    function stopImageProgressAnimation() {
+        if (!imageProgressState) return;
+        if (imageProgressState.rafId !== null) {
+            cancelAnimationFrame(imageProgressState.rafId);
+            imageProgressState.rafId = null;
+        }
+        if (imageProgressState.fallbackInterval !== null) {
+            clearInterval(imageProgressState.fallbackInterval);
+            imageProgressState.fallbackInterval = null;
+        }
+    }
+
+    function removeImageProgressCard() {
+        stopImageProgressAnimation();
+        imageProgressState = null;
+        messages?.querySelectorAll('.live-image-progress-msg, #imageProgressMsg').forEach(el => el.remove());
+    }
+
+    function applyImageProgressDom(pct, stageLabel) {
+        const clamped = Math.max(1, Math.min(100, Math.round(pct)));
+        const pctEl = document.getElementById('liveImageProgressPercent');
+        const fillEl = document.getElementById('liveImageProgressFill');
+        const stageEl = document.getElementById('liveImageProgressStage');
+        const barEl = document.getElementById('liveImageProgressBar');
+        if (pctEl) pctEl.textContent = `${clamped}%`;
+        if (fillEl) fillEl.style.width = `${clamped}%`;
+        if (barEl) barEl.setAttribute('aria-valuenow', String(clamped));
+        if (stageEl && stageLabel && stageEl.textContent !== stageLabel) {
+            stageEl.textContent = stageLabel;
+        }
+    }
+
+    function showImageProgressCard(promptText = '') {
+        if (!messages) return;
+        if (imageProgressState && document.getElementById('imageProgressMsg')) return;
+        removeTyping();
+        removeImageProgressCard();
+
+        const row = document.createElement('div');
+        row.className = 'message bot live-image-progress-msg';
+        row.id = 'imageProgressMsg';
+        row.setAttribute('role', 'status');
+        row.setAttribute('aria-live', 'polite');
+
+        const safePromptPreview = escapeMarkdownHtml(String(promptText || 'Your custom image').trim().slice(0, 96));
+        row.innerHTML = `
+            <div class="msg-avatar"><i class="fas fa-wand-magic-sparkles"></i></div>
+            <div class="msg-bot-col">
+                <div class="msg-content chat-image-loader-card">
+                    <div class="chat-image-loader-canvas" aria-hidden="true">
+                        <div class="chat-image-loader-aurora"></div>
+                        <div class="chat-image-loader-shimmer"></div>
+                        <div class="chat-image-loader-center">
+                            <div class="chat-image-loader-orb">
+                                <span class="chat-image-loader-ring"></span>
+                                <i class="fas fa-palette"></i>
+                            </div>
+                            <div class="chat-image-loader-pct" id="liveImageProgressPercent">1%</div>
+                            <div class="chat-image-loader-stage" id="liveImageProgressStage">Preparing prompt...</div>
+                        </div>
+                    </div>
+                    <div class="chat-image-loader-meta">
+                        <div class="chat-image-loader-prompt" title="${safePromptPreview}">${safePromptPreview}</div>
+                        <div class="chat-image-loader-bar" id="liveImageProgressBar" role="progressbar" aria-valuemin="1" aria-valuemax="100" aria-valuenow="1">
+                            <div class="chat-image-loader-bar-fill" id="liveImageProgressFill" style="width:1%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        messages.appendChild(row);
+        const welcome = messages.querySelector('[data-chat-welcome]');
+        if (welcome) welcome.hidden = true;
+        const emptyState = document.getElementById('chatEmptyState');
+        if (emptyState) emptyState.hidden = true;
+        scrollChatToBottom(false);
+
+        const state = {
+            startedAt: Date.now(),
+            currentPercent: 1,
+            floorPercent: 1,
+            stageText: 'Preparing prompt...',
+            hasExplicitStage: false,
+            rafId: null,
+            fallbackInterval: null
+        };
+        imageProgressState = state;
+
+        const tick = () => {
+            if (imageProgressState !== state) return;
+            const elapsed = Math.max(0, Date.now() - state.startedAt);
+            const curvePct = 1 + Math.floor(98 * (1 - Math.exp(-elapsed / 5200)));
+            const targetPct = Math.min(99, Math.max(state.currentPercent, state.floorPercent, curvePct));
+            if (targetPct > state.currentPercent) {
+                state.currentPercent = targetPct;
+            }
+            if (!state.hasExplicitStage) {
+                if (state.currentPercent >= 78) state.stageText = 'Refining details...';
+                else if (state.currentPercent >= 36) state.stageText = 'Rendering image...';
+                else if (state.currentPercent >= 14) state.stageText = 'Connecting model...';
+            }
+            applyImageProgressDom(state.currentPercent, state.stageText);
+            if (state.currentPercent < 99 && typeof requestAnimationFrame === 'function') {
+                state.rafId = requestAnimationFrame(tick);
+            }
+        };
+
+        if (typeof requestAnimationFrame === 'function') {
+            state.rafId = requestAnimationFrame(tick);
+        }
+        state.fallbackInterval = setInterval(tick, 140);
+    }
+
+    function updateImageProgressStage(statusEvt) {
+        if (!statusEvt || !imageProgressState) return;
+        const phaseMap = {
+            image_preparing: { text: 'Preparing prompt...', floor: 8 },
+            image_connecting: { text: 'Connecting visual model...', floor: 24 },
+            image_rendering: { text: 'Rendering image...', floor: 46 },
+            image_failover: { text: 'Switching to backup visual engine...', floor: 62 },
+            image_credits: { text: 'Calculating credits...', floor: 94 }
+        };
+        const info = phaseMap[statusEvt.phase];
+        if (!info) return;
+        imageProgressState.hasExplicitStage = true;
+        imageProgressState.stageText = info.text;
+        imageProgressState.floorPercent = Math.max(imageProgressState.floorPercent, info.floor);
+        imageProgressState.currentPercent = Math.min(99, Math.max(imageProgressState.currentPercent, info.floor));
+        applyImageProgressDom(imageProgressState.currentPercent, imageProgressState.stageText);
+    }
+
+    async function completeImageProgressCard() {
+        if (!imageProgressState) return;
+        const state = imageProgressState;
+        stopImageProgressAnimation();
+        state.currentPercent = 100;
+        applyImageProgressDom(100, 'Image ready!');
+        const reducedMotion = typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!reducedMotion) {
+            await new Promise(resolve => setTimeout(resolve, 160));
+        }
+        removeImageProgressCard();
     }
 
     function abortInFlightChatRequest() {
@@ -3132,6 +3454,7 @@
         }
         activeChatRequestId = null;
         removeTyping();
+        removeImageProgressCard();
         sending = false;
         if (sendButton) {
             sendButton.disabled = false;
@@ -3214,6 +3537,7 @@
         }
         const allTyping = messages?.querySelectorAll('.live-typing-msg, #typingMsg');
         allTyping?.forEach(el => el.remove());
+        removeImageProgressCard();
     }
     window.removeChatTyping = removeTyping;
 
@@ -3450,7 +3774,10 @@
             return `Hello! I am ${activeModelName}, your intelligent workspace assistant. Ready to help you draft content, organize project ideas, explain our AI tools, or streamline daily workflows. What would you like to work on today?`;
         }
         if (/who are you|what can you do|what is jevexa/i.test(q)) {
-            return `I am ${activeModelName}, the core assistant for JEVEXA AI Studio. I help teams organize operations, draft clear documentation & business notes, analyze documents (PDF & ZIP on Paid plans), and streamline workflows with dedicated AI tools.`;
+            return `I am ${activeModelName}, the core assistant for JEVEXA AI Studio. I help teams organize operations, draft clear documentation & business notes, analyze documents (PDF & ZIP on Paid plans), generate custom AI images, and streamline workflows with dedicated AI tools.`;
+        }
+        if (detectClientImageIntent(raw)) {
+            return `I can generate that image for you right here in JEVEXA AI Chat! Please sign in to get 100 free welcome credits and start creating images immediately.`;
         }
         if (/blog|write a blog/i.test(q)) {
             return "Here is a high-converting blog outline you can use right away:\n\n1. **Hook:** State the industry challenge and why previous solutions fall short.\n2. **The Core Shift:** Introduce AI-driven automation as the competitive edge.\n3. **Practical Framework:** Step-by-step implementation guide with tangible metrics.\n4. **Call to Action:** Direct readers to test the workflow.\n\n*Tip:* Our live **Content Generation** tool drafts complete articles with customizable tone and length! Sign in to get 100 free credits to generate yours.";
@@ -3596,7 +3923,7 @@
             }
 
             const jsonPayload = await response.json().catch(() => ({}));
-            if (jsonPayload?.reply) {
+            if (jsonPayload?.reply && !jsonPayload?.isImageGeneration) {
                 onToken?.(String(jsonPayload.reply));
             }
             return jsonPayload;
@@ -3732,7 +4059,12 @@
         }
         renderChatHistory();
 
-        showTyping();
+        const isLikelyImagePrompt = detectClientImageIntent(text, attachments);
+        if (isLikelyImagePrompt) {
+            showImageProgressCard(displayText);
+        } else {
+            showTyping();
+        }
         setStatus('Checking sign-in, tier access, and credit cost…');
         const prevCreditsBeforeSend = getCachedRemainingCredits();
 
@@ -3878,7 +4210,12 @@
                     signal: currentAbortController.signal,
                     requestId,
                     onStatus: (statusEvt) => {
-                        if (statusEvt?.phase === 'thinking') {
+                        if (statusEvt?.isImageGeneration) {
+                            if (!imageProgressState) {
+                                showImageProgressCard(displayText);
+                            }
+                            updateImageProgressStage(statusEvt);
+                        } else if (statusEvt?.phase === 'thinking') {
                             const statusEl = document.getElementById('liveChatStatusText');
                             if (statusEl) statusEl.textContent = 'Thinking...';
                         }
@@ -3905,7 +4242,11 @@
                     return;
                 }
 
-                removeTyping();
+                if (result?.isImageGeneration && result?.imageDataUrl) {
+                    await completeImageProgressCard();
+                } else {
+                    removeTyping();
+                }
                 window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
                 const replyText = String(result.reply || streamedText || '').trim();
                 const creditUsage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result, { fallbackToLiveBalance: false });
@@ -3949,6 +4290,12 @@
                 if (result?.webSearch) {
                     replyMeta.webSearch = true;
                     replyMeta.webSearchSurcharge = Number(result.webSearchSurcharge) || 5;
+                }
+                if (result?.isImageGeneration) {
+                    replyMeta.isImageGeneration = true;
+                    if (result.imageDataUrl) replyMeta.imageDataUrl = result.imageDataUrl;
+                    if (result.imageMimeType) replyMeta.imageMimeType = result.imageMimeType;
+                    if (result.imagePrompt) replyMeta.imagePrompt = result.imagePrompt;
                 }
                 conversation.push({
                     role: 'assistant',
@@ -4399,6 +4746,28 @@
             } catch (error) {
                 console.error('Could not copy chat response:', error);
                 setStatus('Could not copy this response on your device.');
+            }
+            return;
+        }
+        if (action === 'download-image') {
+            const imgMeta = conversation[index]?.meta;
+            const imgSrc = imgMeta?.imageDataUrl || row?.querySelector('.chat-generated-image')?.getAttribute('src') || '';
+            try {
+                downloadGeneratedImageDataUrl(imgSrc, imgMeta?.imagePrompt || '');
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Image downloaded!');
+                }
+            } catch (dlErr) {
+                console.error('Could not download generated image:', dlErr);
+                setStatus('Could not download this image on your device.');
+            }
+            return;
+        }
+        if (action === 'regenerate-image') {
+            const promptToRun = button.dataset.imagePrompt || conversation[index]?.meta?.imagePrompt || '';
+            if (promptToRun && input) {
+                input.value = promptToRun;
+                handleSend();
             }
             return;
         }

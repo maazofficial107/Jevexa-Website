@@ -71,7 +71,7 @@
             connectingTimer = null;
         }
         modal.hidden = true;
-        returnFocus?.focus?.();
+        returnFocus?.focus?.({ preventScroll: true });
     }
 
     function sanitizeSupportText(raw) {
@@ -281,18 +281,18 @@
         }
     });
 
-    bindSafe(document.getElementById('supportHumanButton'), 'click', () => {
+    bindSafe(document.getElementById('supportHumanButton'), 'click', async () => {
+        if (connectingTimer !== null) {
+            window.clearTimeout(connectingTimer);
+            connectingTimer = null;
+        }
         document.getElementById('supportAiPhase').hidden = true;
         document.getElementById('supportHumanButton').hidden = true;
-        document.getElementById('supportConnecting').hidden = false;
-        connectingTimer = window.setTimeout(async () => {
-            connectingTimer = null;
-            const connectingEl = document.getElementById('supportConnecting');
-            if (connectingEl) connectingEl.hidden = true;
-            await prefillTicketForm();
-            form.hidden = false;
-            document.getElementById('supportName')?.focus();
-        }, 2000);
+        const connectingEl = document.getElementById('supportConnecting');
+        if (connectingEl) connectingEl.hidden = true;
+        await prefillTicketForm();
+        form.hidden = false;
+        document.getElementById('supportName')?.focus();
     });
 
     bindSafe(form, 'submit', async event => {

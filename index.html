@@ -52,7 +52,8 @@
     <link rel="preload" as="script" href="/config.js">
     <link rel="preload" as="script" href="/script.js">
 
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
@@ -193,7 +194,7 @@
 
                 <li><a href="/pricing" class="nav-link">Pricing</a></li>
 
-                <li><a href="#reviews" class="nav-link">Platform</a></li>
+                <li><a href="#reviews" class="nav-link">Showcase</a></li>
 
                 <li><a href="#faq" class="nav-link">FAQ</a></li>
 
@@ -899,6 +900,10 @@
                                 <span>Generate content</span>
                                 <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
                             </button>
+                            <div id="contentGuestBanner" class="guest-try-banner" aria-live="polite" hidden>
+                                <span id="contentGuestText">Free guest preview: <strong>3 of 3</strong> tries remaining · Sign up for 100 free credits</span>
+                                <button type="button" id="contentGuestSignUpBtn" class="guest-try-cta" data-auth-action="signup">Sign up free</button>
+                            </div>
                             <p id="contentStatus" role="status" aria-live="polite"></p>
                         </form>
                         <div class="content-tool-output">
@@ -2779,8 +2784,23 @@
                 <p class="section-desc">Simple, transparent monthly SaaS plans built for predictable AI usage — cancel anytime.</p>
 
                 <div class="pricing-trial-note">
-                    <strong>Start free with 100 credits</strong>
-                    <span>100 welcome credits included upon sign-up. No payment info needed to start.</span>
+                    <strong>Start free with 100 credits · Zero daily spend cap</strong>
+                    <span>100 welcome credits included upon sign-up — spend freely from your balance anytime with no artificial daily limits.</span>
+                </div>
+
+                <div class="credit-explainer-strip glass" aria-label="How JEVEXA credits work">
+                    <div class="credit-explainer-item">
+                        <span class="credit-exp-badge">1 Credit = 500 Tokens</span>
+                        <p>On <strong>Fast / Core Engine (1.0x)</strong>, 1 credit covers up to 500 input + output tokens.</p>
+                    </div>
+                    <div class="credit-explainer-item">
+                        <span class="credit-exp-badge">Engine Multipliers</span>
+                        <p><strong>Core (1.0x)</strong> · <strong>Pro (3.0x)</strong> · <strong>Deep Reasoning (18.0x)</strong> scale usage by model depth.</p>
+                    </div>
+                    <div class="credit-explainer-item">
+                        <span class="credit-exp-badge">Optional Add-Ons</span>
+                        <p>Web Search (<strong>+5 cr</strong>) · Image (<strong>+2 cr</strong>) · PDF (<strong>+4 cr</strong>) · ZIP (<strong>+5 cr</strong>). Every reply shows Used &amp; Remaining credits.</p>
+                    </div>
                 </div>
 
             </div>
@@ -3020,7 +3040,7 @@
 
 
 
-    <!-- Reviews -->
+    <!-- Reviews & Product Showcase -->
 
     <section id="reviews" class="reviews">
 
@@ -3028,10 +3048,39 @@
 
             <div class="section-header" data-aos="fade-up">
 
-                <span class="section-tag"><i class="fas fa-circle-info"></i> Availability</span>
+                <span class="section-tag"><i class="fas fa-layer-group"></i> Live Product Showcase</span>
 
-                <h2 class="section-title">Current Platform <span class="gradient-text">Status</span></h2>
+                <h2 class="section-title">Studio Capabilities &amp; <span class="gradient-text">Workspace Suite</span></h2>
 
+                <p class="section-desc">Explore real workspace outputs and transparent architecture across all 10 live tools — no inflated metrics or fabricated reviews.</p>
+
+            </div>
+
+            <div class="showcase-strip glass" data-aos="fade-up">
+                <div class="showcase-card">
+                    <div class="showcase-head">
+                        <span class="showcase-pill"><i class="fas fa-comments"></i> 01 · AI Chat</span>
+                        <a href="/tools/ai-chatbot" class="showcase-launch">Launch →</a>
+                    </div>
+                    <h3>Multi-Engine Reasoning &amp; Guest Preview</h3>
+                    <p>Test 3 free guest replies before creating an account, then switch cleanly across Core (1.0x), Pro (3.0x), and Deep Reasoning (18.0x) with live Used/Remaining receipts.</p>
+                </div>
+                <div class="showcase-card">
+                    <div class="showcase-head">
+                        <span class="showcase-pill"><i class="fas fa-file-lines"></i> 03 · Document OCR</span>
+                        <a href="/tools/ocr-extractor" class="showcase-launch">Launch →</a>
+                    </div>
+                    <h3>Structured Invoice &amp; PDF Extraction</h3>
+                    <p>Upload invoices or receipts to inspect line items, tax amounts, JSON schemas, and exportable CSV tables directly inside your browser workspace.</p>
+                </div>
+                <div class="showcase-card">
+                    <div class="showcase-head">
+                        <span class="showcase-pill"><i class="fas fa-chart-line"></i> 05 · Analytics</span>
+                        <a href="/tools/business-analytics" class="showcase-launch">Launch →</a>
+                    </div>
+                    <h3>KPI Engine &amp; Scenario Projections</h3>
+                    <p>Ingest CSV/JSON exports or enter manual metrics to compute net margin, LTV/CAC, churn, and exact +6% / +15% / +25% revenue forecasts.</p>
+                </div>
             </div>
 
             <div class="reviews-grid">
@@ -3445,7 +3494,7 @@
 
                         <a href="/about">About Us</a>
 
-                        <a href="/privacy-policy#security">Security</a>
+                        <a href="/security">Security</a>
 
                         <a href="/contact">Contact</a>
 
@@ -3733,7 +3782,7 @@
             </button>
 
             <div class="chat-signin-prompt" id="chatSignInPrompt" aria-live="polite">
-                <span>Sign in to chat — your first 100 credits are free</span>
+                <span id="chatGuestTryText">Free preview: 3 of 3 guest tries left · Sign up for 100 free credits</span>
                 <button type="button" id="chatSignInButton">Sign in</button>
             </div>
 
@@ -3825,7 +3874,7 @@
                                 <div class="chat-memory-progress-track">
                                     <div class="chat-memory-progress-bar" id="chatMemoryProgressBar" style="width: 0%;"></div>
                                 </div>
-                                <p class="chat-memory-plan-hint" id="chatMemoryPlanHint">Free plan includes 5 persistent memory slots (15 credits/day burn limit). Higher plans unlock up to 150 memory slots &amp; deeper chat context.</p>
+                                <p class="chat-memory-plan-hint" id="chatMemoryPlanHint">Free plan includes 5 persistent memory slots with zero daily credit spend caps. Higher plans unlock up to 150 memory slots &amp; deeper chat context.</p>
                             </div>
                             <div class="chat-memory-add-box">
                                 <input type="text" id="chatNewMemoryInput" placeholder="Add a memory (e.g. 'I deploy to Cloudflare Workers using Wrangler')..." maxlength="300">
@@ -4201,9 +4250,9 @@
 
 
 
-                <div class="login-badge">
+                <div class="login-badge" id="loginBadge">
 
-                    ✨ Welcome to JEVEXA
+                    ✨ Welcome Back
 
                 </div>
 
@@ -4216,7 +4265,7 @@
 
                 <h3 id="loginDialogTitle">
 
-                    Welcome to
+                    Login to
 
                     <span>JEVEXA</span>
 
@@ -4224,9 +4273,9 @@
 
 
 
-                <p>
+                <p id="loginWelcomeSubtitle">
 
-                    Sign in to use AI chat and check your credits.
+                    Sign in to access your AI workspace and credit wallet.
 
                 </p>
 
@@ -4241,6 +4290,8 @@
             <!-- GOOGLE -->
 
             <button type="button"
+
+                id="authGoogleBtn"
 
                 data-jevexa-action="login-google"
 
@@ -4270,6 +4321,8 @@
 
             <button type="button"
 
+                id="authGithubBtn"
+
                 data-jevexa-action="login-github"
 
                 class="social-login">
@@ -4296,7 +4349,7 @@
 
             <!-- DIVIDER -->
 
-            <div class="login-divider">
+            <div class="login-divider" id="authSocialDivider">
 
                 <span></span>
 
@@ -4348,7 +4401,7 @@
             </div>
             <p class="auth-field-error" id="loginPasswordError" role="alert" hidden></p>
 
-            <div class="login-options"><button type="button" id="forgotPasswordLink" class="forgot-link">Forgot password?</button></div>
+            <div class="login-options" id="loginOptions"><button type="button" id="forgotPasswordLink" class="forgot-link">Forgot password?</button></div>
 
 
 
@@ -4371,6 +4424,37 @@
 
 
             </button>
+            </form>
+
+            <!-- FORGOT PASSWORD FLOW -->
+            <form id="forgotPasswordForm" class="auth-reset-panel" novalidate hidden>
+                <div class="login-input-wrapper">
+                    <span class="input-icon">✉</span>
+                    <input type="email" id="forgotResetEmail" name="resetEmail" placeholder="Enter your account email" autocomplete="email" aria-label="Account email for password reset" required>
+                </div>
+                <p class="auth-field-error" id="forgotResetEmailError" role="alert" hidden></p>
+                <div id="forgotResetStatus" class="auth-inline-status" role="status" aria-live="polite" hidden></div>
+                <button type="submit" id="forgotResetSubmit" class="login-submit">Send Reset Link <span>→</span></button>
+                <div class="auth-reset-actions">
+                    <button type="button" id="backToLoginBtn" class="auth-back-login-btn">← Back to Login</button>
+                </div>
+            </form>
+
+            <!-- RECOVERY SET NEW PASSWORD FLOW -->
+            <form id="passwordRecoveryForm" class="auth-reset-panel" novalidate hidden>
+                <div class="login-input-wrapper">
+                    <span class="input-icon">🔒</span>
+                    <input type="password" id="recoveryNewPassword" name="newPassword" placeholder="New password (min 6 characters)" autocomplete="new-password" aria-label="New password" minlength="6" required>
+                </div>
+                <div class="login-input-wrapper">
+                    <span class="input-icon">🔒</span>
+                    <input type="password" id="recoveryConfirmPassword" name="confirmPassword" placeholder="Confirm new password" autocomplete="new-password" aria-label="Confirm new password" minlength="6" required>
+                </div>
+                <div id="passwordRecoveryStatus" class="auth-inline-status" role="status" aria-live="polite" hidden></div>
+                <button type="submit" id="passwordRecoverySubmit" class="login-submit">Save New Password <span>→</span></button>
+                <div class="auth-reset-actions">
+                    <button type="button" id="recoveryBackToLoginBtn" class="auth-back-login-btn">← Back to Login</button>
+                </div>
             </form>
 
 
@@ -4419,20 +4503,26 @@
 <div id="supportModal" class="support-modal" role="dialog" aria-modal="true" aria-labelledby="supportModalTitle" hidden>
     <div class="support-modal-card">
         <button type="button" class="support-modal-close" id="supportModalClose" aria-label="Close support dialog"><i class="fas fa-times" aria-hidden="true"></i></button>
-        <span class="support-eyebrow"><i class="fas fa-headset" aria-hidden="true"></i> JEVEXA HUMAN SUPPORT</span>
+        <span class="support-eyebrow"><i class="fas fa-robot" aria-hidden="true"></i> AI ASSISTANT &amp; HUMAN SUPPORT</span>
         <h2 id="supportModalTitle">How can we help?</h2>
+        <div class="support-direct-channels" aria-label="Direct human support channels">
+            <a href="https://wa.me/923237776107" target="_blank" rel="noopener noreferrer" class="support-channel-pill"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp Maaz</a>
+            <a href="mailto:hello@jevexa.net" class="support-channel-pill"><i class="fas fa-envelope" aria-hidden="true"></i> hello@jevexa.net</a>
+            <a href="mailto:billing@jevexa.net" class="support-channel-pill"><i class="fas fa-credit-card" aria-hidden="true"></i> billing@jevexa.net</a>
+        </div>
         <section id="supportAiPhase" class="support-ai-phase" aria-label="AI support assistant">
+            <div class="support-role-note">Instant answers via <strong>JEVEXA Support AI</strong> · Need a human? Click below anytime.</div>
             <div class="support-ai-messages" id="supportAiMessages" aria-live="polite">
-                <p class="support-ai-message">Hi! I can help with pricing, credits, and how to use JEVEXA. I’m an AI assistant; choose Talk to Human for anything complex.</p>
+                <p class="support-ai-message">Hi! I’m JEVEXA’s AI Support Assistant for quick answers on pricing, 1-credit usage, and tools. Choose <strong>Contact Human Support</strong> or WhatsApp/Email above to reach Maaz directly.</p>
             </div>
             <form id="supportAiForm" class="support-ai-input">
                 <label class="visually-hidden" for="supportAiInput">Ask support AI</label>
-                <input id="supportAiInput" maxlength="1200" placeholder="Ask a support question…" required>
+                <input id="supportAiInput" maxlength="1200" placeholder="Ask the AI assistant a question…" required>
                 <button type="submit" id="supportAiSend" aria-label="Send support question"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>
             </form>
         </section>
-        <button type="button" class="support-human-button" id="supportHumanButton">👤 Talk to Human Agent</button>
-        <p id="supportConnecting" class="support-connecting" role="status" hidden><span class="support-spinner" aria-hidden="true"></span> Connecting to Maaz…</p>
+        <button type="button" class="support-human-button" id="supportHumanButton">👤 Contact Human Support (Maaz)</button>
+        <p id="supportConnecting" class="support-connecting" role="status" hidden><span class="support-spinner" aria-hidden="true"></span> Opening direct human support form…</p>
         <form id="supportTicketForm" hidden>
             <label for="supportName">Name</label>
             <input id="supportName" name="name" maxlength="120" autocomplete="name" required>
@@ -4443,7 +4533,7 @@
             <button type="submit" class="btn btn-primary" id="supportTicketSubmit">Send &amp; Notify Maaz</button>
             <p id="supportTicketStatus" role="status" aria-live="polite"></p>
         </form>
-        <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Email Support: Response within 24 hours (Mon–Sat).</p>
+        <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via hello@jevexa.net.</p>
     </div>
 </div>
 <script src="/support.js"></script>

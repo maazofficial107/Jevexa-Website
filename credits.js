@@ -3933,6 +3933,35 @@
         }
     }
 
+    const GUEST_CHAT_TRIES_KEY = 'jevexa_guest_chat_tries_used';
+    const GUEST_CHAT_MAX_TRIES = 3;
+
+    function getGuestChatTriesUsed() {
+        try {
+            const val = parseInt(localStorage.getItem(GUEST_CHAT_TRIES_KEY) || '0', 10);
+            return Number.isFinite(val) && val > 0 ? Math.min(GUEST_CHAT_MAX_TRIES, val) : 0;
+        } catch (_) { return 0; }
+    }
+
+    function setGuestChatTriesUsed(count) {
+        const clamped = Math.max(0, Math.min(GUEST_CHAT_MAX_TRIES, Number(count) || 0));
+        try { localStorage.setItem(GUEST_CHAT_TRIES_KEY, String(clamped)); } catch (_) {}
+        syncGuestChatIndicator();
+        return clamped;
+    }
+
+    function syncGuestChatIndicator() {
+        const promptText = document.getElementById('chatGuestTryText');
+        const used = getGuestChatTriesUsed();
+        const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - used);
+        if (promptText) {
+            promptText.textContent = rem > 0
+                ? `Free preview: ${rem} of ${GUEST_CHAT_MAX_TRIES} guest tries left · Sign up for 100 free credits`
+                : 'Free guest tries used (3/3) · Sign up free for 100 welcome credits';
+        }
+    }
+    syncGuestChatIndicator();
+
     async function handleSend() {
         if (sending) {
             abortInFlightChatRequest();
@@ -3949,7 +3978,7 @@
             return;
         }
 
-        // Strict Login Wall: Intercept unauthenticated guest immediately BEFORE sending
+        // Check authenticated session; allow bounded guest free tries before requiring login/signup
         let session = null;
         try {
             session = await getSession();
@@ -3958,17 +3987,76 @@
         }
 
         if (!session) {
-            if (typeof window.storePendingServiceIntent === 'function') {
-                window.storePendingServiceIntent('chatbot');
+            const triesUsed = getGuestChatTriesUsed();
+            const isPaidFeature = (tierSelect?.value && tierSelect.value !== 'lite') || pendingAttachments.length > 0 || Boolean(webSearchEnabled);
+            if (triesUsed >= GUEST_CHAT_MAX_TRIES || isPaidFeature) {
+                if (typeof window.storePendingServiceIntent === 'function') {
+                    window.storePendingServiceIntent('chatbot');
+                }
+                const promptMsg = isPaidFeature && triesUsed < GUEST_CHAT_MAX_TRIES
+                    ? 'Sign in or create a free account for 100 credits to use attachments, web search, or higher engines.'
+                    : 'You have used all 3 free guest chat tries! Create a free account for 100 welcome credits.';
+                if (typeof window.showToast === 'function') window.showToast(promptMsg);
+                setStatus(promptMsg, true);
+                if (typeof window.openAuthModal === 'function') window.openAuthModal('signup');
+                else if (typeof window.openLogin === 'function') window.openLogin();
+                return;
             }
-            if (typeof window.showToast === 'function') {
-                window.showToast('Please create an account or sign in to use Jevexa AI Chatbot.');
-            }
-            setStatus('Please sign in or create an account to use the AI Chatbot.', true);
-            if (typeof window.openAuthModal === 'function') {
-                window.openAuthModal('signup');
-            } else if (typeof window.openLogin === 'function') {
-                window.openLogin();
+
+            // Bounded guest preview request via /api/guest/chat (no credits charged)
+            const requestId = createRequestId();
+            const guestHistory = conversation.slice(-4).map(m => ({ role: m.role, text: m.text }));
+            conversation.push({ role: 'user', text });
+            trimConversationToMax(100);
+            appendMessage(text, true, conversation.length - 1);
+            if (input) { input.value = ''; input.style.height = 'auto'; }
+
+            sending = true;
+            if (sendButton) sendButton.disabled = true;
+            if (input) input.disabled = true;
+            showTyping();
+            setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
+
+            const guestCtrl = new AbortController();
+            const guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
+            try {
+                const res = await fetch('/api/guest/chat', {
+                    method: 'POST',
+                    signal: guestCtrl.signal,
+                    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
+                    body: JSON.stringify({ message: text, history: guestHistory, requestId })
+                });
+                const payload = await res.json().catch(() => ({}));
+                removeTyping();
+                if (!res.ok) {
+                    if (payload?.code === 'guest_limit_reached') {
+                        setGuestChatTriesUsed(GUEST_CHAT_MAX_TRIES);
+                        if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('chatbot');
+                        setStatus(payload.error || 'Free guest tries used! Sign up free for 100 welcome credits.', true);
+                        window.openAuthModal?.('signup');
+                        return;
+                    }
+                    throw new Error(payload.error || 'Could not reach AI assistant right now.');
+                }
+                const nextUsed = setGuestChatTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
+                const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - nextUsed);
+                const replyText = String(payload.reply || generateChatbotGuestReply(text)).trim();
+                const guestNote = rem > 0
+                    ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
+                    : 'Last free guest try used · Sign up for 100 free credits';
+                const botMeta = { tier: 'lite', modelName: 'Core Engine', creditsUsed: 0, note: guestNote };
+                conversation.push({ role: 'assistant', text: replyText, meta: botMeta });
+                trimConversationToMax(100);
+                appendMessage(replyText, false, conversation.length - 1, botMeta);
+                setStatus(guestNote);
+            } catch (err) {
+                removeTyping();
+                setStatus(err?.name === 'AbortError' ? 'Guest request timed out. Please try again.' : (err?.message || 'Guest preview unavailable.'), true);
+            } finally {
+                clearTimeout(guestTimer);
+                sending = false;
+                if (sendButton) sendButton.disabled = false;
+                if (input) { input.disabled = false; input.focus({ preventScroll: true }); }
             }
             return;
         }
@@ -4878,9 +4966,14 @@
         setChatHeaderConnLabel(statusText, userId ? 'AI chat • Online' : 'AI chat • Sign-in required');
         updateChatWelcome(user || explicitSession?.user || null);
         if (userId) {
+            const signInPrompt = document.getElementById('chatSignInPrompt');
+            if (signInPrompt) signInPrompt.hidden = true;
             loadConversation(userId);
             void initializeChatSession(explicitSession || { user: user || { id: userId } });
         } else {
+            const signInPrompt = document.getElementById('chatSignInPrompt');
+            if (signInPrompt) signInPrompt.hidden = false;
+            syncGuestChatIndicator();
             lockChatTiers();
         }
     };

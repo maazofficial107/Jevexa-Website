@@ -146,28 +146,35 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     val = val.replace(/\s+/g, ' ').trim();
                 }
 
-                // Email normalization
+                // Email normalization & invalid email cleanup
                 if (operations.normalizeEmails !== false && /email/i.test(h)) {
                     const originalEmail = val;
-                    val = val.toLowerCase().trim();
+                    val = val.replace(/\s+/g, '').replace(/,([a-zA-Z]{2,})$/, '.$1').toLowerCase().trim();
                     if (val !== originalEmail) emailsCleaned++;
 
-                    if (val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
-                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Invalid email format' });
+                    if (val && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(val)) {
+                        anomalies.push({ row: rowNumber, column: h, value: originalEmail, reason: 'Invalid email removed' });
                         anomaliesDetected++;
+                        val = '';
+                        emailsCleaned++;
                         isAnomaly = true;
                     }
                 }
 
-                // Phone formatting (E.164)
-                if (operations.formatPhones !== false && /phone/i.test(h)) {
+                // Phone formatting (E.164) & incomplete phone cleanup
+                if (operations.formatPhones !== false && /phone|mobile|tel/i.test(h)) {
                     const digits = val.replace(/\D/g, '');
                     if (digits.length === 10) {
                         val = `+1${digits}`;
                     } else if (digits.length === 11 && digits.startsWith('1')) {
                         val = `+${digits}`;
-                    } else if (digits.length >= 7) {
+                    } else if (digits.length >= 11 && digits.length <= 15) {
                         val = `+${digits}`;
+                    } else if (digits.length > 0) {
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Incomplete phone number (<10 digits) cleared' });
+                        anomaliesDetected++;
+                        val = '';
+                        isAnomaly = true;
                     }
                 }
 
@@ -185,16 +192,16 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     }
                 }
 
-                // Deal value / Amount anomaly detection
-                if (operations.detectAnomalies !== false && /value|amount|price/i.test(h)) {
-                    const cleanNum = val.replace(/[\$,]/g, '');
+                // Deal value / Budget / Amount anomaly detection & cleanup
+                if (operations.detectAnomalies !== false && /value|amount|price|budget|revenue|cost|total|deal/i.test(h)) {
+                    const cleanNum = val.replace(/[\$,\s]/g, '');
                     const num = parseFloat(cleanNum);
                     if (!isNaN(num) && num < 0) {
-                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Negative monetary value' });
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Negative monetary value cleared' });
                         anomaliesDetected++;
+                        val = '';
                         isAnomaly = true;
-                    }
-                    if (val.startsWith('$')) {
+                    } else if (!isNaN(num) && val.startsWith('$')) {
                         val = cleanNum; // Standardize currency
                     }
                 }

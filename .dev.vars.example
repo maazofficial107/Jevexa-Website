@@ -19,4 +19,10 @@ JEVEXA_ADMIN_EMAIL=
 SAFEPAY_API_KEY=
 SAFEPAY_SECRET_KEY=
 SAFEPAY_WEBHOOK_SECRET=
-# Safepay API is intentionally sandbox-only in this package.
+# Set SAFEPAY_ENV=live only after Safepay approves production live keys.
+SAFEPAY_ENV=sandbox
+# Optional PayFast card checkout settings
+PAYFAST_MERCHANT_ID=
+PAYFAST_MERCHANT_KEY=
+PAYFAST_PASSPHRASE=
+PAYFAST_ENV=sandbox

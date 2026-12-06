@@ -129,26 +129,11 @@
         pwToggle.innerHTML = show ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
         pwInput.focus({ preventScroll: true });
     });
-    bindSafe($('#forgotPasswordLink'), 'click', async (e) => {
+    bindSafe($('#forgotPasswordLink'), 'click', (e) => {
         e.preventDefault();
-        if (typeof supabaseClient === 'undefined' || !supabaseClient) { toast('Account features are temporarily unavailable.'); return; }
-        const email = ($('#loginEmail')?.value || '').trim();
-        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            if (typeof showAuthMessage === 'function') showAuthMessage('Enter your email address above first, then click "Forgot password".');
-            $('#loginEmail')?.focus();
-            return;
+        if (typeof window.JEVEXA_OPEN_FORGOT_PASSWORD === 'function') {
+            window.JEVEXA_OPEN_FORGOT_PASSWORD();
         }
-        const link = e.currentTarget;
-        link.style.pointerEvents = 'none'; link.textContent = 'Sending reset link…';
-        try {
-            const redirectTo = typeof window.JEVEXA_AUTH_REDIRECT_URL === 'function'
-                ? window.JEVEXA_AUTH_REDIRECT_URL()
-                : window.location.origin;
-            const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
-            if (error) { if (typeof showAuthMessage === 'function') showAuthMessage('Could not send the reset email. Please try again in a moment.'); }
-            else if (typeof showAuthMessage === 'function') showAuthMessage('✓ Reset link sent! Check your inbox (and spam folder).', 'success');
-        } catch { if (typeof showAuthMessage === 'function') showAuthMessage('Connection problem. Please try again.'); }
-        finally { setTimeout(() => { link.style.pointerEvents = ''; link.textContent = 'Forgot password?'; }, 4000); }
     });
     const newsletterEl = $('#newsletterForm');
     if (newsletterEl && !window.JEVEXA_SAFE_INTERACTION) {

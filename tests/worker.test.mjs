@@ -4023,18 +4023,20 @@ test("upgrade 2: animated Thinking/Generating UI states exist and clean up prope
   assert.match(stylesCode, /@keyframes skeletonShimmer/);
 });
 
-test("upgrade 3: strict auth & credit-gating wall blocks unauthenticated guests before API calls", async () => {
+test("upgrade 3: bounded guest free tries gate guests before prompting signup, and enforce credits when signed in", async () => {
   const creditsCode = await readFile(new URL("../credits.js", import.meta.url), "utf8");
   const contentCode = await readFile(new URL("../content.js", import.meta.url), "utf8");
   const scriptCode = await readFile(new URL("../script.js", import.meta.url), "utf8");
 
-  // Chatbot blocks guest and triggers auth modal
-  assert.match(creditsCode, /const session = await getSession\(\);[\s\S]*?!session[\s\S]*?window\.openAuthModal\('signup'\)/);
-  assert.match(creditsCode, /Please sign in or create an account to use the AI Chatbot/);
+  // Chatbot allows bounded guest free tries via /api/guest/chat then triggers signup modal
+  assert.match(creditsCode, /jevexa_guest_chat_tries_used/);
+  assert.match(creditsCode, /\/api\/guest\/chat/);
+  assert.match(creditsCode, /window\.openAuthModal\('signup'\)/);
 
-  // Content Generator blocks guest and triggers auth modal
-  assert.match(contentCode, /if \(!session\)[\s\S]*?window\.openAuthModal\('signup'\)/);
-  assert.match(contentCode, /Please create an account or sign in to generate content/);
+  // Content Generator allows bounded guest free tries via /api/guest/content then triggers signup modal
+  assert.match(contentCode, /jevexa_guest_content_tries_used/);
+  assert.match(contentCode, /\/api\/guest\/content/);
+  assert.match(contentCode, /window\.openAuthModal\('signup'\)/);
 
   // Zero-credit blocking in Content Generator
   assert.match(contentCode, /cachedBalance <= 0[\s\S]*?JEVEXA_SHOW_UPGRADE_MODAL/);

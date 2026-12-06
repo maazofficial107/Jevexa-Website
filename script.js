@@ -895,6 +895,8 @@ if (earlyPersistedAuth?.user) {
     currentUser = earlyPersistedAuth.user;
 }
 
+let authViewMode = 'login'; // 'login' | 'signup' | 'forgot' | 'recovery'
+
 function showLoginModal() {
     const modal = document.getElementById('loginModal');
     if (!modal) return;
@@ -905,9 +907,14 @@ function showLoginModal() {
     modal.classList.add('open');
     document.body.classList.add('login-open');
     document.documentElement.classList.add('login-open');
-    document.body.style.top = `-${window.__jevexaScrollY || 0}px`;
     window.requestAnimationFrame(() => {
-        document.getElementById(isSignupMode ? 'signupName' : 'loginEmail')?.focus({ preventScroll: true });
+        if (authViewMode === 'forgot') {
+            document.getElementById('forgotResetEmail')?.focus({ preventScroll: true });
+        } else if (authViewMode === 'recovery') {
+            document.getElementById('recoveryNewPassword')?.focus({ preventScroll: true });
+        } else {
+            document.getElementById(isSignupMode ? 'signupName' : 'loginEmail')?.focus({ preventScroll: true });
+        }
     });
 }
 
@@ -919,6 +926,9 @@ function openLogin() {
     if (isSignupMode) {
         isSignupMode = false;
         syncAuthModeUI();
+    } else if (authViewMode !== 'login') {
+        authViewMode = 'login';
+        syncAuthModeUI();
     }
     clearAuthMessage();
     showLoginModal();
@@ -929,24 +939,33 @@ function closeLogin(clearPending = false) {
         getAndClearPendingServiceIntent();
     }
     const modal = document.getElementById('loginModal');
+    const savedY = typeof window.__jevexaScrollY === 'number' ? window.__jevexaScrollY : null;
     if (modal) {
         modal.classList.remove('open');
         document.body.classList.remove('login-open');
         document.documentElement.classList.remove('login-open');
         document.body.style.top = '';
-        window.scrollTo(0, window.__jevexaScrollY || 0);
+        if (savedY !== null && Math.abs(window.scrollY - savedY) > 2) {
+            try { window.scrollTo({ top: savedY, left: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, savedY); }
+        }
         const pw = document.getElementById('loginPassword');
         if (pw) pw.value = '';
         const email = document.getElementById('loginEmail');
         if (email) email.value = '';
         const name = document.getElementById('signupName');
         if (name) name.value = '';
+        const resetEmail = document.getElementById('forgotResetEmail');
+        if (resetEmail) resetEmail.value = '';
         const err = document.getElementById('loginError');
         if (err) { err.textContent = ''; err.style.display = 'none'; }
         clearAuthMessage();
+        authViewMode = isSignupMode ? 'signup' : 'login';
+        syncAuthModeUI();
         const submitBtn = modal.querySelector('.login-submit');
         if (submitBtn) { submitBtn.disabled = false; submitBtn.classList.remove('loading'); }
-        if (previousLoginFocus instanceof HTMLElement) previousLoginFocus.focus({ preventScroll: true });
+        if (previousLoginFocus instanceof HTMLElement && previousLoginFocus.isConnected) {
+            previousLoginFocus.focus({ preventScroll: true });
+        }
         previousLoginFocus = null;
     }
     if (window.location.pathname === '/login' || window.location.pathname === '/signup') {
@@ -1260,6 +1279,9 @@ async function loginWithEmail() {
             return;
         }
 
+        if (data?.user) {
+            applyAuthState(data.user);
+        }
         closeLogin();
         clearAuthFields();
         showToast(`✓ Welcome back${getUserFirstName(data?.user) ? `, ${getUserFirstName(data.user)}` : ''}!`);
@@ -1328,13 +1350,16 @@ async function createAccountWithEmail() {
         // When email confirmation is enabled, Supabase normally returns a user
         // with no active session until the email is verified.
         if (data?.session) {
+            if (data?.user) {
+                applyAuthState(data.user);
+            }
             closeLogin();
             clearAuthFields();
             showToast(`✓ Welcome to JEVEXA, ${name.split(' ')[0]}!`);
             checkAndOpenPendingService();
         } else {
             showAuthMessage(
-                '✓ Account created! Please check your email and click the verification link.',
+                '✓ Account created! Please check your email and click the verification link to activate your 100 free credits.',
                 'success'
             );
         }
@@ -1353,10 +1378,46 @@ function syncAuthModeUI() {
     const submitButton = document.getElementById('authSubmitButton');
     const modeToggle = document.getElementById('authModeToggle');
     const footerText = document.getElementById('authFooterText');
-    const welcomeText = document.querySelector('.login-welcome p');
+    const footerWrap = document.getElementById('authFooter');
+    const welcomeText = document.getElementById('loginWelcomeSubtitle') || document.querySelector('.login-welcome p');
+    const dialogTitle = document.getElementById('loginDialogTitle');
+    const loginBadge = document.getElementById('loginBadge') || document.querySelector('.login-badge');
+    const loginOptions = document.getElementById('loginOptions');
     const passwordInput = document.getElementById('loginPassword');
     const tabLogin = document.getElementById('authTabLogin');
     const tabSignup = document.getElementById('authTabSignup');
+    const authTabs = document.querySelector('.auth-mode-tabs');
+    const authFormEl = document.getElementById('authForm');
+    const forgotForm = document.getElementById('forgotPasswordForm');
+    const recoveryForm = document.getElementById('passwordRecoveryForm');
+    const googleBtn = document.getElementById('authGoogleBtn') || document.querySelector('[data-jevexa-action="login-google"]');
+    const githubBtn = document.getElementById('authGithubBtn') || document.querySelector('[data-jevexa-action="login-github"]');
+    const divider = document.getElementById('authSocialDivider') || document.querySelector('.login-divider');
+
+    const isResetView = authViewMode === 'forgot' || authViewMode === 'recovery';
+
+    if (authTabs) authTabs.hidden = isResetView;
+    if (googleBtn) googleBtn.hidden = isResetView;
+    if (githubBtn) githubBtn.hidden = isResetView;
+    if (divider) divider.hidden = isResetView;
+    if (authFormEl) authFormEl.hidden = isResetView;
+    if (footerWrap) footerWrap.hidden = isResetView;
+    if (forgotForm) forgotForm.hidden = authViewMode !== 'forgot';
+    if (recoveryForm) recoveryForm.hidden = authViewMode !== 'recovery';
+
+    if (authViewMode === 'forgot') {
+        if (loginBadge) loginBadge.textContent = '🔑 Password Reset';
+        if (dialogTitle) dialogTitle.innerHTML = 'Reset Your <span>Password</span>';
+        if (welcomeText) welcomeText.textContent = 'Enter your account email and we will send a secure password recovery link.';
+        return;
+    }
+
+    if (authViewMode === 'recovery') {
+        if (loginBadge) loginBadge.textContent = '🔐 Set New Password';
+        if (dialogTitle) dialogTitle.innerHTML = 'Choose a <span>New Password</span>';
+        if (welcomeText) welcomeText.textContent = 'Enter your new password below to regain instant access to your workspace.';
+        return;
+    }
 
     if (tabLogin) {
         tabLogin.classList.toggle('active', !isSignupMode);
@@ -1368,30 +1429,69 @@ function syncAuthModeUI() {
     }
 
     if (isSignupMode) {
+        if (loginBadge) loginBadge.textContent = '✨ 100 Free Welcome Credits';
+        if (dialogTitle) dialogTitle.innerHTML = 'Create Your <span>Account</span>';
         if (nameWrapper) nameWrapper.style.setProperty('display', 'block', 'important');
         if (nameInput) nameInput.required = true;
+        if (loginOptions) loginOptions.hidden = true;
         if (passwordInput) passwordInput.autocomplete = 'new-password';
         if (submitButton) submitButton.innerHTML = 'Create Account <span>→</span>';
         if (footerText) footerText.textContent = 'Already have an account?';
         if (modeToggle) modeToggle.textContent = 'Login →';
         if (welcomeText) welcomeText.textContent = 'Create your JEVEXA account to get started with 100 free credits.';
     } else {
+        if (loginBadge) loginBadge.textContent = '✨ Welcome Back';
+        if (dialogTitle) dialogTitle.innerHTML = 'Login to <span>JEVEXA</span>';
         if (nameWrapper) nameWrapper.style.setProperty('display', 'none', 'important');
         if (nameInput) nameInput.required = false;
+        if (loginOptions) loginOptions.hidden = false;
         if (passwordInput) passwordInput.autocomplete = 'current-password';
         if (submitButton) submitButton.innerHTML = 'Login to JEVEXA <span>→</span>';
         if (footerText) footerText.textContent = "Don't have an account?";
         if (modeToggle) modeToggle.textContent = 'Create Account →';
-        if (welcomeText) welcomeText.textContent = 'Login to continue your AI automation journey.';
+        if (welcomeText) welcomeText.textContent = 'Sign in to access your AI workspace and credit wallet.';
     }
 }
+
+function openForgotPasswordView() {
+    authViewMode = 'forgot';
+    isSignupMode = false;
+    clearAuthMessage();
+    const loginEmailVal = (document.getElementById('loginEmail')?.value || '').trim();
+    const resetEmailInput = document.getElementById('forgotResetEmail');
+    const resetStatus = document.getElementById('forgotResetStatus');
+    const resetErr = document.getElementById('forgotResetEmailError');
+    if (resetEmailInput && loginEmailVal && !resetEmailInput.value) {
+        resetEmailInput.value = loginEmailVal;
+    }
+    if (resetStatus) { resetStatus.hidden = true; resetStatus.textContent = ''; resetStatus.dataset.state = ''; }
+    if (resetErr) { resetErr.hidden = true; resetErr.textContent = ''; }
+    syncAuthModeUI();
+    showLoginModal();
+}
+
+function openPasswordRecoveryView() {
+    authViewMode = 'recovery';
+    isSignupMode = false;
+    clearAuthMessage();
+    const recStatus = document.getElementById('passwordRecoveryStatus');
+    if (recStatus) { recStatus.hidden = true; recStatus.textContent = ''; recStatus.dataset.state = ''; }
+    syncAuthModeUI();
+    showLoginModal();
+}
+
+window.JEVEXA_OPEN_FORGOT_PASSWORD = openForgotPasswordView;
 
 window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', event => {
     const tab = event.target instanceof Element ? event.target.closest('[data-auth-tab]') : null;
     if (!tab) return;
     event.preventDefault();
     const mode = tab.dataset.authTab === 'signup';
-    if (isSignupMode === mode) return;
+    authViewMode = mode ? 'signup' : 'login';
+    if (isSignupMode === mode) {
+        syncAuthModeUI();
+        return;
+    }
     isSignupMode = mode;
     clearAuthMessage();
     syncAuthModeUI();
@@ -1402,8 +1502,144 @@ window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', event => {
     debounceMs: 80
 });
 
+document.addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    if (target.closest('#forgotPasswordLink')) {
+        event.preventDefault();
+        openForgotPasswordView();
+        return;
+    }
+    if (target.closest('#backToLoginBtn') || target.closest('#recoveryBackToLoginBtn')) {
+        event.preventDefault();
+        authViewMode = 'login';
+        isSignupMode = false;
+        clearAuthMessage();
+        syncAuthModeUI();
+        document.getElementById('loginEmail')?.focus({ preventScroll: true });
+    }
+});
+
+document.addEventListener('submit', async event => {
+    const target = event.target;
+    if (!(target instanceof HTMLFormElement)) return;
+    if (target.id === 'forgotPasswordForm') {
+        event.preventDefault();
+        const emailInput = document.getElementById('forgotResetEmail');
+        const emailErr = document.getElementById('forgotResetEmailError');
+        const statusBox = document.getElementById('forgotResetStatus');
+        const submitBtn = document.getElementById('forgotResetSubmit');
+        const email = (emailInput?.value || '').trim();
+
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            if (emailErr) { emailErr.textContent = 'Please enter a valid email address.'; emailErr.hidden = false; }
+            emailInput?.focus({ preventScroll: true });
+            return;
+        }
+        if (emailErr) { emailErr.textContent = ''; emailErr.hidden = true; }
+        if (!createSupabaseClientInstance()) {
+            if (statusBox) {
+                statusBox.hidden = false;
+                statusBox.dataset.state = 'error';
+                statusBox.textContent = 'Password reset service is temporarily unavailable. Please try again shortly.';
+            }
+            return;
+        }
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.classList.add('loading');
+            submitBtn.innerHTML = '<span class="auth-spinner" aria-hidden="true"></span>Sending reset link…';
+        }
+        if (statusBox) { statusBox.hidden = true; statusBox.textContent = ''; }
+
+        try {
+            const redirectTo = typeof window.JEVEXA_AUTH_REDIRECT_URL === 'function'
+                ? window.JEVEXA_AUTH_REDIRECT_URL()
+                : window.location.origin;
+            const { error } = await withTimeout(
+                supabaseClient.auth.resetPasswordForEmail(email, { redirectTo }),
+                10000,
+                'Password reset request timed out. Please try again.'
+            );
+            if (error) throw error;
+            if (statusBox) {
+                statusBox.hidden = false;
+                statusBox.dataset.state = 'success';
+                statusBox.textContent = `✓ Reset link sent to ${email}. Check your inbox and spam folder, then open the link to choose a new password.`;
+            }
+        } catch (err) {
+            if (statusBox) {
+                statusBox.hidden = false;
+                statusBox.dataset.state = 'error';
+                statusBox.textContent = getFriendlyAuthError(err, 'reset') || 'Could not send reset email right now. Please try again shortly.';
+            }
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('loading');
+                submitBtn.innerHTML = 'Send Reset Link <span>→</span>';
+            }
+        }
+        return;
+    }
+
+    if (target.id === 'passwordRecoveryForm') {
+        event.preventDefault();
+        const pw1 = document.getElementById('recoveryNewPassword')?.value || '';
+        const pw2 = document.getElementById('recoveryConfirmPassword')?.value || '';
+        const statusBox = document.getElementById('passwordRecoveryStatus');
+        const submitBtn = document.getElementById('passwordRecoverySubmit');
+        if (pw1.length < 6) {
+            if (statusBox) { statusBox.hidden = false; statusBox.dataset.state = 'error'; statusBox.textContent = 'Password must be at least 6 characters.'; }
+            return;
+        }
+        if (pw1 !== pw2) {
+            if (statusBox) { statusBox.hidden = false; statusBox.dataset.state = 'error'; statusBox.textContent = 'Passwords do not match.'; }
+            return;
+        }
+        if (!createSupabaseClientInstance()) return;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.classList.add('loading');
+            submitBtn.innerHTML = '<span class="auth-spinner" aria-hidden="true"></span>Updating password…';
+        }
+        try {
+            const { error } = await withTimeout(
+                supabaseClient.auth.updateUser({ password: pw1 }),
+                10000,
+                'Password update timed out. Please try again.'
+            );
+            if (error) throw error;
+            if (statusBox) {
+                statusBox.hidden = false;
+                statusBox.dataset.state = 'success';
+                statusBox.textContent = '✓ Password updated! Redirecting you to your workspace…';
+            }
+            window.setTimeout(() => {
+                authViewMode = 'login';
+                closeLogin();
+                showToast('✓ Password updated successfully!');
+            }, 900);
+        } catch (err) {
+            if (statusBox) {
+                statusBox.hidden = false;
+                statusBox.dataset.state = 'error';
+                statusBox.textContent = err?.message || 'Could not update password. Please request a fresh reset link.';
+            }
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('loading');
+                submitBtn.innerHTML = 'Save New Password <span>→</span>';
+            }
+        }
+    }
+});
+
 function toggleAuthMode() {
     isSignupMode = !isSignupMode;
+    authViewMode = isSignupMode ? 'signup' : 'login';
     clearAuthMessage();
     syncAuthModeUI();
 }
@@ -1486,6 +1722,7 @@ function openAuthModal(mode = 'login') {
     }
     const targetMode = mode === 'signup';
     isSignupMode = targetMode;
+    authViewMode = mode === 'forgot' ? 'forgot' : (mode === 'recovery' ? 'recovery' : (targetMode ? 'signup' : 'login'));
     clearAuthMessage();
     syncAuthModeUI();
     showLoginModal();
@@ -2360,20 +2597,31 @@ function openSettingsView(user) {
 }
 
 async function logoutUser() {
-    if (!supabaseClient) return showSupabaseUnavailable();
-    try {
-        const { error } = await withTimeout(
-            supabaseClient.auth.signOut(),
-            3000,
-            'Sign-out request timed out'
-        );
-        if (error) console.warn('Supabase signOut notice:', error);
-    } catch (error) {
-        console.warn('Logout notice:', error);
+    if (supabaseClient?.auth?.signOut) {
+        try {
+            const { error } = await withTimeout(
+                supabaseClient.auth.signOut(),
+                3000,
+                'Sign-out request timed out'
+            );
+            if (error) console.warn('Supabase signOut notice:', error);
+        } catch (error) {
+            console.warn('Logout notice:', error);
+        }
     }
 
-    // Always cleanly reset auth state and UI regardless of network glitches
-    try { localStorage.removeItem('jevexa_persisted_plan'); } catch (_) {}
+    // Clear Supabase persisted auth tokens so stale sessions never resurrect after logout
+    try {
+        localStorage.removeItem('jevexa_persisted_plan');
+        localStorage.removeItem('jevexa_persisted_session');
+        localStorage.removeItem('jevexa_persisted_credits');
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+                localStorage.removeItem(k);
+            }
+        }
+    } catch (_) {}
     applyAuthState(null);
     window.JEVEXA_CLEAR_ACCOUNT_STATE?.();
     window.JEVEXA_CONTENT?.resetOnLogout?.();
@@ -2561,14 +2809,18 @@ if (supabaseClient) {
     });
     supabaseClient.auth.onAuthStateChange((event, session) => {
         applyAuthState(session?.user || null);
+        if (event === 'PASSWORD_RECOVERY') {
+            openPasswordRecoveryView();
+            return;
+        }
         if (event === 'SIGNED_IN') {
-            closeLogin();
+            if (authViewMode !== 'recovery') closeLogin();
             if (window.location.search.includes('code=') || window.location.hash.includes('access_token=')) {
                 try {
                     window.history.replaceState(null, '', window.location.pathname === '/login' || window.location.pathname === '/signup' ? '/' : window.location.pathname);
                 } catch (_) {}
             }
-            checkAndOpenPendingService();
+            if (authViewMode !== 'recovery') checkAndOpenPendingService();
         }
     });
 }
@@ -4651,8 +4903,9 @@ const JEVEXA_PLANS = {
         else console.info('[JEVEXA]', message);
     };
     const sandboxCheckoutAvailable = window.JEVEXA_SUPABASE_CONFIG?.safepaySandboxEnabled === true;
+    const cardCheckoutAvailable = window.JEVEXA_SUPABASE_CONFIG?.cardCheckoutAvailable === true || sandboxCheckoutAvailable;
     const checkoutNotice = document.getElementById('pricingCheckoutNotice');
-    if (checkoutNotice && sandboxCheckoutAvailable) {
+    if (checkoutNotice && cardCheckoutAvailable) {
         checkoutNotice.textContent = 'Secure subscription checkout is active. Monthly and annual plans renew automatically and can be cancelled anytime.';
     }
     const planCreditMap = { starter: '2,500', pro: '10,000', business: '22,000', ultra: '40,000' };
@@ -4666,10 +4919,16 @@ const JEVEXA_PLANS = {
     function openActivationModal(planKey, cycle = 'monthly') {
         const modal = document.getElementById('activationModal');
         if (!modal) {
-            window.location.assign('/pricing');
+            const norm = planKey === 'starter' ? 'lite' : (planKey === 'business' ? 'max' : planKey);
+            window.location.assign(`/checkout?plan=${encodeURIComponent(norm)}&cycle=${cycle === 'yearly' ? 'annual' : 'monthly'}`);
             return;
         }
         const normalizedPlan = planKey === 'starter' ? 'lite' : (planKey === 'business' ? 'max' : planKey);
+        const billingParam = cycle === 'yearly' ? 'annual' : 'monthly';
+        try {
+            sessionStorage.setItem('jevexa_checkout_plan', normalizedPlan);
+            sessionStorage.setItem('jevexa_checkout_cycle', billingParam);
+        } catch (_) {}
         const planMeta = JEVEXA_PLANS[planKey] || { name: 'Pro' };
         const priceCfg = PRICING_CONFIG.plans[planKey] || PRICING_CONFIG.plans.pro;
         const unitMonthly = priceCfg.monthlyPrice;
@@ -4685,10 +4944,10 @@ const JEVEXA_PLANS = {
         const emailInput = document.getElementById('activationEmail');
         const statusEl = document.getElementById('activationStatus');
         if (titleEl) titleEl.textContent = `Subscribe to ${planMeta.name} (${cycle === 'yearly' ? 'Annual' : 'Monthly'})`;
-        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${displayTotal}${cycle === 'yearly' ? '/yr' : '/mo'} (${creditsLabel} cr/mo · cancel anytime). Submit your email or WhatsApp for your checkout link.`;
+        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${formatPackagePrice(displayTotal, cycle === 'yearly')}${cycle === 'yearly' ? '/yr' : '/mo'} (${creditsLabel} cr/mo · auto-renews · cancel anytime).`;
         if (planInput) planInput.value = normalizedPlan;
         if (cycleInput) cycleInput.value = cycle;
-        if (checkoutLink) checkoutLink.href = `/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${cycle === 'yearly' ? 'annual' : 'monthly'}`;
+        if (checkoutLink) checkoutLink.href = `/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${billingParam}`;
         if (emailInput && currentUser?.email && !emailInput.value) emailInput.value = currentUser.email;
         if (statusEl) { statusEl.hidden = true; statusEl.textContent = ''; }
         modal.hidden = false;
@@ -4774,8 +5033,13 @@ const JEVEXA_PLANS = {
             event.stopImmediatePropagation();
             const plan = JEVEXA_PLANS?.[planButton.dataset.plan];
             const cycle = document.getElementById('billingToggle')?.checked ? 'yearly' : 'monthly';
+            const normalizedPlan = planButton.dataset.plan === 'starter' ? 'lite' : (planButton.dataset.plan === 'business' ? 'max' : planButton.dataset.plan);
+            try {
+                sessionStorage.setItem('jevexa_checkout_plan', normalizedPlan);
+                sessionStorage.setItem('jevexa_checkout_cycle', cycle === 'yearly' ? 'annual' : 'monthly');
+            } catch (_) {}
             if (!plan) { toast('This plan is not available.'); return; }
-            if (!sandboxCheckoutAvailable) {
+            if (!cardCheckoutAvailable) {
                 openActivationModal(planButton.dataset.plan, cycle);
                 return;
             }
@@ -4816,6 +5080,22 @@ const JEVEXA_PLANS = {
                     openActivationModal(planButton.dataset.plan, cycle);
                     planButton.disabled = false;
                     planButton.textContent = originalText;
+                    return;
+                }
+                if (response.ok && result.provider === 'payfast' && result.checkoutActionUrl && result.formFields) {
+                    const f = document.createElement('form');
+                    f.method = 'POST';
+                    f.action = result.checkoutActionUrl;
+                    f.style.display = 'none';
+                    Object.entries(result.formFields).forEach(([k, v]) => {
+                        const inp = document.createElement('input');
+                        inp.type = 'hidden';
+                        inp.name = k;
+                        inp.value = String(v ?? '');
+                        f.appendChild(inp);
+                    });
+                    document.body.appendChild(f);
+                    f.submit();
                     return;
                 }
                 if (!response.ok || !result.checkoutUrl) throw new Error(result.error || 'Could not start checkout.');
@@ -6312,6 +6592,7 @@ const JEVEXA_PLANS = {
     let onlineState = typeof navigator === 'undefined' || navigator.onLine !== false;
     let checkInFlight = null;
     let recoveryTimer = null;
+    let consecutiveProbeFailures = 0;
     const subscribers = new Set();
 
     function syncConnectivityDom(isOnline) {
@@ -6383,23 +6664,29 @@ const JEVEXA_PLANS = {
         if (checkInFlight) return checkInFlight;
         checkInFlight = (async () => {
             const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timeoutId = controller ? window.setTimeout(() => controller.abort(), 4000) : null;
+            const timeoutId = controller ? window.setTimeout(() => controller.abort(), 5000) : null;
             try {
                 const res = await fetch('/api/health', {
                     method: 'HEAD',
                     cache: 'no-store',
                     signal: controller?.signal
                 });
-                // Any HTTP response from origin (< 500 or 500 app error) confirms active network reachability
-                const reachable = res && typeof res.status === 'number' && res.status < 502;
-                return setOnlineState(reachable, { notifyToast });
+                // Any HTTP response from origin confirms an active internet connection.
+                if (res && typeof res.status === 'number') {
+                    consecutiveProbeFailures = 0;
+                    return setOnlineState(true, { notifyToast });
+                }
+                return onlineState;
             } catch (err) {
-                // Only treat explicit browser offline or real network transport errors as offline (ignore manual aborts when navigator.onLine is true)
                 if (typeof navigator !== 'undefined' && navigator.onLine === false) {
                     return setOnlineState(false, { notifyToast });
                 }
+                // Never trigger a false persistent offline bar on a single transient probe error when navigator.onLine is true.
                 if (err?.name !== 'AbortError') {
-                    return setOnlineState(false, { notifyToast });
+                    consecutiveProbeFailures += 1;
+                    if (consecutiveProbeFailures >= 2) {
+                        return setOnlineState(false, { notifyToast });
+                    }
                 }
                 return onlineState;
             } finally {
@@ -6443,10 +6730,11 @@ const JEVEXA_PLANS = {
             if (typeof navigator !== 'undefined' && navigator.onLine === false) {
                 return setOnlineState(false, { notifyToast: true });
             }
-            void probeConnectivity({ notifyToast: true });
+            void probeConnectivity({ notifyToast: false });
             return onlineState;
         },
         reportSuccess() {
+            consecutiveProbeFailures = 0;
             if (!onlineState && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
                 setOnlineState(true, { notifyToast: true });
             }

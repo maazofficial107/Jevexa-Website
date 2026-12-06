@@ -94,6 +94,10 @@
                     <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-bottom:14px;">1. Select Your Subscription Plan</h2>
 
                     <div class="checkout-plan-tabs" role="tablist" aria-label="Choose JEVEXA plan">
+                        <button type="button" class="checkout-plan-tab" data-checkout-plan="free" aria-selected="false">
+                            <strong>Free</strong>
+                            <span>$0</span>
+                        </button>
                         <button type="button" class="checkout-plan-tab" data-checkout-plan="lite" aria-selected="false">
                             <strong>Lite</strong>
                             <span>$5/mo</span>
@@ -112,9 +116,21 @@
                         </button>
                     </div>
 
-                    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:24px;">
+                    <div id="checkoutCycleRow" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px;">
                         <button type="button" class="btn btn-primary" data-checkout-cycle="monthly" id="checkoutMonthlyBtn" style="flex:1; min-width:140px; justify-content:center;">Monthly Billing</button>
                         <button type="button" class="btn btn-outline" data-checkout-cycle="annual" id="checkoutAnnualBtn" style="flex:1; min-width:140px; justify-content:center;">Annual Billing (Save 20%)</button>
+                    </div>
+
+                    <div id="checkoutGatewayRow" style="margin-bottom:20px;">
+                        <span style="display:block; font-size:0.84rem; font-weight:600; color:var(--text-secondary); margin-bottom:8px;">Payment Method</span>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                            <button type="button" class="checkout-gateway-btn active" data-checkout-provider="safepay" id="providerSafepayBtn" aria-pressed="true">
+                                <i class="fas fa-credit-card"></i> Card / SafePay
+                            </button>
+                            <button type="button" class="checkout-gateway-btn" data-checkout-provider="payfast" id="providerPayfastBtn" aria-pressed="false">
+                                <i class="fas fa-shield-halved"></i> Card / PayFast
+                            </button>
+                        </div>
                     </div>
 
                     <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:12px;">2. Account &amp; Payment Confirmation</h2>
@@ -222,7 +238,7 @@
                     <div>
                         <h4>Company</h4>
                         <a href="/about">About Us</a>
-                        <a href="/privacy-policy#security">Security</a>
+                        <a href="/security">Security</a>
                         <a href="/contact">Contact</a>
                     </div>
                     <div>
@@ -240,6 +256,8 @@
         </div>
     </footer>
 
+    <script src="/config.js" onerror="this.remove()"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
     <script>
         (function () {
             const toggle = document.getElementById('mobileToggle');
@@ -261,6 +279,16 @@
             }
 
             const PLANS = {
+                free: {
+                    name: 'JEVEXA Free Plan',
+                    tagline: 'Explore all 10 live tools with 100 welcome credits',
+                    monthlyPrice: 0,
+                    annualPrice: 0,
+                    monthlyCredits: '100 welcome credits (zero daily cap)',
+                    annualCredits: '100 welcome credits (zero daily cap)',
+                    engines: 'Core Engine (1.0x)',
+                    perks: 'Image uploads (up to 5 MB)'
+                },
                 lite: {
                     name: 'JEVEXA Lite Plan',
                     tagline: 'Fast daily AI & document workflows',
@@ -304,14 +332,54 @@
             };
 
             const params = new URLSearchParams(window.location.search || '');
-            const rawPlan = (params.get('plan') || 'pro').trim().toLowerCase();
-            const aliasMap = { starter: 'lite', lite: 'lite', pro: 'pro', business: 'max', max: 'max', ultra: 'ultra' };
-            let selectedPlan = aliasMap[rawPlan] || 'pro';
-            const rawCycle = (params.get('cycle') || 'monthly').trim().toLowerCase();
+            const aliasMap = { free: 'free', starter: 'lite', lite: 'lite', pro: 'pro', business: 'max', max: 'max', ultra: 'ultra' };
+            const queryPlan = (params.get('plan') || '').trim().toLowerCase();
+            let storedPlan = '';
+            let storedCycle = '';
+            try {
+                storedPlan = (sessionStorage.getItem('jevexa_checkout_plan') || '').trim().toLowerCase();
+                storedCycle = (sessionStorage.getItem('jevexa_checkout_cycle') || '').trim().toLowerCase();
+            } catch (_) {}
+            let selectedPlan = aliasMap[queryPlan] || aliasMap[storedPlan] || 'pro';
+            const rawCycle = (params.get('cycle') || storedCycle || 'monthly').trim().toLowerCase();
             let selectedCycle = (rawCycle === 'annual' || rawCycle === 'yearly') ? 'annual' : 'monthly';
+            const cfg = window.JEVEXA_SUPABASE_CONFIG || {};
+            const providers = cfg.paymentProviders || {};
+            let selectedProvider = providers.safepay ? 'safepay' : (providers.payfast ? 'payfast' : 'safepay');
+
+            const providerBtns = document.querySelectorAll('[data-checkout-provider]');
+            providerBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    selectedProvider = btn.getAttribute('data-checkout-provider') || 'safepay';
+                    providerBtns.forEach(b => {
+                        const active = b === btn;
+                        b.classList.toggle('active', active);
+                        b.setAttribute('aria-pressed', String(active));
+                    });
+                });
+            });
+            providerBtns.forEach(b => {
+                const active = b.getAttribute('data-checkout-provider') === selectedProvider;
+                b.classList.toggle('active', active);
+                b.setAttribute('aria-pressed', String(active));
+            });
+
+            function persistSelection() {
+                try {
+                    sessionStorage.setItem('jevexa_checkout_plan', selectedPlan);
+                    sessionStorage.setItem('jevexa_checkout_cycle', selectedCycle);
+                } catch (_) {}
+                try {
+                    const nextUrl = new URL(window.location.href);
+                    nextUrl.searchParams.set('plan', selectedPlan);
+                    nextUrl.searchParams.set('cycle', selectedCycle);
+                    window.history.replaceState(null, '', nextUrl.pathname + nextUrl.search);
+                } catch (_) {}
+            }
 
             function renderSummary() {
                 const plan = PLANS[selectedPlan] || PLANS.pro;
+                const isFree = selectedPlan === 'free';
                 const isAnnual = selectedCycle === 'annual';
                 const price = isAnnual ? plan.annualPrice : plan.monthlyPrice;
 
@@ -320,6 +388,11 @@
                     btn.classList.toggle('active', active);
                     btn.setAttribute('aria-selected', String(active));
                 });
+
+                const cycleRow = document.getElementById('checkoutCycleRow');
+                const gatewayRow = document.getElementById('checkoutGatewayRow');
+                if (cycleRow) cycleRow.style.display = isFree ? 'none' : 'flex';
+                if (gatewayRow) gatewayRow.style.display = isFree ? 'none' : 'block';
 
                 const monthlyBtn = document.getElementById('checkoutMonthlyBtn');
                 const annualBtn = document.getElementById('checkoutAnnualBtn');
@@ -330,19 +403,27 @@
 
                 document.getElementById('summaryPlanName').textContent = plan.name;
                 document.getElementById('summaryPlanTagline').textContent = plan.tagline;
-                document.getElementById('summaryCycle').textContent = isAnnual ? 'Annual (Save 20%)' : 'Monthly (Auto-renews)';
+                document.getElementById('summaryCycle').textContent = isFree
+                    ? 'Free Forever'
+                    : (isAnnual ? 'Annual (Save 20% · Auto-renews)' : 'Monthly (Auto-renews)');
                 document.getElementById('summaryCredits').textContent = isAnnual ? plan.annualCredits : plan.monthlyCredits;
                 document.getElementById('summaryEngines').textContent = plan.engines;
                 document.getElementById('summaryPerks').textContent = plan.perks;
                 document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}`;
-                document.getElementById('summaryRenewalNote').textContent = isAnnual
-                    ? 'Billed annually · Cancel anytime'
-                    : 'Renews monthly · Cancel anytime';
+                document.getElementById('summaryRenewalNote').textContent = isFree
+                    ? 'No card required · 100 welcome credits'
+                    : (isAnnual ? 'Billed annually · Cancel anytime' : 'Renews monthly · Cancel anytime');
+
+                const submitLabel = document.querySelector('#checkoutSubmitBtn span');
+                if (submitLabel) {
+                    submitLabel.textContent = isFree ? 'Create Free Account' : 'Continue to Payment';
+                }
             }
 
             document.querySelectorAll('[data-checkout-plan]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     selectedPlan = btn.getAttribute('data-checkout-plan') || 'pro';
+                    persistSelection();
                     renderSummary();
                 });
             });
@@ -350,18 +431,66 @@
             document.querySelectorAll('[data-checkout-cycle]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     selectedCycle = btn.getAttribute('data-checkout-cycle') === 'annual' ? 'annual' : 'monthly';
+                    persistSelection();
                     renderSummary();
                 });
             });
 
             renderSummary();
 
+            const statusBox = document.getElementById('checkoutStatus');
+            const showCheckoutStatus = (msg, ok = false) => {
+                if (!statusBox) return;
+                statusBox.style.display = 'block';
+                statusBox.style.background = ok ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)';
+                statusBox.style.color = ok ? '#4ade80' : '#f87171';
+                statusBox.textContent = msg;
+            };
+
+            // Handle gateway return/cancel query flags
+            const paymentFlag = params.get('payment');
+            if (paymentFlag === 'cancelled') {
+                showCheckoutStatus('Payment was cancelled. No charge was made — you can choose another method or retry anytime.', false);
+            } else if (paymentFlag === 'return') {
+                showCheckoutStatus('Payment returned! Verifying your order with the gateway — credits unlock automatically within seconds.', true);
+            }
+
+            let sbClient = null;
+            if (cfg.url && cfg.anonKey && typeof window.supabase?.createClient === 'function') {
+                try { sbClient = window.supabase.createClient(cfg.url, cfg.anonKey); } catch (_) {}
+            }
+            sbClient?.auth?.getSession?.().then(({ data }) => {
+                const emailInput = document.getElementById('checkoutEmail');
+                if (emailInput && data?.session?.user?.email && !emailInput.value) {
+                    emailInput.value = data.session.user.email;
+                }
+            }).catch(() => {});
+
+            function submitPayfastForm(actionUrl, fields) {
+                const f = document.createElement('form');
+                f.method = 'POST';
+                f.action = actionUrl;
+                f.style.display = 'none';
+                Object.entries(fields || {}).forEach(([k, v]) => {
+                    const inp = document.createElement('input');
+                    inp.type = 'hidden';
+                    inp.name = k;
+                    inp.value = String(v ?? '');
+                    f.appendChild(inp);
+                });
+                document.body.appendChild(f);
+                f.submit();
+            }
+
             const form = document.getElementById('checkoutForm');
             const submitBtn = document.getElementById('checkoutSubmitBtn');
-            const statusBox = document.getElementById('checkoutStatus');
 
             form?.addEventListener('submit', async (e) => {
                 e.preventDefault();
+                if (selectedPlan === 'free') {
+                    window.location.assign('/signup');
+                    return;
+                }
                 const email = document.getElementById('checkoutEmail')?.value?.trim() || '';
                 const whatsapp = document.getElementById('checkoutWhatsapp')?.value?.trim() || '';
                 if (!email) return;
@@ -371,6 +500,41 @@
                 statusBox.style.display = 'none';
 
                 try {
+                    const cardAvailable = Boolean(cfg.cardCheckoutAvailable || cfg.safepaySandboxEnabled || cfg.safepayLiveEnabled || cfg.payfastEnabled);
+                    let accessToken = '';
+                    if (sbClient?.auth?.getSession) {
+                        const { data: sessData } = await sbClient.auth.getSession().catch(() => ({ data: null }));
+                        accessToken = sessData?.session?.access_token || '';
+                    }
+
+                    if (cardAvailable && accessToken) {
+                        const res = await fetch('/api/billing/checkout', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${accessToken}`
+                            },
+                            body: JSON.stringify({
+                                plan: selectedPlan,
+                                cycle: selectedCycle === 'annual' ? 'yearly' : 'monthly',
+                                provider: selectedProvider
+                            })
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.checkoutUrl) {
+                            window.location.assign(data.checkoutUrl);
+                            return;
+                        }
+                        if (res.ok && data.provider === 'payfast' && data.checkoutActionUrl && data.formFields) {
+                            submitPayfastForm(data.checkoutActionUrl, data.formFields);
+                            return;
+                        }
+                        if (res.status !== 403 && res.status !== 503) {
+                            showCheckoutStatus(data.error || 'Could not initiate card checkout. Please retry or use another payment method.', false);
+                            return;
+                        }
+                    }
+
                     const res = await fetch('/api/billing/request-activation', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -378,29 +542,27 @@
                             plan: selectedPlan,
                             cycle: selectedCycle === 'annual' ? 'yearly' : 'monthly',
                             email,
-                            whatsapp
+                            whatsapp,
+                            notes: cardAvailable && !accessToken ? `Preferred gateway: ${selectedProvider} (submitted while signed out)` : `Gateway: ${selectedProvider}`
                         })
                     });
                     const data = await res.json().catch(() => ({}));
-                    statusBox.style.display = 'block';
                     if (res.ok && data.ok) {
-                        statusBox.style.background = 'rgba(34, 197, 94, 0.15)';
-                        statusBox.style.color = '#4ade80';
-                        statusBox.textContent = data.message || 'Checkout request received! We will send your payment link to your inbox shortly (within 24 hours Mon–Sat).';
+                        showCheckoutStatus(
+                            cardAvailable && !accessToken
+                                ? `Request ${data.referenceId} saved! Sign in at /login and return to /checkout for instant card payment, or check ${email} for your payment link.`
+                                : (data.message || 'Checkout request received! We will send your payment link to your inbox shortly (within 24 hours Mon–Sat).'),
+                            true
+                        );
                         form.reset();
                     } else {
-                        statusBox.style.background = 'rgba(239, 68, 68, 0.15)';
-                        statusBox.style.color = '#f87171';
-                        statusBox.textContent = data.error || 'Could not initiate checkout right now. Please email billing@jevexa.net.';
+                        showCheckoutStatus(data.error || 'Could not initiate checkout right now. Please email billing@jevexa.net.', false);
                     }
                 } catch {
-                    statusBox.style.display = 'block';
-                    statusBox.style.background = 'rgba(239, 68, 68, 0.15)';
-                    statusBox.style.color = '#f87171';
-                    statusBox.textContent = 'Network error. Please email billing@jevexa.net or call +92 323 7776107.';
+                    showCheckoutStatus('Network error. Please email billing@jevexa.net or call +92 323 7776107.', false);
                 } finally {
                     submitBtn.disabled = false;
-                    submitBtn.innerHTML = '<span>Continue to Payment</span> <i class="fas fa-arrow-right"></i>';
+                    submitBtn.innerHTML = `<span>${selectedPlan === 'free' ? 'Create Free Account' : 'Continue to Payment'}</span> <i class="fas fa-arrow-right"></i>`;
                 }
             });
         })();

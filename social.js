@@ -114,18 +114,29 @@
     const exportCalendarCsvBtn = document.getElementById('socialExportCalendarCsvBtn');
     const exportCalendarJsonBtn = document.getElementById('socialExportCalendarJsonBtn');
 
+    function formatTopicSnippet(topic = '', maxLen = 46) {
+        const clean = String(topic || '').replace(/\s+/g, ' ').trim();
+        if (!clean || clean.length <= maxLen) return clean;
+        const sliced = clean.slice(0, maxLen);
+        const lastSpace = sliced.lastIndexOf(' ');
+        if (lastSpace >= Math.floor(maxLen * 0.5)) {
+            return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, '');
+        }
+        return sliced;
+    }
+
     const DEFAULT_POST = {
         platform: 'linkedin',
         platform_limit: 3000,
-        post_body: `Launching an AI tool stack should accelerate your team, not create more friction.\n\nMost businesses make the mistake of stitching together 6 different subscriptions with fragmented billing.\n\nHere is how we solved it with JEVEXA:\n1. 10 specialized tools in 1 studio\n2. Unified credit wallet with zero per-seat fees\n3. Deterministic fallbacks that guarantee 99.9% uptime\n\nWhat is the #1 tool in your stack that still requires too much manual work?`,
+        post_body: `Launching an AI tool stack should accelerate your team, not create more friction.\n\nMost businesses make the mistake of stitching together 6 different subscriptions with fragmented billing.\n\nHere is how we solved it with JEVEXA:\n1. 10 specialized tools in 1 studio\n2. Unified credit wallet with zero per-seat fees\n3. Multi-provider AI routing with automatic fallbacks\n\nWhat is the #1 tool in your stack that still requires too much manual work?`,
         hooks: [
-            { text: "Stop paying 6 different AI subscriptions when 1 unified studio does the job.", score: 96 },
-            { text: "The biggest bottleneck in business AI isn't the model. It's the workflow glue.", score: 92 },
-            { text: "POV: You cut your AI software expenses by 60% without losing quality.", score: 88 }
+            { text: "Stop paying 6 different AI subscriptions when 1 unified studio does the job.", label: "Direct Contrast" },
+            { text: "The biggest bottleneck in business AI isn't the model. It's the workflow glue.", label: "Core Insight" },
+            { text: "One unified credit wallet across 10 AI tools — zero per-seat lock-in.", label: "Value Angle" }
         ],
         hashtags: ['#BusinessAI', '#Productivity', '#Automation', '#TechInsights', '#SaaS'],
         best_time: 'Tuesday at 10:00 AM EST',
-        strategy_tip: 'Ask an open-ended question in the final line to drive high-value comments in the first 60 minutes.'
+        strategy_tip: 'Ask an open-ended question in the final line to invite thoughtful replies from your audience.'
     };
 
     const PRESETS = {
@@ -164,11 +175,13 @@
         const normTone = tone || 'professional';
         const normCta = cta || 'Drop your thoughts below!';
         const cleanTopic = topic.trim();
+        const topicSnippet = formatTopicSnippet(cleanTopic, 44);
+        const shortSnippet = formatTopicSnippet(cleanTopic, 38);
 
         const hookList = [
-            { text: `Most operators get ${cleanTopic.slice(0, 42)} wrong. Here is the framework that changed our trajectory:`, score: 96 },
-            { text: `If you are building around ${cleanTopic.slice(0, 38)}, stop scrolling. 3 core takeaways:`, score: 92 },
-            { text: `The single biggest shift we made in ${cleanTopic.slice(0, 36)} this quarter (and why it worked):`, score: 88 }
+            { text: `Most teams get ${topicSnippet} wrong. Here is the framework that changed our trajectory:`, label: "Framework Angle" },
+            { text: `Building around ${shortSnippet}? Here are 3 core takeaways:`, label: "Key Takeaways" },
+            { text: `The biggest shift we made in ${shortSnippet} this quarter (and why it worked):`, label: "Case Insight" }
         ];
 
         let postBody = '';
@@ -178,7 +191,7 @@
 
         if (normPlatform === 'twitter' || normPlatform === 'x') {
             platformLimit = 280;
-            postBody = `Most teams overcomplicate ${cleanTopic.slice(0, 45)}.\n\nThe real secret? Automate the repetitive steps, personalize where it matters, and measure weekly.\n\n${normCta}`;
+            postBody = `Most teams overcomplicate ${formatTopicSnippet(cleanTopic, 52)}.\n\nThe real secret? Automate the repetitive steps, personalize where it matters, and measure weekly.\n\n${normCta}`;
             hashtags = ['#AI', '#BuildInPublic', '#Productivity'];
             bestTime = 'Monday-Friday at 12:15 PM EST';
         } else if (normPlatform === 'threads') {
@@ -237,11 +250,12 @@
             hooksContainer.innerHTML = '';
             const hooks = Array.isArray(data.hooks) ? data.hooks : [];
             hooks.forEach((hook, i) => {
+                const angleLabel = hook.label || ['Opening Angle', 'Takeaway Hook', 'Narrative Hook'][i] || `Angle #${i + 1}`;
                 const div = document.createElement('div');
                 div.className = 'social-hook-item glass';
                 div.innerHTML = `
                     <div class="social-hook-header" style="display:flex; justify-content:space-between; align-items:center; width:100%;">
-                        <span class="social-hook-score"><i class="fas fa-fire"></i> ${hook.score || 90}% Impact</span>
+                        <span class="social-hook-score"><i class="fas fa-sparkles"></i> ${escapeHtml(angleLabel)}</span>
                         <button type="button" class="btn btn-xs btn-outline social-use-hook-btn" data-hook-index="${i}">
                             <i class="fas fa-arrow-down-long"></i> Use Hook
                         </button>
@@ -637,7 +651,7 @@
         if (exportDraftBtn) {
             bindSafe(exportDraftBtn, 'click', () => {
                 if (!postBodyEl) return;
-                const fullContent = `${postBodyEl.value}\n\nHashtags: ${(state.currentPost?.hashtags || []).join(' ')}\n\nOptimal Posting Time: ${bestTimeEl?.textContent || 'Peak engagement window'}\nViral Impact Score: ${state.currentPost?.hooks?.[0]?.score || 95}%`;
+                const fullContent = `${postBodyEl.value}\n\nHashtags: ${(state.currentPost?.hashtags || []).join(' ')}\n\nSuggested Posting Window: ${bestTimeEl?.textContent || 'Peak engagement window'}`;
                 const filename = `Social_Draft_${platformSelect?.value || 'post'}_${new Date().toISOString().split('T')[0]}.txt`;
                 downloadFile(filename, fullContent, 'text/plain;charset=utf-8;');
                 window.showToast?.('Draft exported as text file!');

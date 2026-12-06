@@ -373,10 +373,9 @@
         const netMargin = Math.round((netProfit / (revenue || 1)) * 1000) / 10;
         const ltvCac = Math.round((b.ltv / (b.cac || 1)) * 10) / 10;
 
-        const growthFactor = (b.growth || 12) / 100;
-        const conservative = Math.round(revenue * (1 + (growthFactor * 0.5)));
-        const expected = Math.round(revenue * (1 + growthFactor));
-        const aggressive = Math.round(revenue * (1 + (growthFactor * 1.6)));
+        const conservative = Math.round(revenue * 1.06);
+        const expected = Math.round(revenue * 1.15);
+        const aggressive = Math.round(revenue * 1.25);
 
         const kpis = {
             mrr,

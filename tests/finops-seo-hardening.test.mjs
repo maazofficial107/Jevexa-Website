@@ -27,7 +27,7 @@ function makeChatReq(body, extraHeaders = {}) {
   });
 }
 
-test("FinOps: Free daily 15 credit burn cap blocks excess usage with 429", async () => {
+test("FinOps: Free plan enforces zero artificial daily credit spend cap when balance is available", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = new URL(input);
@@ -36,15 +36,19 @@ test("FinOps: Free daily 15 credit burn cap blocks excess usage with 429", async
     if (url.pathname === "/rest/v1/credit_transactions") {
       return Response.json([{ amount: -10 }, { amount: -5 }]);
     }
+    if (url.hostname.includes("groq.com") || url.hostname.includes("openrouter.ai")) {
+      return Response.json({
+        choices: [{ message: { content: "Zero daily cap reply" } }],
+        usage: { total_tokens: 40 }
+      });
+    }
     return Response.json([], { status: 200 });
   };
   try {
     const res = await worker.fetch(makeChatReq({ message: "Hello" }), baseEnv);
-    assert.equal(res.status, 429);
+    assert.notEqual(res.status, 429);
     const data = await res.json();
-    assert.equal(data.code, "daily_burn_limit_reached");
-    assert.equal(data.dailyLimit, 15);
-    assert.equal(data.dailyUsed, 15);
+    assert.notEqual(data.code, "daily_burn_limit_reached");
   } finally {
     globalThis.fetch = originalFetch;
   }

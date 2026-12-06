@@ -230,6 +230,42 @@
         ));
     }
 
+    const GUEST_CONTENT_TRIES_KEY = 'jevexa_guest_content_tries_used';
+    const GUEST_CONTENT_MAX_TRIES = 3;
+
+    function getGuestContentTriesUsed() {
+        try {
+            const val = parseInt(localStorage.getItem(GUEST_CONTENT_TRIES_KEY) || '0', 10);
+            return Number.isFinite(val) && val > 0 ? Math.min(GUEST_CONTENT_MAX_TRIES, val) : 0;
+        } catch (_) { return 0; }
+    }
+
+    function setGuestContentTriesUsed(count) {
+        const clamped = Math.max(0, Math.min(GUEST_CONTENT_MAX_TRIES, Number(count) || 0));
+        try { localStorage.setItem(GUEST_CONTENT_TRIES_KEY, String(clamped)); } catch (_) {}
+        return clamped;
+    }
+
+    async function syncGuestContentBanner() {
+        const banner = document.getElementById('contentGuestBanner');
+        const textEl = document.getElementById('contentGuestText');
+        if (!banner || !textEl) return;
+        let session = null;
+        try { session = await getSession(); } catch (_) {}
+        if (session) {
+            banner.hidden = true;
+            return;
+        }
+        const used = getGuestContentTriesUsed();
+        const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - used);
+        banner.hidden = false;
+        textEl.innerHTML = rem > 0
+            ? `Free guest preview: <strong>${rem} of ${GUEST_CONTENT_MAX_TRIES}</strong> tries remaining · Sign up for 100 free credits`
+            : `All <strong>${GUEST_CONTENT_MAX_TRIES}</strong> free guest tries used · Sign up free for 100 welcome credits`;
+    }
+    void syncGuestContentBanner();
+    window.addEventListener('jevexa:auth-changed', () => { void syncGuestContentBanner(); });
+
     bindSafe(form, 'submit', async event => {
         event.preventDefault();
         if (requestInFlight) return;
@@ -260,18 +296,92 @@
             return;
         }
         if (!session) {
-            requestInFlight = false;
-            generateButton.disabled = false;
-            if (typeof window.showToast === 'function') {
-                window.showToast('Please create an account or sign in to use the Content Generator.');
+            const triesUsed = getGuestContentTriesUsed();
+            const trimmedGuestTopic = topicInput.value.trim();
+            if (triesUsed >= GUEST_CONTENT_MAX_TRIES) {
+                requestInFlight = false;
+                generateButton.disabled = false;
+                if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('content');
+                const msg = 'You have used all 3 free guest tries! Create a free account for 100 welcome credits.';
+                if (typeof window.showToast === 'function') window.showToast(msg);
+                setStatus(msg, 'info');
+                if (typeof window.openAuthModal === 'function') window.openAuthModal('signup');
+                else if (typeof window.openLogin === 'function') window.openLogin();
+                return;
             }
-            setStatus('Please create an account or sign in to generate content.', 'info');
-            if (typeof window.openAuthModal === 'function') {
-                window.openAuthModal('signup');
-            } else if (typeof window.openLogin === 'function') {
-                window.openLogin();
-            } else {
-                setStatus('Sign-in is unavailable right now. Please try again later.', 'error');
+            if (!trimmedGuestTopic) {
+                requestInFlight = false;
+                generateButton.disabled = false;
+                topicInput.focus();
+                setStatus('Please enter a topic or brief before generating content.', 'error');
+                return;
+            }
+            let guestReqId;
+            try { guestReqId = createRequestId(); } catch (err) {
+                requestInFlight = false;
+                generateButton.disabled = false;
+                setStatus(err.message, 'error');
+                return;
+            }
+            copyButton.disabled = true;
+            downloadButton.disabled = true;
+            if (downloadMdButton) downloadMdButton.disabled = true;
+            showContentProcessing();
+            setStatus(`Generating guest preview (${GUEST_CONTENT_MAX_TRIES - triesUsed} tries left)…`, 'info');
+            const guestCtrl = new AbortController();
+            const guestTimer = setTimeout(() => guestCtrl.abort(), 30000);
+            try {
+                const res = await fetch('/api/guest/content', {
+                    method: 'POST',
+                    signal: guestCtrl.signal,
+                    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': guestReqId },
+                    body: JSON.stringify({
+                        topic: trimmedGuestTopic,
+                        type: typeInput.value,
+                        tone: toneInput.value,
+                        length: lengthInput.value,
+                        requestId: guestReqId
+                    })
+                });
+                const payload = await res.json().catch(() => ({}));
+                clearContentProcessing();
+                if (!res.ok) {
+                    if (payload?.code === 'guest_limit_reached') {
+                        setGuestContentTriesUsed(GUEST_CONTENT_MAX_TRIES);
+                        void syncGuestContentBanner();
+                        if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('content');
+                        setStatus(payload.error || 'Free guest tries used! Sign up free for 100 credits.', 'info');
+                        window.openAuthModal?.('signup');
+                        return;
+                    }
+                    throw new Error(payload.error || 'Guest content preview could not be completed.');
+                }
+                const nextUsed = setGuestContentTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
+                const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - nextUsed);
+                void syncGuestContentBanner();
+                output.textContent = payload.content || '';
+                copyButton.disabled = false;
+                downloadButton.disabled = false;
+                if (downloadMdButton) downloadMdButton.disabled = false;
+                window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(output.parentNode, 0, {
+                    id: 'contentCreditReceipt',
+                    allowZero: true,
+                    tier: 'lite',
+                    note: rem > 0 ? `Guest preview · ${rem} free ${rem === 1 ? 'try' : 'tries'} left` : 'Last guest try used · Sign up for 100 free credits'
+                });
+                setStatus(
+                    rem > 0
+                        ? `Content generated! (${rem} free guest ${rem === 1 ? 'try' : 'tries'} remaining — sign up for 100 free credits).`
+                        : 'Content generated! All 3 free guest tries used — create a free account for 100 welcome credits.',
+                    'success'
+                );
+            } catch (err) {
+                clearContentProcessing();
+                setStatus(err?.name === 'AbortError' ? 'Request timed out. Please try again.' : (err?.message || 'Could not generate guest preview.'), 'error');
+            } finally {
+                clearTimeout(guestTimer);
+                requestInFlight = false;
+                generateButton.disabled = false;
             }
             return;
         }
@@ -855,6 +965,7 @@
             closeHistoryDrawer();
             updateHistoryUI();
             renderHistoryDrawer();
+            void syncGuestContentBanner();
         }
     };
     updateHistoryUI();

@@ -17,6 +17,7 @@ const urls = [
   // Canonical Clean Subpages
   'https://jevexa.net/pricing',
   'https://jevexa.net/about',
+  'https://jevexa.net/security',
   'https://jevexa.net/contact',
   'https://jevexa.net/privacy-policy',
   'https://jevexa.net/terms',
@@ -118,6 +119,7 @@ async function verifyLive() {
     'https://jevexa.net/tools/outreach',
     'https://jevexa.net/pricing',
     'https://jevexa.net/about',
+    'https://jevexa.net/security',
     'https://jevexa.net/contact',
     'https://jevexa.net/privacy-policy',
     'https://jevexa.net/terms',

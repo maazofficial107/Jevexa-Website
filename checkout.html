@@ -391,8 +391,10 @@
 
                 const cycleRow = document.getElementById('checkoutCycleRow');
                 const gatewayRow = document.getElementById('checkoutGatewayRow');
+                const emailInput = document.getElementById('checkoutEmail');
                 if (cycleRow) cycleRow.style.display = isFree ? 'none' : 'flex';
                 if (gatewayRow) gatewayRow.style.display = isFree ? 'none' : 'block';
+                if (emailInput) emailInput.required = !isFree;
 
                 const monthlyBtn = document.getElementById('checkoutMonthlyBtn');
                 const annualBtn = document.getElementById('checkoutAnnualBtn');

@@ -4090,7 +4090,9 @@ test("Worker serves public pages (/privacy-policy, /terms, /about, /contact) wit
     { path: "/about", expectedAsset: "/about.html" },
     { path: "/about-us", expectedAsset: "/about.html" },
     { path: "/contact", expectedAsset: "/contact.html" },
-    { path: "/contact-us", expectedAsset: "/contact.html" }
+    { path: "/contact-us", expectedAsset: "/contact.html" },
+    { path: "/security", expectedAsset: "/security.html" },
+    { path: "/security/", expectedAsset: "/security.html" }
   ];
 
   for (const { path, expectedAsset } of routes) {

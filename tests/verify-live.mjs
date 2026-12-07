@@ -1,3 +1,4 @@
+import http from 'node:http';
 import https from 'node:https';
 
 const urls = [
@@ -19,6 +20,7 @@ const urls = [
   'https://jevexa.net/login',
   'https://jevexa.net/signup',
   'https://jevexa.net/forgot-password',
+  'https://jevexa.net/reset-password',
   'https://jevexa.net/about',
   'https://jevexa.net/security',
   'https://jevexa.net/contact',
@@ -28,6 +30,11 @@ const urls = [
   'https://jevexa.net/service-delivery-policy',
   'https://jevexa.net/checkout',
   'https://jevexa.net/admin',
+  // Minified Bundle & Client Controllers
+  'https://jevexa.net/assets/bundle.min.css',
+  'https://jevexa.net/assets/js/nav-auth.min.js',
+  'https://jevexa.net/assets/js/script.min.js',
+  'https://jevexa.net/assets/js/credits.min.js',
   // CSS Assets
   'https://jevexa.net/styles.css',
   'https://jevexa.net/premium.css',
@@ -53,8 +60,9 @@ const urls = [
 async function checkUrlRaw(url, options = {}) {
   const method = options.method || 'GET';
   const customHeaders = options.headers || {};
+  const transport = url.startsWith('http://') ? http : https;
   return new Promise((resolve) => {
-    const req = https.request(url, {
+    const req = transport.request(url, {
       method,
       headers: {
         'User-Agent': 'JevexaLiveVerification/2.0',
@@ -199,13 +207,15 @@ async function verifyLive() {
   console.log(`${healthOk ? '✅' : '❌'} Health Payload Integrity: ${healthOk ? 'Valid' : 'Invalid'}`);
 
   const configRes = await checkUrl('https://jevexa.net/config.js');
-  const configOk = configRes.data.includes('window.JEVEXA_SUPABASE_CONFIG');
+  const configOk = configRes.data.includes('window.JEVEXA_SUPABASE_CONFIG') && configRes.data.includes('"paymentsPaused":true');
   if (!configOk) allOk = false;
-  console.log(`${configOk ? '✅' : '❌'} Config Script Content: ${configOk ? 'Valid' : 'Invalid'}`);
+  console.log(`${configOk ? '✅' : '❌'} Config Script Content (paymentsPaused:true): ${configOk ? 'Valid' : 'Invalid'}`);
 
-  // 6. www.jevexa.net -> https://jevexa.net 301 Redirects & Auth Bootstrap 401 Gate
-  console.log('\n--- 4. www -> apex 301 Redirects & Auth Gate ---');
+  // 6. www.jevexa.net -> https://jevexa.net 301 Redirects, No-307 HTML Checks & Auth Bootstrap 401 Gate
+  console.log('\n--- 4. www -> apex 301 Redirects, Zero-307 HTML & Auth Gate ---');
   const wwwChecks = [
+    { url: 'http://www.jevexa.net/', expectedLocation: 'https://jevexa.net/' },
+    { url: 'http://www.jevexa.net/pricing?plan=pro', expectedLocation: 'https://jevexa.net/pricing?plan=pro' },
     { url: 'https://www.jevexa.net/', expectedLocation: 'https://jevexa.net/' },
     { url: 'https://www.jevexa.net/pricing?plan=pro', expectedLocation: 'https://jevexa.net/pricing?plan=pro' },
     { url: 'https://www.jevexa.net/login', expectedLocation: 'https://jevexa.net/login' }
@@ -216,6 +226,18 @@ async function verifyLive() {
     if (!pass) allOk = false;
     console.log(`${pass ? '✅' : '❌'} ${r.status} ${w.url} -> ${r.location}`);
   }
+
+  for (const htmlUrl of ['https://jevexa.net/index.html', 'https://jevexa.net/pricing.html']) {
+    const r = await checkUrlRaw(htmlUrl);
+    const pass = r.status === 200;
+    if (!pass) allOk = false;
+    console.log(`${pass ? '✅' : '❌'} RAW ${r.status} ${htmlUrl} (no 307)`);
+  }
+
+  const notFoundRes = await checkUrlRaw('https://jevexa.net/404.html');
+  const notFoundOk = notFoundRes.status === 404;
+  if (!notFoundOk) allOk = false;
+  console.log(`${notFoundOk ? '✅' : '❌'} RAW ${notFoundRes.status} https://jevexa.net/404.html`);
 
   const unauthBootstrap = await checkUrlRaw('https://jevexa.net/api/auth/bootstrap', { method: 'POST' });
   const bootstrapGateOk = unauthBootstrap.status === 401;

@@ -7231,10 +7231,22 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
       }
     }
   };
-  for (const cleanRoute of ["/about", "/pricing", "/contact", "/checkout", "/privacy-policy", "/terms", "/security"]) {
+  for (const cleanRoute of ["/about", "/pricing", "/contact", "/checkout", "/privacy-policy", "/terms", "/security", "/index.html", "/pricing.html", "/about.html", "/contact.html"]) {
     const res = await worker.fetch(new Request(`https://jevexa.net${cleanRoute}`), cfAutoTrailingAssetsEnv);
     assert.equal(res.status, 200, `${cleanRoute} must resolve internally to 200 instead of returning 307 self-redirect`);
   }
+
+  // 2e. 304 Not Modified asset responses are preserved without redirect loops
+  const notModifiedEnv = {
+    ASSETS: {
+      fetch: async () => new Response(null, { status: 304, headers: { ETag: '"v1"' } })
+    }
+  };
+  const notModifiedRes = await worker.fetch(
+    new Request("https://jevexa.net/styles.css", { headers: { "If-None-Match": '"v1"' } }),
+    notModifiedEnv
+  );
+  assert.equal(notModifiedRes.status, 304);
 
   // 3. Health check and POST requests are not disrupted by plain http / x-forwarded-proto
   const healthHttpRes = await worker.fetch(

@@ -11726,9 +11726,11 @@ export default {
         });
       }
       let assetResponse = await env.ASSETS.fetch(request);
+      if (assetResponse.status >= 300 && assetResponse.status < 400 && assetResponse.status !== 304 && assetResponse.headers.get("Location")) {
+        assetResponse = await fetchHtmlAsset(request, env, assetResponse.headers.get("Location"));
+      }
       if (assetResponse.status === 404 && (url.pathname === "/" || url.pathname === "")) {
-        const indexReq = new Request(new URL("/index.html", request.url), request);
-        assetResponse = await env.ASSETS.fetch(indexReq);
+        assetResponse = await fetchHtmlAsset(request, env, "/index.html");
       }
       if (assetResponse.status === 404) {
         const looksLikeStaticFile = /\.(css|js|mjs|png|jpg|jpeg|svg|ico|webp|webmanifest|json|woff2?|ttf|map|xml|txt)$/i.test(url.pathname);

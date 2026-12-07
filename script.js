@@ -869,6 +869,27 @@ let authBusy = false;
 let currentUser = null;
 let authStateRevision = 0;
 let previousLoginFocus = null;
+let logoutInFlightPromise = null;
+let authCreditsAbortController = null;
+
+const initialAuthUrlState = (() => {
+    try {
+        const hash = String(window.location.hash || '');
+        const search = String(window.location.search || '');
+        const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+        const searchParams = new URLSearchParams(search);
+        const errCode = hashParams.get('error_code') || searchParams.get('error_code') || '';
+        const err = hashParams.get('error') || searchParams.get('error') || '';
+        const errDesc = hashParams.get('error_description') || searchParams.get('error_description') || '';
+        const type = hashParams.get('type') || searchParams.get('type') || '';
+        return {
+            hasRecovery: type === 'recovery',
+            error: err || errCode ? { error: err, errorCode: errCode, description: errDesc } : null
+        };
+    } catch (_) {
+        return { hasRecovery: false, error: null };
+    }
+})();
 
 function getPersistedSession() {
     try {
@@ -972,7 +993,7 @@ function closeLogin(clearPending = false) {
         }
         previousLoginFocus = null;
     }
-    if (window.location.pathname === '/login' || window.location.pathname === '/signup') {
+    if (window.location.pathname === '/login' || window.location.pathname === '/signup' || window.location.pathname === '/forgot-password' || window.location.pathname === '/reset-password') {
         try {
             window.history.replaceState(null, '', '/');
         } catch (_) {}
@@ -996,9 +1017,13 @@ document.addEventListener('keydown', event => {
             accountBackdrop.style.display = 'none';
         }
         const profilePanel = document.getElementById('jevexaProfilePanel');
-        if (profilePanel && profilePanel.style.display !== 'none') {
+        if (profilePanel && (profilePanel.classList.contains('open') || profilePanel.style.display !== 'none')) {
+            const wasInside = profilePanel.contains(document.activeElement);
+            profilePanel.classList.remove('open');
             profilePanel.style.display = 'none';
-            document.getElementById('jevexaAccountUI')?.querySelector('button')?.setAttribute('aria-expanded', 'false');
+            const toggleBtn = document.getElementById('jevexaAccountUI')?.querySelector('.jevexa-account-toggle');
+            toggleBtn?.setAttribute('aria-expanded', 'false');
+            if (wasInside) toggleBtn?.focus({ preventScroll: true });
         }
     }
     const modal = document.getElementById('loginModal');
@@ -1035,14 +1060,30 @@ document.addEventListener('submit', event => {
 });
 
 function getFriendlyAuthError(error, action = 'login') {
-    const message = String(error?.message || '').toLowerCase();
+    const message = String(error?.message || error?.description || '').toLowerCase();
+    const code = String(error?.code || error?.errorCode || '').toLowerCase();
     const status = Number(error?.status || 0);
 
-    if (status === 429 || message.includes('rate limit') || message.includes('too many')) {
+    if (status === 429 || message.includes('rate limit') || message.includes('too many') || message.includes('over_email_send_rate_limit')) {
         return 'Too many attempts. Please wait a moment and try again.';
+    }
+    if (message.includes('timed out') || message.includes('timeout') || error?.name === 'AbortError') {
+        return 'Request timed out. Please check your internet connection and try again.';
+    }
+    if (code === 'otp_expired' || message.includes('otp_expired') || message.includes('token has expired') || message.includes('link is invalid') || message.includes('expired')) {
+        return 'This verification or password reset link has expired. Please request a new one.';
+    }
+    if (message.includes('auth session missing') || message.includes('session_not_found')) {
+        return 'Your reset session expired. Please request a new password reset link.';
+    }
+    if (message.includes('different from the old password') || code === 'same_password') {
+        return 'Your new password must be different from your current password.';
     }
     if (message.includes('provider is not enabled') || message.includes('validation_failed')) {
         return 'This sign-in method is not enabled yet. Please use email login.';
+    }
+    if (message.includes('signups not allowed') || message.includes('signup is disabled')) {
+        return 'New account registration is currently disabled. Please contact support.';
     }
 
     if (message.includes('invalid login credentials')) {
@@ -1050,7 +1091,7 @@ function getFriendlyAuthError(error, action = 'login') {
     }
 
     if (message.includes('email not confirmed')) {
-        return 'Please verify your email before logging in.';
+        return 'Please verify your email before logging in. Check your inbox and spam folder.';
     }
 
     if (message.includes('user already registered') || message.includes('already registered')) {
@@ -1061,16 +1102,22 @@ function getFriendlyAuthError(error, action = 'login') {
         return 'Please enter a valid email address.';
     }
 
-    if (message.includes('password should be at least') || message.includes('password')) {
-        if (action === 'signup') return 'Password must be at least 6 characters.';
+    if (message.includes('password should be at least') || code === 'weak_password' || message.includes('password')) {
+        if (action === 'signup' || action === 'recovery') return 'Password must be at least 6 characters.';
     }
 
-    if (message.includes('network') || message.includes('fetch')) {
+    if (message.includes('network') || message.includes('fetch') || message.includes('offline')) {
         return 'Connection problem. Please check your internet and try again.';
     }
 
     if (action === 'signup') {
         return 'We could not create your account. Please try again later.';
+    }
+    if (action === 'reset') {
+        return 'Could not send reset email right now. Please try again shortly.';
+    }
+    if (action === 'recovery') {
+        return 'Could not update your password. Please request a fresh reset link.';
     }
 
     return 'Something went wrong. Please try again later.';
@@ -1153,6 +1200,9 @@ function clearAllFieldErrors() {
     setFieldError('signupName', 'signupNameError', '');
     setFieldError('loginEmail', 'loginEmailError', '');
     setFieldError('loginPassword', 'loginPasswordError', '');
+    setFieldError('forgotResetEmail', 'forgotResetEmailError', '');
+    setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', '');
+    setFieldError('recoveryConfirmPassword', 'recoveryConfirmPasswordError', '');
 }
 
 function validateAuthField(fieldId) {
@@ -1217,47 +1267,108 @@ function clearAuthMessage() {
     clearAllFieldErrors();
 }
 
+function isBrowserOfflineForAuth() {
+    if (window.JEVEXA_CONNECTIVITY?.isOnline) {
+        return !window.JEVEXA_CONNECTIVITY.isOnline();
+    }
+    return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+async function ensureAccountWalletProvisioned(session = null) {
+    try {
+        let token = session?.access_token || null;
+        if (!token && supabaseClient?.auth?.getSession) {
+            const res = await withTimeout(supabaseClient.auth.getSession(), 3500, 'Session read timed out').catch(() => null);
+            token = res?.data?.session?.access_token || null;
+        }
+        if (!token) return null;
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 5000);
+        try {
+            const resp = await fetch('/api/auth/bootstrap', {
+                method: 'POST',
+                signal: controller.signal,
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                }
+            });
+            if (!resp.ok) return null;
+            const payload = await resp.json().catch(() => null);
+            if (payload && Number.isFinite(Number(payload.balance))) {
+                return {
+                    balance: Math.max(0, Math.floor(Number(payload.balance))),
+                    plan: typeof payload.plan === 'string' && payload.plan.trim() ? payload.plan.trim().toLowerCase() : 'free'
+                };
+            }
+        } finally {
+            clearTimeout(tid);
+        }
+    } catch (_) {}
+    return null;
+}
+
 async function loginWithGoogle() {
     if (authBusy) return;
     clearAuthMessage();
+    if (isBrowserOfflineForAuth()) {
+        showAuthMessage('You are currently offline. Please check your internet connection and try again.');
+        return;
+    }
     if (!createSupabaseClientInstance()) return showSupabaseUnavailable();
     authBusy = true;
+    setAuthButtonLoading(true, 'Connecting to Google...');
     try {
-        const { error } = await supabaseClient.auth.signInWithOAuth({
-            provider: 'google',
-            options: { redirectTo: window.location.origin }
-        });
+        const { error } = await withTimeout(
+            supabaseClient.auth.signInWithOAuth({
+                provider: 'google',
+                options: { redirectTo: window.location.origin }
+            }),
+            12000,
+            'Google sign-in timed out. Please try again.'
+        );
         if (error) {
             console.error('Google login error:', error);
             showAuthMessage(getFriendlyAuthError(error, 'login'));
         }
     } catch (error) {
         console.error('Google login request failed:', error);
-        showAuthMessage('Google login could not be started. Please try again.');
+        showAuthMessage(getFriendlyAuthError(error, 'login'));
     } finally {
         authBusy = false;
+        setAuthButtonLoading(false);
     }
 }
 
 async function loginWithGithub() {
     if (authBusy) return;
     clearAuthMessage();
+    if (isBrowserOfflineForAuth()) {
+        showAuthMessage('You are currently offline. Please check your internet connection and try again.');
+        return;
+    }
     if (!createSupabaseClientInstance()) return showSupabaseUnavailable();
     authBusy = true;
+    setAuthButtonLoading(true, 'Connecting to GitHub...');
     try {
-        const { error } = await supabaseClient.auth.signInWithOAuth({
-            provider: 'github',
-            options: { redirectTo: window.location.origin }
-        });
+        const { error } = await withTimeout(
+            supabaseClient.auth.signInWithOAuth({
+                provider: 'github',
+                options: { redirectTo: window.location.origin }
+            }),
+            12000,
+            'GitHub sign-in timed out. Please try again.'
+        );
         if (error) {
             console.error('GitHub login error:', error);
             showAuthMessage(getFriendlyAuthError(error, 'login'));
         }
     } catch (error) {
         console.error('GitHub login request failed:', error);
-        showAuthMessage('GitHub login could not be started. Please try again.');
+        showAuthMessage(getFriendlyAuthError(error, 'login'));
     } finally {
         authBusy = false;
+        setAuthButtonLoading(false);
     }
 }
 
@@ -1282,15 +1393,23 @@ async function loginWithEmail() {
         document.getElementById('loginPassword')?.focus();
         return;
     }
+    if (isBrowserOfflineForAuth()) {
+        showAuthMessage('You are currently offline. Please check your internet connection to sign in.');
+        return;
+    }
 
     authBusy = true;
     setAuthButtonLoading(true, 'Signing in...');
 
     try {
-        const { data, error } = await supabaseClient.auth.signInWithPassword({
-            email,
-            password
-        });
+        const { data, error } = await withTimeout(
+            supabaseClient.auth.signInWithPassword({
+                email,
+                password
+            }),
+            15000,
+            'Sign-in request timed out. Please check your internet connection and try again.'
+        );
 
         if (error) {
             console.error('Email login error:', error);
@@ -1350,22 +1469,30 @@ async function createAccountWithEmail() {
         consentEl?.focus();
         return;
     }
+    if (isBrowserOfflineForAuth()) {
+        showAuthMessage('You are currently offline. Please check your internet connection to create your account.');
+        return;
+    }
 
     authBusy = true;
     setAuthButtonLoading(true, 'Creating account...');
 
     try {
-        const { data, error } = await supabaseClient.auth.signUp({
-            email,
-            password,
-            options: {
-                data: {
-                    full_name: name,
-                    name: name
-                },
-                emailRedirectTo: window.location.origin
-            }
-        });
+        const { data, error } = await withTimeout(
+            supabaseClient.auth.signUp({
+                email,
+                password,
+                options: {
+                    data: {
+                        full_name: name,
+                        name: name
+                    },
+                    emailRedirectTo: window.location.origin
+                }
+            }),
+            15000,
+            'Account creation timed out. Please check your internet connection and try again.'
+        );
 
         if (error) {
             console.error('Signup error:', error);
@@ -1373,10 +1500,23 @@ async function createAccountWithEmail() {
             return;
         }
 
+        // Detect Supabase anti-enumeration response for an already-registered email
+        if (data?.user && !data?.session && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+            showAuthMessage('An account with this email already exists. Try logging in or resetting your password.');
+            return;
+        }
+
         // When email confirmation is enabled, Supabase normally returns a user
         // with no active session until the email is verified.
         if (data?.session) {
             if (data?.user) {
+                const wallet = await ensureAccountWalletProvisioned(data.session);
+                if (wallet) {
+                    try {
+                        localStorage.setItem('jevexa_persisted_credits', String(wallet.balance));
+                        localStorage.setItem('jevexa_persisted_plan', wallet.plan);
+                    } catch (_) {}
+                }
                 applyAuthState(data.user);
             }
             closeLogin();
@@ -1562,6 +1702,7 @@ document.addEventListener('submit', async event => {
     if (!(target instanceof HTMLFormElement)) return;
     if (target.id === 'forgotPasswordForm') {
         event.preventDefault();
+        if (authBusy) return;
         const emailInput = document.getElementById('forgotResetEmail');
         const emailErr = document.getElementById('forgotResetEmailError');
         const statusBox = document.getElementById('forgotResetStatus');
@@ -1574,6 +1715,14 @@ document.addEventListener('submit', async event => {
             return;
         }
         if (emailErr) { emailErr.textContent = ''; emailErr.hidden = true; }
+        if (isBrowserOfflineForAuth()) {
+            if (statusBox) {
+                statusBox.hidden = false;
+                statusBox.dataset.state = 'error';
+                statusBox.textContent = 'You are currently offline. Please check your internet connection and try again.';
+            }
+            return;
+        }
         if (!createSupabaseClientInstance()) {
             if (statusBox) {
                 statusBox.hidden = false;
@@ -1583,6 +1732,7 @@ document.addEventListener('submit', async event => {
             return;
         }
 
+        authBusy = true;
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.classList.add('loading');
@@ -1596,7 +1746,7 @@ document.addEventListener('submit', async event => {
                 : window.location.origin;
             const { error } = await withTimeout(
                 supabaseClient.auth.resetPasswordForEmail(email, { redirectTo }),
-                10000,
+                12000,
                 'Password reset request timed out. Please try again.'
             );
             if (error) throw error;
@@ -1612,6 +1762,7 @@ document.addEventListener('submit', async event => {
                 statusBox.textContent = getFriendlyAuthError(err, 'reset') || 'Could not send reset email right now. Please try again shortly.';
             }
         } finally {
+            authBusy = false;
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.classList.remove('loading');
@@ -1623,48 +1774,81 @@ document.addEventListener('submit', async event => {
 
     if (target.id === 'passwordRecoveryForm') {
         event.preventDefault();
+        if (authBusy) return;
         const pw1 = document.getElementById('recoveryNewPassword')?.value || '';
         const pw2 = document.getElementById('recoveryConfirmPassword')?.value || '';
         const statusBox = document.getElementById('passwordRecoveryStatus');
         const submitBtn = document.getElementById('passwordRecoverySubmit');
+        setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', '');
+        setFieldError('recoveryConfirmPassword', 'recoveryConfirmPasswordError', '');
+
         if (pw1.length < 6) {
+            setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', 'Password must be at least 6 characters.');
             if (statusBox) { statusBox.hidden = false; statusBox.dataset.state = 'error'; statusBox.textContent = 'Password must be at least 6 characters.'; }
+            document.getElementById('recoveryNewPassword')?.focus({ preventScroll: true });
             return;
         }
         if (pw1 !== pw2) {
+            setFieldError('recoveryConfirmPassword', 'recoveryConfirmPasswordError', 'Passwords do not match.');
             if (statusBox) { statusBox.hidden = false; statusBox.dataset.state = 'error'; statusBox.textContent = 'Passwords do not match.'; }
+            document.getElementById('recoveryConfirmPassword')?.focus({ preventScroll: true });
             return;
         }
-        if (!createSupabaseClientInstance()) return;
+        if (isBrowserOfflineForAuth()) {
+            if (statusBox) {
+                statusBox.hidden = false;
+                statusBox.dataset.state = 'error';
+                statusBox.textContent = 'You are currently offline. Please check your internet connection and try again.';
+            }
+            return;
+        }
+        if (!createSupabaseClientInstance()) {
+            if (statusBox) {
+                statusBox.hidden = false;
+                statusBox.dataset.state = 'error';
+                statusBox.textContent = 'Password update service is temporarily unavailable. Please refresh and try again.';
+            }
+            return;
+        }
+        authBusy = true;
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.classList.add('loading');
             submitBtn.innerHTML = '<span class="auth-spinner" aria-hidden="true"></span>Updating password…';
         }
         try {
-            const { error } = await withTimeout(
+            const { data, error } = await withTimeout(
                 supabaseClient.auth.updateUser({ password: pw1 }),
-                10000,
+                12000,
                 'Password update timed out. Please try again.'
             );
             if (error) throw error;
+            if (data?.user) {
+                applyAuthState(data.user);
+            }
             if (statusBox) {
                 statusBox.hidden = false;
                 statusBox.dataset.state = 'success';
                 statusBox.textContent = '✓ Password updated! Redirecting you to your workspace…';
             }
+            try {
+                if (window.location.hash || window.location.search.includes('code=') || window.location.pathname === '/reset-password') {
+                    window.history.replaceState(null, '', '/');
+                }
+            } catch (_) {}
             window.setTimeout(() => {
                 authViewMode = 'login';
                 closeLogin();
                 showToast('✓ Password updated successfully!');
-            }, 900);
+            }, 700);
         } catch (err) {
             if (statusBox) {
                 statusBox.hidden = false;
                 statusBox.dataset.state = 'error';
-                statusBox.textContent = err?.message || 'Could not update password. Please request a fresh reset link.';
+                statusBox.textContent = getFriendlyAuthError(err, 'recovery');
             }
         } finally {
+            authBusy = false;
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.classList.remove('loading');
@@ -1834,6 +2018,19 @@ function removeUserAccountUI() {
     document.getElementById('jevexaAccountBackdrop')?.remove();
 }
 
+function closeAccountDropdownMenu(restoreFocus = false) {
+    const panel = document.getElementById('jevexaProfilePanel');
+    const toggle = document.getElementById('jevexaAccountUI')?.querySelector('.jevexa-account-toggle');
+    if (panel) {
+        panel.classList.remove('open');
+        panel.style.display = 'none';
+    }
+    if (toggle) {
+        toggle.setAttribute('aria-expanded', 'false');
+        if (restoreFocus) toggle.focus({ preventScroll: true });
+    }
+}
+
 function renderUserAccount(user) {
     if (!user) return;
 
@@ -1848,7 +2045,6 @@ function renderUserAccount(user) {
 
     const account = document.createElement('div');
     account.id = 'jevexaAccountUI';
-    account.style.cssText = 'position:relative;display:flex;align-items:center;margin-left:12px;';
 
     const button = document.createElement('button');
     button.type = 'button';
@@ -1857,61 +2053,40 @@ function renderUserAccount(user) {
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-controls', 'jevexaProfilePanel');
     button.setAttribute('aria-expanded', 'false');
-    button.style.cssText = `
-        display:flex;align-items:center;gap:9px;padding:6px 10px 6px 6px;
-        border:1px solid rgba(139,92,246,.35);border-radius:999px;
-        background:rgba(12,12,30,.78);color:#fff;cursor:pointer;
-        backdrop-filter:blur(16px);font:inherit;
-    `;
     button.innerHTML = `
-        <span style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#8b5cf6,#22d3ee);font-weight:800;font-size:12px;">${escapeHtml(initials)}</span>
-        <span style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:700;">${escapeHtml(name)}</span>
-        <span style="font-size:11px;opacity:.7;">⌄</span>
+        <span class="jevexa-account-avatar">${escapeHtml(initials)}</span>
+        <span class="jevexa-account-name">${escapeHtml(name)}</span>
+        <span class="jevexa-account-caret" aria-hidden="true">⌄</span>
     `;
 
     const menu = document.createElement('div');
     menu.id = 'jevexaProfilePanel';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', 'Account menu');
-    menu.style.cssText = `
-        display:none;position:absolute;right:0;top:calc(100% + 10px);width:290px;
-        padding:14px;border:1px solid rgba(139,92,246,.28);border-radius:18px;
-        background:rgba(8,8,24,.97);box-shadow:0 24px 60px rgba(0,0,0,.45);
-        backdrop-filter:blur(22px);z-index:99999;color:#fff;
-    `;
     menu.innerHTML = `
         <div style="display:flex;gap:12px;align-items:center;padding:8px 6px 14px;border-bottom:1px solid rgba(255,255,255,.08);">
-            <div style="width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#8b5cf6,#22d3ee);font-weight:800;">${escapeHtml(initials)}</div>
-            <div style="min-width:0;">
+            <div class="jevexa-account-avatar" style="width:42px;height:42px;font-size:14px;">${escapeHtml(initials)}</div>
+            <div style="min-width:0;flex:1;">
                 <div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name)}</div>
-                <div style="font-size:12px;opacity:.62;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(email)}</div>
+                <div style="font-size:12px;opacity:.68;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(email)}</div>
             </div>
         </div>
-        <div style="padding:12px 6px 6px;font-size:12px;opacity:.6;text-transform:uppercase;letter-spacing:.08em;">Account</div>
-        <button type="button" role="menuitem" data-account-action="profile" style="${accountMenuButtonStyle()}">👤 Profile</button>
-        <button type="button" role="menuitem" data-account-action="settings" style="${accountMenuButtonStyle()}">⚙ Settings</button>
+        <div style="padding:10px 6px 4px;font-size:11px;opacity:.6;text-transform:uppercase;letter-spacing:.08em;">Account</div>
+        <button type="button" role="menuitem" data-account-action="profile" class="jevexa-account-menu-item">👤 Profile</button>
+        <button type="button" role="menuitem" data-account-action="settings" class="jevexa-account-menu-item">⚙ Settings</button>
         <div style="height:1px;background:rgba(255,255,255,.08);margin:8px 0;"></div>
-        <button type="button" role="menuitem" data-account-action="logout" style="${accountMenuButtonStyle(true)}">↪ Logout</button>
+        <button type="button" role="menuitem" data-account-action="logout" class="jevexa-account-menu-item is-danger">↪ Logout</button>
     `;
 
     account.append(button, menu);
-    navActions.appendChild(account);
-
-    const navLogoutBtn = document.createElement('button');
-    navLogoutBtn.id = 'navLogoutBtn';
-    navLogoutBtn.type = 'button';
-    navLogoutBtn.className = 'btn btn-ghost btn-sm nav-logout-btn';
-    navLogoutBtn.setAttribute('aria-label', 'Log out');
-    navLogoutBtn.textContent = 'Logout';
-    navLogoutBtn.style.cssText = 'margin-left:8px;padding:7px 12px;border-radius:999px;border:1px solid rgba(248,113,113,0.35);background:rgba(239,68,68,0.12);color:#fecaca;font-size:12px;font-weight:600;cursor:pointer;';
-    window.JEVEXA_SAFE_INTERACTION.bind(navLogoutBtn, 'click', async () => {
-        await logoutUser();
-    });
-    navActions.appendChild(navLogoutBtn);
+    const mobileToggleEl = document.getElementById('mobileToggle');
+    navActions.insertBefore(account, mobileToggleEl || null);
 
     window.JEVEXA_SAFE_INTERACTION.bind(button, 'click', (event) => {
         event.stopPropagation();
-        const isOpen = menu.style.display !== 'block';
+        closeMobileMenu();
+        const isOpen = !(menu.classList.contains('open') || menu.style.display === 'block');
+        menu.classList.toggle('open', isOpen);
         menu.style.display = isOpen ? 'block' : 'none';
         button.setAttribute('aria-expanded', String(isOpen));
     });
@@ -1921,8 +2096,7 @@ function renderUserAccount(user) {
         if (!actionButton) return;
 
         const action = actionButton.dataset.accountAction;
-        menu.style.display = 'none';
-        button.setAttribute('aria-expanded', 'false');
+        closeAccountDropdownMenu(false);
 
         if (action === 'logout') await logoutUser();
         if (action === 'profile') openProfileView(user);
@@ -1931,9 +2105,8 @@ function renderUserAccount(user) {
 
     menu.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
-            menu.style.display = 'none';
-            button.setAttribute('aria-expanded', 'false');
-            button.focus();
+            event.stopPropagation();
+            closeAccountDropdownMenu(true);
         }
     });
 
@@ -1942,8 +2115,7 @@ function renderUserAccount(user) {
             const liveAccount = document.getElementById('jevexaAccountUI');
             const liveMenu = document.getElementById('jevexaProfilePanel');
             if (liveMenu && liveAccount && !liveAccount.contains(event.target)) {
-                liveMenu.style.display = 'none';
-                liveAccount.querySelector('.jevexa-account-toggle')?.setAttribute('aria-expanded', 'false');
+                closeAccountDropdownMenu(false);
             }
         }, {
             getKey: event => event.target instanceof Element ? event.target.closest('#jevexaAccountUI') || event.target : document,
@@ -1951,6 +2123,29 @@ function renderUserAccount(user) {
         });
         window.__jevexaAccountOutsideClickBound = true;
     }
+}
+
+if (!window.__jevexaDrawerAccountActionsBound) {
+    window.__jevexaDrawerAccountActionsBound = true;
+    window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', async event => {
+        const btn = event.target instanceof Element ? event.target.closest('[data-account-drawer-action]') : null;
+        if (!btn) return;
+        event.preventDefault();
+        const action = btn.dataset.accountDrawerAction;
+        closeMobileMenu();
+        if (action === 'logout') {
+            await logoutUser();
+        } else if (action === 'profile') {
+            if (currentUser) openProfileView(currentUser);
+            else openLogin();
+        } else if (action === 'settings') {
+            if (currentUser) openSettingsView(currentUser);
+            else openLogin();
+        }
+    }, {
+        matches: event => event.target instanceof Element && Boolean(event.target.closest('[data-account-drawer-action]')),
+        getKey: event => event.target instanceof Element ? event.target.closest('[data-account-drawer-action]') || document : document
+    });
 }
 
 function accountMenuButtonStyle(danger = false) {
@@ -2536,24 +2731,21 @@ function openSettingsView(user) {
           iconClass: 'fa-right-from-bracket'
         });
         if (!confirmed) return;
-        const { error } = await supabaseClient.auth.signOut({ scope: 'global' });
-        if (error) { console.error(error); showToast('Could not sign out all devices.'); }
-        else {
-          applyAuthState(null);
-          window.JEVEXA_CLEAR_ACCOUNT_STATE?.();
-          backdrop.style.display = 'none';
-          showToast('Signed out of all devices.');
-        }
+        await logoutUser({ scope: 'global', toastMessage: 'Signed out of all devices.' });
         return;
       }
       if (actionName === 'reset-password') {
-        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin
-        });
+        const { error } = await withTimeout(
+          supabaseClient.auth.resetPasswordForEmail(email, {
+            redirectTo: window.location.origin
+          }),
+          12000,
+          'Password reset request timed out'
+        ).catch(err => ({ error: err }));
 
         if (error) {
           console.error(error);
-          showToast('Could not send reset email right now. Please try again shortly.');
+          showToast(getFriendlyAuthError(error, 'reset'));
           return;
         }
 
@@ -2646,33 +2838,32 @@ function openSettingsView(user) {
     }
 }
 
-async function logoutUser() {
-    if (supabaseClient?.auth?.signOut) {
-        try {
-            const { error } = await withTimeout(
-                supabaseClient.auth.signOut(),
-                3000,
-                'Sign-out request timed out'
-            );
-            if (error) console.warn('Supabase signOut notice:', error);
-        } catch (error) {
-            console.warn('Logout notice:', error);
-        }
-    }
-
-    // Clear Supabase persisted auth tokens so stale sessions never resurrect after logout
+function clearAllPersistedAuthCaches() {
     try {
         localStorage.removeItem('jevexa_persisted_plan');
         localStorage.removeItem('jevexa_persisted_session');
         localStorage.removeItem('jevexa_persisted_credits');
+        localStorage.removeItem('jevexa_chat_settings_global');
+        localStorage.removeItem('jevexa_memories_global');
+        localStorage.removeItem('jevexa_team_members_cache');
+        localStorage.removeItem('jevexa_team_audit_cache');
+        localStorage.removeItem('jevexa_workflow_runs_cache');
+        localStorage.removeItem('jevexa_cached_outreach_sequences');
+        localStorage.removeItem('jevexa_content_history');
+        localStorage.removeItem('jevexa_social_calendar_cache');
+        sessionStorage.removeItem('jevexa_crm_contacts_cache');
+        sessionStorage.removeItem('jevexa_outreach_sequences_cache');
         for (let i = localStorage.length - 1; i >= 0; i--) {
             const k = localStorage.key(i);
             if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
                 localStorage.removeItem(k);
             }
         }
+        document.documentElement.classList.remove('jevexa-authenticated-pending');
     } catch (_) {}
-    applyAuthState(null);
+}
+
+function resetPostLogoutUi() {
     window.JEVEXA_CLEAR_ACCOUNT_STATE?.();
     window.JEVEXA_CONTENT?.resetOnLogout?.();
     window.JEVEXA_OCR?.resetOnLogout?.();
@@ -2684,7 +2875,6 @@ async function logoutUser() {
     window.JEVEXA_CRM?.resetOnLogout?.();
     window.JEVEXA_OUTREACH?.resetOnLogout?.();
 
-    // Clean up all modals and backdrops
     closeLogin();
     const accountBackdrop = document.getElementById('jevexaAccountBackdrop');
     if (accountBackdrop) accountBackdrop.style.display = 'none';
@@ -2736,7 +2926,6 @@ async function logoutUser() {
     const upgradeModal = document.getElementById('upgradeModal');
     if (upgradeModal) upgradeModal.classList.remove('is-open');
 
-    // Cleanly close any open tool workspaces and return to studio
     closeAllWorkspacesAndModals();
     if (typeof window.closeAllWorkspaces === 'function') window.closeAllWorkspaces();
     if (typeof closeAllWorkspaces === 'function') closeAllWorkspaces();
@@ -2744,11 +2933,56 @@ async function logoutUser() {
     if (typeof window.returnToStudio === 'function') window.returnToStudio();
     if (typeof returnToStudio === 'function') returnToStudio();
 
-    // Abort active chat requests and typing cues
     window.abortChatRequest?.();
     window.removeChatTyping?.();
+}
 
-    showToast('You have been logged out.');
+async function logoutUser() {
+    const options = (arguments.length > 0 && arguments[0]) ? arguments[0] : {};
+    if (logoutInFlightPromise) {
+        return logoutInFlightPromise;
+    }
+
+    const scope = options?.scope;
+    const toastMessage = options?.toastMessage || 'You have been logged out.';
+
+    logoutInFlightPromise = (async () => {
+        // Cancel any in-flight credit/auth fetches before clearing local state so stale responses cannot re-hydrate
+        authStateRevision += 1;
+        try { authCreditsAbortController?.abort(); } catch (_) {}
+        authCreditsAbortController = null;
+
+        clearAllPersistedAuthCaches();
+        applyAuthState(null);
+        resetPostLogoutUi();
+
+        if (supabaseClient?.auth?.signOut) {
+            try {
+                const signOutCall = scope
+                    ? supabaseClient.auth.signOut({ scope })
+                    : supabaseClient.auth.signOut();
+                const { error } = await withTimeout(
+                    signOutCall,
+                    3000,
+                    'Sign-out request timed out'
+                );
+                if (error) console.warn('Supabase signOut notice:', error);
+            } catch (error) {
+                console.warn('Logout notice:', error);
+            } finally {
+                // Re-clear storage in case SDK wrote anything during signOut teardown
+                clearAllPersistedAuthCaches();
+            }
+        }
+
+        showToast(toastMessage);
+    })();
+
+    try {
+        await logoutInFlightPromise;
+    } finally {
+        logoutInFlightPromise = null;
+    }
 }
 window.logoutUser = logoutUser;
 
@@ -2758,6 +2992,21 @@ function syncAuthNavigation(user) {
         '[data-auth-action="signup"], [data-auth-action="login"], .nav-cta-group, .nav-link-mobile'
     );
     authEntryPoints.forEach(entry => {
+        if (entry.dataset?.authStateItem === 'logged-in') {
+            entry.hidden = !signedIn;
+            if (!signedIn) {
+                entry.setAttribute('aria-hidden', 'true');
+                entry.setAttribute('tabindex', '-1');
+                entry.style.setProperty('display', 'none', 'important');
+                entry.style.setProperty('pointer-events', 'none', 'important');
+            } else {
+                entry.removeAttribute('aria-hidden');
+                entry.removeAttribute('tabindex');
+                entry.style.removeProperty('display');
+                entry.style.removeProperty('pointer-events');
+            }
+            return;
+        }
         entry.hidden = signedIn;
         if (signedIn) {
             entry.setAttribute('aria-hidden', 'true');
@@ -2797,21 +3046,7 @@ function applyAuthState(user) {
             localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: currentUser, timestamp: Date.now() }));
         } catch (_) {}
     } else {
-        try {
-            localStorage.removeItem('jevexa_persisted_session');
-            localStorage.removeItem('jevexa_persisted_credits');
-            localStorage.removeItem('jevexa_chat_settings_global');
-            localStorage.removeItem('jevexa_memories_global');
-            localStorage.removeItem('jevexa_team_members_cache');
-            localStorage.removeItem('jevexa_team_audit_cache');
-            localStorage.removeItem('jevexa_workflow_runs_cache');
-            localStorage.removeItem('jevexa_cached_outreach_sequences');
-            localStorage.removeItem('jevexa_content_history');
-            localStorage.removeItem('jevexa_social_calendar_cache');
-            sessionStorage.removeItem('jevexa_crm_contacts_cache');
-            sessionStorage.removeItem('jevexa_outreach_sequences_cache');
-            document.documentElement.classList.remove('jevexa-authenticated-pending');
-        } catch (_) {}
+        clearAllPersistedAuthCaches();
     }
     syncAuthNavigation(currentUser);
 
@@ -2846,11 +3081,40 @@ if (currentUser) {
     }
 }
 
+function handleInitialAuthUrlCallbacks() {
+    if (initialAuthUrlState.error) {
+        const friendly = getFriendlyAuthError(initialAuthUrlState.error, 'reset');
+        try {
+            window.history.replaceState(null, '', '/');
+        } catch (_) {}
+        openForgotPasswordView();
+        const statusBox = document.getElementById('forgotResetStatus');
+        if (statusBox) {
+            statusBox.hidden = false;
+            statusBox.dataset.state = 'error';
+            statusBox.textContent = friendly;
+        }
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', handleInitialAuthUrlCallbacks, { once: true });
+} else {
+    handleInitialAuthUrlCallbacks();
+}
+
 if (supabaseClient) {
+    const initialCheckRevision = authStateRevision;
     fetchSessionWithTimeoutAndRetry({ timeoutMs: 4000, maxRetries: 2 }).then(({ data, error }) => {
+        if (authStateRevision !== initialCheckRevision || logoutInFlightPromise) {
+            return;
+        }
         if (!error && data?.session?.user) {
             applyAuthState(data.session.user);
-        } else if (!error && !data?.session && earlyPersistedAuth?.user) {
+            if (initialAuthUrlState.hasRecovery && authViewMode !== 'recovery') {
+                openPasswordRecoveryView();
+            }
+        } else if (!error && !data?.session && (earlyPersistedAuth?.user || currentUser)) {
             // Verified explicitly no active session on this device
             applyAuthState(null);
         }
@@ -2858,12 +3122,27 @@ if (supabaseClient) {
         console.warn('Initial session restore notice:', err);
     });
     supabaseClient.auth.onAuthStateChange((event, session) => {
+        if (logoutInFlightPromise && event !== 'SIGNED_OUT') {
+            return;
+        }
+        if (event === 'SIGNED_OUT') {
+            clearAllPersistedAuthCaches();
+            if (currentUser) {
+                applyAuthState(null);
+                resetPostLogoutUi();
+            }
+            return;
+        }
         applyAuthState(session?.user || null);
         if (event === 'PASSWORD_RECOVERY') {
             openPasswordRecoveryView();
             return;
         }
         if (event === 'SIGNED_IN') {
+            if (initialAuthUrlState.hasRecovery && authViewMode !== 'recovery') {
+                openPasswordRecoveryView();
+                return;
+            }
             if (authViewMode !== 'recovery') closeLogin();
             if (window.location.search.includes('code=') || window.location.hash.includes('access_token=')) {
                 try {
@@ -2874,6 +3153,14 @@ if (supabaseClient) {
         }
     });
 }
+
+window.addEventListener('storage', (event) => {
+    if (event.key === 'jevexa_persisted_session' && !event.newValue && currentUser && !logoutInFlightPromise) {
+        clearAllPersistedAuthCaches();
+        applyAuthState(null);
+        resetPostLogoutUi();
+    }
+});
 
 window.addEventListener('load', () => {
     if (currentUser) syncAuthNavigation(currentUser);
@@ -2902,6 +3189,12 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
     try { cachedBal = localStorage.getItem('jevexa_persisted_credits'); } catch (_) {}
     creditsCount.textContent = (cachedBal && /^\d+$/.test(cachedBal)) ? cachedBal : '—';
     window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
+    if (!supabaseClient) return;
+
+    try { authCreditsAbortController?.abort(); } catch (_) {}
+    const controller = new AbortController();
+    authCreditsAbortController = controller;
+
     let data = null;
     try {
         let result = await withTimeout(
@@ -2916,6 +3209,7 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
         if (result?.error) throw result.error;
         data = result?.data || null;
     } catch (firstErr) {
+        if (controller.signal.aborted || revision !== authStateRevision || currentUser?.id !== user.id) return;
         try {
             const retryRes = await withTimeout(
                 supabaseClient
@@ -2935,16 +3229,26 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
             window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
             return;
         }
+    } finally {
+        if (authCreditsAbortController === controller) {
+            authCreditsAbortController = null;
+        }
     }
 
-    if (revision !== authStateRevision || currentUser?.id !== user.id) return;
+    if (controller.signal.aborted || revision !== authStateRevision || currentUser?.id !== user.id) return;
 
     if (!data) {
-        // Missing row is a backend provisioning issue, not proof the user has zero credits.
-        creditsCount.textContent = (cachedBal && /^\d+$/.test(cachedBal)) ? cachedBal : '—';
-        console.warn('No user_credits row found. Run supabase/jevexa_saas_setup.sql.');
-        window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
-        return;
+        // Attempt idempotent server-side wallet provisioning for brand-new accounts
+        const bootstrapped = await ensureAccountWalletProvisioned();
+        if (revision !== authStateRevision || currentUser?.id !== user.id) return;
+        if (bootstrapped && Number.isFinite(Number(bootstrapped.balance))) {
+            data = bootstrapped;
+        } else {
+            creditsCount.textContent = (cachedBal && /^\d+$/.test(cachedBal)) ? cachedBal : '—';
+            console.warn('No user_credits row found. Run supabase/jevexa_saas_setup.sql.');
+            window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
+            return;
+        }
     }
 
     creditsCount.textContent = String(data.balance);
@@ -3179,6 +3483,7 @@ function closeMobileMenu() {
 }
 
 window.JEVEXA_SAFE_INTERACTION.bind(mobileToggle, 'click', () => {
+    closeAccountDropdownMenu(false);
     const isOpen = navLinksEl?.classList.toggle('open') ?? false;
     mobileToggle.classList.toggle('active', isOpen);
     mobileToggle.setAttribute('aria-expanded', String(isOpen));
@@ -3208,7 +3513,7 @@ let mobileMenuResizeTimer;
 window.addEventListener('resize', () => {
     clearTimeout(mobileMenuResizeTimer);
     mobileMenuResizeTimer = window.setTimeout(() => {
-        if (window.innerWidth > 768) closeMobileMenu();
+        if (window.innerWidth > 1024) closeMobileMenu();
     }, 150);
 }, { passive: true });
 
@@ -5952,11 +6257,35 @@ const JEVEXA_PLANS = {
         updateClientSeoForRoute(cleanPath);
 
         if (cleanPath === '/login' || cleanHash === '#login') {
-            if (!currentUser) openAuthModal('login');
+            if (!currentUser) {
+                openAuthModal('login');
+            } else {
+                try { window.history.replaceState(null, '', '/'); } catch (_) {}
+            }
             return;
         }
         if (cleanPath === '/signup' || cleanHash === '#signup') {
-            if (!currentUser) openAuthModal('signup');
+            if (!currentUser) {
+                openAuthModal('signup');
+            } else {
+                try { window.history.replaceState(null, '', '/'); } catch (_) {}
+            }
+            return;
+        }
+        if (cleanPath === '/forgot-password' || cleanHash === '#forgot-password') {
+            if (!currentUser) {
+                openAuthModal('forgot');
+            } else {
+                try { window.history.replaceState(null, '', '/'); } catch (_) {}
+            }
+            return;
+        }
+        if (cleanPath === '/reset-password' || cleanHash === '#reset-password') {
+            if (currentUser || initialAuthUrlState.hasRecovery) {
+                openPasswordRecoveryView();
+            } else {
+                openAuthModal('forgot');
+            }
             return;
         }
 

@@ -9854,6 +9854,125 @@ async function handleAuthTurnstile(request, env) {
   return json({ ok: true, skipped: Boolean(check.skipped) });
 }
 
+async function handleAuthBootstrap(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+
+  let cfg;
+  try {
+    cfg = getSupabaseConfig(env);
+  } catch {
+    return json({ error: "Service configuration error." }, 503);
+  }
+
+  let user;
+  try {
+    user = await getAuthenticatedUser(request, cfg);
+  } catch {
+    return json({ error: "Could not verify your session. Please sign in again." }, 503);
+  }
+  if (!user) return json({ error: "Authentication required." }, 401);
+
+  try {
+    const existingRes = await sbRequest(
+      cfg,
+      `/rest/v1/user_credits?select=balance,monthly_allowance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
+    );
+    const existingRows = await readJsonResponse(existingRes);
+    if (existingRes.ok && Array.isArray(existingRows) && existingRows.length > 0) {
+      const row = existingRows[0];
+      return json({
+        ok: true,
+        provisioned: false,
+        balance: Number.isFinite(Number(row.balance)) ? Number(row.balance) : 0,
+        monthly_allowance: Number.isFinite(Number(row.monthly_allowance)) ? Number(row.monthly_allowance) : 100,
+        plan: typeof row.plan === "string" && row.plan.trim() ? row.plan.trim().toLowerCase() : "free"
+      });
+    }
+
+    // Provision default 100 welcome credits idempotently when DB trigger hasn't created the row yet
+    const insertRes = await sbRequest(cfg, "/rest/v1/user_credits?on_conflict=user_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+      body: JSON.stringify([{
+        user_id: user.id,
+        balance: 100,
+        monthly_allowance: 100,
+        plan: "free",
+        updated_at: new Date().toISOString()
+      }])
+    });
+    const insertedRows = await readJsonResponse(insertRes);
+
+    // Re-read authoritative row in case a concurrent insert or DB trigger won the race
+    const verifyRes = await sbRequest(
+      cfg,
+      `/rest/v1/user_credits?select=balance,monthly_allowance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
+    );
+    const verifyRows = await readJsonResponse(verifyRes);
+    const finalRow = (verifyRes.ok && Array.isArray(verifyRows) && verifyRows[0])
+      ? verifyRows[0]
+      : (insertRes.ok && Array.isArray(insertedRows) && insertedRows[0] ? insertedRows[0] : null);
+
+    if (!finalRow) {
+      return json({ error: "Could not initialize your credit wallet. Please try again shortly." }, 503);
+    }
+
+    const createdNow = insertRes.ok && Array.isArray(insertedRows) && insertedRows.length > 0;
+    if (createdNow) {
+      try {
+        const ref = `signup:${user.id}`;
+        const ledgerCheck = await sbRequest(
+          cfg,
+          `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(user.id)}&reference=eq.${encodeURIComponent(ref)}&limit=1`
+        );
+        const ledgerRows = await readJsonResponse(ledgerCheck);
+        if (ledgerCheck.ok && (!Array.isArray(ledgerRows) || ledgerRows.length === 0)) {
+          await sbRequest(cfg, "/rest/v1/credit_transactions", {
+            method: "POST",
+            body: JSON.stringify([{
+              user_id: user.id,
+              amount: 100,
+              description: "Welcome credits",
+              type: "welcome",
+              reference: ref
+            }])
+          });
+        }
+      } catch (_) {}
+    }
+
+    // Best-effort profile row initialization if profiles table is present
+    try {
+      const fullName = String(user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0] || "JEVEXA User").slice(0, 120);
+      await sbRequest(cfg, "/rest/v1/profiles?on_conflict=id", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates" },
+        body: JSON.stringify([{
+          id: user.id,
+          email: user.email || null,
+          full_name: fullName,
+          plan: typeof finalRow.plan === "string" ? finalRow.plan : "free",
+          credits: Number.isFinite(Number(finalRow.balance)) ? Number(finalRow.balance) : 100
+        }])
+      });
+    } catch (_) {}
+
+    return json({
+      ok: true,
+      provisioned: createdNow,
+      balance: Number.isFinite(Number(finalRow.balance)) ? Number(finalRow.balance) : 100,
+      monthly_allowance: Number.isFinite(Number(finalRow.monthly_allowance)) ? Number(finalRow.monthly_allowance) : 100,
+      plan: typeof finalRow.plan === "string" && finalRow.plan.trim() ? finalRow.plan.trim().toLowerCase() : "free"
+    });
+  } catch (err) {
+    console.error("Auth bootstrap error:", err?.message || err);
+    return json({ error: "Could not sync account wallet. Please try again." }, 503);
+  }
+}
+
 function getPublicSupabaseConfig(env) {
   const url = String(env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const anon = String(env.SUPABASE_ANON_KEY || "").trim();
@@ -11207,12 +11326,20 @@ async function applyAuthPageMetadata(response, routePath) {
   if (!response || !response.ok) return response;
   const html = await response.text();
   const isSignup = routePath === "/signup";
+  const isForgot = routePath === "/forgot-password";
+  const isRecovery = routePath === "/reset-password";
   const pageTitle = isSignup
     ? "Create Free Account — 100 Welcome Credits | JEVEXA"
-    : "Sign In | JEVEXA AI Studio";
+    : isForgot
+      ? "Forgot Password | JEVEXA AI Studio"
+      : isRecovery
+        ? "Reset Password | JEVEXA AI Studio"
+        : "Sign In | JEVEXA AI Studio";
   const pageDesc = isSignup
     ? "Create your free JEVEXA account and receive 100 welcome credits for 10 AI business workspaces."
-    : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
+    : isForgot || isRecovery
+      ? "Recover or update your JEVEXA AI Studio account password securely."
+      : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
   const canonicalUrl = `https://jevexa.net${routePath}`;
   let updatedHtml = html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`)
@@ -11385,6 +11512,10 @@ export default {
       return handleAuthTurnstile(request, env);
     }
 
+    if (url.pathname === "/api/auth/bootstrap") {
+      return handleAuthBootstrap(request, env);
+    }
+
     if (url.pathname === "/api/safepay/webhook") {
       return handleSafepayWebhook(request, env, ctx);
     }
@@ -11499,6 +11630,8 @@ export default {
         "/pricing/": "/pricing.html",
         "/login": "/",
         "/signup": "/",
+        "/forgot-password": "/",
+        "/reset-password": "/",
         "/admin": "/admin.html",
         "/admin/": "/admin.html",
         "/admin.html": "/admin.html"
@@ -11516,7 +11649,7 @@ export default {
           pageReq = new Request(new URL("/index.html", request.url), request);
           assetResponse = await env.ASSETS.fetch(pageReq);
         }
-        if ((normalizedPath === "/login" || normalizedPath === "/signup") && request.method !== "HEAD") {
+        if ((normalizedPath === "/login" || normalizedPath === "/signup" || normalizedPath === "/forgot-password" || normalizedPath === "/reset-password") && request.method !== "HEAD") {
           assetResponse = await applyAuthPageMetadata(assetResponse, normalizedPath);
         }
         return secureAssetResponse(assetResponse, { isHtml: true, isHead: request.method === "HEAD", isLocalhost, cacheControl: "public, max-age=0, must-revalidate" });

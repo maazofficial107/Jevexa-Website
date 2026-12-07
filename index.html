@@ -200,9 +200,15 @@
 
                 <li><a href="#contact" class="nav-link">Contact</a></li>
 
-                <li class="nav-link-mobile"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
 
-                <li class="nav-link-mobile"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
+
+                <li class="nav-link-mobile" data-auth-state-item="logged-in" hidden><button type="button" class="nav-link nav-link-cta nav-link-cta-primary" data-account-drawer-action="profile">My Account &amp; Profile</button></li>
+
+                <li class="nav-link-mobile" data-auth-state-item="logged-in" hidden><button type="button" class="nav-link nav-link-cta" data-account-drawer-action="settings">Settings &amp; Wallet</button></li>
+
+                <li class="nav-link-mobile" data-auth-state-item="logged-in" hidden><button type="button" class="nav-link nav-link-cta nav-link-cta-danger" data-account-drawer-action="logout">Logout</button></li>
 
             </ul>
 
@@ -4421,10 +4427,12 @@
                     <span class="input-icon">🔒</span>
                     <input type="password" id="recoveryNewPassword" name="newPassword" placeholder="New password (min 6 characters)" autocomplete="new-password" aria-label="New password" minlength="6" required>
                 </div>
+                <p class="auth-field-error" id="recoveryNewPasswordError" role="alert" hidden></p>
                 <div class="login-input-wrapper">
                     <span class="input-icon">🔒</span>
                     <input type="password" id="recoveryConfirmPassword" name="confirmPassword" placeholder="Confirm new password" autocomplete="new-password" aria-label="Confirm new password" minlength="6" required>
                 </div>
+                <p class="auth-field-error" id="recoveryConfirmPasswordError" role="alert" hidden></p>
                 <div id="passwordRecoveryStatus" class="auth-inline-status" role="status" aria-live="polite" hidden></div>
                 <button type="submit" id="passwordRecoverySubmit" class="login-submit">Save New Password <span>→</span></button>
                 <div class="auth-reset-actions">

@@ -1,0 +1,951 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import http from "node:http";
+import os from "node:os";
+import { spawn } from "node:child_process";
+import worker from "../worker.js";
+
+const rootDir = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+const readProjectFile = (rel) => fs.readFileSync(path.join(rootDir, rel), "utf8");
+
+function findBrowserExecutable() {
+  const candidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.CHROME_BIN,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser"
+  ].filter(Boolean);
+  for (const bin of candidates) {
+    if (fs.existsSync(bin)) return bin;
+  }
+  return null;
+}
+
+class SimpleCdp {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.nextId = 1;
+    this.pending = new Map();
+    this.ws.addEventListener("message", evt => {
+      const msg = JSON.parse(evt.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+        else resolve(msg.result);
+      }
+    });
+  }
+  async connect() {
+    if (this.ws.readyState === WebSocket.OPEN) return;
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener("open", resolve, { once: true });
+      this.ws.addEventListener("error", reject, { once: true });
+    });
+  }
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async eval(expression) {
+    const res = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true
+    });
+    if (res.exceptionDetails) {
+      throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text || "Eval error");
+    }
+    return res.result?.value;
+  }
+  close() {
+    try { this.ws.close(); } catch (_) {}
+  }
+}
+
+test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning and auth metadata", async () => {
+  const baseEnv = {
+    SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+    SUPABASE_ANON_KEY: "test-anon-key",
+    SUPABASE_SERVICE_ROLE_KEY: "test-service-role",
+    JEVEXA_ENVIRONMENT: "production",
+    ASSETS: {
+      async fetch(req) {
+        const u = new URL(req.url);
+        const file = u.pathname === "/" ? "index.html" : u.pathname.slice(1);
+        const full = path.join(rootDir, file);
+        if (!fs.existsSync(full)) return new Response("Not found", { status: 404 });
+        return new Response(fs.readFileSync(full, "utf8"), {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" }
+        });
+      }
+    }
+  };
+
+  // 1. Unauthenticated /api/auth/bootstrap must reject with 401
+  const unauthRes = await worker.fetch(new Request("https://jevexa.net/api/auth/bootstrap", { method: "POST" }), baseEnv);
+  assert.equal(unauthRes.status, 401);
+
+  // 2. Existing user_credits row is returned untouched (provisioned: false)
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const u = typeof input === "string" ? new URL(input) : new URL(input.url);
+    if (u.pathname === "/auth/v1/user") {
+      return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "existing@jevexa.net" });
+    }
+    if (u.pathname === "/rest/v1/user_credits") {
+      return Response.json([{ balance: 42, monthly_allowance: 100, plan: "free" }]);
+    }
+    return Response.json([]);
+  };
+  try {
+    const existingRes = await worker.fetch(new Request("https://jevexa.net/api/auth/bootstrap", {
+      method: "POST",
+      headers: { Authorization: "Bearer valid-jwt" }
+    }), baseEnv);
+    assert.equal(existingRes.status, 200);
+    const existingPayload = await existingRes.json();
+    assert.equal(existingPayload.ok, true);
+    assert.equal(existingPayload.provisioned, false);
+    assert.equal(existingPayload.balance, 42);
+    assert.equal(existingPayload.plan, "free");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 3. Brand-new user missing user_credits gets 100 welcome credits + single welcome ledger row
+  let userCreditsGetCount = 0;
+  let insertedCredits = 0;
+  let insertedLedger = 0;
+  let insertedProfiles = 0;
+  globalThis.fetch = async (input, init) => {
+    const u = typeof input === "string" ? new URL(input) : new URL(input.url);
+    const method = (init?.method || "GET").toUpperCase();
+    if (u.pathname === "/auth/v1/user") {
+      return Response.json({
+        id: "22222222-2222-4222-8222-222222222222",
+        email: "newuser@jevexa.net",
+        user_metadata: { full_name: "New Builder" }
+      });
+    }
+    if (u.pathname === "/rest/v1/user_credits" && method === "GET") {
+      userCreditsGetCount += 1;
+      return Response.json(userCreditsGetCount === 1 ? [] : [{ balance: 100, monthly_allowance: 100, plan: "free" }]);
+    }
+    if (u.pathname === "/rest/v1/user_credits" && method === "POST") {
+      insertedCredits += 1;
+      return Response.json([{ user_id: "22222222-2222-4222-8222-222222222222", balance: 100, monthly_allowance: 100, plan: "free" }], { status: 201 });
+    }
+    if (u.pathname === "/rest/v1/credit_transactions" && method === "GET") {
+      return Response.json([]);
+    }
+    if (u.pathname === "/rest/v1/credit_transactions" && method === "POST") {
+      insertedLedger += 1;
+      return Response.json([{ id: "tx-1", amount: 100 }], { status: 201 });
+    }
+    if (u.pathname === "/rest/v1/profiles" && method === "POST") {
+      insertedProfiles += 1;
+      return Response.json([{ id: "22222222-2222-4222-8222-222222222222" }], { status: 201 });
+    }
+    return Response.json([]);
+  };
+  try {
+    const newRes = await worker.fetch(new Request("https://jevexa.net/api/auth/bootstrap", {
+      method: "POST",
+      headers: { Authorization: "Bearer new-user-jwt" }
+    }), baseEnv);
+    assert.equal(newRes.status, 200);
+    const newPayload = await newRes.json();
+    assert.equal(newPayload.ok, true);
+    assert.equal(newPayload.provisioned, true);
+    assert.equal(newPayload.balance, 100);
+    assert.equal(newPayload.plan, "free");
+    assert.equal(insertedCredits, 1);
+    assert.equal(insertedLedger, 1);
+    assert.equal(insertedProfiles, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 4. Auth routes (/login, /signup, /forgot-password, /reset-password) serve SSR HTML with noindex
+  for (const route of ["/login", "/signup", "/forgot-password", "/reset-password"]) {
+    const res = await worker.fetch(new Request(`https://jevexa.net${route}`), baseEnv);
+    assert.equal(res.status, 200, `${route} must return 200`);
+    const html = await res.text();
+    assert.match(html, /<meta\s+name="robots"\s+content="noindex, follow"/i, `${route} must emit noindex`);
+  }
+});
+
+test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-Viewport Responsive E2E", async (t) => {
+  const browserBin = findBrowserExecutable();
+  if (!browserBin) {
+    t.skip("No Chromium/Edge executable available for headless verification");
+    return;
+  }
+
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "jevexa-auth-e2e-"));
+  const mimeTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json"
+  };
+
+  let authCalls = { login: 0, signup: 0, logout: 0, recover: 0, updateUser: 0, bootstrap: 0 };
+  let serverDelayMs = 0;
+  let activeBalance = 250;
+  let activePlan = "pro";
+
+  let server;
+  server = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url, "http://127.0.0.1");
+    const p = reqUrl.pathname;
+
+    if (p === "/config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(`window.JEVEXA_SUPABASE_CONFIG=${JSON.stringify({
+        url: `http://127.0.0.1:${server.address().port}`,
+        anonKey: "test-anon-key",
+        paymentsPaused: true
+      })};`);
+      return;
+    }
+
+    if (p === "/mock-supabase.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(`
+        (() => {
+          const STORAGE_KEY = 'sb-test-auth-token';
+          const listeners = new Set();
+          function emit(event, session) {
+            listeners.forEach(fn => { try { fn(event, session); } catch (_) {} });
+          }
+          function readStored() {
+            try {
+              const raw = localStorage.getItem(STORAGE_KEY);
+              return raw ? JSON.parse(raw) : null;
+            } catch (_) { return null; }
+          }
+          function writeStored(sess) {
+            try {
+              if (sess) localStorage.setItem(STORAGE_KEY, JSON.stringify(sess));
+              else localStorage.removeItem(STORAGE_KEY);
+            } catch (_) {}
+          }
+          window.__JEVEXA_TEST_AUTH = {
+            emit(event, session) {
+              if (session) writeStored(session);
+              else writeStored(null);
+              emit(event, session);
+            }
+          };
+          window.supabase = {
+            createClient(url) {
+              return {
+                auth: {
+                  async getSession() {
+                    return { data: { session: readStored() }, error: null };
+                  },
+                  async getUser() {
+                    const s = readStored();
+                    return { data: { user: s?.user || null }, error: null };
+                  },
+                  onAuthStateChange(cb) {
+                    listeners.add(cb);
+                    return { data: { subscription: { unsubscribe() { listeners.delete(cb); } } } };
+                  },
+                  async signInWithPassword({ email, password }) {
+                    const r = await fetch(url + '/mock-auth/login', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ email, password })
+                    });
+                    const payload = await r.json();
+                    if (!r.ok || payload.error) return { data: { user: null, session: null }, error: payload.error || { message: 'Invalid login credentials' } };
+                    writeStored(payload.session);
+                    emit('SIGNED_IN', payload.session);
+                    return { data: { user: payload.session.user, session: payload.session }, error: null };
+                  },
+                  async signUp({ email, password, options }) {
+                    const r = await fetch(url + '/mock-auth/signup', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ email, password, options })
+                    });
+                    const payload = await r.json();
+                    if (!r.ok || payload.error) return { data: { user: null, session: null }, error: payload.error || { message: 'Signup failed' } };
+                    if (payload.session) {
+                      writeStored(payload.session);
+                      emit('SIGNED_IN', payload.session);
+                    }
+                    return { data: { user: payload.user, session: payload.session || null }, error: null };
+                  },
+                  async resetPasswordForEmail(email, options) {
+                    const r = await fetch(url + '/mock-auth/recover', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ email, options })
+                    });
+                    const payload = await r.json();
+                    if (!r.ok || payload.error) return { data: null, error: payload.error || { message: 'Rate limit exceeded', status: 429 } };
+                    return { data: {}, error: null };
+                  },
+                  async updateUser({ password, data }) {
+                    const r = await fetch(url + '/mock-auth/update-user', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ password, data })
+                    });
+                    const payload = await r.json();
+                    if (!r.ok || payload.error) return { data: { user: null }, error: payload.error || { message: 'Update failed' } };
+                    return { data: { user: payload.user }, error: null };
+                  },
+                  async signOut() {
+                    await fetch(url + '/mock-auth/logout', { method: 'POST' });
+                    writeStored(null);
+                    emit('SIGNED_OUT', null);
+                    return { error: null };
+                  }
+                },
+                from(table) {
+                  let uid = null;
+                  const chain = {
+                    select() { return chain; },
+                    eq(col, val) { if (col === 'user_id' || col === 'id') uid = val; return chain; },
+                    order() { return chain; },
+                    limit() { return chain; },
+                    async maybeSingle() {
+                      const r = await fetch(url + '/rest/v1/' + table + '?user_id=eq.' + encodeURIComponent(uid || ''));
+                      const rows = await r.json();
+                      return { data: Array.isArray(rows) ? (rows[0] || null) : null, error: null };
+                    },
+                    then(resolve) {
+                      return Promise.resolve({ data: [], error: null }).then(resolve);
+                    }
+                  };
+                  return chain;
+                }
+              };
+            }
+          };
+        })();
+      `);
+      return;
+    }
+
+    const readJsonBody = () => new Promise(resolve => {
+      let body = "";
+      req.on("data", chunk => { body += chunk; });
+      req.on("end", () => {
+        try { resolve(JSON.parse(body || "{}")); } catch (_) { resolve({}); }
+      });
+    });
+
+    if (p === "/mock-auth/login" && req.method === "POST") {
+      readJsonBody().then(body => {
+        authCalls.login += 1;
+        setTimeout(() => {
+          if (body.email === "unconfirmed@jevexa.net") {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: { message: "Email not confirmed", status: 400 } }));
+            return;
+          }
+          if (body.email !== "user@jevexa.net" || body.password !== "Secret123!") {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: { message: "Invalid login credentials", status: 400 } }));
+            return;
+          }
+          activeBalance = 250;
+          activePlan = "pro";
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({
+            session: {
+              access_token: "mock-access-jwt",
+              user: { id: "u-login-1", email: "user@jevexa.net", user_metadata: { full_name: "Maaz Ahmad" }, created_at: "2026-01-01T00:00:00Z" }
+            }
+          }));
+        }, serverDelayMs);
+      });
+      return;
+    }
+
+    if (p === "/mock-auth/signup" && req.method === "POST") {
+      readJsonBody().then(body => {
+        authCalls.signup += 1;
+        if (body.email === "duplicate@jevexa.net") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({
+            user: { id: "u-dup", email: body.email, identities: [] },
+            session: null
+          }));
+          return;
+        }
+        if (body.email === "confirm@jevexa.net") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({
+            user: { id: "u-confirm-1", email: body.email, identities: [{ id: "id-1" }], user_metadata: body.options?.data || {} },
+            session: null
+          }));
+          return;
+        }
+        activeBalance = 100;
+        activePlan = "free";
+        const newUser = {
+          id: "u-signup-new",
+          email: body.email,
+          identities: [{ id: "id-new" }],
+          user_metadata: body.options?.data || { full_name: "Fresh Creator" },
+          created_at: "2026-12-01T00:00:00Z"
+        };
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          user: newUser,
+          session: { access_token: "mock-signup-jwt", user: newUser }
+        }));
+      });
+      return;
+    }
+
+    if (p === "/mock-auth/recover" && req.method === "POST") {
+      readJsonBody().then(body => {
+        authCalls.recover += 1;
+        if (body.email === "ratelimit@jevexa.net") {
+          res.writeHead(429, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: { message: "Email rate limit exceeded", status: 429 } }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+      });
+      return;
+    }
+
+    if (p === "/mock-auth/update-user" && req.method === "POST") {
+      readJsonBody().then(() => {
+        authCalls.updateUser += 1;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          user: { id: "u-login-1", email: "user@jevexa.net", user_metadata: { full_name: "Maaz Ahmad" } }
+        }));
+      });
+      return;
+    }
+
+    if ((p === "/mock-auth/logout" || p === "/auth/v1/logout") && req.method === "POST") {
+      authCalls.logout += 1;
+      setTimeout(() => {
+        res.writeHead(204);
+        res.end();
+      }, serverDelayMs);
+      return;
+    }
+
+    if (p === "/api/auth/bootstrap" && req.method === "POST") {
+      authCalls.bootstrap += 1;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, provisioned: true, balance: 100, monthly_allowance: 100, plan: "free" }));
+      return;
+    }
+
+    if (p === "/rest/v1/user_credits") {
+      const uid = reqUrl.searchParams.get("user_id") || "";
+      setTimeout(() => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        if (uid.includes("u-signup-new")) {
+          // Simulate DB trigger missing initially so /api/auth/bootstrap path is also exercised
+          res.end(JSON.stringify([]));
+        } else {
+          res.end(JSON.stringify([{ balance: activeBalance, plan: activePlan }]));
+        }
+      }, serverDelayMs);
+      return;
+    }
+
+    if (p === "/rest/v1/profiles") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify([{ plan: activePlan, credits: activeBalance }]));
+      return;
+    }
+
+    if (p === "/api/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (p === "/api/credits/pricing" || p === "/api/memories" || p === "/api/chat/sessions") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, services: [], memories: [], sessions: [] }));
+      return;
+    }
+
+    if (p === "/" || p === "/index.html" || p === "/login" || p === "/signup") {
+      let html = readProjectFile("index.html");
+      html = html
+        .replace(/<script[^>]*@supabase\/supabase-js[^>]*><\/script>/i, '<script src="/mock-supabase.js"></script>')
+        .replace(/<script[^>]*unpkg\.com\/aos[^>]*><\/script>/i, "");
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(html);
+      return;
+    }
+
+    const routeMap = {
+      "/pricing": "pricing.html",
+      "/checkout": "checkout.html",
+      "/about": "about.html",
+      "/security": "security.html",
+      "/contact": "contact.html",
+      "/terms": "terms.html",
+      "/privacy-policy": "privacy-policy.html",
+      "/refund-policy": "refund-policy.html",
+      "/service-delivery-policy": "service-delivery-policy.html",
+      "/404.html": "404.html"
+    };
+    const rel = routeMap[p] || p.slice(1);
+    const full = path.join(rootDir, rel);
+    if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not Found");
+      return;
+    }
+    const ext = path.extname(full).toLowerCase();
+    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    res.end(fs.readFileSync(full));
+  });
+
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const browser = spawn(browserBin, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-sandbox",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank"
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  const devToolsUrl = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("DevTools timeout")), 10000);
+    const onData = chunk => {
+      const m = chunk.toString("utf8").match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (m) { clearTimeout(timer); resolve(m[1]); }
+    };
+    browser.stdout.on("data", onData);
+    browser.stderr.on("data", onData);
+  });
+
+  const targets = await (await fetch(devToolsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
+  const pageTarget = targets.find(x => x.type === "page") || targets[0];
+  const cdp = new SimpleCdp(pageTarget.webSocketDebuggerUrl);
+  await cdp.connect();
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+
+  const pageErrors = [];
+  cdp.ws.addEventListener("message", evt => {
+    const msg = JSON.parse(evt.data);
+    if (msg.method === "Runtime.exceptionThrown") {
+      pageErrors.push(msg.params.exceptionDetails?.text || "Runtime exception");
+    }
+  });
+
+  async function goto(url, waitExpr = "document.readyState === 'complete'") {
+    await cdp.send("Page.navigate", { url });
+    await cdp.eval(`new Promise(r => {
+      const t0 = Date.now();
+      const poll = () => {
+        if (document.readyState !== 'loading' && (${waitExpr})) return r();
+        if (Date.now() - t0 > 6000) return r();
+        setTimeout(poll, 30);
+      };
+      poll();
+    })`);
+    await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
+  }
+
+  try {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await goto(`${baseUrl}/`, "typeof window.openAuthModal === 'function'");
+
+    // =========================================================================
+    // 1. SIGN IN / LOGIN FLOW
+    // =========================================================================
+    await cdp.eval(`document.querySelector('.nav-cta-group [data-auth-action="login"]').click()`);
+    const loginOpened = await cdp.eval(`document.getElementById('loginModal')?.classList.contains('open')`);
+    assert.equal(loginOpened, true, "Login modal should open from header Login CTA");
+
+    // Validation error on bad email
+    await cdp.eval(`
+      document.getElementById('loginEmail').value = 'bad-email';
+      document.getElementById('loginPassword').value = '123456';
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 50))`);
+    const badEmailErr = await cdp.eval(`document.getElementById('loginEmailError')?.textContent`);
+    assert.match(badEmailErr, /valid email address/i);
+
+    // Invalid credentials error
+    await cdp.eval(`
+      document.getElementById('loginEmail').value = 'user@jevexa.net';
+      document.getElementById('loginPassword').value = 'WrongPass!';
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    const wrongCredsMsg = await cdp.eval(`document.getElementById('authInlineMessage')?.textContent`);
+    assert.match(wrongCredsMsg, /Incorrect email or password/i);
+
+    // Unconfirmed email error
+    await cdp.eval(`
+      document.getElementById('loginEmail').value = 'unconfirmed@jevexa.net';
+      document.getElementById('loginPassword').value = 'Secret123!';
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    const unconfirmedMsg = await cdp.eval(`document.getElementById('authInlineMessage')?.textContent`);
+    assert.match(unconfirmedMsg, /verify your email/i);
+
+    // Delayed valid login: check loading/disabled state & double-submit race protection
+    serverDelayMs = 220;
+    const callsBeforeLogin = authCalls.login;
+    await cdp.eval(`
+      document.getElementById('loginEmail').value = 'user@jevexa.net';
+      document.getElementById('loginPassword').value = 'Secret123!';
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    const duringSubmit = await cdp.eval(`({
+      disabled: document.getElementById('authSubmitButton')?.disabled,
+      hasLoading: document.getElementById('authSubmitButton')?.classList.contains('loading'),
+      text: document.getElementById('authSubmitButton')?.textContent
+    })`);
+    assert.equal(duringSubmit.disabled, true, "Submit button must be disabled while login is in flight");
+    assert.equal(duringSubmit.hasLoading, true);
+    assert.match(duringSubmit.text, /Signing in/i);
+
+    await cdp.eval(`new Promise(r => {
+      const t0 = Date.now();
+      const check = () => {
+        if (!document.getElementById('loginModal')?.classList.contains('open') && document.getElementById('creditsCount')?.textContent === '250') r();
+        else if (Date.now() - t0 > 4000) r();
+        else setTimeout(check, 25);
+      };
+      check();
+    })`);
+    serverDelayMs = 0;
+    assert.equal(authCalls.login - callsBeforeLogin, 1, "Double-submit must not trigger duplicate login API calls");
+
+    const postLoginUi = await cdp.eval(`({
+      hasAccountUi: Boolean(document.getElementById('jevexaAccountUI')),
+      hasDuplicateLogoutBtn: Boolean(document.getElementById('navLogoutBtn')),
+      visibleLogoutButtons: Array.from(document.querySelectorAll('button, a')).filter(el => /logout/i.test(el.textContent || '') && el.offsetParent !== null).length,
+      creditsDisplay: document.getElementById('creditsBadge')?.style.display,
+      creditsCount: document.getElementById('creditsCount')?.textContent,
+      ctaHidden: document.querySelector('.nav-cta-group')?.hidden === true
+    })`);
+    assert.equal(postLoginUi.hasAccountUi, true);
+    assert.equal(postLoginUi.hasDuplicateLogoutBtn, false, "Must not render standalone #navLogoutBtn next to account pill");
+    assert.equal(postLoginUi.visibleLogoutButtons, 0, "Logout must stay hidden inside dropdown until opened on desktop");
+    assert.equal(postLoginUi.creditsDisplay, "inline-flex");
+    assert.equal(postLoginUi.creditsCount, "250");
+    assert.equal(postLoginUi.ctaHidden, true);
+
+    // =========================================================================
+    // 2. DROPDOWN ACCESSIBILITY & RACE-FREE LOGOUT FLOW
+    // =========================================================================
+    await cdp.eval(`document.querySelector('#jevexaAccountUI .jevexa-account-toggle').click()`);
+    const dropdownOpened = await cdp.eval(`({
+      isOpen: document.getElementById('jevexaProfilePanel')?.classList.contains('open'),
+      expanded: document.querySelector('#jevexaAccountUI .jevexa-account-toggle')?.getAttribute('aria-expanded'),
+      dropdownLogoutCount: document.querySelectorAll('#jevexaProfilePanel [data-account-action="logout"]').length
+    })`);
+    assert.equal(dropdownOpened.isOpen, true);
+    assert.equal(dropdownOpened.expanded, "true");
+    assert.equal(dropdownOpened.dropdownLogoutCount, 1, "Exactly one Logout control inside dropdown");
+
+    // Escape closes dropdown cleanly
+    await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    const afterEsc = await cdp.eval(`document.getElementById('jevexaProfilePanel')?.classList.contains('open')`);
+    assert.equal(afterEsc, false, "Escape key must close account dropdown");
+
+    // Re-open and test outside-click dismissal
+    await cdp.eval(`document.querySelector('#jevexaAccountUI .jevexa-account-toggle').click()`);
+    await cdp.eval(`document.body.click()`);
+    const afterOutside = await cdp.eval(`document.getElementById('jevexaProfilePanel')?.classList.contains('open')`);
+    assert.equal(afterOutside, false, "Outside click must close account dropdown");
+
+    // Re-open and click Logout while network signOut is delayed + fire concurrent logoutUser()
+    serverDelayMs = 220;
+    const logoutCallsBefore = authCalls.logout;
+    await cdp.eval(`
+      document.querySelector('#jevexaAccountUI .jevexa-account-toggle').click();
+      document.querySelector('#jevexaProfilePanel [data-account-action="logout"]').click();
+      window.logoutUser();
+    `);
+    // Immediately (before delayed signOut finishes), UI must already be guest state
+    const immediateGuest = await cdp.eval(`({
+      hasAccountUi: Boolean(document.getElementById('jevexaAccountUI')),
+      badgeDisplay: document.getElementById('creditsBadge')?.style.display,
+      creditsCount: document.getElementById('creditsCount')?.textContent,
+      ctaHidden: document.querySelector('.nav-cta-group')?.hidden,
+      persistedSession: localStorage.getItem('jevexa_persisted_session'),
+      persistedCredits: localStorage.getItem('jevexa_persisted_credits'),
+      sbToken: localStorage.getItem('sb-test-auth-token')
+    })`);
+    assert.equal(immediateGuest.hasAccountUi, false, "Account UI must clear immediately on logout");
+    assert.equal(immediateGuest.badgeDisplay, "none");
+    assert.equal(immediateGuest.creditsCount, "—");
+    assert.equal(immediateGuest.ctaHidden, false);
+    assert.equal(immediateGuest.persistedSession, null);
+    assert.equal(immediateGuest.persistedCredits, null);
+    assert.equal(immediateGuest.sbToken, null);
+
+    await cdp.eval(`new Promise(r => setTimeout(r, 320))`);
+    serverDelayMs = 0;
+    assert.equal(authCalls.logout - logoutCallsBefore, 1, "Idempotent logout must only invoke signOut once during concurrent triggers");
+
+    // =========================================================================
+    // 3. SIGN UP / CREATE ACCOUNT FLOW
+    // =========================================================================
+    await cdp.eval(`window.openAuthModal('signup')`);
+    // Validation check: short name, unchecked terms
+    await cdp.eval(`
+      document.getElementById('signupName').value = 'A';
+      document.getElementById('loginEmail').value = 'fresh@jevexa.net';
+      document.getElementById('loginPassword').value = '123';
+      document.getElementById('signupTermsConsent').checked = false;
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 40))`);
+    const signupNameErr = await cdp.eval(`document.getElementById('signupNameError')?.textContent`);
+    assert.match(signupNameErr, /at least 2 characters/i);
+
+    // Duplicate email anti-enumeration handling
+    await cdp.eval(`
+      document.getElementById('signupName').value = 'Fresh User';
+      document.getElementById('loginEmail').value = 'duplicate@jevexa.net';
+      document.getElementById('loginPassword').value = 'StrongPass1!';
+      document.getElementById('signupTermsConsent').checked = true;
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    const dupMsg = await cdp.eval(`document.getElementById('authInlineMessage')?.textContent`);
+    assert.match(dupMsg, /already exists/i);
+
+    // Email confirmation signup (session === null)
+    await cdp.eval(`
+      document.getElementById('loginEmail').value = 'confirm@jevexa.net';
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    const confirmMsg = await cdp.eval(`document.getElementById('authInlineMessage')?.textContent`);
+    assert.match(confirmMsg, /check your email/i);
+
+    // Immediate session signup -> provisions 100 credits via /api/auth/bootstrap & logs in
+    const bootstrapBefore = authCalls.bootstrap;
+    await cdp.eval(`
+      document.getElementById('loginEmail').value = 'brandnew@jevexa.net';
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => {
+      const t0 = Date.now();
+      const check = () => {
+        if (!document.getElementById('loginModal')?.classList.contains('open') && document.getElementById('creditsCount')?.textContent === '100') r();
+        else if (Date.now() - t0 > 4000) r();
+        else setTimeout(check, 25);
+      };
+      check();
+    })`);
+    const afterSignupUi = await cdp.eval(`({
+      credits: document.getElementById('creditsCount')?.textContent,
+      accountName: document.querySelector('#jevexaAccountUI .jevexa-account-name')?.textContent
+    })`);
+    assert.equal(afterSignupUi.credits, "100", "New signup must initialize 100 welcome credits");
+    assert.equal(afterSignupUi.accountName, "Fresh User");
+    assert.ok(authCalls.bootstrap > bootstrapBefore, "Signup must invoke /api/auth/bootstrap when credits row is missing");
+
+    // Sign back out cleanly
+    await cdp.eval(`window.logoutUser()`);
+    await cdp.eval(`new Promise(r => setTimeout(r, 100))`);
+
+    // =========================================================================
+    // 4. FORGOT PASSWORD & RECOVERY FLOW
+    // =========================================================================
+    await cdp.eval(`window.openAuthModal('login'); document.getElementById('forgotPasswordLink').click();`);
+    const forgotVisible = await cdp.eval(`document.getElementById('forgotPasswordForm')?.hidden === false`);
+    assert.equal(forgotVisible, true);
+
+    // Invalid email validation
+    await cdp.eval(`
+      document.getElementById('forgotResetEmail').value = 'invalid';
+      document.getElementById('forgotPasswordForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    const forgotErr = await cdp.eval(`document.getElementById('forgotResetEmailError')?.textContent`);
+    assert.match(forgotErr, /valid email address/i);
+
+    // Rate-limit error feedback
+    await cdp.eval(`
+      document.getElementById('forgotResetEmail').value = 'ratelimit@jevexa.net';
+      document.getElementById('forgotPasswordForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    const rateErr = await cdp.eval(`document.getElementById('forgotResetStatus')?.textContent`);
+    assert.match(rateErr, /Too many attempts/i);
+
+    // Valid forgot password request
+    await cdp.eval(`
+      document.getElementById('forgotResetEmail').value = 'user@jevexa.net';
+      document.getElementById('forgotPasswordForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    const resetSentMsg = await cdp.eval(`({
+      state: document.getElementById('forgotResetStatus')?.dataset.state,
+      text: document.getElementById('forgotResetStatus')?.textContent
+    })`);
+    assert.equal(resetSentMsg.state, "success");
+    assert.match(resetSentMsg.text, /Reset link sent to user@jevexa\.net/i);
+
+    // Password recovery form validation & submission
+    await cdp.eval(`window.__JEVEXA_TEST_AUTH.emit('PASSWORD_RECOVERY', { access_token: 'rec-jwt', user: { id: 'u-login-1', email: 'user@jevexa.net' } })`);
+    await cdp.eval(`new Promise(r => setTimeout(r, 60))`);
+    const recVisible = await cdp.eval(`document.getElementById('passwordRecoveryForm')?.hidden === false`);
+    assert.equal(recVisible, true, "PASSWORD_RECOVERY event must open password recovery form");
+
+    await cdp.eval(`
+      document.getElementById('recoveryNewPassword').value = 'NewPass123!';
+      document.getElementById('recoveryConfirmPassword').value = 'Mismatch!';
+      document.getElementById('passwordRecoveryForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    const mismatchErr = await cdp.eval(`document.getElementById('recoveryConfirmPasswordError')?.textContent`);
+    assert.match(mismatchErr, /do not match/i);
+
+    await cdp.eval(`
+      document.getElementById('recoveryConfirmPassword').value = 'NewPass123!';
+      document.getElementById('passwordRecoveryForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 900))`);
+    const recDone = await cdp.eval(`({
+      modalClosed: !document.getElementById('loginModal')?.classList.contains('open'),
+      updateCalls: ${authCalls.updateUser}
+    })`);
+    assert.equal(recDone.modalClosed, true);
+    assert.ok(authCalls.updateUser >= 1);
+
+    // Expired reset link in URL hash opens Forgot Password with friendly expired message
+    await goto(`${baseUrl}/?auth_callback=1#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`, "typeof window.openAuthModal === 'function'");
+    const expiredNotice = await cdp.eval(`({
+      modalOpen: document.getElementById('loginModal')?.classList.contains('open'),
+      forgotShown: document.getElementById('forgotPasswordForm')?.hidden === false,
+      statusText: document.getElementById('forgotResetStatus')?.textContent,
+      hashCleared: window.location.hash === '' && window.location.search === ''
+    })`);
+    assert.equal(expiredNotice.modalOpen, true);
+    assert.equal(expiredNotice.forgotShown, true);
+    assert.match(expiredNotice.statusText, /expired/i);
+    assert.equal(expiredNotice.hashCleared, true);
+
+    // =========================================================================
+    // 5. MULTI-VIEWPORT RESPONSIVE & LAYOUT VERIFICATION (320px .. 1920px)
+    // =========================================================================
+    // Sign in so we verify logged-in header, credits badge, account pill & dropdown at every viewport
+    await cdp.eval(`
+      localStorage.setItem('sb-test-auth-token', JSON.stringify({
+        access_token: 'mock-access-jwt',
+        user: { id: 'u-login-1', email: 'user@jevexa.net', user_metadata: { full_name: 'Maaz Ahmad' } }
+      }));
+      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-login-1', email: 'user@jevexa.net', user_metadata: { full_name: 'Maaz Ahmad' } } }));
+    `);
+
+    const viewports = [
+      { width: 320, height: 700, mobile: true, label: "Mobile 320px" },
+      { width: 375, height: 812, mobile: true, label: "Mobile 375px" },
+      { width: 414, height: 896, mobile: true, label: "Mobile 414px" },
+      { width: 768, height: 1024, mobile: true, label: "Tablet 768px" },
+      { width: 834, height: 1112, mobile: true, label: "Tablet 834px" },
+      { width: 1024, height: 768, mobile: false, label: "Laptop/Tablet 1024px" },
+      { width: 1280, height: 800, mobile: false, label: "Laptop 1280px" },
+      { width: 1366, height: 768, mobile: false, label: "Laptop 1366px" },
+      { width: 1440, height: 900, mobile: false, label: "Laptop 1440px" },
+      { width: 1920, height: 1080, mobile: false, label: "Desktop 1920px" }
+    ];
+
+    for (const vp of viewports) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width: vp.width,
+        height: vp.height,
+        deviceScaleFactor: vp.mobile ? 2 : 1,
+        mobile: vp.mobile
+      });
+
+      for (const route of ["/", "/pricing", "/checkout", "/about", "/contact"]) {
+        await goto(`${baseUrl}${route}`);
+        const metrics = await cdp.eval(`(() => {
+          const docOverflow = document.documentElement.scrollWidth > window.innerWidth;
+          const dupLogout = Boolean(document.getElementById('navLogoutBtn'));
+          const toggle = document.querySelector('#jevexaAccountUI .jevexa-account-toggle');
+          const badge = document.getElementById('creditsBadge');
+          const mobileBtn = document.getElementById('mobileToggle');
+          const toggleRect = toggle?.getBoundingClientRect();
+          const badgeRect = badge?.getBoundingClientRect();
+          const mobileBtnRect = mobileBtn?.getBoundingClientRect();
+          const desktopLinks = Array.from(document.querySelectorAll('.nav-links > li:not(.nav-link-mobile) > a'));
+          const linkTops = desktopLinks.map(a => Math.round(a.getBoundingClientRect().top));
+          const maxTopSpread = linkTops.length ? Math.max(...linkTops) - Math.min(...linkTops) : 0;
+
+          // Open dropdown and verify viewport bounds
+          toggle?.click();
+          const panel = document.getElementById('jevexaProfilePanel');
+          const panelRect = panel?.getBoundingClientRect();
+          const dropdownLogoutCount = document.querySelectorAll('#jevexaProfilePanel [data-account-action="logout"]').length;
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+          return {
+            docOverflow,
+            dupLogout,
+            dropdownLogoutCount,
+            toggleInsideViewport: toggleRect ? (toggleRect.left >= 0 && toggleRect.right <= window.innerWidth + 1) : false,
+            badgeInsideViewport: badgeRect ? (badgeRect.left >= 0 && badgeRect.right <= window.innerWidth + 1) : false,
+            panelInsideViewport: panelRect && panelRect.width > 0 ? (panelRect.left >= 0 && panelRect.right <= window.innerWidth + 1) : false,
+            mobileToggleVisible: mobileBtnRect ? mobileBtnRect.width > 0 : false,
+            maxTopSpread
+          };
+        })()`);
+
+        assert.equal(metrics.docOverflow, false, `${vp.label} ${route} must have zero horizontal overflow`);
+        assert.equal(metrics.dupLogout, false, `${vp.label} ${route} must have zero #navLogoutBtn`);
+        assert.equal(metrics.dropdownLogoutCount, 1, `${vp.label} ${route} must have single Logout inside dropdown`);
+        assert.equal(metrics.toggleInsideViewport, true, `${vp.label} ${route} account pill must fit inside viewport`);
+        assert.equal(metrics.badgeInsideViewport, true, `${vp.label} ${route} credits badge must fit inside viewport`);
+        assert.equal(metrics.panelInsideViewport, true, `${vp.label} ${route} account dropdown must not clip off-screen`);
+
+        if (vp.width <= 1024) {
+          assert.equal(metrics.mobileToggleVisible, true, `${vp.label} ${route} must show hamburger toggle`);
+        } else {
+          assert.ok(metrics.maxTopSpread <= 4, `${vp.label} ${route} desktop nav links must align on one row (spread=${metrics.maxTopSpread})`);
+        }
+      }
+    }
+
+    assert.deepEqual(pageErrors, [], `Expected zero uncaught runtime exceptions, got: ${pageErrors.join("; ")}`);
+  } finally {
+    cdp.close();
+    browser.kill();
+    server.close();
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

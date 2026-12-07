@@ -1,6 +1,11 @@
 (() => {
     'use strict';
 
+    let authRevision = 0;
+    let logoutPromise = null;
+    let balanceAbortController = null;
+    let dropdownGlobalBound = false;
+
     function escapeHtml(str) {
         return String(str || '').replace(/[&<>"']/g, ch => ({
             '&': '&amp;',
@@ -9,6 +14,36 @@
             '"': '&quot;',
             "'": '&#39;'
         })[ch]);
+    }
+
+    function getUserDisplayName(user) {
+        return user?.user_metadata?.full_name
+            || user?.user_metadata?.name
+            || (user?.email ? user.email.split('@')[0] : 'Account');
+    }
+
+    function getUserInitials(name) {
+        const clean = String(name || '').trim();
+        return clean
+            .split(/\s+/)
+            .slice(0, 2)
+            .map(part => part[0] || '')
+            .join('')
+            .toUpperCase() || 'U';
+    }
+
+    function isJwtExpiredWithoutRefresh(sess) {
+        const token = sess?.access_token;
+        if (typeof token !== 'string' || sess?.refresh_token) return false;
+        const parts = token.split('.');
+        if (parts.length !== 3) return false;
+        try {
+            const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+            if (typeof payload?.exp === 'number' && payload.exp < Math.floor(Date.now() / 1000) - 30) {
+                return true;
+            }
+        } catch (_) {}
+        return false;
     }
 
     function readAuthSessionFromStorage() {
@@ -22,7 +57,7 @@
                     if (!raw) continue;
                     const parsed = JSON.parse(raw);
                     const sess = parsed?.currentSession || parsed?.session || parsed;
-                    if (sess?.user?.id) {
+                    if (sess?.user?.id && !isJwtExpiredWithoutRefresh(sess)) {
                         user = sess.user;
                         accessToken = sess.access_token || null;
                         break;
@@ -65,39 +100,77 @@
         } catch (_) {}
     }
 
+    function closeAccountDropdown(restoreFocus = false) {
+        const panel = document.getElementById('jevexaProfilePanel');
+        const toggle = document.querySelector('#jevexaAccountUI .jevexa-account-toggle');
+        if (panel) {
+            panel.classList.remove('open');
+            panel.style.display = 'none';
+        }
+        if (toggle) {
+            toggle.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) toggle.focus({ preventScroll: true });
+        }
+    }
+
+    function closeMobileNavDrawer() {
+        const navLinks = document.getElementById('navLinks');
+        const toggle = document.getElementById('mobileToggle');
+        if (navLinks) navLinks.classList.remove('open');
+        if (toggle) {
+            toggle.classList.remove('active');
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.setAttribute('aria-label', 'Open navigation menu');
+        }
+    }
+
     function initMobileNav() {
         const toggle = document.getElementById('mobileToggle');
         const navLinks = document.getElementById('navLinks');
+        const navbar = document.getElementById('navbar');
+        if (navbar && navbar.dataset.navScrollInit !== 'true') {
+            navbar.dataset.navScrollInit = 'true';
+            const initiallyScrolled = navbar.classList.contains('scrolled');
+            const syncScroll = () => {
+                navbar.classList.toggle('scrolled', initiallyScrolled || window.scrollY > 24);
+            };
+            syncScroll();
+            window.addEventListener('scroll', syncScroll, { passive: true });
+        }
+
         if (!toggle || !navLinks || toggle.dataset.navAuthInit === 'true') return;
         toggle.dataset.navAuthInit = 'true';
 
-        const closeDrawer = () => {
-            navLinks.classList.remove('open');
-            toggle.classList.remove('active');
-            toggle.setAttribute('aria-expanded', 'false');
-        };
-
         toggle.addEventListener('click', (e) => {
             e.stopPropagation();
+            closeAccountDropdown(false);
             const isOpen = navLinks.classList.toggle('open');
             toggle.classList.toggle('active', isOpen);
             toggle.setAttribute('aria-expanded', String(isOpen));
+            toggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
         });
 
         document.addEventListener('click', (e) => {
             if (navLinks.classList.contains('open') && !navLinks.contains(e.target) && !toggle.contains(e.target)) {
-                closeDrawer();
+                closeMobileNavDrawer();
             }
         });
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && navLinks.classList.contains('open')) {
-                closeDrawer();
+                closeMobileNavDrawer();
+                toggle.focus({ preventScroll: true });
             }
         });
 
+        window.addEventListener('resize', () => {
+            if (window.innerWidth > 1024 && navLinks.classList.contains('open')) {
+                closeMobileNavDrawer();
+            }
+        }, { passive: true });
+
         navLinks.querySelectorAll('a').forEach(link => {
-            link.addEventListener('click', closeDrawer);
+            link.addEventListener('click', closeMobileNavDrawer);
         });
     }
 
@@ -118,7 +191,10 @@
     async function syncLiveWalletBalance(sessionInfo) {
         const cfg = window.JEVEXA_SUPABASE_CONFIG;
         if (!sessionInfo?.user?.id || !sessionInfo?.accessToken || !cfg?.url || !cfg?.anonKey) return;
+        const rev = authRevision;
+        try { balanceAbortController?.abort(); } catch (_) {}
         const controller = new AbortController();
+        balanceAbortController = controller;
         const tid = setTimeout(() => controller.abort(), 5000);
         try {
             const res = await fetch(
@@ -131,8 +207,9 @@
                     }
                 }
             );
-            if (!res.ok) return;
+            if (rev !== authRevision || !res.ok) return;
             const rows = await res.json().catch(() => []);
+            if (rev !== authRevision) return;
             if (Array.isArray(rows) && rows[0] && Number.isFinite(Number(rows[0].balance))) {
                 updateCreditsDisplay(rows[0].balance);
                 if (typeof rows[0].plan === 'string' && rows[0].plan.trim()) {
@@ -142,32 +219,57 @@
         } catch (_) {
         } finally {
             clearTimeout(tid);
+            if (balanceAbortController === controller) {
+                balanceAbortController = null;
+            }
         }
     }
 
     async function performLogout() {
-        const sessionInfo = readAuthSessionFromStorage();
-        const cfg = window.JEVEXA_SUPABASE_CONFIG;
-        if (sessionInfo?.accessToken && cfg?.url && cfg?.anonKey) {
-            const controller = new AbortController();
-            const tid = setTimeout(() => controller.abort(), 3000);
-            try {
-                await fetch(`${cfg.url}/auth/v1/logout`, {
-                    method: 'POST',
-                    signal: controller.signal,
-                    headers: {
-                        apikey: cfg.anonKey,
-                        Authorization: `Bearer ${sessionInfo.accessToken}`
-                    }
-                });
-            } catch (_) {
-            } finally {
-                clearTimeout(tid);
-            }
+        if (typeof window.logoutUser === 'function') {
+            return window.logoutUser();
         }
-        clearAuthStorage();
-        renderStandaloneNavAuth(null);
-        window.dispatchEvent(new CustomEvent('jevexa:auth-changed', { detail: { user: null } }));
+        if (logoutPromise) return logoutPromise;
+
+        logoutPromise = (async () => {
+            authRevision += 1;
+            try { balanceAbortController?.abort(); } catch (_) {}
+            balanceAbortController = null;
+
+            const sessionInfo = readAuthSessionFromStorage();
+            const cfg = window.JEVEXA_SUPABASE_CONFIG;
+
+            // Optimistically clear local session & UI immediately so no stale state can re-hydrate
+            closeAccountDropdown(false);
+            closeMobileNavDrawer();
+            clearAuthStorage();
+            renderStandaloneNavAuth(null);
+            window.dispatchEvent(new CustomEvent('jevexa:auth-changed', { detail: { user: null } }));
+
+            if (sessionInfo?.accessToken && cfg?.url && cfg?.anonKey) {
+                const controller = new AbortController();
+                const tid = setTimeout(() => controller.abort(), 3000);
+                try {
+                    await fetch(`${cfg.url}/auth/v1/logout`, {
+                        method: 'POST',
+                        signal: controller.signal,
+                        headers: {
+                            apikey: cfg.anonKey,
+                            Authorization: `Bearer ${sessionInfo.accessToken}`
+                        }
+                    });
+                } catch (_) {
+                } finally {
+                    clearTimeout(tid);
+                }
+            }
+        })();
+
+        try {
+            await logoutPromise;
+        } finally {
+            logoutPromise = null;
+        }
     }
 
     function ensureNavStructure(navActions, navLinks) {
@@ -248,14 +350,38 @@
                 liLogout.hidden = true;
                 const mobLogoutBtn = document.createElement('button');
                 mobLogoutBtn.type = 'button';
-                mobLogoutBtn.className = 'nav-link nav-link-cta';
-                mobLogoutBtn.style.cssText = 'cursor:pointer;border-color:rgba(248,113,113,0.35);color:#fecaca;background:rgba(239,68,68,0.1);';
+                mobLogoutBtn.className = 'nav-link nav-link-cta nav-link-cta-danger';
+                mobLogoutBtn.dataset.accountDrawerAction = 'logout';
                 mobLogoutBtn.textContent = 'Logout';
-                mobLogoutBtn.addEventListener('click', performLogout);
+                mobLogoutBtn.addEventListener('click', () => {
+                    closeMobileNavDrawer();
+                    void performLogout();
+                });
                 liLogout.appendChild(mobLogoutBtn);
                 navLinks.append(liAccount, liLogout);
             }
         }
+    }
+
+    function bindDropdownGlobals() {
+        if (dropdownGlobalBound) return;
+        dropdownGlobalBound = true;
+        document.addEventListener('click', (event) => {
+            const accountUi = document.getElementById('jevexaAccountUI');
+            const panel = document.getElementById('jevexaProfilePanel');
+            if (!accountUi || !panel) return;
+            if ((panel.classList.contains('open') || panel.style.display === 'block') && !accountUi.contains(event.target)) {
+                closeAccountDropdown(false);
+            }
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            const panel = document.getElementById('jevexaProfilePanel');
+            if (panel && (panel.classList.contains('open') || panel.style.display === 'block')) {
+                const wasInside = panel.contains(document.activeElement);
+                closeAccountDropdown(wasInside);
+            }
+        });
     }
 
     function renderStandaloneNavAuth(sessionInfo) {
@@ -263,10 +389,12 @@
         const navLinks = document.getElementById('navLinks');
         if (!navActions) return;
         ensureNavStructure(navActions, navLinks);
+        bindDropdownGlobals();
 
         const signedIn = Boolean(sessionInfo?.user);
         const ctaGroup = navActions.querySelector('.nav-cta-group');
         const badge = document.getElementById('creditsBadge');
+        const countEl = document.getElementById('creditsCount');
 
         if (ctaGroup) {
             ctaGroup.hidden = signedIn;
@@ -277,35 +405,84 @@
         }
         if (signedIn) {
             updateCreditsDisplay(null);
+        } else if (countEl) {
+            countEl.textContent = '—';
         }
 
+        // Remove any legacy standalone account/logout buttons
         document.getElementById('navStandaloneAccount')?.remove();
         document.getElementById('navLogoutBtn')?.remove();
+        document.getElementById('jevexaAccountUI')?.remove();
 
         if (signedIn) {
-            const displayName = sessionInfo.user?.user_metadata?.full_name
-                || sessionInfo.user?.user_metadata?.name
-                || (sessionInfo.user?.email ? sessionInfo.user.email.split('@')[0] : 'Account');
-            const accountLink = document.createElement('a');
-            accountLink.id = 'navStandaloneAccount';
-            accountLink.href = '/';
-            accountLink.className = 'btn btn-nav-login';
-            accountLink.setAttribute('aria-label', `Account (${displayName})`);
-            accountLink.innerHTML = `<i class="fas fa-user-circle" aria-hidden="true" style="margin-right:6px;"></i><span>${escapeHtml(displayName.slice(0, 14))}</span>`;
-            accountLink.style.cssText = 'padding:8px 14px;font-size:13px;';
+            const displayName = getUserDisplayName(sessionInfo.user);
+            const email = sessionInfo.user?.email || '';
+            const initials = getUserInitials(displayName);
 
-            const logoutBtn = document.createElement('button');
-            logoutBtn.id = 'navLogoutBtn';
-            logoutBtn.type = 'button';
-            logoutBtn.className = 'btn btn-ghost btn-sm nav-logout-btn';
-            logoutBtn.setAttribute('aria-label', 'Log out');
-            logoutBtn.textContent = 'Logout';
-            logoutBtn.style.cssText = 'padding:8px 12px;border-radius:999px;border:1px solid rgba(248,113,113,0.35);background:rgba(239,68,68,0.12);color:#fecaca;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;';
-            logoutBtn.addEventListener('click', performLogout);
+            const account = document.createElement('div');
+            account.id = 'jevexaAccountUI';
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'jevexa-account-toggle';
+            button.setAttribute('aria-label', 'Open account menu');
+            button.setAttribute('aria-haspopup', 'menu');
+            button.setAttribute('aria-controls', 'jevexaProfilePanel');
+            button.setAttribute('aria-expanded', 'false');
+            button.innerHTML = `
+                <span class="jevexa-account-avatar">${escapeHtml(initials)}</span>
+                <span class="jevexa-account-name">${escapeHtml(displayName)}</span>
+                <span class="jevexa-account-caret" aria-hidden="true">⌄</span>
+            `;
+
+            const menu = document.createElement('div');
+            menu.id = 'jevexaProfilePanel';
+            menu.setAttribute('role', 'menu');
+            menu.setAttribute('aria-label', 'Account menu');
+            menu.innerHTML = `
+                <div style="display:flex;gap:12px;align-items:center;padding:8px 6px 14px;border-bottom:1px solid rgba(255,255,255,.08);">
+                    <div class="jevexa-account-avatar" style="width:42px;height:42px;font-size:14px;">${escapeHtml(initials)}</div>
+                    <div style="min-width:0;flex:1;">
+                        <div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(displayName)}</div>
+                        <div style="font-size:12px;opacity:.68;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(email)}</div>
+                    </div>
+                </div>
+                <div style="padding:10px 6px 4px;font-size:11px;opacity:.6;text-transform:uppercase;letter-spacing:.08em;">Account</div>
+                <a href="/" role="menuitem" class="jevexa-account-menu-item">🏠 Studio &amp; Wallet</a>
+                <a href="/pricing" role="menuitem" class="jevexa-account-menu-item">⚡ Plans &amp; Credits</a>
+                <div style="height:1px;background:rgba(255,255,255,.08);margin:8px 0;"></div>
+                <button type="button" role="menuitem" data-account-action="logout" class="jevexa-account-menu-item is-danger">↪ Logout</button>
+            `;
+
+            button.addEventListener('click', (event) => {
+                event.stopPropagation();
+                closeMobileNavDrawer();
+                const isOpen = !(menu.classList.contains('open') || menu.style.display === 'block');
+                menu.classList.toggle('open', isOpen);
+                menu.style.display = isOpen ? 'block' : 'none';
+                button.setAttribute('aria-expanded', String(isOpen));
+            });
+
+            menu.addEventListener('click', (event) => {
+                const actionBtn = event.target instanceof Element ? event.target.closest('[data-account-action]') : null;
+                if (actionBtn) {
+                    const action = actionBtn.dataset.accountAction;
+                    closeAccountDropdown(false);
+                    if (action === 'logout') {
+                        void performLogout();
+                    }
+                    return;
+                }
+                const link = event.target instanceof Element ? event.target.closest('a') : null;
+                if (link) {
+                    closeAccountDropdown(false);
+                }
+            });
+
+            account.append(button, menu);
 
             const mobileToggle = document.getElementById('mobileToggle');
-            navActions.insertBefore(accountLink, mobileToggle || null);
-            navActions.insertBefore(logoutBtn, mobileToggle || null);
+            navActions.insertBefore(account, mobileToggle || null);
         }
 
         if (navLinks) {
@@ -328,6 +505,16 @@
             void syncLiveWalletBalance(sessionInfo);
         }
     }
+
+    window.addEventListener('storage', (event) => {
+        if (!event.key || event.key === 'jevexa_persisted_session' || event.key === 'jevexa_persisted_credits' || (event.key.startsWith('sb-') && event.key.endsWith('-auth-token'))) {
+            const sessionInfo = readAuthSessionFromStorage();
+            renderStandaloneNavAuth(sessionInfo);
+            if (sessionInfo) {
+                void syncLiveWalletBalance(sessionInfo);
+            }
+        }
+    });
 
     window.JEVEXA_NAV_AUTH = {
         refresh: () => {

@@ -288,17 +288,23 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
       };
       check();
     })`);
-    const loggedInState = await cdp.eval(`({
-      creditsText: document.getElementById('creditsCount')?.textContent,
-      badgeDisplay: document.getElementById('creditsBadge')?.style.display,
-      hasAccount: Boolean(document.getElementById('navStandaloneAccount')),
-      hasLogout: Boolean(document.getElementById('navLogoutBtn')),
-      ctaHidden: document.querySelector('.nav-cta-group')?.hidden === true
-    })`);
+    const loggedInState = await cdp.eval(`(() => {
+      const toggle = document.querySelector('#jevexaAccountUI .jevexa-account-toggle');
+      const menuLogout = document.querySelector('#jevexaProfilePanel [data-account-action="logout"]');
+      return {
+        creditsText: document.getElementById('creditsCount')?.textContent,
+        badgeDisplay: document.getElementById('creditsBadge')?.style.display,
+        hasAccount: Boolean(document.getElementById('jevexaAccountUI') && toggle),
+        hasMenuLogout: Boolean(menuLogout),
+        hasDuplicateStandaloneLogout: Boolean(document.getElementById('navLogoutBtn')),
+        ctaHidden: document.querySelector('.nav-cta-group')?.hidden === true
+      };
+    })()`);
     assert.equal(loggedInState.creditsText, "4,321");
     assert.equal(loggedInState.badgeDisplay, "inline-flex");
     assert.equal(loggedInState.hasAccount, true);
-    assert.equal(loggedInState.hasLogout, true);
+    assert.equal(loggedInState.hasMenuLogout, true);
+    assert.equal(loggedInState.hasDuplicateStandaloneLogout, false);
     assert.equal(loggedInState.ctaHidden, true);
 
     // 3. Mobile (375x812): verify logged-in nav fits with zero overflow across standalone pages
@@ -314,10 +320,12 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     await cdp.eval(`new Promise(r => setTimeout(r, 100))`);
     const loggedOutAfter = await cdp.eval(`({
       badgeDisplay: document.getElementById('creditsBadge')?.style.display,
+      hasAccount: Boolean(document.getElementById('jevexaAccountUI')),
       hasLogout: Boolean(document.getElementById('navLogoutBtn')),
       ctaHidden: document.querySelector('.nav-cta-group')?.hidden
     })`);
     assert.equal(loggedOutAfter.badgeDisplay, "none");
+    assert.equal(loggedOutAfter.hasAccount, false);
     assert.equal(loggedOutAfter.hasLogout, false);
     assert.equal(loggedOutAfter.ctaHidden, false);
 

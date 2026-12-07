@@ -7216,6 +7216,26 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   assert.equal(wwwOptionsRes.status, 204);
   assert.equal(wwwOptionsRes.headers.get("Access-Control-Allow-Origin"), "*");
 
+  // 2d. Clean HTML routes follow Cloudflare Assets auto-trailing-slash 307 redirects internally (never loop to browser)
+  const cfAutoTrailingAssetsEnv = {
+    ASSETS: {
+      fetch: async (req) => {
+        const p = new URL(req.url).pathname;
+        if (p.endsWith(".html")) {
+          return new Response(null, { status: 307, headers: { Location: p.slice(0, -5) || "/" } });
+        }
+        return new Response(`<html><body>served ${p}</body></html>`, {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" }
+        });
+      }
+    }
+  };
+  for (const cleanRoute of ["/about", "/pricing", "/contact", "/checkout", "/privacy-policy", "/terms", "/security"]) {
+    const res = await worker.fetch(new Request(`https://jevexa.net${cleanRoute}`), cfAutoTrailingAssetsEnv);
+    assert.equal(res.status, 200, `${cleanRoute} must resolve internally to 200 instead of returning 307 self-redirect`);
+  }
+
   // 3. Health check and POST requests are not disrupted by plain http / x-forwarded-proto
   const healthHttpRes = await worker.fetch(
     new Request("http://jevexa.net/api/health", {

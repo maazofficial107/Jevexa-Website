@@ -11357,9 +11357,20 @@ async function applyAuthPageMetadata(response, routePath) {
   return new Response(updatedHtml, { status: response.status, statusText: response.statusText, headers });
 }
 
+async function fetchHtmlAsset(request, env, targetPath) {
+  let nextUrl = new URL(targetPath, request.url);
+  let res = await env.ASSETS.fetch(new Request(nextUrl, request));
+  for (let hop = 0; hop < 3 && res.status >= 300 && res.status < 400; hop++) {
+    const loc = res.headers.get("Location");
+    if (!loc) break;
+    nextUrl = new URL(loc, nextUrl);
+    res = await env.ASSETS.fetch(new Request(nextUrl, request));
+  }
+  return res;
+}
+
 async function serveBranded404(request, env, isLocalhost) {
-  const notFoundReq = new Request(new URL("/404.html", request.url), { method: request.method === "HEAD" ? "HEAD" : "GET", headers: request.headers });
-  const notFoundAsset = await env.ASSETS.fetch(notFoundReq);
+  const notFoundAsset = await fetchHtmlAsset(request, env, "/404.html");
   const body = request.method === "HEAD" ? null : (notFoundAsset.ok ? await notFoundAsset.text() : "<!DOCTYPE html><html><head><title>404 Not Found | JEVEXA</title><meta name=\"robots\" content=\"noindex, follow\"></head><body><h1>404 - Page Not Found</h1><p><a href=\"/\">Return to JEVEXA</a></p></body></html>");
   const resp = new Response(body, {
     status: 404,
@@ -11645,11 +11656,9 @@ export default {
 
       if (publicRoutes[normalizedPath]) {
         const targetPath = publicRoutes[normalizedPath];
-        let pageReq = new Request(new URL(targetPath, request.url), request);
-        let assetResponse = await env.ASSETS.fetch(pageReq);
+        let assetResponse = await fetchHtmlAsset(request, env, targetPath);
         if (assetResponse.status === 404 && (targetPath === "/" || targetPath === "")) {
-          pageReq = new Request(new URL("/index.html", request.url), request);
-          assetResponse = await env.ASSETS.fetch(pageReq);
+          assetResponse = await fetchHtmlAsset(request, env, "/index.html");
         }
         if ((normalizedPath === "/login" || normalizedPath === "/signup" || normalizedPath === "/forgot-password" || normalizedPath === "/reset-password") && request.method !== "HEAD") {
           assetResponse = await applyAuthPageMetadata(assetResponse, normalizedPath);
@@ -11683,11 +11692,9 @@ export default {
               }
             });
           }
-          let spaRequest = new Request(new URL("/", request.url), request);
-          let assetResponse = await env.ASSETS.fetch(spaRequest);
+          let assetResponse = await fetchHtmlAsset(request, env, "/");
           if (assetResponse.status === 404) {
-            spaRequest = new Request(new URL("/index.html", request.url), request);
-            assetResponse = await env.ASSETS.fetch(spaRequest);
+            assetResponse = await fetchHtmlAsset(request, env, "/index.html");
           }
           if (request.method !== "HEAD") {
             assetResponse = await applyToolSeoMetadata(assetResponse, toolSeo);

@@ -581,13 +581,22 @@
         }
     }
 
+    function getMaxContactsForPlan() {
+        const limits = { free: 50, lite: 250, starter: 250, pro: 1000, max: 5000, business: 5000, ultra: 25000 };
+        return limits[state.userPlan] || 50;
+    }
+
     function openContactModal(contactToEdit = null) {
-        if (!contactToEdit && !isPaidPlan() && state.contacts.length >= state.maxFreeContacts) {
+        const planCap = getMaxContactsForPlan();
+        if (!contactToEdit && state.contacts.length >= planCap) {
+            const limitMsg = state.userPlan === 'free'
+                ? `Free plan limit reached (${planCap} contacts). Please upgrade your plan for higher CRM limits.`
+                : `${state.userPlan.toUpperCase()} plan limit reached (${planCap.toLocaleString()} contacts). Upgrade your plan for higher limits.`;
             if (typeof window.showToast === 'function') {
-                window.showToast(`Free plan limit reached (${state.maxFreeContacts} contacts). Please upgrade to Pro for unlimited contacts.`);
+                window.showToast(limitMsg);
             }
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts');
+                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)');
             }
             return;
         }
@@ -647,10 +656,11 @@
             return;
         }
 
-        if (!id && !isPaidPlan() && state.contacts.length >= state.maxFreeContacts) {
+        const planCap = getMaxContactsForPlan();
+        if (!id && state.contacts.length >= planCap) {
             closeContactModal();
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts');
+                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)');
             }
             return;
         }
@@ -894,22 +904,24 @@
                     return;
                 }
 
+                const planCap = getMaxContactsForPlan();
                 let contactsToInsert = newContacts;
                 let capReached = false;
-                if (!isPaidPlan()) {
-                    const availableSlots = Math.max(0, state.maxFreeContacts - state.contacts.length);
-                    if (newContacts.length > availableSlots) {
-                        capReached = true;
-                        contactsToInsert = newContacts.slice(0, availableSlots);
-                    }
+                const availableSlots = Math.max(0, planCap - state.contacts.length);
+                if (newContacts.length > availableSlots) {
+                    capReached = true;
+                    contactsToInsert = newContacts.slice(0, availableSlots);
                 }
 
                 if (contactsToInsert.length === 0) {
+                    const importLimitMsg = state.userPlan === 'free'
+                        ? `Free plan limit reached (${planCap} contacts). Upgrade to import more.`
+                        : `${state.userPlan.toUpperCase()} plan limit reached (${planCap.toLocaleString()} contacts). Upgrade your plan to import more.`;
                     if (typeof window.showToast === 'function') {
-                        window.showToast(`Free plan limit reached (${state.maxFreeContacts} contacts). Upgrade to Pro to import.`);
+                        window.showToast(importLimitMsg);
                     }
                     if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                        window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts');
+                        window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)');
                     }
                     return;
                 }
@@ -934,10 +946,10 @@
 
                 if (capReached) {
                     if (typeof window.showToast === 'function') {
-                        window.showToast(`Imported ${contactsToInsert.length} contacts. ${newContacts.length - contactsToInsert.length} skipped due to 50-contact Free tier limit.`);
+                        window.showToast(`Imported ${contactsToInsert.length} contacts. ${newContacts.length - contactsToInsert.length} skipped due to ${planCap.toLocaleString()}-contact ${state.userPlan.toUpperCase()} tier limit.`);
                     }
                     if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                        setTimeout(() => window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts'), 800);
+                        setTimeout(() => window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)'), 800);
                     }
                 } else {
                     if (typeof window.showToast === 'function') {

@@ -6,9 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --persist-to ../.jevexa-wrangler-state",
-    "check": "node --check script.js && node --check worker.js && node --check credits.js && node --check content.js && node --check support.js && node --check crm.js && node --check outreach.js && node --check ocr.js && node --check social.js && node --check analytics.js && node --check team.js && node --check workflows.js && node --check data-mgmt.js && node --check premium.js",
+    "check": "node --check script.js && node --check worker.js && node --check credits.js && node --check content.js && node --check support.js && node --check crm.js && node --check outreach.js && node --check ocr.js && node --check social.js && node --check analytics.js && node --check team.js && node --check workflows.js && node --check data-mgmt.js && node --check premium.js && node --check nav-auth.js",
     "build:assets": "node scripts/build-assets.mjs",
-    "test": "npm run build:assets && npm run check && node --test",
+    "test": "npm run build:assets && npm run check && node --test --test-concurrency=2",
     "build": "npm run build:assets && wrangler deploy --dry-run",
     "deploy": "npm run build:assets && wrangler deploy"
   },

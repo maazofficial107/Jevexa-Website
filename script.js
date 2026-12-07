@@ -4771,6 +4771,10 @@ const JEVEXA_PLANS = {
             return;
         }
         button.disabled = false;
+        button.removeAttribute('aria-disabled');
+        button.classList.remove('is-paused-plan', 'btn-paused-disabled');
+        button.style.opacity = '';
+        button.style.cursor = '';
         button.textContent = sandboxCheckoutAvailable ? `Choose ${plan.name} (staging)` : `Upgrade to ${plan.name}`;
     });
 

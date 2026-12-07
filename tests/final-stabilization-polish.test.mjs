@@ -1,0 +1,350 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import http from "node:http";
+import os from "node:os";
+import { spawn } from "node:child_process";
+import worker from "../worker.js";
+
+const rootDir = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+const readProjectFile = (rel) => fs.readFileSync(path.join(rootDir, rel), "utf8");
+
+function findBrowserExecutable() {
+  const candidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.CHROME_BIN,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser"
+  ].filter(Boolean);
+  for (const bin of candidates) {
+    if (fs.existsSync(bin)) return bin;
+  }
+  return null;
+}
+
+class SimpleCdp {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.nextId = 1;
+    this.pending = new Map();
+    this.ws.addEventListener("message", evt => {
+      const msg = JSON.parse(evt.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+        else resolve(msg.result);
+      }
+    });
+  }
+  async connect() {
+    if (this.ws.readyState === WebSocket.OPEN) return;
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener("open", resolve, { once: true });
+      this.ws.addEventListener("error", reject, { once: true });
+    });
+  }
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async eval(expression) {
+    const res = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true
+    });
+    if (res.exceptionDetails) {
+      throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text || "Eval error");
+    }
+    return res.result?.value;
+  }
+  close() {
+    try { this.ws.close(); } catch (_) {}
+  }
+}
+
+test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, and rate limits", async () => {
+  const indexHtml = readProjectFile("index.html");
+  assert.doesNotMatch(indexHtml, /Sarah Jenkins, David Zhao/);
+  assert.match(indexHtml, /Demo Owner, Demo Collaborator/);
+  assert.match(indexHtml, /<strong id="analyticsPreviewScore">—<\/strong>/);
+  assert.match(indexHtml, /<span>Unified credit wallet<\/span>/);
+  for (const planKey of ["starter", "pro", "business", "ultra"]) {
+    assert.match(indexHtml, new RegExp(`data-plan="${planKey}"`));
+  }
+
+  const sitemapXml = readProjectFile("sitemap.xml");
+  assert.doesNotMatch(sitemapXml, /https:\/\/jevexa\.net\/checkout<\/loc>/);
+
+  const standalonePages = [
+    "pricing.html", "checkout.html", "about.html", "security.html",
+    "contact.html", "terms.html", "privacy-policy.html",
+    "refund-policy.html", "service-delivery-policy.html", "404.html"
+  ];
+  for (const rel of standalonePages) {
+    const html = readProjectFile(rel);
+    assert.match(html, /src="\/assets\/js\/nav-auth\.min\.js"/, `${rel} must load nav-auth.min.js`);
+    assert.match(html, /class="nav-cta-group"/, `${rel} must expose consistent Login / Get Started controls`);
+  }
+
+  assert.equal(fs.existsSync(path.join(rootDir, "assets", "js", "nav-auth.min.js")), true);
+
+  // Worker enforces Lite (250) CRM limit & newsletter rate limit
+  const baseEnv = {
+    SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+    SUPABASE_ANON_KEY: "test-anon-key",
+    SUPABASE_SERVICE_ROLE_KEY: "test-service-role",
+    JEVEXA_ENVIRONMENT: "production"
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const u = typeof input === "string" ? new URL(input) : new URL(input.url);
+    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@example.com" });
+    if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 2500 }]);
+    if (u.pathname === "/rest/v1/crm_leads") return Response.json(Array.from({ length: 250 }, (_, i) => ({ id: `c_${i}` })));
+    return Response.json([]);
+  };
+  try {
+    const crmRes = await worker.fetch(new Request("https://jevexa.net/api/crm/contacts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt" },
+      body: JSON.stringify({ name: "Overflow Contact" })
+    }), baseEnv);
+    assert.equal(crmRes.status, 403);
+    const crmPayload = await crmRes.json();
+    assert.equal(crmPayload.limit, 250);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const nlRes = await worker.fetch(new Request("https://jevexa.net/api/newsletter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" },
+      body: JSON.stringify({ email: `sub${i}@example.com` })
+    }), baseEnv);
+    if (i < 5) assert.equal(nlRes.status, 200);
+    else assert.equal(nlRes.status, 429);
+  }
+});
+
+test("Final Polish 2: Headless Browser verification of standalone pages, auth nav state, mobile/desktop responsiveness & payment gating", async (t) => {
+  const browserBin = findBrowserExecutable();
+  if (!browserBin) {
+    t.skip("No Chromium/Edge executable available for headless verification");
+    return;
+  }
+
+  let paymentsPausedFlag = true;
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "jevexa-polish-e2e-"));
+  const mimeTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json"
+  };
+
+  const server = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url, "http://127.0.0.1");
+    const p = reqUrl.pathname;
+    if (p === "/config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(`window.JEVEXA_SUPABASE_CONFIG=${JSON.stringify({
+        url: "http://127.0.0.1:" + server.address().port,
+        anonKey: "test-anon",
+        paymentsPaused: paymentsPausedFlag,
+        cardCheckoutAvailable: !paymentsPausedFlag,
+        safepaySandboxEnabled: false,
+        safepayLiveEnabled: !paymentsPausedFlag,
+        payfastEnabled: false
+      })};`);
+      return;
+    }
+    if (p === "/rest/v1/user_credits") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify([{ balance: 4321, plan: "pro" }]));
+      return;
+    }
+    const routeMap = {
+      "/": "index.html",
+      "/pricing": "pricing.html",
+      "/checkout": "checkout.html",
+      "/about": "about.html",
+      "/security": "security.html",
+      "/contact": "contact.html",
+      "/terms": "terms.html",
+      "/privacy-policy": "privacy-policy.html",
+      "/refund-policy": "refund-policy.html",
+      "/service-delivery-policy": "service-delivery-policy.html",
+      "/404.html": "404.html"
+    };
+    const rel = routeMap[p] || p.slice(1);
+    const full = path.join(rootDir, rel);
+    if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not Found");
+      return;
+    }
+    const ext = path.extname(full).toLowerCase();
+    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    res.end(fs.readFileSync(full));
+  });
+
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const browser = spawn(browserBin, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-sandbox",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank"
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  const devToolsUrl = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("DevTools timeout")), 10000);
+    const onData = chunk => {
+      const m = chunk.toString("utf8").match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (m) { clearTimeout(timer); resolve(m[1]); }
+    };
+    browser.stdout.on("data", onData);
+    browser.stderr.on("data", onData);
+  });
+
+  const targets = await (await fetch(devToolsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
+  const pageTarget = targets.find(x => x.type === "page") || targets[0];
+  const cdp = new SimpleCdp(pageTarget.webSocketDebuggerUrl);
+  await cdp.connect();
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+
+  const pageErrors = [];
+  cdp.ws.addEventListener("message", evt => {
+    const msg = JSON.parse(evt.data);
+    if (msg.method === "Runtime.exceptionThrown") {
+      pageErrors.push(msg.params.exceptionDetails?.text || "Runtime exception");
+    }
+  });
+
+  async function goto(url) {
+    await cdp.send("Page.navigate", { url });
+    await cdp.eval(`new Promise(r => {
+      const check = () => (document.readyState === 'complete' && document.body) ? r() : setTimeout(check, 25);
+      check();
+    })`);
+    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+  }
+
+  try {
+    // 1. Desktop (1280x800): verify logged-out nav + zero overflow across standalone routes
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    for (const route of ["/pricing", "/checkout", "/about", "/security", "/contact", "/terms", "/404.html"]) {
+      await goto(`${baseUrl}${route}`);
+      const state = await cdp.eval(`({
+        overflow: document.documentElement.scrollWidth <= window.innerWidth,
+        h1Count: document.querySelectorAll('h1').length,
+        hasLogin: Boolean(document.querySelector('[data-auth-action="login"]')),
+        hasSignup: Boolean(document.querySelector('[data-auth-action="signup"]')),
+        badgeHidden: document.getElementById('creditsBadge')?.style.display === 'none'
+      })`);
+      assert.equal(state.overflow, true, `${route} desktop must have zero horizontal overflow`);
+      assert.equal(state.h1Count, 1, `${route} must have 1 h1`);
+      assert.equal(state.hasLogin, true, `${route} must show Login while signed out`);
+      assert.equal(state.hasSignup, true, `${route} must show Get Started while signed out`);
+      assert.equal(state.badgeHidden, true, `${route} must hide wallet badge while signed out`);
+    }
+
+    // 2. Simulate logged-in session in storage -> verify Wallet (4,321 synced) + Account + Logout + Logout reset
+    await goto(`${baseUrl}/about`);
+    await cdp.eval(`
+      localStorage.setItem('sb-test-auth-token', JSON.stringify({
+        access_token: 'mock-jwt',
+        user: { id: 'u-1', email: 'founder@jevexa.net', user_metadata: { full_name: 'Maaz' } }
+      }));
+      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-1', email: 'founder@jevexa.net' } }));
+      window.JEVEXA_NAV_AUTH.refresh();
+    `);
+    await cdp.eval(`new Promise(r => {
+      const t0 = Date.now();
+      const check = () => {
+        if (document.getElementById('creditsCount')?.textContent === '4,321' || Date.now() - t0 > 3000) r();
+        else setTimeout(check, 25);
+      };
+      check();
+    })`);
+    const loggedInState = await cdp.eval(`({
+      creditsText: document.getElementById('creditsCount')?.textContent,
+      badgeDisplay: document.getElementById('creditsBadge')?.style.display,
+      hasAccount: Boolean(document.getElementById('navStandaloneAccount')),
+      hasLogout: Boolean(document.getElementById('navLogoutBtn')),
+      ctaHidden: document.querySelector('.nav-cta-group')?.hidden === true
+    })`);
+    assert.equal(loggedInState.creditsText, "4,321");
+    assert.equal(loggedInState.badgeDisplay, "inline-flex");
+    assert.equal(loggedInState.hasAccount, true);
+    assert.equal(loggedInState.hasLogout, true);
+    assert.equal(loggedInState.ctaHidden, true);
+
+    // 3. Mobile (375x812): verify logged-in nav fits with zero overflow across standalone pages
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
+    for (const route of ["/pricing", "/checkout", "/about", "/contact"]) {
+      await goto(`${baseUrl}${route}`);
+      const mobOverflow = await cdp.eval(`document.documentElement.scrollWidth <= window.innerWidth`);
+      assert.equal(mobOverflow, true, `${route} mobile (logged-in) must have zero horizontal overflow`);
+    }
+
+    // Logout restores logged-out state cleanly
+    await cdp.eval(`window.JEVEXA_NAV_AUTH.logout()`);
+    await cdp.eval(`new Promise(r => setTimeout(r, 100))`);
+    const loggedOutAfter = await cdp.eval(`({
+      badgeDisplay: document.getElementById('creditsBadge')?.style.display,
+      hasLogout: Boolean(document.getElementById('navLogoutBtn')),
+      ctaHidden: document.querySelector('.nav-cta-group')?.hidden
+    })`);
+    assert.equal(loggedOutAfter.badgeDisplay, "none");
+    assert.equal(loggedOutAfter.hasLogout, false);
+    assert.equal(loggedOutAfter.ctaHidden, false);
+
+    // 4. Verify active payment mode (paymentsPaused = false) unlocks /pricing & /checkout triggers cleanly
+    paymentsPausedFlag = false;
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await goto(`${baseUrl}/pricing`);
+    const activePricing = await cdp.eval(`({
+      proDisabled: document.querySelector('.js-plan-trigger[data-plan="pro"]')?.disabled,
+      proText: document.querySelector('.js-plan-trigger[data-plan="pro"]')?.textContent?.trim()
+    })`);
+    assert.equal(activePricing.proDisabled, false);
+    assert.match(activePricing.proText, /Upgrade to Pro/);
+
+    await goto(`${baseUrl}/checkout?plan=pro&cycle=monthly`);
+    const activeCheckout = await cdp.eval(`({
+      proceedHidden: document.getElementById('checkoutProceedBtn')?.hidden,
+      freeHidden: document.getElementById('checkoutFreeCta')?.hidden
+    })`);
+    assert.equal(activeCheckout.proceedHidden, false);
+    assert.equal(activeCheckout.freeHidden, true);
+
+    assert.deepEqual(pageErrors, [], `Expected zero runtime exceptions, got: ${pageErrors.join("; ")}`);
+  } finally {
+    cdp.close();
+    browser.kill();
+    server.close();
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

@@ -477,9 +477,11 @@
             currency: state.activeCurrency
         };
 
-        const healthScore = isLoss
-            ? Math.max(18, Math.round(45 + Math.max(-35, netMargin)))
-            : ((ltvCac && ltvCac >= 3 && netMargin >= 20) ? 88 : (netMargin >= 20 ? 82 : (netMargin >= 5 ? 68 : 54)));
+        const healthScore = (revenue === 0 && expenses === 0)
+            ? 0
+            : isLoss
+                ? Math.max(18, Math.round(45 + Math.max(-35, netMargin)))
+                : ((ltvCac && ltvCac >= 3 && netMargin >= 20) ? 88 : (netMargin >= 20 ? 82 : (netMargin >= 5 ? 68 : 54)));
 
         const topStrengths = isLoss
             ? [
@@ -1548,7 +1550,10 @@
                 if (el.urlPreviewCard) el.urlPreviewCard.hidden = false;
                 if (el.previewTitle) el.previewTitle.textContent = d.title || url;
                 if (el.previewDesc) el.previewDesc.textContent = d.description || 'Live store signals and technical stack extracted.';
-                if (el.previewScore) el.previewScore.textContent = `${d.readinessScore || 85}/100`;
+                if (el.previewScore) {
+            const parsedScore = Number(d.readinessScore);
+            el.previewScore.textContent = Number.isFinite(parsedScore) ? `${parsedScore}/100` : '—';
+        }
                 if (el.previewRating) {
                     el.previewRating.textContent = d.readinessRating || 'Strong';
                 }

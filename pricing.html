@@ -81,13 +81,19 @@
                 <li><a href="/pricing" class="nav-link active">Pricing</a></li>
                 <li><a href="/about" class="nav-link">About</a></li>
                 <li><a href="/contact" class="nav-link">Contact</a></li>
-                <li class="nav-link-mobile"><a href="/login" id="pricingMobileAuthLink" class="nav-link nav-link-cta nav-link-cta-primary">Sign In</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" id="pricingMobileAuthLink" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
             </ul>
             <div class="nav-actions">
-                <a href="/login" id="pricingNavAuthBtn" class="btn btn-nav">
-                    <span id="pricingNavAuthLabel">Sign In</span>
-                    <i class="fas fa-arrow-right"></i>
-                </a>
+                <div class="nav-cta-group">
+                    <a href="/login" id="pricingNavAuthBtn" class="btn btn-nav-login" data-auth-action="login">
+                        <span id="pricingNavAuthLabel">Login</span>
+                    </a>
+                    <a href="/signup" class="btn btn-nav" data-auth-action="signup">
+                        <span>Get Started</span>
+                        <i class="fas fa-arrow-right"></i>
+                    </a>
+                </div>
                 <button type="button" class="mobile-toggle" id="mobileToggle" aria-label="Open navigation menu" aria-controls="navLinks" aria-expanded="false">
                     <span></span><span></span><span></span>
                 </button>
@@ -335,53 +341,10 @@
         </div>
     </footer>
 
+    <script src="/config.js" onerror="this.remove()"></script>
+    <script defer src="/assets/js/nav-auth.min.js"></script>
     <script>
         (function() {
-            const toggle = document.getElementById('mobileToggle');
-            const navLinks = document.getElementById('navLinks');
-            const closeMobileDrawer = () => {
-                navLinks?.classList.remove('open');
-                toggle?.classList.remove('active');
-                toggle?.setAttribute('aria-expanded', 'false');
-            };
-            if (toggle && navLinks) {
-                toggle.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const isOpen = navLinks.classList.toggle('open');
-                    toggle.classList.toggle('active', isOpen);
-                    toggle.setAttribute('aria-expanded', String(isOpen));
-                });
-                document.addEventListener('click', (e) => {
-                    if (navLinks.classList.contains('open') && !navLinks.contains(e.target) && !toggle.contains(e.target)) {
-                        closeMobileDrawer();
-                    }
-                });
-                navLinks.querySelectorAll('a').forEach(link => {
-                    link.addEventListener('click', closeMobileDrawer);
-                });
-            }
-
-            try {
-                let hasSession = Boolean(localStorage.getItem('jevexa_persisted_session'));
-                if (!hasSession) {
-                    for (let i = 0; i < localStorage.length; i++) {
-                        const k = localStorage.key(i);
-                        if (k && k.indexOf('sb-') === 0 && k.indexOf('-auth-token') !== -1) {
-                            const v = localStorage.getItem(k);
-                            if (v && v.indexOf('"user"') !== -1) { hasSession = true; break; }
-                        }
-                    }
-                }
-                if (hasSession) {
-                    const navBtn = document.getElementById('pricingNavAuthBtn');
-                    const navLabel = document.getElementById('pricingNavAuthLabel');
-                    const mobLink = document.getElementById('pricingMobileAuthLink');
-                    if (navBtn) navBtn.href = '/';
-                    if (navLabel) navLabel.textContent = 'Open Studio';
-                    if (mobLink) { mobLink.href = '/'; mobLink.textContent = 'Open Studio'; }
-                }
-            } catch (_) {}
-
             let billingCycle = 'monthly';
             const toggleBtns = document.querySelectorAll('.billing-btn');
             const amounts = document.querySelectorAll('.pricing-price .amount[data-monthly]');
@@ -396,6 +359,36 @@
                     renewNotes.forEach(el => { el.textContent = el.getAttribute(`data-${billingCycle}`); });
                 });
             });
+
+            const paymentsPaused = window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false;
+            const pauseNotice = document.querySelector('.pricing-pause-notice');
+            if (!paymentsPaused) {
+                if (pauseNotice) {
+                    pauseNotice.style.background = 'rgba(16,185,129,0.1)';
+                    pauseNotice.style.borderColor = 'rgba(16,185,129,0.34)';
+                    pauseNotice.style.color = '#a7f3d0';
+                    pauseNotice.innerHTML = '<i class="fas fa-shield-check" aria-hidden="true"></i> <strong>Secure Online Checkout Active:</strong> Monthly and annual plans activate instantly after payment confirmation and can be cancelled anytime.';
+                }
+                const planLabels = { lite: 'Upgrade to Lite', pro: 'Upgrade to Pro', max: 'Upgrade to Max', ultra: 'Upgrade to Ultra' };
+                document.querySelectorAll('.js-plan-trigger[data-plan]').forEach(btn => {
+                    const planKey = btn.getAttribute('data-plan') || 'pro';
+                    btn.disabled = false;
+                    btn.removeAttribute('aria-disabled');
+                    btn.classList.remove('is-paused-plan');
+                    btn.classList.add('btn-primary');
+                    btn.classList.remove('btn-outline');
+                    btn.style.opacity = '';
+                    btn.style.cursor = '';
+                    btn.innerHTML = `<span>${planLabels[planKey] || 'Select Plan'}</span> <i class="fas fa-arrow-right"></i>`;
+                    btn.addEventListener('click', () => {
+                        try {
+                            sessionStorage.setItem('jevexa_checkout_plan', planKey);
+                            sessionStorage.setItem('jevexa_checkout_cycle', billingCycle);
+                        } catch (_) {}
+                        window.location.assign(`/checkout?plan=${encodeURIComponent(planKey)}&cycle=${encodeURIComponent(billingCycle)}`);
+                    });
+                });
+            }
 
             try {
                 const params = new URLSearchParams(window.location.search);

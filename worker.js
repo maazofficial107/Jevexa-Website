@@ -534,6 +534,9 @@ const supportTicketRequests = new Map();
 const CONTACT_RATE_WINDOW_MS = 10 * 60_000;
 const CONTACT_RATE_LIMIT = 5;
 const contactRequests = new Map();
+const NEWSLETTER_RATE_WINDOW_MS = 10 * 60_000;
+const NEWSLETTER_RATE_LIMIT = 5;
+const newsletterRequests = new Map();
 const CHAT_BURST_RATE_WINDOW_MS = 60_000;
 const CHAT_BURST_RATE_LIMIT = 60;
 const chatBurstRequests = new Map();
@@ -1128,25 +1131,37 @@ async function reserveServiceCredits({
         }
         const patchRes = await sbRequest(
           cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
+          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=gte.${estimatedCredits}`,
           {
             method: "PATCH",
+            headers: { Prefer: "return=representation" },
             body: JSON.stringify({
               balance: currentBal - estimatedCredits,
               updated_at: new Date().toISOString()
             })
           }
         );
-        if (patchRes.ok) {
+        const patchedRows = await readJsonResponse(patchRes);
+        if (patchRes.ok && Array.isArray(patchedRows) && patchedRows.length > 0) {
+          const nextBal = Number.isInteger(patchedRows[0]?.balance) ? patchedRows[0].balance : (currentBal - estimatedCredits);
           reservation = {
             ok: true,
             duplicate: false,
             status: "reserved",
             reserved_credits: estimatedCredits,
-            balance: currentBal - estimatedCredits,
+            balance: nextBal,
             fallbackDirect: true
           };
           reservationResponse = { ok: true, status: 200 };
+        } else if (patchRes.ok) {
+          return {
+            errorResponse: json({
+              error: `You do not have enough credits to run ${serviceName}.`,
+              code: "insufficient_credits",
+              requiredCredits: estimatedCredits,
+              availableCredits: currentBal
+            }, 402)
+          };
         }
       }
     } catch (directErr) {
@@ -5121,25 +5136,37 @@ async function handleContent(request, env) {
         }
         const patchRes = await sbRequest(
           cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
+          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=gte.${estimatedCredits}`,
           {
             method: "PATCH",
+            headers: { Prefer: "return=representation" },
             body: JSON.stringify({
               balance: currentBal - estimatedCredits,
               updated_at: new Date().toISOString()
             })
           }
         );
-        if (patchRes.ok) {
+        const patchedRows = await readJsonResponse(patchRes);
+        if (patchRes.ok && Array.isArray(patchedRows) && patchedRows.length > 0) {
+          const nextBal = Number.isInteger(patchedRows[0]?.balance) ? patchedRows[0].balance : (currentBal - estimatedCredits);
           reservation = {
             ok: true,
             duplicate: false,
             status: "reserved",
             reserved_credits: estimatedCredits,
-            balance: currentBal - estimatedCredits,
+            balance: nextBal,
             fallbackDirect: true
           };
           reservationResponse = { ok: true, status: 200 };
+        } else if (patchRes.ok) {
+          return {
+            errorResponse: json({
+              error: `You do not have enough credits to run ${serviceName}.`,
+              code: "insufficient_credits",
+              requiredCredits: estimatedCredits,
+              availableCredits: currentBal
+            }, 402)
+          };
         }
       }
     } catch (directErr) {
@@ -5928,25 +5955,37 @@ async function handleCrmScore(request, env) {
         }
         const patchRes = await sbRequest(
           cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
+          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=gte.${estimatedCredits}`,
           {
             method: "PATCH",
+            headers: { Prefer: "return=representation" },
             body: JSON.stringify({
               balance: currentBal - estimatedCredits,
               updated_at: new Date().toISOString()
             })
           }
         );
-        if (patchRes.ok) {
+        const patchedRows = await readJsonResponse(patchRes);
+        if (patchRes.ok && Array.isArray(patchedRows) && patchedRows.length > 0) {
+          const nextBal = Number.isInteger(patchedRows[0]?.balance) ? patchedRows[0].balance : (currentBal - estimatedCredits);
           reservation = {
             ok: true,
             duplicate: false,
             status: "reserved",
             reserved_credits: estimatedCredits,
-            balance: currentBal - estimatedCredits,
+            balance: nextBal,
             fallbackDirect: true
           };
           reservationResponse = { ok: true, status: 200 };
+        } else if (patchRes.ok) {
+          return {
+            errorResponse: json({
+              error: `You do not have enough credits to run ${serviceName}.`,
+              code: "insufficient_credits",
+              requiredCredits: estimatedCredits,
+              availableCredits: currentBal
+            }, 402)
+          };
         }
       }
     } catch (directErr) {
@@ -6259,22 +6298,22 @@ async function handleCrmLeads(request, env) {
       }
     } catch (_) {}
 
-    const isPaid = ["lite", "starter", "pro", "max", "business", "ultra"].includes(userPlan);
-    if (!isPaid) {
-      try {
-        const countRes = await sbRequest(
-          cfg,
-          `/rest/v1/crm_leads?select=id&user_id=eq.${encodeURIComponent(user.id)}`
-        );
-        const existingLeads = await readJsonResponse(countRes);
-        if (countRes.ok && Array.isArray(existingLeads) && existingLeads.length >= 50) {
-          return json({
-            error: "Free tier limit reached (50 active leads). Upgrade to Pro for unlimited leads.",
-            code: "lead_limit_reached"
-          }, 403);
-        }
-      } catch (_) {}
-    }
+    const planCaps = TIER_PLAN_LIMITS[userPlan] || TIER_PLAN_LIMITS.free;
+    const maxLeads = Number.isInteger(planCaps.maxCrmLeads) ? planCaps.maxCrmLeads : 50;
+    try {
+      const countRes = await sbRequest(
+        cfg,
+        `/rest/v1/crm_leads?select=id&user_id=eq.${encodeURIComponent(user.id)}`
+      );
+      const existingLeads = await readJsonResponse(countRes);
+      if (countRes.ok && Array.isArray(existingLeads) && existingLeads.length >= maxLeads) {
+        return json({
+          error: `${userPlan.toUpperCase()} tier limit reached (${maxLeads.toLocaleString()} active leads). Upgrade your plan for higher CRM limits.`,
+          code: "lead_limit_reached",
+          limit: maxLeads
+        }, 403);
+      }
+    } catch (_) {}
 
     let nextFollowupAt = null;
     if (body?.next_followup_at) {
@@ -6459,23 +6498,23 @@ async function handleCrmContacts(request, env) {
       }
     } catch (_) {}
 
-    const isPaid = ["lite", "starter", "pro", "max", "business", "ultra"].includes(userPlan);
-    if (!isPaid) {
-      try {
-        const countRes = await sbRequest(
-          cfg,
-          `/rest/v1/crm_leads?select=id&user_id=eq.${encodeURIComponent(user.id)}`
-        );
-        const existingRows = await readJsonResponse(countRes);
-        const existingCount = countRes.ok && Array.isArray(existingRows) ? existingRows.length : 0;
-        if (existingCount >= 50 || existingCount + incomingItems.length > 50) {
-          return json({
-            error: "Free tier limit reached (50 active contacts). Upgrade to Pro for unlimited contacts.",
-            code: "contact_limit_reached"
-          }, 403);
-        }
-      } catch (_) {}
-    }
+    const planCaps = TIER_PLAN_LIMITS[userPlan] || TIER_PLAN_LIMITS.free;
+    const maxContacts = Number.isInteger(planCaps.maxCrmLeads) ? planCaps.maxCrmLeads : 50;
+    try {
+      const countRes = await sbRequest(
+        cfg,
+        `/rest/v1/crm_leads?select=id&user_id=eq.${encodeURIComponent(user.id)}`
+      );
+      const existingRows = await readJsonResponse(countRes);
+      const existingCount = countRes.ok && Array.isArray(existingRows) ? existingRows.length : 0;
+      if (existingCount >= maxContacts || existingCount + incomingItems.length > maxContacts) {
+        return json({
+          error: `${userPlan.toUpperCase()} tier limit reached (${maxContacts.toLocaleString()} active contacts). Upgrade your plan for higher CRM limits.`,
+          code: "contact_limit_reached",
+          limit: maxContacts
+        }, 403);
+      }
+    } catch (_) {}
 
     const nowIso = new Date().toISOString();
     const rowsToInsert = [];
@@ -6784,25 +6823,37 @@ async function handleOutreachGenerate(request, env) {
         }
         const patchRes = await sbRequest(
           cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
+          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=gte.${estimatedCredits}`,
           {
             method: "PATCH",
+            headers: { Prefer: "return=representation" },
             body: JSON.stringify({
               balance: currentBal - estimatedCredits,
               updated_at: new Date().toISOString()
             })
           }
         );
-        if (patchRes.ok) {
+        const patchedRows = await readJsonResponse(patchRes);
+        if (patchRes.ok && Array.isArray(patchedRows) && patchedRows.length > 0) {
+          const nextBal = Number.isInteger(patchedRows[0]?.balance) ? patchedRows[0].balance : (currentBal - estimatedCredits);
           reservation = {
             ok: true,
             duplicate: false,
             status: "reserved",
             reserved_credits: estimatedCredits,
-            balance: currentBal - estimatedCredits,
+            balance: nextBal,
             fallbackDirect: true
           };
           reservationResponse = { ok: true, status: 200 };
+        } else if (patchRes.ok) {
+          return {
+            errorResponse: json({
+              error: `You do not have enough credits to run ${serviceName}.`,
+              code: "insufficient_credits",
+              requiredCredits: estimatedCredits,
+              availableCredits: currentBal
+            }, 402)
+          };
         }
       }
     } catch (directErr) {
@@ -9203,6 +9254,10 @@ async function handleNewsletter(request, env) {
     return json({ error: "Method not allowed." }, 405);
   }
 
+  if (!allowNewsletterRequest(request)) {
+    return json({ error: "Too many newsletter requests. Please wait a few minutes before trying again." }, 429);
+  }
+
   const parsedBody = await readRequestJson(request, 2048);
   if (parsedBody.error) {
     return json({ error: parsedBody.error === "Invalid JSON request body." ? "Invalid request format." : parsedBody.error }, parsedBody.status || 400);
@@ -9433,23 +9488,31 @@ async function handleSupportTicket(request, env) {
   }
 }
 
-function allowContactRequest(request) {
+function allowWindowRateLimit(store, ip, windowMs, limit) {
   const now = Date.now();
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const timestamps = (contactRequests.get(ip) || [])
-    .filter(time => now - time < CONTACT_RATE_WINDOW_MS);
-  if (timestamps.length >= CONTACT_RATE_LIMIT) {
-    contactRequests.set(ip, timestamps);
+  const timestamps = (store.get(ip) || []).filter(time => now - time < windowMs);
+  if (timestamps.length >= limit) {
+    store.set(ip, timestamps);
     return false;
   }
   timestamps.push(now);
-  contactRequests.set(ip, timestamps);
-  if (contactRequests.size > 1000) {
-    for (const [key, values] of contactRequests) {
-      if (!values.some(time => now - time < CONTACT_RATE_WINDOW_MS)) contactRequests.delete(key);
+  store.set(ip, timestamps);
+  if (store.size > 1000) {
+    for (const [key, values] of store) {
+      if (!values.some(time => now - time < windowMs)) store.delete(key);
     }
   }
   return true;
+}
+
+function allowNewsletterRequest(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  return allowWindowRateLimit(newsletterRequests, ip, NEWSLETTER_RATE_WINDOW_MS, NEWSLETTER_RATE_LIMIT);
+}
+
+function allowContactRequest(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  return allowWindowRateLimit(contactRequests, ip, CONTACT_RATE_WINDOW_MS, CONTACT_RATE_LIMIT);
 }
 
 function allowSupportTicketRequest(request) {

@@ -35,7 +35,8 @@ const JS_MODULES = [
   "team.js",
   "workflows.js",
   "data-mgmt.js",
-  "premium.js"
+  "premium.js",
+  "nav-auth.js"
 ];
 
 async function buildAssets() {

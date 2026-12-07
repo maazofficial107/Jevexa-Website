@@ -921,7 +921,7 @@
             e.preventDefault();
             e.stopPropagation();
             closeChatMenu();
-            const shareUrl = `${window.location.origin}/tools/chatbot`;
+            const shareUrl = `${window.location.origin}/tools/ai-chatbot`;
             const shareTitle = session.title || 'Jevexa AI Chat';
             const userPrompt = session.messages?.find(m => m.role === 'user')?.text || '';
             const shareText = userPrompt

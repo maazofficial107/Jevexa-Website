@@ -7791,6 +7791,10 @@ body {
     .credits-badge span:last-child { display: none; }
     .credits-lightning { margin-right: 0; font-size: 16px; }
     #creditsCount { font-size: 14px; }
+    #navStandaloneAccount span { display: none; }
+    #navStandaloneAccount { padding: 8px 10px !important; }
+    #navStandaloneAccount i { margin-right: 0 !important; }
+    .nav-logout-btn { padding: 6px 10px !important; font-size: 11px !important; }
 
     /* Top account button */
     #jevexaAccountUI {

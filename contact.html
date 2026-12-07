@@ -65,13 +65,17 @@
                 <li><a href="/pricing" class="nav-link">Pricing</a></li>
                 <li><a href="/about" class="nav-link">About</a></li>
                 <li><a href="/contact" class="nav-link active">Contact</a></li>
-                <li class="nav-link-mobile"><a href="/" class="nav-link nav-link-cta">Open Studio</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
             </ul>
             <div class="nav-actions">
-                <a href="/" class="btn btn-nav">
-                    <span>Back to Studio</span>
-                    <i class="fas fa-arrow-right"></i>
-                </a>
+                <div class="nav-cta-group">
+                    <a href="/login" class="btn btn-nav-login" data-auth-action="login">Login</a>
+                    <a href="/signup" class="btn btn-nav" data-auth-action="signup">
+                        <span>Get Started</span>
+                        <i class="fas fa-arrow-right"></i>
+                    </a>
+                </div>
                 <button type="button" class="mobile-toggle" id="mobileToggle" aria-label="Open navigation menu" aria-controls="navLinks" aria-expanded="false">
                     <span></span><span></span><span></span>
                 </button>
@@ -251,45 +255,9 @@
         </div>
     </footer>
 
+    <script src="/config.js" onerror="this.remove()"></script>
+    <script defer src="/assets/js/nav-auth.min.js"></script>
     <script>
-        // Standalone Mobile Navigation & Responsive Toggle
-        (function() {
-            const toggle = document.getElementById('mobileToggle');
-            const navLinks = document.getElementById('navLinks');
-            if (!toggle || !navLinks) return;
-
-            toggle.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const isOpen = navLinks.classList.toggle('open');
-                toggle.classList.toggle('active', isOpen);
-                toggle.setAttribute('aria-expanded', String(isOpen));
-            });
-
-            document.addEventListener('click', (e) => {
-                if (navLinks.classList.contains('open') && !navLinks.contains(e.target) && !toggle.contains(e.target)) {
-                    navLinks.classList.remove('open');
-                    toggle.classList.remove('active');
-                    toggle.setAttribute('aria-expanded', 'false');
-                }
-            });
-
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && navLinks.classList.contains('open')) {
-                    navLinks.classList.remove('open');
-                    toggle.classList.remove('active');
-                    toggle.setAttribute('aria-expanded', 'false');
-                }
-            });
-
-            navLinks.querySelectorAll('a').forEach(link => {
-                link.addEventListener('click', () => {
-                    navLinks.classList.remove('open');
-                    toggle.classList.remove('active');
-                    toggle.setAttribute('aria-expanded', 'false');
-                });
-            });
-        })();
-
         const contactForm = document.getElementById('standaloneContactForm');
         const submitBtn = document.getElementById('standaloneSubmitBtn');
         const statusBox = document.getElementById('standaloneStatus');

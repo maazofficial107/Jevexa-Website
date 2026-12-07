@@ -32,12 +32,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/styles.css">
-    <link rel="stylesheet" href="/premium.css">
+    <link rel="stylesheet" href="/assets/bundle.min.css">
 </head>
 <body>
     <div class="mesh-bg">
@@ -80,8 +79,8 @@
         <div class="container">
             <div class="page-hero">
                 <span class="page-tag"><i class="fas fa-shield-halved"></i> Security &amp; Trust Architecture</span>
-                <h1 class="page-title">Enterprise-Grade <span class="gradient-text">Security</span></h1>
-                <p class="page-subtitle">How JEVEXA isolates account data, secures AI requests, protects credit balances, and handles payments without storing card details.</p>
+                <h1 class="page-title">Security &amp; <span class="gradient-text">Data Protection</span></h1>
+                <p class="page-subtitle">How JEVEXA isolates account data, secures AI requests, protects credit balances, and keeps secret keys strictly server-side.</p>
             </div>
 
             <article class="legal-wrapper glass">
@@ -105,8 +104,8 @@
                 </section>
 
                 <section class="legal-section">
-                    <h2><i class="fas fa-credit-card"></i> 4. Zero Card Storage &amp; Signed Payment Webhooks</h2>
-                    <p>Card and bank checkouts are processed exclusively by PCI-DSS compliant third-party gateways (including <strong>SafePay</strong> and <strong>PayFast</strong>). JEVEXA servers never touch, collect, or store raw credit card numbers or CVVs, and credit grants are applied only after cryptographic server-side webhook signature verification.</p>
+                    <h2><i class="fas fa-credit-card"></i> 4. Zero Card Storage &amp; Payment Verification Status</h2>
+                    <p>JEVEXA servers never collect, process, or store raw credit card numbers or CVVs. Online paid checkouts (SafePay and PayFast integrations) are currently paused for 1–2 days while gateway verification finishes. When live, checkouts are handled by third-party payment processors and credit grants apply only after server-side HMAC/signature verification.</p>
                 </section>
 
                 <section class="legal-section">
@@ -148,7 +147,6 @@
                         <h4>Product</h4>
                         <a href="/#features">Features</a>
                         <a href="/pricing">Pricing</a>
-                        <a href="/checkout">Checkout</a>
                         <a href="/#how">Process</a>
                         <a href="/#faq">FAQ</a>
                     </div>

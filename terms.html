@@ -36,11 +36,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/styles.css">
-    <link rel="stylesheet" href="/premium.css">
+    <link rel="stylesheet" href="/assets/bundle.min.css">
 </head>
 <body>
     <div class="mesh-bg">
@@ -86,7 +86,7 @@
                 <span class="page-tag"><i class="fas fa-file-contract"></i> User Agreement</span>
                 <h1 class="page-title">Terms of <span class="gradient-text">Service</span></h1>
                 <p class="page-subtitle">Clear, fair, and transparent terms governing your use of the JEVEXA platform, AI workspaces, and credit system.</p>
-                <p class="page-meta">Effective Date: December 1, 2026 · Version 2.2</p>
+                <p class="page-meta">Effective Date: December 7, 2026 · Version 2.3</p>
             </div>
 
             <article class="legal-wrapper glass">
@@ -110,11 +110,11 @@
                     <h2><i class="fas fa-wallet"></i> 3. Subscription Plans, Credit System &amp; Billing Rules</h2>
                     <p>Access to AI computation is governed by our monthly and annual SaaS plans and credit wallet architecture:</p>
                     <ul>
-                        <li><strong>Free Starter Tier ($0):</strong> Newly created and verified accounts receive 100 welcome credits (with zero artificial daily spend caps) to evaluate all 10 live tools before subscribing.</li>
-                        <li><strong>Paid Monthly SaaS Plans:</strong> JEVEXA offers four transparent recurring subscription tiers: <strong>Lite ($5/month — 2,500 credits/mo)</strong>, <strong>Pro ($15/month — 10,000 credits/mo)</strong>, <strong>Max ($29/month — 22,000 credits/mo)</strong>, and <strong>Ultra ($49/month — 40,000 credits/mo)</strong>.</li>
+                        <li><strong>Free Starter Tier ($0):</strong> Newly created and verified accounts receive a one-time welcome grant of 100 free credits (with no artificial daily spend cap) to evaluate the Studio before subscribing.</li>
+                        <li><strong>Paid Recurring SaaS Plans:</strong> When checkout is open, JEVEXA offers four recurring subscription tiers billed monthly or annually: <strong>Lite ($5/month — 2,500 credits/mo)</strong>, <strong>Pro ($15/month — 10,000 credits/mo)</strong>, <strong>Max ($29/month — 22,000 credits/mo)</strong>, and <strong>Ultra ($49/month — 40,000 credits/mo)</strong>. Subscription credit allowances apply to their active billing cycle and do not carry cash value.</li>
                         <li><strong>Annual Billing (Save 20%):</strong> Annual subscriptions apply a 20% discount across all paid plans (<strong>Lite $48/year</strong>, <strong>Pro $144/year</strong>, <strong>Max $278.40/year</strong>, and <strong>Ultra $470.40/year</strong>).</li>
                         <li><strong>Auto-Renewal &amp; Cancel Anytime:</strong> Monthly and annual plans renew automatically at the end of each billing cycle unless cancelled. You may cancel your subscription anytime before the next billing date via Account Settings or by contacting <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a>, with zero cancellation fees.</li>
-                        <li><strong>Payment Processing:</strong> Payments are processed securely through authorized third-party payment processors (including Safepay, PayFast, and authorized card/banking gateways). Applicable taxes or fees may be calculated and collected at checkout.</li>
+                        <li><strong>Payment Processing Status:</strong> Online paid checkout and payment-link processing are temporarily paused while third-party payment gateway verification completes. When enabled, payments are processed securely through authorized third-party payment processors.</li>
                         <li><strong>Token-Weighted Credits for AI Chat &amp; Studio Tools:</strong> AI Chat interactions deduct usage-weighted credits according to Jevexa AI engine tier and token length (scaled across Core Engine 1.0x, Pro Engine 3.0x, and Deep Reasoning Engine 18.0x, plus attachment surcharges for images, PDFs, and ZIPs, and +5 credits per grounded web search request). Content generation and studio tools meter credits transparently per task.</li>
                         <li><strong>Refund Eligibility &amp; Fail-Safe Protection:</strong> Eligible refund requests submitted within 7 days of purchase (&lt; 10% credits consumed) are processed cleanly via <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a> or <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a> within 24 hours (Mon–Sat). See our <a href="/refund-policy" style="color:var(--cyan);">Refund Policy</a>. If an AI provider call times out or fails, our zero-lock reconciliation engine automatically returns reserved credits to your wallet.</li>
                     </ul>
@@ -125,12 +125,12 @@
                     <p>JEVEXA provides an integrated suite of 10 AI business productivity tools (including AI Chat, Content Generation, Email &amp; Outreach AI, Mini CRM, Document AI &amp; OCR, Social Media Assistant, Business Analytics, User &amp; Admin Management, Workflow Automation, and Data Management). You agree to use JEVEXA solely for lawful business, productivity, drafting, and analytical tasks, and you are solely responsible for the legality of all messages and workflows you execute. You agree NOT to use JEVEXA for any harmful, fraudulent, deceptive, or illegal purpose. Specifically, you agree to adhere to the following rules:</p>
                     <ul>
                         <li><strong>Lawful, Permission-Based Email Practices (Zero Illegal Spam):</strong> When using <strong>Email &amp; Outreach AI</strong>, <strong>Content Generation</strong>, or related tools, you are solely responsible for ensuring that every communication is sent only to verified, opt-in, or legally permissible business contacts, includes truthful sender identification and an easy opt-out mechanism, and complies fully with <strong>CAN-SPAM</strong>, <strong>GDPR</strong>, <strong>CASL</strong>, <strong>PECR</strong>, and all applicable anti-spam and privacy regulations. Sending unsolicited bulk spam, deceptive commercial blasts, or abusive automated messaging is strictly prohibited.</li>
-                        <li><strong>No Unauthorized Scraping or Contact Harvesting:</strong> Scrape, crawl, harvest, or extract contact information, email addresses, phone numbers, or personal data from third-party websites, directories, or social platforms without authorization. Workspace URL checks may only be run on domains or public resources you own or are expressly authorized to inspect.</li>
-                        <li><strong>Payment Processor &amp; Card Network Compliance:</strong> Engage in any activity prohibited under our authorized payment processors' acceptable use policies (including Safepay, PayFast, and card network rules), including phishing, spoofing, impersonation, deceptive practices, or illegal goods/services.</li>
-                        <li>Generate hate speech, defamatory content, harassment, child sexual abuse material (CSAM), or material promoting violence or illegal acts.</li>
-                        <li>Attempt adversarial prompt injection, jailbreaking, or reverse engineering of studio system instructions or proprietary API wrappers.</li>
-                        <li>Deploy automated bots, scrapers, or unthrottled request bursts designed to bypass rate limiters or deplete studio infrastructure.</li>
-                        <li>Share, resell, or distribute account credentials without authorized multi-seat organization licensing.</li>
+                        <li><strong>No Unauthorized Scraping or Contact Harvesting:</strong> Do not scrape, crawl, harvest, or extract contact information, email addresses, phone numbers, or personal data from third-party websites, directories, or social platforms without authorization. Workspace URL checks may only be run on domains or public resources you own or are expressly authorized to inspect.</li>
+                        <li><strong>Payment Processor &amp; Card Network Compliance:</strong> Do not engage in any activity prohibited under our authorized payment processors' acceptable use policies or card network rules, including phishing, spoofing, impersonation, deceptive practices, or illegal goods/services.</li>
+                        <li>Do not generate hate speech, defamatory content, harassment, child sexual abuse material (CSAM), or material promoting violence or illegal acts.</li>
+                        <li>Do not attempt adversarial prompt injection, jailbreaking, or reverse engineering of studio system instructions or proprietary API wrappers.</li>
+                        <li>Do not deploy automated bots, scrapers, or unthrottled request bursts designed to bypass rate limiters or deplete studio infrastructure.</li>
+                        <li>Do not share, resell, or distribute account credentials without authorized multi-seat organization licensing.</li>
                     </ul>
                     <p>Violations of this Acceptable Use Policy will result in immediate account termination, forfeiture of remaining credits, and cancellation of access without refund.</p>
                 </section>
@@ -155,7 +155,7 @@
 
                 <section class="legal-section">
                     <h2><i class="fas fa-envelope"></i> 8. Governing Law &amp; Contact Information</h2>
-                    <p>These Terms are issued by <strong>JEVEXA (Individual / Sole Proprietorship)</strong>, operating from <strong>Yazman, Punjab, Pakistan</strong>, and shall be governed by and construed in accordance with applicable commercial laws.</p>
+                    <p>These Terms are issued by <strong>JEVEXA (Individual / Sole Proprietorship)</strong>, operating from <strong>Yazman, Punjab, Pakistan</strong>, and shall be governed by and construed in accordance with the <strong>laws of Pakistan</strong>, without regard to conflict-of-law principles.</p>
                     <ul>
                         <li><strong>Support Email:</strong> <a href="mailto:hello@jevexa.net" style="color:var(--cyan);">hello@jevexa.net</a></li>
                         <li><strong>Billing &amp; Cancellations Email:</strong> <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a></li>
@@ -192,7 +192,6 @@
                         <h4>Product</h4>
                         <a href="/#features">Features</a>
                         <a href="/pricing">Pricing</a>
-                        <a href="/checkout">Checkout</a>
                         <a href="/#how">Process</a>
                         <a href="/#faq">FAQ</a>
                     </div>

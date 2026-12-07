@@ -125,8 +125,8 @@ test("Phase 1: Auth triggers, tabs, 4s timeout guard, and zero document.write", 
   assert.match(indexHtml, /id="signupNameError"/);
   assert.match(indexHtml, /id="loginEmailError"/);
   assert.match(indexHtml, /id="loginPasswordError"/);
-  assert.match(indexHtml, /<script defer src="\/crm\.js"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/analytics\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/crm\.min\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/analytics\.min\.js"><\/script>/);
 
   assert.match(scriptJs, /async function fetchSessionWithTimeoutAndRetry\(\{ timeoutMs = 4000, maxRetries = 2 \}/);
   assert.match(scriptJs, /window\.JEVEXA_GET_SESSION = fetchSessionWithTimeoutAndRetry/);

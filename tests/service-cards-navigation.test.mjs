@@ -73,8 +73,8 @@ test('2. Client Workspace Router & Handlers in script.js support all 10 Services
     assert.ok(scriptJs.includes(s.targetWorkspace), `script.js must reference workspace ${s.targetWorkspace}`);
   });
 
-  // Verify route sync in openContentWorkspace uses /tools/content
-  assert.ok(scriptJs.includes("navigateToRoute('/tools/content')"), 'openContentWorkspace must sync route to /tools/content');
+  // Verify route sync in openContentWorkspace uses canonical /tools/content-generator
+  assert.ok(scriptJs.includes("navigateToRoute('/tools/content-generator')"), 'openContentWorkspace must sync route to /tools/content-generator');
 
   // Verify handleCurrentRoute handles all 10 tools before page anchors
   assert.ok(scriptJs.includes("cleanPath === '/tools/chatbot'"), 'handleCurrentRoute must handle /tools/chatbot');

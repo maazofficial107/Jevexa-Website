@@ -1,7 +1,7 @@
 /**
  * JEVEXA AI Studio - Document AI & OCR Workspace Controller
  * Handles document upload / text ingestion, structured data extraction (vendor, dates, totals, line items),
- * confidence scoring, multi-view inspection (Structured, JSON, Raw Text), and CSV/JSON export.
+ * extraction mode labeling, multi-view inspection (Structured, JSON, Raw Text), and CSV/JSON export.
  */
 (() => {
     'use strict';
@@ -100,110 +100,110 @@
     const downloadTxtBtn = document.getElementById('ocrDownloadTxtBtn');
 
     const SAMPLE_DOCS = {
-        saas_invoice: `APEX CLOUD COMPUTING INC.
+        saas_invoice: `DEMO CLOUD COMPUTING INC. (SAMPLE INVOICE)
 100 Tech Promenade, Suite 400, San Francisco, CA 94107
-Tax ID: 94-3829104
+Tax ID: 00-0000000
 INVOICE #: INV-2026-8842
 Date: 2026-11-15
-Due Date: 2026-11-29
-Billed To: JEVEXA (billing@jevexa.net)
+Due Date: 2026-12-15
+Billed To: Demo Tech Client Ltd.
 
 Items:
-1. High-Performance GPU Cluster Node (Nov 2026) - Qty: 1 - Unit Price: $450.00 - Total: $450.00
-2. Enterprise SSD Volume 2TB - Qty: 2 - Unit Price: $65.00 - Total: $130.00
-3. Dedicated Load Balancer & DDoS Guard - Qty: 1 - Unit Price: $120.00 - Total: $120.00
+1. Sample Compute Node (Nov 2026) - Qty: 1 - Unit Price: $450.00 - Total: $450.00
+2. Sample SSD Volume 2TB - Qty: 2 - Unit Price: $65.00 - Total: $130.00
+3. Sample Load Balancer Service - Qty: 1 - Unit Price: $120.00 - Total: $120.00
 
 Subtotal: $700.00
 Tax (8.25%): $57.75
 Grand Total: $757.75
-Payment Status: Paid (Stripe Auth: ch_3P92k)`,
+Payment Status: Pending`,
 
-        office_receipt: `OFFICE ESSENTIALS DIRECT
+        office_receipt: `OFFICE ESSENTIALS DIRECT (SAMPLE RECEIPT)
 Receipt No: REC-54910
 Date: 2026-11-18
 Cashier: Station 04
-Store: #102 - Downtown Metro
+Store: #102 - Sample Store
 
 1. Ergonomic Mesh Chair - Black - 1 @ $229.99 = $229.99
 2. Dual Monitor Desk Mount - 1 @ $59.50 = $59.50
-3. Premium Recycled Copy Paper (Box) - 2 @ $32.00 = $64.00
+3. Recycled Copy Paper (Box) - 2 @ $32.00 = $64.00
 
 Subtotal: $353.49
 Sales Tax: $28.28
 Total Paid: $381.77
-Payment Method: Visa Ending *8841 (Approved)`,
+Payment Status: Paid`,
 
-        consulting_statement: `NEXUS STRATEGY PARTNERS
+        consulting_statement: `SAMPLE ADVISORY PARTNERS (SAMPLE SOW)
 Statement of Account: SOW-2026-03
 Date: 2026-11-01
-Client: Horizon Ventures
+Client: Demo Tech Client Ltd.
 
 Services Rendered:
 - Phase 1 System Architecture Discovery: 10 hrs @ $150.00 = $1,500.00
-- AI Automation Workflow Blueprint: 15 hrs @ $150.00 = $2,250.00
+- Workflow Automation Blueprint: 15 hrs @ $150.00 = $2,250.00
 
 Subtotal: $3,750.00
 Tax: $0.00
 Total Due: $3,750.00
-Terms: Net 30`
+Due Date: Upon completion`
     };
 
     const SAMPLE_PARSED = {
         saas_invoice: {
-            vendor_name: "Apex Cloud Computing Inc.",
+            vendor_name: "Demo Cloud Computing Inc.",
             document_type: "Invoice",
             invoice_number: "INV-2026-8842",
             date: "2026-11-15",
-            due_date: "2026-11-29",
-            payment_status: "Paid",
+            due_date: "2026-12-15",
+            payment_status: "Pending",
             currency: "USD",
             line_items: [
-                { description: "High-Performance GPU Cluster Node (Nov 2026)", quantity: 1, unit_price: 450.00, total: 450.00 },
-                { description: "Enterprise SSD Volume 2TB", quantity: 2, unit_price: 65.00, total: 130.00 },
-                { description: "Dedicated Load Balancer & DDoS Guard", quantity: 1, unit_price: 120.00, total: 120.00 }
+                { description: "Sample Compute Node (Nov 2026)", quantity: 1, unit_price: 450.00, total: 450.00 },
+                { description: "Sample SSD Volume 2TB", quantity: 2, unit_price: 65.00, total: 130.00 },
+                { description: "Sample Load Balancer Service", quantity: 1, unit_price: 120.00, total: 120.00 }
             ],
             subtotal: 700.00,
             tax_amount: 57.75,
             tax_rate: 8.25,
             total_amount: 757.75,
-            confidence_score: 98
+            extraction_source: "Sample Preset"
         },
         office_receipt: {
             vendor_name: "Office Essentials Direct",
             document_type: "Receipt",
             invoice_number: "REC-54910",
             date: "2026-11-18",
-            due_date: "Receipt",
+            due_date: "Not specified",
             payment_status: "Paid",
             currency: "USD",
             line_items: [
                 { description: "Ergonomic Mesh Chair - Black", quantity: 1, unit_price: 229.99, total: 229.99 },
                 { description: "Dual Monitor Desk Mount", quantity: 1, unit_price: 59.50, total: 59.50 },
-                { description: "Premium Recycled Copy Paper (Box)", quantity: 2, unit_price: 32.00, total: 64.00 }
+                { description: "Recycled Copy Paper (Box)", quantity: 2, unit_price: 32.00, total: 64.00 }
             ],
             subtotal: 353.49,
             tax_amount: 28.28,
             tax_rate: 8.0,
             total_amount: 381.77,
-            confidence_score: 96
+            extraction_source: "Sample Preset"
         },
         consulting_statement: {
-            vendor_name: "Nexus Strategy Partners",
+            vendor_name: "Sample Advisory Partners",
             document_type: "Contract / SOW",
             invoice_number: "SOW-2026-03",
             date: "2026-11-01",
-            due_date: "Net 30",
+            due_date: "Upon completion",
             payment_status: "Pending",
             currency: "USD",
             line_items: [
                 { description: "Phase 1 System Architecture Discovery (10 hrs)", quantity: 10, unit_price: 150.00, total: 1500.00 },
-                { description: "AI Automation Workflow Blueprint (15 hrs)", quantity: 15, unit_price: 150.00, total: 2250.00 }
+                { description: "Workflow Automation Blueprint (15 hrs)", quantity: 15, unit_price: 150.00, total: 2250.00 }
             ],
             subtotal: 3750.00,
             tax_amount: 0.00,
             tax_rate: 0.0,
             total_amount: 3750.00,
-            confidence_score: 97
+            extraction_source: "Sample Preset"
         }
     };
 
@@ -267,17 +267,17 @@ Terms: Net 30`
                 return {
                     vendor_name: String(obj.vendor_name || obj.vendor || obj.company || obj.merchant || 'JSON Document'),
                     document_type: docType === 'auto' ? String(obj.document_type || obj.type || 'Invoice') : docType,
-                    invoice_number: String(obj.invoice_number || obj.invoice_id || obj.id || 'JSON-' + Math.floor(1000 + Math.random() * 9000)),
-                    date: String(obj.date || obj.issued_at || new Date().toISOString().split('T')[0]),
-                    due_date: String(obj.due_date || obj.terms || 'Net 30'),
-                    payment_status: String(obj.payment_status || obj.status || 'Paid'),
+                    invoice_number: String(obj.invoice_number || obj.invoice_id || obj.id || 'Not specified'),
+                    date: String(obj.date || obj.issued_at || 'Not specified'),
+                    due_date: String(obj.due_date || obj.terms || 'Not specified'),
+                    payment_status: String(obj.payment_status || obj.status || 'Not specified'),
                     currency: currency || String(obj.currency || 'USD'),
                     line_items: lineItems.length ? lineItems : [{ description: 'JSON Document Payload', quantity: 1, unit_price: totalAmount || 0, total: totalAmount || 0 }],
                     subtotal,
                     tax_amount: taxAmount,
                     tax_rate: subtotal ? Math.round((taxAmount / subtotal) * 10000) / 100 : 0,
                     total_amount: totalAmount,
-                    confidence_score: 97
+                    extraction_source: 'Local JSON Parser'
                 };
             } catch (_) {}
         }
@@ -309,17 +309,17 @@ Terms: Net 30`
                     return {
                         vendor_name: detectedVendor || (state.uploadedFileName ? state.uploadedFileName.replace(/\.[^.]+$/, '') : 'CSV Document'),
                         document_type: docType === 'auto' ? 'Invoice' : docType,
-                        invoice_number: 'CSV-' + Math.floor(1000 + Math.random() * 9000),
-                        date: new Date().toISOString().split('T')[0],
-                        due_date: 'Net 30',
-                        payment_status: 'Pending',
+                        invoice_number: 'CSV-' + rawLines.length + '-ROWS',
+                        date: 'Not specified',
+                        due_date: 'Not specified',
+                        payment_status: 'Not specified',
                         currency: currency || 'USD',
                         line_items: csvItems,
                         subtotal: +subtotal.toFixed(2),
                         tax_amount: 0,
                         tax_rate: 0,
                         total_amount: +subtotal.toFixed(2),
-                        confidence_score: 96
+                        extraction_source: 'Local CSV Parser'
                     };
                 }
             }
@@ -328,20 +328,22 @@ Terms: Net 30`
         const lines = rawLines;
         const vendor = lines[0] ? lines[0].replace(/^[#\*\s]+/, '') : 'Detected Vendor';
 
-        let invoiceNumber = 'INV-' + Math.floor(1000 + Math.random() * 9000);
+        let invoiceNumber = 'Not specified';
         const invMatch = text.match(/(?:INVOICE|RECEIPT|STATEMENT|SOW|ORDER|REC)\s*#?:?\s*([A-Za-z0-9\-]+)/i);
         if (invMatch) invoiceNumber = invMatch[1];
 
-        let date = new Date().toISOString().split('T')[0];
+        let date = 'Not specified';
         const dateMatch = text.match(/(?:Date|Dated):\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}\/[0-9]{2}\/[0-9]{4}|[0-9]{2}-[0-9]{2}-[0-9]{4})/i);
         if (dateMatch) date = dateMatch[1];
 
-        let dueDate = 'Net 30';
+        let dueDate = 'Not specified';
         const dueMatch = text.match(/(?:Due Date|Terms):\s*([^\n\r]+)/i);
         if (dueMatch) dueDate = dueMatch[1].trim();
 
-        let paymentStatus = 'Paid';
-        if (/unpaid|pending|due/i.test(text) && !/status:\s*paid/i.test(text)) {
+        let paymentStatus = 'Not specified';
+        if (/\b(?:status\s*:\s*paid|total\s+paid|payment\s+received|approved)\b/i.test(text)) {
+            paymentStatus = 'Paid';
+        } else if (/\b(?:unpaid|pending|due|outstanding)\b/i.test(text)) {
             paymentStatus = 'Pending';
         }
 
@@ -377,12 +379,12 @@ Terms: Net 30`
             due_date: dueDate,
             payment_status: paymentStatus,
             currency: currency || 'USD',
-            line_items: items.length > 0 ? items : [{ description: 'General Services / Line Items', quantity: 1, unit_price: total || 100, total: total || 100 }],
+            line_items: items.length > 0 ? items : (total > 0 ? [{ description: 'Detected Document Total', quantity: 1, unit_price: total, total: total }] : []),
             subtotal: subtotal || total,
             tax_amount: tax,
             tax_rate: subtotal ? Math.round((tax / subtotal) * 100) : 0,
             total_amount: total || (subtotal + tax),
-            confidence_score: 95
+            extraction_source: 'Local Parser'
         };
     }
 
@@ -430,12 +432,16 @@ Terms: Net 30`
         if (docTypeBadgeEl) docTypeBadgeEl.textContent = data.document_type || 'Document';
         if (invoiceNumEl) invoiceNumEl.textContent = data.invoice_number || 'N/A';
         if (dateEl) dateEl.textContent = data.date || '—';
-        if (dueDateEl) dueDateEl.textContent = data.due_date || 'N/A';
+        if (dueDateEl) dueDateEl.textContent = data.due_date || 'Not specified';
         if (paymentStatusEl) {
-            paymentStatusEl.textContent = data.payment_status || 'Paid';
-            paymentStatusEl.className = 'ocr-status-pill ' + (data.payment_status?.toLowerCase() === 'paid' ? 'status-paid' : 'status-pending');
+            const statusText = data.payment_status || 'Not specified';
+            paymentStatusEl.textContent = statusText;
+            const lowerStatus = String(statusText).toLowerCase();
+            paymentStatusEl.className = 'ocr-status-pill ' + (lowerStatus === 'paid' ? 'status-paid' : 'status-pending');
         }
-        if (confidenceEl) confidenceEl.textContent = `${data.confidence_score || 95}% Match`;
+        if (confidenceEl) {
+            confidenceEl.textContent = data.extraction_source || 'Extracted';
+        }
 
         const curr = data.currency || 'USD';
         const symbol = getCurrencySymbol(curr);

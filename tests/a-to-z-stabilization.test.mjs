@@ -97,13 +97,22 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
     }
   };
 
-  const adminRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/admin"), mockAssetsEnv);
+  const adminAliasRes = await worker.fetch(new Request("https://jevexa.net/tools/admin"), mockAssetsEnv);
+  assert.equal(adminAliasRes.status, 301);
+  assert.match(adminAliasRes.headers.get("Location") || "", /\/tools\/team-admin$/);
+
+  const adminRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/team-admin"), mockAssetsEnv);
   assert.equal(adminRouteRes.status, 200);
   const adminHtml = await adminRouteRes.text();
   assert.match(adminHtml, /<title>Team Admin &amp; Role-Based Access Workspace \| JEVEXA<\/title>/);
   assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexa\.net\/tools\/team-admin">/);
+  assert.match(adminHtml, /id="toolSsrOverview"/);
 
-  const outreachRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/email-outreach"), mockAssetsEnv);
+  const outreachAliasRes = await worker.fetch(new Request("https://jevexa.net/tools/email-outreach"), mockAssetsEnv);
+  assert.equal(outreachAliasRes.status, 301);
+  assert.match(outreachAliasRes.headers.get("Location") || "", /\/tools\/outreach-generator$/);
+
+  const outreachRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/outreach-generator"), mockAssetsEnv);
   assert.equal(outreachRouteRes.status, 200);
   const outreachHtml = await outreachRouteRes.text();
   assert.match(outreachHtml, /<title>AI Email &amp; Outreach Sequence Generator \| JEVEXA<\/title>/);
@@ -197,7 +206,7 @@ test("A-to-Z 2: Pricing page navigation, plan query highlighting, Support & Auth
   assert.match(pricingHtml, /href="\/#features"/);
   assert.match(pricingHtml, /id="pricingNavAuthBtn"/);
   assert.doesNotMatch(pricingHtml, /dataPlan = targetPlan === 'lite' \? 'starter'/);
-  assert.match(pricingHtml, /data-plan="\$\{targetPlan\}"/);
+  assert.match(pricingHtml, /data-plan="\$\{targetPlan\}"|data-plan-card="\$\{targetPlan\}"/);
 
   assert.match(scriptJs, /function withTimeout\(/);
   assert.match(scriptJs, /window\.JEVEXA_EXTRACT_CREDIT_USAGE\s*=/);

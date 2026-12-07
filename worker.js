@@ -99,17 +99,17 @@ ABOUT JEVEXA:
   * AI Chat, Content Generation, Email & Outreach AI, Mini CRM, and Document AI & OCR.
   * Social Media Assistant, Business Analytics, and User & Admin Management.
   * Workflow Automation and Data Management.
-  All 10 tools are live and unlocked in the unified studio workspace.
-- The app also provides account sign-in, a credit wallet, and a 100-credit welcome grant for new accounts.
+  Guest previews run locally on basic tools, while cloud AI runs, CRM/Team/Workflow/Outreach workspaces, and wallet credits require free account sign-in.
+- New accounts include a 100-credit welcome grant with zero daily credit spend caps.
 
 PRICING (facts — quote exactly):
-- Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Fast / Core Engine (1.0x), thinking OFF, web search disabled.
-- Lite: $5 monthly package = 2,500 credits (annual package $48 = 30,000 credits, 20% off). Unlocks Pro Engine (3.0x), thinking OFF, Images + PDF + ZIP uploads.
-- Pro: $15 monthly package = 10,000 credits (annual $144 = 120,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (3.0x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +5 credits/search).
-- Max: $29 monthly package = 22,000 credits (annual $278.40 = 264,000 credits, 20% off). Unlocks Deep Reasoning Engine (18.0x), High thinking & priority queues, Real-Time Web Search (max 50 searches/day, +5 credits/search).
-- Ultra: $49 monthly package = 40,000 credits (annual $470.40 = 480,000 credits, 20% off). Maximum Deep Reasoning & priority compute, Max thinking depth, Real-Time Web Search (max 150 searches/day, +5 credits/search).
+- Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Fast / Core Engine (1.0x), thinking OFF, web search disabled, 3 Team Admin seats.
+- Lite: $5 monthly package = 2,500 credits (annual package $48 = 30,000 credits, 20% off). Unlocks Pro Engine (3.0x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
+- Pro: $15 monthly package = 10,000 credits (annual $144 = 120,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (3.0x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +5 credits/search), 15 Team Admin seats.
+- Max: $29 monthly package = 22,000 credits (annual $278.40 = 264,000 credits, 20% off). Unlocks Deep Reasoning Engine (18.0x), High thinking & priority queues, Real-Time Web Search (max 50 searches/day, +5 credits/search), 50 Team Admin seats.
+- Ultra: $49 monthly package = 40,000 credits (annual $470.40 = 480,000 credits, 20% off). Maximum Deep Reasoning & priority compute, Max thinking depth, Real-Time Web Search (max 150 searches/day, +5 credits/search), 250 Team Admin seats.
 - AI Chat uses transparent token-weighted billing across Jevexa Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x), plus attachment surcharges (+2 cr Image, +4 cr PDF, +5 cr ZIP) and +5 credits per grounded web search request.
-- Monthly & annual SaaS plans renew automatically and can be cancelled anytime before the next billing cycle, backed by our 7-day refund policy (if under 10% of credits are consumed).
+- Paid checkout upgrades are currently paused for 1–2 days while payment gateway verification finishes; Free 100-credit accounts remain active. Once live, monthly & annual SaaS plans renew automatically unless cancelled before the next billing cycle, backed by our 7-day refund policy (if under 10% of credits are consumed).
 - Support SLA: Email Support: Response within 24 hours (Mon–Sat).
 
 PERSONALITY & LANGUAGE MIRRORING:
@@ -3254,22 +3254,22 @@ JSON Schema:
 }`;
 
 const OCR_SYSTEM_PROMPT = `You are JEVEXA Document AI & OCR Engine.
-Extract structured invoice/receipt/contract data from the provided document content.
+Extract ONLY directly observable structured invoice/receipt/contract data from the provided document content. Do NOT invent missing dates, terms, payment statuses, or synthetic confidence scores. Use "Not specified" for missing string fields and 0 for missing numeric amounts.
 Return STRICTLY a valid, raw JSON object (without markdown code blocks, backticks, or extra commentary).
 JSON Schema:
 {
-  "vendor_name": "string (name of company/vendor)",
+  "vendor_name": "string (exact vendor/company if present, else Not specified)",
   "document_type": "Invoice" | "Receipt" | "Contract" | "Expense",
-  "invoice_number": "string",
-  "date": "YYYY-MM-DD",
-  "due_date": "YYYY-MM-DD or N/A",
+  "invoice_number": "string (if present, else Not specified)",
+  "date": "YYYY-MM-DD or Not specified",
+  "due_date": "YYYY-MM-DD or Not specified",
   "currency": "USD" | "EUR" | "GBP" | "PKR" | "CAD" | "AUD",
   "subtotal": 0.00,
   "tax_rate": 0.0,
   "tax_amount": 0.00,
   "total_amount": 0.00,
-  "payment_status": "Paid" | "Pending" | "Due" | "Draft",
-  "confidence_score": 95,
+  "payment_status": "Paid" | "Pending" | "Due" | "Draft" | "Not specified",
+  "extraction_source": "Cloud Vision / AI Extractor",
   "line_items": [
     {
       "description": "Item description",
@@ -3282,19 +3282,19 @@ JSON Schema:
 }`;
 
 const SOCIAL_SYSTEM_PROMPT = `You are JEVEXA Social Media Assistant.
-Generate platform-optimized social media content based on the user's topic, platform, tone, and drafting goal.
+Generate platform-optimized social media content drafts based on the user's topic, platform, tone, and drafting goal. Use general local audience time windows (never invent fixed EST/timezone claims unless specified by the user).
 Return STRICTLY a valid, raw JSON object (without markdown code blocks, backticks, or commentary).
 JSON Schema:
 {
   "platform": "string",
   "hooks": [
-    { "text": "Hook variation 1", "score": 95 },
-    { "text": "Hook variation 2", "score": 90 },
-    { "text": "Hook variation 3", "score": 86 }
+    { "text": "Hook variation 1", "label": "Direct Hook" },
+    { "text": "Hook variation 2", "label": "Question Hook" },
+    { "text": "Hook variation 3", "label": "Story Hook" }
   ],
-  "post_body": "Full ready-to-publish post with spacing, hooks, and body",
+  "post_body": "Full draft post with spacing, hooks, and body",
   "hashtags": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5"],
-  "best_time": "e.g. Tuesday at 10:00 AM EST",
+  "best_time": "e.g. Tue & Thu mornings (audience local time)",
   "char_count": 0,
   "platform_limit": 3000,
   "call_to_action": "string",
@@ -3302,13 +3302,14 @@ JSON Schema:
 }`;
 
 const ANALYTICS_SYSTEM_PROMPT = `You are JEVEXA Business Analytics & Forecasting AI.
-Analyze the business metrics or data provided and synthesize an executive forecasting report.
+Analyze the business metrics or data provided and synthesize a grounded financial and operational report.
+CRITICAL RULE: If net_profit or net_margin is negative (loss/deficit), NEVER label negative margin as a strength inside "top_strengths" and NEVER recommend reinvesting net profit while operating at a loss; instead report factual revenue/customer observations in "top_strengths" and cost/margin recovery actions in "strategic_actions".
 Return STRICTLY a valid, raw JSON object (without markdown code blocks, backticks, or commentary).
 JSON Schema:
 {
   "executive_summary": "High-level summary of financial & operational trajectory (2-3 sentences)",
-  "health_score": 85,
-  "top_strengths": ["Strength 1", "Strength 2", "Strength 3"],
+  "health_score": 75,
+  "top_strengths": ["Observation 1", "Observation 2", "Observation 3"],
   "top_risks": ["Risk/Anomaly 1", "Risk/Anomaly 2"],
   "forecast": {
     "conservative": 0.00,
@@ -7252,29 +7253,51 @@ function deterministicOutreachGenerate({ goal, recipient_name, company, tone, of
 function deterministicOcrExtract(text, docType, currency) {
   const normType = docType === "auto" ? "Invoice" : (docType ? docType.charAt(0).toUpperCase() + docType.slice(1).toLowerCase() : "Invoice");
   const normCurr = currency || "USD";
-  
-  let vendorName = "Apex Technology Solutions";
-  let invoiceNum = "INV-2026-" + Math.floor(1000 + Math.random() * 9000);
-  let totalAmount = 749.50;
-  let subtotal = 680.00;
-  let taxAmount = 69.50;
-  let taxRate = 10.2;
-  let paymentStatus = "Paid";
-  let invoiceDate = new Date().toISOString().split("T")[0];
-  let dueDate = new Date(Date.now() + 14 * 86400000).toISOString().split("T")[0];
+
+  let vendorName = "Detected Vendor";
+  let invoiceNum = "Not specified";
+  let totalAmount = 0;
+  let subtotal = 0;
+  let taxAmount = 0;
+  let taxRate = 0;
+  let paymentStatus = "Not specified";
+  let invoiceDate = "Not specified";
+  let dueDate = "Not specified";
 
   if (text) {
-    const invMatch = text.match(/(?:Invoice|Receipt|INV|REC|Bill)[#:\s]+([A-Z0-9_-]{3,20})/i);
+    const invMatch = text.match(/(?:Invoice|Receipt|INV|REC|Bill|SOW)[#:\s]+([A-Z0-9_-]{3,20})/i);
     if (invMatch) invoiceNum = invMatch[1].toUpperCase();
 
-    const dateMatch = text.match(/\b(202\d[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01]))\b/);
+    const dateMatch = text.match(/(?:Date|Dated):\s*([0-9]{4}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01]))/i);
     if (dateMatch) invoiceDate = dateMatch[1].replace(/[/.]/g, "-");
 
-    const totalMatch = text.match(/(?:Total|Amount Due|Grand Total)[^\d]*([0-9,]+\.[0-9]{2})/i);
+    const dueMatch = text.match(/(?:Due Date|Terms):\s*([^\n\r]+)/i);
+    if (dueMatch) dueDate = dueMatch[1].trim();
+
+    if (/\b(?:status\s*:\s*paid|total\s+paid|payment\s+received|approved)\b/i.test(text)) {
+      paymentStatus = "Paid";
+    } else if (/\b(?:unpaid|pending|due|outstanding)\b/i.test(text)) {
+      paymentStatus = "Pending";
+    }
+
+    const totalMatch = text.match(/(?:Grand Total|Total Paid|Total Due|Total Amount|Total):\s*[$€£]?\s*([0-9,]+\.[0-9]{2}|[0-9,]+)/i);
     if (totalMatch) {
-      totalAmount = parseFloat(totalMatch[1].replace(/,/g, ""));
-      subtotal = Math.round(totalAmount / 1.1 * 100) / 100;
+      totalAmount = parseFloat(totalMatch[1].replace(/,/g, "")) || 0;
+    }
+    const subMatch = text.match(/(?:Subtotal):\s*[$€£]?\s*([0-9,]+\.[0-9]{2}|[0-9,]+)/i);
+    if (subMatch) {
+      subtotal = parseFloat(subMatch[1].replace(/,/g, "")) || 0;
+    } else {
+      subtotal = totalAmount;
+    }
+    const taxMatch = text.match(/(?:Tax|Sales Tax)(?:\s*\([^)]+\))?:\s*[$€£]?\s*([0-9,]+\.[0-9]{2}|[0-9,]+)/i);
+    if (taxMatch) {
+      taxAmount = parseFloat(taxMatch[1].replace(/,/g, "")) || 0;
+    } else if (totalAmount > subtotal && subtotal > 0) {
       taxAmount = Math.round((totalAmount - subtotal) * 100) / 100;
+    }
+    if (subtotal > 0 && taxAmount > 0) {
+      taxRate = Math.round((taxAmount / subtotal) * 10000) / 100;
     }
 
     const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -7290,17 +7313,16 @@ function deterministicOcrExtract(text, docType, currency) {
     date: invoiceDate,
     due_date: dueDate,
     currency: normCurr,
-    subtotal: subtotal,
+    subtotal,
     tax_rate: taxRate,
     tax_amount: taxAmount,
-    total_amount: totalAmount,
+    total_amount: totalAmount || (subtotal + taxAmount),
     payment_status: paymentStatus,
-    confidence_score: 96,
-    line_items: [
-      { description: "Enterprise Cloud Subscription — Standard Node", quantity: 1, unit_price: 450.00, total: 450.00 },
-      { description: "Managed Automation & Monitoring Service", quantity: 1, unit_price: 230.00, total: 230.00 }
-    ],
-    notes: "Automated OCR extraction verified. Formatted per standard accounting schema."
+    extraction_source: "Deterministic Parser",
+    line_items: totalAmount > 0
+      ? [{ description: "Detected Document Total", quantity: 1, unit_price: totalAmount, total: totalAmount }]
+      : [],
+    notes: "Parsed deterministically from supplied document text without fabricated values."
   };
 }
 
@@ -7358,7 +7380,7 @@ function deterministicSocialGenerate(topic, platform, tone, goal, cta) {
     hooks: hookList,
     post_body: postBody,
     hashtags: hashtags,
-    best_time: normPlatform === "linkedin" ? "Tuesday & Thursday at 8:45 AM EST" : (normPlatform === "twitter" ? "Monday-Friday at 12:15 PM EST" : "Wednesday at 6:00 PM EST"),
+    best_time: normPlatform === "linkedin" ? "Tue & Thu mornings (audience local time)" : (normPlatform === "twitter" ? "Weekdays around midday (audience local time)" : "Mid-week early evening (audience local time)"),
     char_count: postBody.length,
     platform_limit: platformLimit,
     call_to_action: normCta,
@@ -7366,23 +7388,41 @@ function deterministicSocialGenerate(topic, platform, tone, goal, cta) {
   };
 }
 
-function deterministicAnalyticsReport(metrics, businessType, timeframe) {
-  const mrr = Number(metrics.mrr) || 48500;
-  const arr = mrr * 12;
-  const totalRevenue = Number(metrics.revenue) || (mrr * 3);
-  const totalExpenses = Number(metrics.expenses) || Math.round(totalRevenue * 0.42);
-  const netProfit = totalRevenue - totalExpenses;
-  const netMargin = Math.round((netProfit / (totalRevenue || 1)) * 1000) / 10;
-  const activeCustomers = Number(metrics.customers) || 320;
-  const cac = Number(metrics.cac) || 245;
-  const ltv = Number(metrics.ltv) || 1890;
-  const ltvCac = Math.round((ltv / (cac || 1)) * 10) / 10;
-  const churn = Number(metrics.churn) || 2.1;
-  const momGrowth = Number(metrics.growth) || 12.8;
+function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
+  const isObjMetrics = Boolean(metrics && typeof metrics === "object" && !Array.isArray(metrics) && Object.keys(metrics).length > 0);
+  const srcMetrics = isObjMetrics ? metrics : { mrr: 48500, revenue: 145500, expenses: 61110, customers: 320, cac: 245, ltv: 1890, churn: 2.1, growth: 12.8 };
+  const numOrZero = (val) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const hasMrr = srcMetrics.mrr !== undefined && srcMetrics.mrr !== null && srcMetrics.mrr !== "";
+  const hasRevenue = srcMetrics.revenue !== undefined && srcMetrics.revenue !== null && srcMetrics.revenue !== "";
+  const hasExpenses = srcMetrics.expenses !== undefined && srcMetrics.expenses !== null && srcMetrics.expenses !== "";
 
-  const conservativeGrowth = 1.06;
-  const expectedGrowth = 1.15;
-  const aggressiveGrowth = 1.25;
+  const totalRevenue = hasRevenue ? numOrZero(srcMetrics.revenue) : (hasMrr ? numOrZero(srcMetrics.mrr) * 3 : 0);
+  const mrr = hasMrr ? numOrZero(srcMetrics.mrr) : Math.round(totalRevenue / 3);
+  const arr = mrr * 12;
+  const totalExpenses = hasExpenses ? numOrZero(srcMetrics.expenses) : Math.round(totalRevenue * 0.42);
+  const netProfit = totalRevenue - totalExpenses;
+  const netMargin = totalRevenue > 0
+    ? Math.round((netProfit / totalRevenue) * 1000) / 10
+    : (netProfit < 0 ? -100 : 0);
+  const activeCustomers = numOrZero(srcMetrics.customers);
+  const cac = srcMetrics.cac !== undefined && Number.isFinite(Number(srcMetrics.cac)) ? Number(srcMetrics.cac) : null;
+  const ltv = srcMetrics.ltv !== undefined && Number.isFinite(Number(srcMetrics.ltv)) ? Number(srcMetrics.ltv) : null;
+  const ltvCac = (ltv !== null && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
+  const churn = srcMetrics.churn !== undefined && Number.isFinite(Number(srcMetrics.churn)) ? Number(srcMetrics.churn) : (srcMetrics.churn_rate !== undefined && Number.isFinite(Number(srcMetrics.churn_rate)) ? Number(srcMetrics.churn_rate) : null);
+  const isLoss = netProfit < 0 || netMargin < 0;
+  const momGrowth = srcMetrics.growth !== undefined && Number.isFinite(Number(srcMetrics.growth))
+    ? Number(srcMetrics.growth)
+    : (isLoss ? Math.max(-25, Math.round(netMargin * 0.25 * 10) / 10) : (totalRevenue > 0 ? 12.8 : 0));
+
+  const conservativeGrowth = isLoss ? 0.96 : 1.06;
+  const expectedGrowth = isLoss ? 1.02 : 1.15;
+  const aggressiveGrowth = isLoss ? 1.10 : 1.25;
+  const healthScore = isLoss
+    ? Math.max(18, Math.round(45 + Math.max(-35, netMargin)))
+    : (netMargin >= 20 ? ((ltvCac && ltvCac >= 3) ? 88 : 82) : (netMargin >= 5 ? 68 : 54));
 
   return {
     kpis: {
@@ -7393,23 +7433,35 @@ function deterministicAnalyticsReport(metrics, businessType, timeframe) {
       net_profit: netProfit,
       net_margin: netMargin,
       customers: activeCustomers,
-      cac,
-      ltv,
-      ltv_cac_ratio: ltvCac,
-      churn_rate: churn,
+      cac: cac !== null ? cac : "—",
+      ltv: ltv !== null ? ltv : "—",
+      ltv_cac_ratio: ltvCac !== null ? ltvCac : "—",
+      churn_rate: churn !== null ? churn : "—",
       mom_growth: momGrowth
     },
     report: {
-      executive_summary: `Your business demonstrates strong unit economics with an LTV/CAC ratio of ${ltvCac}x and a healthy ${netMargin}% net margin over the last ${timeframe || "90 days"}. Revenue momentum is positive with MoM growth tracking at ${momGrowth}%.`,
-      health_score: 87,
-      top_strengths: [
-        `High LTV to CAC efficiency (${ltvCac}x) indicates sustainable acquisition profitability.`,
-        `Low logo churn of ${churn}% reflects solid product stickiness and customer retention.`,
-        `Strong cash generation with a net profit margin of ${netMargin}%.`
-      ],
+      executive_summary: isLoss
+        ? `Over the last ${timeframe || "90 days"}, gross revenue stands at $${totalRevenue.toLocaleString()} against $${totalExpenses.toLocaleString()} in operating expenses, resulting in a net deficit of $${Math.abs(netProfit).toLocaleString()} (${netMargin}% net margin). Prioritize expense reduction and margin recovery before scaling spend.`
+        : `Your business recorded $${totalRevenue.toLocaleString()} in revenue over the last ${timeframe || "90 days"}, generating $${netProfit.toLocaleString()} in net operating profit (${netMargin}% margin)${ltvCac ? ` with an LTV/CAC ratio of ${ltvCac}x` : ""}.`,
+      health_score: healthScore,
+      top_strengths: isLoss
+        ? [
+            `Gross revenue of $${totalRevenue.toLocaleString()} recorded for the ${timeframe || "90-day"} window.`,
+            `Annualized recurring run-rate stands at $${arr.toLocaleString()}.`,
+            ltvCac ? `Measured LTV/CAC ratio is ${ltvCac}x based on provided customer inputs.` : `Active customer baseline stands at ${activeCustomers} accounts.`
+          ]
+        : [
+            `Net profit margin is ${netMargin}% ($${netProfit.toLocaleString()} net operating profit).`,
+            ltvCac ? `Strong LTV to CAC efficiency (${ltvCac}x) supports sustainable acquisition.` : `Consistent revenue tracking at $${arr.toLocaleString()} annualized run-rate.`,
+            churn !== null ? `Recorded logo churn rate stands at ${churn}%.` : `Operating structure covers costs across ${activeCustomers} accounts.`
+          ],
       top_risks: [
-        `Acquisition velocity relies heavily on organic search; diversify content creation and partner referrals.`,
-        `Customer expansion revenue represents <15% of ARR; prioritize product-led onboarding workflows.`
+        isLoss
+          ? `Negative net margin (${netMargin}%) with a period deficit of $${Math.abs(netProfit).toLocaleString()} requires immediate cost control.`
+          : `Operating expenses total $${totalExpenses.toLocaleString()} and should remain monitored relative to revenue growth.`,
+        churn !== null && churn > 5
+          ? `Churn at ${churn}% is elevated and erodes recurring retention.`
+          : `Channel concentration and customer payback timing should be tracked monthly.`
       ],
       forecast: {
         conservative: Math.round(totalRevenue * conservativeGrowth),
@@ -7417,11 +7469,17 @@ function deterministicAnalyticsReport(metrics, businessType, timeframe) {
         aggressive: Math.round(totalRevenue * aggressiveGrowth),
         time_horizon: `${timeframe || "90-Day"} Projected Revenue`
       },
-      strategic_actions: [
-        `Increase acquisition budget by 20% on the top 2 performing channels while LTV/CAC remains > 5x.`,
-        `Deploy automated Day 45 customer success check-ins to boost annual renewals.`,
-        `Implement workflow automations to reduce onboarding turnaround from 14 days to under 6 days.`
-      ]
+      strategic_actions: isLoss
+        ? [
+            `Reduce operating costs by at least $${Math.abs(netProfit).toLocaleString()} per period or adjust pricing to reach break-even before scaling spend.`,
+            `Pause variable acquisition increases in unprofitable channels until net margin turns positive.`,
+            `Audit recurring vendor overhead and retention drop-offs to stabilize cash flow.`
+          ]
+        : [
+            `Reinvest 15% of positive net profit into proven high-margin acquisition channels.`,
+            `Deploy Day 45 customer success check-ins to protect renewals and expand retention.`,
+            `Review vendor and operating expenses monthly to maintain healthy unit margins.`
+          ]
     }
   };
 }
@@ -7437,8 +7495,8 @@ function deterministicWorkflowRun(steps, inputData) {
     let stepOutput = {};
 
     if (stepType === "summarize_record" || stepType === "score_lead") {
-      const contactName = currentContext.record?.name || currentContext.name || "Alex Rivera";
-      const contactOrg = currentContext.record?.company || currentContext.company || "CloudScale Inc";
+      const contactName = currentContext.record?.name || currentContext.name || "Sample Lead";
+      const contactOrg = currentContext.record?.company || currentContext.company || "Demo Tech Client Ltd.";
       stepOutput = {
         priority_score: 88,
         priority_level: "High",
@@ -8515,7 +8573,7 @@ async function handleAnalyticsFetchUrl(request, env) {
     if (description.length >= 40) readinessScore += 5;
     readinessScore = Math.min(100, Math.max(30, readinessScore));
 
-    const readinessRating = readinessScore >= 85 ? "Elite" : (readinessScore >= 70 ? "Strong" : (readinessScore >= 50 ? "Moderate" : "Needs Optimization"));
+    const readinessRating = readinessScore >= 85 ? "Strong" : (readinessScore >= 70 ? "Good" : (readinessScore >= 50 ? "Moderate" : "Needs Optimization"));
 
     return json({
       ok: true,
@@ -9489,11 +9547,11 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\b(?:lite|max|ultra|free)\b.*(?:cost|price|pricing|much|include)/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|safepay|payfast/i.test(q)) {
-    return "JEVEXA offers 5 transparent plans with an automatic **20% annual discount** (cancel anytime):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily spend cap\n• **Lite ($5/mo · $48/yr):** 2,500 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 10,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 22,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 40,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\nExplore full details at /pricing or /checkout.";
+    return "JEVEXA offers 5 transparent plans with an automatic **20% annual discount**:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily spend cap\n• **Lite ($5/mo · $48/yr):** 2,500 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 10,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 22,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 40,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n*Note:* Paid checkout is temporarily paused (~1–2 days) during gateway verification while Free 100-credit accounts remain active. Compare specs at /pricing.";
   }
 
   if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|data|outreach|email)\b/i.test(q)) {
-    return "JEVEXA AI Studio includes **10 live business tools** accessible from the main studio:\n• **AI Chat** (multi-engine, memory, file uploads & Web Search)\n• **Content Generation** & **Email & Outreach AI** (3-step sequences & copywriting)\n• **Document AI & OCR**, **Business Analytics** & **Data Management**\n• **Mini CRM**, **Social Media Assistant**, **Workflow Automation** & **Team Admin**\nSign in to test all 10 tools with your 100 free credits!";
+    return "JEVEXA AI Studio includes **10 live business tools** accessible from the main studio:\n• **AI Chat** (multi-engine, memory, file uploads & Web Search)\n• **Content Generation** & **Email & Outreach AI** (3-step sequences & copywriting)\n• **Document AI & OCR**, **Business Analytics** & **Data Management**\n• **Mini CRM**, **Social Media Assistant**, **Workflow Automation** & **Team Admin**\nSign in to unlock cloud AI workspaces and your 100 free welcome credits!";
   }
 
   if (/think|reasoning|model|search|upload|attachment|pdf|zip|file/i.test(q)) {
@@ -9501,14 +9559,14 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
-    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a direct ticket to Maaz.\n• Or email us anytime at hello@jevexa.net.";
+    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Contact Human Support (Maaz)** below to send a direct ticket.\n• Or email us anytime at hello@jevexa.net.";
   }
 
   if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {
     return "To sign in or create your account:\n• Click **Get Started** or **Login** in the top navigation bar.\n• New accounts receive **100 free welcome credits** immediately.\n• If you forgot your password, click **Forgot password?** inside the sign-in dialog to reset it.";
   }
 
-  return "Happy to help! Tell me what you'd like to know about JEVEXA—such as plan pricing (/pricing), credit usage, Web Search, file uploads, or any of our 10 AI tools—and I'll give you a direct answer. You can also click **Talk to Human Agent** anytime.";
+  return "Happy to help! Tell me what you'd like to know about JEVEXA—such as plan pricing (/pricing), credit usage, Web Search, file uploads, or any of our 10 AI tools—and I'll give you a direct answer. You can also click **Contact Human Support (Maaz)** anytime.";
 }
 
 async function handleSupportAi(request, env) {
@@ -9637,6 +9695,20 @@ ACCURATE PLATFORM FACTS:
 }
 
 
+// ---- Billing pause guard (set JEVEXA_PAYMENTS_ACTIVE="true" when gateway verification finishes) ----
+function isPaymentsPaused(env) {
+  return String(env?.JEVEXA_PAYMENTS_ACTIVE || "").trim().toLowerCase() !== "true";
+}
+
+function paymentsPausedResponse() {
+  return json({
+    ok: false,
+    paused: true,
+    code: "payments_temporarily_paused",
+    error: "Paid checkout and upgrades are temporarily paused (~1–2 days) while payment gateway verification finishes. Free 100-credit accounts remain active."
+  }, 503);
+}
+
 // ---- Safepay sandbox checkout, manual activation fallback, and signed webhook ----
 const ANNUAL_PACKAGE_DISCOUNT = 0.2;
 const BILLING_PLANS = Object.freeze({
@@ -9654,6 +9726,7 @@ async function handleActivationRequest(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
+  if (isPaymentsPaused(env)) return paymentsPausedResponse();
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
   const parsed = await readRequestJson(request, 16_384);
@@ -9794,27 +9867,29 @@ function handleClientConfig(request, env) {
     });
   }
 
+  const paymentsPaused = isPaymentsPaused(env);
   const safepayKeysReady = [
     env.SUPABASE_SERVICE_ROLE_KEY,
     env.SAFEPAY_API_KEY,
     env.SAFEPAY_SECRET_KEY,
     env.SAFEPAY_WEBHOOK_SECRET
   ].every(value => String(value || "").trim().length > 0);
-  const safepaySandboxEnabled = isStagingSandboxEnabled(env, cfg) && safepayKeysReady;
-  const safepayLiveEnabled = isSafepayLiveEnabled(env);
-  const payfastEnabled = isPayfastEnabled(env);
+  const safepaySandboxEnabled = !paymentsPaused && isStagingSandboxEnabled(env, cfg) && safepayKeysReady;
+  const safepayLiveEnabled = !paymentsPaused && isSafepayLiveEnabled(env);
+  const payfastEnabled = !paymentsPaused && isPayfastEnabled(env);
 
   const body = `window.JEVEXA_SUPABASE_CONFIG=${JSON.stringify({
     url: cfg.url,
     anonKey: cfg.anon,
     turnstileSiteKey: String(env.TURNSTILE_SITE_KEY || "").trim() || null,
+    paymentsPaused,
     safepaySandboxEnabled,
     safepayLiveEnabled,
     payfastEnabled,
-    cardCheckoutAvailable: safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled,
+    cardCheckoutAvailable: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled),
     paymentProviders: {
-      safepay: safepaySandboxEnabled || safepayLiveEnabled,
-      payfast: payfastEnabled
+      safepay: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled),
+      payfast: !paymentsPaused && payfastEnabled
     }
   })};`;
 
@@ -10025,6 +10100,7 @@ async function createPayfastCheckout({ env, cfg, user, plan, planKey, cycle, pri
 }
 
 async function handlePayfastWebhook(request, env) {
+  if (isPaymentsPaused(env)) return paymentsPausedResponse();
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (!isPayfastEnabled(env)) {
     return json({ error: "PayFast gateway is not configured." }, 403);
@@ -10073,6 +10149,7 @@ async function handlePayfastWebhook(request, env) {
 }
 
 async function createSafepayCheckout(request, env) {
+  if (isPaymentsPaused(env)) return paymentsPausedResponse();
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   const body = await request.json().catch(() => null);
   const requestedProvider = typeof body?.provider === "string" ? body.provider.trim().toLowerCase() : "";
@@ -10234,6 +10311,7 @@ async function verifySafepaySignature(rawBody, signature, secret) {
 }
 
 async function handleSafepayWebhook(request, env) {
+  if (isPaymentsPaused(env)) return paymentsPausedResponse();
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (!isStagingSandboxEnabled(env, { url: String(env.SUPABASE_URL || "") }) && !isSafepayLiveEnabled(env)) {
     return json({ error: "Safepay webhooks are restricted to an explicitly configured staging sandbox." }, 403);
@@ -10867,71 +10945,141 @@ const TOOL_SEO_ROUTES = Object.freeze({
     canonical: "/tools/ai-chatbot",
     title: "AI Chatbot & Deep Reasoning Assistant | JEVEXA AI Studio",
     description: "Run token-weighted Jevexa AI chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x) with memory, PDF/ZIP analysis, and live web search.",
-    h1: "AI Chatbot &amp; <span class=\"text-gradient\">Reasoning Studio</span>"
+    h1: "AI Chatbot &amp; <span class=\"text-gradient\">Reasoning Studio</span>",
+    summary: "Chat across multiple AI model tiers inside one unified interface with conversation persistence, customizable instructions, and transparent per-response credit receipts.",
+    bullets: [
+      "Switch between Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning (18.0x).",
+      "Analyze images on Free plans or PDF & ZIP documents on paid tiers.",
+      "Inspect exact credit usage and remaining balance beneath every reply."
+    ],
+    accessNote: "Guest preview available; sign in with a free account (100 welcome credits) for cloud AI runs and saved threads."
   },
   "/tools/chatbot": { alias: "/tools/ai-chatbot" },
   "/tools/content-generator": {
     canonical: "/tools/content-generator",
     title: "AI Content Generator for Articles, Notes & Copy | JEVEXA",
     description: "Generate clear articles, product copy, workspace memos, and documentation drafts tailored to your tone and length in seconds.",
-    h1: "AI Content <span class=\"text-gradient\">Generator</span>"
+    h1: "AI Content <span class=\"text-gradient\">Generator</span>",
+    summary: "Produce structured articles, landing page copy, product descriptions, and internal briefs using configurable tone and word-length controls.",
+    bullets: [
+      "Pick formats including blog articles, product copy, ad headlines, or memos.",
+      "Reuse saved generation presets and copy clean Markdown or plain text.",
+      "Includes local fallback drafting when offline and server credit tracking when signed in."
+    ],
+    accessNote: "Local template preview available without login; sign in for AI-generated drafts synced to your credit wallet."
   },
   "/tools/content": { alias: "/tools/content-generator" },
   "/tools/ocr-extractor": {
     canonical: "/tools/ocr-extractor",
     title: "AI Document & Invoice OCR Extractor | JEVEXA",
-    description: "Extract structured line items, totals, tax IDs, and JSON/CSV tables from invoices, receipts, and scanned PDFs with high accuracy.",
-    h1: "AI Document &amp; <span class=\"text-gradient\">OCR Extractor</span>"
+    description: "Extract structured line items, totals, tax IDs, and JSON/CSV tables from invoices, receipts, and uploaded documents cleanly.",
+    h1: "AI Document &amp; <span class=\"text-gradient\">OCR Extractor</span>",
+    summary: "Turn raw invoice text, receipts, CSVs, and uploaded images or PDFs into structured tables, JSON payloads, and downloadable CSV reports without invented fields.",
+    bullets: [
+      "Inspect extracted vendor, dates, subtotal, tax, total, and line items side by side.",
+      "Switches cleanly between Structured Table, Raw JSON, and Raw Text views.",
+      "Export parsed results to CSV or JSON with clear extraction mode labeling."
+    ],
+    accessNote: "Text/CSV/JSON local parsing works in guest mode; image and PDF uploads route through Vision AI on the server (sign-in required)."
   },
   "/tools/ocr": { alias: "/tools/ocr-extractor" },
   "/tools/social-media-assistant": {
     canonical: "/tools/social-media-assistant",
     title: "AI Social Media Assistant & Content Planner | JEVEXA",
-    description: "Draft platform-tailored LinkedIn, X, Instagram, and Threads posts with hashtag ideas and organized content calendars.",
-    h1: "AI Social Media <span class=\"text-gradient\">Assistant</span>"
+    description: "Draft platform-tailored LinkedIn, X, Instagram, and Threads posts with hook variations and local content calendars.",
+    h1: "AI Social Media <span class=\"text-gradient\">Assistant</span>",
+    summary: "Draft post copy, three hook variations, and hashtag sets tailored for LinkedIn, X, Instagram, Threads, or Facebook, then organize drafts inside an interactive calendar.",
+    bullets: [
+      "Real-time platform character counters and tone/goal customization.",
+      "Audience local-time posting guidance (never locked to a single arbitrary timezone).",
+      "Plan drafts in a weekly or monthly calendar (copy & post manually; direct social API publishing is not claimed or connected)."
+    ],
+    accessNote: "Draft locally or sign in for Cloud AI generation tracked by your credit balance."
   },
   "/tools/social": { alias: "/tools/social-media-assistant" },
   "/tools/business-analytics": {
     canonical: "/tools/business-analytics",
     title: "AI Business Analytics & Revenue Forecasting | JEVEXA",
-    description: "Analyze MRR growth, churn, unit economics, and predictive KPI projections with instant AI executive reporting.",
-    h1: "AI Business <span class=\"text-gradient\">Analytics &amp; Forecasting</span>"
+    description: "Analyze MRR, expenses, net margin, unit economics, and 30/60/90-day scenario projections from CSV uploads or manual inputs.",
+    h1: "AI Business <span class=\"text-gradient\">Analytics &amp; Forecasting</span>",
+    summary: "Compute real KPIs from uploaded CSV/JSON datasets or manual business metrics—strictly reflecting deficits, break-even shifts, and zero values without stale demo overrides.",
+    bullets: [
+      "Calculate MRR, ARR, Net Profit, Net Margin %, CAC, LTV, LTV/CAC, and Churn accurately.",
+      "Inspect loss-aware observations and cost-recovery guidance whenever margins are negative.",
+      "Export interactive tables and executive summaries to CSV or JSON."
+    ],
+    accessNote: "Deterministic calculator works offline/local; sign in for AI-synthesized narrative forecasts."
   },
   "/tools/analytics": { alias: "/tools/business-analytics" },
   "/tools/team-admin": {
     canonical: "/tools/team-admin",
     title: "Team Admin & Role-Based Access Workspace | JEVEXA",
     description: "Manage team seats, role-based permissions, invite workflows, and workspace audit trails in one unified control center.",
-    h1: "Team Admin &amp; <span class=\"text-gradient\">Access Control</span>"
+    h1: "Team Admin &amp; <span class=\"text-gradient\">Access Control</span>",
+    summary: "Configure Owner, Admin, Member, and Viewer permissions, track seat utilization against your plan tier, and export workspace audit logs.",
+    bullets: [
+      "Enforced seat caps per tier (Free: 3, Lite: 5, Pro: 15, Max: 50, Ultra: 250).",
+      "Server-enforced Owner/Admin authorization checks with Supabase session isolation.",
+      "Filter and download CSV workspace audit logs."
+    ],
+    accessNote: "Requires account sign-in to manage team rosters and audit records."
   },
   "/tools/team": { alias: "/tools/team-admin" },
   "/tools/admin": { alias: "/tools/team-admin" },
   "/tools/workflow-automation": {
     canonical: "/tools/workflow-automation",
     title: "AI Workflow Automation Builder | JEVEXA",
-    description: "Chain triggers, AI summaries, webhooks, and workspace actions into organized multi-step productivity routines.",
-    h1: "AI Workflow <span class=\"text-gradient\">Automation</span>"
+    description: "Chain triggers, AI summaries, analytics logging, and internal workspace routines into repeatable multi-step workflows.",
+    h1: "AI Workflow <span class=\"text-gradient\">Automation</span>",
+    summary: "Design multi-step internal routines combining record summaries, content/social drafts, analytics logging, and run-history digests inside JEVEXA.",
+    bullets: [
+      "Add, reorder, edit, and run sequential steps inside your workspace.",
+      "Save workflow templates to your account and inspect timestamped execution logs.",
+      "Transparent step scope (external Slack/Discord webhooks are not auto-dispatched)."
+    ],
+    accessNote: "Requires account sign-in to run cloud workflows and save routines."
   },
   "/tools/workflows": { alias: "/tools/workflow-automation" },
   "/tools/data-management": {
     canonical: "/tools/data-management",
     title: "AI Data Cleaning & CSV Normalization | JEVEXA",
-    description: "Deduplicate records, normalize emails and phone numbers, fix broken schemas, and export clean CSV/JSON datasets.",
-    h1: "AI Data <span class=\"text-gradient\">Management &amp; Cleanup</span>"
+    description: "Deduplicate records, normalize emails and phone numbers, standardize schema fields, and export clean CSV/JSON datasets.",
+    h1: "AI Data <span class=\"text-gradient\">Management &amp; Cleanup</span>",
+    summary: "Clean messy spreadsheets and JSON arrays by trimming whitespace, normalizing casing/phones, deduplicating contacts, and validating field quality before export.",
+    bullets: [
+      "Deterministic column mapping, deduplication, and phone/email formatting rules.",
+      "Review before-and-after diffs and row anomaly flags before downloading.",
+      "Download normalized CSV or JSON files in one click."
+    ],
+    accessNote: "Local CSV/JSON normalization runs immediately; sign in for AI-assisted schema classification."
   },
   "/tools/data": { alias: "/tools/data-management" },
   "/tools/mini-crm": {
     canonical: "/tools/mini-crm",
     title: "AI Mini CRM & Client Notes Workspace | JEVEXA",
-    description: "Organize client accounts, summarize workspace notes with AI, track project stages, and keep personal check-in reminders.",
-    h1: "AI Mini CRM &amp; <span class=\"text-gradient\">Client Notes</span>"
+    description: "Organize client accounts, summarize workspace notes with AI, track pipeline stages, and keep follow-up check-ins.",
+    h1: "AI Mini CRM &amp; <span class=\"text-gradient\">Client Notes</span>",
+    summary: "Store client contacts, pipeline stages, budgets, and interaction notes per account, with AI note summarization and direct handoff to Email & Outreach AI.",
+    bullets: [
+      "Row-level isolated contacts persisted to your authenticated JEVEXA account.",
+      "Summarize contact notes and draft next-step angles using Cloud AI.",
+      "Zero fake match scores or unverified tracking telemetry."
+    ],
+    accessNote: "Requires account sign-in to store and manage private client records."
   },
   "/tools/crm": { alias: "/tools/mini-crm" },
   "/tools/outreach-generator": {
     canonical: "/tools/outreach-generator",
     title: "AI Email & Outreach Sequence Generator | JEVEXA",
-    description: "Build personalized multi-touch email outreach sequences, follow-ups, and subject lines for permission-based B2B communication.",
-    h1: "AI Outreach <span class=\"text-gradient\">Sequence Generator</span>"
+    description: "Draft personalized multi-touch email outreach sequences, subject variants, and follow-ups ready for manual review in Gmail or any client.",
+    h1: "AI Outreach <span class=\"text-gradient\">Sequence Generator</span>",
+    summary: "Generate a 3-step B2B email outreach sequence (Initial + A/B subject line, Day 3 follow-up, and Day 7 closing check-in) tailored to your prospect and offer.",
+    bullets: [
+      "Link prospect details directly from Mini CRM or enter custom company context.",
+      "Edit all three sequence steps and copy text cleanly with one click.",
+      "Opens a pre-filled draft in Gmail Web or mailto: for human review (no auto-sending)."
+    ],
+    accessNote: "Requires account sign-in to generate sequences and load CRM contacts."
   },
   "/tools/outreach": { alias: "/tools/outreach-generator" },
   "/tools/email-outreach": { alias: "/tools/outreach-generator" }
@@ -10942,7 +11090,7 @@ function resolveToolSeoMeta(pathname) {
   const entry = TOOL_SEO_ROUTES[normalized];
   if (!entry) return null;
   if (entry.alias && TOOL_SEO_ROUTES[entry.alias]) {
-    return TOOL_SEO_ROUTES[entry.alias];
+    return { aliasRedirect: entry.alias, ...TOOL_SEO_ROUTES[entry.alias] };
   }
   return entry;
 }
@@ -10953,7 +11101,23 @@ async function applyToolSeoMetadata(response, seoMeta) {
   if (!contentType.includes("text/html") && !response.body) return response;
   const html = await response.text();
   const fullCanonical = `https://jevexa.net${seoMeta.canonical}`;
-  const updatedHtml = html
+  const bulletsHtml = Array.isArray(seoMeta.bullets) && seoMeta.bullets.length
+    ? `<ul class="tool-ssr-bullets">${seoMeta.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
+    : "";
+  const overviewHtml = `<section id="toolSsrOverview" class="tool-ssr-overview" aria-label="Tool overview">
+    <h2>Tool Overview &amp; Capabilities</h2>
+    <p>${escapeHtml(seoMeta.summary || seoMeta.description)}</p>
+    ${bulletsHtml}
+    <div class="tool-ssr-meta">
+      <span><i class="fas fa-shield-halved" aria-hidden="true"></i> ${escapeHtml(seoMeta.accessNote || "Sign in with your free 100-credit account.")}</span>
+    </div>
+    <div class="tool-ssr-links">
+      <a href="/" class="btn btn-outline btn-sm">Back to Studio Overview</a>
+      <a href="/pricing" class="btn btn-ghost btn-sm">Plans &amp; Credit Limits</a>
+    </div>
+  </section>`;
+
+  let updatedHtml = html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(seoMeta.title)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(seoMeta.description)}">`)
     .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${fullCanonical}">`)
@@ -10962,11 +11126,59 @@ async function applyToolSeoMetadata(response, seoMeta) {
     .replace(/<meta property="og:url" content="[^"]*">/i, `<meta property="og:url" content="${fullCanonical}">`)
     .replace(/<meta name="twitter:title" content="[^"]*">/i, `<meta name="twitter:title" content="${escapeHtml(seoMeta.title)}">`)
     .replace(/<meta name="twitter:description" content="[^"]*">/i, `<meta name="twitter:description" content="${escapeHtml(seoMeta.description)}">`)
-    .replace(/<h1 class="hero-title"[^>]*>[\s\S]*?<\/h1>/i, `<h1 class="hero-title">${seoMeta.h1}</h1>`);
+    .replace(/<h1 class="hero-title"[^>]*>[\s\S]*?<\/h1>/i, `<h1 class="hero-title">${seoMeta.h1}</h1>`)
+    .replace(/<p class="hero-subtitle"[^>]*>[\s\S]*?<\/p>/i, `<p class="hero-subtitle">${escapeHtml(seoMeta.summary || seoMeta.description)}</p>${overviewHtml}`);
+
+  // Prevent dedicated tool URLs from rendering full duplicate homepage marketing blocks on initial SSR
+  updatedHtml = updatedHtml.replace(
+    /<section id="(features|how|pricing|reviews|faq|contact)" class="/gi,
+    '<section hidden id="$1" class="'
+  );
 
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   return new Response(updatedHtml, { status: response.status, statusText: response.statusText, headers });
+}
+
+async function applyAuthPageMetadata(response, routePath) {
+  if (!response || !response.ok) return response;
+  const html = await response.text();
+  const isSignup = routePath === "/signup";
+  const pageTitle = isSignup
+    ? "Create Free Account — 100 Welcome Credits | JEVEXA"
+    : "Sign In | JEVEXA AI Studio";
+  const pageDesc = isSignup
+    ? "Create your free JEVEXA account and receive 100 welcome credits for 10 AI business workspaces."
+    : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
+  const canonicalUrl = `https://jevexa.net${routePath}`;
+  let updatedHtml = html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`)
+    .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(pageDesc)}">`)
+    .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${canonicalUrl}">`);
+  if (!/<meta\s+name="robots"/i.test(updatedHtml)) {
+    updatedHtml = updatedHtml.replace(/<head([^>]*)>/i, '<head$1>\n  <meta name="robots" content="noindex, follow">');
+  } else {
+    updatedHtml = updatedHtml.replace(/<meta\s+name="robots"\s+content="[^"]*">/i, '<meta name="robots" content="noindex, follow">');
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return new Response(updatedHtml, { status: response.status, statusText: response.statusText, headers });
+}
+
+async function serveBranded404(request, env, isLocalhost) {
+  const notFoundReq = new Request(new URL("/404.html", request.url), { method: request.method === "HEAD" ? "HEAD" : "GET", headers: request.headers });
+  const notFoundAsset = await env.ASSETS.fetch(notFoundReq);
+  const body = request.method === "HEAD" ? null : (notFoundAsset.ok ? await notFoundAsset.text() : "<!DOCTYPE html><html><head><title>404 Not Found | JEVEXA</title><meta name=\"robots\" content=\"noindex, follow\"></head><body><h1>404 - Page Not Found</h1><p><a href=\"/\">Return to JEVEXA</a></p></body></html>");
+  const resp = new Response(body, {
+    status: 404,
+    headers: { "Content-Type": "text/html; charset=utf-8" }
+  });
+  return secureAssetResponse(resp, {
+    isHtml: true,
+    isHead: request.method === "HEAD",
+    isLocalhost,
+    cacheControl: "no-store"
+  });
 }
 
 export default {
@@ -11229,6 +11441,10 @@ export default {
         "/admin.html": "/admin.html"
       };
 
+      if (normalizedPath === "/404" || normalizedPath === "/404.html") {
+        return serveBranded404(request, env, isLocalhost);
+      }
+
       if (publicRoutes[normalizedPath]) {
         const targetPath = publicRoutes[normalizedPath];
         let pageReq = new Request(new URL(targetPath, request.url), request);
@@ -11237,45 +11453,83 @@ export default {
           pageReq = new Request(new URL("/index.html", request.url), request);
           assetResponse = await env.ASSETS.fetch(pageReq);
         }
+        if ((normalizedPath === "/login" || normalizedPath === "/signup") && request.method !== "HEAD") {
+          assetResponse = await applyAuthPageMetadata(assetResponse, normalizedPath);
+        }
         return secureAssetResponse(assetResponse, { isHtml: true, isHead: request.method === "HEAD", isLocalhost, cacheControl: "public, max-age=0, must-revalidate" });
       }
 
       if (url.pathname.startsWith("/tools/") || url.pathname === "/tools") {
         const isStaticAsset = /\.(css|js|mjs|png|jpg|jpeg|svg|ico|webp|webmanifest|json|woff2?|ttf|map)$/i.test(url.pathname) || url.pathname.includes("/assets/");
-        let targetPath = "/";
-        if (isStaticAsset) {
-          if (url.pathname.includes("/assets/")) {
-            targetPath = "/assets/" + url.pathname.slice(url.pathname.indexOf("/assets/") + 8);
-          } else {
-            const assetFilename = url.pathname.split("/").pop();
-            targetPath = "/" + assetFilename;
+        if (!isStaticAsset) {
+          if (normalizedPath === "/tools") {
+            return new Response(null, {
+              status: 301,
+              headers: {
+                "Location": new URL("/tools/ai-chatbot", request.url).toString(),
+                "X-Content-Type-Options": "nosniff"
+              }
+            });
           }
-        }
-        let spaRequest = new Request(new URL(targetPath, request.url), request);
-        let assetResponse = await env.ASSETS.fetch(spaRequest);
-        if (assetResponse.status === 404 && targetPath === "/") {
-          spaRequest = new Request(new URL("/index.html", request.url), request);
-          assetResponse = await env.ASSETS.fetch(spaRequest);
-        }
-        if (!isStaticAsset && request.method !== "HEAD") {
           const toolSeo = resolveToolSeoMeta(normalizedPath);
-          if (toolSeo) {
+          if (!toolSeo) {
+            return serveBranded404(request, env, isLocalhost);
+          }
+          if (toolSeo.aliasRedirect) {
+            return new Response(null, {
+              status: 301,
+              headers: {
+                "Location": new URL(`${toolSeo.aliasRedirect}${url.search}`, request.url).toString(),
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "public, max-age=3600"
+              }
+            });
+          }
+          let spaRequest = new Request(new URL("/", request.url), request);
+          let assetResponse = await env.ASSETS.fetch(spaRequest);
+          if (assetResponse.status === 404) {
+            spaRequest = new Request(new URL("/index.html", request.url), request);
+            assetResponse = await env.ASSETS.fetch(spaRequest);
+          }
+          if (request.method !== "HEAD") {
             assetResponse = await applyToolSeoMetadata(assetResponse, toolSeo);
           }
+          return secureAssetResponse(assetResponse, {
+            isStaticAsset: false,
+            isHead: request.method === "HEAD",
+            isLocalhost,
+            mime: null,
+            isHtml: true,
+            cacheControl: "public, max-age=0, must-revalidate"
+          });
+        }
+        const targetPath = url.pathname.includes("/assets/")
+          ? "/assets/" + url.pathname.slice(url.pathname.indexOf("/assets/") + 8)
+          : "/" + url.pathname.split("/").pop();
+        const spaRequest = new Request(new URL(targetPath, request.url), request);
+        const assetResponse = await env.ASSETS.fetch(spaRequest);
+        if (assetResponse.status === 404) {
+          return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
         }
         return secureAssetResponse(assetResponse, {
-          isStaticAsset,
+          isStaticAsset: true,
           isHead: request.method === "HEAD",
           isLocalhost,
-          mime: isStaticAsset ? getAssetMimeType(targetPath) : null,
-          isHtml: !isStaticAsset,
-          cacheControl: isStaticAsset ? "public, max-age=86400, stale-while-revalidate=604800" : "public, max-age=0, must-revalidate"
+          mime: getAssetMimeType(targetPath),
+          isHtml: false,
+          cacheControl: "public, max-age=86400, stale-while-revalidate=604800"
         });
       }
       let assetResponse = await env.ASSETS.fetch(request);
       if (assetResponse.status === 404 && (url.pathname === "/" || url.pathname === "")) {
         const indexReq = new Request(new URL("/index.html", request.url), request);
         assetResponse = await env.ASSETS.fetch(indexReq);
+      }
+      if (assetResponse.status === 404) {
+        const looksLikeStaticFile = /\.(css|js|mjs|png|jpg|jpeg|svg|ico|webp|webmanifest|json|woff2?|ttf|map|xml|txt)$/i.test(url.pathname);
+        if (!looksLikeStaticFile) {
+          return serveBranded404(request, env, isLocalhost);
+        }
       }
       const mime = getAssetMimeType(url.pathname);
       const isHtml = url.pathname.endsWith(".html") || url.pathname === "/" || !url.pathname.includes(".");

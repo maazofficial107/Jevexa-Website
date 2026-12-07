@@ -785,11 +785,11 @@
             }
         } else {
             if (typeof window.showToast === 'function') {
-                window.showToast('Opened Gmail compose in new tab!');
+                window.showToast('Opened Gmail web compose draft in a new tab (review & send manually).');
             }
         }
 
-        updateSequenceStatus('Opened in Gmail');
+        updateSequenceStatus('Opened Gmail Web Draft');
     }
 
     // Copy to Clipboard

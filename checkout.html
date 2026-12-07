@@ -7,7 +7,7 @@
     <meta name="description" content="Complete your JEVEXA monthly or annual SaaS subscription checkout. Instant digital credit activation across Lite ($5/mo), Pro ($15/mo), Max ($29/mo), and Ultra ($49/mo).">
     <meta name="keywords" content="JEVEXA, checkout, AI subscription, Lite, Pro, Max, Ultra, digital SaaS checkout">
     <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
-    <meta name="robots" content="index, follow">
+    <meta name="robots" content="noindex, follow">
     <meta name="theme-color" content="#0a0a1f">
     <link rel="canonical" href="https://jevexa.net/checkout">
 
@@ -36,11 +36,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/styles.css">
-    <link rel="stylesheet" href="/premium.css">
+    <link rel="stylesheet" href="/assets/bundle.min.css">
 </head>
 <body>
     <div class="mesh-bg">
@@ -83,15 +83,15 @@
     <main class="public-page">
         <div class="container">
             <div class="page-hero">
-                <span class="page-tag"><i class="fas fa-lock"></i> Secure SaaS Checkout</span>
-                <h1 class="page-title">Plan <span class="gradient-text">Checkout</span></h1>
-                <p class="page-subtitle">Select your monthly or annual subscription plan below. Credits unlock automatically in your account wallet within seconds after payment confirmation.</p>
+                <span class="page-tag"><i class="fas fa-clock"></i> Checkout Temporarily Paused</span>
+                <h1 class="page-title">Plan Summary &amp; <span class="gradient-text">Verification Notice</span></h1>
+                <p class="page-subtitle">Online paid checkout and payment links are temporarily paused for 1–2 days while payment gateway verification completes. You can explore JEVEXA free with 100 welcome credits right now.</p>
             </div>
 
             <div class="checkout-shell">
-                <!-- Left: Plan Selection & Customer Details -->
+                <!-- Left: Read-Only Plan Preview & Free Access -->
                 <div class="checkout-panel glass">
-                    <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-bottom:14px;">1. Select Your Subscription Plan</h2>
+                    <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-bottom:14px;">1. Preview Plan Specifications</h2>
 
                     <div class="checkout-plan-tabs" role="tablist" aria-label="Choose JEVEXA plan">
                         <button type="button" class="checkout-plan-tab" data-checkout-plan="free" aria-selected="false">
@@ -121,44 +121,28 @@
                         <button type="button" class="btn btn-outline" data-checkout-cycle="annual" id="checkoutAnnualBtn" style="flex:1; min-width:140px; justify-content:center;">Annual Billing (Save 20%)</button>
                     </div>
 
-                    <div id="checkoutGatewayRow" style="margin-bottom:20px;">
-                        <span style="display:block; font-size:0.84rem; font-weight:600; color:var(--text-secondary); margin-bottom:8px;">Payment Method</span>
-                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                            <button type="button" class="checkout-gateway-btn active" data-checkout-provider="safepay" id="providerSafepayBtn" aria-pressed="true">
-                                <i class="fas fa-credit-card"></i> Card / SafePay
-                            </button>
-                            <button type="button" class="checkout-gateway-btn" data-checkout-provider="payfast" id="providerPayfastBtn" aria-pressed="false">
-                                <i class="fas fa-shield-halved"></i> Card / PayFast
-                            </button>
-                        </div>
+                    <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:12px;">2. Payment Gateway Status</h2>
+                    <div id="checkoutPausedNotice" role="status" style="padding:16px; border-radius:12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.34); color:#fde68a; font-size:0.92rem; line-height:1.6; margin-bottom:18px;">
+                        <strong>Online Checkout Paused (1–2 Days):</strong> Third-party payment gateway verification is currently underway. Live card checkout and manual payment-link requests are temporarily disabled until verification is complete.
                     </div>
 
-                    <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:12px;">2. Account &amp; Payment Confirmation</h2>
-                    <form id="checkoutForm" style="display:flex; flex-direction:column; gap:14px;">
-                        <div>
-                            <label for="checkoutEmail" style="display:block; font-size:0.86rem; font-weight:600; color:var(--text); margin-bottom:6px;">Account Email *</label>
-                            <input id="checkoutEmail" type="email" required placeholder="you@company.com" autocomplete="email" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:0.95rem;">
-                        </div>
-                        <div>
-                            <label for="checkoutWhatsapp" style="display:block; font-size:0.86rem; font-weight:600; color:var(--text); margin-bottom:6px;">WhatsApp / Phone (Optional)</label>
-                            <input id="checkoutWhatsapp" type="text" placeholder="+92 323 7776107" autocomplete="tel" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:0.95rem;">
-                        </div>
+                    <p style="font-size:0.88rem; color:var(--text-secondary); line-height:1.6; margin-bottom:18px;">
+                        Start exploring JEVEXA today with <strong>100 free welcome credits</strong> (no card required), or review our
+                        <a href="/terms" style="color:var(--cyan);">Terms of Service</a>,
+                        <a href="/privacy-policy" style="color:var(--cyan);">Privacy Policy</a>,
+                        <a href="/refund-policy" style="color:var(--cyan);">Refund Policy</a>, and
+                        <a href="/service-delivery-policy" style="color:var(--cyan);">Service Delivery Policy</a>.
+                    </p>
 
-                        <p style="font-size:0.84rem; color:var(--text-muted); line-height:1.55;">
-                            Payments are processed securely via authorized third-party payment processors (including Safepay, PayFast, and authorized card/banking gateways). By continuing, you agree to our
-                            <a href="/terms" style="color:var(--cyan);">Terms of Service</a>,
-                            <a href="/privacy-policy" style="color:var(--cyan);">Privacy Policy</a>,
-                            <a href="/refund-policy" style="color:var(--cyan);">Refund Policy</a>, and
-                            <a href="/service-delivery-policy" style="color:var(--cyan);">Service Delivery Policy</a>.
-                        </p>
-
-                        <div id="checkoutStatus" role="status" aria-live="polite" style="display:none; padding:12px 14px; border-radius:10px; font-size:0.9rem; line-height:1.5;"></div>
-
-                        <button id="checkoutSubmitBtn" type="submit" class="btn btn-primary" style="width:100%; justify-content:center; padding:14px;">
-                            <span>Continue to Payment</span>
+                    <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                        <a href="/signup" class="btn btn-primary" style="flex:1; min-width:180px; justify-content:center; padding:14px;">
+                            <span>Start Free (100 Credits)</span>
                             <i class="fas fa-arrow-right"></i>
-                        </button>
-                    </form>
+                        </a>
+                        <a href="/contact" class="btn btn-outline" style="flex:1; min-width:160px; justify-content:center; padding:14px;">
+                            <span>Contact Support</span>
+                        </a>
+                    </div>
                 </div>
 
                 <!-- Right: Live Order Summary -->
@@ -197,7 +181,7 @@
                     </div>
 
                     <ul class="checkout-compliance-list">
-                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> Credits unlock automatically in your account wallet within seconds (15 minutes max) after payment confirmation. No physical goods shipped.</span></li>
+                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> When paid checkout is active, credits unlock automatically in your wallet after payment confirmation. No physical goods shipped.</span></li>
                         <li><i class="fas fa-rotate-left"></i> <span><strong>Cancel Anytime &amp; 7-Day Refund:</strong> Cancel before your next billing cycle via Account Settings or <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a>. Eligible 7-day refunds (&lt;10% credits used) processed within 24h (Mon–Sat).</span></li>
                         <li><i class="fas fa-headset"></i> <span><strong>Merchant Support:</strong> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></span></li>
                     </ul>
@@ -231,7 +215,6 @@
                         <h4>Product</h4>
                         <a href="/#features">Features</a>
                         <a href="/pricing">Pricing</a>
-                        <a href="/checkout">Checkout</a>
                         <a href="/#how">Process</a>
                         <a href="/#faq">FAQ</a>
                     </div>
@@ -343,26 +326,6 @@
             let selectedPlan = aliasMap[queryPlan] || aliasMap[storedPlan] || 'pro';
             const rawCycle = (params.get('cycle') || storedCycle || 'monthly').trim().toLowerCase();
             let selectedCycle = (rawCycle === 'annual' || rawCycle === 'yearly') ? 'annual' : 'monthly';
-            const cfg = window.JEVEXA_SUPABASE_CONFIG || {};
-            const providers = cfg.paymentProviders || {};
-            let selectedProvider = providers.safepay ? 'safepay' : (providers.payfast ? 'payfast' : 'safepay');
-
-            const providerBtns = document.querySelectorAll('[data-checkout-provider]');
-            providerBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    selectedProvider = btn.getAttribute('data-checkout-provider') || 'safepay';
-                    providerBtns.forEach(b => {
-                        const active = b === btn;
-                        b.classList.toggle('active', active);
-                        b.setAttribute('aria-pressed', String(active));
-                    });
-                });
-            });
-            providerBtns.forEach(b => {
-                const active = b.getAttribute('data-checkout-provider') === selectedProvider;
-                b.classList.toggle('active', active);
-                b.setAttribute('aria-pressed', String(active));
-            });
 
             function persistSelection() {
                 try {
@@ -390,11 +353,7 @@
                 });
 
                 const cycleRow = document.getElementById('checkoutCycleRow');
-                const gatewayRow = document.getElementById('checkoutGatewayRow');
-                const emailInput = document.getElementById('checkoutEmail');
                 if (cycleRow) cycleRow.style.display = isFree ? 'none' : 'flex';
-                if (gatewayRow) gatewayRow.style.display = isFree ? 'none' : 'block';
-                if (emailInput) emailInput.required = !isFree;
 
                 const monthlyBtn = document.getElementById('checkoutMonthlyBtn');
                 const annualBtn = document.getElementById('checkoutAnnualBtn');
@@ -414,12 +373,7 @@
                 document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}`;
                 document.getElementById('summaryRenewalNote').textContent = isFree
                     ? 'No card required · 100 welcome credits'
-                    : (isAnnual ? 'Billed annually · Cancel anytime' : 'Renews monthly · Cancel anytime');
-
-                const submitLabel = document.querySelector('#checkoutSubmitBtn span');
-                if (submitLabel) {
-                    submitLabel.textContent = isFree ? 'Create Free Account' : 'Continue to Payment';
-                }
+                    : (isAnnual ? 'Billed annually · Checkout paused pending verification' : 'Monthly rate · Checkout paused pending verification');
             }
 
             document.querySelectorAll('[data-checkout-plan]').forEach(btn => {
@@ -439,134 +393,6 @@
             });
 
             renderSummary();
-
-            const statusBox = document.getElementById('checkoutStatus');
-            const showCheckoutStatus = (msg, ok = false) => {
-                if (!statusBox) return;
-                statusBox.style.display = 'block';
-                statusBox.style.background = ok ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)';
-                statusBox.style.color = ok ? '#4ade80' : '#f87171';
-                statusBox.textContent = msg;
-            };
-
-            // Handle gateway return/cancel query flags
-            const paymentFlag = params.get('payment');
-            if (paymentFlag === 'cancelled') {
-                showCheckoutStatus('Payment was cancelled. No charge was made — you can choose another method or retry anytime.', false);
-            } else if (paymentFlag === 'return') {
-                showCheckoutStatus('Payment returned! Verifying your order with the gateway — credits unlock automatically within seconds.', true);
-            }
-
-            let sbClient = null;
-            if (cfg.url && cfg.anonKey && typeof window.supabase?.createClient === 'function') {
-                try { sbClient = window.supabase.createClient(cfg.url, cfg.anonKey); } catch (_) {}
-            }
-            sbClient?.auth?.getSession?.().then(({ data }) => {
-                const emailInput = document.getElementById('checkoutEmail');
-                if (emailInput && data?.session?.user?.email && !emailInput.value) {
-                    emailInput.value = data.session.user.email;
-                }
-            }).catch(() => {});
-
-            function submitPayfastForm(actionUrl, fields) {
-                const f = document.createElement('form');
-                f.method = 'POST';
-                f.action = actionUrl;
-                f.style.display = 'none';
-                Object.entries(fields || {}).forEach(([k, v]) => {
-                    const inp = document.createElement('input');
-                    inp.type = 'hidden';
-                    inp.name = k;
-                    inp.value = String(v ?? '');
-                    f.appendChild(inp);
-                });
-                document.body.appendChild(f);
-                f.submit();
-            }
-
-            const form = document.getElementById('checkoutForm');
-            const submitBtn = document.getElementById('checkoutSubmitBtn');
-
-            form?.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                if (selectedPlan === 'free') {
-                    window.location.assign('/signup');
-                    return;
-                }
-                const email = document.getElementById('checkoutEmail')?.value?.trim() || '';
-                const whatsapp = document.getElementById('checkoutWhatsapp')?.value?.trim() || '';
-                if (!email) return;
-
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = '<span>Processing…</span> <i class="fas fa-spinner fa-spin"></i>';
-                statusBox.style.display = 'none';
-
-                try {
-                    const cardAvailable = Boolean(cfg.cardCheckoutAvailable || cfg.safepaySandboxEnabled || cfg.safepayLiveEnabled || cfg.payfastEnabled);
-                    let accessToken = '';
-                    if (sbClient?.auth?.getSession) {
-                        const { data: sessData } = await sbClient.auth.getSession().catch(() => ({ data: null }));
-                        accessToken = sessData?.session?.access_token || '';
-                    }
-
-                    if (cardAvailable && accessToken) {
-                        const res = await fetch('/api/billing/checkout', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Authorization': `Bearer ${accessToken}`
-                            },
-                            body: JSON.stringify({
-                                plan: selectedPlan,
-                                cycle: selectedCycle === 'annual' ? 'yearly' : 'monthly',
-                                provider: selectedProvider
-                            })
-                        });
-                        const data = await res.json().catch(() => ({}));
-                        if (res.ok && data.checkoutUrl) {
-                            window.location.assign(data.checkoutUrl);
-                            return;
-                        }
-                        if (res.ok && data.provider === 'payfast' && data.checkoutActionUrl && data.formFields) {
-                            submitPayfastForm(data.checkoutActionUrl, data.formFields);
-                            return;
-                        }
-                        if (res.status !== 403 && res.status !== 503) {
-                            showCheckoutStatus(data.error || 'Could not initiate card checkout. Please retry or use another payment method.', false);
-                            return;
-                        }
-                    }
-
-                    const res = await fetch('/api/billing/request-activation', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            plan: selectedPlan,
-                            cycle: selectedCycle === 'annual' ? 'yearly' : 'monthly',
-                            email,
-                            whatsapp,
-                            notes: cardAvailable && !accessToken ? `Preferred gateway: ${selectedProvider} (submitted while signed out)` : `Gateway: ${selectedProvider}`
-                        })
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (res.ok && data.ok) {
-                        showCheckoutStatus(
-                            cardAvailable && !accessToken
-                                ? `Request ${data.referenceId} saved! Sign in at /login and return to /checkout for instant card payment, or check ${email} for your payment link.`
-                                : (data.message || 'Checkout request received! We will send your payment link to your inbox shortly (within 24 hours Mon–Sat).'),
-                            true
-                        );
-                        form.reset();
-                    } else {
-                        showCheckoutStatus(data.error || 'Could not initiate checkout right now. Please email billing@jevexa.net.', false);
-                    }
-                } catch {
-                    showCheckoutStatus('Network error. Please email billing@jevexa.net or call +92 323 7776107.', false);
-                } finally {
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = `<span>${selectedPlan === 'free' ? 'Create Free Account' : 'Continue to Payment'}</span> <i class="fas fa-arrow-right"></i>`;
-                }
-            });
         })();
     </script>
 </body>

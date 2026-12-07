@@ -304,17 +304,21 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
     modal.dataset.requiredPlan = normalizedPlan;
     const cleanPlan = plan || 'Lite';
     if (title) title.textContent = `Unlock ${feature}`;
+    const paymentsPaused = window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false;
     if (message) {
+        const pauseSuffix = paymentsPaused
+            ? ' Paid upgrades are temporarily paused (~1–2 days) during gateway verification; your Free 100-credit workspace remains active.'
+            : '';
         if (/pdf|zip|file|upload/i.test(feature || '')) {
-            message.textContent = 'Upgrade to any Paid plan (Lite $5/mo, Pro $15/mo, Max $29/mo, or Ultra $49/mo) to unlock PDF, ZIP, and document uploads.';
+            message.textContent = 'PDF, ZIP, and document archives require a Paid plan (Lite $5/mo, Pro $15/mo, Max $29/mo, or Ultra $49/mo).' + pauseSuffix;
         } else if (/web\s*search/i.test(feature || '')) {
-            message.textContent = 'Live Web Search is locked on your current plan. Upgrade to Pro ($15/mo · 15 searches/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day) to ground answers with live web results (+5 credits/request).';
+            message.textContent = 'Live Web Search is locked on your current plan: Pro ($15/mo · 15 searches/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day; +5 credits/request).' + pauseSuffix;
         } else if (/thinking/i.test(feature || '')) {
-            message.textContent = normalizedPlan === 'max'
+            message.textContent = (normalizedPlan === 'max'
                 ? 'High / Max thinking depth requires Max ($29/mo) or Ultra ($49/mo).'
-                : 'Low and Medium thinking depth requires Pro ($15/mo), Max ($29/mo), or Ultra ($49/mo).';
+                : 'Low and Medium thinking depth requires Pro ($15/mo), Max ($29/mo), or Ultra ($49/mo).') + pauseSuffix;
         } else {
-            message.textContent = `Upgrade to Jevexa ${cleanPlan} to unlock ${feature} and higher engine capacity in your AI workspace.`;
+            message.textContent = `Jevexa ${cleanPlan} unlocks ${feature} and higher engine capacity in your AI workspace.` + pauseSuffix;
         }
     }
     if (planLabel) {
@@ -1176,8 +1180,23 @@ function validateAuthField(fieldId) {
         setFieldError('loginPassword', 'loginPasswordError', '');
         return true;
     }
+    if (fieldId === 'signupTermsConsent') {
+        const err = document.getElementById('signupTermsError');
+        if (isSignupMode && !el.checked) {
+            if (err) { err.textContent = 'Please accept the Terms of Service and Privacy Policy to continue.'; err.hidden = false; }
+            return false;
+        }
+        if (err) { err.textContent = ''; err.hidden = true; }
+        return true;
+    }
     return true;
 }
+
+document.addEventListener('change', event => {
+    if (event.target?.id === 'signupTermsConsent') {
+        validateAuthField('signupTermsConsent');
+    }
+});
 
 document.addEventListener('focusout', event => {
     const id = event.target?.id;
@@ -1308,6 +1327,8 @@ async function createAccountWithEmail() {
     const nameOk = validateAuthField('signupName');
     const emailOk = validateAuthField('loginEmail');
     const passOk = validateAuthField('loginPassword');
+    const consentEl = document.getElementById('signupTermsConsent');
+    const consentOk = !consentEl || validateAuthField('signupTermsConsent');
 
     if (!nameOk) {
         showAuthMessage('Please enter your full name (at least 2 characters).');
@@ -1322,6 +1343,11 @@ async function createAccountWithEmail() {
     if (!passOk) {
         showAuthMessage('Password must be at least 6 characters.');
         document.getElementById('loginPassword')?.focus();
+        return;
+    }
+    if (!consentOk) {
+        showAuthMessage('Please accept the Terms of Service and Privacy Policy to create an account.');
+        consentEl?.focus();
         return;
     }
 
@@ -1375,6 +1401,10 @@ async function createAccountWithEmail() {
 function syncAuthModeUI() {
     const nameWrapper = document.getElementById('signupNameWrapper');
     const nameInput = document.getElementById('signupName');
+    const passwordRules = document.getElementById('signupPasswordRules');
+    const termsConsentWrap = document.getElementById('signupTermsConsentWrapper');
+    const termsConsentInput = document.getElementById('signupTermsConsent');
+    const termsError = document.getElementById('signupTermsError');
     const submitButton = document.getElementById('authSubmitButton');
     const modeToggle = document.getElementById('authModeToggle');
     const footerText = document.getElementById('authFooterText');
@@ -1433,6 +1463,9 @@ function syncAuthModeUI() {
         if (dialogTitle) dialogTitle.innerHTML = 'Create Your <span>Account</span>';
         if (nameWrapper) nameWrapper.style.setProperty('display', 'block', 'important');
         if (nameInput) nameInput.required = true;
+        if (passwordRules) passwordRules.hidden = false;
+        if (termsConsentWrap) termsConsentWrap.hidden = false;
+        if (termsConsentInput) termsConsentInput.required = true;
         if (loginOptions) loginOptions.hidden = true;
         if (passwordInput) passwordInput.autocomplete = 'new-password';
         if (submitButton) submitButton.innerHTML = 'Create Account <span>→</span>';
@@ -1444,6 +1477,10 @@ function syncAuthModeUI() {
         if (dialogTitle) dialogTitle.innerHTML = 'Login to <span>JEVEXA</span>';
         if (nameWrapper) nameWrapper.style.setProperty('display', 'none', 'important');
         if (nameInput) nameInput.required = false;
+        if (passwordRules) passwordRules.hidden = true;
+        if (termsConsentWrap) termsConsentWrap.hidden = true;
+        if (termsConsentInput) termsConsentInput.required = false;
+        if (termsError) { termsError.textContent = ''; termsError.hidden = true; }
         if (loginOptions) loginOptions.hidden = false;
         if (passwordInput) passwordInput.autocomplete = 'current-password';
         if (submitButton) submitButton.innerHTML = 'Login to JEVEXA <span>→</span>';
@@ -1792,6 +1829,7 @@ window.JEVEXA_OPEN_SUPPORT = openJevexaSupport;
 
 function removeUserAccountUI() {
     document.getElementById('jevexaAccountUI')?.remove();
+    document.getElementById('navLogoutBtn')?.remove();
     document.getElementById('jevexaProfilePanel')?.remove();
     document.getElementById('jevexaAccountBackdrop')?.remove();
 }
@@ -1858,6 +1896,18 @@ function renderUserAccount(user) {
 
     account.append(button, menu);
     navActions.appendChild(account);
+
+    const navLogoutBtn = document.createElement('button');
+    navLogoutBtn.id = 'navLogoutBtn';
+    navLogoutBtn.type = 'button';
+    navLogoutBtn.className = 'btn btn-ghost btn-sm nav-logout-btn';
+    navLogoutBtn.setAttribute('aria-label', 'Log out');
+    navLogoutBtn.textContent = 'Logout';
+    navLogoutBtn.style.cssText = 'margin-left:8px;padding:7px 12px;border-radius:999px;border:1px solid rgba(248,113,113,0.35);background:rgba(239,68,68,0.12);color:#fecaca;font-size:12px;font-weight:600;cursor:pointer;';
+    window.JEVEXA_SAFE_INTERACTION.bind(navLogoutBtn, 'click', async () => {
+        await logoutUser();
+    });
+    navActions.appendChild(navLogoutBtn);
 
     window.JEVEXA_SAFE_INTERACTION.bind(button, 'click', (event) => {
         event.stopPropagation();
@@ -3228,295 +3278,91 @@ window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', event => {
 
 // Counter Animation — smooth count-up when each counter becomes visible
 
-function animateValue(el, target, duration = 1800, useComma = false, suffix = '') {
-
-
-
-    if (!el || el.dataset.animated === '1') return;
-
-
-
-
-
-
-
-    el.dataset.animated = '1';
-
-
-
-    el.textContent = '0' + suffix;
-
-
-
-
-
-
-
-    const start = performance.now();
-
-
-
-
-
-
-
-    const update = (now) => {
-
-
-
-        const progress = Math.min((now - start) / duration, 1);
-
-
-
-
-
-
-
-        const eased = 1 - Math.pow(1 - progress, 3);
-
-
-
-        const value = Math.floor(target * eased);
-
-
-
-
-
-
-
-        el.textContent = (useComma ? value.toLocaleString() : value) + suffix;
-
-
-
-
-
-
-
-        if (progress < 1) {
-
-
-
-            requestAnimationFrame(update);
-
-
-
-        } else {
-
-
-
-            el.textContent = (useComma ? target.toLocaleString() : target) + suffix;
-
-
-
-        }
-
-
-
-    };
-
-
-
-
-
-
-
-    requestAnimationFrame(update);
-
-
-
+function isCounterReducedMotion() {
+    return (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        || document.documentElement.classList.contains('jevexa-reduce-motion');
 }
 
-
-
-
-
-
+function animateValue(el, target, duration = 1800, useComma = false, suffix = '') {
+    if (!el || el.dataset.animated === '1') return;
+    el.dataset.animated = '1';
+    const finalText = (useComma ? target.toLocaleString() : target) + suffix;
+    if (isCounterReducedMotion()) {
+        el.textContent = finalText;
+        return;
+    }
+    el.textContent = '0' + suffix;
+    const start = performance.now();
+    const update = (now) => {
+        const progress = Math.min((now - start) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const value = Math.floor(target * eased);
+        el.textContent = (useComma ? value.toLocaleString() : value) + suffix;
+        if (progress < 1) {
+            requestAnimationFrame(update);
+        } else {
+            el.textContent = finalText;
+        }
+    };
+    requestAnimationFrame(update);
+}
 
 function animateCounterElement(el) {
-
-
-
     if (!el || !countersReady || el.dataset.animated === '1') return;
-
-
-
-
-
-
-
     const target = Number(el.getAttribute('data-count'));
-
-
-
-
-
-
-
     if (!Number.isFinite(target)) return;
-
-
-
-
-
-
-
     const isTaskCounter = el.classList.contains('count');
-
-
-
-
-
-
-
     animateValue(
-
-
-
         el,
-
-
-
         target,
-
-
-
-        isTaskCounter ? 2200 : 1800,
-
-
-
+        isTaskCounter ? 1200 : 900,
         isTaskCounter,
         el.getAttribute('data-suffix') || ''
-
-
-
     );
-
-
-
 }
 
-
-
-
-
-
-
 function setupCounterObserver() {
-
-
-
     const counters = document.querySelectorAll('.stat-number, .status-value.count');
-
-
-
-
-
-
-
     if (!counters.length) return;
-
-
-
-
-
-
-
-    if (!('IntersectionObserver' in window)) {
-
-
-
-        counters.forEach(animateCounterElement);
-
-
-
-        return;
-
-
-
-    }
-
-
-
-
-
-
-
-    counterObserver?.disconnect();
-
-
-
-
-
-
-
-    counterObserver = new IntersectionObserver((entries) => {
-
-
-
-        entries.forEach(entry => {
-
-
-
-            if (entry.isIntersecting) {
-
-
-
-                animateCounterElement(entry.target);
-
-
-
-                counterObserver.unobserve(entry.target);
-
-
-
-            }
-
-
-
-        });
-
-
-
-    }, {
-
-
-
-        threshold: 0,
-
-
-
-        rootMargin: '0px'
-
-
-
-    });
-
-
-
-
-
-
-
+    const reduceMotion = isCounterReducedMotion();
     counters.forEach(counter => {
-
-
-
-        counter.textContent = '0';
-
-
-
-        counter.dataset.animated = '0';
-
-
-
-        counterObserver.observe(counter);
-
-
-
+        const target = Number(counter.getAttribute('data-count'));
+        const suffix = counter.getAttribute('data-suffix') || '';
+        const useComma = counter.classList.contains('count');
+        if (Number.isFinite(target)) {
+            counter.textContent = (useComma ? target.toLocaleString() : target) + suffix;
+        }
+        if (reduceMotion) {
+            counter.dataset.animated = '1';
+        } else {
+            counter.dataset.animated = '0';
+        }
     });
-
-
-
+    if (reduceMotion) return;
+    if (!('IntersectionObserver' in window)) {
+        counters.forEach(animateCounterElement);
+        return;
+    }
+    counterObserver?.disconnect();
+    counterObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting && countersReady) {
+                animateCounterElement(entry.target);
+                counterObserver.unobserve(entry.target);
+            }
+        });
+    }, {
+        threshold: 0,
+        rootMargin: '0px'
+    });
+    counters.forEach(counter => {
+        const rect = typeof counter.getBoundingClientRect === 'function' ? counter.getBoundingClientRect() : null;
+        if (countersReady && rect && rect.top < (window.innerHeight || 900) && rect.bottom > 0) {
+            animateCounterElement(counter);
+        } else {
+            counterObserver.observe(counter);
+        }
+    });
 }
 
 
@@ -4902,16 +4748,28 @@ const JEVEXA_PLANS = {
         if (typeof showToast === 'function') showToast(message);
         else console.info('[JEVEXA]', message);
     };
-    const sandboxCheckoutAvailable = window.JEVEXA_SUPABASE_CONFIG?.safepaySandboxEnabled === true;
-    const cardCheckoutAvailable = window.JEVEXA_SUPABASE_CONFIG?.cardCheckoutAvailable === true || sandboxCheckoutAvailable;
+    const paymentsPaused = window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false;
+    const sandboxCheckoutAvailable = !paymentsPaused && window.JEVEXA_SUPABASE_CONFIG?.safepaySandboxEnabled === true;
+    const cardCheckoutAvailable = !paymentsPaused && (window.JEVEXA_SUPABASE_CONFIG?.cardCheckoutAvailable === true || sandboxCheckoutAvailable);
     const checkoutNotice = document.getElementById('pricingCheckoutNotice');
-    if (checkoutNotice && cardCheckoutAvailable) {
-        checkoutNotice.textContent = 'Secure subscription checkout is active. Monthly and annual plans renew automatically and can be cancelled anytime.';
+    if (checkoutNotice) {
+        checkoutNotice.textContent = paymentsPaused
+            ? 'Paid checkout is temporarily paused (~1–2 days) while gateway verification finishes. Create a free account with 100 welcome credits now.'
+            : (cardCheckoutAvailable
+                ? 'Secure subscription checkout is active. Monthly and annual plans renew automatically and can be cancelled anytime.'
+                : checkoutNotice.textContent);
     }
     const planCreditMap = { starter: '2,500', pro: '10,000', business: '22,000', ultra: '40,000' };
     document.querySelectorAll('[data-plan]').forEach(button => {
         const plan = JEVEXA_PLANS[button.dataset.plan];
         if (!plan) return;
+        if (paymentsPaused) {
+            button.disabled = true;
+            button.classList.add('btn-paused-disabled');
+            button.setAttribute('aria-disabled', 'true');
+            button.textContent = 'Checkout Paused (Verifying)';
+            return;
+        }
         button.disabled = false;
         button.textContent = sandboxCheckoutAvailable ? `Choose ${plan.name} (staging)` : `Upgrade to ${plan.name}`;
     });
@@ -4970,8 +4828,17 @@ const JEVEXA_PLANS = {
     if (activationFormEl) {
         activationFormEl.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const submitBtn = document.getElementById('activationSubmitBtn');
             const statusEl = document.getElementById('activationStatus');
+            if (window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false) {
+                if (statusEl) {
+                    statusEl.hidden = false;
+                    statusEl.style.color = '#fbbf24';
+                    statusEl.textContent = 'Paid checkout is temporarily paused during gateway verification (~1–2 days). Please check back soon or email billing@jevexa.net.';
+                }
+                toast('Paid checkout is temporarily paused (~1–2 days) during gateway verification.');
+                return;
+            }
+            const submitBtn = document.getElementById('activationSubmitBtn');
             const email = document.getElementById('activationEmail')?.value?.trim() || '';
             const whatsapp = document.getElementById('activationWhatsapp')?.value?.trim() || '';
             const plan = document.getElementById('activationPlanInput')?.value || 'pro';
@@ -5039,6 +4906,10 @@ const JEVEXA_PLANS = {
                 sessionStorage.setItem('jevexa_checkout_cycle', cycle === 'yearly' ? 'annual' : 'monthly');
             } catch (_) {}
             if (!plan) { toast('This plan is not available.'); return; }
+            if (paymentsPaused) {
+                toast('Paid checkout is temporarily paused (~1–2 days) while gateway verification finishes. Free accounts remain active.');
+                return;
+            }
             if (!cardCheckoutAvailable) {
                 openActivationModal(planButton.dataset.plan, cycle);
                 return;
@@ -5217,6 +5088,7 @@ const JEVEXA_PLANS = {
     const params = new URLSearchParams(window.location.search);
     const payment = params.get('payment');
     if (!payment) return;
+    if (window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false) return;
     window.JEVEXA_SAFEPAY_RETURN_HANDLED = true;
     if (payment === 'cancelled') {
         if (typeof showToast === 'function') showToast('Payment cancelled. No credits were added. You can try again anytime.');
@@ -5276,7 +5148,7 @@ const JEVEXA_PLANS = {
             tagline: 'Multi-model reasoning assistant with real-time web intelligence and file analysis.',
             icon: 'fas fa-comments',
             status: 'live',
-            route: '/tools/chatbot',
+            route: '/tools/ai-chatbot',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5300,7 +5172,7 @@ const JEVEXA_PLANS = {
             tagline: 'Automated data extraction from invoices, receipts, and PDF contracts.',
             icon: 'fas fa-file-lines',
             status: 'live',
-            route: '/tools/ocr',
+            route: '/tools/ocr-extractor',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5309,10 +5181,10 @@ const JEVEXA_PLANS = {
             id: 'social',
             name: 'Social Media Assistant',
             shortName: 'Social AI',
-            tagline: 'Viral caption drafting, platform scheduling, and engagement analytics.',
+            tagline: 'Caption drafting, local-time hook ideas, and visual content calendars.',
             icon: 'fas fa-hashtag',
             status: 'live',
-            route: '/tools/social',
+            route: '/tools/social-media-assistant',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5324,7 +5196,7 @@ const JEVEXA_PLANS = {
             tagline: 'Real-time KPI dashboards, revenue forecasting, and growth metrics.',
             icon: 'fas fa-chart-line',
             status: 'live',
-            route: '/tools/analytics',
+            route: '/tools/business-analytics',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5333,10 +5205,10 @@ const JEVEXA_PLANS = {
             id: 'admin',
             name: 'User & Admin Management',
             shortName: 'Team Admin',
-            tagline: 'Granular team permissions, seat provisioning, and enterprise audit logs.',
+            tagline: 'Role-based workspace permissions, seat limits, and audit log tracking.',
             icon: 'fas fa-users-gear',
             status: 'live',
-            route: '/tools/admin',
+            route: '/tools/team-admin',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5348,7 +5220,7 @@ const JEVEXA_PLANS = {
             tagline: 'Visual multi-step task builder for organizing internal workspace routines.',
             icon: 'fas fa-diagram-project',
             status: 'live',
-            route: '/tools/workflows',
+            route: '/tools/workflow-automation',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5360,7 +5232,7 @@ const JEVEXA_PLANS = {
             tagline: 'Automated data cleaning, deduplication, and schema synchronization.',
             icon: 'fas fa-database',
             status: 'live',
-            route: '/tools/data',
+            route: '/tools/data-management',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5372,7 +5244,7 @@ const JEVEXA_PLANS = {
             tagline: 'Internal client notes, contact timeline history, and AI workspace summaries.',
             icon: 'fas fa-address-book',
             status: 'live',
-            route: '/tools/crm',
+            route: '/tools/mini-crm',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5384,7 +5256,7 @@ const JEVEXA_PLANS = {
             tagline: 'Personalized B2B outreach sequences, follow-ups, and subject line variants.',
             icon: 'fas fa-envelope-open-text',
             status: 'live',
-            route: '/tools/outreach',
+            route: '/tools/outreach-generator',
             badge: 'LIVE NOW',
             badgeType: 'live',
             actionText: 'Open Workspace'
@@ -5411,14 +5283,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/crm.js', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/outreach.js', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/ocr.js', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/social.js', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/analytics.js', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/team.js', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/workflows.js', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/data-mgmt.js', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     const workspaceModulePromises = new Map();
 
@@ -5613,7 +5485,7 @@ const JEVEXA_PLANS = {
             document.getElementById('chatInput')?.focus();
         }
         if (pushState) {
-            navigateToRoute('/tools/chatbot');
+            navigateToRoute('/tools/ai-chatbot');
         }
     }
 
@@ -5653,7 +5525,7 @@ const JEVEXA_PLANS = {
             topicTextarea?.focus();
         }
         if (pushState) {
-            navigateToRoute('/tools/content');
+            navigateToRoute('/tools/content-generator');
         }
     }
 
@@ -5695,7 +5567,7 @@ const JEVEXA_PLANS = {
             });
         }
         if (pushState) {
-            navigateToRoute('/tools/crm');
+            navigateToRoute('/tools/mini-crm');
         }
     }
 
@@ -5747,7 +5619,7 @@ const JEVEXA_PLANS = {
             });
         }
         if (pushState) {
-            navigateToRoute('/tools/outreach');
+            navigateToRoute('/tools/outreach-generator');
         }
     }
 
@@ -5781,7 +5653,7 @@ const JEVEXA_PLANS = {
             ensureWorkspaceModule('ocr', ocrWorkspace).then(() => window.JEVEXA_OCR?.init?.());
         }
         if (pushState) {
-            navigateToRoute('/tools/ocr');
+            navigateToRoute('/tools/ocr-extractor');
         }
     }
 
@@ -5814,7 +5686,7 @@ const JEVEXA_PLANS = {
             ensureWorkspaceModule('social', socialWorkspace).then(() => window.JEVEXA_SOCIAL?.init?.());
         }
         if (pushState) {
-            navigateToRoute('/tools/social');
+            navigateToRoute('/tools/social-media-assistant');
         }
     }
 
@@ -5847,7 +5719,7 @@ const JEVEXA_PLANS = {
             ensureWorkspaceModule('analytics', analyticsWorkspace).then(() => window.JEVEXA_ANALYTICS?.init?.());
         }
         if (pushState) {
-            navigateToRoute('/tools/analytics');
+            navigateToRoute('/tools/business-analytics');
         }
     }
 
@@ -5880,7 +5752,7 @@ const JEVEXA_PLANS = {
             ensureWorkspaceModule('admin', teamAdminWorkspace).then(() => window.JEVEXA_TEAM?.init?.());
         }
         if (pushState) {
-            navigateToRoute('/tools/admin');
+            navigateToRoute('/tools/team-admin');
         }
     }
 
@@ -5914,7 +5786,7 @@ const JEVEXA_PLANS = {
             ensureWorkspaceModule('workflows', workflowsWorkspace).then(() => window.JEVEXA_WORKFLOWS?.init?.());
         }
         if (pushState) {
-            navigateToRoute('/tools/workflows');
+            navigateToRoute('/tools/workflow-automation');
         }
     }
 
@@ -5949,7 +5821,7 @@ const JEVEXA_PLANS = {
             ensureWorkspaceModule('data', dataWorkspace).then(() => window.JEVEXA_DATA_MGMT?.init?.());
         }
         if (pushState) {
-            navigateToRoute('/tools/data');
+            navigateToRoute('/tools/data-management');
         }
     }
 
@@ -5977,6 +5849,15 @@ const JEVEXA_PLANS = {
 
         closeAllWorkspaces();
         clearLastWorkspaceState();
+        ['features', 'how', 'pricing', 'reviews', 'faq', 'contact'].forEach(secId => {
+            const sec = document.getElementById(secId);
+            if (sec) {
+                sec.hidden = false;
+                sec.removeAttribute('hidden');
+            }
+        });
+        const ssrOverview = document.getElementById('toolSsrOverview');
+        if (ssrOverview) ssrOverview.hidden = true;
         if (!document.getElementById('loginModal')?.classList.contains('open')) {
             getAndClearPendingServiceIntent();
         }

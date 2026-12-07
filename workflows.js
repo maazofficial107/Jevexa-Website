@@ -50,7 +50,7 @@
             steps: [
                 { id: "step_1", type: "social_draft", name: "Draft High-Impact LinkedIn Post", desc: "Extracts 3 core lessons with professional formatting." },
                 { id: "step_2", type: "social_draft", name: "Draft Twitter / X Thread Hook", desc: "Formats punchy hook under 280 characters with hashtags." },
-                { id: "step_3", type: "draft_content", name: "Draft Executive Blog Summary", desc: "Composes a concise executive digest sharing the main takeaway." }
+                { id: "step_3", type: "draft_content", name: "Draft Concise Blog Summary", desc: "Composes a structured digest sharing the main takeaway." }
             ]
         },
         expense_audit: {
@@ -389,7 +389,7 @@
         const catalog = [
             { type: "analytics_log", name: "Record Workspace Metrics & Log KPIs", desc: "Records workspace milestone event into Business Analytics dashboard." },
             { type: "summarize_record", name: "AI Context Enrichment & Tagging", desc: "Enriches payload with historical workspace context, priority tags, and summary." },
-            { type: "webhook", name: "Real-Time Webhook & Slack Alert", desc: "Dispatches formatted JSON alert to webhooks, Slack channels, and Discord." },
+            { type: "webhook", name: "Save Internal Run Digest", desc: "Formats a structured JSON summary inside JEVEXA run history (no external Slack/webhook integration)." },
             { type: "draft_content", name: "AI Content Summary & Formatting", desc: "Generates a clean summary or internal brief from workflow context." }
         ];
 
@@ -444,7 +444,7 @@
             trigger: state.currentWorkflow?.trigger || { type: "manual" },
             steps: state.steps,
             inputData: {
-                record: { name: "Alex Rivera", company: "CloudScale Inc", budget: 15000 },
+                record: { name: "Sample Lead", company: "Demo Tech Client Ltd.", budget: 15000 },
                 topic: "Workspace Productivity Summary"
             }
         };

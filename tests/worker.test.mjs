@@ -431,11 +431,22 @@ test("Safepay sandbox configuration is restricted to the verified staging projec
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
     SUPABASE_ANON_KEY: "staging-publishable-key",
     JEVEXA_ENVIRONMENT: "staging",
+    JEVEXA_PAYMENTS_ACTIVE: "true",
     SUPABASE_SERVICE_ROLE_KEY: "staging-service-role",
     SAFEPAY_API_KEY: "sandbox-public-key",
     SAFEPAY_SECRET_KEY: "sandbox-secret",
     SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
   });
+  const pausedStagingResponse = await worker.fetch(makeRequest("/config.js"), {
+    SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
+    SUPABASE_ANON_KEY: "staging-publishable-key",
+    JEVEXA_ENVIRONMENT: "staging",
+    SUPABASE_SERVICE_ROLE_KEY: "staging-service-role",
+    SAFEPAY_API_KEY: "sandbox-public-key",
+    SAFEPAY_SECRET_KEY: "sandbox-secret",
+    SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
+  });
+  assert.match(await pausedStagingResponse.text(), /"paymentsPaused":true/);
   const productionResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "production-publishable-key",
@@ -494,7 +505,7 @@ test("pricing endpoint supports HEAD requests rejecting unauthenticated caller",
 test("Wrangler project explicitly targets the production Worker", async () => {
   const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
   assert.equal(config.name, "jevexa-website");
-  assert.deepEqual(config.assets.run_worker_first, ["/api/*", "/config.js"]);
+  assert.deepEqual(config.assets.run_worker_first, ["/api/*", "/config.js", "/404", "/404.html", "/login", "/signup", "/tools/*"]);
 });
 
 test("local development uses the Worker on port 8788 and ignores local credentials", async () => {
@@ -570,7 +581,7 @@ test("missing Supabase setup is reported without aborting page initialization", 
 test("optional AOS resources do not block page parsing or hide content on failure", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
-  assert.match(html, /<script async src="https:\/\/unpkg\.com\/aos@2\.3\.1\/dist\/aos\.js"/);
+  assert.match(html, /<script defer src="https:\/\/unpkg\.com\/aos@2\.3\.1\/dist\/aos\.js"/);
   assert.doesNotMatch(html, /unpkg\.com\/aos@2\.3\.1\/dist\/aos\.css/);
   assert.match(script, /stylesheet\.media = 'print'/);
   assert.match(script, /stylesheet\.addEventListener\('load'/);
@@ -620,9 +631,9 @@ test("credit UI starts without a fabricated balance and displays only persisted 
 
 test("homepage metrics reflect the staged tool release without fabricating activity", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /data-count="100">0<\/span>[\s\S]*?New Account Grant/);
-  assert.match(html, /data-count="10">0<\/span>[\s\S]*?Live AI Tools/);
-  assert.match(html, /data-count="10">0<\/span>[\s\S]*?AI Tools/);
+  assert.match(html, /data-count="100">100<\/span>[\s\S]*?New Account Grant/);
+  assert.match(html, /data-count="10">10<\/span>[\s\S]*?AI Studio Tools/);
+  assert.match(html, /data-count="1">1<\/span>[\s\S]*?Unified Credit Wallet/);
   assert.match(html, /id="heroFeatureOrbit"/);
   assert.match(html, /AI Chat/);
   assert.doesNotMatch(html, /Platform Status|Service Catalog[\s\S]*?Limited availability/);
@@ -793,8 +804,8 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<pre id="contentOutput"/);
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
-  const creditsIdx = Math.max(html.indexOf('<script src="/credits.js"></script>'), html.indexOf('<script src="credits.js"></script>'));
-  const contentIdx = Math.max(html.indexOf('<script src="/content.js"></script>'), html.indexOf('<script src="content.js"></script>'));
+  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js"></script>'), html.indexOf('<script src="/credits.js"></script>'));
+  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js"></script>'), html.indexOf('<script src="/content.js"></script>'));
   assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
@@ -1063,7 +1074,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /Fast daily AI workflows/);
   assert.match(html, /Built for creators &amp; builders/);
   assert.match(html, /Deep reasoning &amp; high-volume team execution/);
-  assert.match(html, /All 10 AI tools are live and unlocked/);
+  assert.match(html, /All 10 AI tools run in one workspace/);
   assert.match(html, /10 AI tools for your business\. One credit wallet\. Start free with 100 credits\./);
   assert.equal((html.match(/data-hero-feature-card/g) || []).length, 3);
   assert.match(html, /AI Chat[\s\S]*?Document AI &amp; OCR[\s\S]*?Workflow Automation/);
@@ -1105,9 +1116,9 @@ test("public copy does not promise unavailable services or fabricate customer ra
   ]) {
     assert.ok(html.includes(tool), `Missing staged tool card: ${tool}`);
   }
-  assert.match(html, /All 10 AI tools are live and unlocked/);
+  assert.match(html, /All 10 AI tools run in one workspace/);
   assert.match(html, /<strong>10<\/strong>[\s\S]*?Live AI tools/);
-  assert.match(html, /<strong>100%<\/strong>[\s\S]*?Suite Unlocked/);
+  assert.match(html, /<strong>100<\/strong>[\s\S]*?Welcome credits/);
   assert.match(html, /data-pricing-plan="starter"/);
   assert.match(html, /data-pricing-plan="pro"/);
   assert.match(html, /data-pricing-plan="business"/);
@@ -1578,15 +1589,15 @@ test("credit quote safely falls back to tier default pricing when database rpc e
   }
 });
 
-test("production pricing UI provides graceful instant activation fallback alongside verified Safepay flow", async () => {
+test("production pricing UI pauses active checkout cleanly while preserving non-blocking Safepay hooks", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
-  assert.match(html, /Monthly &amp; annual SaaS plans with cancel-anytime control and our 7-day refund policy/);
-  assert.match(html, /id="activationModal"/);
-  assert.match(script, /openActivationModal/);
-  assert.match(script, /sandboxCheckoutAvailable = window\.JEVEXA_SUPABASE_CONFIG\?\.safepaySandboxEnabled === true/);
-  assert.match(html, /data-plan="starter">Upgrade to Lite/);
-  assert.match(script, /button\.disabled = false/);
+  assert.match(html, /pricing-checkout-notice/);
+  assert.doesNotMatch(html, /id="activationModal"/);
+  assert.match(script, /paymentsPaused/);
+  assert.match(script, /sandboxCheckoutAvailable = !paymentsPaused && window\.JEVEXA_SUPABASE_CONFIG\?\.safepaySandboxEnabled === true/);
+  assert.match(html, /class="btn btn-outline is-paused-plan"[^>]*aria-disabled="true"[^>]*>.*Checkout Paused/i);
+  assert.match(script, /button\.disabled = true/);
 });
 
 test("displayed package prices and credits match server-owned billing rules", async () => {
@@ -1821,6 +1832,7 @@ test("Safepay webhook rejects fractional minor-unit amounts before database acce
       body
     }), {
       ...env,
+      JEVEXA_PAYMENTS_ACTIVE: "true",
       SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
       JEVEXA_ENVIRONMENT: "staging",
       SAFEPAY_WEBHOOK_SECRET: secret
@@ -1837,11 +1849,11 @@ test("Safepay sandbox endpoints fail closed outside explicitly configured stagin
   try {
     const checkout = await worker.fetch(
       makeRequest("/api/billing/checkout", { body: { plan: "starter", cycle: "monthly" } }),
-      { ...env, SAFEPAY_API_KEY: "test", SAFEPAY_SECRET_KEY: "test" }
+      { ...env, JEVEXA_PAYMENTS_ACTIVE: "true", SAFEPAY_API_KEY: "test", SAFEPAY_SECRET_KEY: "test" }
     );
     const webhook = await worker.fetch(
       makeRequest("/api/safepay/webhook", { body: {} }),
-      { ...env, SAFEPAY_WEBHOOK_SECRET: "test" }
+      { ...env, JEVEXA_PAYMENTS_ACTIVE: "true", SAFEPAY_WEBHOOK_SECRET: "test" }
     );
     assert.equal(checkout.status, 403);
     assert.equal(webhook.status, 403);
@@ -1855,6 +1867,7 @@ test("Safepay sandbox endpoints reject the production project even with a stagin
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   const misconfiguredProductionEnv = {
     ...env,
+    JEVEXA_PAYMENTS_ACTIVE: "true",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     JEVEXA_ENVIRONMENT: "staging",
     SAFEPAY_API_KEY: "test",
@@ -2068,7 +2081,7 @@ test("support AI accurately answers full studio FAQs (plans, credits, tools, rec
     { q: "What does chat cost per message on Lite and Pro?", expect: [/Lite/i, /Pro/i, /500 token|credit/i] },
     { q: "What tools are live today versus planned?", expect: [/AI Chat/i, /Content Generation/i, /10 live business tools/i] },
     { q: "How do I fix awaiting safe reconciliation lock?", expect: [/awaiting reconciliation|reconcil|hold/i, /release/i] },
-    { q: "Who can I contact for human support?", expect: [/Talk to Human/i, /24 hours/i] }
+    { q: "Who can I contact for human support?", expect: [/Contact Human Support|Talk to Human/i, /24 hours/i] }
   ];
 
   for (const { q, expect } of queries) {
@@ -2125,10 +2138,10 @@ test("hero tools launcher grid renders 10 live tools cleanly without Coming Soon
   assert.match(script, /window\.JEVEXA_TOOLS_CONFIG\s*=\s*toolsConfig/);
   assert.match(script, /status:\s*['"]live['"]/);
   assert.doesNotMatch(html, /id="comingSoonModal"/);
-  assert.match(script, /route:\s*['"]\/tools\/chatbot['"]/);
+  assert.match(script, /route:\s*['"]\/tools\/ai-chatbot['"]/);
   assert.match(script, /route:\s*['"]\/tools\/content-generator['"]/);
-  assert.match(script, /route:\s*['"]\/tools\/crm['"]/);
-  assert.match(script, /route:\s*['"]\/tools\/outreach['"]/);
+  assert.match(script, /route:\s*['"]\/tools\/mini-crm['"]/);
+  assert.match(script, /route:\s*['"]\/tools\/outreach-generator['"]/);
 
   // Visual hierarchy, live-first ordering, badges, and action cues
   assert.match(html, /class="tool-status-badge badge-live">[\s\S]*?LIVE NOW/);
@@ -2186,15 +2199,16 @@ test("bottom-left floating widget is cleanly removed without breaking required s
   assert.doesNotMatch(css, /(?:#chatbot|\.chatbot)[^{]*\{[^}]*display:\s*none\s*!important/);
 });
 
-test("instant activation modal opens for paid plans and posts to /api/billing/request-activation", async () => {
+test("payment pause removes active activation modal and /api/billing/request-activation returns 503 when paused", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
 
-  assert.match(html, /id="activationModal"[^>]*role="dialog"[^>]*aria-modal="true"/);
-  assert.match(html, /id="activationForm"/);
-  assert.match(html, /id="activationCloseBtn"/);
-  assert.match(script, /function openActivationModal/);
-  assert.match(script, /\/api\/billing\/request-activation/);
+  assert.doesNotMatch(html, /id="activationModal"/);
+  assert.match(script, /paymentsPaused/);
+  const pausedRes = await worker.fetch(makeRequest("/api/billing/request-activation", {
+    body: { email: "buyer@example.com", plan: "pro", cycle: "monthly" }
+  }), env);
+  assert.equal(pausedRes.status, 503);
 });
 
 const geminiEnv = {
@@ -3456,7 +3470,11 @@ test("Worker rewrites /tools/* routes to root asset URL without 307 redirect", a
     }
   };
 
-  const res = await worker.fetch(new Request("https://jevexa.net/tools/chatbot"), mockEnv);
+  const aliasRes = await worker.fetch(new Request("https://jevexa.net/tools/chatbot"), mockEnv);
+  assert.equal(aliasRes.status, 301);
+  assert.match(aliasRes.headers.get("Location") || "", /\/tools\/ai-chatbot$/);
+
+  const res = await worker.fetch(new Request("https://jevexa.net/tools/ai-chatbot"), mockEnv);
   assert.equal(res.status, 200);
   assert.equal(new URL(requestedAssetUrl).pathname, "/");
   assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");
@@ -4189,9 +4207,9 @@ test("Worker rewrites /tools/* static asset requests to root asset URLs cleanly"
     { requestPath: "/tools/content.js", expectedAsset: "/content.js" },
     { requestPath: "/tools/support.js", expectedAsset: "/support.js" },
     { requestPath: "/tools/assets/logo.svg", expectedAsset: "/assets/logo.svg" },
-    { requestPath: "/tools/chatbot", expectedAsset: "/" },
+    { requestPath: "/tools/ai-chatbot", expectedAsset: "/" },
     { requestPath: "/tools/content-generator", expectedAsset: "/" },
-    { requestPath: "/tools/content", expectedAsset: "/" }
+    { requestPath: "/tools/ocr-extractor", expectedAsset: "/" }
   ];
 
   for (const { requestPath, expectedAsset } of assetTests) {
@@ -4248,17 +4266,16 @@ test("HTML pages enforce base href='/' and root-relative static asset resolution
   for (const fileRel of htmlFiles) {
     const content = await readFile(new URL(fileRel, import.meta.url), "utf8");
     assert.match(content, /<base href="\/"/i, `${fileRel} must contain <base href="/"> in head`);
-    assert.match(content, /href="\/styles\.css"/, `${fileRel} must link /styles.css root-relatively`);
-    assert.match(content, /href="\/premium\.css"/, `${fileRel} must link /premium.css root-relatively`);
+    assert.match(content, /href="\/assets\/bundle\.min\.css"/, `${fileRel} must link /assets/bundle.min.css root-relatively`);
     assert.match(content, /href="\/assets\/favicon\.ico"/, `${fileRel} must link /assets/favicon.ico root-relatively`);
   }
 
   const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(indexHtml, /<script src="\/script\.js"><\/script>/);
-  assert.match(indexHtml, /<script src="\/credits\.js"><\/script>/);
-  assert.match(indexHtml, /<script src="\/content\.js"><\/script>/);
-  assert.match(indexHtml, /<script src="\/premium\.js"><\/script>/);
-  assert.match(indexHtml, /<script src="\/support\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/script\.min\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/credits\.min\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/content\.min\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/premium\.min\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/support\.min\.js"><\/script>/);
 
   const manifest = JSON.parse(await readFile(new URL("../site.webmanifest", import.meta.url), "utf8"));
   assert.ok(manifest.icons.every(icon => icon.src.startsWith("/assets/")));
@@ -4907,13 +4924,13 @@ test("Edge Hardening: /api/health responds fast and deterministically with servi
 
 test("Edge Hardening: Nested subroute asset resolution under /tools/* without dead-ends", async () => {
   const nestedTests = [
-    { requestPath: "/tools/chatbot/styles.css", expectedAsset: "/styles.css" },
-    { requestPath: "/tools/content/script.js", expectedAsset: "/script.js" },
-    { requestPath: "/tools/chatbot/assets/logo.svg", expectedAsset: "/assets/logo.svg" },
-    { requestPath: "/tools/content/assets/image.png", expectedAsset: "/assets/image.png" },
-    { requestPath: "/tools/chatbot/", expectedAsset: "/" },
-    { requestPath: "/tools/content/", expectedAsset: "/" },
-    { requestPath: "/tools/chatbot", expectedAsset: "/" }
+    { requestPath: "/tools/ai-chatbot/styles.css", expectedAsset: "/styles.css" },
+    { requestPath: "/tools/content-generator/script.js", expectedAsset: "/script.js" },
+    { requestPath: "/tools/ai-chatbot/assets/logo.svg", expectedAsset: "/assets/logo.svg" },
+    { requestPath: "/tools/content-generator/assets/image.png", expectedAsset: "/assets/image.png" },
+    { requestPath: "/tools/ai-chatbot/", expectedAsset: "/" },
+    { requestPath: "/tools/content-generator/", expectedAsset: "/" },
+    { requestPath: "/tools/ai-chatbot", expectedAsset: "/" }
   ];
 
   for (const { requestPath, expectedAsset } of nestedTests) {
@@ -5697,7 +5714,7 @@ test("mini crm & email outreach workspaces are configured, live, and compliant",
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
 
   // 1. Hub counter & status badges
-  assert.match(html, /10 LIVE NOW • FULL SUITE UNLOCKED/);
+  assert.match(html, /10 WORKSPACES • 1 CREDIT WALLET/);
   assert.match(html, /Live \(10\)/);
   assert.match(html, /data-tool-id="crm"[^>]*data-status="live"/);
   assert.match(html, /data-tool-id="email-outreach"[^>]*data-status="live"/);
@@ -5712,8 +5729,8 @@ test("mini crm & email outreach workspaces are configured, live, and compliant",
   assert.match(html, /id="crmTableContainer"/);
   assert.match(html, /id="crmContactModal"/);
   assert.match(html, /id="crmContactDrawer"/);
-  assert.match(html, /src="\/crm\.js"/);
-  assert.match(html, /src="\/outreach\.js"/);
+  assert.match(html, /src="\/assets\/js\/crm\.min\.js"/);
+  assert.match(html, /src="\/assets\/js\/outreach\.min\.js"/);
 
   // 4. SQL Migration
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.crm_leads/);
@@ -5844,7 +5861,8 @@ test("Email & Outreach AI Compliance: Terms AUP, UI checkbox, and server complia
   assert.match(termsHtml, /CAN-SPAM/i);
   assert.match(termsHtml, /GDPR/i);
   assert.match(termsHtml, /unsolicited bulk spam/i);
-  assert.match(termsHtml, /Safepay/i);
+  assert.match(termsHtml, /laws of Pakistan/i);
+  assert.match(termsHtml, /Do not attempt/i);
 
   const workerModule = await import("../worker.js");
   const worker = workerModule.default;
@@ -6226,12 +6244,12 @@ test("all 6 unlocked workspace HTML structures and client controllers are wired 
   assert.match(html, /id="dataWorkspace"/);
 
   // Script tags in index.html
-  assert.match(html, /src="\/ocr\.js"/);
-  assert.match(html, /src="\/social\.js"/);
-  assert.match(html, /src="\/analytics\.js"/);
-  assert.match(html, /src="\/team\.js"/);
-  assert.match(html, /src="\/workflows\.js"/);
-  assert.match(html, /src="\/data-mgmt\.js"/);
+  assert.match(html, /src="\/assets\/js\/ocr\.min\.js"/);
+  assert.match(html, /src="\/assets\/js\/social\.min\.js"/);
+  assert.match(html, /src="\/assets\/js\/analytics\.min\.js"/);
+  assert.match(html, /src="\/assets\/js\/team\.min\.js"/);
+  assert.match(html, /src="\/assets\/js\/workflows\.min\.js"/);
+  assert.match(html, /src="\/assets\/js\/data-mgmt\.min\.js"/);
 
   // Global controller exposures
   assert.match(ocrJs, /window\.JEVEXA_OCR\s*=/);
@@ -6503,10 +6521,10 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   const workerJs = await readFile(new URL("../worker.js", import.meta.url), "utf8");
   const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
 
-  // 1. Stats Grid: Redundant 10 AI Tools removed and replaced with clean highlight
-  assert.match(html, /<span class="stat-number" data-count="100">0<\/span>[\s\S]*?<span class="stat-label">New Account Grant<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="10">0<\/span>[\s\S]*?<span class="stat-label">Live AI Tools<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="1">0<\/span>[\s\S]*?<span class="stat-label">Unified Credit Wallet<\/span>/);
+  // 1. Stats Grid: Rendered defaults never stuck at 0
+  assert.match(html, /<span class="stat-number" data-count="100">100<\/span>[\s\S]*?<span class="stat-label">New Account Grant<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="10">10<\/span>[\s\S]*?<span class="stat-label">AI Studio Tools<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="1">1<\/span>[\s\S]*?<span class="stat-label">Unified Credit Wallet<\/span>/);
   assert.doesNotMatch(html, /<span class="stat-label">AI Tools<\/span>/);
 
   // 2. Try link on 01 AI Chat and continuous color-changing animation

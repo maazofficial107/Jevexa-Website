@@ -29,16 +29,16 @@
     const DEFAULT_MEMBERS = [
         {
             id: 'mem_1',
-            name: 'Sarah Jenkins',
-            email: 'sarah.jenkins@jevexa-org.io',
+            name: 'Demo Owner',
+            email: 'owner.demo@example.com',
             role: 'Owner',
             status: 'Active',
             last_active_at: new Date(Date.now() - 1000 * 60 * 12).toISOString()
         },
         {
             id: 'mem_2',
-            name: 'David Zhao',
-            email: 'david.zhao@jevexa-org.io',
+            name: 'Demo Collaborator',
+            email: 'admin.demo@example.com',
             role: 'Admin',
             status: 'Active',
             last_active_at: new Date(Date.now() - 1000 * 60 * 65).toISOString()
@@ -48,23 +48,23 @@
     const DEFAULT_AUDIT_LOGS = [
         {
             timestamp: new Date(Date.now() - 1000 * 60 * 15).toISOString(),
-            action: 'Role Changed',
-            actor: 'Sarah Jenkins (Owner)',
-            details: 'Assigned role Admin to david.zhao@jevexa-org.io',
-            status: 'Success'
+            action: 'Role Assigned (Sample)',
+            actor: 'Demo Owner (Owner)',
+            details: 'Sample audit entry: assigned role Admin to admin.demo@example.com',
+            status: 'Sample'
         },
         {
             timestamp: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-            action: 'Member Invited',
-            actor: 'Sarah Jenkins (Owner)',
-            details: 'Dispatched workspace invitation to elena.r@jevexa-org.io as Member',
-            status: 'Success'
+            action: 'Member Invited (Sample)',
+            actor: 'Demo Owner (Owner)',
+            details: 'Sample audit entry: workspace invitation logged for member.demo@example.com',
+            status: 'Sample'
         },
         {
             timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-            action: 'Security Policy Updated',
-            actor: 'System Automation',
-            details: 'Enforced 2FA and RBAC matrix policy for enterprise workspace',
+            action: 'RBAC Matrix Initialized',
+            actor: 'System Default',
+            details: 'Local workspace RBAC preview policy loaded (sign in to sync workspace roster)',
             status: 'Success'
         }
     ];

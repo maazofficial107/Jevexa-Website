@@ -135,7 +135,7 @@
             { text: "One unified credit wallet across 10 AI tools — zero per-seat lock-in.", label: "Value Angle" }
         ],
         hashtags: ['#BusinessAI', '#Productivity', '#Automation', '#TechInsights', '#SaaS'],
-        best_time: 'Tuesday at 10:00 AM EST',
+        best_time: 'Mid-morning in your audience\'s local time (Tue–Thu)',
         strategy_tip: 'Ask an open-ended question in the final line to invite thoughtful replies from your audience.'
     };
 
@@ -187,33 +187,33 @@
         let postBody = '';
         let platformLimit = 3000;
         let hashtags = ['#BusinessAI', '#Automation', '#Productivity', '#TechInsights', '#GrowthStrategy'];
-        let bestTime = 'Tuesday & Thursday at 8:45 AM EST';
+        let bestTime = 'Tue & Thu mornings (audience local time)';
 
         if (normPlatform === 'twitter' || normPlatform === 'x') {
             platformLimit = 280;
             postBody = `Most teams overcomplicate ${formatTopicSnippet(cleanTopic, 52)}.\n\nThe real secret? Automate the repetitive steps, personalize where it matters, and measure weekly.\n\n${normCta}`;
             hashtags = ['#AI', '#BuildInPublic', '#Productivity'];
-            bestTime = 'Monday-Friday at 12:15 PM EST';
+            bestTime = 'Weekdays around midday (audience local time)';
         } else if (normPlatform === 'threads') {
             platformLimit = 500;
             postBody = `Hot take on ${cleanTopic}:\n\nSpeed doesn't come from longer prompts — it comes from cleaner inputs and repeatable workflows.\n\nWhat's one step you're automating this week? ${normCta}`;
             hashtags = ['#Threads', '#Automation', '#Creators'];
-            bestTime = 'Tuesday & Thursday at 11:30 AM EST';
+            bestTime = 'Tue & Thu late morning (audience local time)';
         } else if (normPlatform === 'facebook') {
             platformLimit = 2500;
             postBody = `Practical playbook for ${cleanTopic}:\n\nWe broke our process into 3 simple stages: standardize the brief, draft with focused AI tools, and review real metrics every Friday.\n\n${normCta}`;
             hashtags = ['#SmallBusiness', '#Workflows', '#DigitalGrowth'];
-            bestTime = 'Wednesday at 1:00 PM EST';
+            bestTime = 'Mid-week early afternoon (audience local time)';
         } else if (normPlatform === 'instagram') {
             platformLimit = 2200;
             postBody = `✨ Here is what nobody tells you about ${cleanTopic}.\n\nWhen we first started scaling operations, we focused on doing more. What actually drove 3x output was simplifying.\n\n📌 3 Rules to Remember:\n1. Eliminate manual friction before adding tools\n2. Prioritize repeatable workflows\n3. Protect high-leverage focus hours\n\n💬 ${normCta}`;
             hashtags = ['#BusinessGrowth', '#EntrepreneurMindset', '#AutomationTools', '#SmartWork', '#StartupLife'];
-            bestTime = 'Wednesday at 6:00 PM EST';
+            bestTime = 'Mid-week early evening (audience local time)';
         } else {
             // LinkedIn / Professional
             postBody = `Most operators struggle with ${cleanTopic}.\n\nNot because they lack ambition, but because their systems are fragmented across too many manual steps.\n\nHere are 3 actionable principles we follow to streamline execution:\n\n1. Standardize Inputs: Build consistent data formats before executing workflows.\n2. Leverage Modular AI: Use focused tools for specific steps rather than monolithic prompts.\n3. Measure Turnaround Time: The true metric of efficiency is how fast an idea turns into a deliverable.\n\n${normCta}`;
             hashtags = ['#BusinessAI', '#Productivity', '#Automation', '#TechInsights', '#SaaS'];
-            bestTime = 'Tuesday at 10:00 AM EST';
+            bestTime = 'Tuesday mid-morning (audience local time)';
         }
 
         return {
@@ -304,7 +304,7 @@
         }
 
         // Best time & strategy tip
-        if (bestTimeEl) bestTimeEl.textContent = data.best_time || 'Tuesday at 10:00 AM EST';
+        if (bestTimeEl) bestTimeEl.textContent = data.best_time || 'Mid-morning (audience local time)';
         if (strategyTipEl) strategyTipEl.textContent = data.strategy_tip || 'Post with an engaging question to spark early comments.';
     }
 
@@ -365,10 +365,10 @@
                 state.isGenerating = false;
                 if (generateBtn) {
                     generateBtn.disabled = false;
-                    generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Viral Draft & Hooks';
+                    generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft & Ideas';
                 }
                 if (statusEl) {
-                    statusEl.textContent = 'Post draft and viral hooks generated! (Sign in to sync with cloud wallet)';
+                    statusEl.textContent = 'Post draft and hook ideas ready (local draft — copy or schedule in the calendar below; no auto-publishing).';
                     statusEl.className = 'social-status-msg success';
                 }
                 window.showToast?.('Social post generated!');
@@ -387,7 +387,7 @@
             state.isGenerating = false;
             if (generateBtn) {
                 generateBtn.disabled = false;
-                generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Viral Draft & Hooks';
+                generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft & Ideas';
             }
             if (statusEl) {
                 statusEl.textContent = 'You are currently offline — generated locally (0 credits charged). Reconnect for Cloud AI.';
@@ -485,7 +485,7 @@
             state.isGenerating = false;
             if (generateBtn) {
                 generateBtn.disabled = false;
-                generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Viral Draft & Hooks';
+                generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft & Ideas';
             }
         }
     }

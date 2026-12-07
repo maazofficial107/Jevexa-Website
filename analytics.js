@@ -168,7 +168,7 @@
                 { name: "Strategy & Audit Consulting", revenue: 5000, share: 14, orders: 5 }
             ],
             strengths: [
-                "Elite customer lifetime value ($12,500) yielding a 10.4x LTV/CAC ratio",
+                "Strong customer lifetime value ($12,500) yielding a 10.4x LTV/CAC ratio",
                 "Top-tier client retention with monthly churn contained at 1.2%",
                 "Lean operational model generating healthy 60% net profit margins"
             ],
@@ -414,7 +414,7 @@
     }
 
     function calculateFromManual(m, timeframe) {
-        const mrr = parseNum(m.revenue) || 48500;
+        const mrr = Math.max(0, parseNum(m.revenue));
         const arr = mrr * 12;
 
         let multiplier = 3;
@@ -433,15 +433,17 @@
         const rawRevenue = Math.round(mrr * multiplier);
         const feeDeduction = Math.round(rawRevenue * (state.activeFeeRate / 100));
         const revenue = rawRevenue;
-        const monthlyExp = parseNum(m.expenses) || Math.round(mrr * 0.42);
+        const monthlyExp = Math.max(0, parseNum(m.expenses));
         const expenses = Math.round(monthlyExp * multiplier);
         const netProfit = revenue - expenses - feeDeduction;
-        const netMargin = Math.round((netProfit / (revenue || 1)) * 1000) / 10;
+        const netMargin = revenue > 0
+            ? Math.round((netProfit / revenue) * 1000) / 10
+            : (netProfit < 0 ? -100 : 0);
 
-        const adSpend = parseNum(m.adSpend) || 0;
-        const newCust = parseNum(m.newCustomers) || 0;
-        const totalCust = parseNum(m.customers) || 1;
-        const churned = parseNum(m.churned) || 0;
+        const adSpend = Math.max(0, parseNum(m.adSpend));
+        const newCust = Math.max(0, parseNum(m.newCustomers));
+        const totalCust = Math.max(0, parseNum(m.customers));
+        const churned = Math.max(0, parseNum(m.churned));
 
         const cac = newCust > 0 ? Math.round(adSpend / newCust) : null;
         const churnRate = totalCust > 0 ? Math.round((churned / totalCust) * 1000) / 10 : null;
@@ -450,10 +452,11 @@
         const ltv = (churnRate && churnRate > 0) ? Math.round((arpu * grossMarginPct) / (churnRate / 100)) : (m.aov ? Math.round(m.aov * 4) : null);
         const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
 
-        const growth = 12.5;
-        const conservative = Math.round(revenue * 1.06);
-        const expected = Math.round(revenue * 1.15);
-        const aggressive = Math.round(revenue * 1.25);
+        const isLoss = netProfit < 0 || netMargin < 0;
+        const growth = isLoss ? Math.max(-25, Math.round(netMargin * 0.25 * 10) / 10) : (revenue > 0 ? 12.5 : 0);
+        const conservative = isLoss ? Math.round(revenue * 0.96) : Math.round(revenue * 1.06);
+        const expected = isLoss ? Math.round(revenue * 1.02) : Math.round(revenue * 1.15);
+        const aggressive = isLoss ? Math.round(revenue * 1.10) : Math.round(revenue * 1.25);
 
         const kpis = {
             mrr,
@@ -474,29 +477,59 @@
             currency: state.activeCurrency
         };
 
-        const report = {
-            health_score: (ltvCac && ltvCac >= 3) ? 88 : (netMargin >= 20 ? 82 : 72),
-            executive_summary: `Calculated from your inputs over ${tfLabel.toLowerCase()}: Gross Revenue stands at ${formatCurrency(revenue, state.activeCurrency)} yielding ${formatCurrency(netProfit, state.activeCurrency)} in net operating profit (${netMargin}% margin).`,
-            top_strengths: [
+        const healthScore = isLoss
+            ? Math.max(18, Math.round(45 + Math.max(-35, netMargin)))
+            : ((ltvCac && ltvCac >= 3 && netMargin >= 20) ? 88 : (netMargin >= 20 ? 82 : (netMargin >= 5 ? 68 : 54)));
+
+        const topStrengths = isLoss
+            ? [
+                `Gross revenue recorded at ${formatCurrency(revenue, state.activeCurrency)} across ${tfLabel.toLowerCase()}.`,
+                `Annualized revenue run-rate is tracking at ${formatCurrency(arr, state.activeCurrency)}.`,
+                ltvCac ? `Unit acquisition telemetry indicates an LTV/CAC ratio of ${ltvCac}x.` : `Tracked customer count stands at ${totalCust} active accounts.`
+            ]
+            : [
                 `Net Profit Margin is tracking at ${netMargin}%, with total trailing profit of ${formatCurrency(netProfit, state.activeCurrency)}.`,
                 ltvCac ? `Unit acquisition efficiency shows an LTV/CAC ratio of ${ltvCac}x.` : `Operating structure is established with ${totalCust} active accounts.`,
                 `Projected Annual Run-Rate (ARR) reaches ${formatCurrency(arr, state.activeCurrency)}.`
-            ],
-            top_risks: [
-                churnRate && churnRate > 5 ? `Churn rate at ${churnRate}% exceeds the 3% target benchmark and creates a revenue leak.` : `Operating expenses at ${formatCurrency(expenses, state.activeCurrency)} require ongoing cost discipline.`,
-                `CAC payback speed should be validated against 60-day customer cohort retention.`
-            ],
+            ];
+
+        const topRisks = [
+            isLoss
+                ? `Operating deficit of ${formatCurrency(Math.abs(netProfit), state.activeCurrency)} (${netMargin}% net margin) means expenses exceed revenue.`
+                : (netMargin < state.targetMargin
+                    ? `Net margin (${netMargin}%) is currently below your ${state.targetMargin}% benchmark.`
+                    : `Operating expenses at ${formatCurrency(expenses, state.activeCurrency)} require ongoing cost discipline.`),
+            churnRate && churnRate > 5
+                ? `Churn rate at ${churnRate}% exceeds the 3% target benchmark and creates a revenue leak.`
+                : `CAC payback speed should be validated against 60-day customer cohort retention.`
+        ];
+
+        const strategicActions = isLoss
+            ? [
+                `Reduce period operating costs by at least ${formatCurrency(Math.abs(netProfit), state.activeCurrency)} or improve unit pricing to reach break-even before scaling spend.`,
+                `Pause paid acquisition scaling in underperforming channels until net margin turns positive.`,
+                `Audit recurring vendor overhead and retention drop-offs to stabilize cash flow.`
+            ]
+            : [
+                `Reinvest 15% of net profit into the highest-converting customer acquisition channel.`,
+                `Institute regular account check-ins to reduce churn and lift customer lifetime value.`,
+                `Review vendor and operating expenses monthly to maintain net margin above ${state.targetMargin}%.`
+            ];
+
+        const report = {
+            health_score: healthScore,
+            executive_summary: isLoss
+                ? `Calculated from your inputs over ${tfLabel.toLowerCase()}: Gross Revenue stands at ${formatCurrency(revenue, state.activeCurrency)} against ${formatCurrency(expenses + feeDeduction, state.activeCurrency)} in total costs, resulting in a net operating deficit of ${formatCurrency(Math.abs(netProfit), state.activeCurrency)} (${netMargin}% margin).`
+                : `Calculated from your inputs over ${tfLabel.toLowerCase()}: Gross Revenue stands at ${formatCurrency(revenue, state.activeCurrency)} yielding ${formatCurrency(netProfit, state.activeCurrency)} in net operating profit (${netMargin}% margin).`,
+            top_strengths: topStrengths,
+            top_risks: topRisks,
             forecast: {
                 conservative,
                 expected,
                 aggressive,
                 time_horizon: `30/60/90-Day Projected Revenue`
             },
-            strategic_actions: [
-                `Reinvest 15% of net profit into the highest-converting customer acquisition channel.`,
-                `Institute regular account check-ins to reduce churn and lift customer lifetime value.`,
-                `Review vendor and operating expenses monthly to maintain net margin above ${state.targetMargin}%.`
-            ]
+            strategic_actions: strategicActions
         };
 
         return { kpis, report };
@@ -586,16 +619,27 @@
         const sortedChannels = Object.entries(channelBuckets).sort((a, b) => b[1] - a[1]);
         const topChannel = sortedChannels[0] ? `${sortedChannels[0][0]} (${formatCurrency(sortedChannels[0][1], state.activeCurrency)})` : 'Primary Channel';
 
+        const isLoss = netProfit < 0 || netMargin < 0;
         const report = {
-            health_score: netMargin >= 25 ? 90 : (netMargin >= 15 ? 82 : (netMargin >= 0 ? 70 : 54)),
-            executive_summary: `Analysis of ${records.length} parsed records reveals ${formatCurrency(totalRev, state.activeCurrency)} in gross revenue, yielding ${formatCurrency(netProfit, state.activeCurrency)} net operating profit (${netMargin}% margin). ${sortedChannels.length > 1 ? `Top revenue driver is ${topChannel}.` : ''}`,
-            top_strengths: [
-                `Total gross revenue of ${formatCurrency(totalRev, state.activeCurrency)} generated across ${records.length} line items.`,
-                `Net Profit Margin stands at ${netMargin}% with ${formatCurrency(netProfit, state.activeCurrency)} net cash generation.`,
-                `Top performing segment is ${topChannel}.`
-            ],
+            health_score: isLoss ? Math.max(20, Math.round(45 + Math.max(-35, netMargin))) : (netMargin >= 25 ? 90 : (netMargin >= 15 ? 82 : 70)),
+            executive_summary: isLoss
+                ? `Analysis of ${records.length} parsed records reveals ${formatCurrency(totalRev, state.activeCurrency)} in gross revenue against higher expenses, resulting in a net deficit of ${formatCurrency(Math.abs(netProfit), state.activeCurrency)} (${netMargin}% margin).`
+                : `Analysis of ${records.length} parsed records reveals ${formatCurrency(totalRev, state.activeCurrency)} in gross revenue, yielding ${formatCurrency(netProfit, state.activeCurrency)} net operating profit (${netMargin}% margin). ${sortedChannels.length > 1 ? `Top revenue driver is ${topChannel}.` : ''}`,
+            top_strengths: isLoss
+                ? [
+                    `Total gross revenue of ${formatCurrency(totalRev, state.activeCurrency)} recorded across ${records.length} line items.`,
+                    `Top revenue-contributing segment is ${topChannel}.`,
+                    `Dataset provides complete visibility into expense drivers for margin recovery.`
+                ]
+                : [
+                    `Total gross revenue of ${formatCurrency(totalRev, state.activeCurrency)} generated across ${records.length} line items.`,
+                    `Net Profit Margin stands at ${netMargin}% with ${formatCurrency(netProfit, state.activeCurrency)} net cash generation.`,
+                    `Top performing segment is ${topChannel}.`
+                ],
             top_risks: [
-                netMargin < state.targetMargin ? `Current net margin (${netMargin}%) is below your target benchmark of ${state.targetMargin}%.` : `Operating costs represent ${Math.round((totalExp / (totalRev || 1)) * 100)}% of gross revenue.`,
+                isLoss
+                    ? `Net margin is negative (${netMargin}%) with an operating deficit of ${formatCurrency(Math.abs(netProfit), state.activeCurrency)}.`
+                    : (netMargin < state.targetMargin ? `Current net margin (${netMargin}%) is below your target benchmark of ${state.targetMargin}%.` : `Operating costs represent ${Math.round((totalExp / (totalRev || 1)) * 100)}% of gross revenue.`),
                 totalChurn > 0 ? `Detected ${totalChurn} refund/churn events that reduced gross proceeds.` : `Revenue concentration should be balanced across secondary acquisition channels.`
             ],
             forecast: {
@@ -604,11 +648,17 @@
                 aggressive,
                 time_horizon: `30/60/90-Day Projected Revenue`
             },
-            strategic_actions: [
-                `Optimize high-margin product/service lines associated with ${topChannel}.`,
-                `Systematically reduce variable expenses by 5-8% to align net margin with the ${state.targetMargin}% benchmark.`,
-                `Deploy targeted retention workflows to protect customer lifetime value.`
-            ]
+            strategic_actions: isLoss
+                ? [
+                    `Pause variable ad spend growth and trim operating costs to restore positive net margin before scaling.`,
+                    `Audit margin contribution on line items outside ${topChannel} to eliminate loss-making segments.`,
+                    `Rebalance pricing tiers or bundle high-margin offerings to recover break-even performance.`
+                ]
+                : [
+                    `Optimize high-margin product/service lines associated with ${topChannel}.`,
+                    `Systematically reduce variable expenses by 5-8% to align net margin with the ${state.targetMargin}% benchmark.`,
+                    `Deploy targeted retention workflows to protect customer lifetime value.`
+                ]
         };
 
         return { kpis, report };
@@ -792,7 +842,7 @@
                 el.trendLtvCac.innerHTML = `<i class="fas fa-info-circle"></i> Requires CAC &amp; LTV`;
                 el.trendLtvCac.className = 'kpi-trend neutral';
             } else if (ratio >= 3.0) {
-                el.trendLtvCac.innerHTML = `<i class="fas fa-trophy"></i> Elite (>3x)`;
+                el.trendLtvCac.innerHTML = `<i class="fas fa-trophy"></i> Strong (≥3x)`;
                 el.trendLtvCac.className = 'kpi-trend positive';
             } else if (ratio >= 1.5) {
                 el.trendLtvCac.innerHTML = `<i class="fas fa-check"></i> Healthy (1.5-3x)`;
@@ -965,14 +1015,26 @@
             })).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
         }
 
-        // Fallback to active preset channels
+        // Fallback for manual mode vs active preset channels
         if (!channels.length) {
-            const preset = PRESETS[state.activePreset] || PRESETS.saas_50k;
-            channels = preset.channels || [
-                { name: "Direct / Organic", revenue: Math.round(kpis.revenue * 0.42), share: 42, orders: 180 },
-                { name: "Paid Acquisition", revenue: Math.round(kpis.revenue * 0.35), share: 35, orders: 145 },
-                { name: "Referrals & Partners", revenue: Math.round(kpis.revenue * 0.23), share: 23, orders: 90 }
-            ];
+            if (state.activeTab === 'manual') {
+                const rev = Math.max(0, Number(kpis.revenue) || 0);
+                channels = [
+                    {
+                        name: 'Manual Calculator Revenue',
+                        revenue: rev,
+                        share: rev > 0 ? 100 : 0,
+                        orders: Number(kpis.customers) || 0
+                    }
+                ];
+            } else {
+                const preset = PRESETS[state.activePreset] || PRESETS.saas_50k;
+                channels = preset.channels || [
+                    { name: "Direct / Organic", revenue: Math.round(kpis.revenue * 0.42), share: 42, orders: 180 },
+                    { name: "Paid Acquisition", revenue: Math.round(kpis.revenue * 0.35), share: 35, orders: 145 },
+                    { name: "Referrals & Partners", revenue: Math.round(kpis.revenue * 0.23), share: 23, orders: 90 }
+                ];
+            }
         }
 
         const colors = ['#22d3ee', '#818cf8', '#c084fc', '#34d399', '#f59e0b'];
@@ -1095,6 +1157,16 @@
                     };
                 });
             }
+        } else if (state.activeTab === 'manual' && state.kpis) {
+            rows = [{
+                period: `Manual (${state.kpis.timeframe || 'Period'})`,
+                orders: Number(state.kpis.customers || 0),
+                revenue: Number(state.kpis.revenue || 0),
+                expenses: Number(state.kpis.expenses || 0),
+                profit: Number(state.kpis.net_profit || 0),
+                margin: Number(state.kpis.net_margin || 0),
+                growth: Number(state.kpis.mom_growth || 0)
+            }];
         } else {
             // 3. Synthetic dataset rows from active preset
             const preset = PRESETS[state.activePreset] || PRESETS.saas_50k;
@@ -1229,8 +1301,14 @@
 
         const curr = state.activeCurrency;
 
-        if (el.execSummary) el.execSummary.textContent = report.executive_summary || 'Executive analysis complete.';
-        if (el.healthScore) el.healthScore.textContent = `${report.health_score || 85}/100`;
+        if (el.execSummary) el.execSummary.textContent = report.executive_summary || 'Performance analysis complete.';
+        if (el.healthScore) el.healthScore.textContent = `${report.health_score ?? 0}/100`;
+
+        const strengthsHeading = document.getElementById('analyticsStrengthsHeading');
+        if (strengthsHeading) {
+            const isDeficit = Boolean(state.kpis && (Number(state.kpis.net_profit) < 0 || Number(state.kpis.net_margin) < 0));
+            strengthsHeading.innerHTML = `<i class="fas fa-arrow-trend-up"></i> ${isDeficit ? 'Key Observations' : 'Key Positives'}`;
+        }
 
         if (el.strengthsList && Array.isArray(report.top_strengths)) {
             el.strengthsList.innerHTML = report.top_strengths.map(s => `
@@ -1266,6 +1344,12 @@
         const timeframe = el.timeframeSelect ? el.timeframeSelect.value : state.activeTimeframe;
         state.activePreset = presetKey;
         state.activeTimeframe = timeframe;
+
+        const demoBanner = document.getElementById('analyticsDemoBanner');
+        if (demoBanner) {
+            const showDemoBanner = state.activeTab === 'demo' && !(state.cleanedRecords && state.cleanedRecords.length > 0);
+            demoBanner.hidden = !showDemoBanner;
+        }
 
         const calculated = calculateMetrics(presetKey, timeframe);
         renderKpiCards(calculated.kpis);
@@ -1466,7 +1550,7 @@
                 if (el.previewDesc) el.previewDesc.textContent = d.description || 'Live store signals and technical stack extracted.';
                 if (el.previewScore) el.previewScore.textContent = `${d.readinessScore || 85}/100`;
                 if (el.previewRating) {
-                    el.previewRating.textContent = d.readinessRating || 'Elite';
+                    el.previewRating.textContent = d.readinessRating || 'Strong';
                 }
 
                 // 1. Tech Stack Badges
@@ -1756,10 +1840,19 @@
             }
 
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
-            const activeKpis = state.cleanedRecords.length ? (state.kpis || result.kpis) : (result.kpis || state.kpis);
+            const activeKpis = (state.cleanedRecords.length || state.activeTab === 'manual')
+                ? (state.kpis || result.kpis)
+                : (result.kpis || state.kpis);
+            const activeReport = (state.kpis && Number(state.kpis.net_profit) < 0 && Array.isArray(result.report?.top_strengths) && state.report)
+                ? {
+                    ...result.report,
+                    top_strengths: state.report.top_strengths,
+                    strategic_actions: state.report.strategic_actions
+                }
+                : result.report;
             renderKpiCards(activeKpis);
             renderSvgCharts(activeKpis);
-            renderReport(result.report);
+            renderReport(activeReport);
             renderDataTable();
             const reportCard = document.getElementById('analyticsReportCard');
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
@@ -1846,6 +1939,16 @@
                 if (el.paneUrl) el.paneUrl.hidden = tab !== 'url';
                 if (el.paneManual) el.paneManual.hidden = tab !== 'manual';
                 if (el.paneDemo) el.paneDemo.hidden = tab !== 'demo';
+
+                if (tab === 'manual') {
+                    state.manualMetrics.revenue = parseNum(el.inputRevenue?.value);
+                    state.manualMetrics.expenses = parseNum(el.inputExpenses?.value);
+                    state.manualMetrics.adSpend = parseNum(el.inputAdSpend?.value);
+                    state.manualMetrics.customers = parseNum(el.inputCustomers?.value);
+                    state.manualMetrics.newCustomers = parseNum(el.inputNewCustomers?.value);
+                    state.manualMetrics.churned = parseNum(el.inputChurned?.value);
+                    state.manualMetrics.aov = parseNum(el.inputAov?.value);
+                }
 
                 updateAllViews();
             });

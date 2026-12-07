@@ -180,11 +180,21 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     assert.equal(healthJson.database, "ok");
     assert.match(healthQueryUrl, /limit=1/i);
 
-    const actRes = await worker.fetch(new Request("https://jevexa.net/api/billing/request-activation", {
+    // Paused by default unless JEVEXA_PAYMENTS_ACTIVE="true"
+    const pausedActRes = await worker.fetch(new Request("https://jevexa.net/api/billing/request-activation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
     }), baseEnv);
+    assert.equal(pausedActRes.status, 503);
+    const pausedJson = await pausedActRes.json();
+    assert.equal(pausedJson.paused, true);
+
+    const actRes = await worker.fetch(new Request("https://jevexa.net/api/billing/request-activation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
+    }), { ...baseEnv, JEVEXA_PAYMENTS_ACTIVE: "true" });
     assert.equal(actRes.status, 201);
     const actJson = await actRes.json();
     assert.equal(actJson.ok, true);

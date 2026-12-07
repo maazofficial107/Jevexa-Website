@@ -23,9 +23,11 @@
     <meta name="twitter:image" content="https://jevexa.net/assets/og-image.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
+    <link rel="stylesheet" href="/assets/bundle.min.css">
     <style>
         .pricing-standalone-hero { padding: 132px 0 42px; text-align: center; }
         .pricing-standalone-hero h1 { font-size: clamp(2.1rem, 4.5vw, 3.2rem); margin-bottom: 14px; }
@@ -104,6 +106,10 @@
                     <button type="button" class="billing-btn active" data-billing="monthly">Monthly Plan</button>
                     <button type="button" class="billing-btn" data-billing="annual">Annual Plan <span class="save-badge">Save 20%</span></button>
                 </div>
+
+                <div class="pricing-pause-notice" role="status" style="max-width:740px; margin:20px auto 0; padding:14px 18px; border-radius:14px; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.32); color:#fde68a; font-size:0.92rem; line-height:1.55;">
+                    <i class="fas fa-clock" aria-hidden="true"></i> <strong>Paid Checkout Temporarily Paused (1–2 Days):</strong> Payment gateway verification is currently in progress. Online checkout and payment links are paused until verification finishes — start free anytime with <strong>100 welcome credits</strong>.
+                </div>
             </div>
         </section>
 
@@ -111,27 +117,27 @@
             <div class="container">
                 <div class="pricing-grid">
                     <!-- Free -->
-                    <div class="pricing-card">
+                    <div class="pricing-card" data-plan-card="free">
                         <div class="pricing-header">
                             <h3>Free</h3>
-                            <p>Explore all 10 live studio tools at zero cost</p>
+                            <p>Start with 100 welcome credits at zero cost</p>
                         </div>
                         <div class="pricing-price">
                             <span class="amount">$0</span><span class="period">/ forever</span>
                         </div>
                         <div class="annual-note"><strong>100 welcome credits included</strong></div>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> All 10 AI tools accessible</li>
-                            <li><i class="fas fa-check"></i> Fast / Core Engine for everyday tasks</li>
-                            <li><i class="fas fa-check"></i> Image uploads (up to 5 MB)</li>
+                            <li><i class="fas fa-check"></i> Access all 10 AI tools (sign-in required for cloud tools)</li>
+                            <li><i class="fas fa-check"></i> Fast / Core Engine (1.0x) · 3 team seats</li>
+                            <li><i class="fas fa-check"></i> Image uploads (up to 5 MB) · 50 CRM contacts</li>
                             <li class="disabled"><i class="fas fa-lock"></i> Thinking Mode, Web Search &amp; PDF/ZIP locked</li>
                             <li><i class="fas fa-check"></i> Email Support: Response within 24 hours (Mon–Sat)</li>
                         </ul>
-                        <a href="/signup" class="btn btn-outline">Start Free Trial</a>
+                        <a href="/signup" class="btn btn-outline">Start Free (100 Credits)</a>
                     </div>
 
                     <!-- Lite -->
-                    <div class="pricing-card">
+                    <div class="pricing-card" data-plan-card="lite">
                         <div class="pricing-header">
                             <h3>Lite</h3>
                             <p>Fast daily AI &amp; document workflows</p>
@@ -141,17 +147,18 @@
                         </div>
                         <div class="annual-note" data-monthly="2,500 credits/month · $5/mo · Cancel anytime" data-annual="30,000 credits/yr ($48/yr — Save 20%)">2,500 credits/month · $5/mo · Cancel anytime</div>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> <span><strong>2,500</strong> credits / month</span></li>
-                            <li><i class="fas fa-check"></i> <span>Unlocks <strong>Pro Engine (3.0x)</strong> + Core Engine</span></li>
-                            <li><i class="fas fa-check"></i> <span>Unlocks PDF &amp; ZIP uploads (10 MB)</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>2,500</strong> credits / month (30,000/yr)</span></li>
+                            <li><i class="fas fa-check"></i> <span>Unlocks <strong>Pro Engine (3.0x)</strong> + Core (1.0x)</span></li>
+                            <li><i class="fas fa-check"></i> <span>Images, PDF (25 pgs) &amp; ZIP (15 MB) · up to 10 MB/file</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>5</strong> team seats · 250 CRM contacts</span></li>
                             <li class="disabled"><i class="fas fa-lock"></i> <span>Thinking Mode &amp; Live Web Search locked</span></li>
                             <li><i class="fas fa-check"></i> <span data-renew-note data-monthly="Auto-renews monthly · Cancel anytime" data-annual="Auto-renews annually · Cancel anytime">Auto-renews monthly · Cancel anytime</span></li>
                         </ul>
-                        <button type="button" class="btn btn-outline js-plan-trigger" data-plan="lite" data-plan-label="Lite ($5/mo · 2,500 credits)" data-monthly-price="5" data-annual-price="48" data-monthly-credits="2,500">Subscribe to Lite</button>
+                        <button type="button" class="btn btn-outline js-plan-trigger is-paused-plan" data-plan="lite" disabled aria-disabled="true" style="opacity:0.75; cursor:not-allowed;"><i class="fas fa-clock"></i> Checkout Paused (Pending Verification)</button>
                     </div>
 
                     <!-- Pro -->
-                    <div class="pricing-card pricing-featured">
+                    <div class="pricing-card pricing-featured" data-plan-card="pro">
                         <div class="popular-badge">Most Popular</div>
                         <div class="pricing-header">
                             <h3>Pro</h3>
@@ -162,17 +169,18 @@
                         </div>
                         <div class="annual-note" data-monthly="10,000 credits/month · $15/mo · Cancel anytime" data-annual="120,000 credits/yr ($144/yr — Save 20%)">10,000 credits/month · $15/mo · Cancel anytime</div>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> <span><strong>10,000</strong> credits / month</span></li>
-                            <li><i class="fas fa-check"></i> <span>Core &amp; <strong>Pro Engine (3.0x)</strong> for deeper analysis</span></li>
-                            <li><i class="fas fa-check"></i> <span><strong>Low / Medium Thinking</strong> enabled</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>10,000</strong> credits / month (120,000/yr)</span></li>
+                            <li><i class="fas fa-check"></i> <span>Core &amp; <strong>Pro Engine (3.0x)</strong> · Low/Med Thinking</span></li>
                             <li><i class="fas fa-check"></i> <span><strong>Live Web Search</strong> (15 searches/day)</span></li>
-                            <li><i class="fas fa-check"></i> <span data-renew-note data-monthly="Files up to 25 MB · Auto-renews monthly · Cancel anytime" data-annual="Files up to 25 MB · Auto-renews annually · Cancel anytime">Files up to 25 MB · Auto-renews monthly · Cancel anytime</span></li>
+                            <li><i class="fas fa-check"></i> <span>PDF (60 pgs) &amp; ZIP (50 MB) · up to 25 MB/file</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>15</strong> team seats · 1,000 CRM contacts</span></li>
+                            <li><i class="fas fa-check"></i> <span data-renew-note data-monthly="Auto-renews monthly · Cancel anytime" data-annual="Auto-renews annually · Cancel anytime">Auto-renews monthly · Cancel anytime</span></li>
                         </ul>
-                        <button type="button" class="btn btn-primary js-plan-trigger" data-plan="pro" data-plan-label="Pro ($15/mo · 10,000 credits)" data-monthly-price="15" data-annual-price="144" data-monthly-credits="10,000">Subscribe to Pro</button>
+                        <button type="button" class="btn btn-outline js-plan-trigger is-paused-plan" data-plan="pro" disabled aria-disabled="true" style="opacity:0.75; cursor:not-allowed;"><i class="fas fa-clock"></i> Checkout Paused (Pending Verification)</button>
                     </div>
 
                     <!-- Max -->
-                    <div class="pricing-card">
+                    <div class="pricing-card" data-plan-card="max">
                         <div class="pricing-header">
                             <h3>Max</h3>
                             <p>Deep reasoning &amp; high-volume team workflows</p>
@@ -182,39 +190,41 @@
                         </div>
                         <div class="annual-note" data-monthly="22,000 credits/month · $29/mo · Cancel anytime" data-annual="264,000 credits/yr ($278.40/yr — Save 20%)">22,000 credits/month · $29/mo · Cancel anytime</div>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> <span><strong>22,000</strong> credits / month</span></li>
-                            <li><i class="fas fa-check"></i> <span>Unlocks <strong>Deep Reasoning Engine (18.0x)</strong></span></li>
-                            <li><i class="fas fa-check"></i> <span><strong>High Thinking</strong> &amp; priority queues</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>22,000</strong> credits / month (264,000/yr)</span></li>
+                            <li><i class="fas fa-check"></i> <span>Unlocks <strong>Deep Reasoning Engine (18.0x)</strong> + High Thinking</span></li>
                             <li><i class="fas fa-check"></i> <span><strong>Live Web Search</strong> (50 searches/day)</span></li>
-                            <li><i class="fas fa-check"></i> <span data-renew-note data-monthly="Files up to 50 MB + 50 seats · Auto-renews monthly" data-annual="Files up to 50 MB + 50 seats · Auto-renews annually">Files up to 50 MB + 50 seats · Auto-renews monthly</span></li>
+                            <li><i class="fas fa-check"></i> <span>PDF (150 pgs) &amp; ZIP (120 MB) · up to 50 MB/file</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>50</strong> team seats · 5,000 CRM contacts</span></li>
+                            <li><i class="fas fa-check"></i> <span data-renew-note data-monthly="Auto-renews monthly · Cancel anytime" data-annual="Auto-renews annually · Cancel anytime">Auto-renews monthly · Cancel anytime</span></li>
                         </ul>
-                        <button type="button" class="btn btn-outline js-plan-trigger" data-plan="max" data-plan-label="Max ($29/mo · 22,000 credits)" data-monthly-price="29" data-annual-price="278.40" data-monthly-credits="22,000">Subscribe to Max</button>
+                        <button type="button" class="btn btn-outline js-plan-trigger is-paused-plan" data-plan="max" disabled aria-disabled="true" style="opacity:0.75; cursor:not-allowed;"><i class="fas fa-clock"></i> Checkout Paused (Pending Verification)</button>
                     </div>
 
                     <!-- Ultra -->
-                    <div class="pricing-card">
+                    <div class="pricing-card" data-plan-card="ultra">
                         <div class="pricing-header">
                             <h3>Ultra</h3>
-                            <p>Maximum reasoning depth &amp; agency scale</p>
+                            <p>Maximum reasoning depth &amp; expanded workspace limits</p>
                         </div>
                         <div class="pricing-price">
                             <span class="amount" data-monthly="$49" data-annual="$39.20">$49</span><span class="period">/ mo</span>
                         </div>
                         <div class="annual-note" data-monthly="40,000 credits/month · $49/mo · Cancel anytime" data-annual="480,000 credits/yr ($470.40/yr — Save 20%)">40,000 credits/month · $49/mo · Cancel anytime</div>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> <span><strong>40,000</strong> credits / month</span></li>
-                            <li><i class="fas fa-check"></i> <span><strong>Maximum Deep Reasoning</strong> priority access</span></li>
-                            <li><i class="fas fa-check"></i> <span><strong>Max Thinking Depth</strong> &amp; longest context</span></li>
-                            <li><i class="fas fa-check"></i> <span><strong>Highest Live Web Search</strong> (150 searches/day)</span></li>
-                            <li><i class="fas fa-check"></i> <span data-renew-note data-monthly="Files up to 100 MB + 250 seats · Auto-renews monthly" data-annual="Files up to 100 MB + 250 seats · Auto-renews annually">Files up to 100 MB + 250 seats · Auto-renews monthly</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>40,000</strong> credits / month (480,000/yr)</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>Deep Reasoning (18.0x)</strong> + Max Thinking Depth</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>Live Web Search</strong> (150 searches/day)</span></li>
+                            <li><i class="fas fa-check"></i> <span>PDF (400 pgs) &amp; ZIP (300 MB) · up to 100 MB/file</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong>250</strong> team seats · 25,000 CRM contacts</span></li>
+                            <li><i class="fas fa-check"></i> <span data-renew-note data-monthly="Auto-renews monthly · Cancel anytime" data-annual="Auto-renews annually · Cancel anytime">Auto-renews monthly · Cancel anytime</span></li>
                         </ul>
-                        <button type="button" class="btn btn-outline js-plan-trigger" data-plan="ultra" data-plan-label="Ultra ($49/mo · 40,000 credits)" data-monthly-price="49" data-annual-price="470.40" data-monthly-credits="40,000">Subscribe to Ultra</button>
+                        <button type="button" class="btn btn-outline js-plan-trigger is-paused-plan" data-plan="ultra" disabled aria-disabled="true" style="opacity:0.75; cursor:not-allowed;"><i class="fas fa-clock"></i> Checkout Paused (Pending Verification)</button>
                     </div>
                 </div>
 
                 <div class="pricing-catalog-wrap">
                     <h2>All 10 Live AI Tools Included in Every Plan</h2>
-                    <p class="routing-matrix-sub">Inspect every live workspace publicly with zero login wall — your subscription unlocks expanded credits, advanced engines, and higher daily quotas across all 10 tools.</p>
+                    <p class="routing-matrix-sub">Try guest previews in AI Chat and Content Generation right away, or sign in free with 100 welcome credits for cloud AI tools and saved workspace data.</p>
                     <div class="pricing-catalog-grid">
                         <a href="/tools/ai-chatbot" class="pricing-catalog-item"><strong><i class="fas fa-comments"></i> 01. AI Chatbot</strong><span>Multi-model reasoning assistant with file analysis &amp; web search.</span></a>
                         <a href="/tools/content-generator" class="pricing-catalog-item"><strong><i class="fas fa-pen-nib"></i> 02. Content Generation</strong><span>Blogs, product descriptions, email drafts, and copywriting.</span></a>
@@ -267,42 +277,14 @@
                         </tbody>
                     </table>
                     <p style="margin-top: 18px; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.65;">
-                        All paid plans renew automatically at your selected billing interval and can be cancelled anytime before the next billing cycle via Account Settings or <a href="mailto:billing@jevexa.net" style="color: var(--cyan); text-decoration: underline;">billing@jevexa.net</a>.
-                        Digital credits unlock automatically within seconds (15 min max) — see <a href="/service-delivery-policy" style="color: var(--cyan); text-decoration: underline;">Service Delivery Policy</a> and <a href="/refund-policy" style="color: var(--cyan); text-decoration: underline;">7-Day Refund Policy</a> (&lt;10% credits used).
+                        When online checkout resumes after gateway verification, paid plans renew automatically and can be cancelled anytime before the next billing cycle via Account Settings or <a href="mailto:billing@jevexa.net" style="color: var(--cyan); text-decoration: underline;">billing@jevexa.net</a>.
+                        See our <a href="/service-delivery-policy" style="color: var(--cyan); text-decoration: underline;">Service Delivery Policy</a> and <a href="/refund-policy" style="color: var(--cyan); text-decoration: underline;">7-Day Refund Policy</a> (&lt;10% credits used).
                         <strong>Email Support: Response within 24 hours (Mon–Sat).</strong>
-                        <a href="/checkout" style="color: var(--cyan); text-decoration: underline; margin-left: 6px;">Go to Checkout Summary →</a>
                     </p>
                 </div>
             </div>
         </section>
     </main>
-
-    <!-- Instant Activation / Payment Request Modal -->
-    <div id="pricingActivationModal" class="auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pricingActivationTitle">
-        <div class="auth-modal-card" style="max-width: 480px;">
-            <button type="button" id="closePricingActivation" class="auth-modal-close" aria-label="Close"><i class="fas fa-times"></i></button>
-            <div class="auth-modal-head">
-                <div class="badge" style="margin-bottom: 10px;"><i class="fas fa-bolt"></i> SUBSCRIPTION CHECKOUT</div>
-                <h2 id="pricingActivationTitle">Activate Paid SaaS Plan</h2>
-                <p id="pricingActivationDesc" style="color: var(--text-secondary); font-size: 0.92rem;">Submit your contact email or WhatsApp to receive your payment checkout link and instant credit activation.</p>
-            </div>
-            <form id="pricingActivationForm" style="display:flex; flex-direction:column; gap:14px; margin-top:16px;">
-                <input type="hidden" id="pricingActPlan" value="pro">
-                <input type="hidden" id="pricingActCycle" value="monthly">
-                <div>
-                    <label for="pricingActEmail" style="display:block; margin-bottom:6px; font-size:0.85rem; color:var(--text-secondary);">Account Email *</label>
-                    <input type="email" id="pricingActEmail" required placeholder="you@company.com" class="form-input" style="width:100%; padding:11px 14px; border-radius:10px; border:1px solid var(--border); background:rgba(255,255,255,0.04); color:#fff;">
-                </div>
-                <div>
-                    <label for="pricingActWhatsapp" style="display:block; margin-bottom:6px; font-size:0.85rem; color:var(--text-secondary);">WhatsApp (Optional for faster activation)</label>
-                    <input type="text" id="pricingActWhatsapp" placeholder="+92 323 7776107" class="form-input" style="width:100%; padding:11px 14px; border-radius:10px; border:1px solid var(--border); background:rgba(255,255,255,0.04); color:#fff;">
-                </div>
-                <div id="pricingActStatus" style="display:none; padding:10px 12px; border-radius:10px; font-size:0.88rem;"></div>
-                <button type="submit" id="pricingActSubmit" class="btn btn-primary" style="width:100%;">Request Activation &amp; Payment Link</button>
-                <a id="pricingCheckoutDirectLink" href="/checkout?plan=pro&cycle=monthly" class="btn btn-outline" style="width:100%; justify-content:center;">Open Full Checkout Summary</a>
-            </form>
-        </div>
-    </div>
 
     <footer class="footer">
         <div class="container">
@@ -328,7 +310,6 @@
                         <h4>Product</h4>
                         <a href="/#features">Features</a>
                         <a href="/pricing">Pricing</a>
-                        <a href="/checkout">Checkout</a>
                         <a href="/#how">Process</a>
                         <a href="/#faq">FAQ</a>
                     </div>
@@ -416,125 +397,22 @@
                 });
             });
 
-            const modal = document.getElementById('pricingActivationModal');
-            const closeBtn = document.getElementById('closePricingActivation');
-            const titleEl = document.getElementById('pricingActivationTitle');
-            const desc = document.getElementById('pricingActivationDesc');
-            const planInput = document.getElementById('pricingActPlan');
-            const cycleInput = document.getElementById('pricingActCycle');
-            const statusBox = document.getElementById('pricingActStatus');
-            const form = document.getElementById('pricingActivationForm');
-            const submitBtn = document.getElementById('pricingActSubmit');
-            let modalReturnFocus = null;
-            const closePricingModal = () => {
-                if (!modal) return;
-                modal.classList.add('hidden');
-                document.body.style.overflow = '';
-                if (modalReturnFocus instanceof HTMLElement && modalReturnFocus.isConnected) modalReturnFocus.focus({ preventScroll: true });
-                modalReturnFocus = null;
-            };
-
-            document.querySelectorAll('.js-plan-trigger').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    modalReturnFocus = document.activeElement;
-                    const plan = btn.getAttribute('data-plan') || 'pro';
-                    const isAnnual = billingCycle === 'annual';
-                    const cycleParam = isAnnual ? 'annual' : 'monthly';
-                    const price = isAnnual ? btn.getAttribute('data-annual-price') : btn.getAttribute('data-monthly-price');
-                    const label = btn.getAttribute('data-plan-label') || plan.toUpperCase();
-                    const planTitle = plan.charAt(0).toUpperCase() + plan.slice(1);
-                    try {
-                        sessionStorage.setItem('jevexa_checkout_plan', plan);
-                        sessionStorage.setItem('jevexa_checkout_cycle', cycleParam);
-                    } catch (_) {}
-                    planInput.value = plan;
-                    cycleInput.value = isAnnual ? 'yearly' : 'monthly';
-                    if (titleEl) {
-                        titleEl.textContent = `Subscribe to ${planTitle} (${isAnnual ? 'Annual' : 'Monthly'})`;
-                    }
-                    const checkoutDirectLink = document.getElementById('pricingCheckoutDirectLink');
-                    if (checkoutDirectLink) {
-                        checkoutDirectLink.href = `/checkout?plan=${encodeURIComponent(plan)}&cycle=${cycleParam}`;
-                    }
-                    desc.textContent = `Selected: ${label} (${isAnnual ? 'Annual Plan — $' + price + '/yr' : 'Monthly Plan — $' + price + '/mo'}). Auto-renews with cancel-anytime control.`;
-                    statusBox.style.display = 'none';
-                    modal.classList.remove('hidden');
-                    document.body.style.overflow = 'hidden';
-                    closeBtn?.focus({ preventScroll: true });
-                });
-            });
-
-            closeBtn?.addEventListener('click', closePricingModal);
-            modal?.addEventListener('click', (e) => { if (e.target === modal) closePricingModal(); });
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') {
-                    if (navLinks?.classList.contains('open')) closeMobileDrawer();
-                    if (modal && !modal.classList.contains('hidden')) closePricingModal();
-                }
-            });
-
-            form?.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                const email = document.getElementById('pricingActEmail')?.value?.trim() || '';
-                const whatsapp = document.getElementById('pricingActWhatsapp')?.value?.trim() || '';
-                submitBtn.disabled = true;
-                submitBtn.textContent = 'Submitting…';
-                statusBox.style.display = 'none';
-                try {
-                    const res = await fetch('/api/billing/request-activation', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            plan: planInput.value,
-                            cycle: cycleInput.value,
-                            email,
-                            whatsapp
-                        })
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    statusBox.style.display = 'block';
-                    if (res.ok && data.ok) {
-                        statusBox.style.background = 'rgba(34,197,94,0.15)';
-                        statusBox.style.color = '#4ade80';
-                        statusBox.textContent = data.message || 'Activation request submitted! Check your inbox within 24 hours (Mon–Sat).';
-                        form.reset();
-                    } else {
-                        statusBox.style.background = 'rgba(239,68,68,0.15)';
-                        statusBox.style.color = '#f87171';
-                        statusBox.textContent = data.error || 'Could not submit request. Please email hello@jevexa.net.';
-                    }
-                } catch {
-                    statusBox.style.display = 'block';
-                    statusBox.style.background = 'rgba(239,68,68,0.15)';
-                    statusBox.style.color = '#f87171';
-                    statusBox.textContent = 'Network error. Please email hello@jevexa.net.';
-                } finally {
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = 'Request Activation & Payment Link';
-                }
-            });
-
             try {
-                const params = new URLSearchParams(window.location.search || '');
-                const requestedPlan = (params.get('plan') || '').trim().toLowerCase();
-                const cardSelectorMap = {
-                    free: 'free', welcome: 'free', starter: 'lite', lite: 'lite',
-                    pro: 'pro',
-                    business: 'max', max: 'max',
-                    ultra: 'ultra'
-                };
+                const params = new URLSearchParams(window.location.search);
+                const requestedPlan = (params.get('plan') || '').toLowerCase().trim();
+                const cardSelectorMap = { free: 'free', lite: 'lite', starter: 'lite', pro: 'pro', max: 'max', business: 'max', ultra: 'ultra' };
                 const targetPlan = cardSelectorMap[requestedPlan];
                 if (targetPlan) {
+                    const targetCard = document.querySelector(`[data-plan-card="${targetPlan}"]`);
                     const targetTrigger = targetPlan === 'free'
-                        ? document.querySelector('.pricing-card a[href="/signup"]')
-                        : document.querySelector(`.js-plan-trigger[data-plan="${targetPlan}"]`);
-                    const targetCard = targetTrigger?.closest('.pricing-card');
+                        ? targetCard?.querySelector('a[href="/signup"]')
+                        : targetCard;
                     if (targetCard) {
                         setTimeout(() => {
                             targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             targetCard.style.borderColor = '#22d3ee';
                             targetCard.style.boxShadow = '0 0 0 2px rgba(34, 211, 238, 0.45), 0 24px 60px rgba(139, 92, 246, 0.28)';
-                            targetTrigger.focus({ preventScroll: true });
+                            targetTrigger?.focus?.({ preventScroll: true });
                         }, 180);
                     }
                 }

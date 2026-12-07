@@ -77,7 +77,7 @@ test("Static contract: script.js never persists jevexa_last_workspace or auto-op
   assert.doesNotMatch(scriptJs, /sessionStorage\.setItem\(['"]jevexa_last_workspace['"]/);
   assert.doesNotMatch(scriptJs, /localStorage\.getItem\(['"]jevexa_last_workspace['"]\)\s*===\s*['"]chatbot['"]/);
   assert.match(scriptJs, /function clearLastWorkspaceState\(\)/);
-  assert.match(contactHtml, /href="\/tools\/chatbot"[^>]*>\s*<span>Open AI Chatbot<\/span>/);
+  assert.match(contactHtml, /href="\/tools\/ai-chatbot"[^>]*>\s*<span>Open AI Chatbot<\/span>/);
 });
 
 test("Headless E2E: Normal website visit never auto-opens chatbot even with stale storage, while explicit triggers and routes work", async (t) => {
@@ -301,7 +301,7 @@ test("Headless E2E: Normal website visit never auto-opens chatbot even with stal
     await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
     state = await readUiState();
     assert.equal(state.chatOpenClass, true, "Clicking AI Chatbot launcher card must open #chatbotWindow");
-    assert.equal(state.pathname, "/tools/chatbot");
+    assert.equal(state.pathname, "/tools/ai-chatbot");
 
     await cdp.eval(`document.getElementById('chatBackToStudio').click();`);
     await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
@@ -322,13 +322,13 @@ test("Headless E2E: Normal website visit never auto-opens chatbot even with stal
       assert.equal(state.chatAriaHidden, "false");
     }
 
-    // 7. Browser Back from /tools/chatbot to '/' closes chatbot cleanly
+    // 7. Browser Back from /tools/ai-chatbot to '/' closes chatbot cleanly
     await navigateAndWait(`${baseUrl}/`);
     await cdp.eval(`document.getElementById('tryChatLink').click();`);
     await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
     state = await readUiState();
     assert.equal(state.chatOpenClass, true);
-    assert.equal(state.pathname, "/tools/chatbot");
+    assert.equal(state.pathname, "/tools/ai-chatbot");
 
     await cdp.eval(`window.history.back();`);
     await cdp.eval(`new Promise(r => setTimeout(r, 150))`);

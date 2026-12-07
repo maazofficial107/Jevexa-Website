@@ -131,6 +131,7 @@ test("Release 3: PayFast card checkout and signed ITN webhook verification", asy
 
   const payfastEnv = {
     ...baseEnv,
+    JEVEXA_PAYMENTS_ACTIVE: "true",
     PAYFAST_MERCHANT_ID: "10000100",
     PAYFAST_MERCHANT_KEY: "46f0cd694581a",
     PAYFAST_PASSPHRASE: "test-passphrase",
@@ -138,6 +139,14 @@ test("Release 3: PayFast card checkout and signed ITN webhook verification", asy
   };
 
   try {
+    // Paused by default when JEVEXA_PAYMENTS_ACTIVE is unset
+    const pausedRes = await worker.fetch(new Request("https://jevexa.net/api/billing/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer unit-token" },
+      body: JSON.stringify({ plan: "lite", cycle: "monthly", provider: "payfast" })
+    }), { ...baseEnv, PAYFAST_MERCHANT_ID: "10000100", PAYFAST_MERCHANT_KEY: "46f0cd694581a" });
+    assert.equal(pausedRes.status, 503);
+
     const res = await worker.fetch(new Request("https://jevexa.net/api/billing/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer unit-token" },
@@ -190,15 +199,14 @@ test("Release 4: Auth UI isolation, forgot password flow, scroll preservation, /
   assert.match(scriptJs, /PASSWORD_RECOVERY/);
   assert.doesNotMatch(stylesCss, /body\.login-open\s*\{\s*position:\s*fixed/);
 
-  // 2. Pricing modal styling + plan carry-over + digit wrap fix
+  // 2. Pricing modal styling + paused checkout banner + digit wrap fix
   assert.match(stylesCss, /\.auth-modal\s*\{[\s\S]*?position:\s*fixed/);
-  assert.match(pricingHtml, /jevexa_checkout_plan/);
-  assert.match(checkoutHtml, /data-checkout-plan="free"/);
-  assert.match(checkoutHtml, /data-checkout-plan="lite"/);
+  assert.match(pricingHtml, /pricing-pause-notice/);
+  assert.match(checkoutHtml, /Checkout Temporarily Paused/);
   assert.match(stylesCss, /\.amount\s*\{[\s\S]*?white-space:\s*nowrap/);
 
   // 3. Dedicated /security route & honest support & credit explainer
-  assert.match(securityHtml, /Enterprise-Grade <span class="gradient-text">Security<\/span>/);
+  assert.match(securityHtml, /Security &amp; <span class="gradient-text">Data Protection<\/span>/);
   assert.match(indexHtml, /1 Credit = 500 Tokens/);
   assert.match(indexHtml, /wa\.me\/923237776107/);
   assert.doesNotMatch(supportJs, /setTimeout\(async[\s\S]*?2000\)/);

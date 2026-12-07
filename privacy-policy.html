@@ -36,11 +36,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800;900&family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/styles.css">
-    <link rel="stylesheet" href="/premium.css">
+    <link rel="stylesheet" href="/assets/bundle.min.css">
 </head>
 <body>
     <div class="mesh-bg">
@@ -86,7 +86,7 @@
                 <span class="page-tag"><i class="fas fa-shield-alt"></i> Legal &amp; Compliance</span>
                 <h1 class="page-title">Privacy <span class="gradient-text">Policy</span></h1>
                 <p class="page-subtitle">Your trust is our paramount asset. We design our AI architecture with data isolation, minimal retention, and cryptographic protection by default.</p>
-                <p class="page-meta">Effective Date: December 1, 2026 · Version 2.2</p>
+                <p class="page-meta">Effective Date: December 7, 2026 · Version 2.3</p>
             </div>
 
             <article class="legal-wrapper glass">
@@ -102,18 +102,19 @@
                     <ul>
                         <li><strong>Account &amp; Authentication Credentials:</strong> When you register or authenticate via Supabase Auth (email/password or OAuth providers such as Google or GitHub), we store your primary email address, full name, profile picture URI (if provided by OAuth), unique user UUID, and account timestamp metadata.</li>
                         <li><strong>Subscription, Credit Balance &amp; Transaction Ledger:</strong> To power our credit wallet and subscription plans, we maintain records of your active plan tier, monthly credit allocations, welcome grants (100 free credits upon verified registration), usage deductions, billing references, and idempotency request logs.</li>
-                        <li><strong>AI Prompts, Sequences &amp; Uploaded Assets:</strong> When using the AI Chatbot, Content Generation, Email &amp; Outreach AI, Mini CRM, or Document AI &amp; OCR workspaces, prompts, contact/sequence drafts you choose to store, documents (PDF, TXT), and images are transmitted over encrypted TLS 1.3 to our Cloudflare Worker proxy and stored under strict Row Level Security (RLS). You are responsible for ensuring you have lawful rights and permission to process any recipient contact details you enter.</li>
-                        <li><strong>Technical &amp; Telemetry Data:</strong> IP address, device user-agent, operating system, and request headers for rate limiting, DDoS prevention, anti-abuse measures, and automated session maintenance.</li>
+                        <li><strong>AI Prompts, Sequences &amp; Uploaded Assets:</strong> When you use signed-in AI workspaces (AI Chatbot, Content Generation, Email &amp; Outreach AI, Mini CRM, Document AI &amp; OCR, Social Media Assistant, Business Analytics, Workflow Automation, or Data Management), your inputs and uploaded documents/images are transmitted over encrypted TLS to our Cloudflare Worker proxy and upstream AI inference providers to generate outputs. Chat threads, workspace memories, CRM contacts, saved outreach sequences, and support tickets you create are stored in your Supabase PostgreSQL account under Row Level Security (RLS) until you delete them. Guest/offline previews in Document OCR, Social, Analytics, Workflows, and Data Management run locally in your browser.</li>
+                        <li><strong>Technical &amp; Telemetry Data:</strong> IP address, device user-agent, and request headers are processed transiently for rate limiting, Turnstile abuse prevention, DDoS shielding, and session security.</li>
                     </ul>
                 </section>
 
                 <section class="legal-section">
-                    <h2><i class="fas fa-network-wired"></i> 3. AI Processing &amp; Third-Party Inference Providers</h2>
-                    <p>JEVEXA utilizes an enterprise multi-provider cloud inference architecture with automatic failover to guarantee 99.9% uptime and responsive performance.</p>
+                    <h2><i class="fas fa-network-wired"></i> 3. AI Processing, Sub-Processors &amp; Retention</h2>
+                    <p>JEVEXA routes AI requests through a multi-provider cloud inference setup with automatic fallback to improve availability (without claiming an absolute uptime SLA).</p>
                     <ul>
-                        <li><strong>Transient Inference Only:</strong> Your queries are processed transiently to produce your requested output. We do not sell your personal prompts or generated outputs to data brokers.</li>
-                        <li><strong>No Model Training on Private Data:</strong> Our commercial API agreements with upstream enterprise AI providers explicitly prohibit using customer API inputs and outputs to train underlying foundational models.</li>
-                        <li><strong>Untrusted Data Encapsulation:</strong> All user inputs and attached files are encapsulated as untrusted client data in system boundaries, preventing prompt leakage or unauthorized cross-session data contamination.</li>
+                        <li><strong>Sub-Processors:</strong> We rely on trusted infrastructure sub-processors to operate the Services: <strong>Supabase</strong> (authentication and PostgreSQL storage with RLS), <strong>Cloudflare</strong> (Workers edge compute, static hosting, WAF, and Turnstile), <strong>AI Inference Providers</strong> (Google Gemini, Groq, and OpenRouter), <strong>Resend</strong> (transactional support/contact email notifications), and authorized <strong>Payment Processors</strong> (when active; currently paused pending verification).</li>
+                        <li><strong>No Sale of Prompts &amp; Commercial API Protections:</strong> We do not sell your prompts, contacts, or generated outputs. Upstream AI API traffic is governed by commercial API terms that prohibit training foundational models on customer API requests.</li>
+                        <li><strong>Data Retention Periods:</strong> Account profile, credit ledger, chat sessions, workspace memories, CRM contacts, and saved sequences are retained while your account remains active or until you delete them. Support and contact inquiries are retained for up to 24 months for service resolution and recordkeeping unless earlier deletion is requested. Security/rate-limit logs are transient.</li>
+                        <li><strong>Cookies &amp; Browser Storage:</strong> JEVEXA uses essential local storage and session tokens (such as Supabase authentication tokens and UI/theme preference keys) strictly to keep you signed in and remember your workspace preferences. We do not use third-party advertising or cross-site tracking cookies.</li>
                     </ul>
                 </section>
 
@@ -123,7 +124,7 @@
                     <ul>
                         <li><strong>Row Level Security (RLS):</strong> All Supabase PostgreSQL tables enforce strict Row Level Security policies. Users can only query and read their own credit balance, transactions, and session state.</li>
                         <li><strong>Edge Proxy Protection:</strong> All traffic terminates at Cloudflare edge workers with automated rate limiting, WAF (Web Application Firewall), DDoS shielding, and modern HTTP/3 and TLS 1.3 encryption.</li>
-                        <li><strong>Zero Credit Card Storage:</strong> Payment checkouts are conducted via PCI-DSS compliant authorized third-party payment processors (including Safepay, PayFast, and authorized card/banking gateways). JEVEXA servers never touch, collect, or store full credit card numbers, CVVs, or bank credentials.</li>
+                        <li><strong>Zero Credit Card Storage:</strong> JEVEXA servers never collect, process, or store raw credit card numbers, CVVs, or bank credentials. When online checkout is active, card processing is handled exclusively by authorized third-party payment processors (currently paused while gateway verification finishes).</li>
                     </ul>
                 </section>
 
@@ -143,7 +144,7 @@
                     <ul>
                         <li><strong>Right to Access &amp; Portability:</strong> You may request an export of your account details, credit ledger, and ticket communications at any time.</li>
                         <li><strong>Right to Rectification:</strong> You can update your display name and email via your Account Settings panel.</li>
-                        <li><strong>Right to Erasure ("Right to Be Forgotten"):</strong> Upon written request, we will permanently purge your account record, authentication references, and associated usage records from our active database within 30 business days.</li>
+                        <li><strong>Right to Erasure ("Right to Be Forgotten"):</strong> Upon written request to <a href="mailto:hello@jevexa.net" style="color:var(--cyan);">hello@jevexa.net</a>, we will permanently purge your account record, authentication references, and associated workspace/usage data within <strong>30 days (~1 month)</strong>, except where minimal billing/legal records must be retained by law.</li>
                     </ul>
                 </section>
 
@@ -188,7 +189,6 @@
                         <h4>Product</h4>
                         <a href="/#features">Features</a>
                         <a href="/pricing">Pricing</a>
-                        <a href="/checkout">Checkout</a>
                         <a href="/#how">Process</a>
                         <a href="/#faq">FAQ</a>
                     </div>

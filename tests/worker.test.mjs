@@ -505,7 +505,7 @@ test("pricing endpoint supports HEAD requests rejecting unauthenticated caller",
 test("Wrangler project explicitly targets the production Worker", async () => {
   const config = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
   assert.equal(config.name, "jevexa-website");
-  assert.deepEqual(config.assets.run_worker_first, ["/api/*", "/config.js", "/404", "/404.html", "/login", "/signup", "/tools/*"]);
+  assert.equal(config.assets.run_worker_first, true);
 });
 
 test("local development uses the Worker on port 8788 and ignores local credentials", async () => {
@@ -600,10 +600,10 @@ test("signup does not log Supabase user response data", async () => {
   assert.doesNotMatch(script, /console\.log\(['"]Account created:/i);
 });
 
-test("signup and OAuth redirects stay on the current environment origin", async () => {
+test("signup and OAuth redirects use getCanonicalAuthRedirectUrl() to isolate environments and canonicalize www", async () => {
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
-  assert.match(script, /emailRedirectTo:\s*window\.location\.origin/);
-  assert.equal((script.match(/redirectTo:\s*window\.location\.origin/g) || []).length, 3);
+  assert.match(script, /emailRedirectTo:\s*getCanonicalAuthRedirectUrl\(\)/);
+  assert.equal((script.match(/redirectTo:\s*getCanonicalAuthRedirectUrl\(\)/g) || []).length, 3);
   assert.doesNotMatch(script, /(?:email)?redirectTo:\s*['"]https:\/\/jevexa\.net['"]/);
 });
 
@@ -7189,6 +7189,32 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   );
   assert.equal(workersDevHttpRes.status, 301);
   assert.equal(workersDevHttpRes.headers.get("Location"), "https://jevexa-website.workers.dev/about");
+
+  // 2b. www.jevexa.net (both http:// and https://) cleanly 301-redirects to https://jevexa.net with path & query preserved
+  const wwwCases = [
+    { input: "http://www.jevexa.net/", method: "GET", expectedLocation: "https://jevexa.net/" },
+    { input: "https://www.jevexa.net/", method: "GET", expectedLocation: "https://jevexa.net/" },
+    { input: "http://www.jevexa.net/pricing?plan=pro&cycle=annual", method: "GET", expectedLocation: "https://jevexa.net/pricing?plan=pro&cycle=annual" },
+    { input: "https://www.jevexa.net/pricing?plan=pro&cycle=annual", method: "HEAD", expectedLocation: "https://jevexa.net/pricing?plan=pro&cycle=annual" },
+    { input: "https://www.jevexa.net/login?next=%2Fpricing", method: "GET", expectedLocation: "https://jevexa.net/login?next=%2Fpricing" },
+    { input: "https://www.jevexa.net/forgot-password", method: "GET", expectedLocation: "https://jevexa.net/forgot-password" },
+    { input: "https://www.jevexa.net/tools/ai-chatbot?ref=nav", method: "GET", expectedLocation: "https://jevexa.net/tools/ai-chatbot?ref=nav" },
+    { input: "https://www.jevexa.net/api/health", method: "GET", expectedLocation: "https://jevexa.net/api/health" }
+  ];
+  for (const tc of wwwCases) {
+    const res = await worker.fetch(new Request(tc.input, { method: tc.method }), mockAssetsEnv);
+    assert.equal(res.status, 301, `${tc.method} ${tc.input} must return 301`);
+    assert.equal(res.headers.get("Location"), tc.expectedLocation, `${tc.method} ${tc.input} Location mismatch`);
+    assert.equal(res.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
+  }
+
+  // 2c. CORS OPTIONS preflight on www.jevexa.net does not redirect (returns 204)
+  const wwwOptionsRes = await worker.fetch(
+    new Request("https://www.jevexa.net/api/auth/bootstrap", { method: "OPTIONS" }),
+    mockAssetsEnv
+  );
+  assert.equal(wwwOptionsRes.status, 204);
+  assert.equal(wwwOptionsRes.headers.get("Access-Control-Allow-Origin"), "*");
 
   // 3. Health check and POST requests are not disrupted by plain http / x-forwarded-proto
   const healthHttpRes = await worker.fetch(

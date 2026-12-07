@@ -179,13 +179,21 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
     globalThis.fetch = origFetch;
   }
 
-  // 4. Auth routes (/login, /signup, /forgot-password, /reset-password) serve SSR HTML with noindex
+  // 4. Auth routes (/login, /signup, /forgot-password, /reset-password) serve SSR HTML with noindex and canonical URL
   for (const route of ["/login", "/signup", "/forgot-password", "/reset-password"]) {
     const res = await worker.fetch(new Request(`https://jevexa.net${route}`), baseEnv);
     assert.equal(res.status, 200, `${route} must return 200`);
     const html = await res.text();
     assert.match(html, /<meta\s+name="robots"\s+content="noindex, follow"/i, `${route} must emit noindex`);
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://jevexa\\.net${route}">`, "i"), `${route} must emit canonical link`);
+    assert.match(html, new RegExp(`<meta property="og:url" content="https://jevexa\\.net${route}">`, "i"), `${route} must emit og:url`);
   }
+
+  // 5. script.js uses getCanonicalAuthRedirectUrl() for OAuth, signup email redirect, and password reset
+  const scriptSrc = readProjectFile("script.js");
+  assert.doesNotMatch(scriptSrc, /redirectTo:\s*window\.location\.origin/, "Auth OAuth/reset calls must use getCanonicalAuthRedirectUrl()");
+  assert.doesNotMatch(scriptSrc, /emailRedirectTo:\s*window\.location\.origin/, "Signup emailRedirectTo must use getCanonicalAuthRedirectUrl()");
+  assert.match(scriptSrc, /if\s*\(host === 'jevexa\.net' \|\| host === 'www\.jevexa\.net'\)\s*\{\s*return 'https:\/\/jevexa\.net';/);
 });
 
 test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-Viewport Responsive E2E", async (t) => {
@@ -892,9 +900,9 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
         mobile: vp.mobile
       });
 
-      for (const route of ["/", "/pricing", "/checkout", "/about", "/contact"]) {
+      for (const route of ["/", "/pricing", "/checkout", "/about", "/contact", "/security", "/privacy-policy", "/terms", "/refund-policy", "/service-delivery-policy"]) {
         await goto(`${baseUrl}${route}`);
-        const metrics = await cdp.eval(`(() => {
+        const metrics = await cdp.eval(`(async () => {
           const docOverflow = document.documentElement.scrollWidth > window.innerWidth;
           const dupLogout = Boolean(document.getElementById('navLogoutBtn'));
           const toggle = document.querySelector('#jevexaAccountUI .jevexa-account-toggle');
@@ -914,10 +922,26 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
           const dropdownLogoutCount = document.querySelectorAll('#jevexaProfilePanel [data-account-action="logout"]').length;
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
+          // Open mobile drawer on <= 1024px and verify drawer fits viewport + single mobile logout item
+          let drawerOk = true;
+          let drawerLogoutCount = 0;
+          if (window.innerWidth <= 1024 && mobileBtn) {
+            mobileBtn.click();
+            const navLinksEl = document.getElementById('navLinks');
+            const dur = parseFloat(getComputedStyle(navLinksEl).transitionDuration || '0');
+            if (dur > 0) await new Promise(r => setTimeout(r, Math.ceil(dur * 1000) + 40));
+            const drawerRect = navLinksEl?.getBoundingClientRect();
+            drawerLogoutCount = Array.from(document.querySelectorAll('#navLinks [data-account-drawer-action="logout"]')).filter(el => el.offsetParent !== null).length;
+            drawerOk = Boolean(navLinksEl?.classList.contains('open') && drawerRect && drawerRect.left >= 0 && drawerRect.right <= window.innerWidth + 1 && drawerLogoutCount === 1);
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          }
+
           return {
             docOverflow,
             dupLogout,
             dropdownLogoutCount,
+            drawerOk,
+            drawerLogoutCount,
             toggleInsideViewport: toggleRect ? (toggleRect.left >= 0 && toggleRect.right <= window.innerWidth + 1) : false,
             badgeInsideViewport: badgeRect ? (badgeRect.left >= 0 && badgeRect.right <= window.innerWidth + 1) : false,
             panelInsideViewport: panelRect && panelRect.width > 0 ? (panelRect.left >= 0 && panelRect.right <= window.innerWidth + 1) : false,
@@ -929,6 +953,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
         assert.equal(metrics.docOverflow, false, `${vp.label} ${route} must have zero horizontal overflow`);
         assert.equal(metrics.dupLogout, false, `${vp.label} ${route} must have zero #navLogoutBtn`);
         assert.equal(metrics.dropdownLogoutCount, 1, `${vp.label} ${route} must have single Logout inside dropdown`);
+        assert.equal(metrics.drawerOk, true, `${vp.label} ${route} mobile drawer must fit viewport with 1 logout button (got count=${metrics.drawerLogoutCount})`);
         assert.equal(metrics.toggleInsideViewport, true, `${vp.label} ${route} account pill must fit inside viewport`);
         assert.equal(metrics.badgeInsideViewport, true, `${vp.label} ${route} credits badge must fit inside viewport`);
         assert.equal(metrics.panelInsideViewport, true, `${vp.label} ${route} account dropdown must not clip off-screen`);
@@ -940,6 +965,49 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
         }
       }
     }
+
+    // Verify standalone /pricing page logout via nav-auth.js (idempotent, clears storage & UI)
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await goto(`${baseUrl}/pricing`);
+    serverDelayMs = 150;
+    const standaloneLogoutBefore = authCalls.logout;
+    await cdp.eval(`
+      document.querySelector('#jevexaAccountUI .jevexa-account-toggle').click();
+      document.querySelector('#jevexaProfilePanel [data-account-action="logout"]').click();
+      window.JEVEXA_NAV_AUTH.logout();
+    `);
+    const standalonePostLogout = await cdp.eval(`({
+      hasAccountUi: Boolean(document.getElementById('jevexaAccountUI')),
+      badgeHidden: document.getElementById('creditsBadge')?.style.display === 'none',
+      ctaShown: document.querySelector('.nav-cta-group')?.hidden === false,
+      persistedSession: localStorage.getItem('jevexa_persisted_session'),
+      sbToken: localStorage.getItem('sb-test-auth-token')
+    })`);
+    assert.equal(standalonePostLogout.hasAccountUi, false, "Standalone nav-auth logout must remove account UI immediately");
+    assert.equal(standalonePostLogout.badgeHidden, true);
+    assert.equal(standalonePostLogout.ctaShown, true);
+    assert.equal(standalonePostLogout.persistedSession, null);
+    assert.equal(standalonePostLogout.sbToken, null);
+    await cdp.eval(`new Promise(r => setTimeout(r, 250))`);
+    serverDelayMs = 0;
+    assert.equal(authCalls.logout - standaloneLogoutBefore, 1, "Standalone nav-auth logout must be idempotent across concurrent calls");
+
+    // Verify auth modal fits cleanly at Mobile 320px without horizontal overflow
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 700, deviceScaleFactor: 2, mobile: true });
+    await goto(`${baseUrl}/`, "typeof window.openAuthModal === 'function'");
+    const modal320 = await cdp.eval(`(() => {
+      window.openAuthModal('signup');
+      const box = document.querySelector('#loginModal .login-box')?.getBoundingClientRect();
+      const closeBtn = document.querySelector('#loginModal .login-close')?.getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        boxFits: box ? (box.left >= 0 && box.right <= window.innerWidth + 1) : false,
+        closeReachable: closeBtn ? (closeBtn.left >= 0 && closeBtn.right <= window.innerWidth + 1 && closeBtn.top >= 0) : false
+      };
+    })()`);
+    assert.equal(modal320.overflow, false, "Auth modal at 320px must not cause horizontal overflow");
+    assert.equal(modal320.boxFits, true, "Auth modal card must fit within 320px viewport");
+    assert.equal(modal320.closeReachable, true, "Auth modal close button must be reachable at 320px");
 
     assert.deepEqual(pageErrors, [], `Expected zero uncaught runtime exceptions, got: ${pageErrors.join("; ")}`);
   } finally {

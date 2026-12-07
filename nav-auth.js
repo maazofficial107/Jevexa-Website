@@ -261,6 +261,7 @@
                 } catch (_) {
                 } finally {
                     clearTimeout(tid);
+                    clearAuthStorage();
                 }
             }
         })();

@@ -967,7 +967,7 @@ section { padding: 100px 0; position: relative; }
 
 /* Anti-Flash Session Hydration Guard */
 .jevexa-authenticated-pending .nav-cta-group,
-.jevexa-authenticated-pending .nav-link-mobile {
+.jevexa-authenticated-pending .nav-link-mobile[data-auth-state-item="logged-out"] {
     display: none !important;
 }
 .jevexa-authenticated-pending .credits-badge {

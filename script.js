@@ -981,13 +981,23 @@ function closeLogin(clearPending = false) {
         if (name) name.value = '';
         const resetEmail = document.getElementById('forgotResetEmail');
         if (resetEmail) resetEmail.value = '';
+        const recNewPw = document.getElementById('recoveryNewPassword');
+        if (recNewPw) recNewPw.value = '';
+        const recConfirmPw = document.getElementById('recoveryConfirmPassword');
+        if (recConfirmPw) recConfirmPw.value = '';
+        const forgotStatus = document.getElementById('forgotResetStatus');
+        if (forgotStatus) { forgotStatus.hidden = true; forgotStatus.textContent = ''; forgotStatus.dataset.state = ''; }
+        const recStatus = document.getElementById('passwordRecoveryStatus');
+        if (recStatus) { recStatus.hidden = true; recStatus.textContent = ''; recStatus.dataset.state = ''; }
         const err = document.getElementById('loginError');
         if (err) { err.textContent = ''; err.style.display = 'none'; }
         clearAuthMessage();
         authViewMode = isSignupMode ? 'signup' : 'login';
         syncAuthModeUI();
-        const submitBtn = modal.querySelector('.login-submit');
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.classList.remove('loading'); }
+        modal.querySelectorAll('.login-submit').forEach(btn => {
+            btn.disabled = false;
+            btn.classList.remove('loading');
+        });
         if (previousLoginFocus instanceof HTMLElement && previousLoginFocus.isConnected) {
             previousLoginFocus.focus({ preventScroll: true });
         }
@@ -1322,7 +1332,7 @@ async function loginWithGoogle() {
         const { error } = await withTimeout(
             supabaseClient.auth.signInWithOAuth({
                 provider: 'google',
-                options: { redirectTo: window.location.origin }
+                options: { redirectTo: getCanonicalAuthRedirectUrl() }
             }),
             12000,
             'Google sign-in timed out. Please try again.'
@@ -1354,7 +1364,7 @@ async function loginWithGithub() {
         const { error } = await withTimeout(
             supabaseClient.auth.signInWithOAuth({
                 provider: 'github',
-                options: { redirectTo: window.location.origin }
+                options: { redirectTo: getCanonicalAuthRedirectUrl() }
             }),
             12000,
             'GitHub sign-in timed out. Please try again.'
@@ -1399,6 +1409,7 @@ async function loginWithEmail() {
     }
 
     authBusy = true;
+    const submitRev = authStateRevision;
     setAuthButtonLoading(true, 'Signing in...');
 
     try {
@@ -1410,6 +1421,10 @@ async function loginWithEmail() {
             15000,
             'Sign-in request timed out. Please check your internet connection and try again.'
         );
+
+        if (authStateRevision !== submitRev || logoutInFlightPromise) {
+            return;
+        }
 
         if (error) {
             console.error('Email login error:', error);
@@ -1475,6 +1490,7 @@ async function createAccountWithEmail() {
     }
 
     authBusy = true;
+    const submitRev = authStateRevision;
     setAuthButtonLoading(true, 'Creating account...');
 
     try {
@@ -1487,12 +1503,16 @@ async function createAccountWithEmail() {
                         full_name: name,
                         name: name
                     },
-                    emailRedirectTo: window.location.origin
+                    emailRedirectTo: getCanonicalAuthRedirectUrl()
                 }
             }),
             15000,
             'Account creation timed out. Please check your internet connection and try again.'
         );
+
+        if (authStateRevision !== submitRev || logoutInFlightPromise) {
+            return;
+        }
 
         if (error) {
             console.error('Signup error:', error);
@@ -1511,6 +1531,9 @@ async function createAccountWithEmail() {
         if (data?.session) {
             if (data?.user) {
                 const wallet = await ensureAccountWalletProvisioned(data.session);
+                if (authStateRevision !== submitRev || logoutInFlightPromise) {
+                    return;
+                }
                 if (wallet) {
                     try {
                         localStorage.setItem('jevexa_persisted_credits', String(wallet.balance));
@@ -2737,7 +2760,7 @@ function openSettingsView(user) {
       if (actionName === 'reset-password') {
         const { error } = await withTimeout(
           supabaseClient.auth.resetPasswordForEmail(email, {
-            redirectTo: window.location.origin
+            redirectTo: getCanonicalAuthRedirectUrl()
           }),
           12000,
           'Password reset request timed out'
@@ -3036,6 +3059,7 @@ function syncAuthNavigation(user) {
         chatStatusText.dataset.connState = isOnlineNow ? 'online' : 'offline';
     }
     closeMobileMenu();
+    document.documentElement.classList.remove('jevexa-authenticated-pending');
 }
 
 function applyAuthState(user) {

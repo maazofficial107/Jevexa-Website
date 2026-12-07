@@ -9,6 +9,6 @@
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/config.js", "/404", "/404.html", "/login", "/signup", "/tools/*"]
+    "run_worker_first": true
   }
 }

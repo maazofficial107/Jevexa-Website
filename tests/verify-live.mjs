@@ -16,6 +16,9 @@ const urls = [
   'https://jevexa.net/tools/outreach',
   // Canonical Clean Subpages
   'https://jevexa.net/pricing',
+  'https://jevexa.net/login',
+  'https://jevexa.net/signup',
+  'https://jevexa.net/forgot-password',
   'https://jevexa.net/about',
   'https://jevexa.net/security',
   'https://jevexa.net/contact',
@@ -46,6 +49,37 @@ const urls = [
   'https://jevexa.net/config.js',
   'https://jevexa.net/api/health'
 ];
+
+async function checkUrlRaw(url, options = {}) {
+  const method = options.method || 'GET';
+  const customHeaders = options.headers || {};
+  return new Promise((resolve) => {
+    const req = https.request(url, {
+      method,
+      headers: {
+        'User-Agent': 'JevexaLiveVerification/2.0',
+        ...customHeaders
+      }
+    }, (res) => {
+      let data = '';
+      res.on('data', chunk => { if (data.length < 5000) data += chunk; });
+      res.on('end', () => {
+        resolve({
+          url,
+          method,
+          status: res.statusCode,
+          location: res.headers['location'] || null,
+          contentType: res.headers['content-type'] || 'none',
+          data
+        });
+      });
+    });
+    req.on('error', (err) => {
+      resolve({ url, method, status: 'ERROR', error: err.message, data: '' });
+    });
+    req.end();
+  });
+}
 
 async function checkUrl(url, options = {}, maxRedirects = 3) {
   const method = options.method || 'GET';
@@ -168,6 +202,25 @@ async function verifyLive() {
   const configOk = configRes.data.includes('window.JEVEXA_SUPABASE_CONFIG');
   if (!configOk) allOk = false;
   console.log(`${configOk ? '✅' : '❌'} Config Script Content: ${configOk ? 'Valid' : 'Invalid'}`);
+
+  // 6. www.jevexa.net -> https://jevexa.net 301 Redirects & Auth Bootstrap 401 Gate
+  console.log('\n--- 4. www -> apex 301 Redirects & Auth Gate ---');
+  const wwwChecks = [
+    { url: 'https://www.jevexa.net/', expectedLocation: 'https://jevexa.net/' },
+    { url: 'https://www.jevexa.net/pricing?plan=pro', expectedLocation: 'https://jevexa.net/pricing?plan=pro' },
+    { url: 'https://www.jevexa.net/login', expectedLocation: 'https://jevexa.net/login' }
+  ];
+  for (const w of wwwChecks) {
+    const r = await checkUrlRaw(w.url);
+    const pass = r.status === 301 && r.location === w.expectedLocation;
+    if (!pass) allOk = false;
+    console.log(`${pass ? '✅' : '❌'} ${r.status} ${w.url} -> ${r.location}`);
+  }
+
+  const unauthBootstrap = await checkUrlRaw('https://jevexa.net/api/auth/bootstrap', { method: 'POST' });
+  const bootstrapGateOk = unauthBootstrap.status === 401;
+  if (!bootstrapGateOk) allOk = false;
+  console.log(`${bootstrapGateOk ? '✅' : '❌'} POST https://jevexa.net/api/auth/bootstrap (unauthenticated) -> ${unauthBootstrap.status}`);
 
   console.log('\n==========================================================================');
   console.log(allOk ? 'ALL LIVE ENDPOINTS, WORKSPACES, HEAD & ASSETS VERIFIED (200 OK)!' : 'SOME CHECKS RETURNED NON-200');

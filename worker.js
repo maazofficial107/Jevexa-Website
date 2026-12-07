@@ -10367,7 +10367,8 @@ async function createSafepayCheckout(request, env) {
   // Prices and credits are server-owned; never accept client-submitted amounts.
   const price = cycle === "yearly" ? getAnnualPackagePrice(plan) : plan.monthlyPrice;
   const credits = plan.monthlyCredits * (cycle === "yearly" ? 12 : 1);
-  const origin = new URL(request.url).origin;
+  const rawReqUrl = new URL(request.url);
+  const origin = rawReqUrl.hostname.toLowerCase() === "www.jevexa.net" ? "https://jevexa.net" : rawReqUrl.origin;
 
   if (requestedProvider === "payfast" || (!stagingSandbox && !safepayLive && payfastReady)) {
     return createPayfastCheckout({ env, cfg, user, plan, planKey, cycle, price, credits, origin });
@@ -11344,7 +11345,8 @@ async function applyAuthPageMetadata(response, routePath) {
   let updatedHtml = html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(pageDesc)}">`)
-    .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${canonicalUrl}">`);
+    .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${canonicalUrl}">`)
+    .replace(/<meta property="og:url" content="[^"]*">/i, `<meta property="og:url" content="${canonicalUrl}">`);
   if (!/<meta\s+name="robots"/i.test(updatedHtml)) {
     updatedHtml = updatedHtml.replace(/<head([^>]*)>/i, '<head$1>\n  <meta name="robots" content="noindex, follow">');
   } else {

@@ -199,12 +199,13 @@ async function verifyLive() {
   // 5. Payload Validation
   const healthRes = await checkUrl('https://jevexa.net/api/health');
   let healthOk = false;
+  let healthParsed = null;
   try {
-    const parsed = JSON.parse(healthRes.data);
-    healthOk = parsed.ok === true && parsed.service === 'jevexa-worker';
+    healthParsed = JSON.parse(healthRes.data);
+    healthOk = healthParsed.ok === true && healthParsed.service === 'jevexa-worker';
   } catch (_) {}
   if (!healthOk) allOk = false;
-  console.log(`${healthOk ? '✅' : '❌'} Health Payload Integrity: ${healthOk ? 'Valid' : 'Invalid'}`);
+  console.log(`${healthOk ? '✅' : '❌'} Health Payload Integrity: ${healthOk ? JSON.stringify(healthParsed) : 'Invalid'}`);
 
   const configRes = await checkUrl('https://jevexa.net/config.js');
   const configOk = configRes.data.includes('window.JEVEXA_SUPABASE_CONFIG') && configRes.data.includes('"paymentsPaused":true');
@@ -213,9 +214,28 @@ async function verifyLive() {
 
   // 6. www.jevexa.net -> https://jevexa.net 301 Redirects, No-307 HTML Checks & Auth Bootstrap 401 Gate
   console.log('\n--- 4. www -> apex 301 Redirects, Zero-307 HTML & Auth Gate ---');
+  const httpWwwChecks = [
+    { url: 'http://www.jevexa.net/', expectedFinalUrl: 'https://jevexa.net/' },
+    { url: 'http://www.jevexa.net/pricing?plan=pro', expectedFinalUrl: 'https://jevexa.net/pricing?plan=pro' }
+  ];
+  for (const hw of httpWwwChecks) {
+    let curr = hw.url;
+    const hops = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await checkUrlRaw(curr);
+      hops.push(`${r.status}:${curr}`);
+      if (r.status === 301 && r.location) {
+        curr = new URL(r.location, curr).toString();
+      } else {
+        const pass = r.status === 200 && curr === hw.expectedFinalUrl && hops.slice(0, -1).every(h => h.startsWith('301:'));
+        if (!pass) allOk = false;
+        console.log(`${pass ? '✅' : '❌'} ${hops.join(' -> ')}`);
+        break;
+      }
+    }
+  }
+
   const wwwChecks = [
-    { url: 'http://www.jevexa.net/', expectedLocation: 'https://jevexa.net/' },
-    { url: 'http://www.jevexa.net/pricing?plan=pro', expectedLocation: 'https://jevexa.net/pricing?plan=pro' },
     { url: 'https://www.jevexa.net/', expectedLocation: 'https://jevexa.net/' },
     { url: 'https://www.jevexa.net/pricing?plan=pro', expectedLocation: 'https://jevexa.net/pricing?plan=pro' },
     { url: 'https://www.jevexa.net/login', expectedLocation: 'https://jevexa.net/login' }

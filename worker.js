@@ -9694,7 +9694,7 @@ async function handleSupportTicket(request, env) {
           },
           body: JSON.stringify({
             from: env.CONTACT_FROM_EMAIL || "onboarding@resend.dev",
-            to: ["maazofficial107@gmail.com"],
+            to: [env.CONTACT_TO_EMAIL || "maazofficial107@gmail.com"],
             reply_to: email,
             subject: `JEVEXA support ticket ${ticketId}: ${subject}`,
             html: `<div style="font-family:Arial,sans-serif;line-height:1.7"><h2>New JEVEXA support ticket</h2><p><strong>Ticket:</strong> ${escapeHtml(ticketId)}</p><p><strong>Name:</strong> ${escapeHtml(name)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Subject:</strong> ${escapeHtml(subject)}</p><p><strong>Message:</strong></p><p>${escapeHtml(message).replace(/\r?\n/g, "<br>")}</p></div>`

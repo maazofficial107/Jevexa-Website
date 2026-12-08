@@ -190,3 +190,22 @@ test('Codebase Integrity: index.html loads /config.js for worker and production 
   assert.ok(indexHtml.includes('/config.js'), 'index.html must reference /config.js');
   assert.ok(indexHtml.includes("location.hostname.endsWith('.workers.dev')"), 'index.html must support Cloudflare Workers preview domains');
 });
+
+test('Codebase Integrity: permanent jevexaai.com and support@jevexaai.com domain/email hygiene', () => {
+  const roots = [
+    ...fs.readdirSync('.').filter(f => /\.(html|js|mjs|css|jsonc|txt|xml|webmanifest)$/i.test(f) || f === '_headers'),
+    ...fs.readdirSync('blog').filter(f => f.endsWith('.html')).map(f => `blog/${f}`)
+  ];
+  const forbiddenPatterns = [
+    /jevexa\.net/i,
+    /support@jevexa\.(?!ai\.com)/i,
+    /(?:hello|billing|admin|contact)@jevexa(?:ai)?\.(?:net|ai|com)/i
+  ];
+
+  for (const relPath of roots) {
+    const content = fs.readFileSync(relPath, 'utf8');
+    for (const pattern of forbiddenPatterns) {
+      assert.doesNotMatch(content, pattern, `${relPath} must not contain retired domain/email pattern ${pattern}`);
+    }
+  }
+});

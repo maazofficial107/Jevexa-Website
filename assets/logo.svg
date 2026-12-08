@@ -1,1 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset=".5" stop-color="#6366f1"/><stop offset="1" stop-color="#22d3ee"/></linearGradient><linearGradient id="j" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c7d2fe"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="16" fill="#0a0a1f"/><rect x="2" y="2" width="60" height="60" rx="16" fill="none" stroke="url(#g)" stroke-width="3"/><circle cx="32" cy="32" r="22" fill="url(#g)" opacity=".18"/><path d="M40 16h8v26c0 8-6 13-15 13-8 0-14-4-15-11l8-2c1 3 3 5 7 5 5 0 7-3 7-7z" fill="url(#j)"/><circle cx="47" cy="13" r="4" fill="#22d3ee"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="jevRim" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="50%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#E879F9"/>
+    </linearGradient>
+    <radialGradient id="jevCore" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#22D3EE" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#070815" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="jevJ" x1="20" y1="16" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#E0E7FF"/>
+      <stop offset="100%" stop-color="#A5F3FC"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#070815"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" stroke="url(#jevRim)" stroke-width="2.2"/>
+  <circle cx="32" cy="32" r="24" fill="url(#jevCore)"/>
+  <polygon points="32,9 52,20.5 52,43.5 32,55 12,43.5 12,20.5" stroke="url(#jevRim)" stroke-width="1.6" stroke-opacity="0.72" fill="rgba(12,14,34,0.68)"/>
+  <polygon points="32,15 46.5,23.5 46.5,40.5 32,49 17.5,40.5 17.5,23.5" stroke="#22D3EE" stroke-width="1.1" stroke-opacity="0.32"/>
+  <path d="M32 9V15M52 20.5L46.5 23.5M52 43.5L46.5 40.5M32 55V49M12 43.5L17.5 40.5M12 20.5L17.5 23.5" stroke="#C4B5FD" stroke-width="1.05" stroke-opacity="0.32"/>
+  <path d="M29.5 18.5H41.5V36.8C41.5 43.2 37.1 47 30.6 47C26.1 47 22.6 45 21 41.3L25.7 38.6C26.6 40.6 28.2 41.7 30.4 41.7C33.7 41.7 35.5 39.9 35.5 36.4V23.6H29.5V18.5Z" fill="url(#jevJ)"/>
+  <circle cx="44" cy="18.2" r="3.6" fill="#22D3EE"/>
+  <circle cx="44" cy="18.2" r="6" stroke="#22D3EE" stroke-opacity="0.35" stroke-width="1.2"/>
+</svg>

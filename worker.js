@@ -11248,11 +11248,11 @@ function isLocalDevelopmentHost(hostname = "") {
 function buildContentSecurityPolicy({ upgradeInsecure = true } = {}) {
   const directives = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://challenges.cloudflare.com",
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://challenges.cloudflare.com https://static.cloudflareinsights.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com",
     "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://sandbox.api.getsafepay.com https://api.getsafepay.com https://sandbox.payfast.co.za https://www.payfast.co.za",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com https://sandbox.api.getsafepay.com https://api.getsafepay.com https://sandbox.payfast.co.za https://www.payfast.co.za",
     "frame-src 'self' https://challenges.cloudflare.com https://sandbox.api.getsafepay.com https://api.getsafepay.com https://sandbox.payfast.co.za https://www.payfast.co.za",
     "frame-ancestors 'self'",
     "object-src 'none'",

@@ -4,7 +4,7 @@
 - **Primary Permanent Domain:** `https://jevexaai.com` (`www.jevexaai.com` aliased to apex via Worker `301` redirect)
 - **Official Support & Billing Email:** `support@jevexaai.com` (Cloudflare Email Routing -> `support.jevexaai@gmail.com`)
 - **Repository:** `Jevexa-Website` (`fix/jevexa-audit-fixes-2026-12-08`)
-- **Cloudflare Worker Deployment:** `https://jevexa-website.maazofficial107.workers.dev` (Version ID: `aaf90d26-d783-4e48-b7d8-3b1d92bc00b9`)
+- **Cloudflare Worker Deployment:** `https://jevexa-website.maazofficial107.workers.dev` (Version ID: `ec0d451a-475f-4b79-97ec-dc89c5675f2b`)
 
 ---
 
@@ -61,23 +61,41 @@
 
 ---
 
-## 6. Automated Tests & Live Verification Matrix
+## 6. Flagship Luxury AI Studio Visual & Motion Upgrade (`jevexaai.com`)
+
+- **Custom Bespoke SVG "J / Neural Prism" Brand Emblem:**
+  - Replaced the generic square robot icon across navbar and footer on `index.html` and all 14 public/blog subpages with a custom geometric hexagonal neural prism + sculptural `J` vector emblem (`class="jevexa-brand-mark"`), paired with tracked `JEVEXA` / `AI STUDIO` wordmark typography.
+  - Added GPU-composited rotating conic aurora rim (`jevexaRimSpin`), subtle neural node pulse (`emblem-node`), and diagonal hover sheen while maintaining compact `63px` navbar height and zero CLS.
+  - Updated `assets/logo.svg`, `assets/favicon.svg`, and `site.webmanifest` to match the flagship emblem.
+- **Flagship Hero & Multi-Layered AI Studio Stage:**
+  - Upgraded the above-the-fold hero with an animated GPU dot/grid mesh (`.hero-grid-lines`), volumetric aurora mesh backdrop (`.hero-ambient-aurora`), shimmering eyebrow pill, and dual flagship CTAs (`Launch Free Workspace`, `Explore Live Tools`).
+  - Elevated `.hero-visual` into a multi-layered glassmorphic stage with a circular obsidian stage backdrop (`.hero-stage-backdrop`), rotating telemetry ring (`.orb-telemetry`), crystalline core facet grid (`.sphere-prism-grid`), floating obsidian capability cards (`.hero-orbit-card`), and live telemetry bar (`.hero-stage-telemetry`).
+- **Obsidian Frosted Glass Quick Workspace Launcher (`01`–`10`):**
+  - Upgraded `.tools-launcher-grid-compact .tool-launcher-card` to frosted obsidian glass with hairline borders, top specular highlights, interactive cursor spotlight tracking (`--mouse-x`, `--mouse-y` in `premium.js`), distinct emerald/cyan vs. warm amber/violet frosted lock hierarchy, icon glow, arrow translation, and tactile active press state.
+- **Site-Wide Luxury Polish, Scroll Choreography & CSP Hygiene:**
+  - Applied unified obsidian-and-aurora glass surfaces across navbar (`backdrop-filter: blur(18px)`), features, steps, pricing, showcase, FAQ, contact, and footer.
+  - Added fail-open `IntersectionObserver` scroll-reveal choreography in `premium.js` plus full `@media (prefers-reduced-motion: reduce)` pause rules in `premium.css`.
+  - Fixed a session-revalidation race condition in `syncAuthNavigation` (`script.js`) so background session checks no longer close an open mobile drawer when auth state hasn't changed.
+  - Added `https://static.cloudflareinsights.com` (`script-src`) and `https://cloudflareinsights.com` (`connect-src`) to CSP in `worker.js` and `_headers` so Cloudflare's automatic Web Analytics beacon runs with zero console errors.
+
+---
+
+## 7. Automated Tests & Live Verification Matrix
 
 ### Automated Checks (Post-Edit)
 
 | Check | Command | Result | Notes |
 | --- | --- | --- | --- |
-| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`292.5 KB`), 14 minified JS modules, 15/15 files valid |
-| Full Automated Test Suite | `npm test` | **PASS (340/340)** | 0 failures, 0 skipped; includes new `Test L` headless Quick Workspace Launcher E2E & `jevexaai.com` / `support@jevexaai.com` checks |
-| Wrangler Dry-Run Build | `npm run build` | **PASS** | `502.46 KiB` total / `107.68 KiB` gzip |
-| Cloudflare Production Deploy | `npm run deploy` | **PASS** | Version ID `aaf90d26-d783-4e48-b7d8-3b1d92bc00b9` (`https://jevexa-website.maazofficial107.workers.dev`) |
+| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`309.4 KB`), 14 minified JS modules, 15/15 files valid |
+| Full Automated Test Suite | `npm test` | **PASS (341/341)** | 0 failures, 0 skipped; includes `Test L` launcher E2E & `Test M` flagship emblem/spotlight/multi-viewport checks |
+| Cloudflare Production Deploy | `npm run deploy` | **PASS** | Version ID `ec0d451a-475f-4b79-97ec-dc89c5675f2b` (`https://jevexa-website.maazofficial107.workers.dev`) |
 
 ### Live Verification Checks (Post-Deploy)
 
 | Probe Target | Result | Observed Output |
 | --- | --- | --- |
-| `https://jevexaai.com/` (Live Headless Browser — Desktop `1440x900` & Mobile `390x844`) | **PASS** | All 10 launcher cards (`01`–`10`) visible and unclipped (`allVisible: true`, `overflowX: false`, `cardW: 323px` desktop / `308px` mobile); `Guest Open (6)` shows `01, 02, 03, 04, 05, 08` |
-| `https://jevexaai.com/assets/bundle.min.css` & `/assets/js/script.min.js` | **PASS (`200`)** | Updated bundles (`299,532` bytes CSS, `174,666` bytes JS) live on edge |
+| `https://jevexaai.com/` (Live Headless Browser — Desktop `1440x900` & Mobile `390x844`) | **PASS** | `svgLogos: 2`, `navbarHeight: 63px`, `rimAnim: jevexaRimSpin`, `hasHeroStage: true`, `orbitCards: 3`, all 10 cards unclipped (`allInside: true`, `overflowX: false`), `Guest Open (6)` shows `01, 02, 03, 04, 05, 08`, spotlight `--mouse-x: 90.0px` / `--mouse-y: 38.0px`, `CONSOLE_ERRORS: []`, `FAILED_REQUESTS: []` |
+| `https://jevexaai.com/assets/bundle.min.css`, `/assets/js/script.min.js`, `/assets/js/premium.min.js`, `/assets/logo.svg`, `/assets/favicon.svg` | **PASS (`200`)** | Updated bundles (`316,779` bytes CSS, `175,023` bytes `script.min.js`, `8,327` bytes `premium.min.js`) live on edge |
 | `https://jevexaai.com/` & core routes (`/pricing`, `/checkout`, `/contact`, `/about`, `/security`, `/privacy-policy`, `/terms`, `/refund-policy`, `/service-delivery-policy`) | **PASS (`200`)** | Canonical `https://jevexaai.com/`, `support@jevexaai.com` present, zero `jevexa.net` references in live HTML |
 | `https://jevexaai.com/blog` & 3 `/blog/*` guides | **PASS (`200`)** | All blog routes live |
 | `https://jevexaai.com/tools/ai-chatbot`, `/tools/ocr-extractor` | **PASS (`200`)** | SSR tool metadata & workspace shell active |
@@ -94,7 +112,7 @@
 
 ---
 
-## 7. Owner DNS & Configuration Follow-Ups
+## 8. Owner DNS & Configuration Follow-Ups
 
 1. **Cloudflare DNS for `www.jevexaai.com`:** Add `www.jevexaai.com` as a Custom Domain on the `jevexa-website` Worker (or a proxied `CNAME` to `jevexaai.com`) so `https://www.jevexaai.com` resolves and executes the Worker's `301` redirect to `https://jevexaai.com`.
 2. **Cloudflare DNS for `jevexa.net` Apex Bulk Redirect:** Ensure `jevexa.net` (`@`) has a proxied placeholder DNS record (`A 192.0.2.1` or `AAAA 100::`) in the `jevexa.net` Cloudflare zone so Cloudflare's `301` Bulk Redirect executes on `https://jevexa.net` as well as `https://www.jevexa.net`.

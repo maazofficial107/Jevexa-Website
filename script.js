@@ -2993,8 +2993,12 @@ async function logoutUser() {
 }
 window.logoutUser = logoutUser;
 
+let lastSyncedAuthSignedIn = null;
+
 function syncAuthNavigation(user) {
     const signedIn = Boolean(user);
+    const authStateChanged = lastSyncedAuthSignedIn !== signedIn;
+    lastSyncedAuthSignedIn = signedIn;
     const authEntryPoints = document.querySelectorAll(
         '[data-auth-action="signup"], [data-auth-action="login"], .nav-cta-group, .nav-link-mobile'
     );
@@ -3042,7 +3046,9 @@ function syncAuthNavigation(user) {
             : (signedIn ? 'AI chat • Online' : 'AI chat • Sign-in required');
         chatStatusText.dataset.connState = isOnlineNow ? 'online' : 'offline';
     }
-    closeMobileMenu();
+    if (authStateChanged) {
+        closeMobileMenu();
+    }
     document.documentElement.classList.remove('jevexa-authenticated-pending');
 }
 

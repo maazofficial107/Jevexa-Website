@@ -684,3 +684,191 @@ test("Test L: Quick Workspace Launcher renders all 10 cards with visible titles,
     await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, reduced motion & multi-viewport overflow", async (t) => {
+  const indexHtml = await readRepoFile("index.html");
+  const premiumCss = await readRepoFile("premium.css");
+  const premiumJs = await readRepoFile("premium.js");
+  const logoSvg = await readRepoFile("assets/logo.svg");
+  const faviconSvg = await readRepoFile("assets/favicon.svg");
+
+  assert.match(logoSvg, /<polygon[^>]*points="32,9 52,20\.5/);
+  assert.match(faviconSvg, /<polygon[^>]*points="32,9 52,20\.5/);
+  assert.doesNotMatch(indexHtml, /<span class="logo-icon"><i class="fas fa-robot"><\/i><\/span>/);
+  assert.equal((indexHtml.match(/class="jevexa-brand-mark"/g) || []).length, 2, "Navbar and footer must render SVG Neural Prism emblem");
+  assert.match(indexHtml, /href="\/assets\/favicon\.svg"/);
+  assert.match(indexHtml, /class="hero-grid-lines"/);
+  assert.match(indexHtml, /class="hero-ambient-aurora"/);
+  assert.match(indexHtml, /class="hero-stage-backdrop"/);
+  assert.match(indexHtml, /class="hero-stage-telemetry"/);
+  assert.match(indexHtml, /Launch Free Workspace/);
+  assert.match(indexHtml, /Explore Live Tools/);
+  assert.match(premiumCss, /@keyframes jevexaRimSpin/);
+  assert.match(premiumCss, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(premiumJs, /--mouse-x/);
+  assert.match(premiumJs, /--mouse-y/);
+  assert.match(premiumJs, /IntersectionObserver/);
+
+  const chromeBin = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium"
+  ].filter(Boolean).find((p) => fs.existsSync(p));
+
+  if (!chromeBin) {
+    t.skip("No headless Chrome/Edge binary found");
+    return;
+  }
+
+  const mimeTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json"
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+    if (pathname === "/config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end('window.JEVEXA_SUPABASE_CONFIG={url:"",anonKey:"",paymentsPaused:true};');
+      return;
+    }
+    const relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    const absPath = path.resolve(rootDir, relPath);
+    if (!absPath.startsWith(rootDir) || !fs.existsSync(absPath) || fs.statSync(absPath).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    const ext = path.extname(absPath).toLowerCase();
+    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    res.end(await readFile(absPath));
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const userDataDir = await mkdtemp(path.join(os.tmpdir(), "jevexa-flagship-e2e-"));
+  const browser = spawn(chromeBin, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-sandbox",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank"
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  let ws;
+  try {
+    const devToolsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("DevTools timeout")), 20000);
+      const onData = (chunk) => {
+        const m = chunk.toString("utf8").match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      };
+      browser.stdout.on("data", onData);
+      browser.stderr.on("data", onData);
+      browser.once("exit", (code) => reject(new Error(`Browser exited (${code})`)));
+    });
+
+    const targets = await (await fetch(devToolsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
+    const pageTarget = targets.find((x) => x.type === "page") || targets[0];
+    ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    let msgId = 1;
+    const pending = new Map();
+    ws.addEventListener("message", (evt) => {
+      const msg = JSON.parse(evt.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+        else resolve(msg.result);
+      }
+    });
+    const send = (method, params = {}) => {
+      const id = msgId++;
+      ws.send(JSON.stringify({ id, method, params }));
+      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+    };
+    const evalJs = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || "Eval error");
+      return r.result?.value;
+    };
+
+    await send("Page.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url: `${baseUrl}/` });
+    await evalJs(`new Promise((r) => {
+      const start = Date.now();
+      const poll = () => {
+        if (document.readyState === 'complete' && document.querySelectorAll('.jevexa-brand-mark').length === 2) return r();
+        if (Date.now() - start > 8000) return r();
+        setTimeout(poll, 40);
+      };
+      poll();
+    })`);
+    await new Promise((r) => setTimeout(r, 300));
+
+    // Verify spotlight updates --mouse-x / --mouse-y on pointermove and SVG logos render cleanly
+    const desktopState = await evalJs(`(async () => {
+      const card = document.querySelector('.tool-launcher-card[data-tool-id="chatbot"]');
+      const rect = card.getBoundingClientRect();
+      card.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse', bubbles: false }));
+      card.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', clientX: rect.left + 84, clientY: rect.top + 42, bubbles: true }));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const navLogo = document.querySelector('#navbar .jevexa-brand-mark')?.getBoundingClientRect();
+      const footLogo = document.querySelector('.footer .jevexa-brand-mark')?.getBoundingClientRect();
+      return {
+        overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+        navbarHeight: document.getElementById('navbar')?.getBoundingClientRect().height || 999,
+        navLogoSize: navLogo ? { w: navLogo.width, h: navLogo.height } : null,
+        footLogoSize: footLogo ? { w: footLogo.width, h: footLogo.height } : null,
+        mouseX: card.style.getPropertyValue('--mouse-x'),
+        mouseY: card.style.getPropertyValue('--mouse-y'),
+        hasStageTelemetry: Boolean(document.querySelector('.hero-stage-telemetry')),
+        rimAnim: getComputedStyle(document.querySelector('#navbar .logo-icon'), '::before').animationName
+      };
+    })()`);
+
+    assert.equal(desktopState.overflowX, false, "Desktop 1440px must not horizontally overflow");
+    assert.ok(desktopState.navbarHeight <= 72, `Navbar height must remain <= 72px (got ${desktopState.navbarHeight})`);
+    assert.ok(desktopState.navLogoSize && desktopState.navLogoSize.w >= 28 && desktopState.navLogoSize.h >= 28);
+    assert.ok(desktopState.footLogoSize && desktopState.footLogoSize.w >= 30 && desktopState.footLogoSize.h >= 30);
+    assert.match(desktopState.mouseX, /^84\.0px$/);
+    assert.match(desktopState.mouseY, /^42\.0px$/);
+    assert.equal(desktopState.hasStageTelemetry, true);
+    assert.match(desktopState.rimAnim, /jevexaRimSpin/);
+
+    // Tablet 768x1024 and Mobile 390x844 overflow checks
+    for (const vp of [
+      { name: "tablet", width: 768, height: 1024, deviceScaleFactor: 1, mobile: false },
+      { name: "mobile", width: 390, height: 844, deviceScaleFactor: 2, mobile: true }
+    ]) {
+      await send("Emulation.setDeviceMetricsOverride", vp);
+      await new Promise((r) => setTimeout(r, 200));
+      const overflow = await evalJs(`document.documentElement.scrollWidth > window.innerWidth + 1`);
+      assert.equal(overflow, false, `${vp.name} (${vp.width}px) must have zero horizontal overflow`);
+    }
+  } finally {
+    try { ws?.close(); } catch { /* ignore */ }
+    try { browser.kill("SIGKILL"); } catch { /* ignore */ }
+    server.close();
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

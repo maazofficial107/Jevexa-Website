@@ -1,4 +1,4 @@
-/* JEVEXA PREMIUM JS v2.0 (guarded, reduced-motion aware) */
+/* JEVEXA PREMIUM JS v3.0 (guarded, reduced-motion aware, cursor spotlight & scroll choreography) */
 (function () {
     'use strict';
     const $ = (s, c) => (c || document).querySelector(s);
@@ -14,6 +14,7 @@
             target?.addEventListener(type, handler, options?.listenerOptions);
         }
     };
+
     const progress = $('#scrollProgress');
     const backTop = $('#backToTop');
     const orb = $('#aiOrb');
@@ -33,6 +34,7 @@
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
     bindSafe(backTop, 'click', () => window.scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' }));
+
     const glow = $('#cursorGlow');
     if (glow && finePointer && motionOK()) {
         let gx = innerWidth / 2, gy = innerHeight / 2, tx = gx, ty = gy, glowRaf = null;
@@ -44,6 +46,87 @@
         document.addEventListener('mousemove', (e) => { tx = e.clientX; ty = e.clientY; glow.classList.add('visible'); if (!glowRaf) glowRaf = requestAnimationFrame(loop); }, { passive: true });
         document.addEventListener('mouseleave', () => glow.classList.remove('visible'));
     }
+
+    // Interactive Cursor Spotlight (--mouse-x, --mouse-y) on Launcher, Feature, Pricing & Showcase Cards
+    if (finePointer) {
+        const spotlightCards = $$('.tool-launcher-card, .feature-card, .price-card, .showcase-card');
+        spotlightCards.forEach((card) => {
+            let spotRaf = null;
+            let cardRect = null;
+            card.addEventListener('pointerenter', () => {
+                cardRect = card.getBoundingClientRect();
+            }, { passive: true });
+            card.addEventListener('pointermove', (e) => {
+                if (e.pointerType !== 'mouse' || spotRaf) return;
+                spotRaf = requestAnimationFrame(() => {
+                    if (!cardRect) cardRect = card.getBoundingClientRect();
+                    const x = (e.clientX - cardRect.left).toFixed(1);
+                    const y = (e.clientY - cardRect.top).toFixed(1);
+                    card.style.setProperty('--mouse-x', `${x}px`);
+                    card.style.setProperty('--mouse-y', `${y}px`);
+                    spotRaf = null;
+                });
+            }, { passive: true });
+            card.addEventListener('pointerleave', () => {
+                cardRect = null;
+                if (spotRaf) { cancelAnimationFrame(spotRaf); spotRaf = null; }
+            }, { passive: true });
+        });
+    }
+
+    // Smooth Scroll-Reveal Choreography (IntersectionObserver, fail-open so elements never remain hidden)
+    if (motionOK() && 'IntersectionObserver' in window) {
+        const revealTargets = $$(
+            '.features .section-header, .features .feature-card, ' +
+            '.how-it-works .section-header, .how-it-works .step, ' +
+            '.pricing .section-header, .pricing .price-card, ' +
+            '.reviews .section-header, .reviews .showcase-card, ' +
+            '.faq .section-header, .faq .faq-item, ' +
+            '.contact .section-header, .contact .contact-wrapper'
+        );
+        const foldCutoff = window.innerHeight * 0.96;
+        const pending = [];
+        revealTargets.forEach((el, idx) => {
+            const rect = el.getBoundingClientRect();
+            if (rect.top > foldCutoff) {
+                el.classList.add('px-reveal-pending', 'px-reveal-ready');
+                el.style.transitionDelay = `${(idx % 4) * 55}ms`;
+                pending.push(el);
+            }
+        });
+        if (pending.length > 0) {
+            const revealEl = (el) => {
+                el.classList.remove('px-reveal-pending');
+                el.classList.add('px-reveal-visible');
+                window.setTimeout(() => {
+                    el.classList.remove('px-reveal-ready');
+                    el.style.transitionDelay = '';
+                }, 750);
+            };
+            const io = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {
+                        revealEl(entry.target);
+                        io.unobserve(entry.target);
+                    }
+                });
+            }, { threshold: 0.06, rootMargin: '0px 0px -32px 0px' });
+            pending.forEach((el) => io.observe(el));
+            // Failsafe: ensure scrolled/delayed elements never remain invisible
+            window.setTimeout(() => {
+                pending.forEach((el) => {
+                    if (el.classList.contains('px-reveal-pending')) {
+                        const rect = el.getBoundingClientRect();
+                        if (rect.top < window.innerHeight + 120) {
+                            revealEl(el);
+                            io.unobserve(el);
+                        }
+                    }
+                });
+            }, 1800);
+        }
+    }
+
     if (finePointer && motionOK()) {
         $$('.tilt-card').forEach(card => {
             let raf = null;
@@ -90,6 +173,7 @@
             }, { passive: true });
         });
     }
+
     bindSafe(document, 'click', (e) => {
         const btn = e.target.closest('.btn');
         if (!btn || !motionOK()) return;
@@ -107,6 +191,7 @@
         getKey: e => e.target instanceof Element ? e.target.closest('.btn') || document : document,
         preventDefaultOnDebounce: false
     });
+
     setTimeout(() => { if (!window.AOS) document.documentElement.classList.add('aos-fallback'); }, 2500);
     const toastEl = $('#toast');
     if (toastEl && 'MutationObserver' in window) {

@@ -17,7 +17,7 @@ test("Security: /api/analytics/fetch-url blocks private, loopback, and metadata 
   ];
 
   for (const url of blockedUrls) {
-    const req = new Request("https://jevexa.net/api/analytics/fetch-url", {
+    const req = new Request("https://jevexaai.com/api/analytics/fetch-url", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url })
@@ -30,7 +30,7 @@ test("Security: /api/analytics/fetch-url blocks private, loopback, and metadata 
 });
 
 test("Worker hardening: /api/health rejects non-GET/HEAD methods cleanly", async () => {
-  const postReq = new Request("https://jevexa.net/api/health", { method: "POST" });
+  const postReq = new Request("https://jevexaai.com/api/health", { method: "POST" });
   const res = await worker.fetch(postReq, {}, {});
   assert.equal(res.status, 405);
 });

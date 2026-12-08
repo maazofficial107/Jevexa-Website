@@ -28,7 +28,7 @@ Do not paste secrets into chat, GitHub, `script.js`, or the ZIP.
 
 In Safepay Sandbox Dashboard → Developers → Endpoints, add this HTTPS endpoint:
 
-`https://jevexa.net/api/safepay/webhook`
+`https://jevexaai.com/api/safepay/webhook`
 
 Subscribe to `payment.succeeded` (2.0.0). If you test the `workers.dev` hostname instead, use that exact deployed hostname in the endpoint. Use the **sandbox** shared HMAC secret.
 

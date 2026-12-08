@@ -67,7 +67,7 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
   let storedUserMeta = {};
   const ownerUser = {
     id: "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb1",
-    email: "owner@jevexa.net",
+    email: "owner@jevexaai.com",
     user_metadata: storedUserMeta
   };
 
@@ -98,7 +98,7 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     };
 
     // 1. Invite member
-    const inviteRes = await worker.fetch(new Request("https://jevexa.net/api/team/invite", {
+    const inviteRes = await worker.fetch(new Request("https://jevexaai.com/api/team/invite", {
       method: "POST",
       headers: authHeaders,
       body: JSON.stringify({ email: "alex@partner.io", role: "Admin", currentMemberCount: 1 })
@@ -111,7 +111,7 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     const memberId = inviteData.member.id;
 
     // 2. Duplicate invite must return 409
-    const dupRes = await worker.fetch(new Request("https://jevexa.net/api/team/invite", {
+    const dupRes = await worker.fetch(new Request("https://jevexaai.com/api/team/invite", {
       method: "POST",
       headers: authHeaders,
       body: JSON.stringify({ email: "alex@partner.io", role: "Member", currentMemberCount: 2 })
@@ -119,7 +119,7 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     assert.equal(dupRes.status, 409);
 
     // 3. GET /api/team/members returns persisted owner + invited member
-    const listRes = await worker.fetch(new Request("https://jevexa.net/api/team/members", {
+    const listRes = await worker.fetch(new Request("https://jevexaai.com/api/team/members", {
       method: "GET",
       headers: authHeaders
     }), env);
@@ -129,7 +129,7 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     assert.equal(listData.members[1].email, "alex@partner.io");
 
     // 4. PATCH role + status
-    const patchRes = await worker.fetch(new Request("https://jevexa.net/api/team/members", {
+    const patchRes = await worker.fetch(new Request("https://jevexaai.com/api/team/members", {
       method: "PATCH",
       headers: authHeaders,
       body: JSON.stringify({ id: memberId, email: "alex@partner.io", role: "Viewer", status: "Suspended" })
@@ -140,7 +140,7 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     assert.equal(patchData.member.status, "Suspended");
 
     // 5. GET /api/team/audit returns real recorded events
-    const auditRes = await worker.fetch(new Request("https://jevexa.net/api/team/audit", {
+    const auditRes = await worker.fetch(new Request("https://jevexaai.com/api/team/audit", {
       method: "GET",
       headers: authHeaders
     }), env);
@@ -150,13 +150,13 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     assert.ok(auditData.logs.some(l => l.action === "Member Invited" && l.details.includes("alex@partner.io")));
 
     // 6. DELETE /api/team/members removes member cleanly (no url ReferenceError)
-    const delRes = await worker.fetch(new Request(`https://jevexa.net/api/team/members?id=${encodeURIComponent(memberId)}&email=alex%40partner.io`, {
+    const delRes = await worker.fetch(new Request(`https://jevexaai.com/api/team/members?id=${encodeURIComponent(memberId)}&email=alex%40partner.io`, {
       method: "DELETE",
       headers: authHeaders
     }), env);
     assert.equal(delRes.status, 200);
 
-    const afterDelRes = await worker.fetch(new Request("https://jevexa.net/api/team/members", {
+    const afterDelRes = await worker.fetch(new Request("https://jevexaai.com/api/team/members", {
       method: "GET",
       headers: authHeaders
     }), env);

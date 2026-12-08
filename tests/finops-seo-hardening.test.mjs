@@ -173,7 +173,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
   };
 
   try {
-    const healthRes = await worker.fetch(new Request("https://jevexa.net/api/health"), baseEnv);
+    const healthRes = await worker.fetch(new Request("https://jevexaai.com/api/health"), baseEnv);
     assert.equal(healthRes.status, 200);
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
@@ -181,7 +181,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     assert.match(healthQueryUrl, /limit=1/i);
 
     // Paused by default unless JEVEXA_PAYMENTS_ACTIVE="true"
-    const pausedActRes = await worker.fetch(new Request("https://jevexa.net/api/billing/request-activation", {
+    const pausedActRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/request-activation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
@@ -190,7 +190,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     const pausedJson = await pausedActRes.json();
     assert.equal(pausedJson.paused, true);
 
-    const actRes = await worker.fetch(new Request("https://jevexa.net/api/billing/request-activation", {
+    const actRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/request-activation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
@@ -239,7 +239,7 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
     "/tools/social-media-assistant", "/tools/business-analytics", "/tools/team-admin",
     "/tools/workflow-automation", "/tools/data-management", "/tools/mini-crm", "/tools/outreach-generator"
   ]) {
-    assert.ok(sitemapXml.includes(`https://jevexa.net${slug}`), `sitemap.xml must include ${slug}`);
+    assert.ok(sitemapXml.includes(`https://jevexaai.com${slug}`), `sitemap.xml must include ${slug}`);
   }
 
   const mockAssetsEnv = {
@@ -247,10 +247,10 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
       fetch: async () => new Response(indexHtml, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } })
     }
   };
-  const seoRes = await worker.fetch(new Request("https://jevexa.net/tools/ocr-extractor"), mockAssetsEnv);
+  const seoRes = await worker.fetch(new Request("https://jevexaai.com/tools/ocr-extractor"), mockAssetsEnv);
   const seoHtml = await seoRes.text();
   assert.match(seoHtml, /<title>Document OCR Extractor \| JEVEXA AI Studio<\/title>/);
-  assert.match(seoHtml, /<link rel="canonical" href="https:\/\/jevexa\.net\/tools\/ocr-extractor">/);
+  assert.match(seoHtml, /<link rel="canonical" href="https:\/\/jevexaai\.com\/tools\/ocr-extractor">/);
 });
 
 test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier pricing, and interactive Web Search toggle", async () => {

@@ -90,7 +90,7 @@ test("1. Support AI sanitizes stray *** artifacts and delivers tailored, polite 
   };
 
   try {
-    const res = await worker.fetch(new Request("https://jevexa.net/api/support/ai", {
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" },
       body: JSON.stringify({ message: "What does Pro cost?" })
@@ -113,7 +113,7 @@ test("1. Support AI sanitizes stray *** artifacts and delivers tailored, polite 
     { q: "Why does it say Offline?", expect: [/Offline/i, /Online/i] }
   ];
   for (const { q, expect } of fallbackQueries) {
-    const r = await worker.fetch(new Request("https://jevexa.net/api/support/ai", {
+    const r = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.78" },
       body: JSON.stringify({ message: q })
@@ -170,7 +170,7 @@ test("3. Worker chat responses always emit charged_credits, creditsUsed, credits
 
   try {
     const reqId = crypto.randomUUID();
-    const res = await worker.fetch(new Request("https://jevexa.net/api/chat", {
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/chat", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -199,7 +199,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
 
   let balance = 250;
   const userId = "55555555-5555-4555-8555-555555555555";
-  const mockUser = { id: userId, email: "flagship@jevexa.net", user_metadata: { full_name: "Flagship Tester" } };
+  const mockUser = { id: userId, email: "flagship@jevexaai.com", user_metadata: { full_name: "Flagship Tester" } };
   const remoteSessions = new Map();
 
   const server = http.createServer(async (req, res) => {

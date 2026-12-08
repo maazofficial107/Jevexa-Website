@@ -144,7 +144,7 @@
             platform: "linkedin",
             tone: "professional",
             goal: "awareness",
-            cta: "Try it free with 100 welcome credits at jevexa.net"
+            cta: "Try it free with 100 welcome credits at jevexaai.com"
         },
         founder_lesson: {
             topic: "The #1 mistake first-time founders make with automation: automating a broken process before simplifying it.",

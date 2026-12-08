@@ -9,21 +9,21 @@
     <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
     <meta name="robots" content="noindex, follow">
     <meta name="theme-color" content="#0a0a1f">
-    <link rel="canonical" href="https://jevexa.net/checkout">
+    <link rel="canonical" href="https://jevexaai.com/checkout">
 
     <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="JEVEXA AI Automation Studio">
     <meta property="og:title" content="Checkout &amp; Plan Summary | JEVEXA AI Automation Studio">
     <meta property="og:description" content="Review your selected JEVEXA SaaS plan, monthly credit allocation, digital delivery terms, and proceed to secure payment.">
-    <meta property="og:url" content="https://jevexa.net/checkout">
-    <meta property="og:image" content="https://jevexa.net/assets/og-image.png">
+    <meta property="og:url" content="https://jevexaai.com/checkout">
+    <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Checkout &amp; Plan Summary | JEVEXA AI Automation Studio">
     <meta name="twitter:description" content="Review your selected JEVEXA SaaS plan, monthly credit allocation, digital delivery terms, and proceed to secure payment.">
-    <meta name="twitter:image" content="https://jevexa.net/assets/og-image.png">
+    <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
 
@@ -195,7 +195,7 @@
 
                     <ul class="checkout-compliance-list">
                         <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> When paid checkout opens after verification, credits unlock automatically upon payment confirmation. No physical goods shipped.</span></li>
-                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancellations &amp; 7-Day Refund:</strong> Once billing is active, email <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a> before your next cycle to stop renewals. Eligible 7-day refunds (&lt;10% credits used) are reviewed within 24h (Mon–Sat).</span></li>
+                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancellations &amp; 7-Day Refund:</strong> Once billing is active, email <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a> before your next cycle to stop renewals. Eligible 7-day refunds (&lt;10% credits used) are reviewed within 24h (Mon–Sat).</span></li>
                         <li><i class="fas fa-headset"></i> <span><strong>Merchant Support:</strong> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></span></li>
                     </ul>
                 </aside>
@@ -220,7 +220,7 @@
                         <p><strong>JEVEXA (Individual / Sole Proprietorship)</strong></p>
                         <p><i class="fas fa-location-dot" aria-hidden="true"></i> Yazman, Punjab, Pakistan</p>
                         <p><i class="fas fa-phone" aria-hidden="true"></i> <a href="tel:+923237776107">+92 323 7776107</a></p>
-                        <p><i class="fas fa-envelope" aria-hidden="true"></i> Support: <a href="mailto:hello@jevexa.net">hello@jevexa.net</a> · Billing: <a href="mailto:billing@jevexa.net">billing@jevexa.net</a></p>
+                        <p><i class="fas fa-envelope" aria-hidden="true"></i> Support &amp; Billing: <a href="mailto:support@jevexaai.com">support@jevexaai.com</a></p>
                     </div>
                 </div>
                 <div class="footer-links-group">
@@ -437,7 +437,7 @@
                     ? 'No card required · 100 welcome credits'
                     : paymentsPaused
                         ? (isAnnual ? 'Annual rate ($' + price.toFixed(2) + '/yr) · Checkout paused during gateway verification' : 'Monthly rate ($' + price.toFixed(2) + '/mo) · Checkout paused during gateway verification')
-                        : (isAnnual ? 'Billed annually when active · Email billing@jevexa.net to cancel' : 'Billed monthly when active · Email billing@jevexa.net to cancel');
+                        : (isAnnual ? 'Billed annually when active · Email support@jevexaai.com to cancel' : 'Billed monthly when active · Email support@jevexaai.com to cancel');
             }
 
             if (proceedBtn) {
@@ -529,7 +529,7 @@
                             } catch (_) {}
                             await new Promise(r => setTimeout(r, 2000));
                         }
-                        setCheckoutStatus('Payment is still confirming. Check Account Settings in a moment or email billing@jevexa.net.', 'info');
+                        setCheckoutStatus('Payment is still confirming. Check Account Settings in a moment or email support@jevexaai.com.', 'info');
                     })();
                 }
             }

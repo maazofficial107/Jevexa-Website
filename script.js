@@ -530,8 +530,8 @@ const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig;
 
 function getCanonicalAuthRedirectUrl() {
     const host = (window.location.hostname || '').toLowerCase();
-    if (host === 'jevexa.net' || host === 'www.jevexa.net') {
-        return 'https://jevexa.net';
+    if (host === 'jevexaai.com' || host === 'www.jevexaai.com') {
+        return 'https://jevexaai.com';
     }
     if (host.endsWith('.workers.dev')) {
         return `https://${window.location.host}`;
@@ -2017,7 +2017,7 @@ function openJevexaSupport() {
         subject: '[JEVEXA Support] ',
         body: body.join('\n\n')
     });
-    window.location.href = `mailto:hello@jevexa.net?${query.toString()}`;
+    window.location.href = `mailto:support@jevexaai.com?${query.toString()}`;
 }
 
 window.JEVEXA_OPEN_SUPPORT = openJevexaSupport;
@@ -2816,7 +2816,7 @@ function openSettingsView(user) {
         if (!message) { showToast('Please enter a message.'); return; }
         const subject = encodeURIComponent(`[JEVEXA] ${topic}`);
         const body = encodeURIComponent(`Account: ${email}\n\n${message}`);
-        window.location.href = `mailto:hello@jevexa.net?subject=${subject}&body=${body}`;
+        window.location.href = `mailto:support@jevexaai.com?subject=${subject}&body=${body}`;
       }
     });
 
@@ -4032,7 +4032,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
                 const emailError = await emailResponse.text();
 
                 console.error('Resend notification error:', emailError);
-                showToast('✓ Message saved to our database, though email relay failed. For urgent inquiries, email hello@jevexa.net.');
+                showToast('✓ Message saved to our database, though email relay failed. For urgent inquiries, email support@jevexaai.com.');
                 form.reset();
                 return;
 
@@ -4041,7 +4041,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
         } catch (emailError) {
 
             console.error('Email notification failed:', emailError);
-            showToast('✓ Message saved to our database, though email relay could not be reached. Please email hello@jevexa.net if urgent.');
+            showToast('✓ Message saved to our database, though email relay could not be reached. Please email support@jevexaai.com if urgent.');
             form.reset();
             return;
 
@@ -4673,7 +4673,7 @@ const JEVEXA_PLANS = {
                 if (statusEl) {
                     statusEl.hidden = false;
                     statusEl.style.color = '#fbbf24';
-                    statusEl.textContent = 'Paid checkout is temporarily paused during gateway verification (~1–2 days). Please check back soon or email billing@jevexa.net.';
+                    statusEl.textContent = 'Paid checkout is temporarily paused during gateway verification (~1–2 days). Please check back soon or email support@jevexaai.com.';
                 }
                 toast('Paid checkout is temporarily paused (~1–2 days) during gateway verification.');
                 return;
@@ -4704,7 +4704,7 @@ const JEVEXA_PLANS = {
                 if (statusEl) {
                     statusEl.hidden = false;
                     statusEl.style.color = '#f87171';
-                    statusEl.textContent = 'Network error. Please email hello@jevexa.net.';
+                    statusEl.textContent = 'Network error. Please email support@jevexaai.com.';
                 }
             } finally {
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Request Instant Activation'; }

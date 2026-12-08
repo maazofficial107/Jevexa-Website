@@ -35,7 +35,7 @@ function makeAssetsEnv() {
 }
 
 test("Overhaul 1: Payments are paused by default while keeping backend hooks intact", async () => {
-  const cfgRes = await worker.fetch(new Request("https://jevexa.net/config.js"), baseEnv);
+  const cfgRes = await worker.fetch(new Request("https://jevexaai.com/config.js"), baseEnv);
   assert.equal(cfgRes.status, 200);
   const cfgText = await cfgRes.text();
   assert.match(cfgText, /"paymentsPaused":true/);
@@ -47,7 +47,7 @@ test("Overhaul 1: Payments are paused by default while keeping backend hooks int
     ["/api/safepay/webhook", { type: "payment.succeeded" }],
     ["/api/payfast/webhook", {}]
   ]) {
-    const res = await worker.fetch(new Request(`https://jevexa.net${route}`, {
+    const res = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
@@ -64,7 +64,7 @@ test("Overhaul 2: Branded 404, canonical 301 tool redirects, unique SSR tool pag
 
   // Unknown route & /404 serve branded 404 HTML with HTTP 404 status
   for (const nfPath of ["/nonexistent-page-xyz", "/404", "/404.html", "/tools/unknown-tool"]) {
-    const res = await worker.fetch(new Request(`https://jevexa.net${nfPath}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${nfPath}`), mockEnv);
     assert.equal(res.status, 404, `${nfPath} must return HTTP 404`);
     const html = await res.text();
     assert.match(html, /404/i);
@@ -88,13 +88,13 @@ test("Overhaul 2: Branded 404, canonical 301 tool redirects, unique SSR tool pag
     ["/tools/outreach", "/tools/outreach-generator"],
     ["/tools/email-outreach", "/tools/outreach-generator"]
   ]) {
-    const res = await worker.fetch(new Request(`https://jevexa.net${alias}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${alias}`), mockEnv);
     assert.equal(res.status, 301, `${alias} must 301 redirect`);
     assert.equal(new URL(res.headers.get("Location")).pathname, target);
   }
 
   // Canonical tool SSR injects dedicated tool content and hides homepage marketing blocks
-  const toolRes = await worker.fetch(new Request("https://jevexa.net/tools/ocr-extractor"), mockEnv);
+  const toolRes = await worker.fetch(new Request("https://jevexaai.com/tools/ocr-extractor"), mockEnv);
   assert.equal(toolRes.status, 200);
   const toolHtml = await toolRes.text();
   assert.match(toolHtml, /id="toolSsrOverview"/);
@@ -103,7 +103,7 @@ test("Overhaul 2: Branded 404, canonical 301 tool redirects, unique SSR tool pag
 
   // /login & /signup carry noindex
   for (const authPath of ["/login", "/signup"]) {
-    const authRes = await worker.fetch(new Request(`https://jevexa.net${authPath}`), mockEnv);
+    const authRes = await worker.fetch(new Request(`https://jevexaai.com${authPath}`), mockEnv);
     assert.equal(authRes.status, 200);
     const authHtml = await authRes.text();
     assert.match(authHtml, /<meta name="robots" content="noindex, follow">/);
@@ -168,7 +168,7 @@ test("Overhaul 4: Zero fake OCR/Social/Analytics/Workflow artifacts and single s
 });
 
 test("Overhaul 5: Analytics API respects 0/loss inputs without fake strengths or reinvest-profit advice", async () => {
-  const lossReq = new Request("https://jevexa.net/api/analytics/report", {
+  const lossReq = new Request("https://jevexaai.com/api/analytics/report", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

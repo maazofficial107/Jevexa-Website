@@ -510,7 +510,7 @@
         const body2 = `Hi ${pName},\n\nFollowing up on my previous note. I know how busy scaling ${pComp} can be.\n\nTo share a quick example: a growing SaaS team recently automated their lead qualification and outreach pipeline, reducing response time across their funnel.\n\nWould you be open to a brief 10-minute preview this week?\n\nBest,\n[Your Name]`;
 
         const subject3 = `Permission to close your file, ${pName}?`;
-        const body3 = `Hi ${pName},\n\nI realize you are likely heads-down scaling ${pComp}, so I will pause my outreach here.\n\nIf you ever look to streamline customer data extraction and automated outreach without managing multiple disjointed tools, feel free to reach out anytime at jevexa.net.\n\nWishing you and ${pComp} continued growth!\n\nBest,\n[Your Name]`;
+        const body3 = `Hi ${pName},\n\nI realize you are likely heads-down scaling ${pComp}, so I will pause my outreach here.\n\nIf you ever look to streamline customer data extraction and automated outreach without managing multiple disjointed tools, feel free to reach out anytime at jevexaai.com.\n\nWishing you and ${pComp} continued growth!\n\nBest,\n[Your Name]`;
 
         return {
             initial: {
@@ -1152,7 +1152,7 @@
         followup_2: {
             day: 'Day 7',
             subject: 'Final note: CloudScale Inc & AI automation',
-            body: `Hi Alex,\n\nI realize you are likely heads-down scaling the business, so I will pause my outreach here.\n\nIf you ever look to streamline customer data extraction and automated outreach without managing multiple disjointed tools, feel free to reach out anytime at jevexa.net.\n\nWishing you and CloudScale Inc continued growth!\n\nBest,\n[Your Name]`
+            body: `Hi Alex,\n\nI realize you are likely heads-down scaling the business, so I will pause my outreach here.\n\nIf you ever look to streamline customer data extraction and automated outreach without managing multiple disjointed tools, feel free to reach out anytime at jevexaai.com.\n\nWishing you and CloudScale Inc continued growth!\n\nBest,\n[Your Name]`
         }
     };
 

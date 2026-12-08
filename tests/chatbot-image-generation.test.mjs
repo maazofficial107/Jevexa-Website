@@ -30,7 +30,7 @@ const baseEnv = {
 
 function makeChatReq(body, headers = {}) {
   const reqId = body.requestId || crypto.randomUUID();
-  return new Request("https://jevexa.net/api/chat", {
+  return new Request("https://jevexaai.com/api/chat", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -664,7 +664,7 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
 
     // Sign in mock user
     await cdp.eval(`(() => {
-      const fakeUser = { id: '${userId}', email: 'imgtest@jevexa.net', user_metadata: { full_name: 'Image Tester' } };
+      const fakeUser = { id: '${userId}', email: 'imgtest@jevexaai.com', user_metadata: { full_name: 'Image Tester' } };
       const fakeSession = { access_token: 'mock-jwt', user: fakeUser };
       window.__jevexaMockSession = fakeSession;
       window.JEVEXA_GET_SESSION = async () => ({ data: { session: fakeSession }, error: null });

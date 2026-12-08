@@ -15,7 +15,7 @@ const baseEnv = {
 
 function makeChatReq(body, headers = {}) {
   const reqId = body.requestId || crypto.randomUUID();
-  return new Request("https://jevexa.net/api/chat", {
+  return new Request("https://jevexaai.com/api/chat", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

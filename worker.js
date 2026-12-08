@@ -92,7 +92,7 @@ const TIER_PLAN_LIMITS = Object.freeze({
   }
 });
 
-const SYSTEM_PROMPT = `You are JEVEXA AI Assistant — the friendly, sharp and natural AI voice of JEVEXA AI Automation Studio (jevexa.net).
+const SYSTEM_PROMPT = `You are JEVEXA AI Assistant — the friendly, sharp and natural AI voice of JEVEXA AI Automation Studio (jevexaai.com).
 
 ABOUT JEVEXA:
 - JEVEXA features 10 live AI tools for businesses:
@@ -2213,7 +2213,7 @@ async function executeOpenRouterWithFallback({
           headers: {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${apiKey}`,
-            "HTTP-Referer": "https://jevexa.net",
+            "HTTP-Referer": "https://jevexaai.com",
             "X-Title": "Jevexa"
           },
           body: JSON.stringify(payload)
@@ -2710,7 +2710,7 @@ async function executeOpenRouterImageGeneration({
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${apiKey}`,
-          "HTTP-Referer": "https://jevexa.net",
+          "HTTP-Referer": "https://jevexaai.com",
           "X-Title": "Jevexa"
         },
         body: JSON.stringify({
@@ -7269,7 +7269,7 @@ function deterministicOutreachGenerate({ goal, recipient_name, company, tone, of
     followup_2: {
       day: "Day 7",
       subject: "Permission to close the loop?",
-      body: `${greeting}\n\nI realize you're focused on higher-priority initiatives right now! If the timing isn't right, no worries at all.\n\nI'll step back for now, but feel free to bookmark jevexa.net whenever workflow automation becomes a priority for ${comp}.\n\nWishing you continued success,\nJEVEXA AI Team`
+      body: `${greeting}\n\nI realize you're focused on higher-priority initiatives right now! If the timing isn't right, no worries at all.\n\nI'll step back for now, but feel free to bookmark jevexaai.com whenever workflow automation becomes a priority for ${comp}.\n\nWishing you continued success,\nJEVEXA AI Team`
     }
   };
 }
@@ -9813,7 +9813,7 @@ function generateContextualSupportResponse(message, history = []) {
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 3.0x, Deep Reasoning 18.0x; Web Search +5 cr; Image +2 / PDF +4 / ZIP +5). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
     }
-    return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 10 AI tools, Web Search ya account madad ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein ya hello@jevexa.net par email karein.";
+    return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 10 AI tools, Web Search ya account madad ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein ya support@jevexaai.com par email karein.";
   }
 
   if (/^(?:hi|hello|hey|aoa|salam|good\s+(?:morning|afternoon|evening))\b[!.?]*$/i.test(raw)) {
@@ -9829,7 +9829,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/refund|cancel|money\s*back/i.test(q)) {
-    return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid charges are active yet.\n• Once paid plans are open, you can stop future renewals anytime before the next cycle by emailing billing@jevexa.net.\n• Eligible purchases are covered by a **7-day refund** if less than **10%** of credits have been used (/refund-policy).";
+    return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid charges are active yet.\n• Once paid plans are open, you can stop future renewals anytime before the next cycle by emailing support@jevexaai.com.\n• Eligible purchases are covered by a **7-day refund** if less than **10%** of credits have been used (/refund-policy).";
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
@@ -9857,7 +9857,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
-    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Or email us anytime at hello@jevexa.net.";
+    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Or email us anytime at support@jevexaai.com.";
   }
 
   if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {
@@ -9897,7 +9897,7 @@ async function handleSupportAi(request, env) {
   }
 
   const detectedLang = detectScriptAndLanguage(message);
-  const supportPrompt = `You are Jevexa Support AI for jevexa.net — a warm, polite, expert Product Support Assistant.
+  const supportPrompt = `You are Jevexa Support AI for jevexaai.com — a warm, polite, expert Product Support Assistant.
 RESPONSE STYLE:
 - Answer the user's EXACT question directly and helpfully in a friendly, clear, concise tone.
 - Structure multi-point answers with clean "• " bullets and **bold** only for key labels or numbers.
@@ -9917,7 +9917,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
   * Ultra ($49/mo, $470.40/yr): 40,000 credits/mo, Ultra Reasoning priority, Max Thinking, Web Search (150/day).
 - Credit billing: Token-weighted (1.0x / 3.0x / 18.0x) + Web Search (+5 cr/req) + attachments (+2 Image, +4 PDF, +5 ZIP). Used and remaining credits display after each response. Stuck reservations auto-release after 15–30s.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
-- Human support: Click 'Talk to Human Agent' or email hello@jevexa.net (Response within 24 hours, Mon–Sat). Never claim to be human or invent policies or unverified payment processor names.`;
+- Human support: Click 'Talk to Human Agent' or email support@jevexaai.com (Response within 24 hours, Mon–Sat). Never claim to be human or invent policies or unverified payment processor names.`;
 
   const executeSupportGroq = async () => {
     if (!groqApiKey) return false;
@@ -10054,7 +10054,7 @@ async function handleActivationRequest(request, env) {
       method: "POST",
       body: JSON.stringify({
         name: `Plan Activation Request (${plan.name})`,
-        email: email || "no-email-provided@jevexa.net",
+        email: email || "no-email-provided@jevexaai.com",
         message: `[${referenceId}] Plan: ${plan.name} (${cycle}) - $${amountUsd} USD (${credits.toLocaleString()} credits) | WhatsApp: ${whatsapp || "N/A"}${notes ? ` | Notes: ${notes}` : ""}`,
         source: "billing_activation_request"
       })
@@ -10603,7 +10603,7 @@ async function createSafepayCheckout(request, env) {
   const price = cycle === "yearly" ? getAnnualPackagePrice(plan) : plan.monthlyPrice;
   const credits = plan.monthlyCredits * (cycle === "yearly" ? 12 : 1);
   const rawReqUrl = new URL(request.url);
-  const origin = rawReqUrl.hostname.toLowerCase() === "www.jevexa.net" ? "https://jevexa.net" : rawReqUrl.origin;
+  const origin = rawReqUrl.hostname.toLowerCase() === "www.jevexaai.com" ? "https://jevexaai.com" : rawReqUrl.origin;
 
   if (requestedProvider === "payfast" || (!stagingSandbox && !safepayLive && payfastReady)) {
     return createPayfastCheckout({ env, cfg, user, plan, planKey, cycle, price, credits, origin });
@@ -11276,7 +11276,7 @@ function buildCanonicalHttpsRedirect(request, url) {
     .trim()
     .toLowerCase();
   const isInsecureProtocol = url.protocol === "http:" || forwardedProto === "http";
-  const isWwwCustomDomain = hostname === "www.jevexa.net";
+  const isWwwCustomDomain = hostname === "www.jevexaai.com";
 
   // Keep health probes on non-www hosts responsive without redirect interference
   if (!isWwwCustomDomain && url.pathname === "/api/health") {
@@ -11284,7 +11284,7 @@ function buildCanonicalHttpsRedirect(request, url) {
   }
 
   if (isWwwCustomDomain || isInsecureProtocol) {
-    const targetHost = isWwwCustomDomain ? "jevexa.net" : url.host;
+    const targetHost = isWwwCustomDomain ? "jevexaai.com" : url.host;
     const targetUrl = `https://${targetHost}${url.pathname}${url.search}`;
     return new Response(null, {
       status: 301,
@@ -11524,7 +11524,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
   if (!contentType.includes("text/html") && !response.body) return response;
   const html = await response.text();
-  const fullCanonical = `https://jevexa.net${seoMeta.canonical}`;
+  const fullCanonical = `https://jevexaai.com${seoMeta.canonical}`;
   const bulletsHtml = Array.isArray(seoMeta.bullets) && seoMeta.bullets.length
     ? `<ul class="tool-ssr-bullets">${seoMeta.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
     : "";
@@ -11586,7 +11586,7 @@ async function applyAuthPageMetadata(response, routePath) {
     : isForgot || isRecovery
       ? "Recover or update your JEVEXA AI Studio account password securely."
       : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
-  const canonicalUrl = `https://jevexa.net${routePath}`;
+  const canonicalUrl = `https://jevexaai.com${routePath}`;
   let updatedHtml = html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(pageDesc)}">`)

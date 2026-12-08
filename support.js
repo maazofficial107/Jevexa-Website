@@ -93,7 +93,7 @@
         const lines = cleanText.split(/\n/);
         lines.forEach((line, lineIdx) => {
             if (lineIdx > 0) parent.appendChild(document.createElement('br'));
-            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|privacy-policy)\b|hello@jevexa\.net|billing@jevexa\.net)/g;
+            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|privacy-policy)\b|support@jevexaai\.com)/g;
             let lastIndex = 0;
             let match;
             while ((match = tokenPattern.exec(line)) !== null) {
@@ -114,7 +114,7 @@
                     code.className = 'support-inline-code';
                     code.textContent = tok.slice(1, -1);
                     parent.appendChild(code);
-                } else if (tok === 'hello@jevexa.net' || tok === 'billing@jevexa.net') {
+                } else if (tok === 'support@jevexaai.com') {
                     const link = document.createElement('a');
                     link.href = `mailto:${tok}`;
                     link.textContent = tok;
@@ -199,7 +199,7 @@
             return "If a credit reservation is ever held after an interrupted request:\n• Stale pending holds older than **15–30 seconds** release automatically and return credits to your wallet.\n• Click **Talk to Human Agent** below if you need manual account assistance.";
         }
         if (/refund|cancel|money\s*back/i.test(q)) {
-            return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid billing is active yet.\n• Once paid plans are open, you can stop future renewals anytime by emailing billing@jevexa.net before your next billing date.\n• Paid purchases will carry a **7-day refund** window if less than **10%** of credits are used (/refund-policy). Review details or email billing@jevexa.net / +92 323 7776107.";
+            return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid billing is active yet.\n• Once paid plans are open, you can stop future renewals anytime by emailing support@jevexaai.com before your next billing date.\n• Paid purchases will carry a **7-day refund** window if less than **10%** of credits are used (/refund-policy). Review details or email support@jevexaai.com / +92 323 7776107.";
         }
         if (/\bpro\b.*(?:cost|price|pricing|much|include)|(?:cost|price|pricing).*\bpro\b/i.test(q)) {
             return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **10,000 credits/month** with **zero daily credit spend cap** on your wallet\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Paid checkout is currently **Checkout Paused (Verifying)**. Compare plans at /pricing.";
@@ -220,7 +220,7 @@
             return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Core (1.0x, Free+), Pro (3.0x, Lite+), Deep/Ultra Reasoning (18.0x, Max/Ultra)\n• **Thinking Mode:** Off on Free/Lite · Low/Medium on Pro · High/Max on Max & Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+5 cr/req)\n• **Uploads:** Free allows 5 images (5 MB); Lite+ unlocks PDF & ZIP archives.";
         }
         if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
-            return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Or reach us anytime at hello@jevexa.net (or billing@jevexa.net for billing questions).";
+            return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Or reach us anytime at support@jevexaai.com.";
         }
         if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {
             return "To sign in or create an account:\n• Click **Get Started** or **Login** in the top-right navigation bar.\n• New accounts receive **100 free welcome credits** right away.\n• Use **Forgot password?** in the login dialog if you need a reset.";

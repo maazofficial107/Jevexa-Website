@@ -15,7 +15,7 @@ async function readRepoFile(relPath) {
   return readFile(path.join(rootDir, relPath), "utf8");
 }
 
-function makeFakeDomWindow({ initialUrl = "https://jevexa.net/", scripts = [] } = {}) {
+function makeFakeDomWindow({ initialUrl = "https://jevexaai.com/", scripts = [] } = {}) {
   const noop = () => {};
   const elements = new Map();
   const makeEl = (id = "") => {
@@ -144,7 +144,7 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
   };
   globalThis.fetch = async (input) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
-    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexa.net" });
+    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
@@ -153,7 +153,7 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
 
   try {
     // 1. Clean receipt with no tax/subtotal
-    const cleanRes = await worker.fetch(new Request("https://jevexa.net/api/ocr/extract", {
+    const cleanRes = await worker.fetch(new Request("https://jevexaai.com/api/ocr/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt", "CF-Connecting-IP": "198.51.100.201" },
       body: JSON.stringify({ requestId: "11111111-1111-4111-8111-000000000101", documentText: inputText, documentType: "auto", currency: "USD" })
@@ -174,7 +174,7 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
     assert.notEqual(ext.arithmetic_status, "mismatch");
 
     // 2. Arithmetic mismatch receipt
-    const mismatchRes = await worker.fetch(new Request("https://jevexa.net/api/ocr/extract", {
+    const mismatchRes = await worker.fetch(new Request("https://jevexaai.com/api/ocr/extract", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt", "CF-Connecting-IP": "198.51.100.202" },
       body: JSON.stringify({
@@ -218,7 +218,7 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
-    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexa.net" });
+    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
@@ -227,7 +227,7 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
 
   try {
     // Social deterministic output when no LLM key configured
-    const socRes = await worker.fetch(new Request("https://jevexa.net/api/social/generate", {
+    const socRes = await worker.fetch(new Request("https://jevexaai.com/api/social/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt", "CF-Connecting-IP": "198.51.100.203" },
       body: JSON.stringify({
@@ -263,7 +263,7 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
       }
       return Response.json({});
     };
-    const contRes = await worker.fetch(new Request("https://jevexa.net/api/guest/content", {
+    const contRes = await worker.fetch(new Request("https://jevexaai.com/api/guest/content", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.204" },
       body: JSON.stringify({
@@ -305,14 +305,14 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
-    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexa.net" });
+    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
     return Response.json({});
   };
   try {
-    const res = await worker.fetch(new Request("https://jevexa.net/api/analytics/forecast", {
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/analytics/forecast", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt", "CF-Connecting-IP": "198.51.100.205" },
       body: JSON.stringify({
@@ -341,7 +341,7 @@ test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY d
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
-    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexa.net" });
+    if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
@@ -356,7 +356,7 @@ test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY d
       "Quote,quote@pk.com,03331112233,15/12/2026,TBD"
     ].join("\n");
 
-    const res = await worker.fetch(new Request("https://jevexa.net/api/data/clean", {
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/data/clean", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt", "CF-Connecting-IP": "198.51.100.206" },
       body: JSON.stringify({
@@ -407,7 +407,7 @@ test("Test F, G, H: Paused checkout, 6 guest / 4 locked wording, zero daily spen
 
   // Welcome credits + daily spend cap consistency in Support AI
   for (const q of ["How many welcome credits do new accounts get?", "What is the daily spend cap?"]) {
-    const r = await worker.fetch(new Request("https://jevexa.net/api/support/ai", {
+    const r = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.207" },
       body: JSON.stringify({ message: q })
@@ -451,8 +451,8 @@ test("Test I, J, K: Auth 8-char passwords, Back-to-Studio title reset, /blog rou
     assert.equal((content.match(/<h1\b/gi) || []).length, 1, `${rel} must have exactly 1 <h1>`);
     assert.match(content, /JEVEXA \(Individual \/ Sole Proprietorship\)/);
   }
-  assert.ok(sitemapXml.includes("https://jevexa.net/blog"));
-  assert.ok(sitemapXml.includes("https://jevexa.net/blog/invoice-ocr-without-invented-totals"));
+  assert.ok(sitemapXml.includes("https://jevexaai.com/blog"));
+  assert.ok(sitemapXml.includes("https://jevexaai.com/blog/invoice-ocr-without-invented-totals"));
 
   // Auth SSR og:title metadata on /signup
   const mockAssets = {
@@ -460,7 +460,7 @@ test("Test I, J, K: Auth 8-char passwords, Back-to-Studio title reset, /blog rou
       fetch: async () => new Response(indexHtml, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } })
     }
   };
-  const signupRes = await worker.fetch(new Request("https://jevexa.net/signup"), mockAssets);
+  const signupRes = await worker.fetch(new Request("https://jevexaai.com/signup"), mockAssets);
   assert.equal(signupRes.status, 200);
   const signupHtml = await signupRes.text();
   assert.match(signupHtml, /<meta property="og:title" content="Create Free Account — 100 Welcome Credits \| JEVEXA">/);
@@ -470,7 +470,7 @@ test("Test I, J, K: Auth 8-char passwords, Back-to-Studio title reset, /blog rou
   const origFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("DB down", { status: 500 });
   try {
-    const errRes = await worker.fetch(new Request("https://jevexa.net/api/newsletter", {
+    const errRes = await worker.fetch(new Request("https://jevexaai.com/api/newsletter", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.208" },
       body: JSON.stringify({ email: "test@example.com" })

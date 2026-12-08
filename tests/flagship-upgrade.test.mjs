@@ -82,29 +82,29 @@ class CdpClient {
 }
 
 test("Phase 1 & 2: Worker canonicalizes www/HTTP redirects and enforces optimal static Cache-Control", async () => {
-  // 1. www.jevexa.net -> 301 https://jevexa.net
-  const wwwRes = await worker.fetch(new Request("https://www.jevexa.net/tools/chatbot?ref=test", { method: "GET" }), baseEnv);
+  // 1. www.jevexaai.com -> 301 https://jevexaai.com
+  const wwwRes = await worker.fetch(new Request("https://www.jevexaai.com/tools/chatbot?ref=test", { method: "GET" }), baseEnv);
   assert.equal(wwwRes.status, 301);
-  assert.equal(wwwRes.headers.get("Location"), "https://jevexa.net/tools/chatbot?ref=test");
+  assert.equal(wwwRes.headers.get("Location"), "https://jevexaai.com/tools/chatbot?ref=test");
 
-  // 2. http://jevexa.net -> 301 https://jevexa.net
-  const httpRes = await worker.fetch(new Request("http://jevexa.net/", { method: "HEAD" }), baseEnv);
+  // 2. http://jevexaai.com -> 301 https://jevexaai.com
+  const httpRes = await worker.fetch(new Request("http://jevexaai.com/", { method: "HEAD" }), baseEnv);
   assert.equal(httpRes.status, 301);
-  assert.equal(httpRes.headers.get("Location"), "https://jevexa.net/");
+  assert.equal(httpRes.headers.get("Location"), "https://jevexaai.com/");
 
-  // 3. https://jevexa.net/ serves HTML with must-revalidate (no redirect loop)
+  // 3. https://jevexaai.com/ serves HTML with must-revalidate (no redirect loop)
   const mockAssetsEnv = {
     ...baseEnv,
     ASSETS: {
       fetch: async (req) => new Response("asset-body", { status: 200, headers: { "Content-Type": "text/plain" } })
     }
   };
-  const rootRes = await worker.fetch(new Request("https://jevexa.net/"), mockAssetsEnv);
+  const rootRes = await worker.fetch(new Request("https://jevexaai.com/"), mockAssetsEnv);
   assert.equal(rootRes.status, 200);
   assert.match(rootRes.headers.get("Cache-Control") || "", /must-revalidate/);
 
   // 4. Long-lived cache for /assets/logo.svg and /assets/icon-192.png
-  const logoRes = await worker.fetch(new Request("https://jevexa.net/assets/logo.svg"), mockAssetsEnv);
+  const logoRes = await worker.fetch(new Request("https://jevexaai.com/assets/logo.svg"), mockAssetsEnv);
   assert.equal(logoRes.status, 200);
   assert.match(logoRes.headers.get("Cache-Control") || "", /max-age=2592000/);
 
@@ -142,7 +142,7 @@ test("Phase 3: Worker /api/chat/sessions lifecycle and fast Groq failover profil
 
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
-    if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "pro@jevexa.net" });
+    if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "pro@jevexaai.com" });
     if (url.pathname === "/rest/v1/chat_sessions") {
       if (options.method === "POST") {
         storedSession = JSON.parse(options.body);
@@ -159,11 +159,11 @@ test("Phase 3: Worker /api/chat/sessions lifecycle and fast Groq failover profil
 
   try {
     // 1. Unauthenticated returns 401
-    const unauth = await worker.fetch(new Request("https://jevexa.net/api/chat/sessions"), baseEnv);
+    const unauth = await worker.fetch(new Request("https://jevexaai.com/api/chat/sessions"), baseEnv);
     assert.equal(unauth.status, 401);
 
     // 2. Save session via PUT
-    const putRes = await worker.fetch(new Request("https://jevexa.net/api/chat/sessions", {
+    const putRes = await worker.fetch(new Request("https://jevexaai.com/api/chat/sessions", {
       method: "PUT",
       headers: { "Content-Type": "application/json", Authorization: "Bearer tok" },
       body: JSON.stringify({
@@ -182,7 +182,7 @@ test("Phase 3: Worker /api/chat/sessions lifecycle and fast Groq failover profil
     assert.equal(putData.storage, "supabase");
 
     // 3. List sessions via GET
-    const getRes = await worker.fetch(new Request("https://jevexa.net/api/chat/sessions", {
+    const getRes = await worker.fetch(new Request("https://jevexaai.com/api/chat/sessions", {
       headers: { Authorization: "Bearer tok" }
     }), baseEnv);
     assert.equal(getRes.status, 200);
@@ -191,7 +191,7 @@ test("Phase 3: Worker /api/chat/sessions lifecycle and fast Groq failover profil
     assert.equal(getData.sessions[0].title, "Test Chat");
 
     // 4. Delete session
-    const delRes = await worker.fetch(new Request("https://jevexa.net/api/chat/sessions?id=sess-1", {
+    const delRes = await worker.fetch(new Request("https://jevexaai.com/api/chat/sessions?id=sess-1", {
       method: "DELETE",
       headers: { Authorization: "Bearer tok" }
     }), baseEnv);
@@ -241,7 +241,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
   let chatCalls = 0;
   const mockUser = {
     id: userId,
-    email: "architect@jevexa.net",
+    email: "architect@jevexaai.com",
     created_at: "2026-11-01T00:00:00Z",
     user_metadata: { full_name: "Maaz Architect" }
   };
@@ -553,7 +553,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     // 4. Sign in via Login tab -> instant header hydration (no page reload)
     await cdp.eval(`
       document.getElementById('authTabLogin').click();
-      document.getElementById('loginEmail').value = 'architect@jevexa.net';
+      document.getElementById('loginEmail').value = 'architect@jevexaai.com';
       document.getElementById('loginPassword').value = 'secret123';
       document.getElementById('authSubmitButton').click();
     `);

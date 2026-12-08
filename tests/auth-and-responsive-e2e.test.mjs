@@ -95,7 +95,7 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
   };
 
   // 1. Unauthenticated /api/auth/bootstrap must reject with 401
-  const unauthRes = await worker.fetch(new Request("https://jevexa.net/api/auth/bootstrap", { method: "POST" }), baseEnv);
+  const unauthRes = await worker.fetch(new Request("https://jevexaai.com/api/auth/bootstrap", { method: "POST" }), baseEnv);
   assert.equal(unauthRes.status, 401);
 
   // 2. Existing user_credits row is returned untouched (provisioned: false)
@@ -103,7 +103,7 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
   globalThis.fetch = async (input) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") {
-      return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "existing@jevexa.net" });
+      return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "existing@jevexaai.com" });
     }
     if (u.pathname === "/rest/v1/user_credits") {
       return Response.json([{ balance: 42, monthly_allowance: 100, plan: "free" }]);
@@ -111,7 +111,7 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
     return Response.json([]);
   };
   try {
-    const existingRes = await worker.fetch(new Request("https://jevexa.net/api/auth/bootstrap", {
+    const existingRes = await worker.fetch(new Request("https://jevexaai.com/api/auth/bootstrap", {
       method: "POST",
       headers: { Authorization: "Bearer valid-jwt" }
     }), baseEnv);
@@ -136,7 +136,7 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
     if (u.pathname === "/auth/v1/user") {
       return Response.json({
         id: "22222222-2222-4222-8222-222222222222",
-        email: "newuser@jevexa.net",
+        email: "newuser@jevexaai.com",
         user_metadata: { full_name: "New Builder" }
       });
     }
@@ -162,7 +162,7 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
     return Response.json([]);
   };
   try {
-    const newRes = await worker.fetch(new Request("https://jevexa.net/api/auth/bootstrap", {
+    const newRes = await worker.fetch(new Request("https://jevexaai.com/api/auth/bootstrap", {
       method: "POST",
       headers: { Authorization: "Bearer new-user-jwt" }
     }), baseEnv);
@@ -181,19 +181,19 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
 
   // 4. Auth routes (/login, /signup, /forgot-password, /reset-password) serve SSR HTML with noindex and canonical URL
   for (const route of ["/login", "/signup", "/forgot-password", "/reset-password"]) {
-    const res = await worker.fetch(new Request(`https://jevexa.net${route}`), baseEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${route}`), baseEnv);
     assert.equal(res.status, 200, `${route} must return 200`);
     const html = await res.text();
     assert.match(html, /<meta\s+name="robots"\s+content="noindex, follow"/i, `${route} must emit noindex`);
-    assert.match(html, new RegExp(`<link rel="canonical" href="https://jevexa\\.net${route}">`, "i"), `${route} must emit canonical link`);
-    assert.match(html, new RegExp(`<meta property="og:url" content="https://jevexa\\.net${route}">`, "i"), `${route} must emit og:url`);
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://jevexaai\\.com${route}">`, "i"), `${route} must emit canonical link`);
+    assert.match(html, new RegExp(`<meta property="og:url" content="https://jevexaai\\.com${route}">`, "i"), `${route} must emit og:url`);
   }
 
   // 5. script.js uses getCanonicalAuthRedirectUrl() for OAuth, signup email redirect, and password reset
   const scriptSrc = readProjectFile("script.js");
   assert.doesNotMatch(scriptSrc, /redirectTo:\s*window\.location\.origin/, "Auth OAuth/reset calls must use getCanonicalAuthRedirectUrl()");
   assert.doesNotMatch(scriptSrc, /emailRedirectTo:\s*window\.location\.origin/, "Signup emailRedirectTo must use getCanonicalAuthRedirectUrl()");
-  assert.match(scriptSrc, /if\s*\(host === 'jevexa\.net' \|\| host === 'www\.jevexa\.net'\)\s*\{\s*return 'https:\/\/jevexa\.net';/);
+  assert.match(scriptSrc, /if\s*\(host === 'jevexaai\.com' \|\| host === 'www\.jevexaai\.com'\)\s*\{\s*return 'https:\/\/jevexaai\.com';/);
 });
 
 test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-Viewport Responsive E2E", async (t) => {
@@ -369,12 +369,12 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       readJsonBody().then(body => {
         authCalls.login += 1;
         setTimeout(() => {
-          if (body.email === "unconfirmed@jevexa.net") {
+          if (body.email === "unconfirmed@jevexaai.com") {
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ error: { message: "Email not confirmed", status: 400 } }));
             return;
           }
-          if (body.email !== "user@jevexa.net" || body.password !== "Secret123!") {
+          if (body.email !== "user@jevexaai.com" || body.password !== "Secret123!") {
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ error: { message: "Invalid login credentials", status: 400 } }));
             return;
@@ -385,7 +385,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
           res.end(JSON.stringify({
             session: {
               access_token: "mock-access-jwt",
-              user: { id: "u-login-1", email: "user@jevexa.net", user_metadata: { full_name: "Maaz Ahmad" }, created_at: "2026-01-01T00:00:00Z" }
+              user: { id: "u-login-1", email: "user@jevexaai.com", user_metadata: { full_name: "Maaz Ahmad" }, created_at: "2026-01-01T00:00:00Z" }
             }
           }));
         }, serverDelayMs);
@@ -396,7 +396,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     if (p === "/mock-auth/signup" && req.method === "POST") {
       readJsonBody().then(body => {
         authCalls.signup += 1;
-        if (body.email === "duplicate@jevexa.net") {
+        if (body.email === "duplicate@jevexaai.com") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({
             user: { id: "u-dup", email: body.email, identities: [] },
@@ -404,7 +404,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
           }));
           return;
         }
-        if (body.email === "confirm@jevexa.net") {
+        if (body.email === "confirm@jevexaai.com") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({
             user: { id: "u-confirm-1", email: body.email, identities: [{ id: "id-1" }], user_metadata: body.options?.data || {} },
@@ -433,7 +433,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     if (p === "/mock-auth/recover" && req.method === "POST") {
       readJsonBody().then(body => {
         authCalls.recover += 1;
-        if (body.email === "ratelimit@jevexa.net") {
+        if (body.email === "ratelimit@jevexaai.com") {
           res.writeHead(429, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: { message: "Email rate limit exceeded", status: 429 } }));
           return;
@@ -449,7 +449,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
         authCalls.updateUser += 1;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
-          user: { id: "u-login-1", email: "user@jevexa.net", user_metadata: { full_name: "Maaz Ahmad" } }
+          user: { id: "u-login-1", email: "user@jevexaai.com", user_metadata: { full_name: "Maaz Ahmad" } }
         }));
       });
       return;
@@ -610,7 +610,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
 
     // Invalid credentials error
     await cdp.eval(`
-      document.getElementById('loginEmail').value = 'user@jevexa.net';
+      document.getElementById('loginEmail').value = 'user@jevexaai.com';
       document.getElementById('loginPassword').value = 'WrongPass!';
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     `);
@@ -620,7 +620,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
 
     // Unconfirmed email error
     await cdp.eval(`
-      document.getElementById('loginEmail').value = 'unconfirmed@jevexa.net';
+      document.getElementById('loginEmail').value = 'unconfirmed@jevexaai.com';
       document.getElementById('loginPassword').value = 'Secret123!';
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     `);
@@ -632,7 +632,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     serverDelayMs = 220;
     const callsBeforeLogin = authCalls.login;
     await cdp.eval(`
-      document.getElementById('loginEmail').value = 'user@jevexa.net';
+      document.getElementById('loginEmail').value = 'user@jevexaai.com';
       document.getElementById('loginPassword').value = 'Secret123!';
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
@@ -734,7 +734,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     // Validation check: short name, unchecked terms
     await cdp.eval(`
       document.getElementById('signupName').value = 'A';
-      document.getElementById('loginEmail').value = 'fresh@jevexa.net';
+      document.getElementById('loginEmail').value = 'fresh@jevexaai.com';
       document.getElementById('loginPassword').value = '123';
       document.getElementById('signupTermsConsent').checked = false;
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
@@ -746,7 +746,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     // Duplicate email anti-enumeration handling
     await cdp.eval(`
       document.getElementById('signupName').value = 'Fresh User';
-      document.getElementById('loginEmail').value = 'duplicate@jevexa.net';
+      document.getElementById('loginEmail').value = 'duplicate@jevexaai.com';
       document.getElementById('loginPassword').value = 'StrongPass1!';
       document.getElementById('signupTermsConsent').checked = true;
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
@@ -757,7 +757,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
 
     // Email confirmation signup (session === null)
     await cdp.eval(`
-      document.getElementById('loginEmail').value = 'confirm@jevexa.net';
+      document.getElementById('loginEmail').value = 'confirm@jevexaai.com';
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     `);
     await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
@@ -767,7 +767,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     // Immediate session signup -> provisions 100 credits via /api/auth/bootstrap & logs in
     const bootstrapBefore = authCalls.bootstrap;
     await cdp.eval(`
-      document.getElementById('loginEmail').value = 'brandnew@jevexa.net';
+      document.getElementById('loginEmail').value = 'brandnew@jevexaai.com';
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     `);
     await cdp.eval(`new Promise(r => {
@@ -808,7 +808,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
 
     // Rate-limit error feedback
     await cdp.eval(`
-      document.getElementById('forgotResetEmail').value = 'ratelimit@jevexa.net';
+      document.getElementById('forgotResetEmail').value = 'ratelimit@jevexaai.com';
       document.getElementById('forgotPasswordForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     `);
     await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
@@ -817,7 +817,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
 
     // Valid forgot password request
     await cdp.eval(`
-      document.getElementById('forgotResetEmail').value = 'user@jevexa.net';
+      document.getElementById('forgotResetEmail').value = 'user@jevexaai.com';
       document.getElementById('forgotPasswordForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     `);
     await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
@@ -826,10 +826,10 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       text: document.getElementById('forgotResetStatus')?.textContent
     })`);
     assert.equal(resetSentMsg.state, "success");
-    assert.match(resetSentMsg.text, /Reset link sent to user@jevexa\.net/i);
+    assert.match(resetSentMsg.text, /Reset link sent to user@jevexaai\.com/i);
 
     // Password recovery form validation & submission
-    await cdp.eval(`window.__JEVEXA_TEST_AUTH.emit('PASSWORD_RECOVERY', { access_token: 'rec-jwt', user: { id: 'u-login-1', email: 'user@jevexa.net' } })`);
+    await cdp.eval(`window.__JEVEXA_TEST_AUTH.emit('PASSWORD_RECOVERY', { access_token: 'rec-jwt', user: { id: 'u-login-1', email: 'user@jevexaai.com' } })`);
     await cdp.eval(`new Promise(r => setTimeout(r, 60))`);
     const recVisible = await cdp.eval(`document.getElementById('passwordRecoveryForm')?.hidden === false`);
     assert.equal(recVisible, true, "PASSWORD_RECOVERY event must open password recovery form");
@@ -874,9 +874,9 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     await cdp.eval(`
       localStorage.setItem('sb-test-auth-token', JSON.stringify({
         access_token: 'mock-access-jwt',
-        user: { id: 'u-login-1', email: 'user@jevexa.net', user_metadata: { full_name: 'Maaz Ahmad' } }
+        user: { id: 'u-login-1', email: 'user@jevexaai.com', user_metadata: { full_name: 'Maaz Ahmad' } }
       }));
-      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-login-1', email: 'user@jevexa.net', user_metadata: { full_name: 'Maaz Ahmad' } } }));
+      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-login-1', email: 'user@jevexaai.com', user_metadata: { full_name: 'Maaz Ahmad' } } }));
     `);
 
     const viewports = [

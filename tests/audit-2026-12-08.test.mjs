@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -478,5 +482,205 @@ test("Test I, J, K: Auth 8-char passwords, Back-to-Studio title reset, /blog rou
     assert.equal(errRes.status, 502);
   } finally {
     globalThis.fetch = origFetch;
+  }
+});
+
+test("Test L: Quick Workspace Launcher renders all 10 cards with visible titles, descriptions, icons, badges, and Guest Open (6) filter", async (t) => {
+  const indexHtml = await readRepoFile("index.html");
+  const stylesCss = await readRepoFile("styles.css");
+  const scriptJs = await readRepoFile("script.js");
+
+  assert.match(stylesCss, /\.tools-launcher-grid-compact\s+\.tool-launcher-card\s*\{[\s\S]*?flex-direction:\s*column;/);
+  assert.match(scriptJs, /card\.dataset\.guestAccess === 'true'/);
+
+  for (let i = 1; i <= 10; i++) {
+    const num = String(i).padStart(2, "0");
+    assert.match(indexHtml, new RegExp(`<span class="tool-card-num">${num}</span>[\\s\\S]{0,400}<span class="tool-card-icon`));
+    assert.match(indexHtml, new RegExp(`<span class="tool-card-num">${num}</span>[\\s\\S]{0,600}<p class="tool-card-desc">[^<]+</p>`));
+  }
+
+  const chromeBin = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium"
+  ].filter(Boolean).find((p) => fs.existsSync(p));
+
+  if (!chromeBin) {
+    t.skip("No headless Chrome/Edge binary found");
+    return;
+  }
+
+  const mimeTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json"
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+    if (pathname === "/config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end('window.JEVEXA_SUPABASE_CONFIG={url:"",anonKey:"",paymentsPaused:true};');
+      return;
+    }
+    const relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    const absPath = path.resolve(rootDir, relPath);
+    if (!absPath.startsWith(rootDir) || !fs.existsSync(absPath) || fs.statSync(absPath).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    const ext = path.extname(absPath).toLowerCase();
+    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    res.end(await readFile(absPath));
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const userDataDir = await mkdtemp(path.join(os.tmpdir(), "jevexa-launcher-e2e-"));
+  const browser = spawn(chromeBin, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-sandbox",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank"
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  let ws;
+  try {
+    const devToolsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("DevTools timeout")), 20000);
+      const onData = (chunk) => {
+        const m = chunk.toString("utf8").match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      };
+      browser.stdout.on("data", onData);
+      browser.stderr.on("data", onData);
+      browser.once("exit", (code) => reject(new Error(`Browser exited (${code})`)));
+    });
+
+    const targets = await (await fetch(devToolsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
+    const pageTarget = targets.find((x) => x.type === "page") || targets[0];
+    ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    let msgId = 1;
+    const pending = new Map();
+    ws.addEventListener("message", (evt) => {
+      const msg = JSON.parse(evt.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+        else resolve(msg.result);
+      }
+    });
+    const send = (method, params = {}) => {
+      const id = msgId++;
+      ws.send(JSON.stringify({ id, method, params }));
+      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+    };
+    const evalJs = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || "Eval error");
+      return r.result?.value;
+    };
+
+    await send("Page.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url: `${baseUrl}/` });
+    await evalJs(`new Promise((r) => {
+      const start = Date.now();
+      const poll = () => {
+        if (document.readyState === 'complete' && document.querySelectorAll('.tool-launcher-card').length === 10) return r();
+        if (Date.now() - start > 8000) return r();
+        setTimeout(poll, 40);
+      };
+      poll();
+    })`);
+    await new Promise((r) => setTimeout(r, 300));
+
+    const inspectCards = () => evalJs(`(() => {
+      const cards = Array.from(document.querySelectorAll('.tool-launcher-card:not(.is-filtered-out)'));
+      return {
+        scrollOverflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+        cards: cards.map((c) => {
+          const cr = c.getBoundingClientRect();
+          const num = c.querySelector('.tool-card-num')?.textContent?.trim();
+          const badge = c.querySelector('.tool-status-badge');
+          const title = c.querySelector('.tool-card-title');
+          const desc = c.querySelector('.tool-card-desc');
+          const cta = c.querySelector('.tool-card-cta');
+          const br = badge?.getBoundingClientRect();
+          const tr = title?.getBoundingClientRect();
+          const dr = desc?.getBoundingClientRect();
+          const ftr = cta?.getBoundingClientRect();
+          const inside = (r) => Boolean(r && r.width > 10 && r.height > 10 && r.left >= cr.left - 1 && r.right <= cr.right + 1 && r.bottom <= cr.bottom + 1);
+          return {
+            id: c.dataset.toolId,
+            num,
+            flexDir: getComputedStyle(c).flexDirection,
+            badgeInside: inside(br),
+            titleText: title?.textContent?.trim(),
+            titleInside: inside(tr),
+            descInside: inside(dr),
+            ctaInside: inside(ftr)
+          };
+        })
+      };
+    })()`);
+
+    const desktopAll = await inspectCards();
+    assert.equal(desktopAll.scrollOverflowX, false, "Desktop 1440px must not horizontally overflow");
+    assert.equal(desktopAll.cards.length, 10, "All (10) tab must display 10 launcher cards");
+    assert.deepEqual(desktopAll.cards.map((c) => c.num), ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10"]);
+    for (const card of desktopAll.cards) {
+      assert.equal(card.flexDir, "column", `${card.id} must stack vertically inside compact grid`);
+      assert.equal(card.badgeInside, true, `${card.id} badge must fit inside card`);
+      assert.equal(card.titleInside, true, `${card.id} title "${card.titleText}" must be visible inside card`);
+      assert.equal(card.descInside, true, `${card.id} description must be visible inside card`);
+      assert.equal(card.ctaInside, true, `${card.id} CTA must be visible inside card`);
+    }
+
+    // Verify Guest Open (6) tab filters strictly to the 6 guest-accessible tools
+    await evalJs(`document.querySelector('.launcher-tab[data-tool-filter="live"]').click()`);
+    const desktopGuest = await inspectCards();
+    assert.equal(desktopGuest.cards.length, 6, "Guest Open (6) tab must show exactly 6 cards");
+    assert.deepEqual(desktopGuest.cards.map((c) => c.num), ["01", "02", "03", "04", "05", "08"]);
+
+    await evalJs(`document.querySelector('.launcher-tab[data-tool-filter="all"]').click()`);
+
+    // Verify Mobile (390x844) layout
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await new Promise((r) => setTimeout(r, 250));
+    const mobileAll = await inspectCards();
+    assert.equal(mobileAll.scrollOverflowX, false, "Mobile 390px must not horizontally overflow");
+    assert.equal(mobileAll.cards.length, 10);
+    for (const card of mobileAll.cards) {
+      assert.equal(card.badgeInside, true, `Mobile ${card.id} badge must fit inside card`);
+      assert.equal(card.titleInside, true, `Mobile ${card.id} title must be visible inside card`);
+      assert.equal(card.descInside, true, `Mobile ${card.id} description must be visible inside card`);
+      assert.equal(card.ctaInside, true, `Mobile ${card.id} CTA must be visible inside card`);
+    }
+  } finally {
+    try { ws?.close(); } catch { /* ignore */ }
+    try { browser.kill("SIGKILL"); } catch { /* ignore */ }
+    server.close();
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   }
 });

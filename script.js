@@ -6109,7 +6109,10 @@ const JEVEXA_PLANS = {
 
             document.querySelectorAll('.tool-launcher-card').forEach(card => {
                 const status = card.dataset.status;
-                const shouldShow = filter === 'all' || status === filter;
+                const hasGuestAttr = card.hasAttribute('data-guest-access');
+                const isGuestOpen = card.dataset.guestAccess === 'true';
+                const shouldShow = filter === 'all'
+                    || (filter === 'live' ? (hasGuestAttr ? isGuestOpen : status === 'live') : status === filter);
                 card.classList.toggle('is-filtered-out', !shouldShow);
             });
         });

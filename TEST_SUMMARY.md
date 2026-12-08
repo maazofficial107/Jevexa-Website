@@ -4,7 +4,7 @@
 - **Primary Permanent Domain:** `https://jevexaai.com` (`www.jevexaai.com` aliased to apex via Worker `301` redirect)
 - **Official Support & Billing Email:** `support@jevexaai.com` (Cloudflare Email Routing -> `support.jevexaai@gmail.com`)
 - **Repository:** `Jevexa-Website` (`fix/jevexa-audit-fixes-2026-12-08`)
-- **Cloudflare Worker Deployment:** `https://jevexa-website.maazofficial107.workers.dev` (Version ID: `219d2abf-b8cf-4a31-b1bb-ff32b7523f15`)
+- **Cloudflare Worker Deployment:** `https://jevexa-website.maazofficial107.workers.dev` (Version ID: `aaf90d26-d783-4e48-b7d8-3b1d92bc00b9`)
 
 ---
 
@@ -47,21 +47,37 @@
 
 ---
 
-## 5. Automated Tests & Live Verification Matrix
+## 5. Quick Workspace Launcher UI Fix (`01`–`10` Cards & Filter Tabs)
+
+- **Root Cause Diagnosed on Live `https://jevexaai.com`:**
+  - `.tools-launcher-grid-compact` switched `#toolsLauncherGrid` to a 3-column grid (`~213px` card width inside `.hero-content`), while `.tool-launcher-card` still inherited `flex-direction: row`, `padding: 16px 22px`, `gap: 16px`, and `overflow: hidden` from the earlier full-width 1-column stack.
+  - Because `.tool-card-top` (`01` badge + `TRY FREE — NO SIGN-IN` / `FREE SIGN-IN REQUIRED` pill with `white-space: nowrap; flex-shrink: 0;`) occupied `200px+` horizontally, `.tool-card-content` (holding `<h3 class="tool-card-title">`) was pushed past the card's right edge (`titleW: 0`) and clipped completely by `overflow: hidden`.
+  - Additionally, `.tool-card-icon`, `.tool-card-desc`, and `.tool-card-footer` had been omitted from `#toolsLauncherGrid` in `index.html`, `.tool-launcher-card.tool-live { order: -1; }` reordered `08` before `06`/`07`, and the `Guest Open (6)` tab (`data-tool-filter="live"`) in `script.js` checked `card.dataset.status === 'live'` (which matched all 10 cards instead of the 6 `data-guest-access="true"` cards).
+- **Fixes Applied:**
+  - **`index.html`:** Restored `.tool-card-icon`, concise `.tool-card-desc` summaries, and `.tool-card-footer` action cues (`Open Tool` / `Sign in free`) across all 10 Quick Workspace Launcher cards (`01`–`10`).
+  - **`styles.css` (and rebuilt `assets/bundle.min.css`):** Scoped `.tools-launcher-grid-compact` to a balanced 2-column desktop/tablet layout (`1` column at `<=640px`), set `.tools-launcher-grid-compact .tool-launcher-card` to `flex-direction: column; align-items: stretch; justify-content: space-between; order: 0;` with crisp spacing/typography and wrapped `.pricing-catalog-item strong` labels cleanly (`flex-wrap: wrap`).
+  - **`script.js` (and rebuilt `assets/js/script.min.js`):** Updated `.launcher-tab` filtering so `Guest Open (6)` filters strictly by `data-guest-access="true"` (`01, 02, 03, 04, 05, 08`) while `All (10)` shows all 10 cards.
+  - **`tests/audit-2026-12-08.test.mjs` (`Test L`):** Added automated headless browser E2E checks verifying unclipped visibility of badge, title, description, and CTA on every card (`01`–`10`) across Desktop (`1440x900`) and Mobile (`390x844`), sequential `01`–`10` ordering, and `Guest Open (6)` filtering.
+
+---
+
+## 6. Automated Tests & Live Verification Matrix
 
 ### Automated Checks (Post-Edit)
 
 | Check | Command | Result | Notes |
 | --- | --- | --- | --- |
-| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`291.0 KB`), 14 minified JS modules, 15/15 files valid |
-| Full Automated Test Suite | `npm test` | **PASS (339/339)** | 0 failures, 0 skipped; includes new `jevexaai.com` & `support@jevexaai.com` hygiene regression check |
+| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`292.5 KB`), 14 minified JS modules, 15/15 files valid |
+| Full Automated Test Suite | `npm test` | **PASS (340/340)** | 0 failures, 0 skipped; includes new `Test L` headless Quick Workspace Launcher E2E & `jevexaai.com` / `support@jevexaai.com` checks |
 | Wrangler Dry-Run Build | `npm run build` | **PASS** | `502.46 KiB` total / `107.68 KiB` gzip |
-| Cloudflare Production Deploy | `npm run deploy` | **PASS** | Version ID `219d2abf-b8cf-4a31-b1bb-ff32b7523f15` (`https://jevexa-website.maazofficial107.workers.dev`) |
+| Cloudflare Production Deploy | `npm run deploy` | **PASS** | Version ID `aaf90d26-d783-4e48-b7d8-3b1d92bc00b9` (`https://jevexa-website.maazofficial107.workers.dev`) |
 
 ### Live Verification Checks (Post-Deploy)
 
 | Probe Target | Result | Observed Output |
 | --- | --- | --- |
+| `https://jevexaai.com/` (Live Headless Browser — Desktop `1440x900` & Mobile `390x844`) | **PASS** | All 10 launcher cards (`01`–`10`) visible and unclipped (`allVisible: true`, `overflowX: false`, `cardW: 323px` desktop / `308px` mobile); `Guest Open (6)` shows `01, 02, 03, 04, 05, 08` |
+| `https://jevexaai.com/assets/bundle.min.css` & `/assets/js/script.min.js` | **PASS (`200`)** | Updated bundles (`299,532` bytes CSS, `174,666` bytes JS) live on edge |
 | `https://jevexaai.com/` & core routes (`/pricing`, `/checkout`, `/contact`, `/about`, `/security`, `/privacy-policy`, `/terms`, `/refund-policy`, `/service-delivery-policy`) | **PASS (`200`)** | Canonical `https://jevexaai.com/`, `support@jevexaai.com` present, zero `jevexa.net` references in live HTML |
 | `https://jevexaai.com/blog` & 3 `/blog/*` guides | **PASS (`200`)** | All blog routes live |
 | `https://jevexaai.com/tools/ai-chatbot`, `/tools/ocr-extractor` | **PASS (`200`)** | SSR tool metadata & workspace shell active |
@@ -78,7 +94,7 @@
 
 ---
 
-## 6. Owner DNS & Configuration Follow-Ups
+## 7. Owner DNS & Configuration Follow-Ups
 
 1. **Cloudflare DNS for `www.jevexaai.com`:** Add `www.jevexaai.com` as a Custom Domain on the `jevexa-website` Worker (or a proxied `CNAME` to `jevexaai.com`) so `https://www.jevexaai.com` resolves and executes the Worker's `301` redirect to `https://jevexaai.com`.
 2. **Cloudflare DNS for `jevexa.net` Apex Bulk Redirect:** Ensure `jevexa.net` (`@`) has a proxied placeholder DNS record (`A 192.0.2.1` or `AAAA 100::`) in the `jevexa.net` Cloudflare zone so Cloudflare's `301` Bulk Redirect executes on `https://jevexa.net` as well as `https://www.jevexa.net`.

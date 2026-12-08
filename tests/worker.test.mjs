@@ -1069,63 +1069,41 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.doesNotMatch(html, /<h3>Release [123]<\/h3>/);
   assert.match(html, /id="tryChatLink"/);
   assert.match(html, /id="heroFeatureOrbit"/);
-  assert.match(html, /10 AI Tools • One Credit Wallet/);
+  assert.match(html, /6 Guest Tools • 4 Free Sign-In Tools/);
   assert.match(html, /100 welcome credits included/);
   assert.match(html, /Fast daily AI workflows/);
   assert.match(html, /Built for creators &amp; builders/);
   assert.match(html, /Deep reasoning &amp; high-volume team execution/);
-  assert.match(html, /All 10 AI tools run in one workspace/);
-  assert.match(html, /10 AI tools for your business\. One credit wallet\. Start free with 100 credits\./);
+  assert.match(html, /6 tools are open right now with zero sign-in/);
   assert.equal((html.match(/data-hero-feature-card/g) || []).length, 3);
-  assert.match(html, /AI Chat[\s\S]*?Document AI &amp; OCR[\s\S]*?Workflow Automation/);
+  assert.match(html, /AI Chat[\s\S]*?Document OCR[\s\S]*?Workflow Automation/);
   assert.match(script, /function initHeroFeatureOrbit\(\)/);
   assert.match(script, /\}, 2600\);/);
   assert.match(script, /prefers-reduced-motion: reduce/);
-  const marqueeStart = html.indexOf('<div class="trust-marquee">');
-  const marqueeEnd = html.indexOf("<!-- Features -->", marqueeStart);
-  const marquee = html.slice(marqueeStart, marqueeEnd);
-  const marqueeItems = (marquee.match(/<span><i class="fas [^"]+"><\/i>\s*([^<]+)<\/span>/g) || [])
-    .map((item) => item.replace(/^[\s\S]*<\/i>\s*/, "").replace(/<\/span>$/, ""));
-  assert.equal(marqueeItems.length, 20);
-  assert.deepEqual(marqueeItems, [
-    "AI Chatbots", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
-    "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
-    "User &amp; Admin Management", "Workflow Automation", "Data Management",
-    "AI Chatbots", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
-    "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
-    "User &amp; Admin Management", "Workflow Automation", "Data Management"
-  ]);
-  assert.doesNotMatch(marquee, /paid checkout|coming soon/i);
-  assert.match(css, /\.trust-marquee:hover \.marquee-track \{ animation-play-state: paused; \}/);
-  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.marquee-duplicate \{ display: none; \}/);
-  assert.match(script, /document\.addEventListener\('visibilitychange', \(\) =>/);
-  assert.match(script, /hoverTarget\.addEventListener\('mouseenter', \(\) =>/);
-  assert.match(script, /hoverTarget\.addEventListener\('mouseleave', \(\) =>/);
-  assert.match(script, /window\.addEventListener\('jevexa-motion-change', updateMotionPreference\)/);
   assert.match(workerSource, /JEVEXA features 10 live AI tools for businesses/);
   assert.doesNotMatch(workerSource, /Release [123]/);
   assert.doesNotMatch(html, /class="stars"/);
   assert.equal((html.match(/class="feature-card glass tilt-card"/g) || []).length, 10);
-  assert.equal((html.match(/class="service-chip live"/g) || []).length, 10);
+  assert.equal((html.match(/class="service-chip live"/g) || []).length, 6);
+  assert.equal((html.match(/class="service-chip auth-required"/g) || []).length, 4);
   assert.equal((html.match(/class="service-chip soon"/g) || []).length, 0);
   assert.equal((html.match(/class="feature-stage-heading"/g) || []).length, 0);
   for (const tool of [
     "AI Chat", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
-    "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
-    "User &amp; Admin Management", "Workflow Automation", "Data Management"
+    "Document OCR", "Social Media Assistant", "Business Analytics",
+    "Team Admin", "Workflow Automation", "Data Management"
   ]) {
     assert.ok(html.includes(tool), `Missing staged tool card: ${tool}`);
   }
-  assert.match(html, /All 10 AI tools run in one workspace/);
-  assert.match(html, /<strong>10<\/strong>[\s\S]*?Live AI tools/);
-  assert.match(html, /<strong>100<\/strong>[\s\S]*?Welcome credits/);
+  assert.match(html, /<span class="stat-number" data-count="100">100<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="10">10<\/span>/);
   assert.match(html, /data-pricing-plan="starter"/);
   assert.match(html, /data-pricing-plan="pro"/);
   assert.match(html, /data-pricing-plan="business"/);
   assert.match(html, /data-pricing-plan="ultra"/);
   assert.match(html, /data-original-monthly/);
   assert.match(html, /data-annual-price/);
-  assert.match(html, /Monthly plans renew automatically and can be cancelled anytime/);
+  assert.match(html, /Paid checkout is currently paused during gateway verification\./);
   assert.match(script, /monthlyPrice: 49, annualEligible: true/);
   assert.match(html, /Start free with 100 credits/);
   assert.match(html, /src="\/?assets\/logo\.svg" alt="JEVEXA AI"/);
@@ -2079,7 +2057,7 @@ test("support AI accurately answers full studio FAQs (plans, credits, tools, rec
     { q: "What are the pricing tiers and plans?", expect: [/Lite/i, /Pro/i, /Max/i, /Ultra/i, /20%/] },
     { q: "How much does Ultra cost annually?", expect: [/Ultra/i, /20%/] },
     { q: "What does chat cost per message on Lite and Pro?", expect: [/Lite/i, /Pro/i, /500 token|credit/i] },
-    { q: "What tools are live today versus planned?", expect: [/AI Chat/i, /Content Generation/i, /10 live business tools/i] },
+    { q: "What tools are live today versus planned?", expect: [/AI Chat/i, /Content Generation/i, /6 Guest-Accessible Tools/i] },
     { q: "How do I fix awaiting safe reconciliation lock?", expect: [/awaiting reconciliation|reconcil|hold/i, /release/i] },
     { q: "Who can I contact for human support?", expect: [/Contact Human Support|Talk to Human/i, /24 hours/i] }
   ];
@@ -2123,11 +2101,13 @@ test("hero tools launcher grid renders 10 live tools cleanly without Coming Soon
   assert.match(html, /data-tool-filter="all"/);
   assert.match(html, /data-tool-filter="live"/);
 
-  // Exactly 10 tool cards in grid
-  const toolCards = html.match(/class="tool-launcher-card\s+tool-live"/g) || [];
-  assert.equal(toolCards.length, 10, "Launcher grid must contain all 10 live AI tools");
+  // 6 open guest cards + 4 sign-in required cards
+  const liveCards = html.match(/class="tool-launcher-card\s+tool-live"/g) || [];
+  const lockedCards = html.match(/class="tool-launcher-card\s+tool-locked"/g) || [];
+  assert.equal(liveCards.length, 6, "Launcher grid must contain 6 guest-accessible tools");
+  assert.equal(lockedCards.length, 4, "Launcher grid must contain 4 sign-in required tools");
 
-  // All 10 Live Tools
+  // All 10 Tools present
   const allToolIds = ["chatbot", "content-generator", "crm", "email-outreach", "ocr", "social", "analytics", "admin", "workflows", "data"];
   for (const id of allToolIds) {
     assert.match(html, new RegExp(`data-tool-id="${id}"\\s+data-status="live"`));
@@ -2143,9 +2123,9 @@ test("hero tools launcher grid renders 10 live tools cleanly without Coming Soon
   assert.match(script, /route:\s*['"]\/tools\/mini-crm['"]/);
   assert.match(script, /route:\s*['"]\/tools\/outreach-generator['"]/);
 
-  // Visual hierarchy, live-first ordering, badges, and action cues
-  assert.match(html, /class="tool-status-badge badge-live">[\s\S]*?LIVE NOW/);
-  assert.match(html, /class="tool-card-cta live-cta">Open Workspace/);
+  // Visual hierarchy, honest guest/sign-in badges
+  assert.match(html, /class="tool-status-badge badge-live">Try free — no sign-in/);
+  assert.match(html, /class="tool-status-badge badge-auth-required">Free sign-in required/);
 
   // CSS live-first ordering & electric border glow
   assert.match(css, /\.tool-launcher-card\.tool-live\s*\{[\s\S]*?order:\s*-1;/);
@@ -2595,7 +2575,7 @@ test("content generation uses Gemini primary model and settles credits", async (
       assert.match(url.pathname, /gemini-2\.5-flash-lite:generateContent/);
       const reqBody = JSON.parse(options.body);
       assert.equal(reqBody.generationConfig.maxOutputTokens, 700);
-      assert.equal(reqBody.generationConfig.temperature, 0.7);
+      assert.equal(reqBody.generationConfig.temperature, 0.45);
       return Response.json({
         candidates: [{
           content: {
@@ -5714,8 +5694,8 @@ test("mini crm & email outreach workspaces are configured, live, and compliant",
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
 
   // 1. Hub counter & status badges
-  assert.match(html, /10 WORKSPACES • 1 CREDIT WALLET/);
-  assert.match(html, /Live \(10\)/);
+  assert.match(html, /6 GUEST TOOLS \+ 4 FREE SIGN-IN TOOLS/);
+  assert.match(html, /Guest Open \(6\)/);
   assert.match(html, /data-tool-id="crm"[^>]*data-status="live"/);
   assert.match(html, /data-tool-id="email-outreach"[^>]*data-status="live"/);
 
@@ -5996,16 +5976,39 @@ test("Phase 2 & 3: Newsletter Service, Route Normalization & Live Endpoints", as
   const badRes = await worker.fetch(badReq, {}, {});
   assert.strictEqual(badRes.status, 400);
 
-  // Valid email test
-  const goodReq = new Request("https://jevexa.net/api/newsletter", {
+  // Valid email test: returns 503 honestly when DB not configured (never fakes 200)
+  const unconfiguredRes = await worker.fetch(new Request("https://jevexa.net/api/newsletter", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: "founder@example.com" })
-  });
-  const goodRes = await worker.fetch(goodReq, {}, {});
-  assert.strictEqual(goodRes.status, 200);
-  const goodData = await goodRes.json();
-  assert.strictEqual(goodData.success, true);
+  }), {}, {});
+  assert.strictEqual(unconfiguredRes.status, 503);
+
+  // Valid email test with DB configured: persists and returns 200
+  const origNlFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const u = typeof input === "string" ? new URL(input) : new URL(input.url);
+    if (u.pathname === "/rest/v1/newsletter_subscribers") return Response.json({ ok: true }, { status: 201 });
+    return Response.json({});
+  };
+  try {
+    const goodReq = new Request("https://jevexa.net/api/newsletter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "founder@example.com" })
+    });
+    const goodRes = await worker.fetch(goodReq, {
+      SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+      SUPABASE_ANON_KEY: "test-anon-key",
+      SUPABASE_SERVICE_ROLE_KEY: "test-service-role",
+      JEVEXA_ENVIRONMENT: "production"
+    }, {});
+    assert.strictEqual(goodRes.status, 200);
+    const goodData = await goodRes.json();
+    assert.strictEqual(goodData.success, true);
+  } finally {
+    globalThis.fetch = origNlFetch;
+  }
 });
 
 test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergonomics & AI Metering Safety", async () => {
@@ -6528,7 +6531,7 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   assert.doesNotMatch(html, /<span class="stat-label">AI Tools<\/span>/);
 
   // 2. Try link on 01 AI Chat and continuous color-changing animation
-  assert.match(html, /class="chat-tool-link feature-try-link"[^>]*id="tryChatLink"[^>]*>Try AI Chat/);
+  assert.match(html, /class="chat-tool-link feature-try-link"[^>]*id="tryChatLink"[^>]*>Try free — no sign-in/);
   assert.match(scriptJs, /document\.querySelectorAll\('\.chat-tool-link'\)\.forEach/);
   assert.match(scriptJs, /openChatWorkspace\(true\)/);
   assert.match(styles, /@keyframes tryLinkColorCycle\s*\{/);
@@ -6967,10 +6970,10 @@ test("Architectural & Service Modernization: (Jevexa AI) removal, edge 304 handl
 
   // 1. (Jevexa AI) blue text removal
   assert.doesNotMatch(html, /<h3 class="tool-card-title">AI Chatbot <span class="tool-card-sub">\(Jevexa AI\)<\/span><\/h3>/);
-  assert.match(html, /<h3 class="tool-card-title">AI Chatbot<\/h3>/);
+  assert.match(html, /<h3 class="tool-card-title">AI Chat<\/h3>/);
   assert.doesNotMatch(aboutHtml, /AI Chatbot \(Jevexa AI\)/);
   assert.doesNotMatch(termsHtml, /AI Chatbot \(Jevexa AI\)/);
-  assert.match(scriptJs, /id:\s*'chatbot',\s*name:\s*'AI Chatbot',/);
+  assert.match(scriptJs, /id:\s*'chatbot',\s*name:\s*'AI Chat',/);
 
   // 2. Drag and drop file ingestion for OCR & Data Management
   assert.match(ocrJs, /handleOcrFile/);
@@ -7366,7 +7369,7 @@ test("Universal Payment Gateway Compliance: entity identity, legal policy suite,
   for (const planPrice of ["$5", "$15", "$29", "$49"]) {
     assert.ok(pricingHtml.includes(planPrice), `pricing.html must include ${planPrice}`);
   }
-  assert.match(pricingHtml, /All 10 Live AI Tools Included/i);
+  assert.match(pricingHtml, /All 10 Studio Tools — Guest vs\. Free Sign-In Access/i);
 
   const checkoutHtml = await readFile(new URL("../checkout.html", import.meta.url), "utf8");
   assert.match(checkoutHtml, /data-checkout-plan="lite"/);

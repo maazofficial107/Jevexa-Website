@@ -114,6 +114,7 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@example.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 2500 }]);
     if (u.pathname === "/rest/v1/crm_leads") return Response.json(Array.from({ length: 250 }, (_, i) => ({ id: `c_${i}` })));
+    if (u.pathname === "/rest/v1/newsletter_subscribers") return Response.json({ ok: true }, { status: 201 });
     return Response.json([]);
   };
   try {
@@ -125,18 +126,18 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
     assert.equal(crmRes.status, 403);
     const crmPayload = await crmRes.json();
     assert.equal(crmPayload.limit, 250);
+
+    for (let i = 0; i < 6; i++) {
+      const nlRes = await worker.fetch(new Request("https://jevexa.net/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" },
+        body: JSON.stringify({ email: `sub${i}@example.com` })
+      }), baseEnv);
+      if (i < 5) assert.equal(nlRes.status, 200);
+      else assert.equal(nlRes.status, 429);
+    }
   } finally {
     globalThis.fetch = origFetch;
-  }
-
-  for (let i = 0; i < 6; i++) {
-    const nlRes = await worker.fetch(new Request("https://jevexa.net/api/newsletter", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" },
-      body: JSON.stringify({ email: `sub${i}@example.com` })
-    }), baseEnv);
-    if (i < 5) assert.equal(nlRes.status, 200);
-    else assert.equal(nlRes.status, 429);
   }
 });
 

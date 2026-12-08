@@ -44,8 +44,8 @@ test("Copy & UI Context Cleanup across index.html", async () => {
     assert.doesNotMatch(html, /<span>Verification pending<\/span>/i);
     assert.doesNotMatch(html, /Requires configured provider access/i);
 
-    // OCR preview defaults match Apex Cloud Computing Inc. ($757.75)
-    assert.match(html, /<h3 id="ocrVendorName"[^>]*>Apex Cloud Computing Inc\.<\/h3>/);
+    // OCR preview defaults match Apex Cloud Computing Inc. (Sample Preset) ($757.75)
+    assert.match(html, /<h3 id="ocrVendorName"[^>]*>Apex Cloud Computing Inc\. \(Sample Preset\)<\/h3>/);
     assert.match(html, /<strong id="ocrTotal">\$757\.75<\/strong>/);
 
     // Restored Email & Outreach AI workspace with compliance safeguard

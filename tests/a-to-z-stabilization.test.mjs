@@ -104,7 +104,7 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   const adminRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/team-admin"), mockAssetsEnv);
   assert.equal(adminRouteRes.status, 200);
   const adminHtml = await adminRouteRes.text();
-  assert.match(adminHtml, /<title>Team Admin &amp; Role-Based Access Workspace \| JEVEXA<\/title>/);
+  assert.match(adminHtml, /<title>Team Admin &amp; Access Control \| JEVEXA AI Studio<\/title>/);
   assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexa\.net\/tools\/team-admin">/);
   assert.match(adminHtml, /id="toolSsrOverview"/);
 
@@ -115,12 +115,12 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   const outreachRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/outreach-generator"), mockAssetsEnv);
   assert.equal(outreachRouteRes.status, 200);
   const outreachHtml = await outreachRouteRes.text();
-  assert.match(outreachHtml, /<title>AI Email &amp; Outreach Sequence Generator \| JEVEXA<\/title>/);
+  assert.match(outreachHtml, /<title>Email &amp; Outreach AI Sequence Generator \| JEVEXA AI Studio<\/title>/);
 
   const crmRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/mini-crm"), mockAssetsEnv);
   assert.equal(crmRouteRes.status, 200);
   const crmHtml = await crmRouteRes.text();
-  assert.match(crmHtml, /<title>AI Mini CRM &amp; Client Notes Workspace \| JEVEXA<\/title>/);
+  assert.match(crmHtml, /<title>Mini CRM &amp; Client Notes Workspace \| JEVEXA AI Studio<\/title>/);
 
   const nestedAssetRes = await worker.fetch(new Request("https://jevexa.net/tools/ai-chatbot/script.js"), mockAssetsEnv);
   assert.equal(nestedAssetRes.status, 200);

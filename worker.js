@@ -470,38 +470,6 @@ const ACCOUNT_PLAN_TIER = Object.freeze({
   max: "max",
   ultra: "ultra"
 });
-const PINNED_MODEL_TIERS = Object.freeze({
-  economy: Object.freeze({
-    id: "economy",
-    tierKey: "lite",
-    label: "Core Engine (1.0x)",
-    multiplier: 1.0,
-    allowedPlans: ["free", "lite", "starter", "pro", "max", "business", "ultra"],
-    geminiModels: ["gemini-2.5-flash-lite", "gemini-2.5-flash"],
-    groqModels: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen/qwen3-32b", "openai/gpt-oss-120b"],
-    openRouterModels: ["meta-llama/llama-3.1-8b-instruct"]
-  }),
-  standard: Object.freeze({
-    id: "standard",
-    tierKey: "pro",
-    label: "Pro Engine (3.0x)",
-    multiplier: 3.0,
-    allowedPlans: ["lite", "starter", "pro", "max", "business", "ultra"],
-    geminiModels: ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
-    groqModels: [],
-    openRouterModels: ["google/gemini-2.5-flash"]
-  }),
-  flagship: Object.freeze({
-    id: "flagship",
-    tierKey: "max",
-    label: "Deep Reasoning (18.0x)",
-    multiplier: 18.0,
-    allowedPlans: ["max", "business", "ultra"],
-    geminiModels: ["gemini-4-argon", "gemini-4-carbon"],
-    groqModels: [],
-    openRouterModels: ["anthropic/claude-sonnet-4"]
-  })
-});
 const DEFAULT_OPENROUTER_MODELS = Object.freeze({
   lite: "meta-llama/llama-3.1-8b-instruct",
   pro: "google/gemini-2.5-flash",
@@ -979,11 +947,6 @@ function calculateUsageCredits({
 function getUtcDayStartIso() {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0)).toISOString();
-}
-
-async function enforceFreeDailyBurnCap() {
-  // Zero artificial daily credit spend limit: users can spend freely from their available credit balance.
-  return { allowed: true, usedToday: 0, limit: null };
 }
 
 async function enforceWebSearchQuota(cfg, userId, activePlanKey) {
@@ -5068,7 +5031,6 @@ async function handleContent(request, env) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before generating content." }, 401);
-  const contentPlan = await getUserAccountTier(user.id, cfg);
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
@@ -5887,7 +5849,6 @@ async function handleCrmScore(request, env) {
   }
   if (!user) return json({ error: "Please sign in before scoring leads." }, 401);
 
-  const crmPlan = await getUserAccountTier(user.id, cfg);
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
@@ -6755,7 +6716,6 @@ async function handleOutreachGenerate(request, env) {
   }
   if (!user) return json({ error: "Please sign in before generating outreach sequences." }, 401);
 
-  const outreachPlan = await getUserAccountTier(user.id, cfg);
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
@@ -7390,7 +7350,6 @@ function formatSocialTopicSnippet(topic = "", maxLen = 48) {
 
 function deterministicSocialGenerate(topic, platform, tone, goal, cta) {
   const normPlatform = (platform || "linkedin").toLowerCase();
-  const normTone = tone || "professional";
   const normCta = cta || "Drop your thoughts below!";
   const topicSnippet = formatSocialTopicSnippet(topic, 44);
   const shortTopicSnippet = formatSocialTopicSnippet(topic, 38);
@@ -8442,7 +8401,6 @@ async function handleAnalyticsFetchUrl(request, env) {
     const description = descMatch ? descMatch[1].trim() : "";
 
     // OpenGraph & Meta Pricing
-    const ogPriceMatch = html.match(/<meta[^>]*property=["']og:price:amount["'][^>]*content=["']([^"']+)["']/i);
     const ogCurrencyMatch = html.match(/<meta[^>]*property=["']og:price:currency["'][^>]*content=["']([^"']+)["']/i);
 
     // 1. Tech & Commerce Stack Detection
@@ -8912,9 +8870,6 @@ async function handleTeamMembers(request, env) {
 
   return json({ error: "Method not allowed." }, 405);
 }
-
-
-
 
 async function handleTeamInvite(request, env) {
   if (request.method === "OPTIONS") {
@@ -9756,7 +9711,6 @@ ACCURATE PLATFORM FACTS:
   }
   return json({ reply: generateContextualSupportResponse(message, history) });
 }
-
 
 // ---- Billing pause guard (set JEVEXA_PAYMENTS_ACTIVE="true" when gateway verification finishes) ----
 function isPaymentsPaused(env) {
@@ -10846,9 +10800,6 @@ async function handleMemories(request, env) {
   return json({ error: "Method not allowed." }, 405);
 }
 
-
-
-
 function sanitizeSessionMessages(rawMessages) {
   if (!Array.isArray(rawMessages)) return [];
   return rawMessages
@@ -10982,9 +10933,6 @@ async function handleChatSessions(request, env) {
   return json({ error: "Method not allowed." }, 405);
 }
 
-
-
-
 function getAssetMimeType(pathname) {
   const clean = String(pathname || "").split("?")[0].split("#")[0].toLowerCase();
   if (clean.endsWith(".html") || clean === "/" || !clean.includes(".")) return "text/html; charset=utf-8";
@@ -11075,7 +11023,7 @@ function buildCanonicalHttpsRedirect(request, url) {
 function secureAssetResponse(assetResponse, options = {}) {
   const isBodyless = assetResponse.status === 101 || assetResponse.status === 204 || assetResponse.status === 205 || assetResponse.status === 304 || Boolean(options.isHead);
   const secured = isBodyless ? new Response(null, assetResponse) : new Response(assetResponse.body, assetResponse);
-  
+
   // Hop-by-hop headers forbidden in HTTP/2 and HTTP/3 / QUIC
   const hopByHopHeaders = [
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",

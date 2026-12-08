@@ -79,7 +79,6 @@
     };
 
     // DOM Elements
-    const workspace = document.getElementById('socialWorkspace');
     const backBtn = document.getElementById('socialBackToStudio');
     const closeBtn = document.getElementById('socialWorkspaceClose');
 
@@ -172,7 +171,6 @@
 
     function deterministicClientSocial(topic, platform, tone, goal, cta) {
         const normPlatform = (platform || 'linkedin').toLowerCase();
-        const normTone = tone || 'professional';
         const normCta = cta || 'Drop your thoughts below!';
         const cleanTopic = topic.trim();
         const topicSnippet = formatTopicSnippet(cleanTopic, 44);

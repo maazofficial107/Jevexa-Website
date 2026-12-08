@@ -374,11 +374,11 @@
         const control = selectorControls[name];
         if (!control?.input || !option) return;
         const value = option.dataset.value;
-        
+
         // Defensive: Ensure maximum values are valid before comparison
         const currentMaximumChatTier = typeof maximumChatTier === 'string' && maximumChatTier.length > 0 ? maximumChatTier : 'lite';
         const currentMaximumThinkingLevel = typeof maximumThinkingLevel === 'string' && maximumThinkingLevel.length > 0 ? maximumThinkingLevel : 'low';
-        
+
         const isLocked = option.dataset.locked === 'true'
             || (name === 'tier' && tierOrder.indexOf(value) > tierOrder.indexOf(currentMaximumChatTier))
             || (name === 'thinking' && ['low', 'standard', 'max'].indexOf(value) > ['low', 'standard', 'max'].indexOf(currentMaximumThinkingLevel));
@@ -3042,12 +3042,6 @@
             if (Number.isInteger(liveBal) && liveBal >= 0) remaining = liveBal;
         }
 
-        const tierNameMap = { lite: 'Core Engine', pro: 'Pro Engine', max: 'Deep Reasoning', ultra: 'Ultra Reasoning' };
-        const fallbackModel = (meta.tier && tierNameMap[String(meta.tier).toLowerCase()]) || 'Core Engine';
-        const rawModel = extracted?.model || meta.modelName || meta.model || fallbackModel;
-        const activeModel = window.JEVEXA_SANITIZE_ENGINE_NAME
-            ? window.JEVEXA_SANITIZE_ENGINE_NAME(rawModel, fallbackModel)
-            : fallbackModel;
         const webGrounded = Boolean(meta.webSearch);
         const webSurcharge = Number(meta.webSearchSurcharge) || 5;
         if (used !== null && remaining !== null) {

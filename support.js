@@ -302,7 +302,7 @@
             setTicketStatus('You are currently offline. Please check your connection and try again.', 'error');
             return;
         }
-        
+
         if (submitButton) {
             submitButton.disabled = true;
             submitButton.textContent = 'Sending…';
@@ -313,7 +313,7 @@
         let timeoutId = null;
         let response = null;
         let lastError = null;
-        
+
         try {
             for (let attempt = 0; attempt < 2; attempt++) {
                 controller = new AbortController();

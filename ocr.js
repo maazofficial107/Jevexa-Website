@@ -50,7 +50,6 @@
     };
 
     // DOM Elements
-    const workspace = document.getElementById('ocrWorkspace');
     const backBtn = document.getElementById('ocrBackToStudio');
     const closeBtn = document.getElementById('ocrWorkspaceClose');
 

@@ -520,7 +520,6 @@ tbody tr:hover{
     <div class="orb two"></div>
 </div>
 
-
 <!-- ================= LOGIN ================= -->
 
 <section id="loginSection">
@@ -577,7 +576,6 @@ tbody tr:hover{
 
 </section>
 
-
 <!-- ================= DASHBOARD ================= -->
 
 <section id="dashboard">
@@ -605,12 +603,10 @@ tbody tr:hover{
 
     </div>
 
-
     <div class="status">
         <span class="status-dot"></span>
         System Online
     </div>
-
 
     <!-- STATS -->
 
@@ -630,7 +626,6 @@ tbody tr:hover{
             </div>
         </div>
 
-
         <div class="stat">
             <div class="stat-label">
                 DATABASE
@@ -644,7 +639,6 @@ tbody tr:hover{
                 Supabase connected
             </div>
         </div>
-
 
         <div class="stat">
             <div class="stat-label">
@@ -662,7 +656,6 @@ tbody tr:hover{
 
     </div>
 
-
     <!-- CONTACTS -->
 
     <div class="panel">
@@ -679,7 +672,6 @@ tbody tr:hover{
             </span>
 
         </div>
-
 
         <div class="table-wrap">
 
@@ -703,7 +695,6 @@ tbody tr:hover{
 
         </div>
 
-
         <div class="empty" id="emptyMessage">
 
             <div class="empty-icon">
@@ -720,9 +711,7 @@ tbody tr:hover{
 
 </section>
 
-
 <div class="toast" id="toast"></div>
-
 
 <script>
 
@@ -741,7 +730,6 @@ if (supabaseConfig?.url && supabaseConfig?.anonKey && typeof window.supabase?.cr
 } else {
     console.warn('Supabase configuration is unavailable.');
 }
-
 
 /* =====================================================
    ELEMENTS
@@ -770,7 +758,6 @@ document.getElementById('totalContacts');
 
 const toast =
 document.getElementById('toast');
-
 
 /* =====================================================
    LOGIN
@@ -802,7 +789,6 @@ loginForm.addEventListener('submit', async (e)=>{
     document.getElementById('password')
     .value;
 
-
     try {
         const {data,error} = await supabaseClient.auth.signInWithPassword({ email, password });
         if (error) {
@@ -822,7 +808,6 @@ loginForm.addEventListener('submit', async (e)=>{
 
 });
 
-
 /* =====================================================
    SHOW DASHBOARD
 ===================================================== */
@@ -833,7 +818,6 @@ async function showDashboard(session){
     loginSection.style.display='none';
     dashboard.style.display='block';
 }
-
 
 /* =====================================================
    LOAD CONTACTS
@@ -921,7 +905,6 @@ async function loadContacts(session){
     return true;
 }
 
-
 /* =====================================================
    LOGOUT
 ===================================================== */
@@ -958,7 +941,6 @@ adminLogoutButton?.addEventListener('click', async () => {
     }
 });
 
-
 /* =====================================================
    SESSION CHECK
 ===================================================== */
@@ -976,7 +958,6 @@ async function checkSession(){
 }
 
 checkSession();
-
 
 /* =====================================================
    SECURITY

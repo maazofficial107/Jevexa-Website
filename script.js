@@ -483,27 +483,17 @@ window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', event => {
 
 // ===============================
 
-
-
 // Supabase Configuration
-
-
 
 // ===============================
 
-
-
 // Preloader + visible counter timing
-
-
 
 let countersReady = false;
 
 let counterObserver = null;
 
 let loadingFinished = false;
-
-
 
 function finishLoading() {
     if (loadingFinished) return;
@@ -529,7 +519,6 @@ window.addEventListener('load', finishLoading, { once: true });
 window.setTimeout(finishLoading, 2500);
 
 // ===============================
-// ===============================
 // JEVEXA Professional Authentication System
 // ===============================
 
@@ -538,7 +527,6 @@ const SUPABASE_URL = supabaseConfig?.url;
 const SUPABASE_KEY = supabaseConfig?.anonKey;
 const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey);
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig;
-const hasSupabaseSdk = typeof window.supabase?.createClient === 'function';
 
 function getCanonicalAuthRedirectUrl() {
     const host = (window.location.hostname || '').toLowerCase();
@@ -2171,10 +2159,6 @@ if (!window.__jevexaDrawerAccountActionsBound) {
     });
 }
 
-function accountMenuButtonStyle(danger = false) {
-    return `width:100%;text-align:left;padding:10px 11px;border:0;border-radius:10px;background:transparent;color:${danger ? '#fca5a5' : '#fff'};cursor:pointer;font:inherit;font-size:13px;`;
-}
-
 function escapeHtml(value) {
     return String(value)
         .replaceAll('&', '&amp;')
@@ -2550,7 +2534,7 @@ function openProfileView(user) {
         openSettingsView(user);
     });
 }
-    
+
 function openSettingsView(user) {
     if (!user) {
         openLogin();
@@ -3433,36 +3417,14 @@ function initializeJevexaAnimations() {
 window.JEVEXA_INIT_AOS = initializeJevexaAnimations;
 initializeJevexaAnimations();
 
-
-
-
-
-
-
 // Navbar scroll
 
-
-
 const navbar = document.getElementById('navbar');
-
-
 
 const navLinks = document.querySelectorAll('.nav-link');
 const scrollSections = document.querySelectorAll('section[id]');
 
-
-
-
-
-
-
 let ticking = false;
-
-
-
-
-
-
 
 window.addEventListener('scroll', () => {
     if (!ticking) {
@@ -3491,8 +3453,6 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 
 // Mobile Menu
-
-
 
 const mobileToggle = document.getElementById('mobileToggle');
 
@@ -3604,7 +3564,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', event => {
     listenerOptions: true
 });
 
-
 // Counter Animation — smooth count-up when each counter becomes visible
 
 function isCounterReducedMotion() {
@@ -3693,12 +3652,6 @@ function setupCounterObserver() {
         }
     });
 }
-
-
-
-
-
-
 
 // Pricing Toggle — prices are configured once and annual equivalents are derived.
 const PRICING_CONFIG = Object.freeze({
@@ -3794,7 +3747,6 @@ if (document.readyState === 'loading') {
 } else {
     initializeLockedFeatureInteractions();
 }
-
 
 const billingToggle = document.getElementById('billingToggle');
 const monthlyToggleLabel = document.getElementById('monthlyToggleLabel');
@@ -3908,87 +3860,39 @@ if (document.readyState === 'loading') {
 
 // FAQ Accordion
 
-
-
 document.querySelectorAll('.faq-question').forEach(btn => {
-
-
 
     window.JEVEXA_SAFE_INTERACTION.bind(btn, 'click', () => {
 
-
-
         const item = btn.parentElement;
-
-
 
         const isActive = item.classList.contains('active');
 
-
-
-
-
-
-
         document.querySelectorAll('.faq-item').forEach(i => {
-
-
 
             i.classList.remove('active');
 
-
-
             i.querySelector('.faq-question')?.setAttribute(
-
-
 
                 'aria-expanded',
 
-
-
                 'false'
-
-
 
             );
 
-
-
         });
-
-
-
-
-
-
 
         if (!isActive) {
 
-
-
             item.classList.add('active');
-
-
 
             btn.setAttribute('aria-expanded', 'true');
 
-
-
         }
-
-
 
     });
 
-
-
 });
-
-
-
-
-
-
 
 // ==========================================
 
@@ -4000,11 +3904,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
     e.preventDefault();
 
-
-
     const form = e.target;
-
-
 
     const name = form.elements.name?.value.trim() || '';
 
@@ -4014,8 +3914,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
     const message = form.elements.message?.value.trim() || '';
 
-
-
     if (!name || !email || !message) {
 
         showToast('⚠ Please fill in all required fields.');
@@ -4023,8 +3921,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
         return;
 
     }
-
-
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
         showToast('You appear to be offline. Please check your internet connection.');
@@ -4035,8 +3931,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
     const originalButtonText = submitButton?.innerHTML;
 
-
-
     if (submitButton) {
 
         submitButton.disabled = true;
@@ -4044,8 +3938,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
         submitButton.innerHTML = 'Sending...';
 
     }
-
-
 
     const finalMessage =
 
@@ -4095,8 +3987,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
         );
 
-
-
         if (!response.ok) {
 
             const errorText = await response.text();
@@ -4106,8 +3996,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
             throw new Error('Submission failed');
 
         }
-
-
 
         // 2. Send email notification through Cloudflare Worker + Resend
 
@@ -4138,8 +4026,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
             });
 
-
-
             if (!emailResponse.ok) {
 
                 const emailError = await emailResponse.text();
@@ -4154,13 +4040,9 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
         }
 
-
-
         showToast('✓ Your inquiry has been submitted successfully!');
 
         form.reset();
-
-
 
     } catch (error) {
 
@@ -4172,8 +4054,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
             showToast('✕ Something went wrong. Please try again.');
         }
 
-
-
     } finally {
 
         clearTimeout(contactTimeoutId);
@@ -4181,8 +4061,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
         if (submitButton) {
 
             submitButton.disabled = false;
-
-
 
             if (originalButtonText) {
 
@@ -4195,10 +4073,6 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
     }
 
 });
-
-
-
-
 
 // Newsletter Subscription Form Handler
 const newsletterForm = document.getElementById('newsletterForm');
@@ -4251,12 +4125,6 @@ if (newsletterForm) {
 }
 
 // External & routed footer actions (zero dead href="#" links remain)
-
-
-
-
-
-
 
 let toastTimer = null;
 function showToast(message) {
@@ -4339,27 +4207,11 @@ window.JEVEXA_COPY_TO_CLIPBOARD = async function copyTextWithToast(text, options
 };
 window.JEVEXA_SHOW_UPGRADE_MODAL = openUpgradeModal;
 
-
-
-
-
-
-
 /* ===== Premium AI Chatbot ===== */
-
-
-
-
-
-
 
 const chatbotToggle = document.getElementById('chatbotToggle');
 
-
-
 const chatbotWindow = document.getElementById('chatbotWindow');
-
-
 
 const chatbotClose = document.getElementById('chatbotClose');
 const chatSignInButton = document.getElementById('chatSignInButton');
@@ -4429,522 +4281,204 @@ document.addEventListener('keydown', event => {
 
 window.JEVEXA_SAFE_INTERACTION.bind(chatSignInButton, 'click', () => openLogin());
 
-
-
-
-
-
-
 // ===== Lightweight Particles (optimized) =====
-
-
 
 const canvas = document.getElementById('particles-canvas');
 const particleMotionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-
-
-
-
-
-
 if (
-
-
 
     canvas &&
 
     window.innerWidth >= 768
 
-
-
 ) {
-
-
 
     const ctx = canvas.getContext('2d');
 
-
-
-
-
-
-
     let particles = [];
-
-
 
     let w, h;
 
-
-
-
-
-
-
     const COUNT = 24;
-
-
-
-
-
-
 
     function resize() {
 
-
-
         w = canvas.width = window.innerWidth;
-
-
 
         h = canvas.height = window.innerHeight;
 
-
-
     }
-
-
-
-
-
-
 
     resize();
 
-
-
-
-
-
-
     let resizeTimer;
-
-
-
-
-
-
 
     window.addEventListener('resize', () => {
 
-
-
         clearTimeout(resizeTimer);
-
-
-
-
-
-
 
         resizeTimer = setTimeout(resize, 150);
 
-
-
     }, { passive: true });
-
-
-
-
-
-
 
     class Particle {
 
-
-
         constructor() {
-
-
 
             this.reset();
 
-
-
         }
-
-
-
-
-
-
 
         reset() {
 
-
-
             this.x = Math.random() * w;
-
-
 
             this.y = Math.random() * h;
 
-
-
             this.size = Math.random() * 1.8 + 0.4;
-
-
 
             this.speedX = (Math.random() - 0.5) * 0.3;
 
-
-
             this.speedY = (Math.random() - 0.5) * 0.3;
-
-
 
             this.opacity = Math.random() * 0.4 + 0.1;
 
-
-
-
-
-
-
             const colors = [
-
-
 
                 '139,92,246',
 
-
-
                 '34,211,238',
-
-
 
                 '232,121,249'
 
-
-
             ];
-
-
-
-
-
-
 
             this.color =
 
-
-
                 colors[Math.floor(Math.random() * colors.length)];
 
-
-
         }
-
-
-
-
-
-
 
         update() {
 
-
-
             this.x += this.speedX;
-
-
 
             this.y += this.speedY;
 
-
-
-
-
-
-
             if (
-
-
 
                 this.x < 0 ||
 
-
-
                 this.x > w ||
-
-
 
                 this.y < 0 ||
 
-
-
                 this.y > h
 
-
-
             ) {
-
-
 
                 this.reset();
 
-
-
             }
 
-
-
         }
-
-
-
-
-
-
 
         draw() {
 
-
-
             ctx.beginPath();
-
-
-
-
-
-
 
             ctx.arc(
 
-
-
                 this.x,
-
-
 
                 this.y,
 
-
-
                 this.size,
-
-
 
                 0,
 
-
-
                 Math.PI * 2
-
-
 
             );
 
-
-
-
-
-
-
             ctx.fillStyle =
-
-
 
                 `rgba(${this.color},${this.opacity})`;
 
-
-
-
-
-
-
             ctx.fill();
-
-
 
         }
 
-
-
     }
-
-
-
-
-
-
 
     for (let i = 0; i < COUNT; i++) {
 
-
-
         particles.push(new Particle());
 
-
-
     }
-
-
-
-
-
-
 
     function connect() {
 
-
-
         for (let i = 0; i < particles.length; i++) {
-
-
 
             for (
 
-
-
                 let j = i + 1;
-
-
 
                 j < Math.min(i + 8, particles.length);
 
-
-
                 j++
-
-
 
             ) {
 
-
-
                 const dx =
-
-
 
                     particles[i].x - particles[j].x;
 
-
-
-
-
-
-
                 const dy =
-
-
 
                     particles[i].y - particles[j].y;
 
-
-
-
-
-
-
                 const dist =
-
-
 
                     dx * dx + dy * dy;
 
-
-
-
-
-
-
                 if (dist < 10000) {
-
-
 
                     ctx.beginPath();
 
-
-
-
-
-
-
                     ctx.strokeStyle =
-
-
 
                         `rgba(139,92,246,${0.06 * (1 - dist / 10000)})`;
 
-
-
-
-
-
-
                     ctx.lineWidth = 0.4;
-
-
-
-
-
-
 
                     ctx.moveTo(
 
-
-
                         particles[i].x,
-
-
 
                         particles[i].y
 
-
-
                     );
-
-
-
-
-
-
 
                     ctx.lineTo(
 
-
-
                         particles[j].x,
-
-
 
                         particles[j].y
 
-
-
                     );
-
-
-
-
-
-
 
                     ctx.stroke();
 
-
-
                 }
-
-
 
             }
 
-
-
         }
 
-
-
     }
-
-
-
-
-
-
 
     let last = 0;
     let animationFrame = 0;
@@ -4956,8 +4490,6 @@ if (
             && window.innerWidth >= 768;
     }
 
-
-
     function animate(t) {
 
         animationFrame = 0;
@@ -4965,79 +4497,33 @@ if (
 
         if (t - last > 32) {
 
-
-
             last = t;
-
-
-
-
-
-
 
             ctx.clearRect(
 
-
-
                 0,
 
-
-
                 0,
-
-
 
                 w,
 
-
-
                 h
-
-
 
             );
 
-
-
-
-
-
-
             particles.forEach(p => {
-
-
 
                 p.update();
 
-
-
                 p.draw();
-
-
 
             });
 
-
-
-
-
-
-
             connect();
-
-
 
         }
 
-
-
-
-
-
-
         animationFrame = requestAnimationFrame(animate);
-
-
 
     }
 
@@ -5055,8 +4541,6 @@ if (
     window.addEventListener('jevexa-motion-change', updateParticleLoop);
     window.addEventListener('resize', updateParticleLoop, { passive: true });
     updateParticleLoop();
-
-
 
 }
 
@@ -5414,7 +4898,6 @@ const JEVEXA_PLANS = {
     `;
     document.head.appendChild(style);
 })();
-
 
 // Safepay return pages are informational only. Credits are granted by the signed server webhook.
 (function handleSafepayReturn() {

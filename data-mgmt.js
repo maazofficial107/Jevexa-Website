@@ -249,7 +249,6 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
     };
 
     // DOM Elements
-    const workspace = document.getElementById('dataWorkspace');
     const backBtn = document.getElementById('dataBackToStudio');
     const closeBtn = document.getElementById('dataWorkspaceClose');
 

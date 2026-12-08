@@ -102,53 +102,67 @@
                 <div class="about-grid">
                     <div class="about-card">
                         <div class="about-card-icon"><i class="fas fa-microchip"></i></div>
-                        <h3>Multi-Engine Fallback</h3>
-                        <p>Our edge orchestration routes requests across supported AI inference providers with automatic fallback when an upstream provider is busy or unavailable.</p>
+                        <h3>Multi-Provider Routing</h3>
+                        <p>Edge orchestration routes cloud AI requests across configured inference APIs with fallback handling when a provider is busy or unavailable (no numeric uptime or latency numbers claimed).</p>
                     </div>
 
                     <div class="about-card">
                         <div class="about-card-icon"><i class="fas fa-hand-holding-usd"></i></div>
                         <h3>Fair Credit Economics</h3>
-                        <p>Transparent credit tiers: 100 free welcome credits to start, plus Lite ($5/mo), Pro ($15/mo), Max ($29/mo), and Ultra ($49/mo) across Core (1.0x), Pro (3.0x), and Deep Reasoning (18.0x) engines, with 20% savings on annual billing. <em>Note: Paid checkout is temporarily paused during gateway verification.</em></p>
+                        <p>100 free welcome credits with zero overall daily spend cap (separate per-feature daily limits apply where listed). Paid tiers: Lite ($5/mo · $48/yr), Pro ($15/mo · $144/yr), Max ($29/mo · $278.40/yr), and Ultra ($49/mo · $470.40/yr) across Core (1.0x), Pro (3.0x), and Deep Reasoning (18.0x) engines. <em>Paid checkout is paused during gateway verification.</em></p>
                     </div>
 
                     <div class="about-card">
                         <div class="about-card-icon"><i class="fas fa-user-shield"></i></div>
-                        <h3>Privacy &amp; Data Isolation</h3>
-                        <p>We enforce Supabase Row Level Security so your account records, chat history, and saved workspace notes remain isolated to your account. Upstream API providers do not train foundational models on paid/commercial API traffic.</p>
+                        <h3>Privacy &amp; Access Scope</h3>
+                        <p>Authenticated sessions use Supabase Auth JWTs and PostgreSQL tables configured with Row Level Security policies scoped to <code>auth.uid()</code>. Cloud inference runs via provider API endpoints; do not upload unredacted sensitive IDs or card details.</p>
                     </div>
                 </div>
 
                 <section class="legal-section">
                     <h2><i class="fas fa-layer-group"></i> The 10-Tool Studio Architecture</h2>
-                    <p>Our studio architecture unites 10 specialized AI business tools into one workspace (test guest previews in Chat &amp; Content, or sign in free with 100 welcome credits for full cloud tools and sync):</p>
+                    <p>JEVEXA organizes 10 business tools into one workspace: <strong>6 guest-accessible tools</strong> run directly without sign-in (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management) and <strong>4 workspace tools</strong> require a free sign-in with 100 welcome credits (Team Admin, Workflow Automation, Mini CRM, Email &amp; Outreach AI):</p>
                     <ul>
                         <li><strong>Core Intelligence &amp; Customer Relations:</strong>
-                            <br>• <strong>AI Chatbot:</strong> Multi-model conversational assistant with optional web search and file analysis.
-                            <br>• <strong>Content Generation:</strong> Clear business copy, blog articles, product descriptions, and email drafts.
-                            <br>• <strong>Email &amp; Outreach AI:</strong> Personalized 3-step B2B email outreach sequences and follow-up drafts (export or open in Gmail web compose; does not auto-send emails).
-                            <br>• <strong>Mini CRM:</strong> Account-isolated client notes, contact organization, and AI workspace summaries.
-                            <br>• <strong>Document AI &amp; OCR:</strong> Structured document parsing and data extraction via secure Worker &amp; AI inference (with local browser fallback in guest/offline mode).
+                            <br>• <strong>AI Chat (Try free — no sign-in):</strong> Multi-engine conversational assistant with optional live web search (Pro+) and file analysis.
+                            <br>• <strong>Content Generation (Try free — no sign-in):</strong> Structured business copy, blog drafts, and product descriptions preserving user facts.
+                            <br>• <strong>Document OCR (Try free — no sign-in):</strong> Source-grounded invoice, receipt, and document extraction with arithmetic mismatch detection (text/CSV/JSON works locally; image/PDF uses cloud vision).
+                            <br>• <strong>Mini CRM (Free sign-in required):</strong> Account-scoped client notes, contact organization, and AI workspace summaries.
+                            <br>• <strong>Email &amp; Outreach AI (Free sign-in required):</strong> 3-step outreach sequences and follow-up drafts (export or open in Gmail web compose; does not auto-send).
                         </li>
                         <li><strong>Growth &amp; Workspace Operations:</strong>
-                            <br>• <strong>Social Media Assistant:</strong> Cross-platform post drafting, local content calendar planning, and hashtag ideas (copy/export ready; direct social publishing is not connected).
-                            <br>• <strong>Business Analytics:</strong> KPI calculators, CSV/JSON/public sheet ingestion, and scenario modeling.
-                            <br>• <strong>User &amp; Admin Management:</strong> Role-based access control, seat limits by plan (Free 3, Lite 5, Pro 15, Max 50, Ultra 250), and audit logs.
+                            <br>• <strong>Social Media Assistant (Try free — no sign-in):</strong> Platform-tailored post drafting, content calendar organization, and hashtag ideas (manual copy/export; direct social publishing is not connected).
+                            <br>• <strong>Business Analytics (Try free — no sign-in):</strong> KPI calculators, CSV/JSON ingestion, loss-aware diagnostics, and transparent scenario formulas.
+                            <br>• <strong>Team Admin (Free sign-in required):</strong> Role-based access control, seat quota enforcement by tier, and CSV audit log exports.
                         </li>
                         <li><strong>Workspace Builders &amp; Data Systems:</strong>
-                            <br>• <strong>Workflow Automation:</strong> Multi-step internal workspace routine builder and simulator (external Slack/Discord/webhook connectors are not yet integrated).
-                            <br>• <strong>Intelligent Data Management:</strong> CSV/TSV/JSON cleaning, deduplication, and normalization.
+                            <br>• <strong>Workflow Automation (Free sign-in required):</strong> Multi-step internal workspace routine builder and simulator (external SaaS webhooks are not yet connected).
+                            <br>• <strong>Data Management (Try free — no sign-in):</strong> CSV/TSV/JSON cleaning, deduplication, +92 3xx mobile formatting, DD/MM/YYYY date normalization, and anomaly flags.
                         </li>
                     </ul>
                 </section>
 
                 <section class="legal-section">
                     <h2><i class="fas fa-code-branch"></i> Engineering &amp; Infrastructure</h2>
-                    <p>JEVEXA is built as a modern edge web application operated by <strong>JEVEXA (Individual / Sole Proprietorship)</strong> in Yazman, Punjab, Pakistan:</p>
+                    <p>JEVEXA is operated by <strong>JEVEXA (Individual / Sole Proprietorship)</strong> in Yazman, Punjab, Pakistan:</p>
                     <ul>
-                        <li><strong>Edge Compute:</strong> Served globally via Cloudflare Workers and static asset caching.</li>
-                        <li><strong>Database &amp; Auth:</strong> Powered by Supabase PostgreSQL with JWT session verification and server-side credit reservation/settlement functions.</li>
-                        <li><strong>Two-Phase Credit Integrity:</strong> Server-side credit reservations automatically release held credits back to your wallet if an upstream AI call fails or times out.</li>
+                        <li><strong>Edge Compute:</strong> Served via Cloudflare Workers and static asset hosting.</li>
+                        <li><strong>Database &amp; Auth:</strong> Supabase Auth JWT verification with PostgreSQL storage configured with Row Level Security policies and server-side credit reservation/settlement functions.</li>
+                        <li><strong>Credit Hold Release:</strong> Failed or timed-out cloud AI requests release held credits automatically so users are not charged on unanswered requests.</li>
+                    </ul>
+                </section>
+
+                <section class="legal-section" id="ownerIdentitySection">
+                    <h2><i class="fas fa-id-card"></i> Business Identity &amp; Owner Profile</h2>
+                    <p>Verified business details currently active on <code>jevexa.net</code>, alongside optional registration fields reserved for owner completion:</p>
+                    <!-- TODO(owner): Replace placeholder slots below once founder bio/photo, registration number, and full street address are ready for public display -->
+                    <ul>
+                        <li><strong>Legal Entity Type:</strong> JEVEXA (Individual / Sole Proprietorship)</li>
+                        <li><strong>City / Region:</strong> Yazman, Punjab, Pakistan</li>
+                        <li><strong>Support &amp; Billing Contacts:</strong> <a href="mailto:hello@jevexa.net" style="color:var(--cyan);">hello@jevexa.net</a> · <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a> · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></li>
+                        <li><strong>Founder / Operator Name &amp; Photo:</strong> <em>[Owner profile placeholder — pending owner details]</em></li>
+                        <li><strong>Business Registration Number:</strong> <em>[Registration number placeholder — pending owner details]</em></li>
+                        <li><strong>Full Street Address:</strong> <em>[Street address placeholder — Yazman, Punjab, Pakistan]</em></li>
                     </ul>
                 </section>
 

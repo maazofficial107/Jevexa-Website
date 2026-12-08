@@ -127,7 +127,7 @@
 
                     <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:12px;">2. Payment Gateway Status</h2>
                     <div id="checkoutPausedNotice" role="status" style="padding:16px; border-radius:12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.34); color:#fde68a; font-size:0.92rem; line-height:1.6; margin-bottom:18px;">
-                        <strong>Online Checkout Paused (1–2 Days):</strong> Third-party payment gateway verification is currently underway. Live card checkout and manual payment-link requests are temporarily disabled until verification is complete.
+                        <strong>Checkout Paused (Verifying):</strong> Third-party payment gateway verification is currently underway. Live card checkout and payment-link processing are paused until verification is complete.
                     </div>
                     <div id="checkoutActionStatus" role="status" aria-live="polite" hidden style="padding:12px 14px; border-radius:10px; font-size:0.9rem; margin-bottom:14px;"></div>
 
@@ -140,9 +140,9 @@
                     </p>
 
                     <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                        <button type="button" id="checkoutProceedBtn" class="btn btn-primary" hidden style="flex:1; min-width:200px; justify-content:center; padding:14px;">
-                            <span>Proceed to Secure Checkout</span>
-                            <i class="fas fa-lock"></i>
+                        <button type="button" id="checkoutProceedBtn" class="btn btn-outline" disabled aria-disabled="true" style="flex:1; min-width:210px; justify-content:center; padding:14px; opacity:0.55; cursor:not-allowed; filter:grayscale(0.35);">
+                            <i class="fas fa-clock"></i>
+                            <span>Checkout Paused (Verifying)</span>
                         </button>
                         <a href="/signup" id="checkoutFreeCta" class="btn btn-primary" style="flex:1; min-width:180px; justify-content:center; padding:14px;">
                             <span>Start Free (100 Credits)</span>
@@ -162,11 +162,15 @@
 
                     <div class="checkout-summary-row">
                         <span>Billing Cycle</span>
-                        <strong id="summaryCycle">Monthly (Auto-renews)</strong>
+                        <strong id="summaryCycle">Monthly (Paused — Verifying)</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>Credit Allocation</span>
                         <strong id="summaryCredits">10,000 credits / month</strong>
+                    </div>
+                    <div class="checkout-summary-row">
+                        <span>Daily Credit Spend Cap</span>
+                        <strong>Zero overall cap (per-feature quotas apply)</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>AI Engines Included</span>
@@ -178,20 +182,20 @@
                     </div>
                     <div class="checkout-summary-row">
                         <span>Included Studio Tools</span>
-                        <strong>All 10 Live AI Tools</strong>
+                        <strong>6 Guest + 4 Sign-In Tools</strong>
                     </div>
 
                     <div class="checkout-summary-total">
                         <div>
-                            <span style="display:block; font-size:0.82rem; color:var(--text-muted);">Total Due Today</span>
-                            <span id="summaryRenewalNote" style="font-size:0.8rem; color:var(--text-secondary);">Renews monthly · Cancel anytime</span>
+                            <span id="summaryTotalLabel" style="display:block; font-size:0.82rem; color:var(--text-muted);">Amount after verification</span>
+                            <span id="summaryRenewalNote" style="font-size:0.8rem; color:var(--text-secondary);">Checkout paused during gateway verification</span>
                         </div>
                         <strong class="total-price" id="summaryTotalPrice">$15.00</strong>
                     </div>
 
                     <ul class="checkout-compliance-list">
-                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> When paid checkout is active, credits unlock automatically in your wallet after payment confirmation. No physical goods shipped.</span></li>
-                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancel Anytime &amp; 7-Day Refund:</strong> Cancel before your next billing cycle via Account Settings or <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a>. Eligible 7-day refunds (&lt;10% credits used) processed within 24h (Mon–Sat).</span></li>
+                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> When paid checkout opens after verification, credits unlock automatically upon payment confirmation. No physical goods shipped.</span></li>
+                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancellations &amp; 7-Day Refund:</strong> Once billing is active, email <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a> before your next cycle to stop renewals. Eligible 7-day refunds (&lt;10% credits used) are reviewed within 24h (Mon–Sat).</span></li>
                         <li><i class="fas fa-headset"></i> <span><strong>Merchant Support:</strong> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></span></li>
                     </ul>
                 </aside>
@@ -256,11 +260,11 @@
             const PLANS = {
                 free: {
                     name: 'JEVEXA Free Plan',
-                    tagline: 'Explore all 10 live tools with 100 welcome credits',
+                    tagline: 'Try 6 tools without sign-in or sign in free for all 10 tools with 100 welcome credits',
                     monthlyPrice: 0,
                     annualPrice: 0,
-                    monthlyCredits: '100 welcome credits (zero daily cap)',
-                    annualCredits: '100 welcome credits (zero daily cap)',
+                    monthlyCredits: '100 welcome credits (zero daily spend cap)',
+                    annualCredits: '100 welcome credits (zero daily spend cap)',
                     engines: 'Core Engine (1.0x)',
                     perks: 'Image uploads (up to 5 MB) · 3 seats'
                 },
@@ -391,24 +395,49 @@
                 }
                 if (proceedBtn && freeCta) {
                     const showPaidCheckout = !paymentsPaused && !isFree && cardCheckoutAvailable;
-                    proceedBtn.hidden = !showPaidCheckout;
+                    proceedBtn.hidden = !paymentsPaused && !showPaidCheckout;
+                    proceedBtn.disabled = !showPaidCheckout;
+                    proceedBtn.setAttribute('aria-disabled', showPaidCheckout ? 'false' : 'true');
+                    if (showPaidCheckout) {
+                        proceedBtn.className = 'btn btn-primary';
+                        proceedBtn.style.opacity = '1';
+                        proceedBtn.style.cursor = 'pointer';
+                        proceedBtn.style.filter = 'none';
+                        proceedBtn.innerHTML = '<span>Proceed to Secure Checkout</span> <i class="fas fa-lock"></i>';
+                    } else {
+                        proceedBtn.className = 'btn btn-outline';
+                        proceedBtn.style.opacity = '0.55';
+                        proceedBtn.style.cursor = 'not-allowed';
+                        proceedBtn.style.filter = 'grayscale(0.35)';
+                        proceedBtn.innerHTML = isFree
+                            ? '<i class="fas fa-check-circle"></i> <span>No Payment Required (Free)</span>'
+                            : '<i class="fas fa-clock"></i> <span>Checkout Paused (Verifying)</span>';
+                    }
                     freeCta.hidden = showPaidCheckout;
                 }
 
+                const totalLabelEl = document.getElementById('summaryTotalLabel');
+                if (totalLabelEl) {
+                    totalLabelEl.textContent = isFree
+                        ? 'Due Today'
+                        : (paymentsPaused ? 'Amount after verification' : 'Total Due Today');
+                }
                 document.getElementById('summaryPlanName').textContent = plan.name;
                 document.getElementById('summaryPlanTagline').textContent = plan.tagline;
                 document.getElementById('summaryCycle').textContent = isFree
-                    ? 'Free Forever'
-                    : (isAnnual ? 'Annual (Save 20% · Auto-renews)' : 'Monthly (Auto-renews)');
+                    ? 'Free Starter Plan'
+                    : paymentsPaused
+                        ? (isAnnual ? 'Annual (Save 20% · Paused — Verifying)' : 'Monthly (Paused — Verifying)')
+                        : (isAnnual ? 'Annual (Save 20% · Auto-renews)' : 'Monthly (Auto-renews)');
                 document.getElementById('summaryCredits').textContent = isAnnual ? plan.annualCredits : plan.monthlyCredits;
                 document.getElementById('summaryEngines').textContent = plan.engines;
                 document.getElementById('summaryPerks').textContent = plan.perks;
-                document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}`;
+                document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}${!isFree && isAnnual ? '/yr' : (!isFree ? '/mo' : '')}`;
                 document.getElementById('summaryRenewalNote').textContent = isFree
                     ? 'No card required · 100 welcome credits'
                     : paymentsPaused
-                        ? (isAnnual ? 'Billed annually · Checkout paused pending verification' : 'Monthly rate · Checkout paused pending verification')
-                        : (isAnnual ? 'Billed annually · Auto-renews · Cancel anytime' : 'Billed monthly · Auto-renews · Cancel anytime');
+                        ? (isAnnual ? 'Annual rate ($' + price.toFixed(2) + '/yr) · Checkout paused during gateway verification' : 'Monthly rate ($' + price.toFixed(2) + '/mo) · Checkout paused during gateway verification')
+                        : (isAnnual ? 'Billed annually when active · Email billing@jevexa.net to cancel' : 'Billed monthly when active · Email billing@jevexa.net to cancel');
             }
 
             if (proceedBtn) {

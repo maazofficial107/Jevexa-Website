@@ -3,8 +3,8 @@
 - **Updated:** 2026-12-09
 - **Primary Permanent Domain:** `https://jevexaai.com` (`www.jevexaai.com` aliased to apex via Worker `301` redirect)
 - **Official Support & Billing Email:** `support@jevexaai.com` (Cloudflare Email Routing -> `support.jevexaai@gmail.com`)
-- **Repository:** `Jevexa-Website` (`fix/jevexa-audit-fixes-2026-12-08`)
-- **Cloudflare Worker Deployment:** `https://jevexa-website.maazofficial107.workers.dev` (Version ID: `ec0d451a-475f-4b79-97ec-dc89c5675f2b`)
+- **Repository:** `Jevexa-Website` (`fix/jevexa-audit-fixes-2026-12-08`, code commit `5858002`)
+- **Cloudflare Worker Deployment:** `https://jevexa-website.maazofficial107.workers.dev` (Version ID: `deafe91a-6ff7-4274-80a4-8bd124cab990`)
 
 ---
 
@@ -80,28 +80,41 @@
 
 ---
 
-## 7. Automated Tests & Live Verification Matrix
+## 7. Floating Support Button Placement & 10-Card Flagship Animations (`5858002`)
+
+- **Floating Support Button & Scroll-to-Top Separation (`styles.css`, `premium.css`):**
+  - Consolidated and compacted `#jevexaSupportBtn` into a sleek `40px`-high pill (`padding: 0 14px; font-size: 12.5px; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 9980`) on desktop/tablet and a `42x42` circular icon button (`right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom))`) at `<=480px`.
+  - Aligned `#backToTop` (`width: 40px; height: 40px; border-radius: 12px; z-index: 9990`, `42x42` on `<=480px`) directly above `#jevexaSupportBtn` with a `12px` vertical clearance (`bottom: calc(max(18px, env(safe-area-inset-bottom)) + 52px)` on desktop/tablet, `+ 54px` on `<=480px`) and `pointer-events: none` while hidden.
+  - Added short-height desktop stage sizing (`@media (min-width: 1025px) and (max-height: 760px)`) and `.footer` bottom padding (`56px`) so `.hero-stage-telemetry` (`100 Free Credits`) and footer social links stay well clear of `#backToTop` and `#jevexaSupportBtn` across all viewports.
+- **Flagship Motion on All 10 Quick Workspace Launcher Cards (`01`–`10`) (`index.html`, `premium.css`, `premium.js`):**
+  - Added staggered entrance (`@keyframes toolCardEntrance`, `--card-enter-delay: calc(var(--card-idx) * 48ms)`, `animation-fill-mode: backwards`) and phase-offset GPU-composited continuous animations (`--card-phase: calc(var(--card-idx) * -0.52s)`) across all 10 cards: `toolCardBorderShimmer` (`::after` masked `1px` gradient rim), `toolCardIconFloat` (`.tool-card-icon`), and `toolCardBeaconPulse` (`.tool-status-badge::before`).
+  - Upgraded `:hover` and `:focus-visible` states with crisp `translate3d(0, -4px, 0)` lift, `--mouse-x` / `--mouse-y` pointer spotlight glow (`premium.js`), icon lift/tilt/glow, and horizontal arrow shift (`translate3d(4px, 0, 0)`) on both `Open Tool →` and `Sign in free →` CTAs (`index.html`), while preserving `All (10)` / `Guest Open (6)` filtering and disabling all continuous/hover motion under `@media (prefers-reduced-motion: reduce)` and `html.jevexa-reduce-motion`.
+  - Added `Test N` in `tests/audit-2026-12-08.test.mjs` covering Support/Back-to-Top/Hero Telemetry non-overlap across `1440x900`, `1280x720`, `1280x620`, `768x1024`, and `390x844`, `#supportModal` click trigger, staggered `--card-phase` offsets across `01`–`10`, and reduced-motion compliance.
+
+---
+
+## 8. Automated Tests & Live Verification Matrix
 
 ### Automated Checks (Post-Edit)
 
 | Check | Command | Result | Notes |
 | --- | --- | --- | --- |
-| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`309.4 KB`), 14 minified JS modules, 15/15 files valid |
-| Full Automated Test Suite | `npm test` | **PASS (341/341)** | 0 failures, 0 skipped; includes `Test L` launcher E2E & `Test M` flagship emblem/spotlight/multi-viewport checks |
-| Cloudflare Production Deploy | `npm run deploy` | **PASS** | Version ID `ec0d451a-475f-4b79-97ec-dc89c5675f2b` (`https://jevexa-website.maazofficial107.workers.dev`) |
+| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`316.5 KB`), 14 minified JS modules, 15/15 files valid |
+| Full Automated Test Suite | `npm test` | **PASS (342/342)** | 0 failures, 0 skipped; includes `Test L` launcher E2E, `Test M` flagship emblem/spotlight, and `Test N` Support/Back-to-Top non-overlap & 10-card GPU motion |
+| Cloudflare Production Deploy | `npm run deploy` | **PASS** | Version ID `deafe91a-6ff7-4274-80a4-8bd124cab990` (`https://jevexa-website.maazofficial107.workers.dev`) |
 
 ### Live Verification Checks (Post-Deploy)
 
 | Probe Target | Result | Observed Output |
 | --- | --- | --- |
-| `https://jevexaai.com/` (Live Headless Browser — Desktop `1440x900` & Mobile `390x844`) | **PASS** | `svgLogos: 2`, `navbarHeight: 63px`, `rimAnim: jevexaRimSpin`, `hasHeroStage: true`, `orbitCards: 3`, all 10 cards unclipped (`allInside: true`, `overflowX: false`), `Guest Open (6)` shows `01, 02, 03, 04, 05, 08`, spotlight `--mouse-x: 90.0px` / `--mouse-y: 38.0px`, `CONSOLE_ERRORS: []`, `FAILED_REQUESTS: []` |
-| `https://jevexaai.com/assets/bundle.min.css`, `/assets/js/script.min.js`, `/assets/js/premium.min.js`, `/assets/logo.svg`, `/assets/favicon.svg` | **PASS (`200`)** | Updated bundles (`316,779` bytes CSS, `175,023` bytes `script.min.js`, `8,327` bytes `premium.min.js`) live on edge |
+| `https://jevexaai.com/` (Live Headless Browser — `1440x900`, `1280x620`, `390x844`) | **PASS** | `overflowX: false`, `support` compact (`40px` desktop / `42x42` mobile), `overlapTelemetry: false`, `overlapBackTop: false`, `cardsCount: 10`, `shimmerCount: 10`, `iconFloatCount: 10`, `CONSOLE_ERRORS: []` |
+| `https://jevexaai.com/assets/bundle.min.css`, `/assets/js/script.min.js`, `/assets/js/premium.min.js` | **PASS (`200`)** | Updated bundles (`324,054` chars CSS, `174,755` chars `script.min.js`, `8,493` chars `premium.min.js`) live on edge |
 | `https://jevexaai.com/` & core routes (`/pricing`, `/checkout`, `/contact`, `/about`, `/security`, `/privacy-policy`, `/terms`, `/refund-policy`, `/service-delivery-policy`) | **PASS (`200`)** | Canonical `https://jevexaai.com/`, `support@jevexaai.com` present, zero `jevexa.net` references in live HTML |
 | `https://jevexaai.com/blog` & 3 `/blog/*` guides | **PASS (`200`)** | All blog routes live |
 | `https://jevexaai.com/tools/ai-chatbot`, `/tools/ocr-extractor` | **PASS (`200`)** | SSR tool metadata & workspace shell active |
 | `https://jevexaai.com/sitemap.xml`, `/robots.txt`, `/site.webmanifest` | **PASS (`200`)** | `Sitemap: https://jevexaai.com/sitemap.xml` confirmed |
 | `https://jevexaai.com/config.js` | **PASS (`200`)** | Production Supabase URL (`byopcuspgnhwsrmsxqvm.supabase.co`), anon key, `paymentsPaused: true` |
-| `https://jevexaai.com/api/health` | **PASS (`200`)** | `{"ok":true,"service":"jevexa-worker","database":"ok","pricing":"active"}` |
+| `https://jevexaai.com/api/health` | **PASS (`200`)** | `{"ok":true,"service":"jevexa-worker","database":"ok","pricing":"active","time":"2026-12-08T21:39:05.947Z"}` |
 | `https://jevexa-website.maazofficial107.workers.dev/api/health` | **PASS (`200`)** | `{"ok":true,"service":"jevexa-worker","database":"ok","pricing":"active"}` |
 | `POST https://jevexaai.com/api/auth/bootstrap` (unauthenticated) | **PASS (`401`)** | Auth gate enforced |
 | `POST https://jevexaai.com/api/safepay/webhook` (paused) | **PASS (`503`)** | Safepay webhook route intact and gated while `PAYMENTS_PAUSED` is active |
@@ -112,7 +125,7 @@
 
 ---
 
-## 8. Owner DNS & Configuration Follow-Ups
+## 9. Owner DNS & Configuration Follow-Ups
 
 1. **Cloudflare DNS for `www.jevexaai.com`:** Add `www.jevexaai.com` as a Custom Domain on the `jevexa-website` Worker (or a proxied `CNAME` to `jevexaai.com`) so `https://www.jevexaai.com` resolves and executes the Worker's `301` redirect to `https://jevexaai.com`.
 2. **Cloudflare DNS for `jevexa.net` Apex Bulk Redirect:** Ensure `jevexa.net` (`@`) has a proxied placeholder DNS record (`A 192.0.2.1` or `AAAA 100::`) in the `jevexa.net` Cloudflare zone so Cloudflare's `301` Bulk Redirect executes on `https://jevexa.net` as well as `https://www.jevexa.net`.

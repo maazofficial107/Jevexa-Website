@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Extracting Invoice Data Without Invented Totals | JEVEXA Blog</title>
+    <meta name="description" content="How JEVEXA Document OCR keeps missing tax or subtotal fields as Not found and flags arithmetic mismatches between line items and grand totals.">
+    <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#0a0a1f">
+    <link rel="canonical" href="https://jevexa.net/blog/invoice-ocr-without-invented-totals">
+
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="JEVEXA AI Automation Studio">
+    <meta property="og:title" content="Extracting Invoice Data Without Invented Totals | JEVEXA Blog">
+    <meta property="og:description" content="Source-grounded invoice extraction without back-calculating fake tax or subtotal numbers.">
+    <meta property="og:url" content="https://jevexa.net/blog/invoice-ocr-without-invented-totals">
+    <meta property="og:image" content="https://jevexa.net/assets/og-image.png">
+
+    <base href="/">
+    <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
+    <link rel="manifest" href="/site.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="/assets/bundle.min.css">
+</head>
+<body>
+    <div class="mesh-bg"><div class="mesh-blob blob-1"></div><div class="mesh-blob blob-2"></div><div class="mesh-blob blob-3"></div></div>
+
+    <nav class="navbar scrolled" id="navbar">
+        <div class="nav-container">
+            <a href="/" class="logo"><span class="logo-icon"><i class="fas fa-robot"></i></span><div class="logo-texts"><span class="logo-text">JEVEXA</span><span class="logo-sub">AI STUDIO</span></div></a>
+            <ul class="nav-links" id="navLinks">
+                <li><a href="/" class="nav-link">Home</a></li>
+                <li><a href="/#features" class="nav-link">Features</a></li>
+                <li><a href="/pricing" class="nav-link">Pricing</a></li>
+                <li><a href="/blog" class="nav-link active">Blog</a></li>
+                <li><a href="/about" class="nav-link">About</a></li>
+                <li><a href="/contact" class="nav-link">Contact</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
+            </ul>
+            <div class="nav-actions">
+                <div class="nav-cta-group"><a href="/login" class="btn btn-nav-login" data-auth-action="login">Login</a><a href="/signup" class="btn btn-nav" data-auth-action="signup"><span>Get Started</span><i class="fas fa-arrow-right"></i></a></div>
+                <button type="button" class="mobile-toggle" id="mobileToggle" aria-label="Open navigation menu" aria-controls="navLinks" aria-expanded="false"><span></span><span></span><span></span></button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="public-page">
+        <div class="container">
+            <div class="page-hero">
+                <span class="page-tag"><i class="fas fa-file-lines"></i> Document OCR Guide · Dec 8, 2026</span>
+                <h1 class="page-title">Extracting Invoice Data <span class="gradient-text">Without Invented Totals</span></h1>
+                <p class="page-subtitle">How to audit receipt and invoice extraction so missing tax lines remain <code>Not found</code> and mismatches are surfaced cleanly.</p>
+            </div>
+
+            <article class="legal-wrapper glass">
+                <section class="legal-section">
+                    <h2>Why Guessing Subtotal or Tax Breaks Bookkeeping</h2>
+                    <p>Many generic extraction scripts take a grand total like <code>$6.00</code> and quietly back-calculate a fake 10% tax or a placeholder line item when those lines were never on the slip. In real accounting workflows, inventing a missing subtotal or tax percentage corrupts tax filings and vendor ledgers.</p>
+                </section>
+                <section class="legal-section">
+                    <h2>How JEVEXA Document OCR Handles Missing Fields</h2>
+                    <ul>
+                        <li><strong>Source-Grounded Fields Only:</strong> If a document reads <code>ACME TEST STORE, T-100, 2026-12-01, 2 x Blue notebook $3 = $6 total</code>, JEVEXA extracts Vendor <code>ACME TEST STORE</code>, Invoice # <code>T-100</code>, Date <code>2026-12-01</code>, Line Item <code>Blue notebook (Qty 2, Rate $3.00, Total $6.00)</code>, and Grand Total <code>$6.00</code> — while reporting Subtotal, Tax, Due Date, and Payment Status as <code>Not found</code>.</li>
+                        <li><strong>Explicit Arithmetic Verification:</strong> When extracted line items plus stated tax disagree with the stated grand total, Document OCR displays <code>Totals do not match — please verify</code> rather than rewriting your numbers to force agreement.</li>
+                        <li><strong>Sensitive Document Caution:</strong> Avoid uploading sensitive government IDs or raw card numbers to guest/AI previews.</li>
+                    </ul>
+                </section>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:20px;">
+                    <a href="/tools/ocr-extractor" class="btn btn-primary">Try Document OCR (No Sign-In Required) →</a>
+                    <a href="/blog" class="btn btn-outline">← All Blog Guides</a>
+                </div>
+            </article>
+        </div>
+    </main>
+
+    <footer class="footer"><div class="container"><div class="footer-bottom"><p>© 2026 JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="/tools/ocr-extractor">Document OCR</a> · <a href="/privacy-policy">Privacy Policy</a></p></div></div></footer>
+    <script src="/config.js" onerror="this.remove()"></script>
+    <script defer src="/assets/js/nav-auth.min.js"></script>
+</body>
+</html>

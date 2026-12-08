@@ -3,7 +3,7 @@
 - **Updated:** 2026-12-09
 - **Primary Permanent Domain:** `https://jevexaai.com` (`www.jevexaai.com` aliased to apex via Worker `301` redirect)
 - **Official Support & Billing Email:** `support@jevexaai.com` (Cloudflare Email Routing -> `support.jevexaai@gmail.com`)
-- **Repository:** `Jevexa-Website` (`fix/jevexa-audit-fixes-2026-12-08`, code commit `5858002`)
+- **Repository:** `Jevexa-Website` (`fix/jevexa-audit-fixes-2026-12-08`)
 - **Cloudflare Worker Deployment:** `https://jevexa-website.maazofficial107.workers.dev` (Version ID: `deafe91a-6ff7-4274-80a4-8bd124cab990`)
 
 ---
@@ -93,14 +93,26 @@
 
 ---
 
+## 7b. Above-the-Fold "10 AI Tools" Visibility & 10-Card Continuous Motion Polish
+
+- **Flagship Hero Eyebrow & Launcher Header (`index.html`, `styles.css`, `premium.css`):**
+  - Updated `.hero-badge` to display **`10 AI Tools • 6 Guest Open + 4 Free Sign-In`** with distinct typographic contrast (`.hero-badge-total` + `.hero-badge-split`) and responsive flex wrapping without crowding or clipping (`top <= 115px` preserved).
+  - Updated `.launcher-live-pill` in `#toolsLauncherHub` to **`10 AI TOOLS • 6 GUEST OPEN + 4 FREE SIGN-IN`**, keeping `All (10)` and `Guest Open (6)` (`data-guest-access="true"`) filter tabs intact.
+- **10-Card Continuous & Interactive GPU Motion (`index.html`, `premium.css`, `premium.js`):**
+  - Added continuous staggered card float (`@keyframes toolCardFloat` animating `translate: 0 0` ↔ `0 -2px` phase-offset via `--card-phase`, keeping `transform` free for `toolCardEntrance` and hover/focus `translate3d(0, -4px, 0)` lift without text blur) and diagonal sheen sweeps (`@keyframes toolCardSheenSweep` on `.tool-card-sheen`, `transform` + `opacity` only) across all 10 cards (`01`–`10`).
+  - Preserved `toolCardBorderShimmer`, `toolCardIconFloat`, `toolCardBeaconPulse`, `--mouse-x`/`--mouse-y` pointer spotlight tracking (`premium.js` with scroll rect invalidation), and zero-reflow `translate3d(5px, 0, 0)` CTA arrow glide on `Open Tool →` / `Sign in free →`, all disabled cleanly under `@media (prefers-reduced-motion: reduce)` and `html.jevexa-reduce-motion`.
+  - Updated `tests/worker.test.mjs` and `tests/audit-2026-12-08.test.mjs` (`Test N`) to assert the updated `10 AI Tools` hero/launcher copy, `toolCardFloat` + `toolCardSheenSweep` across all 10 cards, and reduced-motion compliance.
+
+---
+
 ## 8. Automated Tests & Live Verification Matrix
 
 ### Automated Checks (Post-Edit)
 
 | Check | Command | Result | Notes |
 | --- | --- | --- | --- |
-| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`316.5 KB`), 14 minified JS modules, 15/15 files valid |
-| Full Automated Test Suite | `npm test` | **PASS (342/342)** | 0 failures, 0 skipped; includes `Test L` launcher E2E, `Test M` flagship emblem/spotlight, and `Test N` Support/Back-to-Top non-overlap & 10-card GPU motion |
+| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`318.7 KB`), 14 minified JS modules, 15/15 files valid |
+| Full Automated Test Suite | `npm test` | **PASS (342/342)** | 0 failures, 0 skipped; includes `Test L` launcher E2E, `Test M` flagship emblem/spotlight, and `Test N` Support/Back-to-Top non-overlap, hero badge visibility & 10-card GPU motion |
 | Cloudflare Production Deploy | `npm run deploy` | **PASS** | Version ID `deafe91a-6ff7-4274-80a4-8bd124cab990` (`https://jevexa-website.maazofficial107.workers.dev`) |
 
 ### Live Verification Checks (Post-Deploy)

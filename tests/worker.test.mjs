@@ -1069,7 +1069,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.doesNotMatch(html, /<h3>Release [123]<\/h3>/);
   assert.match(html, /id="tryChatLink"/);
   assert.match(html, /id="heroFeatureOrbit"/);
-  assert.match(html, /6 Guest Tools • 4 Free Sign-In Tools/);
+  assert.match(html, /10 AI Tools[\s\S]*?6 Guest Open \+ 4 Free Sign-In/);
   assert.match(html, /100 welcome credits included/);
   assert.match(html, /Fast daily AI workflows/);
   assert.match(html, /Built for creators &amp; builders/);
@@ -5694,7 +5694,7 @@ test("mini crm & email outreach workspaces are configured, live, and compliant",
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
 
   // 1. Hub counter & status badges
-  assert.match(html, /6 GUEST TOOLS \+ 4 FREE SIGN-IN TOOLS/);
+  assert.match(html, /10 AI TOOLS • 6 GUEST OPEN \+ 4 FREE SIGN-IN/);
   assert.match(html, /Guest Open \(6\)/);
   assert.match(html, /data-tool-id="crm"[^>]*data-status="live"/);
   assert.match(html, /data-tool-id="email-outreach"[^>]*data-status="live"/);

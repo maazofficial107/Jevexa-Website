@@ -50,9 +50,14 @@
     // Interactive Cursor Spotlight (--mouse-x, --mouse-y) on Launcher, Feature, Pricing & Showcase Cards
     if (finePointer) {
         const spotlightCards = $$('.tool-launcher-card, .feature-card, .price-card, .showcase-card');
+        const rectClearers = [];
+        window.addEventListener('scroll', () => {
+            for (const clearRect of rectClearers) clearRect();
+        }, { passive: true });
         spotlightCards.forEach((card) => {
             let spotRaf = null;
             let cardRect = null;
+            rectClearers.push(() => { cardRect = null; });
             card.addEventListener('pointerenter', (e) => {
                 cardRect = card.getBoundingClientRect();
                 if (e.pointerType === 'mouse' && (e.clientX || e.clientY)) {

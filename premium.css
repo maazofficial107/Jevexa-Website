@@ -208,12 +208,34 @@ section[id] { scroll-margin-top: 92px; }
 }
 
 .hero-badge {
-    background: rgba(13, 15, 34, 0.84);
-    border: 1px solid rgba(167, 139, 250, 0.34);
-    box-shadow: inset 0 1px 0 var(--px-specular), 0 8px 24px rgba(0, 0, 0, 0.36);
+    background: linear-gradient(135deg, rgba(16, 20, 44, 0.9), rgba(11, 13, 30, 0.92));
+    border: 1px solid rgba(103, 232, 249, 0.34);
+    box-shadow:
+        inset 0 1px 0 var(--px-specular),
+        0 8px 24px rgba(0, 0, 0, 0.36),
+        0 0 22px rgba(34, 211, 238, 0.12);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     overflow: hidden;
+}
+.hero-badge-total {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    color: #f8fafc;
+}
+.hero-badge-total i {
+    color: #22d3ee;
+}
+.hero-badge-sep {
+    color: rgba(196, 181, 253, 0.55);
+    font-weight: 700;
+}
+.hero-badge-split {
+    color: #c4b5fd;
+    font-weight: 600;
 }
 .hero-badge::after {
     content: "";
@@ -439,7 +461,11 @@ section[id] { scroll-margin-top: 92px; }
         0 8px 24px rgba(0, 0, 0, 0.36);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    animation: toolCardEntrance 0.52s cubic-bezier(0.16, 1, 0.3, 1) var(--card-enter-delay) backwards;
+    backface-visibility: hidden;
+    -webkit-font-smoothing: antialiased;
+    animation:
+        toolCardEntrance 0.52s cubic-bezier(0.16, 1, 0.3, 1) var(--card-enter-delay) backwards,
+        toolCardFloat 5.6s ease-in-out var(--card-phase) infinite;
     transition:
         transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
         border-color 0.24s ease,
@@ -467,6 +493,25 @@ section[id] { scroll-margin-top: 92px; }
     to {
         opacity: 1;
         transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes toolCardFloat {
+    0%, 100% { translate: 0 0; }
+    50% { translate: 0 -2px; }
+}
+
+@keyframes toolCardSheenSweep {
+    0%, 66% {
+        transform: translate3d(-190%, 0, 0) skewX(-20deg);
+        opacity: 0;
+    }
+    76% {
+        opacity: 0.9;
+    }
+    92%, 100% {
+        transform: translate3d(340%, 0, 0) skewX(-20deg);
+        opacity: 0;
     }
 }
 
@@ -522,6 +567,11 @@ section[id] { scroll-margin-top: 92px; }
     will-change: opacity;
     z-index: 0;
 }
+.tools-launcher-grid-compact .tool-launcher-card:hover,
+.tools-launcher-grid-compact .tool-launcher-card:focus-visible {
+    animation-play-state: running, paused;
+    will-change: transform, opacity;
+}
 .tools-launcher-grid-compact .tool-launcher-card:hover::before,
 .tools-launcher-grid-compact .tool-launcher-card:focus-visible::before {
     opacity: 1;
@@ -531,7 +581,32 @@ section[id] { scroll-margin-top: 92px; }
     animation-play-state: paused;
     opacity: 0.95;
 }
-.tools-launcher-grid-compact .tool-launcher-card > * {
+.tools-launcher-grid-compact .tool-card-sheen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 46%;
+    height: 100%;
+    background: linear-gradient(
+        105deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.065) 48%,
+        rgba(103, 232, 249, 0.05) 60%,
+        transparent 100%
+    );
+    transform: translate3d(-190%, 0, 0) skewX(-20deg);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 0;
+    animation: toolCardSheenSweep 7.6s ease-in-out var(--card-phase) infinite;
+    will-change: transform, opacity;
+}
+.tools-launcher-grid-compact .tool-launcher-card:hover .tool-card-sheen,
+.tools-launcher-grid-compact .tool-launcher-card:focus-visible .tool-card-sheen {
+    animation-play-state: paused;
+    opacity: 0;
+}
+.tools-launcher-grid-compact .tool-launcher-card > *:not(.tool-card-sheen) {
     position: relative;
     z-index: 1;
 }
@@ -600,9 +675,13 @@ section[id] { scroll-margin-top: 92px; }
 .tools-launcher-grid-compact .tool-card-cta.locked .tool-cta-arrow {
     transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
+.tools-launcher-grid-compact .tool-launcher-card.tool-live:hover .tool-card-cta.live-cta,
+.tools-launcher-grid-compact .tool-launcher-card.tool-live:focus-visible .tool-card-cta.live-cta {
+    gap: 5px;
+}
 .tools-launcher-grid-compact .tool-launcher-card.tool-live:hover .tool-card-cta.live-cta i,
 .tools-launcher-grid-compact .tool-launcher-card.tool-live:focus-visible .tool-card-cta.live-cta i {
-    transform: translate3d(4px, 0, 0);
+    transform: translate3d(5px, 0, 0);
 }
 
 /* Free Sign-In Required Cards (Warm Amber / Violet Frosted Lock Badge) */
@@ -679,7 +758,7 @@ section[id] { scroll-margin-top: 92px; }
 }
 .tools-launcher-grid-compact .tool-launcher-card.tool-locked:hover .tool-card-cta.locked .tool-cta-arrow,
 .tools-launcher-grid-compact .tool-launcher-card.tool-locked:focus-visible .tool-card-cta.locked .tool-cta-arrow {
-    transform: translate3d(4px, 0, 0);
+    transform: translate3d(5px, 0, 0);
 }
 
 /* ==========================================================================
@@ -908,9 +987,21 @@ html[data-jevexa-theme="light"] .logo-text {
 }
 html[data-jevexa-theme="light"] .logo-sub { color: #5b3fb4; }
 html[data-jevexa-theme="light"] .hero-badge {
-    background: rgba(255, 255, 255, 0.88);
+    background: rgba(255, 255, 255, 0.92);
     border-color: rgba(91, 63, 180, 0.28);
     color: #4c1d95;
+}
+html[data-jevexa-theme="light"] .hero-badge-total {
+    color: #1e1b4b;
+}
+html[data-jevexa-theme="light"] .hero-badge-total i {
+    color: #0891b2;
+}
+html[data-jevexa-theme="light"] .hero-badge-sep {
+    color: rgba(91, 63, 180, 0.45);
+}
+html[data-jevexa-theme="light"] .hero-badge-split {
+    color: #5b3fb4;
 }
 html[data-jevexa-theme="light"] .hero-subtitle { color: #475569; }
 html[data-jevexa-theme="light"] .btn-hero-explore {
@@ -936,6 +1027,15 @@ html[data-jevexa-theme="light"] .tools-launcher-grid-compact .tool-launcher-card
     background: rgba(255, 255, 255, 0.94);
     border-color: rgba(91, 63, 180, 0.18);
     box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+}
+html[data-jevexa-theme="light"] .tools-launcher-grid-compact .tool-card-sheen {
+    background: linear-gradient(
+        105deg,
+        transparent 0%,
+        rgba(91, 63, 180, 0.08) 48%,
+        rgba(8, 145, 178, 0.06) 60%,
+        transparent 100%
+    );
 }
 html[data-jevexa-theme="light"] .tools-launcher-grid-compact .tool-launcher-card.tool-live:hover,
 html[data-jevexa-theme="light"] .tools-launcher-grid-compact .tool-launcher-card.tool-live:focus-visible {
@@ -1004,6 +1104,7 @@ html[data-jevexa-theme="light"] .service-chip { background: rgba(139, 92, 246, .
     .price-card.popular::before,
     .tools-launcher-grid-compact .tool-launcher-card,
     .tools-launcher-grid-compact .tool-launcher-card::after,
+    .tools-launcher-grid-compact .tool-card-sheen,
     .tools-launcher-grid-compact .tool-launcher-card .tool-card-icon,
     .tools-launcher-grid-compact .tool-status-badge::before {
         animation: none !important;
@@ -1017,6 +1118,7 @@ html[data-jevexa-theme="light"] .service-chip { background: rgba(139, 92, 246, .
     .tools-launcher-grid-compact .tool-card-cta i,
     .tools-launcher-grid-compact .tool-card-cta .tool-cta-arrow {
         transition: none !important;
+        translate: none !important;
         transform: none !important;
     }
     .tools-launcher-grid-compact .tool-launcher-card:hover,
@@ -1047,6 +1149,7 @@ html.jevexa-reduce-motion .cta-orb,
 html.jevexa-reduce-motion .price-card.popular::before,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card::after,
+html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-card-sheen,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card .tool-card-icon,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-status-badge::before {
     animation: none !important;
@@ -1055,6 +1158,7 @@ html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card:hover,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card:focus-visible {
     transition: none !important;
+    translate: none !important;
     transform: none !important;
 }
 html.jevexa-reduce-motion .px-reveal-pending {

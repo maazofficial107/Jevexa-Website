@@ -878,9 +878,13 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
   const premiumCss = await readRepoFile("premium.css");
 
   assert.match(premiumCss, /@keyframes toolCardEntrance/);
+  assert.match(premiumCss, /@keyframes toolCardFloat/);
+  assert.match(premiumCss, /@keyframes toolCardSheenSweep/);
   assert.match(premiumCss, /@keyframes toolCardBorderShimmer/);
   assert.match(premiumCss, /@keyframes toolCardIconFloat/);
   assert.match(premiumCss, /@keyframes toolCardBeaconPulse/);
+  assert.match(indexHtml, /class="hero-badge"[\s\S]*?10 AI Tools[\s\S]*?6 Guest Open \+ 4 Free Sign-In/);
+  assert.equal((indexHtml.match(/class="tool-card-sheen"/g) || []).length, 10);
   assert.equal((indexHtml.match(/class="tool-card-cta locked"/g) || []).length, 4);
   assert.equal((indexHtml.match(/tool-cta-arrow/g) || []).length, 4);
 
@@ -1014,7 +1018,7 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
       await new Promise((r) => setTimeout(r, 250));
 
       for (const scrollY of [0, 800]) {
-        await evalJs(`window.scrollTo(0, ${scrollY}); new Promise((r) => setTimeout(r, 380))`);
+        await evalJs(`window.scrollTo({ top: ${scrollY}, behavior: 'instant' }); new Promise((r) => setTimeout(r, 420))`);
         const geo = await evalJs(`(() => {
           const rect = (el) => {
             if (!el) return null;
@@ -1058,17 +1062,21 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
     })()`);
     assert.equal(modalOpened, true, "Clicking Support button must open #supportModal");
 
-    // Verify all 10 cards have staggered phases, shimmer border & icon animations, and respect reduced-motion
+    // Verify hero badge "10 AI Tools" visibility & unclipped layout + all 10 cards motion & reduced-motion
     const motionReport = await evalJs(`(() => {
+      const heroBadge = document.querySelector('.hero-badge');
+      const hbRect = heroBadge ? heroBadge.getBoundingClientRect() : null;
       const cards = Array.from(document.querySelectorAll('.tools-launcher-grid-compact .tool-launcher-card'));
       const normal = cards.map((c) => {
         const after = getComputedStyle(c, '::after');
         const icon = c.querySelector('.tool-card-icon');
+        const sheen = c.querySelector('.tool-card-sheen');
         return {
           id: c.dataset.toolId,
           phase: getComputedStyle(c).getPropertyValue('--card-phase').trim(),
           cardAnim: getComputedStyle(c).animationName,
           shimmerAnim: after.animationName,
+          sheenAnim: sheen ? getComputedStyle(sheen).animationName : '',
           iconAnim: getComputedStyle(icon).animationName,
           hasCtaArrow: Boolean(c.querySelector('.tool-card-cta i.fa-arrow-right'))
         };
@@ -1077,24 +1085,38 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
       const reduced = cards.map((c) => ({
         cardAnim: getComputedStyle(c).animationName,
         shimmerAnim: getComputedStyle(c, '::after').animationName,
+        sheenAnim: getComputedStyle(c.querySelector('.tool-card-sheen')).animationName,
         iconAnim: getComputedStyle(c.querySelector('.tool-card-icon')).animationName
       }));
       document.documentElement.classList.remove('jevexa-reduce-motion');
-      return { normal, reduced };
+      return {
+        heroBadgeText: heroBadge ? heroBadge.innerText.replace(/\\s+/g, ' ').trim() : '',
+        heroBadgeRect: hbRect ? { top: hbRect.top, right: hbRect.right, width: hbRect.width, height: hbRect.height } : null,
+        viewportWidth: window.innerWidth,
+        normal,
+        reduced
+      };
     })()`);
 
+    assert.match(motionReport.heroBadgeText, /10 AI Tools/i);
+    assert.match(motionReport.heroBadgeText, /6 Guest Open \+ 4 Free Sign-In/i);
+    assert.ok(motionReport.heroBadgeRect && motionReport.heroBadgeRect.top <= 115, `Hero badge top must remain compact <= 115px (got ${motionReport.heroBadgeRect?.top})`);
+    assert.ok(motionReport.heroBadgeRect.right <= motionReport.viewportWidth, "Hero badge must not clip past viewport");
     assert.equal(motionReport.normal.length, 10);
     const phases = new Set(motionReport.normal.map((x) => x.phase));
     assert.equal(phases.size, 10, "All 10 cards must have distinct staggered --card-phase offsets");
     for (const item of motionReport.normal) {
       assert.match(item.cardAnim, /toolCardEntrance/);
+      assert.match(item.cardAnim, /toolCardFloat/);
       assert.match(item.shimmerAnim, /toolCardBorderShimmer/);
+      assert.match(item.sheenAnim, /toolCardSheenSweep/);
       assert.match(item.iconAnim, /toolCardIconFloat/);
       assert.equal(item.hasCtaArrow, true, `${item.id} must include arrow icon for hover/focus shift`);
     }
     for (const item of motionReport.reduced) {
       assert.equal(item.cardAnim, "none");
       assert.equal(item.shimmerAnim, "none");
+      assert.equal(item.sheenAnim, "none");
       assert.equal(item.iconAnim, "none");
     }
   } finally {

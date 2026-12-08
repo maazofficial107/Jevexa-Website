@@ -1126,3 +1126,194 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
     await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wallet and hero visual with zero overlap across viewports", async (t) => {
+  const stylesCss = await readRepoFile("styles.css");
+  const premiumCss = await readRepoFile("premium.css");
+
+  assert.match(stylesCss, /\.scroll-indicator\s*\{[^}]*position:\s*relative;/);
+  assert.doesNotMatch(stylesCss, /\.scroll-indicator\s*\{[^}]*position:\s*absolute;/);
+  assert.match(premiumCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.scroll-indicator/);
+  assert.match(premiumCss, /html\.jevexa-reduce-motion[\s\S]*?\.scroll-indicator/);
+
+  const chromeBin = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium"
+  ].filter(Boolean).find((p) => fs.existsSync(p));
+
+  if (!chromeBin) {
+    t.skip("No headless Chrome/Edge binary found");
+    return;
+  }
+
+  const mimeTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json"
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+    if (pathname === "/config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end('window.JEVEXA_SUPABASE_CONFIG={url:"",anonKey:"",paymentsPaused:true};');
+      return;
+    }
+    const relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    const absPath = path.resolve(rootDir, relPath);
+    if (!absPath.startsWith(rootDir) || !fs.existsSync(absPath) || fs.statSync(absPath).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    const ext = path.extname(absPath).toLowerCase();
+    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    res.end(await readFile(absPath));
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const userDataDir = await mkdtemp(path.join(os.tmpdir(), "jevexa-scroll-ind-e2e-"));
+  const browser = spawn(chromeBin, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-sandbox",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank"
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  let ws;
+  try {
+    const devToolsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("DevTools timeout")), 20000);
+      const onData = (chunk) => {
+        const m = chunk.toString("utf8").match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      };
+      browser.stdout.on("data", onData);
+      browser.stderr.on("data", onData);
+      browser.once("exit", (code) => reject(new Error(`Browser exited (${code})`)));
+    });
+
+    const targets = await (await fetch(devToolsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
+    const pageTarget = targets.find((x) => x.type === "page") || targets[0];
+    ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    let msgId = 1;
+    const pending = new Map();
+    ws.addEventListener("message", (evt) => {
+      const msg = JSON.parse(evt.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+        else resolve(msg.result);
+      }
+    });
+    const send = (method, params = {}) => {
+      const id = msgId++;
+      ws.send(JSON.stringify({ id, method, params }));
+      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+    };
+    const evalJs = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || "Eval error");
+      return r.result?.value;
+    };
+
+    await send("Page.enable");
+
+    const rectsOverlap = (a, b, pad = 2) =>
+      !(a.right + pad <= b.left || b.right + pad <= a.left || a.bottom + pad <= b.top || b.bottom + pad <= a.top);
+
+    const viewports = [
+      { name: "desktop-1440", width: 1440, height: 900, deviceScaleFactor: 1, mobile: false },
+      { name: "laptop-1280", width: 1280, height: 720, deviceScaleFactor: 1, mobile: false },
+      { name: "tablet-768", width: 768, height: 1024, deviceScaleFactor: 1, mobile: false },
+      { name: "mobile-390", width: 390, height: 844, deviceScaleFactor: 2, mobile: true }
+    ];
+
+    for (const vp of viewports) {
+      await send("Emulation.setDeviceMetricsOverride", vp);
+      await send("Page.navigate", { url: `${baseUrl}/` });
+      await evalJs(`new Promise((r) => {
+        const start = Date.now();
+        const poll = () => {
+          if (document.readyState === 'complete' && document.querySelector('.scroll-indicator') && document.querySelector('.hero-stats')) return r();
+          if (Date.now() - start > 8000) return r();
+          setTimeout(poll, 40);
+        };
+        poll();
+      })`);
+      await evalJs(`(() => {
+        document.documentElement.classList.add('jevexa-reduce-motion');
+        const stats = document.querySelector('.hero-stats');
+        if (stats) stats.scrollIntoView({ behavior: 'instant', block: 'center' });
+      })()`);
+      await new Promise((r) => setTimeout(r, 900));
+
+      const geo = await evalJs(`(() => {
+        const rect = (el) => {
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+        };
+        const stats = Array.from(document.querySelectorAll('.hero-stats .stat'));
+        const si = document.querySelector('.scroll-indicator');
+        const wheel = document.querySelector('.scroll-indicator .wheel');
+        const reduced = { si: getComputedStyle(si).animationName, wheel: getComputedStyle(wheel).animationName };
+        document.documentElement.classList.remove('jevexa-reduce-motion');
+        const active = { si: getComputedStyle(si).animationName, wheel: getComputedStyle(wheel).animationName };
+        return {
+          vw: window.innerWidth,
+          unifiedWallet: rect(stats[2]),
+          heroStats: rect(document.querySelector('.hero-stats')),
+          heroVisual: rect(document.querySelector('.hero-visual')),
+          telemetry: rect(document.querySelector('.hero-stage-telemetry')),
+          scrollInd: rect(si),
+          features: rect(document.getElementById('features')),
+          reduced,
+          active,
+          overflowX: document.documentElement.scrollWidth > window.innerWidth + 1
+        };
+      })()`);
+
+      assert.equal(geo.overflowX, false, `${vp.name}: zero horizontal overflow`);
+      assert.ok(geo.scrollInd && geo.unifiedWallet && geo.features, `${vp.name}: elements must exist`);
+      assert.equal(rectsOverlap(geo.scrollInd, geo.unifiedWallet, 16), false, `${vp.name}: Scroll indicator must not crowd or overlap Unified Credit Wallet (${JSON.stringify(geo)})`);
+      assert.equal(rectsOverlap(geo.scrollInd, geo.heroStats, 16), false, `${vp.name}: Scroll indicator must not overlap hero-stats`);
+      assert.equal(rectsOverlap(geo.scrollInd, geo.heroVisual, 16), false, `${vp.name}: Scroll indicator must not overlap hero-visual`);
+      if (geo.telemetry) {
+        assert.equal(rectsOverlap(geo.scrollInd, geo.telemetry, 16), false, `${vp.name}: Scroll indicator must not overlap hero telemetry`);
+      }
+      assert.ok(geo.scrollInd.top - geo.unifiedWallet.bottom >= 32, `${vp.name}: Scroll indicator must sit >= 32px below Unified Credit Wallet (got ${geo.scrollInd.top - geo.unifiedWallet.bottom}px)`);
+      assert.ok(geo.features.top - geo.scrollInd.bottom >= 32, `${vp.name}: Scroll indicator must sit >= 32px above #features (got ${geo.features.top - geo.scrollInd.bottom}px)`);
+      assert.equal(geo.reduced.si, "none", `${vp.name}: reduced-motion must disable scrollBounce`);
+      assert.equal(geo.reduced.wheel, "none", `${vp.name}: reduced-motion must disable wheelScroll`);
+      assert.equal(geo.active.si, "scrollBounce", `${vp.name}: normal motion runs scrollBounce`);
+      assert.equal(geo.active.wheel, "wheelScroll", `${vp.name}: normal motion runs wheelScroll`);
+    }
+  } finally {
+    try { ws?.close(); } catch { /* ignore */ }
+    try { browser.kill("SIGKILL"); } catch { /* ignore */ }
+    server.close();
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

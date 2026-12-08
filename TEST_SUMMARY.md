@@ -105,14 +105,26 @@
 
 ---
 
+## 7c. "Scroll to explore" Hero Spacing & Reduced-Motion Fix
+
+- **Root Cause:** `.scroll-indicator` was `position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);` inside `.hero` (`padding-bottom: 52px` on desktop, `44px` on `<=1024px`), causing its `~73px` box to overlap the right-most `Unified Credit Wallet` stat card on desktop (`1440x900`, `1280x720`) and crowd `.hero-stage-telemetry` on smaller viewports.
+- **Fixes Applied (`styles.css`, `premium.css`, `assets/bundle.min.css`):**
+  - Switched `.scroll-indicator` to normal document flow (`position: relative; width: fit-content; margin: 44px auto 0; clear: both;`) and updated `@keyframes scrollBounce` to vertical-only `translate3d(0, 6px, 0)`.
+  - Upgraded desktop `@media (min-width: 1025px)` `.hero` to a 2-column CSS Grid (`minmax(0, 1.25fr) minmax(0, 0.85fr)`, `column-gap: 40px; row-gap: 0;`) with `.scroll-indicator` spanning `grid-column: 1 / -1; justify-self: center; margin: 52px auto 0;` (`52px` clearance below `.hero-stats` / `Unified Credit Wallet` and `52px` bottom padding above `#features`), and preserved `row-gap: 0` in `@media (max-width: 1180px)` (`column-gap: 28px`).
+  - Added clean flow spacing (`margin: 24px auto 0; align-self: center;` + `.hero { padding-bottom: 48px; }`) for `@media (max-width: 1024px)` tablet/mobile layouts.
+  - Disabled `.scroll-indicator` (`scrollBounce`) and `.scroll-indicator .wheel` (`wheelScroll`) animations under `@media (prefers-reduced-motion: reduce)` (`styles.css`, `premium.css`) and `html.jevexa-reduce-motion` (`premium.css`).
+- **Regression Test (`tests/audit-2026-12-08.test.mjs`, `Test O`):** Verifies zero overlap and `>= 32px` clearance below `Unified Credit Wallet` and above `#features` across `1440x900`, `1280x720`, `768x1024`, and `390x844`, plus reduced-motion compliance.
+
+---
+
 ## 8. Automated Tests & Live Verification Matrix
 
 ### Automated Checks (Post-Edit)
 
 | Check | Command | Result | Notes |
 | --- | --- | --- | --- |
-| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`318.7 KB`), 14 minified JS modules, 15/15 files valid |
-| Full Automated Test Suite | `npm test` | **PASS (342/342)** | 0 failures, 0 skipped; includes `Test L` launcher E2E, `Test M` flagship emblem/spotlight, and `Test N` Support/Back-to-Top non-overlap, hero badge visibility & 10-card GPU motion |
+| Asset Bundle & Syntax | `npm run build:assets && npm run check` | **PASS** | `assets/bundle.min.css` (`319.2 KB`), 14 minified JS modules, 15/15 files valid |
+| Full Automated Test Suite | `npm test` | **PASS (343/343)** | 0 failures, 0 skipped; includes `Test L` launcher E2E, `Test M` flagship emblem/spotlight, `Test N` Support/Back-to-Top non-overlap & 10-card GPU motion, and `Test O` Scroll-to-explore spacing across viewports |
 | Cloudflare Production Deploy | `npm run deploy` | **PASS** | Version ID `deafe91a-6ff7-4274-80a4-8bd124cab990` (`https://jevexa-website.maazofficial107.workers.dev`) |
 
 ### Live Verification Checks (Post-Deploy)

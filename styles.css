@@ -813,9 +813,15 @@ html[data-jevexa-theme="light"] .jevexa-account-menu-item.is-danger { color: #dc
 }
 
 .scroll-indicator {
-    position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
-    display: flex; flex-direction: column; align-items: center; gap: 8px;
-    font-size: 12px; color: var(--text-muted); animation: scrollBounce 2s ease-in-out infinite;
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    width: fit-content;
+    margin: 44px auto 0;
+    padding: 4px 0;
+    clear: both;
+    font-size: 12px; color: var(--text-muted);
+    z-index: 2;
+    animation: scrollBounce 2s ease-in-out infinite;
 }
 .mouse {
     width: 24px; height: 38px; border: 2px solid var(--border-glow); border-radius: 12px;
@@ -831,8 +837,15 @@ html[data-jevexa-theme="light"] .jevexa-account-menu-item.is-danger { color: #dc
     100% { opacity: 0; top: 20px; }
 }
 @keyframes scrollBounce {
-    0%, 100% { transform: translateX(-50%) translateY(0); }
-    50% { transform: translateX(-50%) translateY(8px); }
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, 6px, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .scroll-indicator,
+    .scroll-indicator .wheel {
+        animation: none !important;
+        transform: none !important;
+    }
 }
 
 /* Trust Marquee */
@@ -5477,21 +5490,31 @@ body.chat-is-resizing {
 /* 2. Hero Section 2-Column Studio Hub Layout */
 @media (min-width: 1025px) {
     .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
+        column-gap: 40px;
+        row-gap: 0;
         max-width: 1360px;
-        gap: 40px;
-        align-items: flex-start;
+        align-items: start;
         padding-top: 90px;
         padding-bottom: 52px;
     }
     .hero-content {
-        flex: 1.25;
+        flex: initial;
+        width: 100%;
         max-width: 700px;
     }
     .hero-visual {
-        flex: 0.85;
+        flex: initial;
+        width: 100%;
         position: sticky;
         top: 84px;
         min-height: 440px;
+    }
+    .scroll-indicator {
+        grid-column: 1 / -1;
+        justify-self: center;
+        margin: 52px auto 0;
     }
 }
 
@@ -6499,7 +6522,7 @@ body.coming-soon-open {
         flex-direction: column;
         text-align: left;
         padding-top: 84px;
-        padding-bottom: 44px;
+        padding-bottom: 48px;
         gap: 28px;
     }
     .hero-content {
@@ -6510,6 +6533,10 @@ body.coming-soon-open {
         width: 100%;
         min-height: 380px;
         margin-top: 10px;
+    }
+    .scroll-indicator {
+        margin: 24px auto 0;
+        align-self: center;
     }
     .workspace-panel {
         grid-template-columns: 1fr;
@@ -13071,7 +13098,7 @@ html.jevexa-reduce-motion *::after {
 /* Cross-device Laptop & Mobile Stabilization across Navbar, Workspaces & Cards */
 @media (max-width: 1180px) {
     .hero {
-        gap: 28px;
+        column-gap: 28px;
         padding-left: 20px;
         padding-right: 20px;
     }

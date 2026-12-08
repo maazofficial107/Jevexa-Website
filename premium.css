@@ -1106,7 +1106,9 @@ html[data-jevexa-theme="light"] .service-chip { background: rgba(139, 92, 246, .
     .tools-launcher-grid-compact .tool-launcher-card::after,
     .tools-launcher-grid-compact .tool-card-sheen,
     .tools-launcher-grid-compact .tool-launcher-card .tool-card-icon,
-    .tools-launcher-grid-compact .tool-status-badge::before {
+    .tools-launcher-grid-compact .tool-status-badge::before,
+    .scroll-indicator,
+    .scroll-indicator .wheel {
         animation: none !important;
     }
     .tilt-card,
@@ -1151,7 +1153,9 @@ html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card::after,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-card-sheen,
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card .tool-card-icon,
-html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-status-badge::before {
+html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-status-badge::before,
+html.jevexa-reduce-motion .scroll-indicator,
+html.jevexa-reduce-motion .scroll-indicator .wheel {
     animation: none !important;
 }
 html.jevexa-reduce-motion .tools-launcher-grid-compact .tool-launcher-card,

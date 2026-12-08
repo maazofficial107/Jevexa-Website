@@ -161,34 +161,68 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     }
                 }
 
-                // Phone formatting (E.164) & incomplete phone cleanup
+                // Phone formatting (PK +92 3xx xxxxxxx, E.164 US fallback) & invalid/incomplete phone cleanup
                 if (operations.formatPhones !== false && /phone|mobile|tel/i.test(h)) {
                     const digits = val.replace(/\D/g, '');
-                    if (digits.length === 10) {
+                    if (/^03\d{9}$/.test(digits)) {
+                        val = `+92 ${digits.slice(1, 4)} ${digits.slice(4)}`;
+                    } else if (/^923\d{9}$/.test(digits)) {
+                        val = `+92 ${digits.slice(2, 5)} ${digits.slice(5)}`;
+                    } else if (/^00923\d{9}$/.test(digits)) {
+                        val = `+92 ${digits.slice(4, 7)} ${digits.slice(7)}`;
+                    } else if (digits.length === 10) {
                         val = `+1${digits}`;
                     } else if (digits.length === 11 && digits.startsWith('1')) {
                         val = `+${digits}`;
-                    } else if (digits.length >= 11 && digits.length <= 15) {
+                    } else if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith('0')) {
                         val = `+${digits}`;
                     } else if (digits.length > 0) {
-                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Incomplete phone number (<10 digits) cleared' });
+                        const phoneReason = digits.length < 10
+                            ? 'Incomplete phone number (<10 digits) cleared'
+                            : 'Invalid leading-zero phone format cleared (expected 03xx mobile or country code)';
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: phoneReason });
                         anomaliesDetected++;
                         val = '';
                         isAnomaly = true;
                     }
                 }
 
-                // Date normalization (ISO 8601: YYYY-MM-DD)
-                if (operations.normalizeDates !== false && /date/i.test(h)) {
-                    const dateMatch = val.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-                    if (dateMatch) {
-                        const n1 = parseInt(dateMatch[1], 10);
-                        const n2 = parseInt(dateMatch[2], 10);
-                        const yr = dateMatch[3];
-                        const month = n1 > 12 ? String(n2).padStart(2, '0') : String(n1).padStart(2, '0');
-                        const day = n1 > 12 ? String(n1).padStart(2, '0') : String(n2).padStart(2, '0');
-                        val = `${yr}-${month}-${day}`;
-                        datesFixed++;
+                // Date normalization (Pakistan DD/MM/YYYY standard; accepts ISO YYYY-MM-DD and swaps obvious MM/DD/YYYY)
+                if (operations.normalizeDates !== false && /date/i.test(h) && val) {
+                    const isoMatch = val.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+                    const slashMatch = !isoMatch && val.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+                    if (isoMatch) {
+                        const yr = isoMatch[1];
+                        const mNum = parseInt(isoMatch[2], 10);
+                        const dNum = parseInt(isoMatch[3], 10);
+                        if (mNum >= 1 && mNum <= 12 && dNum >= 1 && dNum <= 31) {
+                            const formatted = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}/${yr}`;
+                            if (formatted !== val) datesFixed++;
+                            val = formatted;
+                        } else {
+                            anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Invalid calendar date (expected DD/MM/YYYY or YYYY-MM-DD)' });
+                            anomaliesDetected++;
+                            isAnomaly = true;
+                        }
+                    } else if (slashMatch) {
+                        let dNum = parseInt(slashMatch[1], 10);
+                        let mNum = parseInt(slashMatch[2], 10);
+                        const yr = slashMatch[3].length === 2 ? `20${slashMatch[3]}` : slashMatch[3];
+                        // Swap only when second segment exceeds 12 (unambiguous MM/DD/YYYY input)
+                        if (mNum > 12 && dNum >= 1 && dNum <= 12) {
+                            const tmp = dNum;
+                            dNum = mNum;
+                            mNum = tmp;
+                        }
+                        if (mNum >= 1 && mNum <= 12 && dNum >= 1 && dNum <= 31) {
+                            const formatted = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}/${yr}`;
+                            if (formatted !== val) datesFixed++;
+                            val = formatted;
+                        } else {
+                            anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Invalid calendar date (expected DD/MM/YYYY)' });
+                            anomaliesDetected++;
+                            isAnomaly = true;
+                        }
                     }
                 }
 
@@ -200,6 +234,10 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                         anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Negative monetary value cleared' });
                         anomaliesDetected++;
                         val = '';
+                        isAnomaly = true;
+                    } else if (val && isNaN(num)) {
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Non-numeric monetary value flagged for review' });
+                        anomaliesDetected++;
                         isAnomaly = true;
                     } else if (!isNaN(num) && val.startsWith('$')) {
                         val = cleanNum; // Standardize currency
@@ -368,13 +406,17 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             if (!state.anomalies.length) {
                 anomaliesListEl.innerHTML = '<div class="data-no-anomalies" style="padding:14px; text-align:center; color:#4ade80; font-size:12.5px;"><i class="fas fa-check-circle"></i> No critical data anomalies detected.</div>';
             } else {
-                anomaliesListEl.innerHTML = state.anomalies.map(a => `
-                    <div class="data-anomaly-item glass" style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; margin-bottom:8px; border-radius:8px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.25);">
-                        <span class="anomaly-row-tag" style="font-size:11.5px; font-weight:700; color:#f87171;">Row ${a.row || 'N/A'} [${escapeHtml(a.column || '')}]</span>
-                        <strong style="font-size:12px; color:#f1f5f9;">${escapeHtml(a.value || '')}</strong>
-                        <span class="anomaly-reason" style="font-size:11.5px; color:#fca5a5;"><i class="fas fa-triangle-exclamation"></i> ${escapeHtml(a.reason || 'Flagged value')}</span>
+                anomaliesListEl.innerHTML = state.anomalies.map(a => {
+                    const reasonText = (a.reason && String(a.reason).trim()) || 'Flagged value requires manual review';
+                    const displayVal = (a.value !== undefined && a.value !== null && String(a.value).trim() !== '') ? String(a.value) : '(empty)';
+                    return `
+                    <div class="data-anomaly-item glass" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 14px; margin-bottom:8px; border-radius:8px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.25);">
+                        <span class="anomaly-row-tag" style="font-size:11.5px; font-weight:700; color:#f87171;">Row ${a.row || 'N/A'} [${escapeHtml(a.column || 'Field')}]</span>
+                        <strong style="font-size:12px; color:#f1f5f9;">${escapeHtml(displayVal)}</strong>
+                        <span class="anomaly-reason" style="font-size:11.5px; color:#fca5a5;"><i class="fas fa-triangle-exclamation"></i> ${escapeHtml(reasonText)}</span>
                     </div>
-                `).join('');
+                `;
+                }).join('');
             }
         }
     }

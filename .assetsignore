@@ -15,3 +15,4 @@ wrangler.jsonc
 supabase/**
 tests/**
 scripts/**
+studio-truth.mjs

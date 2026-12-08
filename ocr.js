@@ -165,7 +165,8 @@ Due Date: Upon completion`
             tax_amount: 57.75,
             tax_rate: 8.25,
             total_amount: 757.75,
-            extraction_source: "Sample Preset"
+            extraction_source: "Sample Preset",
+            is_sample: true
         },
         office_receipt: {
             vendor_name: "Office Essentials Direct",
@@ -184,7 +185,8 @@ Due Date: Upon completion`
             tax_amount: 28.28,
             tax_rate: 8.0,
             total_amount: 381.77,
-            extraction_source: "Sample Preset"
+            extraction_source: "Sample Preset",
+            is_sample: true
         },
         consulting_statement: {
             vendor_name: "Sample Advisory Partners",
@@ -202,7 +204,8 @@ Due Date: Upon completion`
             tax_amount: 0.00,
             tax_rate: 0.0,
             total_amount: 3750.00,
-            extraction_source: "Sample Preset"
+            extraction_source: "Sample Preset",
+            is_sample: true
         }
     };
 
@@ -230,60 +233,130 @@ Due Date: Upon completion`
         return out;
     }
 
+    function cleanOcrNumber(val) {
+        if (val === null || val === undefined || val === '' || val === 'Not found' || val === 'Not specified') return null;
+        const n = typeof val === 'number' ? val : parseFloat(String(val).replace(/[^0-9.-]/g, ''));
+        return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+    }
+
+    function normalizeOcrField(val, fallback = 'Not found') {
+        if (val === null || val === undefined) return fallback;
+        const s = String(val).trim();
+        if (!s || /^(?:n\/?a|none|null|undefined|not specified|unknown)$/i.test(s)) return fallback;
+        return s;
+    }
+
+    function computeOcrVerification(result, rawText = '') {
+        const items = Array.isArray(result.line_items) ? result.line_items : [];
+        const subtotal = cleanOcrNumber(result.subtotal);
+        const taxAmount = cleanOcrNumber(result.tax_amount);
+        const discount = cleanOcrNumber(result.discount);
+        const total = cleanOcrNumber(result.total_amount);
+
+        const warnings = [];
+        const lowConfidenceFields = [];
+
+        if (normalizeOcrField(result.vendor_name) === 'Not found') lowConfidenceFields.push('vendor_name');
+        if (normalizeOcrField(result.invoice_number) === 'Not found') lowConfidenceFields.push('invoice_number');
+        if (normalizeOcrField(result.date) === 'Not found') lowConfidenceFields.push('date');
+
+        let arithmeticStatus = 'ok';
+        let arithmeticMessage = '';
+
+        if (items.length > 0) {
+            const itemsSum = Math.round(items.reduce((acc, it) => acc + (cleanOcrNumber(it.total) ?? ((cleanOcrNumber(it.quantity) || 0) * (cleanOcrNumber(it.unit_price) || 0))), 0) * 100) / 100;
+            if (subtotal !== null && Math.abs(itemsSum - subtotal) > 0.02) {
+                arithmeticStatus = 'mismatch';
+                arithmeticMessage = 'Totals do not match — please verify';
+                warnings.push(`Totals do not match — please verify (line items sum to ${itemsSum.toFixed(2)}, stated subtotal is ${subtotal.toFixed(2)}).`);
+            } else if (total !== null) {
+                const base = subtotal !== null ? subtotal : itemsSum;
+                const expectedTotal = Math.round((base + (taxAmount || 0) - (discount || 0)) * 100) / 100;
+                if (Math.abs(expectedTotal - total) > 0.02) {
+                    arithmeticStatus = 'mismatch';
+                    arithmeticMessage = 'Totals do not match — please verify';
+                    warnings.push(`Totals do not match — please verify (line items/subtotal${taxAmount !== null ? ' + tax' : ''} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
+                }
+            }
+        } else if (subtotal !== null && total !== null) {
+            const expectedTotal = Math.round((subtotal + (taxAmount || 0) - (discount || 0)) * 100) / 100;
+            if (Math.abs(expectedTotal - total) > 0.02) {
+                arithmeticStatus = 'mismatch';
+                arithmeticMessage = 'Totals do not match — please verify';
+                warnings.push(`Totals do not match — please verify (subtotal${taxAmount !== null ? ' + tax' : ''} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
+            }
+        }
+
+        if (lowConfidenceFields.length > 0 && rawText && !result.is_sample) {
+            warnings.push(`Missing or unconfirmed fields (${lowConfidenceFields.join(', ')}) marked as "Not found" — please verify against the source document.`);
+        }
+
+        return {
+            arithmetic_status: arithmeticStatus,
+            arithmetic_warning: arithmeticMessage || null,
+            low_confidence_fields: lowConfidenceFields,
+            verification_warning: warnings.length ? warnings.join(' ') : null
+        };
+    }
+
     function deterministicClientOcr(text, docType, currency) {
         const trimmed = (text || '').trim();
         for (const [key, sampleText] of Object.entries(SAMPLE_DOCS)) {
-            if (sampleText.trim() === trimmed || (trimmed.length > 30 && sampleText.includes(trimmed.slice(0, 40)))) {
+            if (sampleText.trim() === trimmed) {
                 if (SAMPLE_PARSED[key]) {
                     const parsedClone = JSON.parse(JSON.stringify(SAMPLE_PARSED[key]));
                     if (currency && currency !== 'USD') parsedClone.currency = currency;
+                    parsedClone.is_sample = true;
+                    Object.assign(parsedClone, computeOcrVerification(parsedClone, trimmed));
                     return parsedClone;
                 }
             }
         }
 
-        // Structured JSON document parsing
+        // Structured JSON document parsing (never fabricate missing fields)
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
             try {
                 const rawJson = JSON.parse(trimmed);
                 const obj = Array.isArray(rawJson) ? (rawJson[0] || {}) : rawJson;
                 const rawItems = Array.isArray(obj.line_items || obj.items) ? (obj.line_items || obj.items) : [];
                 const lineItems = rawItems.map((it, idx) => {
-                    const qty = Number(it.quantity ?? it.qty ?? 1) || 1;
-                    const price = Number(it.unit_price ?? it.price ?? it.rate ?? 0) || 0;
-                    const rowTotal = Number(it.total ?? it.amount ?? (qty * price)) || 0;
+                    const qty = cleanOcrNumber(it.quantity ?? it.qty) ?? 1;
+                    const price = cleanOcrNumber(it.unit_price ?? it.price ?? it.rate);
+                    const rowTotal = cleanOcrNumber(it.total ?? it.amount) ?? (price !== null ? Math.round(qty * price * 100) / 100 : null);
                     return {
                         description: String(it.description || it.name || it.item || `Line Item ${idx + 1}`),
                         quantity: qty,
-                        unit_price: price || (qty ? rowTotal / qty : 0),
+                        unit_price: price !== null ? price : (rowTotal !== null && qty ? Math.round((rowTotal / qty) * 100) / 100 : null),
                         total: rowTotal
                     };
                 });
-                const sumItems = lineItems.reduce((acc, it) => acc + (Number(it.total) || 0), 0);
-                const subtotal = Number(obj.subtotal ?? sumItems) || 0;
-                const taxAmount = Number(obj.tax_amount ?? obj.tax ?? 0) || 0;
-                const totalAmount = Number(obj.total_amount ?? obj.total ?? (subtotal + taxAmount)) || 0;
-                return {
-                    vendor_name: String(obj.vendor_name || obj.vendor || obj.company || obj.merchant || 'JSON Document'),
-                    document_type: docType === 'auto' ? String(obj.document_type || obj.type || 'Invoice') : docType,
-                    invoice_number: String(obj.invoice_number || obj.invoice_id || obj.id || 'Not specified'),
-                    date: String(obj.date || obj.issued_at || 'Not specified'),
-                    due_date: String(obj.due_date || obj.terms || 'Not specified'),
-                    payment_status: String(obj.payment_status || obj.status || 'Not specified'),
-                    currency: currency || String(obj.currency || 'USD'),
-                    line_items: lineItems.length ? lineItems : [{ description: 'JSON Document Payload', quantity: 1, unit_price: totalAmount || 0, total: totalAmount || 0 }],
+                const subtotal = cleanOcrNumber(obj.subtotal);
+                const taxAmount = cleanOcrNumber(obj.tax_amount ?? obj.tax);
+                const taxRate = cleanOcrNumber(obj.tax_rate);
+                const totalAmount = cleanOcrNumber(obj.total_amount ?? obj.total);
+                const resObj = {
+                    vendor_name: normalizeOcrField(obj.vendor_name || obj.vendor || obj.company || obj.merchant),
+                    document_type: docType === 'auto' ? normalizeOcrField(obj.document_type || obj.type, 'Document') : docType,
+                    invoice_number: normalizeOcrField(obj.invoice_number || obj.invoice_id || obj.id),
+                    date: normalizeOcrField(obj.date || obj.issued_at),
+                    due_date: normalizeOcrField(obj.due_date || obj.terms),
+                    payment_status: normalizeOcrField(obj.payment_status || obj.status),
+                    currency: currency || normalizeOcrField(obj.currency, 'USD'),
+                    line_items: lineItems,
                     subtotal,
                     tax_amount: taxAmount,
-                    tax_rate: subtotal ? Math.round((taxAmount / subtotal) * 10000) / 100 : 0,
+                    tax_rate: taxRate,
                     total_amount: totalAmount,
-                    extraction_source: 'Local JSON Parser'
+                    extraction_source: 'Local JSON Parser (Strict)'
                 };
+                Object.assign(resObj, computeOcrVerification(resObj, trimmed));
+                return resObj;
             } catch (_) {}
         }
 
         // Structured CSV document parsing
         const rawLines = (text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        if (rawLines.length >= 2 && rawLines[0].includes(',') && !/^INVOICE|^RECEIPT/i.test(rawLines[0])) {
+        if (rawLines.length >= 2 && rawLines[0].includes(',') && !/^(?:INVOICE|RECEIPT|STATEMENT|SOW)/i.test(rawLines[0])) {
             const headers = parseDelimitedRow(rawLines[0]).map(h => h.toLowerCase());
             const descIdx = headers.findIndex(h => /desc|item|service|product|name/.test(h));
             const qtyIdx = headers.findIndex(h => /qty|quantity|hours|count/.test(h));
@@ -299,92 +372,156 @@ Due Date: Upon completion`
                     if (!detectedVendor && vendorIdx !== -1 && cols[vendorIdx]) detectedVendor = cols[vendorIdx];
                     const desc = (descIdx !== -1 ? cols[descIdx] : cols[0]) || `Row ${i}`;
                     const qty = qtyIdx !== -1 ? (parseFloat(String(cols[qtyIdx] || '1').replace(/[^0-9.-]/g, '')) || 1) : 1;
-                    const unit = priceIdx !== -1 ? (parseFloat(String(cols[priceIdx] || '0').replace(/[^0-9.-]/g, '')) || 0) : 0;
-                    const rowTot = totalIdx !== -1 ? (parseFloat(String(cols[totalIdx] || '0').replace(/[^0-9.-]/g, '')) || (qty * unit)) : (qty * unit);
-                    csvItems.push({ description: desc, quantity: qty, unit_price: unit || (qty ? rowTot / qty : 0), total: rowTot });
+                    const unit = priceIdx !== -1 ? cleanOcrNumber(cols[priceIdx]) : null;
+                    const rowTot = totalIdx !== -1 ? cleanOcrNumber(cols[totalIdx]) : (unit !== null ? Math.round(qty * unit * 100) / 100 : null);
+                    csvItems.push({ description: desc, quantity: qty, unit_price: unit !== null ? unit : (rowTot !== null && qty ? Math.round((rowTot / qty) * 100) / 100 : null), total: rowTot });
                 }
                 if (csvItems.length > 0) {
-                    const subtotal = csvItems.reduce((sum, it) => sum + (Number(it.total) || 0), 0);
-                    return {
-                        vendor_name: detectedVendor || (state.uploadedFileName ? state.uploadedFileName.replace(/\.[^.]+$/, '') : 'CSV Document'),
-                        document_type: docType === 'auto' ? 'Invoice' : docType,
-                        invoice_number: 'CSV-' + rawLines.length + '-ROWS',
-                        date: 'Not specified',
-                        due_date: 'Not specified',
-                        payment_status: 'Not specified',
+                    const sumTotal = Math.round(csvItems.reduce((sum, it) => sum + (Number(it.total) || 0), 0) * 100) / 100;
+                    const csvObj = {
+                        vendor_name: normalizeOcrField(detectedVendor || (state.uploadedFileName ? state.uploadedFileName.replace(/\.[^.]+$/, '') : '')),
+                        document_type: docType === 'auto' ? 'Document' : docType,
+                        invoice_number: 'Not found',
+                        date: 'Not found',
+                        due_date: 'Not found',
+                        payment_status: 'Not found',
                         currency: currency || 'USD',
                         line_items: csvItems,
-                        subtotal: +subtotal.toFixed(2),
-                        tax_amount: 0,
-                        tax_rate: 0,
-                        total_amount: +subtotal.toFixed(2),
-                        extraction_source: 'Local CSV Parser'
+                        subtotal: null,
+                        tax_amount: null,
+                        tax_rate: null,
+                        total_amount: sumTotal,
+                        extraction_source: 'Local CSV Parser (Strict)'
                     };
+                    Object.assign(csvObj, computeOcrVerification(csvObj, trimmed));
+                    return csvObj;
                 }
             }
         }
 
         const lines = rawLines;
-        const vendor = lines[0] ? lines[0].replace(/^[#\*\s]+/, '') : 'Detected Vendor';
+        let vendor = 'Not found';
+        if (lines.length === 1 && trimmed.includes(',')) {
+            const firstSeg = trimmed.split(',')[0].trim();
+            if (firstSeg && !/^(?:invoice|receipt|date|total|subtotal|tax)\b/i.test(firstSeg) && !/^\d{4}-\d{2}-\d{2}$/.test(firstSeg) && !/^\d+\s*[x×]\s*/i.test(firstSeg)) {
+                vendor = firstSeg.replace(/^[#\*\s]+/, '');
+            }
+        } else if (lines.length > 0) {
+            const firstLine = lines[0].replace(/^[#\*\s]+/, '').replace(/^(?:from|vendor|company):\s*/i, '').trim();
+            if (firstLine && !/^(?:invoice|receipt|date|total|subtotal|tax)\s*[:#]/i.test(firstLine) && !/^\d{4}-\d{2}-\d{2}$/.test(firstLine) && !/^\d+\s*[x×]\s*/i.test(firstLine)) {
+                vendor = firstLine;
+            }
+        }
 
-        let invoiceNumber = 'Not specified';
-        const invMatch = text.match(/(?:INVOICE|RECEIPT|STATEMENT|SOW|ORDER|REC)\s*#?:?\s*([A-Za-z0-9\-]+)/i);
-        if (invMatch) invoiceNumber = invMatch[1];
+        let invoiceNumber = 'Not found';
+        const labeledInv = trimmed.match(/(?:INVOICE|RECEIPT|STATEMENT|SOW|ORDER|REC|BILL|DOC)\s*(?:#|No\.?|Number)?\s*:?\s*([A-Za-z0-9][A-Za-z0-9\-_]{1,24})/i);
+        if (labeledInv) {
+            invoiceNumber = labeledInv[1].trim();
+        } else {
+            const codeInv = trimmed.match(/\b([A-Za-z]{1,6}-\d{2,10}(?:-\d+)?)\b/);
+            if (codeInv) invoiceNumber = codeInv[1].trim();
+        }
 
-        let date = 'Not specified';
-        const dateMatch = text.match(/(?:Date|Dated):\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{2}\/[0-9]{2}\/[0-9]{4}|[0-9]{2}-[0-9]{2}-[0-9]{4})/i);
-        if (dateMatch) date = dateMatch[1];
+        let date = 'Not found';
+        const labeledDate = trimmed.match(/(?:Date|Dated)\s*:\s*([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})/i);
+        if (labeledDate) {
+            date = labeledDate[1].trim();
+        } else {
+            const isoDate = trimmed.match(/\b([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4})\b/);
+            if (isoDate) date = isoDate[1].trim();
+        }
 
-        let dueDate = 'Not specified';
-        const dueMatch = text.match(/(?:Due Date|Terms):\s*([^\n\r]+)/i);
+        let dueDate = 'Not found';
+        const dueMatch = trimmed.match(/(?:Due Date|Payment Terms|Terms)\s*:\s*([^\n\r,]+)/i);
         if (dueMatch) dueDate = dueMatch[1].trim();
 
-        let paymentStatus = 'Not specified';
-        if (/\b(?:status\s*:\s*paid|total\s+paid|payment\s+received|approved)\b/i.test(text)) {
+        let paymentStatus = 'Not found';
+        const statusExplicit = trimmed.match(/(?:Payment\s*Status|Status)\s*:\s*(Paid|Pending|Unpaid|Due|Overdue|Cancelled|Draft)/i);
+        if (statusExplicit) {
+            paymentStatus = statusExplicit[1].charAt(0).toUpperCase() + statusExplicit[1].slice(1).toLowerCase();
+        } else if (/\b(?:total\s+paid|payment\s+received|paid\s+in\s+full)\b/i.test(trimmed)) {
             paymentStatus = 'Paid';
-        } else if (/\b(?:unpaid|pending|due|outstanding)\b/i.test(text)) {
-            paymentStatus = 'Pending';
         }
 
         const items = [];
         lines.forEach(l => {
-            const itemMatch = l.match(/(?:^\d+\.|\-)\s*([^@\$\-]+?)\s*(?:[-–]|@|\(Qty:|\:)\s*(?:Qty:\s*(\d+)|(\d+)\s*@)?\s*[\$]?([\d,]+(?:\.\d{2})?)\s*(?:=|Total:)?\s*[\$]?([\d,]+(?:\.\d{2})?)?/i);
+            const itemMatch = l.match(/^(?:\d+\.|[\-•*])\s*([^@\$\-]+?)\s*(?:[-–]|@|\(Qty:|\:)\s*(?:Qty:\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*@)?\s*[\$€£]?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:=|Total:)?\s*[\$€£]?\s*([\d,]+(?:\.\d{1,2})?)?/i);
             if (itemMatch) {
                 const desc = itemMatch[1].trim();
                 const qty = Number(itemMatch[2] || itemMatch[3] || 1);
-                const rate = parseFloat((itemMatch[4] || '0').replace(/,/g, '')) || 0;
-                const total = parseFloat((itemMatch[5] || '0').replace(/,/g, '')) || (qty * rate);
-                if (desc.length > 2) items.push({ description: desc, quantity: qty, unit_price: rate, total: total || (qty * rate) });
+                const rate = parseFloat((itemMatch[4] || '0').replace(/,/g, ''));
+                const rowTot = itemMatch[5] ? parseFloat(itemMatch[5].replace(/,/g, '')) : (Number.isFinite(rate) ? Math.round(qty * rate * 100) / 100 : null);
+                if (desc.length > 1) {
+                    items.push({ description: desc, quantity: qty, unit_price: Number.isFinite(rate) ? rate : null, total: rowTot });
+                }
             }
         });
+        if (items.length === 0) {
+            const inlineRegex = /\b(\d+(?:\.\d+)?)\s*[x×]\s*([A-Za-z0-9][^$€£,\n\r=]*?)\s*(?:@\s*)?[$€£]\s*([\d,]+(?:\.\d{1,2})?)(?:\s*=\s*[$€£]\s*([\d,]+(?:\.\d{1,2})?))?/gi;
+            let m;
+            while ((m = inlineRegex.exec(trimmed)) !== null) {
+                const qty = Number(m[1]);
+                const desc = m[2].trim().replace(/[-–:\s]+$/, '');
+                const unitPrice = parseFloat(m[3].replace(/,/g, ''));
+                const lineTotal = m[4] ? parseFloat(m[4].replace(/,/g, '')) : Math.round(qty * unitPrice * 100) / 100;
+                if (desc && Number.isFinite(qty) && Number.isFinite(unitPrice)) {
+                    items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
+                }
+            }
+        }
 
-        let total = 0;
-        const totalMatch = text.match(/(?:Grand Total|Total Paid|Total Due|Total Amount):\s*[\$]?([\d,]+(?:\.\d{2})?)/i);
-        if (totalMatch) total = parseFloat(totalMatch[1].replace(/,/g, '')) || 0;
+        let total = null;
+        const totalLabeled = trimmed.match(/(?:Grand\s+Total|Total\s+Paid|Total\s+Due|Total\s+Amount|Total)\s*:\s*[$€£]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        if (totalLabeled) {
+            total = parseFloat(totalLabeled[1].replace(/,/g, ''));
+        } else {
+            const totalTrailing = trimmed.match(/[$€£]\s*([\d,]+(?:\.\d{1,2})?)\s*total\b/i);
+            if (totalTrailing) total = parseFloat(totalTrailing[1].replace(/,/g, ''));
+        }
+        if (total !== null && !Number.isFinite(total)) total = null;
 
-        let subtotal = total ? total * 0.9 : 0;
-        const subMatch = text.match(/(?:Subtotal):\s*[\$]?([\d,]+(?:\.\d{2})?)/i);
-        if (subMatch) subtotal = parseFloat(subMatch[1].replace(/,/g, '')) || 0;
+        let subtotal = null;
+        const subMatch = trimmed.match(/\bSubtotal\s*:\s*[$€£]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        if (subMatch) {
+            const parsedSub = parseFloat(subMatch[1].replace(/,/g, ''));
+            if (Number.isFinite(parsedSub)) subtotal = parsedSub;
+        }
 
-        let tax = total && subtotal ? Math.max(0, +(total - subtotal).toFixed(2)) : 0;
-        const taxMatch = text.match(/(?:Tax|Sales Tax)(?:\s*\([^\)]+\))?:\s*[\$]?([\d,]+(?:\.\d{2})?)/i);
-        if (taxMatch) tax = parseFloat(taxMatch[1].replace(/,/g, '')) || 0;
+        let tax = null;
+        let taxRate = null;
+        const taxMatch = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)(?:\s*\(([\d.]+)%\))?\s*:\s*[$€£]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        if (taxMatch) {
+            if (taxMatch[1]) {
+                const parsedRate = parseFloat(taxMatch[1]);
+                if (Number.isFinite(parsedRate)) taxRate = parsedRate;
+            }
+            const parsedTax = parseFloat(taxMatch[2].replace(/,/g, ''));
+            if (Number.isFinite(parsedTax)) tax = parsedTax;
+        } else {
+            const pctOnly = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)\s*\(?([\d.]+)%\)?/i);
+            if (pctOnly) {
+                const parsedRate = parseFloat(pctOnly[1]);
+                if (Number.isFinite(parsedRate)) taxRate = parsedRate;
+            }
+        }
 
-        return {
+        const out = {
             vendor_name: vendor,
-            document_type: docType === 'auto' ? (/receipt/i.test(text) ? 'Receipt' : (/statement|sow/i.test(text) ? 'Contract' : 'Invoice')) : docType,
+            document_type: docType === 'auto' ? (/receipt/i.test(trimmed) ? 'Receipt' : (/statement|sow|contract/i.test(trimmed) ? 'Contract' : 'Invoice')) : docType,
             invoice_number: invoiceNumber,
-            date: date,
+            date,
             due_date: dueDate,
             payment_status: paymentStatus,
             currency: currency || 'USD',
-            line_items: items.length > 0 ? items : (total > 0 ? [{ description: 'Detected Document Total', quantity: 1, unit_price: total, total: total }] : []),
-            subtotal: subtotal || total,
+            line_items: items,
+            subtotal,
             tax_amount: tax,
-            tax_rate: subtotal ? Math.round((tax / subtotal) * 100) : 0,
-            total_amount: total || (subtotal + tax),
-            extraction_source: 'Local Parser'
+            tax_rate: taxRate,
+            total_amount: total,
+            extraction_source: 'Local Parser (Strict)'
         };
+        Object.assign(out, computeOcrVerification(out, trimmed));
+        return out;
     }
 
     async function getSession() {
@@ -420,62 +557,106 @@ Due Date: Upon completion`
         });
     }
 
+    function formatOcrMoney(val, symbol) {
+        const n = cleanOcrNumber(val);
+        return n === null ? 'Not found' : `${symbol}${n.toFixed(2)}`;
+    }
+
     function renderExtraction(data, rawText) {
-        state.currentResult = data;
+        const verified = data ? { ...data, ...computeOcrVerification(data, rawText) } : data;
+        state.currentResult = verified;
         if (!resultCard) return;
 
         resultCard.hidden = false;
         resultCard.classList.remove('is-empty');
 
-        if (vendorNameEl) vendorNameEl.textContent = data.vendor_name || 'Vendor Detected';
-        if (docTypeBadgeEl) docTypeBadgeEl.textContent = data.document_type || 'Document';
-        if (invoiceNumEl) invoiceNumEl.textContent = data.invoice_number || 'N/A';
-        if (dateEl) dateEl.textContent = data.date || '—';
-        if (dueDateEl) dueDateEl.textContent = data.due_date || 'Not specified';
+        if (vendorNameEl) vendorNameEl.textContent = normalizeOcrField(verified.vendor_name);
+        if (docTypeBadgeEl) docTypeBadgeEl.textContent = normalizeOcrField(verified.document_type, 'Document');
+        if (invoiceNumEl) invoiceNumEl.textContent = normalizeOcrField(verified.invoice_number);
+        if (dateEl) dateEl.textContent = normalizeOcrField(verified.date);
+        if (dueDateEl) dueDateEl.textContent = normalizeOcrField(verified.due_date);
         if (paymentStatusEl) {
-            const statusText = data.payment_status || 'Not specified';
+            const statusText = normalizeOcrField(verified.payment_status);
             paymentStatusEl.textContent = statusText;
             const lowerStatus = String(statusText).toLowerCase();
             paymentStatusEl.className = 'ocr-status-pill ' + (lowerStatus === 'paid' ? 'status-paid' : 'status-pending');
         }
         if (confidenceEl) {
-            confidenceEl.textContent = data.extraction_source || 'Extracted';
+            confidenceEl.textContent = verified.is_sample
+                ? `${verified.extraction_source || 'Sample Preset'} (Sample)`
+                : (verified.extraction_source || 'Extracted');
         }
 
-        const curr = data.currency || 'USD';
+        let verifyBanner = document.getElementById('ocrVerificationBanner');
+        if (!verifyBanner) {
+            verifyBanner = document.createElement('div');
+            verifyBanner.id = 'ocrVerificationBanner';
+            verifyBanner.setAttribute('role', 'status');
+            verifyBanner.style.cssText = 'margin:10px 0; padding:10px 12px; border-radius:8px; font-size:0.84rem; line-height:1.45;';
+            resultCard.insertBefore(verifyBanner, document.getElementById('ocrPaneStructured'));
+        }
+        if (verified.arithmetic_warning || verified.verification_warning) {
+            verifyBanner.hidden = false;
+            verifyBanner.style.background = verified.arithmetic_status === 'mismatch' ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.12)';
+            verifyBanner.style.border = verified.arithmetic_status === 'mismatch' ? '1px solid rgba(239,68,68,0.35)' : '1px solid rgba(245,158,11,0.34)';
+            verifyBanner.style.color = verified.arithmetic_status === 'mismatch' ? '#fca5a5' : '#fde68a';
+            verifyBanner.textContent = verified.verification_warning || verified.arithmetic_warning;
+        } else {
+            verifyBanner.hidden = true;
+            verifyBanner.textContent = '';
+        }
+
+        const curr = verified.currency || 'USD';
         const symbol = getCurrencySymbol(curr);
 
-        // Render line items
+        // Render line items (never fabricate placeholder line items)
         if (lineItemsBody) {
             lineItemsBody.innerHTML = '';
-            const items = Array.isArray(data.line_items) && data.line_items.length > 0
-                ? data.line_items
-                : [{ description: 'General Services / Products', quantity: 1, unit_price: data.subtotal || data.total_amount || 0, total: data.total_amount || 0 }];
-
-            items.forEach(item => {
+            const items = Array.isArray(verified.line_items) ? verified.line_items : [];
+            if (items.length === 0) {
                 const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td class="ocr-item-desc">${escapeHtml(item.description || 'Item')}</td>
-                    <td class="ocr-item-qty">${item.quantity || 1}</td>
-                    <td class="ocr-item-rate">${symbol}${Number(item.unit_price || 0).toFixed(2)}</td>
-                    <td class="ocr-item-total">${symbol}${Number(item.total || 0).toFixed(2)}</td>
-                `;
+                tr.innerHTML = `<td colspan="4" style="text-align:center; color:#94a3b8; font-size:0.85rem;">No line items found in document.</td>`;
                 lineItemsBody.appendChild(tr);
-            });
+            } else {
+                items.forEach(item => {
+                    const tr = document.createElement('tr');
+                    const unitNum = cleanOcrNumber(item.unit_price);
+                    const totNum = cleanOcrNumber(item.total);
+                    tr.innerHTML = `
+                        <td class="ocr-item-desc">${escapeHtml(item.description || 'Item')}</td>
+                        <td class="ocr-item-qty">${item.quantity ?? 'Not found'}</td>
+                        <td class="ocr-item-rate">${unitNum === null ? 'Not found' : `${symbol}${unitNum.toFixed(2)}`}</td>
+                        <td class="ocr-item-total">${totNum === null ? 'Not found' : `${symbol}${totNum.toFixed(2)}`}</td>
+                    `;
+                    lineItemsBody.appendChild(tr);
+                });
+            }
         }
 
-        if (subtotalEl) subtotalEl.textContent = `${symbol}${Number(data.subtotal || 0).toFixed(2)}`;
-        if (taxEl) taxEl.textContent = `${symbol}${Number(data.tax_amount || 0).toFixed(2)} (${data.tax_rate || 0}%)`;
-        if (totalEl) totalEl.textContent = `${symbol}${Number(data.total_amount || 0).toFixed(2)}`;
+        if (subtotalEl) subtotalEl.textContent = formatOcrMoney(verified.subtotal, symbol);
+        if (taxEl) {
+            const taxNum = cleanOcrNumber(verified.tax_amount);
+            const rateNum = cleanOcrNumber(verified.tax_rate);
+            if (taxNum === null && rateNum === null) {
+                taxEl.textContent = 'Not found';
+            } else if (taxNum !== null && rateNum !== null) {
+                taxEl.textContent = `${symbol}${taxNum.toFixed(2)} (${rateNum}%)`;
+            } else if (taxNum !== null) {
+                taxEl.textContent = `${symbol}${taxNum.toFixed(2)}`;
+            } else {
+                taxEl.textContent = `Not found (${rateNum}%)`;
+            }
+        }
+        if (totalEl) totalEl.textContent = formatOcrMoney(verified.total_amount, symbol);
 
         // JSON View
         if (jsonViewEl) {
-            jsonViewEl.textContent = JSON.stringify(data, null, 2);
+            jsonViewEl.textContent = JSON.stringify(verified, null, 2);
         }
 
         // Raw Text View
         if (rawTextViewEl) {
-            rawTextViewEl.textContent = rawText || JSON.stringify(data, null, 2);
+            rawTextViewEl.textContent = rawText || JSON.stringify(verified, null, 2);
         }
     }
 
@@ -981,7 +1162,7 @@ Due Date: Upon completion`
                 renderExtraction(state.currentResult, curText || SAMPLE_DOCS.saas_invoice);
             }
             const sym = getCurrencySymbol(state.currentResult.currency);
-            const summary = `Vendor: ${state.currentResult.vendor_name}\nDoc #: ${state.currentResult.invoice_number}\nDate: ${state.currentResult.date}\nDue Date: ${state.currentResult.due_date}\nSubtotal: ${sym}${state.currentResult.subtotal}\nTax: ${sym}${state.currentResult.tax_amount}\nTotal: ${sym}${state.currentResult.total_amount}\nPayment Status: ${state.currentResult.payment_status}`;
+            const summary = `Vendor: ${state.currentResult.vendor_name}\nDoc #: ${state.currentResult.invoice_number}\nDate: ${state.currentResult.date}\nDue Date: ${state.currentResult.due_date}\nSubtotal: ${formatOcrMoney(state.currentResult.subtotal, sym)}\nTax: ${formatOcrMoney(state.currentResult.tax_amount, sym)}\nTotal: ${formatOcrMoney(state.currentResult.total_amount, sym)}\nPayment Status: ${state.currentResult.payment_status}`;
             const ok = typeof window.JEVEXA_COPY_TO_CLIPBOARD === 'function'
                 ? await window.JEVEXA_COPY_TO_CLIPBOARD(summary, {
                     button: copyTextBtn,
@@ -1012,7 +1193,7 @@ Due Date: Upon completion`
                     renderExtraction(state.currentResult, curText || SAMPLE_DOCS.saas_invoice);
                 }
                 const sym = getCurrencySymbol(state.currentResult.currency);
-            const summary = `Vendor: ${state.currentResult.vendor_name}\nDoc #: ${state.currentResult.invoice_number}\nDate: ${state.currentResult.date}\nDue Date: ${state.currentResult.due_date}\nSubtotal: ${sym}${state.currentResult.subtotal}\nTax: ${sym}${state.currentResult.tax_amount}\nTotal: ${sym}${state.currentResult.total_amount}\nPayment Status: ${state.currentResult.payment_status}`;
+                const summary = `Vendor: ${state.currentResult.vendor_name}\nDoc #: ${state.currentResult.invoice_number}\nDate: ${state.currentResult.date}\nDue Date: ${state.currentResult.due_date}\nSubtotal: ${formatOcrMoney(state.currentResult.subtotal, sym)}\nTax: ${formatOcrMoney(state.currentResult.tax_amount, sym)}\nTotal: ${formatOcrMoney(state.currentResult.total_amount, sym)}\nPayment Status: ${state.currentResult.payment_status}`;
                 downloadFile(`OCR_Summary_${state.currentResult.invoice_number || 'document'}.txt`, summary, 'text/plain');
                 window.showToast?.('Summary downloaded as text file!');
                 if (statusEl) {
@@ -1037,9 +1218,9 @@ Due Date: Upon completion`
                 it.unit_price || 0,
                 it.total || 0
             ].join(','));
-            rows.push(`"Subtotal",,,${state.currentResult.subtotal || 0}`);
-            rows.push(`"Tax",,,${state.currentResult.tax_amount || 0}`);
-            rows.push(`"Grand Total",,,${state.currentResult.total_amount || 0}`);
+            rows.push(`"Subtotal",,,${state.currentResult.subtotal ?? 'Not found'}`);
+            rows.push(`"Tax",,,${state.currentResult.tax_amount ?? 'Not found'}`);
+            rows.push(`"Grand Total",,,${state.currentResult.total_amount ?? 'Not found'}`);
             const csv = [headers.join(','), ...rows].join('\n');
             downloadFile(`OCR_${state.currentResult.invoice_number || 'document'}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8;');
             window.showToast?.('Line items and totals exported to CSV!');

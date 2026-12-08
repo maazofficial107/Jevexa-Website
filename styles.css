@@ -1161,7 +1161,7 @@ section { padding: 100px 0; position: relative; }
 
 /* Footer */
 .footer {
-    border-top: 1px solid var(--border); padding: 60px 0 30px;
+    border-top: 1px solid var(--border); padding: 60px 0 56px;
     background: rgba(5,5,15,0.8);
 }
 .footer-top,
@@ -2913,11 +2913,12 @@ body {
         white-space: nowrap;
     }
     .jevexa-support-btn {
-        width: 48px;
-        height: 48px;
+        width: 42px;
+        height: 42px;
+        min-height: 42px;
         padding: 0;
         justify-content: center;
-        font-size: 16px;
+        font-size: 15px;
     }
 
     .support-label { display: none; }
@@ -5071,15 +5072,21 @@ body.chat-is-resizing {
 .chatbot-window[data-chat-theme="light"] .chat-code-block { background: #0f172a; border-color: rgba(99, 102, 241, 0.3); }
 .jevexa-support-btn {
     left: auto;
-    right: max(20px, env(safe-area-inset-right));
-    bottom: max(20px, env(safe-area-inset-bottom));
-    min-height: 52px;
+    right: max(18px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    height: 40px;
+    min-height: 40px;
+    padding: 0 14px;
+    gap: 7px;
+    font-size: 12.5px;
+    line-height: 1;
     border: 1px solid rgba(74,222,128,.5);
     background: linear-gradient(135deg, #064e3b, #166534);
     color: #ecfdf5;
-    box-shadow: 0 8px 26px rgba(22,101,52,.28);
+    box-shadow: 0 8px 24px rgba(22,101,52,.28);
 }
-.jevexa-support-btn:hover { box-shadow: 0 12px 32px rgba(22,101,52,.4); }
+.jevexa-support-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(22,101,52,.4); }
+.jevexa-support-btn:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; }
 .support-icon { color: #86efac; }
 .support-modal { z-index: 100001; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .support-modal-card { width: min(520px, 100%); max-height: min(760px, 92dvh); overflow-y: auto; border-color: rgba(74,222,128,.28); background: linear-gradient(145deg, rgba(8,34,27,.98), rgba(31,25,17,.98)); }
@@ -5298,7 +5305,7 @@ body.chat-is-resizing {
         padding: 5px 12px max(6px, env(safe-area-inset-bottom));
         background: transparent;
     }
-    .jevexa-support-btn { padding: 10px 12px; }
+    .jevexa-support-btn { padding: 0 12px; }
     .chatbot-toggle { padding-right: 12px; }
     .chat-custom-dialog {
         width: 95vw;
@@ -5394,7 +5401,7 @@ body.chat-is-resizing {
 .chatbot { position: static; max-width: 100%; overflow: visible; }
 @media (max-width: 767px) {
     .chatbot { position: static; }
-    .jevexa-support-btn { right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
+    .jevexa-support-btn { right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
     .support-modal-card { width: 100%; max-height: 100%; border-radius: 20px; }
     #heroFeatureOrbit { --hero-orbit-x: 102px; --hero-orbit-y: 112px; }
     .hero-orbit-card { width: min(164px, 43vw); min-height: 54px; padding: 9px 10px; }
@@ -14004,8 +14011,12 @@ h3[id],
 
 @media (max-width: 480px) {
     .jevexa-support-btn {
-        right: 14px;
-        bottom: 14px;
+        width: 42px;
+        height: 42px;
+        min-height: 42px;
+        padding: 0;
+        right: max(14px, env(safe-area-inset-right));
+        bottom: max(14px, env(safe-area-inset-bottom));
     }
     .offline-indicator {
         left: 12px;

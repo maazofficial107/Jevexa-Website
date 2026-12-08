@@ -872,3 +872,235 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
     await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemetry, and all 10 launcher cards run flagship GPU motion", async (t) => {
+  const indexHtml = await readRepoFile("index.html");
+  const premiumCss = await readRepoFile("premium.css");
+
+  assert.match(premiumCss, /@keyframes toolCardEntrance/);
+  assert.match(premiumCss, /@keyframes toolCardBorderShimmer/);
+  assert.match(premiumCss, /@keyframes toolCardIconFloat/);
+  assert.match(premiumCss, /@keyframes toolCardBeaconPulse/);
+  assert.equal((indexHtml.match(/class="tool-card-cta locked"/g) || []).length, 4);
+  assert.equal((indexHtml.match(/tool-cta-arrow/g) || []).length, 4);
+
+  const chromeBin = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium"
+  ].filter(Boolean).find((p) => fs.existsSync(p));
+
+  if (!chromeBin) {
+    t.skip("No headless Chrome/Edge binary found");
+    return;
+  }
+
+  const mimeTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json"
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+    if (pathname === "/config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end('window.JEVEXA_SUPABASE_CONFIG={url:"",anonKey:"",paymentsPaused:true};');
+      return;
+    }
+    const relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    const absPath = path.resolve(rootDir, relPath);
+    if (!absPath.startsWith(rootDir) || !fs.existsSync(absPath) || fs.statSync(absPath).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    const ext = path.extname(absPath).toLowerCase();
+    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    res.end(await readFile(absPath));
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const userDataDir = await mkdtemp(path.join(os.tmpdir(), "jevexa-support-motion-e2e-"));
+  const browser = spawn(chromeBin, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-sandbox",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank"
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  let ws;
+  try {
+    const devToolsUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("DevTools timeout")), 20000);
+      const onData = (chunk) => {
+        const m = chunk.toString("utf8").match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      };
+      browser.stdout.on("data", onData);
+      browser.stderr.on("data", onData);
+      browser.once("exit", (code) => reject(new Error(`Browser exited (${code})`)));
+    });
+
+    const targets = await (await fetch(devToolsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
+    const pageTarget = targets.find((x) => x.type === "page") || targets[0];
+    ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    let msgId = 1;
+    const pending = new Map();
+    ws.addEventListener("message", (evt) => {
+      const msg = JSON.parse(evt.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+        else resolve(msg.result);
+      }
+    });
+    const send = (method, params = {}) => {
+      const id = msgId++;
+      ws.send(JSON.stringify({ id, method, params }));
+      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+    };
+    const evalJs = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || "Eval error");
+      return r.result?.value;
+    };
+
+    await send("Page.enable");
+
+    const rectsOverlap = (a, b, pad = 2) =>
+      !(a.right + pad <= b.left || b.right + pad <= a.left || a.bottom + pad <= b.top || b.bottom + pad <= a.top);
+
+    const viewports = [
+      { name: "desktop-1440", width: 1440, height: 900, deviceScaleFactor: 1, mobile: false },
+      { name: "laptop-1280x720", width: 1280, height: 720, deviceScaleFactor: 1, mobile: false },
+      { name: "short-laptop-1280x620", width: 1280, height: 620, deviceScaleFactor: 1, mobile: false },
+      { name: "tablet-768", width: 768, height: 1024, deviceScaleFactor: 1, mobile: false },
+      { name: "mobile-390", width: 390, height: 844, deviceScaleFactor: 2, mobile: true }
+    ];
+
+    for (const vp of viewports) {
+      await send("Emulation.setDeviceMetricsOverride", vp);
+      await send("Page.navigate", { url: `${baseUrl}/` });
+      await evalJs(`new Promise((r) => {
+        const start = Date.now();
+        const poll = () => {
+          if (document.readyState === 'complete' && document.getElementById('jevexaSupportBtn') && document.querySelectorAll('.tool-launcher-card').length === 10) return r();
+          if (Date.now() - start > 8000) return r();
+          setTimeout(poll, 40);
+        };
+        poll();
+      })`);
+      await new Promise((r) => setTimeout(r, 250));
+
+      for (const scrollY of [0, 800]) {
+        await evalJs(`window.scrollTo(0, ${scrollY}); new Promise((r) => setTimeout(r, 380))`);
+        const geo = await evalJs(`(() => {
+          const rect = (el) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            const cs = getComputedStyle(el);
+            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, visible: cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 };
+          };
+          return {
+            vw: window.innerWidth,
+            vh: window.innerHeight,
+            support: rect(document.getElementById('jevexaSupportBtn')),
+            backTop: rect(document.getElementById('backToTop')),
+            telemetry: rect(document.querySelector('.hero-stage-telemetry'))
+          };
+        })()`);
+
+        assert.ok(geo.support && geo.support.visible, `${vp.name}@y=${scrollY}: Support button must be visible`);
+        assert.ok(geo.support.right <= geo.vw + 1 && geo.support.bottom <= geo.vh + 1, `${vp.name}@y=${scrollY}: Support button must stay inside viewport`);
+        assert.ok(geo.support.height <= 44, `${vp.name}@y=${scrollY}: Support pill height (${geo.support.height}) must be compact (<=44px)`);
+        if (geo.telemetry) {
+          assert.equal(rectsOverlap(geo.support, geo.telemetry, 4), false, `${vp.name}@y=${scrollY}: Support button must not overlap hero telemetry (${JSON.stringify(geo)})`);
+        }
+        if (geo.backTop && geo.backTop.visible) {
+          assert.equal(rectsOverlap(geo.support, geo.backTop, 6), false, `${vp.name}@y=${scrollY}: Support button must not overlap Back-to-Top (${JSON.stringify(geo)})`);
+          if (geo.telemetry) {
+            assert.equal(rectsOverlap(geo.backTop, geo.telemetry, 4), false, `${vp.name}@y=${scrollY}: Back-to-Top must not overlap hero telemetry (${JSON.stringify(geo)})`);
+          }
+        }
+      }
+    }
+
+    // Verify Support modal opens cleanly on click and closes
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await evalJs(`window.scrollTo(0, 0)`);
+    const modalOpened = await evalJs(`(() => {
+      document.getElementById('jevexaSupportBtn').click();
+      const modal = document.getElementById('supportModal');
+      const isOpen = Boolean(modal && !modal.hidden);
+      document.getElementById('supportModalClose')?.click();
+      return isOpen;
+    })()`);
+    assert.equal(modalOpened, true, "Clicking Support button must open #supportModal");
+
+    // Verify all 10 cards have staggered phases, shimmer border & icon animations, and respect reduced-motion
+    const motionReport = await evalJs(`(() => {
+      const cards = Array.from(document.querySelectorAll('.tools-launcher-grid-compact .tool-launcher-card'));
+      const normal = cards.map((c) => {
+        const after = getComputedStyle(c, '::after');
+        const icon = c.querySelector('.tool-card-icon');
+        return {
+          id: c.dataset.toolId,
+          phase: getComputedStyle(c).getPropertyValue('--card-phase').trim(),
+          cardAnim: getComputedStyle(c).animationName,
+          shimmerAnim: after.animationName,
+          iconAnim: getComputedStyle(icon).animationName,
+          hasCtaArrow: Boolean(c.querySelector('.tool-card-cta i.fa-arrow-right'))
+        };
+      });
+      document.documentElement.classList.add('jevexa-reduce-motion');
+      const reduced = cards.map((c) => ({
+        cardAnim: getComputedStyle(c).animationName,
+        shimmerAnim: getComputedStyle(c, '::after').animationName,
+        iconAnim: getComputedStyle(c.querySelector('.tool-card-icon')).animationName
+      }));
+      document.documentElement.classList.remove('jevexa-reduce-motion');
+      return { normal, reduced };
+    })()`);
+
+    assert.equal(motionReport.normal.length, 10);
+    const phases = new Set(motionReport.normal.map((x) => x.phase));
+    assert.equal(phases.size, 10, "All 10 cards must have distinct staggered --card-phase offsets");
+    for (const item of motionReport.normal) {
+      assert.match(item.cardAnim, /toolCardEntrance/);
+      assert.match(item.shimmerAnim, /toolCardBorderShimmer/);
+      assert.match(item.iconAnim, /toolCardIconFloat/);
+      assert.equal(item.hasCtaArrow, true, `${item.id} must include arrow icon for hover/focus shift`);
+    }
+    for (const item of motionReport.reduced) {
+      assert.equal(item.cardAnim, "none");
+      assert.equal(item.shimmerAnim, "none");
+      assert.equal(item.iconAnim, "none");
+    }
+  } finally {
+    try { ws?.close(); } catch { /* ignore */ }
+    try { browser.kill("SIGKILL"); } catch { /* ignore */ }
+    server.close();
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

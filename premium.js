@@ -53,8 +53,12 @@
         spotlightCards.forEach((card) => {
             let spotRaf = null;
             let cardRect = null;
-            card.addEventListener('pointerenter', () => {
+            card.addEventListener('pointerenter', (e) => {
                 cardRect = card.getBoundingClientRect();
+                if (e.pointerType === 'mouse' && (e.clientX || e.clientY)) {
+                    card.style.setProperty('--mouse-x', `${(e.clientX - cardRect.left).toFixed(1)}px`);
+                    card.style.setProperty('--mouse-y', `${(e.clientY - cardRect.top).toFixed(1)}px`);
+                }
             }, { passive: true });
             card.addEventListener('pointermove', (e) => {
                 if (e.pointerType !== 'mouse' || spotRaf) return;

@@ -1230,7 +1230,7 @@ test("successful OpenRouter usage settles fixed tier credits exactly once", asyn
     if (url.hostname === "openrouter.ai") {
       assert.equal(url.pathname, "/api/v1/chat/completions");
       assert.equal(options.headers.Authorization, "Bearer unit-test-openrouter");
-      assert.equal(options.headers["HTTP-Referer"], "https://jevexa.net");
+      assert.equal(options.headers["HTTP-Referer"], "https://jevexaai.com");
       const providerBody = JSON.parse(options.body);
       assert.equal(providerBody.model, "meta-llama/llama-3.1-8b-instruct");
       assert.equal("reasoning" in providerBody, false);
@@ -4175,10 +4175,10 @@ test("monetization & trust compliance: public pages exist with SEO tags and foot
   const scriptCode = await readFile(new URL("../script.js", import.meta.url), "utf8");
 
   // Sitemap includes all public pages
-  assert.match(sitemapXml, /https:\/\/jevexa\.net\/about/);
-  assert.match(sitemapXml, /https:\/\/jevexa\.net\/contact/);
-  assert.match(sitemapXml, /https:\/\/jevexa\.net\/privacy-policy/);
-  assert.match(sitemapXml, /https:\/\/jevexa\.net\/terms/);
+  assert.match(sitemapXml, /https:\/\/jevexaai\.com\/about/);
+  assert.match(sitemapXml, /https:\/\/jevexaai\.com\/contact/);
+  assert.match(sitemapXml, /https:\/\/jevexaai\.com\/privacy-policy/);
+  assert.match(sitemapXml, /https:\/\/jevexaai\.com\/terms/);
 
   // Footer links point to real pages without dead coming-soon-link
   assert.match(html, /<a href="\/about">About Us<\/a>/);
@@ -4307,7 +4307,7 @@ test("Frontend connection resilience and offline error recovery", async () => {
   assert.match(scriptCode, /const pollController = new AbortController\(\)/);
 
   // Anchors (#how, #contact) close workspaces cleanly and scroll
-  assert.match(scriptCode, /const targetId = hash\.replace\(\/\^#\/, ''\);/);
+  assert.match(scriptCode, /const rawTargetId = hash\.replace\(\/\^#\/, ''\);/);
   assert.match(scriptCode, /closeChatWorkspace\(false\);/);
 });
 

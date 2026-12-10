@@ -105,7 +105,7 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   assert.equal(adminRouteRes.status, 200);
   const adminHtml = await adminRouteRes.text();
   assert.match(adminHtml, /<title>Team Admin &amp; Role-Based Access Workspace \| JEVEXA<\/title>/);
-  assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexa\.net\/tools\/team-admin">/);
+  assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexaai\.com\/tools\/team-admin">/);
   assert.match(adminHtml, /id="toolSsrOverview"/);
 
   const outreachAliasRes = await worker.fetch(new Request("https://jevexa.net/tools/email-outreach"), mockAssetsEnv);

@@ -4,24 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Security &amp; Data Protection | JEVEXA AI Automation Studio</title>
-    <meta name="description" content="Learn how JEVEXA protects your workspace with Cloudflare Edge WAF, TLS 1.3 encryption, Supabase Row Level Security, zero credit card storage, and atomic two-phase credit accounting.">
-    <meta name="keywords" content="JEVEXA security, data protection, Row Level Security, Cloudflare WAF, PCI-DSS checkout, AI SaaS security">
+    <meta name="description" content="Learn how JEVEXA protects your workspace with HTTPS with HSTS, Supabase Row Level Security, zero credit card storage on JEVEXA servers, and atomic two-phase credit accounting.">
+    <meta name="keywords" content="JEVEXA security, data protection, Row Level Security, HTTPS, AI SaaS security">
     <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#0a0a1f">
-    <link rel="canonical" href="https://jevexa.net/security">
+    <link rel="canonical" href="https://jevexaai.com/security">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="JEVEXA AI Automation Studio">
     <meta property="og:title" content="Security &amp; Data Protection | JEVEXA AI Automation Studio">
-    <meta property="og:description" content="Defense-in-depth security across Cloudflare Workers, Supabase PostgreSQL Row Level Security, and PCI-DSS payment gateways.">
-    <meta property="og:url" content="https://jevexa.net/security">
-    <meta property="og:image" content="https://jevexa.net/assets/og-image.png">
+    <meta property="og:description" content="Defense-in-depth security across Cloudflare Workers and Supabase PostgreSQL Row Level Security.">
+    <meta property="og:url" content="https://jevexaai.com/security">
+    <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
+    <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
 
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Security &amp; Data Protection | JEVEXA AI Automation Studio">
-    <meta name="twitter:description" content="Defense-in-depth security across Cloudflare Workers, Supabase PostgreSQL Row Level Security, and PCI-DSS payment gateways.">
-    <meta name="twitter:image" content="https://jevexa.net/assets/og-image.png">
+    <meta name="twitter:description" content="Defense-in-depth security across Cloudflare Workers and Supabase PostgreSQL Row Level Security.">
+    <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
@@ -39,6 +40,7 @@
     <link rel="stylesheet" href="/assets/bundle.min.css">
 </head>
 <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
     <div class="mesh-bg">
         <div class="mesh-blob blob-1"></div>
         <div class="mesh-blob blob-2"></div>
@@ -59,7 +61,7 @@
                 <li><a href="/#features" class="nav-link">Features</a></li>
                 <li><a href="/pricing" class="nav-link">Pricing</a></li>
                 <li><a href="/about" class="nav-link">About</a></li>
-                <li><a href="/security" class="nav-link active">Security</a></li>
+                <li><a href="/security" class="nav-link active" aria-current="page">Security</a></li>
                 <li><a href="/contact" class="nav-link">Contact</a></li>
                 <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
                 <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
@@ -79,7 +81,7 @@
         </div>
     </nav>
 
-    <main class="public-page">
+    <main id="main" class="public-page">
         <div class="container">
             <div class="page-hero">
                 <span class="page-tag"><i class="fas fa-shield-halved"></i> Security &amp; Trust Architecture</span>
@@ -96,7 +98,7 @@
                 <section class="legal-section">
                     <h2><i class="fas fa-shield"></i> 2. Edge Security, Transport &amp; SSRF Protection</h2>
                     <ul>
-                        <li><strong>HTTPS &amp; HSTS:</strong> All traffic to <code>jevexa.net</code> enforces HTTPS with HSTS (<code>max-age=31536000; includeSubDomains</code>) and TLS 1.3 encryption in transit.</li>
+                        <li><strong>HTTPS &amp; HSTS:</strong> All traffic to <code>jevexaai.com</code> enforces HTTPS with HSTS (<code>max-age=31536000; includeSubDomains</code>) and encryption in transit.</li>
                         <li><strong>Strict Content Security Policy (CSP):</strong> Every page serves strict CSP, <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, and <code>Referrer-Policy</code> headers.</li>
                         <li><strong>SSRF &amp; Upload Guards:</strong> URL ingestion endpoints block loopback, private RFC1918, and cloud metadata IPs; file uploads enforce MIME signature verification and ZIP/PDF safety limits.</li>
                     </ul>
@@ -159,6 +161,15 @@
                         <a href="/about">About Us</a>
                         <a href="/security">Security</a>
                         <a href="/contact">Contact</a>
+                    </div>
+                    <div>
+                        <h4>AI Tools</h4>
+                        <a href="/tools/ai-chatbot">AI Chatbot</a>
+                        <a href="/tools/content-generator">Content Generator</a>
+                        <a href="/tools/ocr-extractor">Document OCR</a>
+                        <a href="/tools/business-analytics">Business Analytics</a>
+                        <a href="/tools/mini-crm">Mini CRM</a>
+                        <a href="/#features">All 10 Tools</a>
                     </div>
                     <div>
                         <h4>Legal</h4>

@@ -530,6 +530,9 @@ const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig;
 
 function getCanonicalAuthRedirectUrl() {
     const host = (window.location.hostname || '').toLowerCase();
+    if (host === 'jevexaai.com' || host === 'www.jevexaai.com') {
+        return 'https://jevexaai.com';
+    }
     if (host === 'jevexa.net' || host === 'www.jevexa.net') {
         return 'https://jevexa.net';
     }
@@ -1101,7 +1104,7 @@ function getFriendlyAuthError(error, action = 'login') {
     }
 
     if (message.includes('password should be at least') || code === 'weak_password' || message.includes('password')) {
-        if (action === 'signup' || action === 'recovery') return 'Password must be at least 6 characters.';
+        if (action === 'signup' || action === 'recovery') return 'Password must be at least 8 characters.';
     }
 
     if (message.includes('network') || message.includes('fetch') || message.includes('offline')) {
@@ -1224,7 +1227,7 @@ function validateAuthField(fieldId) {
     }
     if (fieldId === 'loginPassword') {
         if (!val) { setFieldError('loginPassword', 'loginPasswordError', isSignupMode ? 'Please create a password.' : 'Please enter your password.'); return false; }
-        if (isSignupMode && val.length < 6) { setFieldError('loginPassword', 'loginPasswordError', 'Password must be at least 6 characters.'); return false; }
+        if (isSignupMode && val.length < 8) { setFieldError('loginPassword', 'loginPasswordError', 'Password must be at least 8 characters.'); return false; }
         setFieldError('loginPassword', 'loginPasswordError', '');
         return true;
     }
@@ -1463,7 +1466,7 @@ async function createAccountWithEmail() {
         return;
     }
     if (!passOk) {
-        showAuthMessage('Password must be at least 6 characters.');
+        showAuthMessage('Password must be at least 8 characters.');
         document.getElementById('loginPassword')?.focus();
         return;
     }
@@ -1793,9 +1796,9 @@ document.addEventListener('submit', async event => {
         setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', '');
         setFieldError('recoveryConfirmPassword', 'recoveryConfirmPasswordError', '');
 
-        if (pw1.length < 6) {
-            setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', 'Password must be at least 6 characters.');
-            if (statusBox) { statusBox.hidden = false; statusBox.dataset.state = 'error'; statusBox.textContent = 'Password must be at least 6 characters.'; }
+        if (pw1.length < 8) {
+            setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', 'Password must be at least 8 characters.');
+            if (statusBox) { statusBox.hidden = false; statusBox.dataset.state = 'error'; statusBox.textContent = 'Password must be at least 8 characters.'; }
             document.getElementById('recoveryNewPassword')?.focus({ preventScroll: true });
             return;
         }
@@ -2671,8 +2674,8 @@ function openSettingsView(user) {
         content.innerHTML = `
           ${card('Change password','Choose a strong password you do not use elsewhere.',`
             <form id="settingsPasswordForm" class="settings-form">
-              <label>New password<input id="settingsNewPassword" type="password" minlength="6" autocomplete="new-password" required></label>
-              <label>Confirm new password<input id="settingsConfirmPassword" type="password" minlength="6" autocomplete="new-password" required></label>
+              <label>New password<input id="settingsNewPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+              <label>Confirm new password<input id="settingsConfirmPassword" type="password" minlength="8" autocomplete="new-password" required></label>
               <button class="settings-action-btn" type="submit">Update password</button>
             </form>`)}
           ${card('Password recovery','Send a secure password reset link to your account email.',action('Send password reset email','reset-password',true))}
@@ -2801,7 +2804,7 @@ function openSettingsView(user) {
       if (event.target.id === 'settingsPasswordForm') {
         const password = panel.querySelector('#settingsNewPassword').value;
         const confirmPassword = panel.querySelector('#settingsConfirmPassword').value;
-        if (password.length < 6) { showToast('Password must be at least 6 characters.'); return; }
+        if (password.length < 8) { showToast('Password must be at least 8 characters.'); return; }
         if (password !== confirmPassword) { showToast('Passwords do not match.'); return; }
         const submit = event.target.querySelector('[type="submit"]'); submit.disabled = true; submit.textContent = 'Updating…';
         const { error } = await supabaseClient.auth.updateUser({ password });
@@ -5248,7 +5251,9 @@ const JEVEXA_PLANS = {
             const descTag = document.querySelector('meta[name="description"]');
             if (descTag) descTag.setAttribute('content', meta.desc);
         } else if (route === '/' || !route) {
-            document.title = 'JEVEXA — AI Automation Studio | Autonomous Business Intelligence';
+            document.title = 'JEVEXA | AI Automation Studio — AI Chatbots, Workflows & Intelligent Agents';
+            const homeDescTag = document.querySelector('meta[name="description"]');
+            if (homeDescTag) homeDescTag.setAttribute('content', 'JEVEXA — 10 AI tools for your business: AI chatbots, content generation, email outreach, mini CRM, document OCR and more. Start free with 100 credits.');
         }
     }
 
@@ -5665,7 +5670,7 @@ const JEVEXA_PLANS = {
 
         closeAllWorkspaces();
         clearLastWorkspaceState();
-        ['features', 'how', 'pricing', 'reviews', 'faq', 'contact'].forEach(secId => {
+        ['features', 'how', 'pricing', 'showcase', 'faq', 'contact'].forEach(secId => {
             const sec = document.getElementById(secId);
             if (sec) {
                 sec.hidden = false;
@@ -5674,6 +5679,18 @@ const JEVEXA_PLANS = {
         });
         const ssrOverview = document.getElementById('toolSsrOverview');
         if (ssrOverview) ssrOverview.hidden = true;
+        // Tool routes replace the hero heading/subtitle server-side (SEO);
+        // restore the homepage hero when returning to the studio so a stale
+        // tool headline (e.g. "Data Management & Cleanup") does not persist.
+        const heroTitle = document.querySelector('.hero-title');
+        if (heroTitle && !heroTitle.textContent.includes('Automate Your')) {
+            heroTitle.innerHTML = 'Automate Your <span class="gradient-text">Future</span><br> with <span class="gradient-text">JEVEXA</span>';
+        }
+        const heroSubtitle = document.querySelector('.hero-subtitle');
+        if (heroSubtitle && !heroSubtitle.textContent.includes('Explore AI-powered automation')) {
+            heroSubtitle.innerHTML = 'Explore AI-powered automation <span class="hero-sub-static">— Try guest previews in Chat &amp; Content, or sign in free with 100 welcome credits for all 10 workspaces.</span>';
+        }
+        updateClientSeoForRoute('/');
         if (!document.getElementById('loginModal')?.classList.contains('open')) {
             getAndClearPendingServiceIntent();
         }
@@ -5869,9 +5886,10 @@ const JEVEXA_PLANS = {
             }
         }
 
-        // Section anchor (e.g. #how, #contact, #pricing, #features, #faq, #reviews, #home)
+        // Section anchor (e.g. #how, #contact, #pricing, #features, #faq, #showcase, #home)
         if (hash && hash !== '#' && !hash.startsWith('#/tools')) {
-            const targetId = hash.replace(/^#/, '');
+            const rawTargetId = hash.replace(/^#/, '');
+            const targetId = rawTargetId === 'reviews' ? 'showcase' : rawTargetId;
             const workspaceIds = ['chatbotWindow', 'contentWorkspace', 'ocrWorkspace', 'socialWorkspace', 'analyticsWorkspace', 'teamAdminWorkspace', 'workflowsWorkspace', 'dataWorkspace', 'crmWorkspace', 'outreachWorkspace', 'chatTool', 'contentTool', 'ocrTool', 'socialTool', 'analyticsTool', 'teamTool', 'workflowsTool', 'dataTool', 'crmTool', 'outreachTool'];
             if (workspaceIds.includes(targetId)) {
                 return;

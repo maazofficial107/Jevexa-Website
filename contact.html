@@ -9,21 +9,22 @@
     <meta name="author" content="JEVEXA AI Automation Studio">
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#0a0a1f">
-    <link rel="canonical" href="https://jevexa.net/contact">
+    <link rel="canonical" href="https://jevexaai.com/contact">
 
     <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="JEVEXA AI Automation Studio">
     <meta property="og:title" content="Contact Us &amp; Studio Inquiries | JEVEXA AI Automation Studio">
     <meta property="og:description" content="Reach our engineering and studio team for custom automations, enterprise billing, or platform support.">
-    <meta property="og:url" content="https://jevexa.net/contact">
-    <meta property="og:image" content="https://jevexa.net/assets/og-image.png">
+    <meta property="og:url" content="https://jevexaai.com/contact">
+    <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
+    <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Contact Us &amp; Studio Inquiries | JEVEXA AI Automation Studio">
     <meta name="twitter:description" content="Reach our engineering and studio team for custom automations, enterprise billing, or platform support.">
-    <meta name="twitter:image" content="https://jevexa.net/assets/og-image.png">
+    <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
 
@@ -43,6 +44,7 @@
     <link rel="stylesheet" href="/assets/bundle.min.css">
 </head>
 <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
     <div class="mesh-bg">
         <div class="mesh-blob blob-1"></div>
         <div class="mesh-blob blob-2"></div>
@@ -64,7 +66,7 @@
                 <li><a href="/#features" class="nav-link">Features</a></li>
                 <li><a href="/pricing" class="nav-link">Pricing</a></li>
                 <li><a href="/about" class="nav-link">About</a></li>
-                <li><a href="/contact" class="nav-link active">Contact</a></li>
+                <li><a href="/contact" class="nav-link active" aria-current="page">Contact</a></li>
                 <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
                 <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
             </ul>
@@ -84,7 +86,7 @@
     </nav>
 
     <!-- Main Content -->
-    <main class="public-page">
+    <main id="main" class="public-page">
         <div class="container">
             <div class="page-hero">
                 <span class="page-tag"><i class="fas fa-headset"></i> Get In Touch</span>
@@ -96,27 +98,27 @@
                 <!-- Left: Interactive Form -->
                 <div class="contact-card-box glass">
                     <h2 style="font-family:var(--font-display); font-size:1.45rem; color:var(--text); margin-bottom:12px;">Send a Direct Message</h2>
-                    <p style="color:var(--text-muted); font-size:0.95rem; margin-bottom:24px;">Email Support: Response within 24 hours (Mon–Sat).</p>
+                    <p style="color:var(--text-muted); font-size:1rem; margin-bottom:24px;">Email Support: Response within 24 hours (Mon–Sat).</p>
 
                     <form id="standaloneContactForm" class="contact-form" style="display:flex; flex-direction:column; gap:16px;">
                         <div>
                             <label for="standaloneName" style="display:block; font-size:0.88rem; font-weight:600; color:var(--text); margin-bottom:6px;">Full Name *</label>
-                            <input id="standaloneName" type="text" name="name" required placeholder="Alex Mercer" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:0.95rem;">
+                            <input id="standaloneName" type="text" name="name" required placeholder="Alex Mercer" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:1rem;">
                         </div>
 
                         <div>
                             <label for="standaloneEmail" style="display:block; font-size:0.88rem; font-weight:600; color:var(--text); margin-bottom:6px;">Work Email *</label>
-                            <input id="standaloneEmail" type="email" name="email" required placeholder="alex@company.com" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:0.95rem;">
+                            <input id="standaloneEmail" type="email" name="email" required placeholder="alex@company.com" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:1rem;">
                         </div>
 
                         <div>
                             <label for="standaloneCompany" style="display:block; font-size:0.88rem; font-weight:600; color:var(--text); margin-bottom:6px;">Company / Project Name</label>
-                            <input id="standaloneCompany" type="text" name="company" placeholder="Acme Studios" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:0.95rem;">
+                            <input id="standaloneCompany" type="text" name="company" placeholder="Acme Studios" style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:1rem;">
                         </div>
 
                         <div>
                             <label for="standaloneMessage" style="display:block; font-size:0.88rem; font-weight:600; color:var(--text); margin-bottom:6px;">What would you like to build or automate? *</label>
-                            <textarea id="standaloneMessage" name="message" rows="5" required placeholder="Tell us about your team's use case, volume requirements, or questions..." style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:0.95rem; line-height:1.6;"></textarea>
+                            <textarea id="standaloneMessage" name="message" rows="5" required placeholder="Tell us about your team's use case, volume requirements, or questions..." style="width:100%; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--border); color:#fff; font-size:1rem; line-height:1.6;"></textarea>
                         </div>
 
                         <!-- Anti-spam Honeypot -->
@@ -239,6 +241,15 @@
                         <a href="/about">About Us</a>
                         <a href="/security">Security</a>
                         <a href="/contact">Contact</a>
+                    </div>
+                    <div>
+                        <h4>AI Tools</h4>
+                        <a href="/tools/ai-chatbot">AI Chatbot</a>
+                        <a href="/tools/content-generator">Content Generator</a>
+                        <a href="/tools/ocr-extractor">Document OCR</a>
+                        <a href="/tools/business-analytics">Business Analytics</a>
+                        <a href="/tools/mini-crm">Mini CRM</a>
+                        <a href="/#features">All 10 Tools</a>
                     </div>
                     <div>
                         <h4>Legal</h4>

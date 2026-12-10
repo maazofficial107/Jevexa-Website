@@ -448,8 +448,10 @@
         const cac = newCust > 0 ? Math.round(adSpend / newCust) : null;
         const churnRate = totalCust > 0 ? Math.round((churned / totalCust) * 1000) / 10 : null;
         const arpu = totalCust > 0 ? (mrr / totalCust) : 0;
-        const grossMarginPct = revenue > 0 ? Math.max(0.1, (revenue - expenses) / revenue) : 0.5;
-        const ltv = (churnRate && churnRate > 0) ? Math.round((arpu * grossMarginPct) / (churnRate / 100)) : (m.aov ? Math.round(m.aov * 4) : null);
+        // Use the actual margin: flooring it at 10% invented a positive LTV
+        // for loss-making inputs. Non-positive margin => LTV not meaningful.
+        const grossMarginPct = revenue > 0 ? (revenue - expenses) / revenue : 0;
+        const ltv = (churnRate && churnRate > 0 && grossMarginPct > 0) ? Math.round((arpu * grossMarginPct) / (churnRate / 100)) : null;
         const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
 
         const isLoss = netProfit < 0 || netMargin < 0;
@@ -1771,7 +1773,7 @@
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(reportCard, 0, {
                     id: 'analyticsCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)'
+                    note: 'Local fallback engine'
                 });
                 state.isAnalyzing = false;
                 if (el.generateBtn) {
@@ -1901,13 +1903,13 @@
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(reportCard, 0, {
                 id: 'analyticsCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)'
+                note: 'Local fallback engine'
             });
             if (el.status) {
-                el.status.textContent = 'Cloud AI unavailable — KPIs updated via local deterministic engine (no credits charged).';
+                el.status.textContent = 'Cloud AI unavailable — KPIs updated via local deterministic engine (local fallback).';
                 el.status.className = 'analytics-status-msg info';
             }
-            window.showToast?.('Analytics updated locally (no credits charged).');
+            window.showToast?.('Analytics updated locally (local fallback).');
         } finally {
             clearTimeout(analyticsTimeoutId);
             state.isAnalyzing = false;

@@ -85,7 +85,7 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
   }
 
   const sitemapXml = readProjectFile("sitemap.xml");
-  assert.doesNotMatch(sitemapXml, /https:\/\/jevexa\.net\/checkout<\/loc>/);
+  assert.doesNotMatch(sitemapXml, /https:\/\/jevexaai\.com\/checkout<\/loc>/);
 
   const standalonePages = [
     "pricing.html", "checkout.html", "about.html", "security.html",

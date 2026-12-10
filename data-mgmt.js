@@ -435,7 +435,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(dataPreviewContainer, 0, {
                     id: 'dataCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)'
+                    note: 'Local fallback engine'
                 });
                 state.isProcessing = false;
                 if (processBtn) {
@@ -548,13 +548,13 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(dataPreviewContainer, 0, {
                 id: 'dataCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)'
+                note: 'Local fallback engine'
             });
             if (statusEl) {
-                statusEl.textContent = `Cloud AI unavailable — cleaned ${fallbackResult.summary.cleanedCount} records locally (no credits charged).`;
+                statusEl.textContent = `Cloud AI unavailable — cleaned ${fallbackResult.summary.cleanedCount} records locally (local fallback).`;
                 statusEl.className = 'data-status-msg info';
             }
-            window.showToast?.('Dataset cleaned locally (no credits charged).');
+            window.showToast?.('Dataset cleaned locally (local fallback).');
         } finally {
             clearTimeout(dataTimeoutId);
             state.isProcessing = false;

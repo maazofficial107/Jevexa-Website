@@ -185,15 +185,15 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
     assert.equal(res.status, 200, `${route} must return 200`);
     const html = await res.text();
     assert.match(html, /<meta\s+name="robots"\s+content="noindex, follow"/i, `${route} must emit noindex`);
-    assert.match(html, new RegExp(`<link rel="canonical" href="https://jevexa\\.net${route}">`, "i"), `${route} must emit canonical link`);
-    assert.match(html, new RegExp(`<meta property="og:url" content="https://jevexa\\.net${route}">`, "i"), `${route} must emit og:url`);
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://jevexaai\\.com${route}">`, "i"), `${route} must emit canonical link`);
+    assert.match(html, new RegExp(`<meta property="og:url" content="https://jevexaai\\.com${route}">`, "i"), `${route} must emit og:url`);
   }
 
   // 5. script.js uses getCanonicalAuthRedirectUrl() for OAuth, signup email redirect, and password reset
   const scriptSrc = readProjectFile("script.js");
   assert.doesNotMatch(scriptSrc, /redirectTo:\s*window\.location\.origin/, "Auth OAuth/reset calls must use getCanonicalAuthRedirectUrl()");
   assert.doesNotMatch(scriptSrc, /emailRedirectTo:\s*window\.location\.origin/, "Signup emailRedirectTo must use getCanonicalAuthRedirectUrl()");
-  assert.match(scriptSrc, /if\s*\(host === 'jevexa\.net' \|\| host === 'www\.jevexa\.net'\)\s*\{\s*return 'https:\/\/jevexa\.net';/);
+  assert.match(scriptSrc, /if\s*\(host === 'jevexaai\.com' \|\| host === 'www\.jevexaai\.com'\)\s*\{\s*return 'https:\/\/jevexaai\.com';/);
 });
 
 test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-Viewport Responsive E2E", async (t) => {

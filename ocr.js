@@ -539,7 +539,7 @@ Due Date: Upon completion`
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(resultCard, 0, {
                     id: 'ocrCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)',
+                    note: 'Local fallback engine',
                     insertBefore: '.ocr-actions-bar'
                 });
                 state.isProcessing = false;
@@ -656,14 +656,14 @@ Due Date: Upon completion`
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(resultCard, 0, {
                 id: 'ocrCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)',
+                note: 'Local fallback engine',
                 insertBefore: '.ocr-actions-bar'
             });
             if (statusEl) {
-                statusEl.textContent = 'Cloud AI unavailable — parsed locally via deterministic engine (no credits charged).';
+                statusEl.textContent = 'Cloud AI unavailable — parsed locally via deterministic engine (local fallback).';
                 statusEl.className = 'ocr-status-msg info';
             }
-            window.showToast?.('Parsed locally via deterministic fallback (no credits charged).');
+            window.showToast?.('Parsed locally via deterministic fallback (local fallback).');
         } finally {
             clearTimeout(ocrTimeoutId);
             state.isProcessing = false;

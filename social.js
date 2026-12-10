@@ -144,7 +144,7 @@
             platform: "linkedin",
             tone: "professional",
             goal: "awareness",
-            cta: "Try it free with 100 welcome credits at jevexa.net"
+            cta: "Try it free with 100 welcome credits at jevexaai.com"
         },
         founder_lesson: {
             topic: "The #1 mistake first-time founders make with automation: automating a broken process before simplifying it.",
@@ -358,7 +358,7 @@
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
                     id: 'socialCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)'
+                    note: 'Local fallback engine'
                 });
                 state.isGenerating = false;
                 if (generateBtn) {
@@ -471,13 +471,13 @@
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
                 id: 'socialCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)'
+                note: 'Local fallback engine'
             });
             if (statusEl) {
-                statusEl.textContent = 'Cloud AI unavailable — generated locally via deterministic engine (no credits charged).';
+                statusEl.textContent = 'Cloud AI unavailable — generated locally via deterministic engine (local fallback).';
                 statusEl.className = 'social-status-msg info';
             }
-            window.showToast?.('Social post drafted locally (no credits charged).');
+            window.showToast?.('Social post drafted locally (local fallback).');
         } finally {
             clearTimeout(socialTimeoutId);
             state.isGenerating = false;

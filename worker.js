@@ -92,7 +92,7 @@ const TIER_PLAN_LIMITS = Object.freeze({
   }
 });
 
-const SYSTEM_PROMPT = `You are JEVEXA AI Assistant — the friendly, sharp and natural AI voice of JEVEXA AI Automation Studio (jevexa.net).
+const SYSTEM_PROMPT = `You are JEVEXA AI Assistant — the friendly, sharp and natural AI voice of JEVEXA AI Automation Studio (jevexaai.com).
 
 ABOUT JEVEXA:
 - JEVEXA features 10 live AI tools for businesses:
@@ -2209,7 +2209,7 @@ async function executeOpenRouterWithFallback({
           headers: {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${apiKey}`,
-            "HTTP-Referer": "https://jevexa.net",
+            "HTTP-Referer": "https://jevexaai.com",
             "X-Title": "Jevexa"
           },
           body: JSON.stringify(payload)
@@ -2706,7 +2706,7 @@ async function executeOpenRouterImageGeneration({
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${apiKey}`,
-          "HTTP-Referer": "https://jevexa.net",
+          "HTTP-Referer": "https://jevexaai.com",
           "X-Title": "Jevexa"
         },
         body: JSON.stringify({
@@ -7256,7 +7256,7 @@ function deterministicOutreachGenerate({ goal, recipient_name, company, tone, of
     followup_2: {
       day: "Day 7",
       subject: "Permission to close the loop?",
-      body: `${greeting}\n\nI realize you're focused on higher-priority initiatives right now! If the timing isn't right, no worries at all.\n\nI'll step back for now, but feel free to bookmark jevexa.net whenever workflow automation becomes a priority for ${comp}.\n\nWishing you continued success,\nJEVEXA AI Team`
+      body: `${greeting}\n\nI realize you're focused on higher-priority initiatives right now! If the timing isn't right, no worries at all.\n\nI'll step back for now, but feel free to bookmark jevexaai.com whenever workflow automation becomes a priority for ${comp}.\n\nWishing you continued success,\nJEVEXA AI Team`
     }
   };
 }
@@ -9617,7 +9617,7 @@ async function handleSupportAi(request, env) {
   }
 
   const detectedLang = detectScriptAndLanguage(message);
-  const supportPrompt = `You are Jevexa Support AI for jevexa.net — a warm, polite, expert Product Support Assistant.
+  const supportPrompt = `You are Jevexa Support AI for jevexaai.com — a warm, polite, expert Product Support Assistant.
 RESPONSE STYLE:
 - Answer the user's EXACT question directly and helpfully in a friendly, clear, concise tone.
 - Structure multi-point answers with clean "• " bullets and **bold** only for key labels or numbers.
@@ -10995,7 +10995,7 @@ function buildCanonicalHttpsRedirect(request, url) {
     .trim()
     .toLowerCase();
   const isInsecureProtocol = url.protocol === "http:" || forwardedProto === "http";
-  const isWwwCustomDomain = hostname === "www.jevexa.net";
+  const isWwwCustomDomain = hostname === "www.jevexa.net" || hostname === "www.jevexaai.com";
 
   // Keep health probes on non-www hosts responsive without redirect interference
   if (!isWwwCustomDomain && url.pathname === "/api/health") {
@@ -11003,7 +11003,7 @@ function buildCanonicalHttpsRedirect(request, url) {
   }
 
   if (isWwwCustomDomain || isInsecureProtocol) {
-    const targetHost = isWwwCustomDomain ? "jevexa.net" : url.host;
+    const targetHost = hostname === "www.jevexaai.com" ? "jevexaai.com" : isWwwCustomDomain ? "jevexa.net" : url.host;
     const targetUrl = `https://${targetHost}${url.pathname}${url.search}`;
     return new Response(null, {
       status: 301,
@@ -11231,7 +11231,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
   if (!contentType.includes("text/html") && !response.body) return response;
   const html = await response.text();
-  const fullCanonical = `https://jevexa.net${seoMeta.canonical}`;
+  const fullCanonical = `https://jevexaai.com${seoMeta.canonical}`;
   const bulletsHtml = Array.isArray(seoMeta.bullets) && seoMeta.bullets.length
     ? `<ul class="tool-ssr-bullets">${seoMeta.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
     : "";
@@ -11262,7 +11262,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
 
   // Prevent dedicated tool URLs from rendering full duplicate homepage marketing blocks on initial SSR
   updatedHtml = updatedHtml.replace(
-    /<section id="(features|how|pricing|reviews|faq|contact)" class="/gi,
+    /<section id="(features|how|pricing|showcase|faq|contact)" class="/gi,
     '<section hidden id="$1" class="'
   );
 
@@ -11289,7 +11289,7 @@ async function applyAuthPageMetadata(response, routePath) {
     : isForgot || isRecovery
       ? "Recover or update your JEVEXA AI Studio account password securely."
       : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
-  const canonicalUrl = `https://jevexa.net${routePath}`;
+  const canonicalUrl = `https://jevexaai.com${routePath}`;
   let updatedHtml = html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(pageDesc)}">`)

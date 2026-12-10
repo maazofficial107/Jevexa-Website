@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cleaning Pakistani CSV Data: +92 Phone Numbers and DD/MM/YYYY Dates | JEVEXA Blog</title>
+    <meta name="description" content="How JEVEXA Data Management normalizes Pakistani mobile numbers to +92 format, standardizes dates to DD/MM/YYYY, deduplicates rows, and explains every anomaly it flags.">
+    <meta name="author" content="JEVEXA Team">
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#0a0a1f">
+    <link rel="canonical" href="https://jevexaai.com/blog/pakistan-csv-data-cleanup-phone-dates">
+
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="JEVEXA AI Automation Studio">
+    <meta property="og:title" content="Cleaning Pakistani CSV Data: +92 Phone Numbers and DD/MM/YYYY Dates | JEVEXA Blog">
+    <meta property="og:description" content="Normalize +92 3xx mobile numbers and DD/MM/YYYY dates, deduplicate rows, and read explicit anomaly reasons before you analyse a CSV.">
+    <meta property="og:url" content="https://jevexaai.com/blog/pakistan-csv-data-cleanup-phone-dates">
+    <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
+    <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
+    <meta property="article:author" content="JEVEXA Team">
+    <meta property="article:published_time" content="2026-12-10">
+    <meta property="article:modified_time" content="2026-12-10">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Cleaning Pakistani CSV Data: +92 Phone Numbers and DD/MM/YYYY Dates | JEVEXA Blog">
+    <meta name="twitter:description" content="How JEVEXA Data Management normalizes Pakistani mobile numbers to +92 format, standardizes dates to DD/MM/YYYY, deduplicates rows, and explains every anomaly it flags.">
+    <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
+
+    <base href="/">
+    <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="manifest" href="/site.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="/assets/bundle.min.css">
+</head>
+<body>
+    <div class="mesh-bg"><div class="mesh-blob blob-1"></div><div class="mesh-blob blob-2"></div><div class="mesh-blob blob-3"></div></div>
+
+    <nav class="navbar scrolled" id="navbar">
+        <div class="nav-container">
+            <a href="/" class="logo"><span class="logo-icon" aria-hidden="true"><svg class="jevexa-brand-mark" viewBox="0 0 36 36" fill="none" focusable="false"><polygon class="emblem-prism-outer" points="18,2.5 31.5,10.25 31.5,25.75 18,33.5 4.5,25.75 4.5,10.25" stroke="rgba(167,139,250,0.65)" stroke-width="1.25" fill="rgba(10,12,28,0.78)"/><polygon class="emblem-prism-inner" points="18,6.5 28,12.25 28,23.75 18,29.5 8,23.75 8,12.25" stroke="rgba(34,211,238,0.34)" stroke-width="0.9"/><path class="emblem-prism-facets" d="M18 2.5V6.5M31.5 10.25L28 12.25M31.5 25.75L28 23.75M18 33.5V29.5M4.5 25.75L8 23.75M4.5 10.25L8 12.25" stroke="rgba(196,181,253,0.32)" stroke-width="0.85"/><path class="emblem-j-stroke" d="M16.5 10.5H23.2V20.6C23.2 24.1 20.8 26.2 17.2 26.2C14.7 26.2 12.8 25.1 11.9 23.1L14.5 21.6C15 22.7 15.9 23.3 17.1 23.3C18.9 23.3 19.9 22.3 19.9 20.4V13.3H16.5V10.5Z" fill="#F8FAFC"/><circle class="emblem-node" cx="24.5" cy="10.2" r="2.2" fill="#22D3EE"/></svg></span><div class="logo-texts"><span class="logo-text">JEVEXA</span><span class="logo-sub">AI STUDIO</span></div></a>
+            <ul class="nav-links" id="navLinks">
+                <li><a href="/" class="nav-link">Home</a></li>
+                <li><a href="/#features" class="nav-link">Features</a></li>
+                <li><a href="/pricing" class="nav-link">Pricing</a></li>
+                <li><a href="/blog" class="nav-link active">Blog</a></li>
+                <li><a href="/about" class="nav-link">About</a></li>
+                <li><a href="/contact" class="nav-link">Contact</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
+                <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
+            </ul>
+            <div class="nav-actions">
+                <div class="nav-cta-group"><a href="/login" class="btn btn-nav-login" data-auth-action="login">Login</a><a href="/signup" class="btn btn-nav" data-auth-action="signup"><span>Get Started</span><i class="fas fa-arrow-right"></i></a></div>
+                <button type="button" class="mobile-toggle" id="mobileToggle" aria-label="Open navigation menu" aria-controls="navLinks" aria-expanded="false"><span></span><span></span><span></span></button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="public-page">
+        <div class="container">
+            <div class="page-hero">
+                <span class="page-tag"><i class="fas fa-table"></i> Data Management Guide · Dec 10, 2026</span>
+                <h1 class="page-title">Cleaning Pakistani CSV Data: <span class="gradient-text">+92 Numbers &amp; DD/MM/YYYY Dates</span></h1>
+                <p class="page-subtitle">A practical workflow for turning messy contact and sales spreadsheets into consistent, analysis-ready CSV files.</p>
+                <p style="font-size:0.85rem; color:var(--text-secondary); margin-top:10px;">By <strong>JEVEXA Team</strong> · Published <time datetime="2026-12-10">Dec 10, 2026</time></p>
+            </div>
+
+            <article class="legal-wrapper glass">
+                <section class="legal-section">
+                    <h2>Why Local Formats Break Spreadsheets</h2>
+                    <p>Pakistani business data usually arrives in mixed formats: the same mobile number written as <code>03001234567</code>, <code>3001234567</code>, and <code>+92 300 1234567</code> in three different rows, and dates where <code>01/12/2026</code> might mean 1 December or January 12 depending on who typed it. Sorting, deduplication, and messaging tools all fail quietly on that inconsistency — the same customer appears three times, and a follow-up goes to a number that was never dialable.</p>
+                    <p>JEVEXA <a href="/tools/data-management" style="color:var(--cyan);">Data Management</a> is built for exactly this cleanup: CSV, TSV, and JSON cleaning with deduplication, Pakistani mobile formatting, date normalization, and anomaly flags that state their reasons.</p>
+                </section>
+                <section class="legal-section">
+                    <h2>Step 1: Normalize Phone Numbers to +92</h2>
+                    <ul>
+                        <li>Local-format mobiles such as <code>03001234567</code> convert to international format <code>+92 300 1234567</code> — never the broken <code>+0300...</code> form that messaging tools reject.</li>
+                        <li>Numbers already in international format are kept consistent, and non-Pakistani contacts keep their own country code (for example <code>+1</code> for US numbers) instead of being forced into +92.</li>
+                        <li>After normalization, sort the phone column: duplicates that were hidden by formatting differences now sit next to each other and are easy to merge.</li>
+                    </ul>
+                </section>
+                <section class="legal-section">
+                    <h2>Step 2: Standardize Dates as DD/MM/YYYY</h2>
+                    <p>Dates are normalized to <code>DD/MM/YYYY</code>, so <code>01/12/2026</code> consistently means 1 December 2026 and ISO dates such as <code>2026-12-01</code> convert to the same format. One format across the whole file means sorting by date actually sorts by date, and monthly summaries stop splitting one month into two.</p>
+                    <p>If your source file mixes day-first and month-first dates from different staff, no tool can guess every row correctly. Standardize the template your team fills in, then clean the historical file once.</p>
+                </section>
+                <section class="legal-section">
+                    <h2>Step 3: Deduplicate and Read the Anomaly Reasons</h2>
+                    <p>Deduplication removes exact repeat rows, but the more useful output is the anomaly list: every flagged row names the column, the value, and the reason it was flagged. Work through those reasons instead of deleting blindly — a flagged phone number might be a landline, a missing digit, or a genuinely invalid entry, and each needs a different fix.</p>
+                    <ol>
+                        <li>Export or copy the cleaned data only after reviewing flagged rows.</li>
+                        <li>Keep the original file unchanged as your backup; clean a copy.</li>
+                        <li>For sales or expense sheets, load the cleaned CSV into <a href="/tools/business-analytics" style="color:var(--cyan);">Business Analytics</a> — see our <a href="/blog/loss-aware-kpi-analytics-csv" style="color:var(--cyan);">loss-aware KPI guide</a> for reading the results.</li>
+                    </ol>
+                    <p>Data Management is free to try without sign-in. If you clean files regularly, compare credit allowances on the <a href="/pricing" style="color:var(--cyan);">pricing page</a> (Free 100 welcome credits; Lite 1,000, Pro 3,500, Max 8,000, Ultra 15,000 credits per month).</p>
+                </section>
+                
+                <section class="legal-section">
+                    <h2>Common Mistakes to Avoid</h2>
+                    <ul>
+                        <li><strong>Cleaning the only copy.</strong> Always keep the original export untouched so a bad merge can be undone.</li>
+                        <li><strong>Deleting flagged rows without reading the reason.</strong> An anomaly flag is a question, not a verdict; some flagged rows are your best customers with an unusual but valid number.</li>
+                        <li><strong>Mixing formats again afterwards.</strong> Agree one template — +92 numbers, DD/MM/YYYY dates — for everyone who adds rows, or the same cleanup will be needed next month.</li>
+                    </ul>
+                </section>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:20px;">
+                    <a href="/tools/data-management" class="btn btn-primary">Try Data Management (No Sign-In Required) →</a>
+                    <a href="/blog" class="btn btn-outline">← All Blog Guides</a>
+                </div>
+            </article>
+        </div>
+    </main>
+
+    <footer class="footer"><div class="container"><div class="footer-bottom"><p>© 2026 JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="/tools/data-management">Data Management</a> · <a href="/privacy-policy">Privacy Policy</a></p></div></div></footer>
+    <script src="/config.js" onerror="this.remove()"></script>
+    <script defer src="/assets/js/nav-auth.min.js"></script>
+</body>
+</html>

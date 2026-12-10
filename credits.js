@@ -2439,7 +2439,7 @@
             const resolvedSession = session || (explicitSession?.user?.id ? explicitSession : null);
             const statusText = document.getElementById('chatbotStatusText') || document.querySelector('.chatbot-info .status');
             if (!resolvedSession?.user?.id) {
-                setChatHeaderConnLabel(statusText, 'AI chat • Sign-in required');
+                setChatHeaderConnLabel(statusText, 'AI chat • Guest preview · Sign in free for full access');
                 lockChatTiers();
                 updateChatWelcome(null);
                 return;
@@ -4957,7 +4957,7 @@
         if (activeAuthUserId && activeAuthUserId !== userId) clearAccountChatState();
         activeAuthUserId = userId;
         const statusText = document.getElementById('chatbotStatusText') || document.querySelector('.chatbot-info .status');
-        setChatHeaderConnLabel(statusText, userId ? 'AI chat • Online' : 'AI chat • Sign-in required');
+        setChatHeaderConnLabel(statusText, userId ? 'AI chat • Online' : 'AI chat • Guest preview · Sign in free for full access');
         updateChatWelcome(user || explicitSession?.user || null);
         if (userId) {
             const signInPrompt = document.getElementById('chatSignInPrompt');

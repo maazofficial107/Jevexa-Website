@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Loss-Aware KPI Formulas &amp; Clean PK CSV Normalization | JEVEXA Blog</title>
     <meta name="description" content="Inspect explicit KPI formulas in Business Analytics during negative-margin months and normalize +92 3xx mobile numbers and DD/MM/YYYY dates in Data Management.">
-    <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
+    <meta name="author" content="JEVEXA Team">
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#0a0a1f">
     <link rel="canonical" href="https://jevexaai.com/blog/loss-aware-kpi-analytics-csv">
@@ -16,6 +16,14 @@
     <meta property="og:description" content="Plain-language KPI breakdowns plus +92 3xx phone and DD/MM/YYYY date cleanup for CSV spreadsheets.">
     <meta property="og:url" content="https://jevexaai.com/blog/loss-aware-kpi-analytics-csv">
     <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
+    <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
+    <meta property="article:author" content="JEVEXA Team">
+    <meta property="article:published_time" content="2026-12-08">
+    <meta property="article:modified_time" content="2026-12-10">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Loss-Aware KPI Formulas &amp; Clean PK CSV Normalization | JEVEXA Blog">
+    <meta name="twitter:description" content="Inspect explicit KPI formulas in Business Analytics during negative-margin months and normalize +92 3xx mobile numbers and DD/MM/YYYY dates in Data Management.">
+    <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
@@ -57,6 +65,7 @@
                 <span class="page-tag"><i class="fas fa-chart-line"></i> Analytics &amp; Data Guide · Dec 8, 2026</span>
                 <h1 class="page-title">Loss-Aware KPI Formulas &amp; <span class="gradient-text">PK CSV Normalization</span></h1>
                 <p class="page-subtitle">Transparent profit/loss diagnostics alongside Pakistan mobile number (<code>+92 3xx</code>) and <code>DD/MM/YYYY</code> date cleanup.</p>
+                <p style="font-size:0.85rem; color:var(--text-secondary); margin-top:10px;">By <strong>JEVEXA Team</strong> · Published <time datetime="2026-12-08">Dec 8, 2026</time> · Updated <time datetime="2026-12-10">Dec 10, 2026</time></p>
             </div>
 
             <article class="legal-wrapper glass">
@@ -71,6 +80,31 @@
                         <li><strong>Consistent <code>DD/MM/YYYY</code> Dates:</strong> Ambiguous inputs like <code>01/12/2026</code> stay <code>01/12/2026</code> (1 December 2026), and ISO dates normalize to <code>DD/MM/YYYY</code>.</li>
                         <li><strong>Explicit Anomaly Reasons:</strong> Every flagged row lists the exact column, value, and reason for inspection.</li>
                     </ul>
+                </section>
+                
+                <section class="legal-section">
+                    <h2>The Formulas, in Plain Language</h2>
+                    <ul>
+                        <li><strong>Net profit = revenue − expenses.</strong> If revenue is $10,000 and expenses are $15,000, net profit is −$5,000. The tool reports the negative number rather than hiding it behind a growth percentage.</li>
+                        <li><strong>Net margin = net profit ÷ revenue × 100.</strong> In that example the margin is −50%: the business spent $1.50 for every $1.00 it brought in. A negative margin is a clear signal to cut costs, raise prices, or check whether a one-off expense distorted the period.</li>
+                        <li><strong>LTV/CAC compares customer lifetime value with acquisition cost.</strong> It is only as good as the inputs you supply. If you do not track acquisition cost per customer, treat this metric as a scenario exercise, not a measurement.</li>
+                        <li><strong>Scenario projections</strong> apply the growth or cost assumptions you enter. They show what would happen <em>if</em> those assumptions held — they are arithmetic, not a forecast or a promise.</li>
+                    </ul>
+                    <p>Because each KPI is shown with its formula and inputs, you can reproduce any number in a spreadsheet. If your spreadsheet disagrees, the inputs differ — check for a missing expense row or a duplicated revenue row in the CSV before trusting either result.</p>
+                </section>
+                <section class="legal-section">
+                    <h2>Preparing a CSV the Tool Can Read Cleanly</h2>
+                    <ol>
+                        <li><strong>One header row, one record per row.</strong> Keep column names short and consistent, for example <code>date, revenue, expenses</code>.</li>
+                        <li><strong>Numbers without decoration.</strong> Remove currency symbols and thousands separators from numeric cells so values parse as numbers, not text.</li>
+                        <li><strong>Consistent dates.</strong> Use one format throughout the file. JEVEXA's <a href="/tools/data-management" style="color:var(--cyan);">Data Management</a> tool normalizes dates to <code>DD/MM/YYYY</code>, which removes day/month ambiguity before analysis.</li>
+                        <li><strong>Clean first, analyse second.</strong> Run the file through Data Management to deduplicate rows and read the anomaly reasons, then load the cleaned file into <a href="/tools/business-analytics" style="color:var(--cyan);">Business Analytics</a>. Our <a href="/blog/pakistan-csv-data-cleanup-phone-dates" style="color:var(--cyan);">Pakistan CSV cleanup guide</a> covers phone and date normalization in detail.</li>
+                    </ol>
+                </section>
+                <section class="legal-section">
+                    <h2>Reading a Loss-Making Month Without Panicking</h2>
+                    <p>A single negative month can come from annual payments, stock purchases, or delayed invoices rather than a broken business model. Use the formula breakdown to find which expense line moved, compare against adjacent months, and separate one-off costs from recurring ones before changing prices. What the tool guarantees is honest arithmetic on the data you give it — interpreting that arithmetic for your business is still your job.</p>
+                    <p>Business Analytics and Data Management are both free to try without sign-in. For heavier use, see <a href="/pricing" style="color:var(--cyan);">pricing and credit allowances</a>.</p>
                 </section>
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:20px;">
                     <a href="/tools/business-analytics" class="btn btn-primary">Try Business Analytics →</a>

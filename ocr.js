@@ -401,16 +401,30 @@ Due Date: Upon completion`
 
         const lines = rawLines;
         let vendor = 'Not found';
-        if (lines.length === 1 && trimmed.includes(',')) {
-            const firstSeg = trimmed.split(',')[0].trim();
-            if (firstSeg && !/^(?:invoice|receipt|date|total|subtotal|tax)\b/i.test(firstSeg) && !/^\d{4}-\d{2}-\d{2}$/.test(firstSeg) && !/^\d+\s*[x×]\s*/i.test(firstSeg)) {
-                vendor = firstSeg.replace(/^[#\*\s]+/, '');
-            }
+        const looksLikeVendor = (candidate) => {
+            const v = String(candidate || '').trim();
+            return Boolean(v)
+                && v.length <= 80
+                && !/^(?:invoice|receipt|date|total|subtotal|tax|grand total)\b/i.test(v)
+                && !/^[A-Za-z]{1,6}-\d{2,}/.test(v)
+                && !/^\d{4}-\d{2}-\d{2}$/.test(v)
+                && !/^\d+\s*[x×]\s*/i.test(v)
+                && !/[$€£]/.test(v)
+                && !/\b(?:grand\s+total|subtotal|invoice\s*(?:#|no\.?|:))\b/i.test(v)
+                && !/\d+(?:\.\d+)?\s*[x×]\s*[$€£]?\s*\d/i.test(v);
+        };
+        const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i);
+        if (labeledVendor && looksLikeVendor(labeledVendor[1])) {
+            vendor = labeledVendor[1].trim().replace(/^[#\*\s]+/, '');
+        } else if (lines.length === 1 && trimmed.includes(',')) {
+            const firstSeg = trimmed.split(',')[0].trim().replace(/^[#\*\s]+/, '');
+            if (looksLikeVendor(firstSeg)) vendor = firstSeg;
         } else if (lines.length > 0) {
             const firstLine = lines[0].replace(/^[#\*\s]+/, '').replace(/^(?:from|vendor|company):\s*/i, '').trim();
-            if (firstLine && !/^(?:invoice|receipt|date|total|subtotal|tax)\s*[:#]/i.test(firstLine) && !/^\d{4}-\d{2}-\d{2}$/.test(firstLine) && !/^\d+\s*[x×]\s*/i.test(firstLine)) {
-                vendor = firstLine;
-            }
+            // A single-line document's first line is the whole input, not a
+            // vendor heading, unless it is a short plain name.
+            const singleLineEcho = lines.length === 1 && firstLine.split(/\s+/).length > 5;
+            if (!singleLineEcho && looksLikeVendor(firstLine)) vendor = firstLine;
         }
 
         let invoiceNumber = 'Not found';
@@ -470,8 +484,23 @@ Due Date: Upon completion`
             }
         }
 
+        if (items.length === 0) {
+            const descFirstRegex = /(?:^|[,;\n])\s*([A-Za-z][^$€£,;\n=]*?)\s+(?:(\d+(?:\.\d+)?)\s*[x×]\s*|[x×]\s*(\d+(?:\.\d+)?)\s*@?\s*)[$€£]\s*([\d,]+(?:\.\d{1,2})?)(?:\s*=\s*[$€£]\s*([\d,]+(?:\.\d{1,2})?))?/gi;
+            let dm;
+            while ((dm = descFirstRegex.exec(trimmed)) !== null) {
+                const desc = dm[1].trim().replace(/^(?:\d+\.|[-•*])\s*/, '').replace(/[-–:\s]+$/, '');
+                const qty = Number(dm[2] || dm[3]);
+                const unitPrice = parseFloat(dm[4].replace(/,/g, ''));
+                const lineTotal = dm[5] ? parseFloat(dm[5].replace(/,/g, '')) : Math.round(qty * unitPrice * 100) / 100;
+                if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt)\b/i.test(desc)
+                    && Number.isFinite(qty) && Number.isFinite(unitPrice)) {
+                    items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
+                }
+            }
+        }
+
         let total = null;
-        const totalLabeled = trimmed.match(/(?:Grand\s+Total|Total\s+Paid|Total\s+Due|Total\s+Amount|Total)\s*:\s*[$€£]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        const totalLabeled = trimmed.match(/(?:Grand\s+Total|Total\s+Paid|Total\s+Due|Total\s+Amount|Total)(?:\s*:\s*[$€£]?\s*|\s+[$€£]\s*)([\d,]+(?:\.\d{1,2})?)/i);
         if (totalLabeled) {
             total = parseFloat(totalLabeled[1].replace(/,/g, ''));
         } else {
@@ -481,7 +510,7 @@ Due Date: Upon completion`
         if (total !== null && !Number.isFinite(total)) total = null;
 
         let subtotal = null;
-        const subMatch = trimmed.match(/\bSubtotal\s*:\s*[$€£]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        const subMatch = trimmed.match(/\bSubtotal(?:\s*:\s*[$€£]?\s*|\s+[$€£]\s*)([\d,]+(?:\.\d{1,2})?)/i);
         if (subMatch) {
             const parsedSub = parseFloat(subMatch[1].replace(/,/g, ''));
             if (Number.isFinite(parsedSub)) subtotal = parsedSub;
@@ -489,7 +518,7 @@ Due Date: Upon completion`
 
         let tax = null;
         let taxRate = null;
-        const taxMatch = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)(?:\s*\(([\d.]+)%\))?\s*:\s*[$€£]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        const taxMatch = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)(?:\s*\(([\d.]+)%\))?(?:\s*:\s*[$€£]?\s*|\s+[$€£]\s*)([\d,]+(?:\.\d{1,2})?)/i);
         if (taxMatch) {
             if (taxMatch[1]) {
                 const parsedRate = parseFloat(taxMatch[1]);
@@ -562,6 +591,18 @@ Due Date: Upon completion`
     }
 
     function renderExtraction(data, rawText) {
+        // An upstream result must not echo the whole input (or an invoice
+        // code / total line) as the vendor heading.
+        if (data && !data.is_sample) {
+            const v = normalizeOcrField(data.vendor_name);
+            const raw = String(rawText || '').trim();
+            if (v !== 'Not found' && (v === raw || v.length > 80
+                || /^[A-Za-z]{1,6}-\d{2,}/.test(v)
+                || /[$€£]/.test(v)
+                || /\b(?:grand\s+total|subtotal)\b/i.test(v))) {
+                data = { ...data, vendor_name: 'Not found' };
+            }
+        }
         const verified = data ? { ...data, ...computeOcrVerification(data, rawText) } : data;
         state.currentResult = verified;
         if (!resultCard) return;

@@ -391,6 +391,7 @@
             ltv_cac_ratio: ltvCac,
             churn_rate: b.churn,
             mom_growth: b.growth,
+            mom_growth_is_sample: true,
             aov: b.aov || Math.round(revenue / (b.customers || 1)),
             timeframe: tfLabel,
             currency: state.activeCurrency,
@@ -489,12 +490,13 @@
             ltv_cac_ratio: ltvCac !== null ? ltvCac : '—',
             churn_rate: churnRate !== null ? churnRate : '—',
             mom_growth: growth,
+            mom_growth_is_proxy: true,
             aov: parseNum(m.aov) || (totalCust > 0 ? Math.round(revenue / totalCust) : 0),
             timeframe: tfLabel,
             currency: state.activeCurrency,
             isLoss,
             formulas: {
-                mrr: `Monthly revenue input (${formatCurrency(mrr, state.activeCurrency)}); MoM proxy = ${isLoss ? `max(-25%, ${netMargin}% × 0.25)` : '12.5%'}`,
+                mrr: `Monthly revenue input (${formatCurrency(mrr, state.activeCurrency)}); MoM growth is an estimated proxy (no prior-month input): ${isLoss ? `max(-25%, ${netMargin}% × 0.25)` : '12.5%'}`,
                 arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
                 revenue: `MRR × ${multiplier} (${tfLabel})`,
                 net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
@@ -617,21 +619,23 @@
 
         // Growth: compare second half of rows with first half
         let momGrowth = 12.0;
+        let momGrowthIsProxy = true;
         if (records.length >= 4) {
             const mid = Math.floor(records.length / 2);
             const firstHalfRev = records.slice(0, mid).reduce((acc, r) => acc + (cols.revenue ? parseNum(r[cols.revenue]) : 0), 0);
             const secondHalfRev = records.slice(mid).reduce((acc, r) => acc + (cols.revenue ? parseNum(r[cols.revenue]) : 0), 0);
             if (firstHalfRev > 0) {
                 momGrowth = Math.round(((secondHalfRev - firstHalfRev) / firstHalfRev) * 1000) / 10;
+                momGrowthIsProxy = false;
             }
         }
 
         const cac = (totalAdSpend > 0 && totalOrders > 0) ? Math.round(totalAdSpend / (totalOrders * 0.4 || 1)) : null;
         const churnRate = (totalChurn > 0 && totalOrders > 0) ? Math.round((totalChurn / totalOrders) * 1000) / 10 : null;
-        const ltv = aov ? Math.round(aov * 2.8) : null;
-        const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
-
         const isLoss = netProfit < 0 || netMargin < 0;
+        // Loss-making dataset: LTV is not meaningful, show a dash instead.
+        const ltv = (aov && !isLoss) ? Math.round(aov * 2.8) : null;
+        const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
         const conservative = Math.round(totalRev * (isLoss ? 0.96 : 1.06));
         const expected = Math.round(totalRev * (isLoss ? 1.02 : 1.15));
         const aggressive = Math.round(totalRev * (isLoss ? 1.10 : 1.25));
@@ -650,6 +654,7 @@
             ltv_cac_ratio: ltvCac !== null ? ltvCac : '—',
             churn_rate: churnRate !== null ? churnRate : '—',
             mom_growth: momGrowth,
+            mom_growth_is_proxy: momGrowthIsProxy,
             aov,
             timeframe: tfLabel,
             currency: state.activeCurrency,
@@ -849,8 +854,43 @@
         noteEl.hidden = !text;
     }
 
+    function isSampleData() {
+        return !(state.cleanedRecords && state.cleanedRecords.length > 0)
+            && state.activeTab !== 'manual'
+            && !state.websiteAudit;
+    }
+
+    function syncDemoBanner() {
+        const demoBanner = document.getElementById('analyticsDemoBanner');
+        if (!demoBanner) return;
+        const show = isSampleData();
+        demoBanner.hidden = !show;
+        demoBanner.style.display = show ? '' : 'none';
+    }
+
+    // Table notice is only for scraped catalog rows or labelled sample rows.
+    // In every other mode it is hidden and its text cleared, so a stale
+    // "catalog products from the store URL" note can never linger.
+    function syncTableNotice(source) {
+        if (!el.tableNotice) return;
+        let text = '';
+        if (source === 'scraped_products') {
+            text = (el.noticeText?.textContent || '').trim()
+                || `Displaying ${state.scrapedProducts.length} catalog products extracted from the analyzed store URL.`;
+            if (/^Displaying catalog products and pricing signals/i.test(text)) {
+                text = `Displaying ${state.scrapedProducts.length} catalog products extracted from the analyzed store URL. Pricing and discounts reflect public storefront metadata.`;
+            }
+        } else if (source === 'sample') {
+            text = 'Sample data: simulated monthly rows from the demo preset — not your recorded history.';
+        }
+        if (el.noticeText) el.noticeText.textContent = text;
+        el.tableNotice.hidden = !text;
+        el.tableNotice.style.display = text ? '' : 'none';
+    }
+
     // Render KPI Cards
     function renderKpiCards(kpis) {
+        syncDemoBanner();
         state.kpis = kpis;
         const curr = state.activeCurrency;
         const f = kpis.formulas || {};
@@ -860,7 +900,8 @@
         if (el.trendMrr) {
             const g = kpis.mom_growth || 0;
             const sign = g >= 0 ? '+' : '';
-            el.trendMrr.innerHTML = `<i class="fas fa-${g >= 0 ? 'arrow-up' : 'arrow-down'}"></i> ${sign}${g}% MoM`;
+            const momLabel = kpis.mom_growth_is_proxy ? ' MoM (estimated proxy)' : (kpis.mom_growth_is_sample ? ' MoM (sample)' : ' MoM');
+            el.trendMrr.innerHTML = `<i class="fas fa-${g >= 0 ? 'arrow-up' : 'arrow-down'}"></i> ${sign}${g}%${momLabel}`;
             el.trendMrr.className = `kpi-trend ${g >= 0 ? 'positive' : 'negative'}`;
         }
         setFormulaNote(el.metricMrr, 'analyticsFormulaMrr', f.mrr);
@@ -982,11 +1023,13 @@
             }
         }
 
-        // Fallback synthetic trajectory based on active KPIs
-        if (!points.length) {
+        // Fallback synthetic trajectory based on active KPIs. This is
+        // simulated, not recorded history, and is labelled as such below.
+        const isSimulatedHistory = !points.length;
+        if (isSimulatedHistory) {
             const baseRev = Number(kpis.revenue) || 120000;
             const baseExp = Number(kpis.expenses) || Math.round(baseRev * 0.45);
-            const intervals = ['Mo -5', 'Mo -4', 'Mo -3', 'Mo -2', 'Mo -1', 'Current'];
+            const intervals = ['Est. -5 mo', 'Est. -4 mo', 'Est. -3 mo', 'Est. -2 mo', 'Est. -1 mo', 'Current (input)'];
             const mults = [0.72, 0.78, 0.84, 0.91, 0.96, 1.0];
             points = intervals.map((lbl, idx) => {
                 const rev = Math.round(baseRev * mults[idx]);
@@ -1021,6 +1064,7 @@
         const revAreaPath = `M ${revCoords[0].x},${padTop + chartH} L ${revCoords.map(c => `${c.x},${c.y}`).join(' L ')} L ${revCoords[revCoords.length - 1].x},${padTop + chartH} Z`;
 
         el.chartRevenue.innerHTML = `
+            ${isSimulatedHistory ? '<div class="analytics-simulated-note" role="note" style="font-size:0.78rem; color:#fbbf24; margin-bottom:6px;">Simulated history (estimated from current inputs — not recorded past data)</div>' : ''}
             <div class="analytics-chart-legend">
                 <span class="legend-item"><span class="legend-color-dot" style="background:#22d3ee;"></span> Gross Revenue</span>
                 <span class="legend-item"><span class="legend-color-dot" style="background:#a78bfa;"></span> Expenses</span>
@@ -1146,9 +1190,11 @@
 
         const curr = state.activeCurrency;
         let rows = [];
+        let tableSource = 'sample';
 
         // 1. Scraped Products Mode
         if (state.activeTableMode === 'scraped_products' && state.scrapedProducts && state.scrapedProducts.length > 0) {
+            tableSource = 'scraped_products';
             rows = state.scrapedProducts.map((p, idx) => {
                 const price = typeof p.price === 'number' ? p.price : parseNum(p.price);
                 const comparePrice = p.compareAtPrice ? (typeof p.compareAtPrice === 'number' ? p.compareAtPrice : parseNum(p.compareAtPrice)) : price;
@@ -1168,6 +1214,7 @@
         }
         // 2. Ingested Time-Series Records Mode
         else if (state.cleanedRecords && state.cleanedRecords.length > 0) {
+            tableSource = 'records';
             const records = state.cleanedRecords;
             const cols = state.detectedColumns;
 
@@ -1239,6 +1286,7 @@
                 });
             }
         } else if (state.activeTab === 'manual' && state.kpis) {
+            tableSource = 'manual';
             rows = [{
                 period: `Manual (${state.kpis.timeframe || 'Period'})`,
                 orders: Number(state.kpis.customers || 0),
@@ -1246,7 +1294,8 @@
                 expenses: Number(state.kpis.expenses || 0),
                 profit: Number(state.kpis.net_profit || 0),
                 margin: Number(state.kpis.net_margin || 0),
-                growth: Number(state.kpis.mom_growth || 0)
+                growth: Number(state.kpis.mom_growth || 0),
+                growthIsProxy: Boolean(state.kpis.mom_growth_is_proxy)
             }];
         } else {
             // 3. Synthetic dataset rows from active preset
@@ -1272,6 +1321,8 @@
                 };
             });
         }
+
+        syncTableNotice(tableSource);
 
         // Apply Search Filter
         const query = (state.tableSearchQuery || '').toLowerCase().trim();
@@ -1308,7 +1359,7 @@
 
         // Update Pagination Controls
         if (el.tableRowCount) {
-            const label = state.activeTableMode === 'scraped_products' ? 'store catalog products' : 'entries';
+            const label = tableSource === 'scraped_products' ? 'store catalog products' : (tableSource === 'sample' ? 'sample entries' : 'entries');
             el.tableRowCount.textContent = totalRows > 0 ? `Showing ${startIdx + 1}–${Math.min(startIdx + pageRows.length, totalRows)} of ${totalRows} ${label}` : 'No matching records found';
         }
         if (el.tablePageNum) {
@@ -1367,7 +1418,7 @@
                     <td><span class="mono-amount text-muted">${formatCurrency(r.expenses, curr)}</span></td>
                     <td><span class="mono-amount ${r.profit >= 0 ? 'text-success' : 'text-danger'}">${formatCurrency(r.profit, curr)}</span></td>
                     <td><span class="metric-pill ${r.margin >= 20 ? 'pill-success' : (r.margin >= 5 ? 'pill-warning' : 'pill-danger')}">${r.margin}%</span></td>
-                    <td><span class="growth-delta ${growthClass}">${growthSign}${r.growth}%</span></td>
+                    <td><span class="growth-delta ${growthClass}">${growthSign}${r.growth}%${r.growthIsProxy ? ' (est. proxy)' : ''}</span></td>
                     <td>${statusBadge}</td>
                 </tr>
             `;
@@ -1446,12 +1497,13 @@
         state.activePreset = presetKey;
         state.activeTimeframe = timeframe;
 
-        const demoBanner = document.getElementById('analyticsDemoBanner');
-        if (demoBanner) {
-            const hasUploaded = Boolean(state.cleanedRecords && state.cleanedRecords.length > 0);
-            const showDemoBanner = !hasUploaded && state.activeTab !== 'manual' && !state.websiteAudit;
-            demoBanner.hidden = !showDemoBanner;
+        // Manual/uploaded data replaces the sample preset and any scraped
+        // catalog table, so neither demo banner nor catalog note lingers.
+        if (state.activeTab === 'manual' || (state.cleanedRecords && state.cleanedRecords.length > 0)) {
+            if (state.activeTableMode === 'scraped_products') state.activeTableMode = 'records';
+            state.isDemoLoaded = false;
         }
+        syncDemoBanner();
 
         const calculated = calculateMetrics(presetKey, timeframe);
         renderKpiCards(calculated.kpis);
@@ -1527,7 +1579,7 @@
                 state.isDemoLoaded = false;
                 state.activeTableMode = 'records';
 
-                if (el.tableNotice) el.tableNotice.hidden = true;
+                if (el.tableNotice) { el.tableNotice.hidden = true; el.tableNotice.style.display = 'none'; if (el.noticeText) el.noticeText.textContent = ''; }
 
                 // Show banner
                 if (el.datasetBanner) el.datasetBanner.hidden = false;
@@ -1623,7 +1675,7 @@
                 state.isDemoLoaded = false;
                 state.activeTableMode = 'records';
 
-                if (el.tableNotice) el.tableNotice.hidden = true;
+                if (el.tableNotice) { el.tableNotice.hidden = true; el.tableNotice.style.display = 'none'; if (el.noticeText) el.noticeText.textContent = ''; }
                 if (el.datasetBanner) el.datasetBanner.hidden = false;
                 if (el.datasetName) el.datasetName.textContent = 'Google Sheets Live Ingestion';
                 if (el.datasetStats) {
@@ -1742,6 +1794,7 @@
                     state.activeTableMode = 'scraped_products';
                     if (el.tableNotice) {
                         el.tableNotice.hidden = false;
+                        el.tableNotice.style.display = '';
                         if (el.noticeText) {
                             el.noticeText.textContent = `Displaying ${d.products.length} catalog products extracted from ${url}. Pricing and discounts reflect public storefront metadata.`;
                         }
@@ -2147,7 +2200,7 @@
                 state.scrapedProducts = [];
                 state.activeTableMode = 'records';
                 if (el.datasetBanner) el.datasetBanner.hidden = true;
-                if (el.tableNotice) el.tableNotice.hidden = true;
+                if (el.tableNotice) { el.tableNotice.hidden = true; el.tableNotice.style.display = 'none'; if (el.noticeText) el.noticeText.textContent = ''; }
                 if (el.fileInput) el.fileInput.value = '';
                 updateAllViews();
                 if (el.status) {
@@ -2189,6 +2242,8 @@
         manualInputs.forEach(inp => {
             if (inp) {
                 bindSafe(inp, 'input', () => {
+                    state.activeTab = 'manual';
+                    state.isDemoLoaded = false;
                     state.manualMetrics.revenue = parseNum(el.inputRevenue?.value);
                     state.manualMetrics.expenses = parseNum(el.inputExpenses?.value);
                     state.manualMetrics.adSpend = parseNum(el.inputAdSpend?.value);
@@ -2225,7 +2280,7 @@
                 state.scrapedProducts = [];
                 state.activeTableMode = 'records';
                 if (el.datasetBanner) el.datasetBanner.hidden = true;
-                if (el.tableNotice) el.tableNotice.hidden = true;
+                if (el.tableNotice) { el.tableNotice.hidden = true; el.tableNotice.style.display = 'none'; if (el.noticeText) el.noticeText.textContent = ''; }
                 updateAllViews();
                 if (el.status) {
                     el.status.textContent = `Loaded ${PRESETS[el.presetSelect.value]?.name || 'model'}. All KPIs and scenario forecasts recalculated.`;
@@ -2240,7 +2295,7 @@
                 state.scrapedProducts = [];
                 state.activeTableMode = 'records';
                 if (el.datasetBanner) el.datasetBanner.hidden = true;
-                if (el.tableNotice) el.tableNotice.hidden = true;
+                if (el.tableNotice) { el.tableNotice.hidden = true; el.tableNotice.style.display = 'none'; if (el.noticeText) el.noticeText.textContent = ''; }
                 updateAllViews();
                 window.showToast?.(`Loaded ${PRESETS[state.activePreset]?.name}!`);
             });
@@ -2373,7 +2428,7 @@
                 ['Customer Lifetime Value (LTV)', typeof state.kpis?.ltv === 'number' ? formatCurrency(state.kpis.ltv, curr) : '—', tf],
                 ['LTV / CAC Ratio', typeof state.kpis?.ltv_cac_ratio === 'number' ? `${state.kpis.ltv_cac_ratio}x` : '—', tf],
                 ['Churn Rate', typeof state.kpis?.churn_rate === 'number' ? `${state.kpis.churn_rate}%` : '—', tf],
-                ['MoM Growth Rate', `${state.kpis?.mom_growth}%`, tf],
+                ['MoM Growth Rate', `${state.kpis?.mom_growth}%${state.kpis?.mom_growth_is_proxy ? ' (estimated proxy)' : (state.kpis?.mom_growth_is_sample ? ' (sample)' : '')}`, tf],
                 ['Scenario: Conservative', formatCurrency(state.report?.forecast?.conservative, curr), tf],
                 ['Scenario: Expected', formatCurrency(state.report?.forecast?.expected, curr), tf],
                 ['Scenario: Aggressive', formatCurrency(state.report?.forecast?.aggressive, curr), tf]

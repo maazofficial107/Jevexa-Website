@@ -233,7 +233,7 @@ Due Date: Upon completion`
     function deterministicClientOcr(text, docType, currency) {
         const trimmed = (text || '').trim();
         for (const [key, sampleText] of Object.entries(SAMPLE_DOCS)) {
-            if (sampleText.trim() === trimmed || (trimmed.length > 30 && sampleText.includes(trimmed.slice(0, 40)))) {
+            if (sampleText.trim() === trimmed) {
                 if (SAMPLE_PARSED[key]) {
                     const parsedClone = JSON.parse(JSON.stringify(SAMPLE_PARSED[key]));
                     if (currency && currency !== 'USD') parsedClone.currency = currency;
@@ -358,17 +358,23 @@ Due Date: Upon completion`
             }
         });
 
-        let total = 0;
+        // Never invent money fields: missing subtotal/tax/total stay null
+        // ("Not found" in the UI) instead of a fabricated 90/10 split.
+        let total = null;
         const totalMatch = text.match(/(?:Grand Total|Total Paid|Total Due|Total Amount):\s*[\$]?([\d,]+(?:\.\d{2})?)/i);
-        if (totalMatch) total = parseFloat(totalMatch[1].replace(/,/g, '')) || 0;
+        if (totalMatch) total = parseFloat(totalMatch[1].replace(/,/g, '')) || null;
 
-        let subtotal = total ? total * 0.9 : 0;
+        let subtotal = null;
         const subMatch = text.match(/(?:Subtotal):\s*[\$]?([\d,]+(?:\.\d{2})?)/i);
-        if (subMatch) subtotal = parseFloat(subMatch[1].replace(/,/g, '')) || 0;
+        if (subMatch) subtotal = parseFloat(subMatch[1].replace(/,/g, '')) || null;
 
-        let tax = total && subtotal ? Math.max(0, +(total - subtotal).toFixed(2)) : 0;
+        let tax = null;
         const taxMatch = text.match(/(?:Tax|Sales Tax)(?:\s*\([^\)]+\))?:\s*[\$]?([\d,]+(?:\.\d{2})?)/i);
-        if (taxMatch) tax = parseFloat(taxMatch[1].replace(/,/g, '')) || 0;
+        if (taxMatch) tax = parseFloat(taxMatch[1].replace(/,/g, '')) || null;
+        // Only derive a field when the other two are actually present.
+        if (tax === null && total !== null && subtotal !== null) tax = Math.max(0, +(total - subtotal).toFixed(2));
+        if (subtotal === null && total !== null && tax !== null) subtotal = Math.max(0, +(total - tax).toFixed(2));
+        if (total === null && subtotal !== null && tax !== null) total = +(subtotal + tax).toFixed(2);
 
         return {
             vendor_name: vendor,
@@ -378,11 +384,11 @@ Due Date: Upon completion`
             due_date: dueDate,
             payment_status: paymentStatus,
             currency: currency || 'USD',
-            line_items: items.length > 0 ? items : (total > 0 ? [{ description: 'Detected Document Total', quantity: 1, unit_price: total, total: total }] : []),
-            subtotal: subtotal || total,
+            line_items: items,
+            subtotal: subtotal,
             tax_amount: tax,
-            tax_rate: subtotal ? Math.round((tax / subtotal) * 100) : 0,
-            total_amount: total || (subtotal + tax),
+            tax_rate: (subtotal && tax !== null) ? Math.round((tax / subtotal) * 100) : null,
+            total_amount: total,
             extraction_source: 'Local Parser'
         };
     }
@@ -448,15 +454,18 @@ Due Date: Upon completion`
         // Render line items
         if (lineItemsBody) {
             lineItemsBody.innerHTML = '';
-            const items = Array.isArray(data.line_items) && data.line_items.length > 0
-                ? data.line_items
-                : [{ description: 'General Services / Products', quantity: 1, unit_price: data.subtotal || data.total_amount || 0, total: data.total_amount || 0 }];
+            const items = Array.isArray(data.line_items) ? data.line_items : [];
+            if (items.length === 0) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = '<td colspan="4" class="ocr-item-desc">No line items found in this document.</td>';
+                lineItemsBody.appendChild(tr);
+            }
 
             items.forEach(item => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td class="ocr-item-desc">${escapeHtml(item.description || 'Item')}</td>
-                    <td class="ocr-item-qty">${item.quantity || 1}</td>
+                    <td class="ocr-item-qty">${Number(item.quantity) || 1}</td>
                     <td class="ocr-item-rate">${symbol}${Number(item.unit_price || 0).toFixed(2)}</td>
                     <td class="ocr-item-total">${symbol}${Number(item.total || 0).toFixed(2)}</td>
                 `;
@@ -464,9 +473,9 @@ Due Date: Upon completion`
             });
         }
 
-        if (subtotalEl) subtotalEl.textContent = `${symbol}${Number(data.subtotal || 0).toFixed(2)}`;
-        if (taxEl) taxEl.textContent = `${symbol}${Number(data.tax_amount || 0).toFixed(2)} (${data.tax_rate || 0}%)`;
-        if (totalEl) totalEl.textContent = `${symbol}${Number(data.total_amount || 0).toFixed(2)}`;
+        if (subtotalEl) subtotalEl.textContent = data.subtotal == null ? 'Not found' : `${symbol}${Number(data.subtotal).toFixed(2)}`;
+        if (taxEl) taxEl.textContent = data.tax_amount == null ? 'Not found' : `${symbol}${Number(data.tax_amount).toFixed(2)}${data.tax_rate == null ? '' : ` (${data.tax_rate}%)`}`;
+        if (totalEl) totalEl.textContent = data.total_amount == null ? 'Not found' : `${symbol}${Number(data.total_amount).toFixed(2)}`;
 
         // JSON View
         if (jsonViewEl) {
@@ -616,7 +625,7 @@ Due Date: Upon completion`
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderExtraction(result.data, text);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const ocrCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const ocrCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const ocrRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(resultCard, ocrCharged, {
                 id: 'ocrCreditReceipt',

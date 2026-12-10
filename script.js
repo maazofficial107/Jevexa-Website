@@ -682,9 +682,8 @@ window.JEVEXA_EXTRACT_CREDIT_USAGE = function extractCreditUsage(payload, option
             break;
         }
     }
-    if (remaining === null && options.fallbackToLiveBalance !== false) {
-        remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? null;
-    }
+    // No fallback to the previously displayed balance: it may predate this
+    // charge and would present a stale remaining figure as current.
     const tier = typeof payload?.tier === 'string' && payload.tier.trim() ? payload.tier.trim() : null;
     const rawModel = typeof payload?.modelName === 'string' && payload.modelName.trim()
         ? payload.modelName.trim()

@@ -1863,7 +1863,7 @@
             renderDataTable();
             const reportCard = document.getElementById('analyticsReportCard');
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const analyticsCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const analyticsCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const analyticsRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(reportCard, analyticsCharged, {
                 id: 'analyticsCreditReceipt',

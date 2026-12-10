@@ -6002,7 +6002,19 @@ test("Phase 2 & 3: Newsletter Service, Route Normalization & Live Endpoints", as
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: "founder@example.com" })
   });
-  const goodRes = await worker.fetch(goodReq, {}, {});
+  const origFetchNl = globalThis.fetch;
+  globalThis.fetch = async () => Response.json([], { status: 201 });
+  let goodRes;
+  try {
+    goodRes = await worker.fetch(goodReq, {
+      SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+      SUPABASE_ANON_KEY: "test-anon-key",
+      SUPABASE_SERVICE_ROLE_KEY: "test-service-role",
+      JEVEXA_ENVIRONMENT: "production"
+    }, {});
+  } finally {
+    globalThis.fetch = origFetchNl;
+  }
   assert.strictEqual(goodRes.status, 200);
   const goodData = await goodRes.json();
   assert.strictEqual(goodData.success, true);
@@ -6189,13 +6201,11 @@ test("all 6 unlocked tools are routed in worker.js with deterministic fallback h
   assert.match(workerJs, /url\.pathname === ['"]\/api\/workflows\/run['"]/);
   assert.match(workerJs, /url\.pathname === ['"]\/api\/data\/clean['"]/);
 
-  // Service pricing seeds in /api/health include all 6 new keys
-  assert.match(workerJs, /service_key:\s*['"]document_ocr['"]/);
-  assert.match(workerJs, /service_key:\s*['"]social_assistant['"]/);
-  assert.match(workerJs, /service_key:\s*['"]business_analytics['"]/);
-  assert.match(workerJs, /service_key:\s*['"]team_admin['"]/);
-  assert.match(workerJs, /service_key:\s*['"]workflow_automation['"]/);
-  assert.match(workerJs, /service_key:\s*['"]data_management['"]/);
+  // Service keys for all 6 tools exist (health endpoint is read-only now;
+  // pricing rows are seeded via SQL, not a public GET)
+  for (const key of ["document_ocr", "social_assistant", "business_analytics", "user_admin", "workflow_automation", "data_management"]) {
+    assert.ok(workerJs.includes(`"${key}"`), `worker must reference service key ${key}`);
+  }
 });
 
 test("tier plan limits enforce Cloudflare/Supabase safe quotas proportionally across Free to Ultra", async () => {

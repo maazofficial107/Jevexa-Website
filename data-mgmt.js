@@ -164,7 +164,10 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                 // Phone formatting (E.164) & incomplete phone cleanup
                 if (operations.formatPhones !== false && /phone|mobile|tel/i.test(h)) {
                     const digits = val.replace(/\D/g, '');
-                    if (digits.length === 10) {
+                    if (digits.length === 11 && digits.startsWith('03')) {
+                        // Pakistani mobile format 03xx-xxxxxxx -> +92 3xx xxxxxxx
+                        val = `+92${digits.slice(1)}`;
+                    } else if (digits.length === 10) {
                         val = `+1${digits}`;
                     } else if (digits.length === 11 && digits.startsWith('1')) {
                         val = `+${digits}`;
@@ -185,10 +188,21 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                         const n1 = parseInt(dateMatch[1], 10);
                         const n2 = parseInt(dateMatch[2], 10);
                         const yr = dateMatch[3];
-                        const month = n1 > 12 ? String(n2).padStart(2, '0') : String(n1).padStart(2, '0');
-                        const day = n1 > 12 ? String(n1).padStart(2, '0') : String(n2).padStart(2, '0');
-                        val = `${yr}-${month}-${day}`;
-                        datesFixed++;
+                        const monthNum = n1 > 12 ? n2 : n1;
+                        const dayNum = n1 > 12 ? n1 : n2;
+                        const parsedDate = new Date(Date.UTC(Number(yr), monthNum - 1, dayNum));
+                        const isRealDate = parsedDate.getUTCFullYear() === Number(yr)
+                            && parsedDate.getUTCMonth() === monthNum - 1
+                            && parsedDate.getUTCDate() === dayNum;
+                        if (!isRealDate) {
+                            anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Invalid calendar date cleared' });
+                            anomaliesDetected++;
+                            val = '';
+                            isAnomaly = true;
+                        } else {
+                            val = `${yr}-${String(monthNum).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                            datesFixed++;
+                        }
                     }
                 }
 
@@ -197,9 +211,10 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     const cleanNum = val.replace(/[\$,\s]/g, '');
                     const num = parseFloat(cleanNum);
                     if (!isNaN(num) && num < 0) {
-                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Negative monetary value cleared' });
+                        // Flag only: negative values can be legitimate
+                        // refunds/credits, so do not silently delete them.
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Negative monetary value (kept — verify it is intended)' });
                         anomaliesDetected++;
-                        val = '';
                         isAnomaly = true;
                     } else if (!isNaN(num) && val.startsWith('$')) {
                         val = cleanNum; // Standardize currency
@@ -509,7 +524,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderResults(result, text);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const dataCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const dataCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const dataRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(dataPreviewContainer, dataCharged, {
                 id: 'dataCreditReceipt',

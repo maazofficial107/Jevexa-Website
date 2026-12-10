@@ -508,6 +508,7 @@ const newsletterRequests = new Map();
 const CHAT_BURST_RATE_WINDOW_MS = 60_000;
 const CHAT_BURST_RATE_LIMIT = 60;
 const chatBurstRequests = new Map();
+const fetchUrlRequests = new Map();
 const CONTENT_MAX_TOKENS = { short: 300, medium: 700, long: 1200 };
 const CONTENT_TYPES = ["blog", "caption", "email", "product", "social"];
 const CONTENT_TONES = ["professional", "friendly", "casual", "persuasive"];
@@ -3674,9 +3675,32 @@ async function readRequestJson(request, maxBytes = 65536) {
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > maxBytes) return { error: "Request payload is too large.", status: 413 };
   try {
-    const text = await request.text();
-    if (new TextEncoder().encode(text).length > maxBytes) {
-      return { error: "Request payload is too large.", status: 413 };
+    // Stream with a hard cap so a missing/lying Content-Length cannot force
+    // the whole (potentially huge) body into memory before the size check.
+    let text;
+    if (request.body && typeof request.body.getReader === "function") {
+      const reader = request.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          return { error: "Request payload is too large.", status: 413 };
+        }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { buf.set(chunk, offset); offset += chunk.byteLength; }
+      text = new TextDecoder().decode(buf);
+    } else {
+      text = await request.text();
+      if (new TextEncoder().encode(text).length > maxBytes) {
+        return { error: "Request payload is too large.", status: 413 };
+      }
     }
     return { body: JSON.parse(text) };
   } catch {
@@ -3687,7 +3711,7 @@ async function readRequestJson(request, maxBytes = 65536) {
 async function handleCreditQuote(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
-  const parsedBody = await readRequestJson(request, 140 * 1024 * 1024);
+  const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body;
   const parsed = parseChatPayload(body, { allowQuoteOnly: true });
@@ -3835,7 +3859,7 @@ async function handleChat(request, env, ctx) {
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
   if (!geminiApiKey && !groqApiKey && !openRouterApiKey) return json({ error: "AI service is being configured. Please contact support." }, 503);
 
-  const parsedBody = await readRequestJson(request, 140 * 1024 * 1024);
+  const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body;
   const wantsStream = body?.stream === true || (request.headers.get("Accept") || "").includes("text/event-stream");
@@ -5559,7 +5583,7 @@ function jsonWithGuestCookie(data, status = 200, cookieObj = null) {
   if (cookieObj) {
     headers.set(
       "Set-Cookie",
-      `jevexa_guest_tries=${encodeURIComponent(JSON.stringify(cookieObj))}; Path=/; Max-Age=86400; SameSite=Lax; HttpOnly`
+      `jevexa_guest_tries=${encodeURIComponent(JSON.stringify(cookieObj))}; Path=/; Max-Age=86400; SameSite=Lax; HttpOnly; Secure`
     );
   }
   return new Response(JSON.stringify(data), { status, headers });
@@ -5823,6 +5847,9 @@ async function handleCrmScore(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!allowWindowRateLimit(fetchUrlRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+    return json({ error: "Too many URL fetch requests. Please wait a minute and try again." }, 429);
+  }
 
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -8256,6 +8283,58 @@ function isBlockedSsrfHost(urlObj) {
   return false;
 }
 
+// Fetch a user-supplied public URL safely: validate every redirect hop
+// against the SSRF blocklist BEFORE following it, and cap the response
+// body size while streaming (timeout signal covers the body read too).
+async function fetchPublicUrlCapped(initialUrl, { headers, signal, maxBytes }) {
+  let current = new URL(initialUrl);
+  for (let hop = 0; hop <= 3; hop++) {
+    if (!/^https?:$/.test(current.protocol) || isBlockedSsrfHost(current)) {
+      const err = new Error("Blocked URL target.");
+      err.code = "blocked_target";
+      throw err;
+    }
+    const res = await fetch(current.href, { headers, signal, redirect: "manual" });
+    if ([301, 302, 303, 307, 308].includes(res.status) && res.headers.get("Location")) {
+      current = new URL(res.headers.get("Location"), current);
+      continue;
+    }
+    let text = "";
+    if (res.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          const err = new Error("Response is too large.");
+          err.code = "response_too_large";
+          throw err;
+        }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { buf.set(chunk, offset); offset += chunk.byteLength; }
+      text = new TextDecoder().decode(buf);
+    } else {
+      text = await res.text();
+      if (text.length > maxBytes) {
+        const err = new Error("Response is too large.");
+        err.code = "response_too_large";
+        throw err;
+      }
+    }
+    return { res, text, finalUrl: current.href };
+  }
+  const err = new Error("Too many redirects.");
+  err.code = "too_many_redirects";
+  throw err;
+}
+
 async function handleAnalyticsFetchUrl(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -8311,13 +8390,13 @@ async function handleAnalyticsFetchUrl(request, env) {
     const timeout = setTimeout(() => controller.abort(), 9500);
 
     try {
-      const res = await fetch(exportUrl, {
+      const { res, text } = await fetchPublicUrlCapped(exportUrl, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) JevexaAnalytics/2.0",
           "Accept": "text/csv, text/plain, */*"
         },
         signal: controller.signal,
-        redirect: "follow"
+        maxBytes: 2 * 1024 * 1024
       });
       clearTimeout(timeout);
 
@@ -8326,8 +8405,6 @@ async function handleAnalyticsFetchUrl(request, env) {
           error: `Google Sheets returned status ${res.status}. Please check permissions: set 'General access' to 'Anyone with the link' (Viewer).`
         }, 400);
       }
-
-      const text = await res.text();
 
       // Check if redirected to HTML Google login page
       if (text.includes("<!DOCTYPE html") && (text.includes('id="service-name"') || text.includes("accounts.google.com") || text.includes("Sign in - Google Accounts"))) {
@@ -8353,7 +8430,7 @@ async function handleAnalyticsFetchUrl(request, env) {
     } catch (err) {
       clearTimeout(timeout);
       return json({
-        error: `Could not fetch Google Sheet (${err.name === "AbortError" ? "timeout after 9s" : err.message}). Please ensure the spreadsheet is public.`
+        error: `Could not fetch Google Sheet (${err.name === "AbortError" ? "timeout after 9s" : "fetch failed"}). Please ensure the spreadsheet is public.`
       }, 502);
     }
   }
@@ -8364,24 +8441,16 @@ async function handleAnalyticsFetchUrl(request, env) {
   const startTime = Date.now();
 
   try {
-    const res = await fetch(targetUrl.href, {
+    const { res, text: html } = await fetchPublicUrlCapped(targetUrl.href, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 JevexaBot/2.0",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
       },
       signal: controller.signal,
-      redirect: "follow"
+      maxBytes: 1024 * 1024
     });
     clearTimeout(timeout);
     const latencyMs = Date.now() - startTime;
-
-    if (res.url) {
-      try {
-        if (isBlockedSsrfHost(new URL(res.url))) {
-          return json({ error: "Blocked redirect destination." }, 400);
-        }
-      } catch (_) {}
-    }
 
     if (!res.ok) {
       return json({
@@ -8389,7 +8458,6 @@ async function handleAnalyticsFetchUrl(request, env) {
       }, 400);
     }
 
-    const html = await res.text();
     const htmlSizeKb = Math.round((html.length || 0) / 1024);
 
     // Extract Title & Meta Description
@@ -9230,13 +9298,17 @@ async function handleNewsletter(request, env) {
 
   try {
     const cfg = getSupabaseConfig(env);
-    if (cfg) {
-      await sbRequest(cfg, "/rest/v1/newsletter_subscribers", {
-        method: "POST",
-        body: JSON.stringify({ email, created_at: new Date().toISOString() })
-      });
+    if (!cfg) return json({ error: "Newsletter service is not configured." }, 503);
+    const insertRes = await sbRequest(cfg, "/rest/v1/newsletter_subscribers", {
+      method: "POST",
+      body: JSON.stringify({ email, created_at: new Date().toISOString() })
+    });
+    if (!insertRes.ok && insertRes.status !== 409) {
+      return json({ error: "Could not save your subscription. Please try again later." }, 502);
     }
-  } catch (_) {}
+  } catch (_) {
+    return json({ error: "Could not save your subscription. Please try again later." }, 502);
+  }
 
   return json({ success: true, message: "Thank you for subscribing to Jevexa updates!" }, 200);
 }
@@ -10736,15 +10808,7 @@ async function handleMemories(request, env) {
     } catch (err) {
       console.warn("Memory insert notice:", err?.message || err);
     }
-    return json({
-      ok: true,
-      memory: {
-        id: crypto.randomUUID?.() || String(Date.now()),
-        content,
-        enabled: true,
-        created_at: new Date().toISOString()
-      }
-    }, 201);
+    return json({ error: "Memory could not be saved. Please try again later." }, 502);
   }
 
   if (request.method === "PUT") {
@@ -10892,6 +10956,17 @@ async function handleChatSessions(request, env) {
     const updatedAtIso = new Date(Number.isFinite(s.updatedAt) ? s.updatedAt : Date.now()).toISOString();
 
     try {
+      // Ownership check: service-role upsert on id alone would let a user
+      // overwrite/transfer another user's session if they knew its ID.
+      const existingRes = await sbRequest(
+        cfg,
+        `/rest/v1/chat_sessions?select=user_id&id=eq.${encodeURIComponent(id)}&limit=1`
+      );
+      const existingRows = await readJsonResponse(existingRes);
+      if (existingRes.ok && Array.isArray(existingRows) && existingRows.length > 0
+          && existingRows[0]?.user_id && existingRows[0].user_id !== user.id) {
+        return json({ error: "This session belongs to another account." }, 403);
+      }
       const upsertRes = await sbRequest(
         cfg,
         `/rest/v1/chat_sessions?on_conflict=id`,
@@ -11344,6 +11419,14 @@ export default {
       return canonicalRedirect;
     }
 
+    // Never serve source/config/database files as static assets, even if
+    // .assetsignore is bypassed or a file is tracked by mistake.
+    if (/^\/(worker\.js|wrangler\.jsonc|package(-lock)?\.json|\.dev\.vars.*|\.env.*|\.assetsignore|\.gitignore)$/i.test(url.pathname)
+        || /^\/(supabase|tests|scripts|\.wrangler-dry|\.git|node_modules)\//i.test(url.pathname)
+        || /\.map$/i.test(url.pathname)) {
+      return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
+    }
+
     // Handle CORS preflight for everything
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -11517,28 +11600,8 @@ export default {
           databaseStatus = `degraded (${pingRes.status})`;
           pricingStatus = "degraded";
         } else if (!Array.isArray(rows) || rows.length === 0) {
-          try {
-            await sbRequest(cfg, "/rest/v1/jevexa_service_pricing", {
-              method: "POST",
-              headers: { Prefer: "resolution=merge-duplicates" },
-              body: JSON.stringify([
-                { service_key: "ai_chat", display_name: "AI Chat — Core Engine (1.0x)", integration_status: "available", fixed_credits: 1, credits_per_1000_tokens: null, enabled: true },
-                { service_key: "ai_chat_pro", display_name: "AI Chat — Pro Engine (3.0x)", integration_status: "available", fixed_credits: 3, credits_per_1000_tokens: null, enabled: true },
-                { service_key: "ai_chat_max", display_name: "AI Chat — Deep Reasoning (18.0x)", integration_status: "available", fixed_credits: 18, credits_per_1000_tokens: null, enabled: true },
-                { service_key: "ai_chat_ultra", display_name: "AI Chat — Ultra Reasoning (Priority)", integration_status: "available", fixed_credits: 18, credits_per_1000_tokens: null, enabled: true },
-                { service_key: "content_generation", display_name: "Content Generation", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "mini_crm", display_name: "Mini CRM", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "email_outreach", display_name: "Email & Outreach AI", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "document_ocr", display_name: "Document AI & OCR", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "social_assistant", display_name: "Social Media Assistant", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "business_analytics", display_name: "Business Analytics", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "team_admin", display_name: "User & Admin Management", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "workflow_automation", display_name: "Workflow Automation", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "data_management", display_name: "Data Management", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true }
-              ])
-            });
-            pricingStatus = "seeded";
-          } catch (_) {}
+          // Read-only health check: never seed/write from a public GET.
+          pricingStatus = "empty";
         }
       } catch (err) {
         databaseStatus = "unconfigured";

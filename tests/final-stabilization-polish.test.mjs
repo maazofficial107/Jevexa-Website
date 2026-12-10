@@ -129,6 +129,9 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
     globalThis.fetch = origFetch;
   }
 
+  const origFetchNl = globalThis.fetch;
+  globalThis.fetch = async () => Response.json([], { status: 201 });
+  try {
   for (let i = 0; i < 6; i++) {
     const nlRes = await worker.fetch(new Request("https://jevexa.net/api/newsletter", {
       method: "POST",
@@ -137,6 +140,9 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
     }), baseEnv);
     if (i < 5) assert.equal(nlRes.status, 200);
     else assert.equal(nlRes.status, 429);
+  }
+  } finally {
+    globalThis.fetch = origFetchNl;
   }
 });
 

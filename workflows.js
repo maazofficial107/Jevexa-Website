@@ -560,7 +560,7 @@
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             if (execProgressFill) execProgressFill.style.width = '100%';
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const wfCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const wfCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const wfRemaining = usage?.remaining ?? result.remaining_credits;
             const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Core Engine') || 'Core Engine';
             const chargedNote = wfCharged !== null && wfRemaining !== undefined

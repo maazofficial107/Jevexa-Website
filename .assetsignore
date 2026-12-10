@@ -15,3 +15,6 @@ wrangler.jsonc
 supabase/**
 tests/**
 scripts/**
+worker.js
+.wrangler-dry/**
+**/*.map

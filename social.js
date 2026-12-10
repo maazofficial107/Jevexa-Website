@@ -432,7 +432,7 @@
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderPostPreview(result.data);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const socialCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const socialCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const socialRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, socialCharged, {
                 id: 'socialCreditReceipt',

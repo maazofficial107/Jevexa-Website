@@ -135,6 +135,7 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
       return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@jevexa.net" });
     }
     if (u.pathname.startsWith("/rest/v1/chat_sessions")) {
+      if (!init.method || init.method === "GET") return Response.json([]);
       persistedBody = JSON.parse(init.body);
       return Response.json([persistedBody]);
     }

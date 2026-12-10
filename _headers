@@ -6,7 +6,7 @@
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 /assets/*
-  Cache-Control: public, max-age=2592000, stale-while-revalidate=604800
+  Cache-Control: public, max-age=3600, must-revalidate
 
 /*.css
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

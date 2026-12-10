@@ -73,13 +73,17 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
   try {
     // Guest chat tries 1..3 succeed, 4th returns 403 guest_limit_reached
     const ipHeaders = { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" };
+    // Guest allowance is per-browser cookie (round 3): simulate a cookie jar
+    // so shared IPs do not consume a fresh visitor's tries.
+    let guestCookie = "";
     for (let i = 1; i <= 3; i++) {
       const res = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
         method: "POST",
-        headers: ipHeaders,
+        headers: guestCookie ? { ...ipHeaders, Cookie: guestCookie } : ipHeaders,
         body: JSON.stringify({ message: `Try ${i}` })
       }), baseEnv);
       assert.equal(res.status, 200);
+      guestCookie = (res.headers.get("Set-Cookie") || "").split(";")[0] || guestCookie;
       const data = await res.json();
       assert.equal(data.guestMode, true);
       assert.equal(data.triesUsed, i);
@@ -87,7 +91,7 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
     }
     const blockedChat = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
       method: "POST",
-      headers: ipHeaders,
+      headers: { ...ipHeaders, Cookie: guestCookie },
       body: JSON.stringify({ message: "Try 4" })
     }), baseEnv);
     assert.equal(blockedChat.status, 403);

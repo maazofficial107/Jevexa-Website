@@ -519,6 +519,7 @@ STRICT FACT PRESERVATION RULES:
 - Preserve EVERY specific fact in the user's brief exactly: business type, product/service, location/city, exact day/schedule (e.g. if the user says "on Fridays", NEVER change it to "delivered daily" or another day), target audience, prices, and offer.
 - NEVER invent unstated delivery schedules, discounts, guarantees, statistics, metrics (e.g. "3x"), addresses, phone numbers, URLs, or testimonials.
 - If contact/order details are not supplied in the brief, omit them or use a short bracketed placeholder like [Order link / address] rather than guessing.
+Return PLAIN TEXT only: no markdown, no ** bold marks, no # headings, no backticks.
 Follow only the system rules and the selected content type, tone, and length. Return only the finished content.
 Match the user's language (English, Urdu, or Roman Urdu).`;
 const STAGING_SUPABASE_HOST = "qibnzlmgewlwzdrihcrs.supabase.co";
@@ -5493,7 +5494,7 @@ async function handleContent(request, env) {
     } catch (error) {
       console.error("Content credit settlement failed:", error?.message || "network", parsed.requestId);
       return json({
-        content,
+        content: stripContentMarkdown(content),
         error: "Content was generated, but credit settlement could not be confirmed. The reservation remains held; do not retry with a new request ID.",
         requestId: parsed.requestId,
         unconfirmedSettlement: true
@@ -5508,7 +5509,7 @@ async function handleContent(request, env) {
       || settlement.balance < 0) {
       console.error("Content credit settlement rejected:", settlementResponse.status, parsed.requestId);
       return json({
-        content,
+        content: stripContentMarkdown(content),
         error: "Content was generated, but credit settlement could not be confirmed. The reservation remains held; do not retry with a new request ID.",
         requestId: parsed.requestId,
         unconfirmedSettlement: true
@@ -5520,7 +5521,7 @@ async function handleContent(request, env) {
   }
 
   return json({
-    content,
+    content: stripContentMarkdown(content),
     creditsCharged: chargedCredits,
     creditsRemaining: remainingCredits,
     credits_used: chargedCredits,
@@ -5571,13 +5572,15 @@ function getGuestTryState(request, toolKey) {
     key,
     ipCount,
     cookieCounts,
-    used: Math.max(ipCount, cookieCount)
+    // Allowance is per-browser (cookie), not per-IP: shared NAT/audit IPs
+    // must not silently consume a fresh visitor's tries or desync the banner.
+    used: cookieCount
   };
 }
 
 function recordGuestTry(key, prevIpCount, cookieCounts, toolKey) {
   const now = Date.now();
-  const nextCount = Math.min(GUEST_FREE_TRIES_LIMIT, prevIpCount + 1);
+  const nextCount = Math.min(GUEST_FREE_TRIES_LIMIT, (cookieCounts[toolKey] || 0) + 1);
   const existing = guestTryStore.get(key);
   guestTryStore.set(key, {
     count: nextCount,
@@ -5641,7 +5644,7 @@ async function handleGuestChat(request, env) {
     latestMessage: parsed.message,
     history: parsed.history,
     languageResolution
-  });
+  }) + "\nGUEST PREVIEW FACTS: This visitor is a guest with a maximum of 3 free AI Chat tries per 24 hours (separate from 3 Content Generation tries), then a free account gives 100 welcome credits. Never claim unlimited guest tries.";
 
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
@@ -5740,6 +5743,15 @@ async function handleGuestChat(request, env) {
     credits_used: 0,
     requestId
   }, 200, nextCookie);
+}
+
+function stripContentMarkdown(text) {
+  return String(text || "")
+    .replace(/\*\*\*([^*]+)\*\*\*/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*/g, "");
 }
 
 async function handleGuestContent(request, env) {
@@ -5843,7 +5855,7 @@ async function handleGuestContent(request, env) {
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
 
   return jsonWithGuestCookie({
-    content,
+    content: stripContentMarkdown(content),
     guestMode: true,
     triesUsed,
     triesLimit: GUEST_FREE_TRIES_LIMIT,
@@ -7386,8 +7398,11 @@ function sanitizeOcrLlmResult(raw, sourceText = "", currency = "USD") {
       }))
     : [];
 
+  const rawVendor = normalizeOcrStr(obj.vendor_name);
+  const vendorEcho = trimmed && rawVendor !== "Not found"
+    && (rawVendor.length > 80 || trimmed.toLowerCase().includes(rawVendor.toLowerCase()) && /\b(?:invoice|grand total|items?)\b/i.test(rawVendor));
   const sanitized = {
-    vendor_name: normalizeOcrStr(obj.vendor_name),
+    vendor_name: vendorEcho ? "Not found" : rawVendor,
     document_type: normalizeOcrStr(obj.document_type, "Document"),
     invoice_number: normalizeOcrStr(obj.invoice_number),
     date: normalizeOcrStr(obj.date),
@@ -7430,7 +7445,7 @@ function deterministicOcrExtract(text, docType, currency) {
       if (codeInv) invoiceNum = codeInv[1].trim();
     }
 
-    const labeledDate = trimmed.match(/(?:Date|Dated)\s*:\s*([0-9]{4}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})/i);
+    const labeledDate = trimmed.match(/(?:Date|Dated)\s*:\s*([0-9]{4}[-/.](?:1[0-2]|0?[1-9])[-/.](?:3[01]|[12]\d|0?[1-9])|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})/i);
     if (labeledDate) {
       invoiceDate = labeledDate[1].replace(/[/.]/g, "-");
     } else {
@@ -7473,6 +7488,36 @@ function deterministicOcrExtract(text, docType, currency) {
       }
     }
 
+    if (items.length === 0) {
+      const descFirstRegex = /(?:^|[,;\n])\s*([A-Za-z][^$€£,;\n=]*?)\s+(?:(\d+(?:\.\d+)?)\s*[x×]\s*|[x×]\s*(\d+(?:\.\d+)?)\s*@?\s*)[$€£]\s*([\d,]+(?:\.\d{1,2})?)(?:\s*=\s*[$€£]\s*([\d,]+(?:\.\d{1,2})?))?/gi;
+      let dm;
+      while ((dm = descFirstRegex.exec(trimmed)) !== null) {
+        const desc = dm[1].trim().replace(/^(?:\d+\.|[-•*])\s*/, "").replace(/[-–:\s]+$/, "");
+        const qty = Number(dm[2] || dm[3]);
+        const unitPrice = parseFloat(dm[4].replace(/,/g, ""));
+        const lineTotal = dm[5] ? parseFloat(dm[5].replace(/,/g, "")) : Math.round(qty * unitPrice * 100) / 100;
+        if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt)\b/i.test(desc)
+            && Number.isFinite(qty) && Number.isFinite(unitPrice)) {
+          items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
+        }
+      }
+    }
+    if (items.length === 0) {
+      const qtyFirstRegex = /(?:^|[,;]|\bItems?:)\s*([A-Za-z][^,;:=]*?)\s+(?:Qty:?\s*)?(\d+(?:\.\d+)?)\s*[x×]\s*[$€£]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?:\s*=\s*[$€£]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?))?/gi;
+      let qm;
+      while ((qm = qtyFirstRegex.exec(trimmed)) !== null) {
+        const desc = qm[1].trim().replace(/^(?:\d+\.|[-•*])\s*/, "").replace(/[-–:\s]+$/, "");
+        const qty = Number(qm[2]);
+        const unitPrice = parseFloat(qm[3].replace(/,/g, ""));
+        const lineTotal = qm[4] ? parseFloat(qm[4].replace(/,/g, "")) : Math.round(qty * unitPrice * 100) / 100;
+        const arithmeticOk = !qm[4] || Math.abs(qty * unitPrice - lineTotal) < 0.01;
+        if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt|items?)\b/i.test(desc)
+            && Number.isFinite(qty) && Number.isFinite(unitPrice) && arithmeticOk) {
+          items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
+        }
+      }
+    }
+
     const totalMatch = trimmed.match(/(?:Grand Total|Total Paid|Total Due|Total Amount|Total)\s*:\s*[$€£]?\s*([0-9,]+\.[0-9]{1,2}|[0-9,]+)/i);
     if (totalMatch) {
       totalAmount = parseFloat(totalMatch[1].replace(/,/g, ""));
@@ -7498,16 +7543,29 @@ function deterministicOcrExtract(text, docType, currency) {
       if (Number.isFinite(parsedTax)) taxAmount = parsedTax;
     }
 
-    if (lines.length === 1 && trimmed.includes(",")) {
-      const firstSeg = trimmed.split(",")[0].trim();
-      if (firstSeg && !/^(?:invoice|receipt|date|total|subtotal|tax)\b/i.test(firstSeg) && !/^\d{4}-\d{2}-\d{2}$/.test(firstSeg) && !/^\d+\s*[x×]\s*/i.test(firstSeg)) {
-        vendorName = firstSeg;
-      }
-    } else if (lines.length > 0 && lines[0].length < 80) {
-      const candidate = lines[0].replace(/^(?:from|vendor|company):\s*/i, "").trim();
-      if (candidate && !/^(?:invoice|receipt|date|total|subtotal|tax)\s*[:#]/i.test(candidate)) {
-        vendorName = candidate;
-      }
+    const invoiceVendor = trimmed.match(/^(.{2,40}?)\s+(?:Invoice|Receipt)\b/i);
+    const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i);
+    const looksLikeVendor = (candidate) => {
+      const v = String(candidate || "").trim();
+      return Boolean(v) && v.length <= 80
+        && !/^(?:invoice|receipt|date|total|subtotal|tax|grand total)\b/i.test(v)
+        && !/^[A-Za-z]{1,6}-\d{2,}/.test(v)
+        && !/^\d{4}-\d{2}-\d{2}$/.test(v)
+        && !/[$€£]/.test(v)
+        && !/\b(?:grand\s+total|subtotal|invoice\s*(?:#|no\.?|:))\b/i.test(v)
+        && !/\d+(?:\.\d+)?\s*[x×]\s*[$€£]?\s*\d/i.test(v);
+    };
+    if (invoiceVendor && looksLikeVendor(invoiceVendor[1])) {
+      vendorName = invoiceVendor[1].trim().replace(/^[#\*\s]+/, "");
+    } else if (labeledVendor && looksLikeVendor(labeledVendor[1])) {
+      vendorName = labeledVendor[1].trim().replace(/^[#\*\s]+/, "");
+    } else if (lines.length === 1 && trimmed.includes(",")) {
+      const firstSeg = trimmed.split(",")[0].trim().replace(/^[#\*\s]+/, "");
+      if (looksLikeVendor(firstSeg)) vendorName = firstSeg;
+    } else if (lines.length > 0) {
+      const candidate = lines[0].replace(/^[#\*\s]+/, "").replace(/^(?:from|vendor|company):\s*/i, "").trim();
+      const singleLineEcho = lines.length === 1 && candidate.split(/\s+/).length > 5;
+      if (!singleLineEcho && looksLikeVendor(candidate)) vendorName = candidate;
     }
   }
 
@@ -11955,6 +12013,9 @@ export default {
         "/blog/invoice-ocr-without-invented-totals": "/blog/invoice-ocr-without-invented-totals.html",
         "/blog/small-business-social-content-workflow": "/blog/small-business-social-content-workflow.html",
         "/blog/loss-aware-kpi-analytics-csv": "/blog/loss-aware-kpi-analytics-csv.html",
+        "/blog/pakistan-csv-data-cleanup-phone-dates": "/blog/pakistan-csv-data-cleanup-phone-dates.html",
+        "/blog/understanding-jevexa-credits": "/blog/understanding-jevexa-credits.html",
+        "/blog/fact-preserving-content-generation-workflow": "/blog/fact-preserving-content-generation-workflow.html",
         "/login": "/",
         "/signup": "/",
         "/forgot-password": "/",
@@ -12054,8 +12115,9 @@ export default {
       }
       const mime = getAssetMimeType(url.pathname);
       const isHtml = url.pathname.endsWith(".html") || url.pathname === "/" || !url.pathname.includes(".");
-      const isLongCacheMedia = /^\/assets\//i.test(url.pathname) || /\.(png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf)$/i.test(url.pathname);
-      const cacheControl = isHtml
+      const isLongCacheMedia = /\.(png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf)$/i.test(url.pathname);
+      const isRevalidateAsset = /\.(?:js|css|xml|txt)$/i.test(url.pathname);
+      const cacheControl = isHtml || isRevalidateAsset
         ? "public, max-age=0, must-revalidate"
         : isLongCacheMedia
           ? "public, max-age=2592000, stale-while-revalidate=604800"

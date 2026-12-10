@@ -413,8 +413,12 @@ Due Date: Upon completion`
                 && !/\b(?:grand\s+total|subtotal|invoice\s*(?:#|no\.?|:))\b/i.test(v)
                 && !/\d+(?:\.\d+)?\s*[x×]\s*[$€£]?\s*\d/i.test(v);
         };
+        const invoiceVendor = trimmed.match(/^(.{2,40}?)\s+(?:Invoice|Receipt)\b/i);
+        if (invoiceVendor && looksLikeVendor(invoiceVendor[1])) {
+            vendor = invoiceVendor[1].trim().replace(/^[#\*\s]+/, '');
+        }
         const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i);
-        if (labeledVendor && looksLikeVendor(labeledVendor[1])) {
+        if (vendor === 'Not found' && labeledVendor && looksLikeVendor(labeledVendor[1])) {
             vendor = labeledVendor[1].trim().replace(/^[#\*\s]+/, '');
         } else if (lines.length === 1 && trimmed.includes(',')) {
             const firstSeg = trimmed.split(',')[0].trim().replace(/^[#\*\s]+/, '');
@@ -494,6 +498,24 @@ Due Date: Upon completion`
                 const lineTotal = dm[5] ? parseFloat(dm[5].replace(/,/g, '')) : Math.round(qty * unitPrice * 100) / 100;
                 if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt)\b/i.test(desc)
                     && Number.isFinite(qty) && Number.isFinite(unitPrice)) {
+                    items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
+                }
+            }
+        }
+
+        if (items.length === 0) {
+            // Single-line "Items: Desc Qty 2 x 500 = 1000, Desc2 Qty 4 x 250 = 1000"
+            // format: optional Qty token, optional currency symbol.
+            const qtyFirstRegex = /(?:^|[,;]|\bItems?:)\s*([A-Za-z][^,;:=]*?)\s+(?:Qty:?\s*)?(\d+(?:\.\d+)?)\s*[x×]\s*[$€£]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?:\s*=\s*[$€£]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?))?/gi;
+            let qm;
+            while ((qm = qtyFirstRegex.exec(trimmed)) !== null) {
+                const desc = qm[1].trim().replace(/^(?:\d+\.|[-•*])\s*/, '').replace(/[-–:\s]+$/, '');
+                const qty = Number(qm[2]);
+                const unitPrice = parseFloat(qm[3].replace(/,/g, ''));
+                const lineTotal = qm[4] ? parseFloat(qm[4].replace(/,/g, '')) : Math.round(qty * unitPrice * 100) / 100;
+                const arithmeticOk = !qm[4] || Math.abs(qty * unitPrice - lineTotal) < 0.01;
+                if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt|items?)\b/i.test(desc)
+                    && Number.isFinite(qty) && Number.isFinite(unitPrice) && arithmeticOk) {
                     items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
                 }
             }

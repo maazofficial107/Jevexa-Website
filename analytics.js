@@ -336,14 +336,15 @@
 
     // Mathematical KPI Engine
     function calculateMetrics(presetKey, timeframe) {
+        // Manual mode wins: the user explicitly entered these numbers, so a
+        // previous upload/URL audit must not silently override them.
+        if (state.activeTab === 'manual') {
+            return calculateFromManual(state.manualMetrics, timeframe);
+        }
+
         // If user has uploaded or imported real records, compute from dataset!
         if (state.cleanedRecords && state.cleanedRecords.length > 0) {
             return calculateFromRecords(state.cleanedRecords, timeframe, state.detectedColumns);
-        }
-
-        // If manual mode is active, calculate from manual inputs
-        if (state.activeTab === 'manual') {
-            return calculateFromManual(state.manualMetrics, timeframe);
         }
 
         // Otherwise use designated preset (for demo / fallback)
@@ -471,7 +472,7 @@
         const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
 
         const isLoss = netProfit < 0 || netMargin < 0;
-        const growth = isLoss ? Math.max(-25, Math.round(netMargin * 0.25 * 10) / 10) : (revenue > 0 ? 12.5 : 0);
+        const growth = null; // No prior-month input: MoM is unknown, never invent a proxy number.
         const conservative = isLoss ? Math.round(revenue * 0.96) : Math.round(revenue * 1.06);
         const expected = isLoss ? Math.round(revenue * 1.02) : Math.round(revenue * 1.15);
         const aggressive = isLoss ? Math.round(revenue * 1.10) : Math.round(revenue * 1.25);
@@ -490,13 +491,13 @@
             ltv_cac_ratio: ltvCac !== null ? ltvCac : '—',
             churn_rate: churnRate !== null ? churnRate : '—',
             mom_growth: growth,
-            mom_growth_is_proxy: true,
+            mom_growth_is_proxy: false,
             aov: parseNum(m.aov) || (totalCust > 0 ? Math.round(revenue / totalCust) : 0),
             timeframe: tfLabel,
             currency: state.activeCurrency,
             isLoss,
             formulas: {
-                mrr: `Monthly revenue input (${formatCurrency(mrr, state.activeCurrency)}); MoM growth is an estimated proxy (no prior-month input): ${isLoss ? `max(-25%, ${netMargin}% × 0.25)` : '12.5%'}`,
+                mrr: `Monthly revenue input (${formatCurrency(mrr, state.activeCurrency)}); MoM growth needs a prior-month input, so it is shown as —`,
                 arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
                 revenue: `MRR × ${multiplier} (${tfLabel})`,
                 net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
@@ -898,11 +899,16 @@
         // 1. MRR
         if (el.metricMrr) el.metricMrr.textContent = formatCurrency(kpis.mrr, curr);
         if (el.trendMrr) {
-            const g = kpis.mom_growth || 0;
-            const sign = g >= 0 ? '+' : '';
-            const momLabel = kpis.mom_growth_is_proxy ? ' MoM (estimated proxy)' : (kpis.mom_growth_is_sample ? ' MoM (sample)' : ' MoM');
-            el.trendMrr.innerHTML = `<i class="fas fa-${g >= 0 ? 'arrow-up' : 'arrow-down'}"></i> ${sign}${g}%${momLabel}`;
-            el.trendMrr.className = `kpi-trend ${g >= 0 ? 'positive' : 'negative'}`;
+            if (kpis.mom_growth === null || kpis.mom_growth === undefined) {
+                el.trendMrr.innerHTML = '— MoM (no prior-month input)';
+                el.trendMrr.className = 'kpi-trend';
+            } else {
+                const g = kpis.mom_growth || 0;
+                const sign = g >= 0 ? '+' : '';
+                const momLabel = kpis.mom_growth_is_proxy ? ' MoM (estimated proxy)' : (kpis.mom_growth_is_sample ? ' MoM (sample)' : ' MoM');
+                el.trendMrr.innerHTML = `<i class="fas fa-${g >= 0 ? 'arrow-up' : 'arrow-down'}"></i> ${sign}${g}%${momLabel}`;
+                el.trendMrr.className = `kpi-trend ${g >= 0 ? 'positive' : 'negative'}`;
+            }
         }
         setFormulaNote(el.metricMrr, 'analyticsFormulaMrr', f.mrr);
 
@@ -1025,6 +1031,17 @@
 
         // Fallback synthetic trajectory based on active KPIs. This is
         // simulated, not recorded history, and is labelled as such below.
+        const isManualMode = state.activeTab === 'manual';
+        if (!points.length && isManualMode) {
+            // Manual input is one period only: show that single point, never
+            // a fabricated rising history for a possibly loss-making input.
+            points = [{
+                revenue: Number(kpis.revenue) || 0,
+                expenses: Number(kpis.expenses) || 0,
+                profit: Number(kpis.net_profit) || 0,
+                label: 'Current (input)'
+            }];
+        }
         const isSimulatedHistory = !points.length;
         if (isSimulatedHistory) {
             const baseRev = Number(kpis.revenue) || 120000;
@@ -1052,7 +1069,7 @@
         const chartH = h - padTop - padBottom;
 
         const getCoord = (val, idx) => {
-            const x = padLeft + (idx * (chartW / (points.length - 1)));
+            const x = points.length > 1 ? padLeft + (idx * (chartW / (points.length - 1))) : padLeft + (chartW / 2);
             const y = padTop + chartH - (((val - minVal) / valRange) * chartH);
             return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
         };
@@ -1192,8 +1209,22 @@
         let rows = [];
         let tableSource = 'sample';
 
-        // 1. Scraped Products Mode
-        if (state.activeTableMode === 'scraped_products' && state.scrapedProducts && state.scrapedProducts.length > 0) {
+        // 1. Manual mode wins over any previous scrape/upload.
+        if (state.activeTab === 'manual' && state.kpis) {
+            tableSource = 'manual';
+            rows = [{
+                period: `Manual (${state.kpis.timeframe || 'Period'})`,
+                orders: Number(state.kpis.customers || 0),
+                revenue: Number(state.kpis.revenue || 0),
+                expenses: Number(state.kpis.expenses || 0),
+                profit: Number(state.kpis.net_profit || 0),
+                margin: Number(state.kpis.net_margin || 0),
+                growth: state.kpis.mom_growth ?? null,
+                growthIsProxy: Boolean(state.kpis.mom_growth_is_proxy)
+            }];
+        }
+        // 2. Scraped Products Mode
+        else if (state.activeTableMode === 'scraped_products' && state.scrapedProducts && state.scrapedProducts.length > 0) {
             tableSource = 'scraped_products';
             rows = state.scrapedProducts.map((p, idx) => {
                 const price = typeof p.price === 'number' ? p.price : parseNum(p.price);
@@ -1294,7 +1325,7 @@
                 expenses: Number(state.kpis.expenses || 0),
                 profit: Number(state.kpis.net_profit || 0),
                 margin: Number(state.kpis.net_margin || 0),
-                growth: Number(state.kpis.mom_growth || 0),
+                growth: state.kpis.mom_growth ?? null,
                 growthIsProxy: Boolean(state.kpis.mom_growth_is_proxy)
             }];
         } else {
@@ -1409,6 +1440,7 @@
 
             const growthSign = r.growth >= 0 ? '+' : '';
             const growthClass = r.growth >= 0 ? 'pos' : 'neg';
+            const growthText = (r.growth === null || r.growth === undefined) ? '—' : `${growthSign}${r.growth}%${r.growthIsProxy ? ' (est. proxy)' : ''}`;
 
             return `
                 <tr>
@@ -1418,7 +1450,7 @@
                     <td><span class="mono-amount text-muted">${formatCurrency(r.expenses, curr)}</span></td>
                     <td><span class="mono-amount ${r.profit >= 0 ? 'text-success' : 'text-danger'}">${formatCurrency(r.profit, curr)}</span></td>
                     <td><span class="metric-pill ${r.margin >= 20 ? 'pill-success' : (r.margin >= 5 ? 'pill-warning' : 'pill-danger')}">${r.margin}%</span></td>
-                    <td><span class="growth-delta ${growthClass}">${growthSign}${r.growth}%${r.growthIsProxy ? ' (est. proxy)' : ''}</span></td>
+                    <td><span class="growth-delta ${growthClass}">${growthText}</span></td>
                     <td>${statusBadge}</td>
                 </tr>
             `;
@@ -2428,7 +2460,7 @@
                 ['Customer Lifetime Value (LTV)', typeof state.kpis?.ltv === 'number' ? formatCurrency(state.kpis.ltv, curr) : '—', tf],
                 ['LTV / CAC Ratio', typeof state.kpis?.ltv_cac_ratio === 'number' ? `${state.kpis.ltv_cac_ratio}x` : '—', tf],
                 ['Churn Rate', typeof state.kpis?.churn_rate === 'number' ? `${state.kpis.churn_rate}%` : '—', tf],
-                ['MoM Growth Rate', `${state.kpis?.mom_growth}%${state.kpis?.mom_growth_is_proxy ? ' (estimated proxy)' : (state.kpis?.mom_growth_is_sample ? ' (sample)' : '')}`, tf],
+                ['MoM Growth Rate', (state.kpis?.mom_growth === null || state.kpis?.mom_growth === undefined) ? '— (no prior-month input)' : `${state.kpis?.mom_growth}%${state.kpis?.mom_growth_is_proxy ? ' (estimated proxy)' : (state.kpis?.mom_growth_is_sample ? ' (sample)' : '')}`, tf],
                 ['Scenario: Conservative', formatCurrency(state.report?.forecast?.conservative, curr), tf],
                 ['Scenario: Expected', formatCurrency(state.report?.forecast?.expected, curr), tf],
                 ['Scenario: Aggressive', formatCurrency(state.report?.forecast?.aggressive, curr), tf]

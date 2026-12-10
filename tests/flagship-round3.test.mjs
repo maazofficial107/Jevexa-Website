@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import worker from "../worker.js";
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => readFile(path.join(rootDir, rel), "utf8");
+const baseEnv = {
+  GROQ_API_KEY: "unit-groq",
+  GEMINI_API_KEY: "unit-gemini",
+  SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  JEVEXA_ENVIRONMENT: "production"
+};
+
+test("Round3 cache: versioned assets and revalidating JS/CSS/sitemap", async () => {
+  const index = await read("index.html");
+  const refs = [...index.matchAll(/\/assets\/(?:js\/[\w.-]+\.min\.js|bundle\.min\.css)([^"']*)/g)];
+  assert.ok(refs.length >= 10);
+  for (const [, suffix] of refs) assert.match(suffix, /^\?v=/);
+  const headers = await read("_headers");
+  assert.match(headers, /\/assets\/\*[\s\S]*?max-age=3600, must-revalidate/);
+  assert.doesNotMatch(headers, /\/assets\/\*[\s\S]*?max-age=2592000/);
+
+  const env = { ...baseEnv, ASSETS: { fetch: async () => new Response("asset", { status: 200 }) } };
+  for (const p of ["/assets/js/content.min.js", "/assets/bundle.min.css", "/sitemap.xml", "/robots.txt"]) {
+    const res = await worker.fetch(new Request(`https://jevexaai.com${p}`), env);
+    assert.match(res.headers.get("Cache-Control") || "", /max-age=0, must-revalidate/, p);
+  }
+  const logo = await worker.fetch(new Request("https://jevexaai.com/assets/logo.svg"), env);
+  assert.match(logo.headers.get("Cache-Control") || "", /max-age=2592000/);
+});
+
+test("Round3 content: guest output strips raw ** marks, facts preserved", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.hostname === "api.groq.com") {
+      return Response.json({
+        choices: [{ message: { content: "**Announcement – Noor Bakery, Multan**\n**20 December 2026**\n**25% off sourdough**" } }],
+        usage: { prompt_tokens: 20, completion_tokens: 15, total_tokens: 35 }
+      });
+    }
+    return Response.json({}, { status: 500 });
+  };
+  try {
+    const res = await worker.fetch(new Request("https://jevexa.test/api/guest/content", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.201" },
+      body: JSON.stringify({ topic: "Noor Bakery Multan 20 December 2026 25% off sourdough", type: "social", tone: "friendly", length: "short" })
+    }), baseEnv);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.doesNotMatch(data.content, /\*\*/);
+    assert.match(data.content, /Noor Bakery, Multan/);
+    assert.match(data.content, /20 December 2026/);
+    assert.match(data.content, /25% off sourdough/);
+    assert.equal(data.triesUsed, 1);
+    assert.equal(data.remainingTries, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Round3 guest counter: same IP fresh browser does not inherit tries", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.hostname === "api.groq.com") {
+      return Response.json({
+        choices: [{ message: { content: "Guest preview response" } }],
+        usage: { prompt_tokens: 20, completion_tokens: 15, total_tokens: 35 }
+      });
+    }
+    return Response.json({}, { status: 500 });
+  };
+  const ip = { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.202" };
+  try {
+    const first = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
+      method: "POST", headers: ip, body: JSON.stringify({ message: "Try 1" })
+    }), baseEnv);
+    assert.equal((await first.json()).triesUsed, 1);
+    const cookie = (first.headers.get("Set-Cookie") || "").split(";")[0];
+    assert.match(cookie, /jevexa_guest_tries=/);
+    const second = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
+      method: "POST", headers: { ...ip, Cookie: cookie }, body: JSON.stringify({ message: "Try 2" })
+    }), baseEnv);
+    assert.equal((await second.json()).triesUsed, 2);
+    // Fresh browser behind same IP starts at 1, banner cannot jump to all-used.
+    const fresh = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
+      method: "POST", headers: ip, body: JSON.stringify({ message: "Fresh browser" })
+    }), baseEnv);
+    const freshData = await fresh.json();
+    assert.equal(freshData.triesUsed, 1);
+    assert.equal(freshData.remainingTries, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Round3 OCR: exact single-line audit input extracts vendor and items", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    return Response.json({});
+  };
+  try {
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/ocr/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer unit", "CF-Connecting-IP": "198.51.100.203" },
+      body: JSON.stringify({
+        requestId: "11111111-1111-4111-8111-000000000301",
+        documentText: "Noor Bakery Invoice INV-99 Date: 2026-12-20 Items: Sourdough loaf Qty 2 x 500 = 1000, Croissant Qty 4 x 250 = 1000 Grand Total: 2000",
+        documentType: "auto", currency: "USD"
+      })
+    }), baseEnv);
+    assert.equal(res.status, 200);
+    const ext = (await res.json()).data;
+    assert.equal(ext.vendor_name, "Noor Bakery");
+    assert.equal(ext.invoice_number, "INV-99");
+    assert.equal(ext.date, "2026-12-20");
+    assert.equal(ext.total_amount, 2000);
+    assert.equal(ext.subtotal, null);
+    assert.equal(ext.tax_amount, null);
+    assert.equal(ext.line_items.length, 2);
+    assert.match(ext.line_items[0].description, /Sourdough loaf/i);
+    assert.equal(ext.line_items[0].quantity, 2);
+    assert.equal(ext.line_items[0].unit_price, 500);
+    assert.equal(ext.line_items[0].total, 1000);
+    assert.match(ext.line_items[1].description, /Croissant/i);
+    assert.equal(ext.line_items[1].quantity, 4);
+    assert.equal(ext.line_items[1].unit_price, 250);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Round3 social/analytics/chat source and built-asset markers", async () => {
+  const [social, analytics, credits, styles, socialMin, analyticsMin, ocrMin, scriptMin] = await Promise.all([
+    read("social.js"), read("analytics.js"), read("credits.js"), read("styles.css"),
+    read("assets/js/social.min.js"), read("assets/js/analytics.min.js"),
+    read("assets/js/ocr.min.js"), read("assets/js/script.min.js")
+  ]);
+  // Social: months/offering/off are stopwords, singles before pairs, one full-topic hook.
+  assert.match(social, /'offering', 'offer', 'offers', 'off'/);
+  assert.match(social, /'january', 'february'/);
+  assert.ok(social.indexOf("Single meaningful nouns first") < social.indexOf("Adjacent meaningful pairs only"));
+  assert.match(socialMin, /offering/);
+  // Analytics: manual MoM unknown, no synthetic manual history, hidden trap fixed.
+  assert.match(analytics, /const growth = null;/);
+  assert.match(analytics, /no prior-month input/);
+  assert.match(analytics, /isManualMode/);
+  assert.match(analyticsMin, /no prior-month input/);
+  assert.match(styles, /\.demo-preview-banner\[hidden\], \.analytics-table-notice\[hidden\] \{ display: none !important; \}/);
+  // Chat guest fact, never unlimited.
+  assert.match(credits, /Guest preview is limited to 3 free AI Chat tries/);
+  assert.doesNotMatch(credits, /unlimited guest tries/i);
+  // OCR qty fallback present in built asset.
+  assert.match(ocrMin, /Items/);
+  // Homepage promise removed everywhere.
+  assert.doesNotMatch(scriptMin, /1–2 days/);
+});
+
+test("Round3 homepage wording, sitemap blog routes", async () => {
+  const [index, script, sitemap] = await Promise.all([read("index.html"), read("script.js"), read("sitemap.xml")]);
+  assert.doesNotMatch(index + script, /1–2 days/);
+  assert.match(index, /Sign Up Free — 100 Credits/);
+  assert.doesNotMatch(index, /Launch Free Workspace/);
+  const blogLocs = [...sitemap.matchAll(/<loc>https:\/\/jevexaai\.com\/blog\/[^<]+<\/loc>/g)];
+  assert.equal(blogLocs.length, 6);
+  const env = { ...baseEnv, ASSETS: { fetch: async () => new Response("<html><head><title>Guide</title></head><body>ok</body></html>", { status: 200, headers: { "Content-Type": "text/html" } }) } };
+  for (const slug of ["pakistan-csv-data-cleanup-phone-dates", "understanding-jevexa-credits", "fact-preserving-content-generation-workflow"]) {
+    const res = await worker.fetch(new Request(`https://jevexaai.com/blog/${slug}`), env);
+    assert.equal(res.status, 200, slug);
+  }
+});

@@ -119,7 +119,7 @@
         const sliced = clean.slice(0, maxLen);
         const lastSpace = sliced.lastIndexOf(' ');
         if (lastSpace >= Math.floor(maxLen * 0.5)) {
-            return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, '');
+            return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, '').replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, '');
         }
         return sliced;
     }
@@ -186,7 +186,10 @@
             'small', 'new', 'launching', 'launch', 'making', 'building', 'sharing', 'about',
             'into', 'over', 'more', 'most', 'very', 'just', 'get', 'how', 'why', 'what', 'when',
             'every', 'now', 'today', 'introducing', 'announcing', 'available', 'using', 'help',
-            'helps', 'made', 'make', 'get', 'gets', 'one', 'all', 'you', 'we', 'it', 'its'
+            'helps', 'made', 'make', 'get', 'gets', 'one', 'all', 'you', 'we', 'it', 'its',
+            'offering', 'offer', 'offers', 'off', 'discount', 'sale', 'percent',
+            'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+            'september', 'october', 'november', 'december'
         ]);
         const words = clean.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
         const tags = [];
@@ -199,21 +202,22 @@
             seen.add(lower);
             tags.push('#' + cleaned.charAt(0).toUpperCase() + cleaned.slice(1));
         };
-        const meaningful = (w) => w && w.length >= 3 && !stopWords.has(w.toLowerCase())
+        const meaningful = (w) => w && w.length >= 3 && /^[a-zA-Z]+$/.test(w) && !stopWords.has(w.toLowerCase())
             && !/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?$/i.test(w);
         if (location) pushTag(location.replace(/\s+/g, ''));
-        // Adjacent meaningful pairs (e.g. "fresh sourdough", "office workers")
-        // make far more relevant hashtags than single generic words.
+        // Single meaningful nouns first so the actual product/topic word
+        // (e.g. #Sourdough) is never crowded out by invented pairs.
+        for (const w of words) {
+            if (tags.length >= 5) break;
+            if (meaningful(w)) pushTag(w);
+        }
+        if (audience && tags.length < 5) pushTag(audience.replace(/\s+/g, ''));
+        // Adjacent meaningful pairs only fill remaining slots.
         for (let i = 0; i + 1 < words.length && tags.length < 5; i++) {
             if (meaningful(words[i]) && meaningful(words[i + 1])
                 && words[i].toLowerCase() !== location.toLowerCase()) {
                 pushTag(words[i] + words[i + 1].charAt(0).toUpperCase() + words[i + 1].slice(1));
             }
-        }
-        if (audience) pushTag(audience.replace(/\s+/g, ''));
-        for (const w of words) {
-            if (tags.length >= 5) break;
-            if (meaningful(w)) pushTag(w);
         }
         if (dayPhrase && tags.length < 5) pushTag(dayPhrase);
         if (!tags.length) tags.push('#SmallBusiness', '#Updates', '#Community');
@@ -255,22 +259,20 @@
             },
             {
                 text: cues.audience
-                    ? `${capitalizeSentence(cues.audience)}${cues.location ? ` in ${cues.location}` : ''} — this one is for you: ${sentence(cleanTopic)}`
-                    : (variant === 0
-                        ? `A quick update: ${sentence(cleanTopic)}`
-                        : variant === 1
-                            ? `Sharing this today: ${sentence(cleanTopic)}`
-                            : `Worth a look: ${sentence(cleanTopic)}`),
+                    ? `${capitalizeSentence(cues.audience)}${cues.location ? ` in ${cues.location}` : ''} — this one is for you.`
+                    : (cues.location
+                        ? `${cues.location}, take note: ${topicSnippet} — details below.`
+                        : `Worth a look: ${topicSnippet} — details below.`),
                 label: 'Audience Focus'
             },
             {
                 text: /\?$/.test(normCta)
                     ? normCta
                     : (isCasual
-                        ? `Quick update${cues.location ? ` from ${cues.location}` : ''}: ${sentence(cleanTopic).replace(/\.$/, '!')}`
+                        ? `Quick update${cues.location ? ` from ${cues.location}` : ''} — details below!`
                         : normGoal === 'clicks'
                             ? `${topicSnippet} — details below.`
-                            : `What are your thoughts on this? ${topicSentence}`),
+                            : 'What are your thoughts on this?'),
                 label: 'Conversation Starter'
             }
         ];

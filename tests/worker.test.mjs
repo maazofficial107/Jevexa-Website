@@ -804,8 +804,8 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<pre id="contentOutput"/);
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
-  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js"></script>'), html.indexOf('<script src="/credits.js"></script>'));
-  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js"></script>'), html.indexOf('<script src="/content.js"></script>'));
+  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js?v=r3-20261210"></script>'), html.indexOf('<script src="/credits.js"></script>'));
+  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js?v=r3-20261210"></script>'), html.indexOf('<script src="/content.js"></script>'));
   assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
@@ -4246,16 +4246,16 @@ test("HTML pages enforce base href='/' and root-relative static asset resolution
   for (const fileRel of htmlFiles) {
     const content = await readFile(new URL(fileRel, import.meta.url), "utf8");
     assert.match(content, /<base href="\/"/i, `${fileRel} must contain <base href="/"> in head`);
-    assert.match(content, /href="\/assets\/bundle\.min\.css"/, `${fileRel} must link /assets/bundle.min.css root-relatively`);
+    assert.match(content, /href="\/assets\/bundle\.min\.css(\?v=[^"]+)?"/, `${fileRel} must link /assets/bundle.min.css root-relatively`);
     assert.match(content, /href="\/assets\/favicon\.ico"/, `${fileRel} must link /assets/favicon.ico root-relatively`);
   }
 
   const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/script\.min\.js"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/credits\.min\.js"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/content\.min\.js"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/premium\.min\.js"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/support\.min\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/script\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/credits\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/content\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/premium\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/support\.min\.js(\?v=[^"]+)?"><\/script>/);
 
   const manifest = JSON.parse(await readFile(new URL("../site.webmanifest", import.meta.url), "utf8"));
   assert.ok(manifest.icons.every(icon => icon.src.startsWith("/assets/")));
@@ -4975,8 +4975,8 @@ test("Edge Hardening: Route normalization for /admin, /pricing, and trailing sla
 
 test("Edge Hardening: Response headers enforce MIME types, Cache-Control, and no forbidden hop-by-hop headers", async () => {
   const testAssets = [
-    { path: "/styles.css", expectedMime: "text/css; charset=utf-8", expectedCache: "max-age=86400" },
-    { path: "/script.js", expectedMime: "application/javascript; charset=utf-8", expectedCache: "max-age=86400" },
+    { path: "/styles.css", expectedMime: "text/css; charset=utf-8", expectedCache: "must-revalidate" },
+    { path: "/script.js", expectedMime: "application/javascript; charset=utf-8", expectedCache: "must-revalidate" },
     { path: "/site.webmanifest", expectedMime: "application/manifest+json; charset=utf-8", expectedCache: "max-age=86400" },
     { path: "/about.html", expectedMime: "text/html; charset=utf-8", expectedCache: "must-revalidate" }
   ];
@@ -5709,8 +5709,8 @@ test("mini crm & email outreach workspaces are configured, live, and compliant",
   assert.match(html, /id="crmTableContainer"/);
   assert.match(html, /id="crmContactModal"/);
   assert.match(html, /id="crmContactDrawer"/);
-  assert.match(html, /src="\/assets\/js\/crm\.min\.js"/);
-  assert.match(html, /src="\/assets\/js\/outreach\.min\.js"/);
+  assert.match(html, /src="\/assets\/js\/crm\.min\.js(\?v=[^"]+)?"/);
+  assert.match(html, /src="\/assets\/js\/outreach\.min\.js(\?v=[^"]+)?"/);
 
   // 4. SQL Migration
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.crm_leads/);
@@ -6245,12 +6245,12 @@ test("all 6 unlocked workspace HTML structures and client controllers are wired 
   assert.match(html, /id="dataWorkspace"/);
 
   // Script tags in index.html
-  assert.match(html, /src="\/assets\/js\/ocr\.min\.js"/);
-  assert.match(html, /src="\/assets\/js\/social\.min\.js"/);
-  assert.match(html, /src="\/assets\/js\/analytics\.min\.js"/);
-  assert.match(html, /src="\/assets\/js\/team\.min\.js"/);
-  assert.match(html, /src="\/assets\/js\/workflows\.min\.js"/);
-  assert.match(html, /src="\/assets\/js\/data-mgmt\.min\.js"/);
+  assert.match(html, /src="\/assets\/js\/ocr\.min\.js(\?v=[^"]+)?"/);
+  assert.match(html, /src="\/assets\/js\/social\.min\.js(\?v=[^"]+)?"/);
+  assert.match(html, /src="\/assets\/js\/analytics\.min\.js(\?v=[^"]+)?"/);
+  assert.match(html, /src="\/assets\/js\/team\.min\.js(\?v=[^"]+)?"/);
+  assert.match(html, /src="\/assets\/js\/workflows\.min\.js(\?v=[^"]+)?"/);
+  assert.match(html, /src="\/assets\/js\/data-mgmt\.min\.js(\?v=[^"]+)?"/);
 
   // Global controller exposures
   assert.match(ocrJs, /window\.JEVEXA_OCR\s*=/);

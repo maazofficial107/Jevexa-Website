@@ -307,7 +307,7 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
     const paymentsPaused = window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false;
     if (message) {
         const pauseSuffix = paymentsPaused
-            ? ' Paid upgrades are temporarily paused (~1–2 days) during gateway verification; your Free 100-credit workspace remains active.'
+            ? ' Paid upgrades are temporarily paused during gateway verification; your Free 100-credit workspace remains active.'
             : '';
         if (/pdf|zip|file|upload/i.test(feature || '')) {
             message.textContent = 'PDF, ZIP, and document archives require a Paid plan (Lite $5/mo, Pro $15/mo, Max $29/mo, or Ultra $49/mo).' + pauseSuffix;
@@ -4598,7 +4598,7 @@ const JEVEXA_PLANS = {
     const checkoutNotice = document.getElementById('pricingCheckoutNotice');
     if (checkoutNotice) {
         checkoutNotice.textContent = paymentsPaused
-            ? 'Paid checkout is temporarily paused (~1–2 days) while gateway verification finishes. Create a free account with 100 welcome credits now.'
+            ? 'Paid checkout is temporarily paused while gateway verification finishes. Create a free account with 100 welcome credits now.'
             : (cardCheckoutAvailable
                 ? 'Secure subscription checkout is active. Monthly and annual plans renew automatically and can be cancelled anytime.'
                 : checkoutNotice.textContent);
@@ -4681,9 +4681,9 @@ const JEVEXA_PLANS = {
                 if (statusEl) {
                     statusEl.hidden = false;
                     statusEl.style.color = '#fbbf24';
-                    statusEl.textContent = 'Paid checkout is temporarily paused during gateway verification (~1–2 days). Please check back soon or email support@jevexaai.com.';
+                    statusEl.textContent = 'Paid checkout is temporarily paused during gateway verification. Please check back soon or email support@jevexaai.com.';
                 }
-                toast('Paid checkout is temporarily paused (~1–2 days) during gateway verification.');
+                toast('Paid checkout is temporarily paused during gateway verification.');
                 return;
             }
             const submitBtn = document.getElementById('activationSubmitBtn');
@@ -4755,7 +4755,7 @@ const JEVEXA_PLANS = {
             } catch (_) {}
             if (!plan) { toast('This plan is not available.'); return; }
             if (paymentsPaused) {
-                toast('Paid checkout is temporarily paused (~1–2 days) while gateway verification finishes. Free accounts remain active.');
+                toast('Paid checkout is temporarily paused while gateway verification finishes. Free accounts remain active.');
                 return;
             }
             if (!cardCheckoutAvailable) {
@@ -5140,14 +5140,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     const workspaceModulePromises = new Map();
 

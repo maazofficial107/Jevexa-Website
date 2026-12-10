@@ -94,7 +94,7 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
   ];
   for (const rel of standalonePages) {
     const html = readProjectFile(rel);
-    assert.match(html, /src="\/assets\/js\/nav-auth\.min\.js"/, `${rel} must load nav-auth.min.js`);
+    assert.match(html, /src="\/assets\/js\/nav-auth\.min\.js(\?v=[^"]+)?"/, `${rel} must load nav-auth.min.js`);
     assert.match(html, /class="nav-cta-group"/, `${rel} must expose consistent Login / Get Started controls`);
   }
 

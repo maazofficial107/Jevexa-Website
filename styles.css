@@ -14191,3 +14191,6 @@ h3[id],
         transition: none !important;
     }
 }
+
+/* Round 3: [hidden] must win over display:flex banner/notice rules. */
+.demo-preview-banner[hidden], .analytics-table-notice[hidden] { display: none !important; }

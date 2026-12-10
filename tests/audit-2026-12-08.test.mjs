@@ -701,7 +701,7 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
   assert.match(indexHtml, /class="hero-ambient-aurora"/);
   assert.match(indexHtml, /class="hero-stage-backdrop"/);
   assert.match(indexHtml, /class="hero-stage-telemetry"/);
-  assert.match(indexHtml, /Launch Free Workspace/);
+  assert.match(indexHtml, /Sign Up Free — 100 Credits/);
   assert.match(indexHtml, /Explore Live Tools/);
   assert.match(premiumCss, /@keyframes jevexaRimSpin/);
   assert.match(premiumCss, /@media \(prefers-reduced-motion: reduce\)/);

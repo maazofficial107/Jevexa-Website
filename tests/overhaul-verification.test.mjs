@@ -122,7 +122,7 @@ test("Overhaul 3: Legal docs, sole proprietorship footer, Terms Pakistan law, an
     const h1Count = (content.match(/<h1\b/gi) || []).length;
     assert.equal(h1Count, 1, `${rel} must have exactly one <h1>, found ${h1Count}`);
     assert.match(content, /JEVEXA \(Individual \/ Sole Proprietorship\) · Yazman, Punjab, Pakistan/, `${rel} footer entity mismatch`);
-    assert.match(content, /href="\/assets\/bundle\.min\.css"/, `${rel} must load /assets/bundle.min.css`);
+    assert.match(content, /href="\/assets\/bundle\.min\.css(\?v=[^"]+)?"/, `${rel} must load /assets/bundle.min.css`);
     assert.doesNotMatch(content, /99\.9%\s*uptime|sub-50ms\s*TTFB|zero-delay\s*failover|ACID-compliant|bank-grade\s*encryption/i, `${rel} contains unverifiable claim`);
     assert.doesNotMatch(content, /SUPABASE_SERVICE_ROLE_KEY|SAFEPAY_SECRET_KEY|OPENROUTER_API_KEY|GEMINI_API_KEY|GROQ_API_KEY/, `${rel} leaked secret name/value pattern`);
   }

@@ -111,7 +111,7 @@ test("Phase 1 & 2: Worker canonicalizes www/HTTP redirects and enforces optimal 
   // 5. _headers file configures edge static asset caching
   const headersFile = await readAsset("_headers");
   assert.match(headersFile, /\/assets\/\*/);
-  assert.match(headersFile, /max-age=2592000/);
+  assert.match(headersFile, /\/assets\/\*[\s\S]*?max-age=3600, must-revalidate/);
   assert.match(headersFile, /\/\*\.(?:css|js)|\/\*\.css/);
 });
 
@@ -125,8 +125,8 @@ test("Phase 1: Auth triggers, tabs, 4s timeout guard, and zero document.write", 
   assert.match(indexHtml, /id="signupNameError"/);
   assert.match(indexHtml, /id="loginEmailError"/);
   assert.match(indexHtml, /id="loginPasswordError"/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/crm\.min\.js"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/analytics\.min\.js"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/crm\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/analytics\.min\.js(\?v=[^"]+)?"><\/script>/);
 
   assert.match(scriptJs, /async function fetchSessionWithTimeoutAndRetry\(\{ timeoutMs = 4000, maxRetries = 2 \}/);
   assert.match(scriptJs, /window\.JEVEXA_GET_SESSION = fetchSessionWithTimeoutAndRetry/);

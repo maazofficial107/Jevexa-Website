@@ -3761,6 +3761,9 @@
         if (/\b(?:kya|kaise|kese|hai|hain|hoon|mujhe|batao|samjhao|karo|kardo|kar\s+do|shukriya|salam|bhai|yaar)\b/i.test(q)) {
             return `Main abhi ${activeModelName} par kaam kar raha hoon. Poora AI chat aur 100 free welcome credits istemal karne ke liye barah-e-karam sign in karein.`;
         }
+        if (/guest|free tries|free try|how many tries|try limit/i.test(q)) {
+            return "Guest preview is limited to 3 free AI Chat tries per 24 hours (Content Generation has its own separate 3 guest tries). After that, create a free account for 100 welcome credits. Guest tries are not unlimited.";
+        }
         if (/which model|what model|model are you|model is working|active model|current model|who is running/i.test(q)) {
             return `I am currently operating as **${activeModelName}** in JEVEXA AI Studio. My reasoning depth and responses are powered by active ${activeModelName} configuration with transparent token-weighted credit accounting.`;
         }

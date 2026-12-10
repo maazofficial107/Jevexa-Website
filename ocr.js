@@ -319,17 +319,19 @@ Due Date: Upon completion`
                 const rawJson = JSON.parse(trimmed);
                 const obj = Array.isArray(rawJson) ? (rawJson[0] || {}) : rawJson;
                 const rawItems = Array.isArray(obj.line_items || obj.items) ? (obj.line_items || obj.items) : [];
-                const lineItems = rawItems.map((it, idx) => {
-                    const qty = cleanOcrNumber(it.quantity ?? it.qty) ?? 1;
-                    const price = cleanOcrNumber(it.unit_price ?? it.price ?? it.rate);
-                    const rowTotal = cleanOcrNumber(it.total ?? it.amount) ?? (price !== null ? Math.round(qty * price * 100) / 100 : null);
-                    return {
-                        description: String(it.description || it.name || it.item || `Line Item ${idx + 1}`),
-                        quantity: qty,
-                        unit_price: price !== null ? price : (rowTotal !== null && qty ? Math.round((rowTotal / qty) * 100) / 100 : null),
-                        total: rowTotal
-                    };
-                });
+                const lineItems = rawItems
+                    .filter(it => it && typeof it === 'object' && !Array.isArray(it))
+                    .map((it) => {
+                        const qty = cleanOcrNumber(it.quantity ?? it.qty);
+                        const price = cleanOcrNumber(it.unit_price ?? it.price ?? it.rate);
+                        const rowTotal = cleanOcrNumber(it.total ?? it.amount) ?? (price !== null && qty !== null ? Math.round(qty * price * 100) / 100 : null);
+                        return {
+                            description: String(it.description || it.name || it.item || 'Not found'),
+                            quantity: qty,
+                            unit_price: price,
+                            total: rowTotal
+                        };
+                    });
                 const subtotal = cleanOcrNumber(obj.subtotal);
                 const taxAmount = cleanOcrNumber(obj.tax_amount ?? obj.tax);
                 const taxRate = cleanOcrNumber(obj.tax_rate);
@@ -365,21 +367,27 @@ Due Date: Upon completion`
             const vendorIdx = headers.findIndex(h => /vendor|merchant|company|supplier/.test(h));
             if (descIdx !== -1 || totalIdx !== -1 || priceIdx !== -1) {
                 const csvItems = [];
+                let csvStatedTotal = null;
                 let detectedVendor = '';
                 for (let i = 1; i < rawLines.length; i++) {
                     const cols = parseDelimitedRow(rawLines[i]);
                     if (!cols.length) continue;
                     if (!detectedVendor && vendorIdx !== -1 && cols[vendorIdx]) detectedVendor = cols[vendorIdx];
                     const desc = (descIdx !== -1 ? cols[descIdx] : cols[0]) || `Row ${i}`;
+                    if (/^(?:grand\s+total|subtotal|total|tax|vat|gst)\b/i.test(String(desc).trim())) {
+                        const stated = totalIdx !== -1 ? cleanOcrNumber(cols[totalIdx]) : null;
+                        if (stated !== null && /^grand\s+total|^total\b/i.test(String(desc).trim())) csvStatedTotal = stated;
+                        continue;
+                    }
                     const qty = qtyIdx !== -1 ? (parseFloat(String(cols[qtyIdx] || '1').replace(/[^0-9.-]/g, '')) || 1) : 1;
                     const unit = priceIdx !== -1 ? cleanOcrNumber(cols[priceIdx]) : null;
                     const rowTot = totalIdx !== -1 ? cleanOcrNumber(cols[totalIdx]) : (unit !== null ? Math.round(qty * unit * 100) / 100 : null);
                     csvItems.push({ description: desc, quantity: qty, unit_price: unit !== null ? unit : (rowTot !== null && qty ? Math.round((rowTot / qty) * 100) / 100 : null), total: rowTot });
                 }
                 if (csvItems.length > 0) {
-                    const sumTotal = Math.round(csvItems.reduce((sum, it) => sum + (Number(it.total) || 0), 0) * 100) / 100;
+                    const sumTotal = csvStatedTotal !== null ? csvStatedTotal : Math.round(csvItems.reduce((sum, it) => sum + (Number(it.total) || 0), 0) * 100) / 100;
                     const csvObj = {
-                        vendor_name: normalizeOcrField(detectedVendor || (state.uploadedFileName ? state.uploadedFileName.replace(/\.[^.]+$/, '') : '')),
+                        vendor_name: normalizeOcrField(detectedVendor),
                         document_type: docType === 'auto' ? 'Document' : docType,
                         invoice_number: 'Not found',
                         date: 'Not found',
@@ -434,7 +442,7 @@ Due Date: Upon completion`
 
         let invoiceNumber = 'Not found';
         const labeledInv = trimmed.match(/(?:INVOICE|RECEIPT|STATEMENT|SOW|ORDER|REC|BILL|DOC)\s*(?:#|No\.?|Number)?\s*:?\s*([A-Za-z0-9][A-Za-z0-9\-_]{1,24})/i);
-        if (labeledInv) {
+        if (labeledInv && !/^(?:date|dated|total|subtotal|tax|paid|due|amount)$/i.test(labeledInv[1].trim())) {
             invoiceNumber = labeledInv[1].trim();
         } else {
             const codeInv = trimmed.match(/\b([A-Za-z]{1,6}-\d{2,10}(?:-\d+)?)\b/);
@@ -523,7 +531,7 @@ Due Date: Upon completion`
         }
 
         let total = null;
-        const totalLabeled = trimmed.match(/(?:Grand\s+Total|Total\s+Paid|Total\s+Due|Total\s+Amount|Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i);
+        const totalLabeled = trimmed.match(/\b(?:Grand\s+Total|Total\s+Paid|Total\s+Due|Total\s+Amount|(?<!Sub)Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i);
         if (totalLabeled) {
             total = parseFloat(totalLabeled[1].replace(/,/g, ''));
         } else {
@@ -1276,7 +1284,7 @@ Due Date: Upon completion`
             const items = state.currentResult.line_items || [];
             const headers = ['Description', 'Quantity', 'UnitPrice', 'Total'];
             const rows = items.map(it => [
-                `"${(it.description || '').replace(/"/g, '""')}"`,
+                '"' + (/^[=+\-@\t\r]/.test(String(it.description || '')) ? "'" + String(it.description || '') : String(it.description || '')).replace(/"/g, '""') + '"',
                 it.quantity || 1,
                 it.unit_price || 0,
                 it.total || 0

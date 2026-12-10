@@ -28,15 +28,19 @@
     <base href="/">
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
     <link rel="manifest" href="/site.webmanifest">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="/assets/bundle.min.css?v=r5-20261210">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
+    <link rel="stylesheet" href="/assets/bundle.min.css?v=r6-20261210">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "headline": "Extracting Invoice Data Without Invented Totals | JEVEXA Blog", "description": "How JEVEXA Document OCR keeps missing tax or subtotal fields as Not found and flags arithmetic mismatches between line items and grand totals.", "url": "https://jevexaai.com/blog/invoice-ocr-without-invented-totals", "datePublished": "2026-12-08", "dateModified": "2026-12-10", "author": {"@type": "Organization", "name": "JEVEXA AI Automation Studio", "url": "https://jevexaai.com/"}, "publisher": {"@type": "Organization", "name": "JEVEXA AI Automation Studio", "url": "https://jevexaai.com/"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://jevexaai.com/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://jevexaai.com/blog"}, {"@type": "ListItem", "position": 3, "name": "Extracting Invoice Data Without Invented Totals | JEVEXA Blog", "item": "https://jevexaai.com/blog/invoice-ocr-without-invented-totals"}]}]}</script>
 </head>
 <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
     <div class="mesh-bg"><div class="mesh-blob blob-1"></div><div class="mesh-blob blob-2"></div><div class="mesh-blob blob-3"></div></div>
 
     <nav class="navbar scrolled" id="navbar">
@@ -59,7 +63,7 @@
         </div>
     </nav>
 
-    <main class="public-page">
+    <main id="main" class="public-page">
         <div class="container">
             <div class="page-hero">
                 <span class="page-tag"><i class="fas fa-file-lines"></i> Document OCR Guide · Dec 8, 2026</span>
@@ -114,9 +118,95 @@
         </div>
     </main>
 
-    <footer class="footer"><div class="container"><div class="footer-bottom"><p>© 2026 JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="/tools/ocr-extractor">Document OCR</a> · <a href="/privacy-policy">Privacy Policy</a></p></div></div><p style="text-align:center;font-size:13px;color:#94a3b8;">Support: <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a> · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></p>
-</footer>
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-top">
+                <div class="footer-brand">
+                    <a href="/" class="logo">
+                        <span class="logo-icon" aria-hidden="true">
+                            <svg class="jevexa-brand-mark" viewBox="0 0 36 36" fill="none" focusable="false">
+                                <polygon class="emblem-prism-outer" points="18,2.5 31.5,10.25 31.5,25.75 18,33.5 4.5,25.75 4.5,10.25" stroke="rgba(167,139,250,0.65)" stroke-width="1.25" fill="rgba(10,12,28,0.78)"/>
+                                <polygon class="emblem-prism-inner" points="18,6.5 28,12.25 28,23.75 18,29.5 8,23.75 8,12.25" stroke="rgba(34,211,238,0.34)" stroke-width="0.9"/>
+                                <path class="emblem-prism-facets" d="M18 2.5V6.5M31.5 10.25L28 12.25M31.5 25.75L28 23.75M18 33.5V29.5M4.5 25.75L8 23.75M4.5 10.25L8 12.25" stroke="rgba(196,181,253,0.32)" stroke-width="0.85"/>
+                                <path class="emblem-j-stroke" d="M16.5 10.5H23.2V20.6C23.2 24.1 20.8 26.2 17.2 26.2C14.7 26.2 12.8 25.1 11.9 23.1L14.5 21.6C15 22.7 15.9 23.3 17.1 23.3C18.9 23.3 19.9 22.3 19.9 20.4V13.3H16.5V10.5Z" fill="#F8FAFC"/>
+                                <circle class="emblem-node" cx="24.5" cy="10.2" r="2.2" fill="#22D3EE"/>
+                            </svg>
+                        </span>
+                        <div class="logo-texts">
+                            <span class="logo-text">JEVEXA</span>
+                            <span class="logo-sub">AI STUDIO</span>
+                        </div>
+                    </a>
+                    <p>Premium AI Automation Studio. Build once. Scale forever.</p>
+                    <div class="footer-business-info">
+                        <p><strong>JEVEXA (Individual / Sole Proprietorship)</strong></p>
+                        <p><i class="fas fa-location-dot" aria-hidden="true"></i> Yazman, Punjab, Pakistan</p>
+                        <p><i class="fas fa-phone" aria-hidden="true"></i> <a href="tel:+923237776107">+92 323 7776107</a></p>
+                        <p><i class="fas fa-envelope" aria-hidden="true"></i> Support &amp; Billing: <a href="mailto:support@jevexaai.com">support@jevexaai.com</a></p>
+                    </div>
+                    <form id="newsletterForm" class="newsletter-form" novalidate>
+                        <label for="newsletterEmail" class="newsletter-label">Get automation tips &amp; product updates</label>
+                        <div class="newsletter-row"><input id="newsletterEmail" type="email" placeholder="you@company.com" autocomplete="email" required aria-label="Email for newsletter"><button type="submit" class="btn btn-primary" aria-label="Subscribe"><i class="fas fa-arrow-right"></i></button></div>
+                        <p id="newsletterStatus" class="newsletter-status" role="status" aria-live="polite" hidden></p>
+                        <p class="newsletter-note">No spam. Unsubscribe anytime.</p>
+                    </form>
+                </div>
+                <div class="footer-links">
+                    <div>
+                        <h2>Guest Tools (6)</h2>
+                        <a href="/tools/ai-chatbot">01. AI Chat</a>
+                        <a href="/tools/content-generator">02. Content Generation</a>
+                        <a href="/tools/ocr-extractor">03. Document OCR</a>
+                        <a href="/tools/social-media-assistant">04. Social Media Assistant</a>
+                        <a href="/tools/business-analytics">05. Business Analytics</a>
+                        <a href="/tools/data-management">08. Data Management</a>
+                    </div>
+                    <div>
+                        <h2>Account Tools (4)</h2>
+                        <a href="/tools/team-admin">06. Team Admin</a>
+                        <a href="/tools/workflow-automation">07. Workflow Automation</a>
+                        <a href="/tools/mini-crm">09. Mini CRM</a>
+                        <a href="/tools/outreach-generator">10. Email &amp; Outreach AI</a>
+                        <a href="/login" data-auth-action="login">Login</a>
+                        <a href="/signup" data-auth-action="signup">Get Started</a>
+                    </div>
+                    <div>
+                        <h2>Company</h2>
+                        <a href="/pricing">Pricing</a>
+                        <a href="/blog">Blog &amp; Guides</a>
+                        <a href="/about">About Us</a>
+                        <a href="/security">Security</a>
+                        <a href="/contact">Contact</a>
+                    </div>
+                    <div>
+                        <h2>AI Tools</h2>
+                        <a href="/tools/ai-chatbot">AI Chatbot</a>
+                        <a href="/tools/content-generator">Content Generator</a>
+                        <a href="/tools/ocr-extractor">Document OCR</a>
+                        <a href="/tools/business-analytics">Business Analytics</a>
+                        <a href="/tools/mini-crm">Mini CRM</a>
+                        <a href="/#features">All 10 Tools</a>
+                    </div>
+                    <div>
+                        <h2>Legal</h2>
+                        <a href="/terms">Terms of Service</a>
+                        <a href="/privacy-policy">Privacy Policy</a>
+                        <a href="/refund-policy">Refund Policy</a>
+                        <a href="/service-delivery-policy">Service Delivery Policy</a>
+                    </div>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>© <span id="year">2026</span> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan. All rights reserved. · Email Support: Response within 24 hours (Mon–Sat)</p>
+                <div class="socials">
+                    <a href="mailto:support@jevexaai.com" class="social" aria-label="Email JEVEXA Support"><i class="fas fa-envelope"></i></a>
+                    <a href="/pricing" class="social" aria-label="Pricing and Plans"><i class="fas fa-tags"></i></a>
+                    <a href="/contact" class="social" aria-label="Contact JEVEXA"><i class="fas fa-headset"></i></a>
+                </div>
+            </div>
+        </div>
+    </footer>
     <script src="/config.js" onerror="this.remove()"></script>
-    <script defer src="/assets/js/nav-auth.min.js?v=r5-20261210"></script>
+    <script defer src="/assets/js/nav-auth.min.js?v=r6-20261210"></script>
 </body>
 </html>

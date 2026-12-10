@@ -871,7 +871,7 @@
                             },
                             body: JSON.stringify({
                                 id: leadId,
-                                stage: 'Contacted',
+                                stage: 'Active',
                                 reminder_at: followupDate
                             })
                         });
@@ -883,7 +883,7 @@
                     await window.supabaseClient
                         .from('crm_leads')
                         .update({
-                            stage: 'Contacted',
+                            stage: 'Active',
                             last_contacted_at: new Date().toISOString(),
                             next_followup_at: followupDate,
                             updated_at: new Date().toISOString()

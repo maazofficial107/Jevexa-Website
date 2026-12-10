@@ -973,6 +973,7 @@ function closeLogin(clearPending = false) {
         if (resetEmail) resetEmail.value = '';
         const recNewPw = document.getElementById('recoveryNewPassword');
         if (recNewPw) recNewPw.value = '';
+        modal.querySelectorAll('input[type="text"][id*="assword"]').forEach(el => { el.type = 'password'; });
         const recConfirmPw = document.getElementById('recoveryConfirmPassword');
         if (recConfirmPw) recConfirmPw.value = '';
         const forgotStatus = document.getElementById('forgotResetStatus');
@@ -1227,6 +1228,7 @@ function validateAuthField(fieldId) {
     if (fieldId === 'loginPassword') {
         if (!val) { setFieldError('loginPassword', 'loginPasswordError', isSignupMode ? 'Please create a password.' : 'Please enter your password.'); return false; }
         if (isSignupMode && val.length < 8) { setFieldError('loginPassword', 'loginPasswordError', 'Password must be at least 8 characters.'); return false; }
+        if (isSignupMode && !val.trim()) { setFieldError('loginPassword', 'loginPasswordError', 'Password cannot be only spaces.'); return false; }
         setFieldError('loginPassword', 'loginPasswordError', '');
         return true;
     }
@@ -2763,7 +2765,9 @@ function openSettingsView(user) {
         return;
       }
       if (actionName === 'reset-preferences') {
-        ['compact','confirmations','reduce_motion'].forEach(key => localStorage.removeItem(userKey + key));
+        ['compact','confirmations','reduce_motion','theme'].forEach(key => localStorage.removeItem(userKey + key));
+        localStorage.removeItem('jevexaTheme');
+        document.documentElement.setAttribute('data-jevexa-theme', 'dark');
         document.documentElement.classList.remove('jevexa-reduce-motion','jevexa-compact');
         render('preferences');
         showToast('Preferences reset.');
@@ -2827,6 +2831,9 @@ function openSettingsView(user) {
         document.documentElement.classList.toggle('jevexa-compact', target.checked);
       } else if (target.id === 'settingsConfirmations') {
         localStorage.setItem(userKey + 'confirmations', String(target.checked));
+      }
+      if (localStorage.getItem(userKey + 'confirmations') !== 'false') {
+        showToast('Setting saved.');
       }
     });
 
@@ -4122,11 +4129,19 @@ if (newsletterForm) {
         setNewsletterStatus('');
 
         try {
-            const res = await fetch('/api/newsletter', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email })
-            });
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 12000);
+            let res;
+            try {
+                res = await fetch('/api/newsletter', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email }),
+                    signal: controller.signal
+                });
+            } finally {
+                clearTimeout(timer);
+            }
             const data = await res.json().catch(() => ({}));
             if (res.ok && data.success === true) {
                 const okMsg = data.message || 'Thank you for subscribing to Jevexa updates!';
@@ -5136,14 +5151,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r5-20261210', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r5-20261210', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r5-20261210', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r5-20261210', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r5-20261210', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r5-20261210', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r5-20261210', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r5-20261210', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     const workspaceModulePromises = new Map();
 

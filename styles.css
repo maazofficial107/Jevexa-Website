@@ -13,6 +13,7 @@
     --text-heading: #f8f7ff;
     --text-body: #cbd5e1;
     --text-muted: #a0a0c0;
+    --text-secondary: #a0a0c0;
     --primary: #8b5cf6;
     --primary-light: #a78bfa;
     --cyan: #22d3ee;
@@ -224,7 +225,7 @@ button, input, textarea { font-family: inherit; }
     outline-offset: 3px;
 }
 .btn-primary {
-    background: var(--gradient);
+    background: linear-gradient(135deg, #6d28d9 0%, #0369a1 50%, #a21caf 100%);
     color: #fff;
     box-shadow: 0 4px 30px rgba(139, 92, 246, 0.4);
 }
@@ -14194,3 +14195,23 @@ h3[id],
 
 /* Round 3: [hidden] must win over display:flex banner/notice rules. */
 .demo-preview-banner[hidden], .analytics-table-notice[hidden] { display: none !important; }
+
+
+/* ===== Round 6: accessibility, tap targets, footer headings ===== */
+.footer-links h2,
+.footer-links-group h2 { font-size: 14px; font-weight: 700; margin-bottom: 16px; color: var(--text); }
+.footer-links a,
+.footer-links-group a { padding: 6px 0; }
+.mobile-toggle { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid rgba(34, 211, 238, 0.9);
+    outline-offset: 3px;
+}
+@media (max-width: 768px) {
+    input, select, textarea { font-size: 16px !important; }
+}

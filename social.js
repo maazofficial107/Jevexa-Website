@@ -849,11 +849,12 @@
                 return;
             }
             const headers = ['Platform', 'Date', 'Status', 'Content'];
+            const csvCell = (val) => { const t = String(val ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
             const rows = state.scheduledCalendar.map(c => [
-                c.platform,
-                c.scheduledFor,
-                c.status,
-                `"${(c.content || '').replace(/"/g, '""')}"`
+                csvCell(c.platform),
+                csvCell(c.scheduledFor),
+                csvCell(c.status),
+                csvCell(c.content || '')
             ].join(','));
             const csv = [headers.join(','), ...rows].join('\n');
             downloadFile(`Jevexa_Content_Calendar_${new Date().toISOString().split('T')[0]}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8;');

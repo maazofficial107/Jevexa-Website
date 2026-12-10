@@ -106,7 +106,23 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
     }
 
     function cleanDatasetLocally(csvText, operations = {}, dedupKey = 'Email') {
-        const { headers, rows: rawRows } = parseDelimitedRecords(csvText);
+        let headers;
+        let rawRows;
+        const trimmedInput = String(csvText || '').trim();
+        if (trimmedInput.startsWith('[') || trimmedInput.startsWith('{')) {
+            try {
+                const parsedJson = JSON.parse(trimmedInput);
+                const list = Array.isArray(parsedJson) ? parsedJson : [parsedJson];
+                const objects = list.filter(item => item && typeof item === 'object' && !Array.isArray(item));
+                headers = [...new Set(objects.flatMap(item => Object.keys(item)))];
+                rawRows = objects.map(item => headers.map(h => item[h] === null || item[h] === undefined ? '' : String(item[h])));
+            } catch (_) {
+                headers = [];
+                rawRows = [];
+            }
+        } else {
+            ({ headers, rows: rawRows } = parseDelimitedRecords(csvText));
+        }
         if (!headers.length || !rawRows.length) {
             return {
                 records: [],
@@ -486,10 +502,16 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     processBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Clean & Normalize Dataset';
                 }
                 if (statusEl) {
+                    if (localResult.summary.cleanedCount === 0) {
+                    statusEl.textContent = 'No records could be parsed. Please check the format and try again.';
+                    statusEl.className = 'data-status-msg error';
+                    window.showToast?.('No records could be parsed from that input.');
+                } else {
                     statusEl.textContent = `Cleaned ${localResult.summary.cleanedCount} records (${localResult.summary.duplicatesRemoved} duplicates purged). All 6 counters updated!`;
                     statusEl.className = 'data-status-msg success';
+                    window.showToast?.('Dataset cleaned and normalized successfully!');
                 }
-                window.showToast?.('Dataset cleaned and normalized successfully!');
+                }
             }, 300);
             return;
         }
@@ -769,8 +791,9 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
         bindSafe(downloadCsvBtn, 'click', () => {
             if (!ensureCleanedRecordsForExport()) return;
             const headers = Object.keys(state.cleanedRecords[0] || {});
-            const rows = state.cleanedRecords.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','));
-            const csv = [headers.join(','), ...rows].join('\n');
+            const csvCell = (val) => { const t = String(val ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
+            const rows = state.cleanedRecords.map(r => headers.map(h => csvCell(r[h])).join(','));
+            const csv = [headers.map(csvCell).join(','), ...rows].join('\n');
             downloadFile(`Jevexa_Cleaned_Dataset_${new Date().toISOString().split('T')[0]}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8;');
             window.showToast?.('Cleaned dataset downloaded as CSV!');
             if (statusEl) {

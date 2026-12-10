@@ -192,13 +192,14 @@
         return null;
     }
 
-    function loadCachedContacts() {
+    function loadCachedContacts(userId) {
         try {
             const raw = sessionStorage.getItem(CACHE_KEY);
-            if (raw) {
+            if (raw && userId) {
                 const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    state.contacts = parsed;
+                // Cache is user-scoped: never render another account's contacts.
+                if (parsed && parsed.userId === userId && Array.isArray(parsed.contacts) && parsed.contacts.length > 0) {
+                    state.contacts = parsed.contacts;
                     renderAll();
                     return true;
                 }
@@ -209,21 +210,27 @@
 
     function saveCachedContacts() {
         try {
-            sessionStorage.setItem(CACHE_KEY, JSON.stringify(state.contacts));
+            if (!state.currentUserId) return;
+            sessionStorage.setItem(CACHE_KEY, JSON.stringify({ userId: state.currentUserId, contacts: state.contacts }));
         } catch (_) {}
     }
 
     // Load contacts via Worker API
     async function fetchContacts() {
-        if (state.contacts.length === 0) {
-            loadCachedContacts();
-        }
-
         const session = await getSession();
         if (!session?.user?.id) {
             state.contacts = [];
+            state.currentUserId = null;
+            try { sessionStorage.removeItem(CACHE_KEY); } catch (_) {}
             renderAll();
             return;
+        }
+        if (state.currentUserId !== session.user.id) {
+            state.contacts = [];
+            state.currentUserId = session.user.id;
+        }
+        if (state.contacts.length === 0) {
+            loadCachedContacts(session.user.id);
         }
 
         state.isLoadingContacts = true;
@@ -775,11 +782,8 @@
 
         state.contacts.forEach(contact => {
             const row = headers.map(h => {
-                let val = contact[h] ?? '';
-                if (typeof val === 'string') {
-                    val = `"${val.replace(/"/g, '""')}"`;
-                }
-                return val;
+                const t = String(contact[h] ?? '');
+                return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"';
             });
             csvRows.push(row.join(','));
         });

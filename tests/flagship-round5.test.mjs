@@ -116,14 +116,14 @@ test("Round5 social: snippet never dangles currency, calendar starts today", asy
   assert.match(socialJs, /seen\.has\(words\[i\]\.toLowerCase\(\)\) && seen\.has\(words\[i \+ 1\]\.toLowerCase\(\)\)/);
 });
 
-test("Round5 polish: neutral placeholder, aria labels, r5 assets, scroll spacing", async () => {
+test("Round5 polish: neutral placeholder, aria labels, r6 assets, scroll spacing", async () => {
   const contact = await read("contact.html");
   assert.doesNotMatch(contact, /Alex Mercer/);
   assert.match(contact, /placeholder="Your full name"/);
   const index = await read("index.html");
   assert.match(index, /id="crmDrawerEditBtn"[^>]*aria-label="Edit Contact"/);
   assert.match(index, /id="crmDrawerDeleteBtn"[^>]*aria-label="Delete Contact"/);
-  assert.match(index, /\?v=r5-20261210/);
+  assert.match(index, /\?v=r6-20261210/);
   assert.doesNotMatch(index, /\?v=r4-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /\.scroll-indicator \{\s*grid-column: 1 \/ -1;\s*justify-self: center;\s*margin: 72px auto 0;/);

@@ -68,7 +68,9 @@
                 const rawPersisted = localStorage.getItem('jevexa_persisted_session');
                 if (rawPersisted) {
                     const parsed = JSON.parse(rawPersisted);
-                    if (parsed?.user?.id) user = parsed.user;
+                    const ts = Number(parsed?.timestamp) || 0;
+                    const fresh = !ts || (Date.now() - ts) < 7 * 24 * 60 * 60 * 1000;
+                    if (parsed?.user?.id && fresh) user = parsed.user;
                 }
             }
         } catch (_) {}
@@ -498,8 +500,56 @@
         }
     }
 
+    function initNewsletter() {
+        const form = document.getElementById('newsletterForm');
+        if (!form || form.dataset.navAuthBound === 'true') return;
+        form.dataset.navAuthBound = 'true';
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('newsletterEmail');
+            const statusEl = document.getElementById('newsletterStatus');
+            const btn = form.querySelector('button[type="submit"]');
+            const email = input?.value?.trim() || '';
+            const setStatus = (msg, isError) => {
+                if (!statusEl) return;
+                statusEl.textContent = msg;
+                statusEl.hidden = !msg;
+                statusEl.className = `newsletter-status ${isError ? 'is-error' : 'is-success'}`;
+            };
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                setStatus('Please enter a valid email address.', true);
+                input?.focus();
+                return;
+            }
+            if (btn) btn.disabled = true;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 12000);
+            try {
+                const res = await fetch('/api/newsletter', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email }),
+                    signal: controller.signal
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success === true) {
+                    setStatus(data.message || 'Thank you for subscribing to Jevexa updates!', false);
+                    form.reset();
+                } else {
+                    setStatus(data.error || 'Newsletter subscription is unavailable right now. Please try again later.', true);
+                }
+            } catch (_) {
+                setStatus('Could not connect to newsletter service. Please try again.', true);
+            } finally {
+                clearTimeout(timer);
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
+
     function init() {
         initMobileNav();
+        initNewsletter();
         const sessionInfo = readAuthSessionFromStorage();
         renderStandaloneNavAuth(sessionInfo);
         if (sessionInfo) {
@@ -508,6 +558,8 @@
     }
 
     window.addEventListener('storage', (event) => {
+        authRevision++;
+        if (balanceAbortController) { try { balanceAbortController.abort(); } catch (_) {} }
         if (!event.key || event.key === 'jevexa_persisted_session' || event.key === 'jevexa_persisted_credits' || (event.key.startsWith('sb-') && event.key.endsWith('-auth-token'))) {
             const sessionInfo = readAuthSessionFromStorage();
             renderStandaloneNavAuth(sessionInfo);

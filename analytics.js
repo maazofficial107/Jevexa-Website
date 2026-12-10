@@ -619,8 +619,8 @@
         const aov = totalOrders > 0 ? Math.round(totalRev / totalOrders) : Math.round(totalRev / Math.max(1, records.length));
 
         // Growth: compare second half of rows with first half
-        let momGrowth = 12.0;
-        let momGrowthIsProxy = true;
+        let momGrowth = null;
+        let momGrowthIsProxy = false;
         if (records.length >= 4) {
             const mid = Math.floor(records.length / 2);
             const firstHalfRev = records.slice(0, mid).reduce((acc, r) => acc + (cols.revenue ? parseNum(r[cols.revenue]) : 0), 0);
@@ -2392,7 +2392,7 @@
                     ? ['Product Title', 'Category', 'Price', 'Compare-At Price', 'Discount Savings', 'Discount %', 'Source']
                     : ['Period / Item', 'Orders / Users', 'Gross Revenue', 'Expenses / Spend', 'Net Profit', 'Margin %', 'Growth %'];
 
-                const escCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+                const escCsv = val => { const t = String(val ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
                 const csvLines = rows.map(r => [
                     r.period,
                     r.orders,
@@ -2446,7 +2446,7 @@
             const headers = ['KPI Metric', 'Value', 'Time Horizon'];
             const tf = state.kpis?.timeframe || 'Last 90 Days';
             const curr = state.activeCurrency;
-            const escCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+            const escCsv = val => { const t = String(val ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
 
             const rows = [
                 ['Monthly Recurring Revenue (MRR)', formatCurrency(state.kpis?.mrr, curr), tf],

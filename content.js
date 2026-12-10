@@ -410,6 +410,9 @@
                     }
                     throw new Error(payload.error || 'Guest content preview could not be completed.');
                 }
+                if (!String(payload.content || '').trim()) {
+                    throw new Error('Guest content preview returned an empty response. Please try again.');
+                }
                 const nextUsed = setGuestContentTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
                 const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - nextUsed);
                 void syncGuestContentBanner();

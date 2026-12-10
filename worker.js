@@ -509,6 +509,8 @@ const CHAT_BURST_RATE_WINDOW_MS = 60_000;
 const CHAT_BURST_RATE_LIMIT = 60;
 const chatBurstRequests = new Map();
 const fetchUrlRequests = new Map();
+const crmScoreRequests = new Map();
+const guestRequests = new Map();
 const CONTENT_MAX_TOKENS = { short: 300, medium: 700, long: 1200 };
 const CONTENT_TYPES = ["blog", "caption", "email", "product", "social"];
 const CONTENT_TONES = ["professional", "friendly", "casual", "persuasive"];
@@ -1015,13 +1017,15 @@ async function verifyTurnstileGraceful(request, env, token = "") {
   const secret = String(env?.TURNSTILE_SECRET_KEY || "").trim();
   const provided = typeof token === "string" && token.trim() ? token.trim() : (request.headers.get("cf-turnstile-response") || "").trim();
   // Fail gracefully so valid logged-in users or automated API sessions without Turnstile secret/widget never get locked out.
-  if (!secret || !provided) return { ok: true, skipped: true };
+  if (!secret) return { ok: true, skipped: true };
+  if (!provided) return { ok: false, codes: ["missing-input-response"] };
   try {
     const ip = request.headers.get("CF-Connecting-IP") || "";
     const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ secret, response: provided, ...(ip ? { remoteip: ip } : {}) })
+      body: new URLSearchParams({ secret, response: provided, ...(ip ? { remoteip: ip } : {}) }),
+      signal: AbortSignal.timeout(5000)
     });
     if (!verifyRes.ok) return { ok: true, skipped: true };
     const result = await verifyRes.json().catch(() => null);
@@ -3513,6 +3517,9 @@ function parseWorkflowPayload(body) {
   if (!steps.length) {
     return { error: "At least one workflow step is required." };
   }
+  if (steps.some(step => !step || typeof step !== "object" || Array.isArray(step))) {
+    return { error: "Each workflow step must be an object." };
+  }
   const inputData = (body?.inputData && typeof body.inputData === "object") ? body.inputData : {};
   const stepFactor = 1.0 + Math.min(1.5, steps.length * 0.1);
   const estimatedTokens = Math.min(15000, Math.max(1000, Math.ceil((500 + steps.length * 500) * stepFactor)));
@@ -3686,6 +3693,10 @@ function thinkingTierError(level, accountTier) {
 }
 
 async function readRequestJson(request, maxBytes = 65536) {
+  const contentType = String(request.headers.get("Content-Type") || "").toLowerCase();
+  if (contentType && !contentType.includes("application/json")) {
+    return { error: "Content-Type must be application/json.", status: 415 };
+  }
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > maxBytes) return { error: "Request payload is too large.", status: 413 };
   try {
@@ -5648,6 +5659,9 @@ async function handleGuestChat(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+    return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
+  }
 
   const parsedBody = await readRequestJson(request, 32_768);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -5796,6 +5810,9 @@ async function handleGuestContent(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+    return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
+  }
 
   const parsedBody = await readRequestJson(request, 8192);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -5910,8 +5927,8 @@ async function handleCrmScore(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!allowWindowRateLimit(fetchUrlRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
-    return json({ error: "Too many URL fetch requests. Please wait a minute and try again." }, 429);
+  if (!allowWindowRateLimit(crmScoreRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+    return json({ error: "Too many CRM score requests. Please wait a minute and try again." }, 429);
   }
 
   const parsedBody = await readRequestJson(request, 16384);
@@ -7555,7 +7572,7 @@ function deterministicOcrExtract(text, docType, currency) {
       }
     }
 
-    const totalMatch = trimmed.match(/(?:Grand Total|Total Paid|Total Due|Total Amount|Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+\.[0-9]{1,2}|[0-9,]+)/i);
+    const totalMatch = trimmed.match(/\b(?:Grand Total|Total Paid|Total Due|Total Amount|(?<!Sub)Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+\.[0-9]{1,2}|[0-9,]+)/i);
     if (totalMatch) {
       totalAmount = parseFloat(totalMatch[1].replace(/,/g, ""));
     } else {
@@ -8639,21 +8656,36 @@ function isBlockedSsrfHost(urlObj) {
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
+    if (a === 192 && b === 0) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
     if (a >= 224) return true;
   }
-  if (
-    host === "::" ||
-    host === "::1" ||
-    host.startsWith("fe80:") ||
-    host.startsWith("fc") ||
-    host.startsWith("fd") ||
-    host.startsWith("::ffff:127.") ||
-    host.startsWith("::ffff:10.") ||
-    host.startsWith("::ffff:169.254.") ||
-    host.startsWith("::ffff:192.168.") ||
-    host.startsWith("::ffff:172.")
-  ) {
-    return true;
+  if (host.includes(":")) {
+    // IPv6: loopback/unspecified, link-local fe80::/10, unique-local fc00::/7,
+    // and IPv4-mapped addresses (URL parser normalizes ::ffff:127.0.0.1 to
+    // ::ffff:7f00:1, so decode the mapped hex form too).
+    if (host === "::" || host === "::1") return true;
+    const first = parseInt(host.split(":")[0] || "0", 16);
+    if ((first & 0xffc0) === 0xfe80) return true;
+    if ((first & 0xfe00) === 0xfc00) return true;
+    const mappedHex = host.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    const mappedDec = host.match(/^::ffff:(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    let octets = null;
+    if (mappedHex) {
+      const hi = parseInt(mappedHex[1], 16), lo = parseInt(mappedHex[2], 16);
+      octets = [hi >> 8, hi & 255, lo >> 8, lo & 255];
+    } else if (mappedDec) {
+      octets = mappedDec.slice(1).map(Number);
+    }
+    if (octets) {
+      const [a, b] = octets;
+      if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+      if (a === 100 && b >= 64 && b <= 127) return true;
+      if (a === 169 && b === 254) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 192 && (b === 168 || b === 0)) return true;
+      if (a === 198 && (b === 18 || b === 19)) return true;
+    }
   }
   return false;
 }
@@ -8715,6 +8747,9 @@ async function handleAnalyticsFetchUrl(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!allowWindowRateLimit(fetchUrlRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+    return json({ error: "Too many URL fetch requests. Please wait a minute and try again." }, 429);
+  }
 
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -8723,7 +8758,7 @@ async function handleAnalyticsFetchUrl(request, env) {
   if (!rawUrl) {
     return json({ error: "Please enter a valid website URL or Google Sheets link." }, 400);
   }
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawUrl) && !/^https?:\/\//i.test(rawUrl)) {
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawUrl) && !/^https?:\/\//i.test(rawUrl) && !/^[a-zA-Z0-9.-]+:\d+(\/|$)/.test(rawUrl)) {
     return json({ error: "Blocked URL scheme. Only http:// and https:// URLs are allowed." }, 400);
   }
 
@@ -8739,7 +8774,7 @@ async function handleAnalyticsFetchUrl(request, env) {
   }
 
   // 1. Google Sheets Detection & Automated CSV Export Conversion
-  const isGoogleSheet = targetUrl.hostname.includes("docs.google.com") && targetUrl.pathname.includes("/spreadsheets/");
+  const isGoogleSheet = targetUrl.hostname === "docs.google.com" && targetUrl.pathname.includes("/spreadsheets/");
 
   if (isGoogleSheet) {
     let exportUrl = "";
@@ -8751,7 +8786,7 @@ async function handleAnalyticsFetchUrl(request, env) {
       const gidHashMatch = targetUrl.hash.match(/gid=([0-9]+)/);
       if (gidHashMatch) gid = gidHashMatch[1];
     }
-    const gidParam = gid ? `&gid=${gid}` : "";
+    const gidParam = /^\d+$/.test(gid) ? `&gid=${gid}` : "";
 
     if (pubMatch) {
       exportUrl = `https://docs.google.com/spreadsheets/d/e/${pubMatch[1]}/pub?output=csv${gidParam}`;
@@ -8909,16 +8944,17 @@ async function handleAnalyticsFetchUrl(request, env) {
         const shopifyProductsUrl = new URL("/products.json?limit=50", targetUrl.origin).href;
         const shopifyController = new AbortController();
         const shopifyTimeout = setTimeout(() => shopifyController.abort(), 3500);
-        const shopifyRes = await fetch(shopifyProductsUrl, {
+        const { res: shopifyRes, text: shopifyText } = await fetchPublicUrlCapped(shopifyProductsUrl, {
           headers: {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) JevexaBot/2.0",
             "Accept": "application/json"
           },
-          signal: shopifyController.signal
+          signal: shopifyController.signal,
+          maxBytes: 2 * 1024 * 1024
         });
         clearTimeout(shopifyTimeout);
         if (shopifyRes.ok) {
-          const shopifyData = await shopifyRes.json();
+          const shopifyData = JSON.parse(shopifyText || "{}");
           if (Array.isArray(shopifyData?.products)) {
             shopifyData.products.forEach(p => {
               const variant = p.variants?.[0] || {};
@@ -9062,7 +9098,7 @@ async function handleAnalyticsFetchUrl(request, env) {
   } catch (err) {
     clearTimeout(timeout);
     return json({
-      error: `Could not fetch website (${err.name === "AbortError" ? "timeout after 9s" : err.message}). Please verify the domain is online.`
+      error: `Could not fetch website (${err.name === "AbortError" ? "timeout after 9s" : "fetch failed"}). Please verify the domain is online.`
     }, 502);
   }
 }
@@ -11227,11 +11263,12 @@ async function handleMemories(request, env) {
         }
       );
       const patched = await readJsonResponse(patchRes);
-      if (patchRes.ok) {
-        return json({ ok: true, memory: Array.isArray(patched) ? patched[0] : patched });
+      if (patchRes.ok && Array.isArray(patched) && patched.length > 0) {
+        return json({ ok: true, memory: patched[0] });
       }
+      if (patchRes.ok) return json({ error: "Memory not found." }, 404);
     } catch (_) {}
-    return json({ ok: true, memory: { id, ...updatePayload } });
+    return json({ error: "Memory could not be updated. Please try again later." }, 502);
   }
 
   if (request.method === "DELETE") {
@@ -11240,12 +11277,15 @@ async function handleMemories(request, env) {
     if (!id) return json({ error: "Memory ID is required." }, 400);
 
     try {
-      await sbRequest(
+      const delRes = await sbRequest(
         cfg,
         `/rest/v1/user_memories?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}`,
         { method: "DELETE" }
       );
-    } catch (_) {}
+      if (!delRes.ok) return json({ error: "Memory could not be deleted. Please try again later." }, 502);
+    } catch (_) {
+      return json({ error: "Memory could not be deleted. Please try again later." }, 502);
+    }
     return json({ ok: true, deleted: id });
   }
 
@@ -11341,7 +11381,9 @@ async function handleChatSessions(request, env) {
     const pinned = Boolean(s.pinned);
     const languageOverride = typeof s.languageOverride === "string" ? s.languageOverride.slice(0, 24) : null;
     const messages = sanitizeSessionMessages(s.messages);
-    const updatedAtIso = new Date(Number.isFinite(s.updatedAt) ? s.updatedAt : Date.now()).toISOString();
+    const rawUpdatedAt = Number.isFinite(s.updatedAt) ? s.updatedAt : Date.now();
+    const safeUpdatedAt = Math.min(Math.max(rawUpdatedAt, 0), Date.now() + 24 * 60 * 60 * 1000);
+    const updatedAtIso = new Date(safeUpdatedAt).toISOString();
 
     try {
       // Ownership check: service-role upsert on id alone would let a user
@@ -11351,7 +11393,10 @@ async function handleChatSessions(request, env) {
         `/rest/v1/chat_sessions?select=user_id&id=eq.${encodeURIComponent(id)}&limit=1`
       );
       const existingRows = await readJsonResponse(existingRes);
-      if (existingRes.ok && Array.isArray(existingRows) && existingRows.length > 0
+      if (!existingRes.ok) {
+        return json({ error: "Could not verify session ownership. Please try again later." }, 502);
+      }
+      if (Array.isArray(existingRows) && existingRows.length > 0
           && existingRows[0]?.user_id && existingRows[0].user_id !== user.id) {
         return json({ error: "This session belongs to another account." }, 403);
       }
@@ -11830,14 +11875,18 @@ export default {
 
     // Never serve source/config/database files as static assets, even if
     // .assetsignore is bypassed or a file is tracked by mistake.
-    if (/^\/(worker\.js|wrangler\.jsonc|package(-lock)?\.json|\.dev\.vars.*|\.env.*|\.assetsignore|\.gitignore)$/i.test(url.pathname)
-        || /^\/(supabase|tests|scripts|\.wrangler-dry|\.git|node_modules)\//i.test(url.pathname)
-        || /\.map$/i.test(url.pathname)) {
+    let decodedPath = url.pathname;
+    try { decodedPath = decodeURIComponent(url.pathname); } catch (_) {}
+    decodedPath = decodedPath.replace(/\/{2,}/g, "/");
+    if (/^\/(worker\.js|wrangler\.jsonc|package(-lock)?\.json|\.dev\.vars.*|\.env.*|\.assetsignore|\.gitignore|_headers)$/i.test(decodedPath)
+        || /^\/(supabase|tests|scripts|\.wrangler-dry|\.git|\.vscode|node_modules)\//i.test(decodedPath)
+        || /^\/\./.test(decodedPath)
+        || /\.(map|md|sql|mjs)$/i.test(decodedPath)) {
       return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
     }
 
-    // Handle CORS preflight for everything
-    if (request.method === "OPTIONS") {
+    // Handle CORS preflight for API routes only
+    if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
       return new Response(null, { status: 204, headers: JSON_HEADERS });
     }
 
@@ -12174,8 +12223,13 @@ export default {
       const isLongCacheMedia = /\.(png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf)$/i.test(url.pathname);
       const isRevalidateAsset = /\.(?:js|css|xml|txt)$/i.test(url.pathname);
       const isSitemapOrRobots = url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt";
-      const cacheControl = isSitemapOrRobots
+      const isVersionedAsset = url.searchParams.has("v") && /\.(?:js|css)$/i.test(url.pathname);
+      const cacheControl = assetResponse.status === 404
+        ? "no-store"
+        : isSitemapOrRobots
         ? "no-store, max-age=0, must-revalidate"
+        : isVersionedAsset
+        ? "public, max-age=31536000, immutable"
         : isHtml || isRevalidateAsset
         ? "public, max-age=0, must-revalidate"
         : isLongCacheMedia

@@ -702,12 +702,13 @@
             return;
         }
         const headers = ['Workflow Name', 'Steps Count', 'Duration (ms)', 'Status', 'Timestamp'];
+        const csvCell = (val) => { const t = String(val ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
         const rows = state.runs.map(r => [
-            `"${String(r.name).replace(/"/g, '""')}"`,
-            r.stepsCount,
-            r.durationMs,
-            `"${r.status}"`,
-            `"${r.timestamp}"`
+            csvCell(r.name),
+            Number(r.stepsCount) || 0,
+            Number(r.durationMs) || 0,
+            csvCell(r.status),
+            csvCell(r.timestamp)
         ].join(','));
         const csv = [headers.join(','), ...rows].join('\n');
         const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });

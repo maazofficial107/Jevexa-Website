@@ -532,14 +532,13 @@
             return;
         }
 
-        if (submitBtn) submitBtn.disabled = true;
-
         if (window.JEVEXA_CONNECTIVITY?.isOnline() === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
             setAdminStatus('You are currently offline. Please reconnect to sync team members.', 'error');
             window.showToast?.('⚠️ You are currently offline. Reconnect to manage workspace team.');
             return;
         }
 
+        if (submitBtn) submitBtn.disabled = true;
         try {
             const session = await getSession();
             if (!session) {
@@ -557,14 +556,14 @@
                     timestamp: new Date().toISOString(),
                     action: "Member Invited",
                     actor: "Workspace Admin",
-                    details: `Dispatched workspace invitation to ${email} as ${role}`,
-                    status: "Success"
+                    details: `Saved pending invite locally for ${email} as ${role} (not sent)`,
+                    status: "Local"
                 });
                 renderMembers();
                 renderAuditLogs();
                 closeInviteModal();
-                setAdminStatus(`Invitation dispatched to ${email} as ${role} (${state.members.length}/${state.maxSeats} seats used).`, 'success');
-                window.showToast?.(`Invitation dispatched to ${email} as ${role}!`);
+                setAdminStatus(`Invite saved locally for ${email} as ${role} — sign in to send invitations.`, 'info');
+                window.showToast?.(`Invite saved locally for ${email} — not sent yet.`);
                 return;
             }
 
@@ -640,15 +639,15 @@
                     timestamp: new Date().toISOString(),
                     action: "Member Invited",
                     actor: "Workspace Admin",
-                    details: `Dispatched workspace invitation to ${email} as ${role}`,
-                    status: "Success"
+                    details: `Saved pending invite locally for ${email} as ${role} (not sent)`,
+                    status: "Local"
                 });
                 saveCachedTeam();
                 renderMembers();
                 renderAuditLogs();
                 closeInviteModal();
-                setAdminStatus(`Invitation saved locally for ${email} as ${role}.`, 'info');
-                window.showToast?.(`Invitation sent to ${email} as ${role}!`);
+                setAdminStatus(`Invitation saved locally for ${email} as ${role} — not sent yet.`, 'info');
+                window.showToast?.(`Invitation saved locally for ${email} — not sent yet.`);
             }
         } finally {
             if (submitBtn) submitBtn.disabled = false;
@@ -703,7 +702,7 @@
             const timestamp = new Date().toISOString().split('T')[0];
             const lines = [];
 
-            const escCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+            const escCsv = val => { const t = String(val ?? ''); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
 
             // 1. Team Roster Header & Rows
             lines.push('"# WORKSPACE TEAM MEMBERS"');

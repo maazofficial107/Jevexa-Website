@@ -804,8 +804,8 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<pre id="contentOutput"/);
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
-  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js?v=r5-20261210"></script>'), html.indexOf('<script src="/credits.js"></script>'));
-  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js?v=r5-20261210"></script>'), html.indexOf('<script src="/content.js"></script>'));
+  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js?v=r6-20261210"></script>'), html.indexOf('<script src="/credits.js"></script>'));
+  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js?v=r6-20261210"></script>'), html.indexOf('<script src="/content.js"></script>'));
   assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);

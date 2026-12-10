@@ -4,4 +4,4 @@ Disallow: /admin.html
 Disallow: /admin
 Disallow: /api/
 
-Sitemap: https://jevexa.net/sitemap.xml
+Sitemap: https://jevexaai.com/sitemap.xml

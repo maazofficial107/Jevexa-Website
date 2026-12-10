@@ -121,13 +121,13 @@ create index if not exists credit_reservations_user_created_idx
   on public.credit_reservations(user_id, created_at desc);
 
 -- Compatibility views: guarantees zero 42P01 errors for queries referencing jevexa_ prefix
-create or replace view public.jevexa_credit_reservations as
+create or replace view public.jevexa_credit_reservations with (security_invoker = true) as
   select * from public.credit_reservations;
 
-create or replace view public.jevexa_credit_ledger as
+create or replace view public.jevexa_credit_ledger with (security_invoker = true) as
   select * from public.credit_transactions;
 
-create or replace view public.jevexa_user_credits as
+create or replace view public.jevexa_user_credits with (security_invoker = true) as
   select * from public.user_credits;
 
 grant select on public.jevexa_credit_reservations, public.jevexa_credit_ledger,

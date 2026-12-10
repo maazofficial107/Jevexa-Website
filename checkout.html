@@ -9,26 +9,28 @@
     <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
     <meta name="robots" content="noindex, follow">
     <meta name="theme-color" content="#0a0a1f">
-    <link rel="canonical" href="https://jevexa.net/checkout">
+    <link rel="canonical" href="https://jevexaai.com/checkout">
 
     <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="JEVEXA AI Automation Studio">
     <meta property="og:title" content="Checkout &amp; Plan Summary | JEVEXA AI Automation Studio">
     <meta property="og:description" content="Review your selected JEVEXA SaaS plan, monthly credit allocation, digital delivery terms, and proceed to secure payment.">
-    <meta property="og:url" content="https://jevexa.net/checkout">
-    <meta property="og:image" content="https://jevexa.net/assets/og-image.png">
+    <meta property="og:url" content="https://jevexaai.com/checkout">
+    <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
+    <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Checkout &amp; Plan Summary | JEVEXA AI Automation Studio">
     <meta name="twitter:description" content="Review your selected JEVEXA SaaS plan, monthly credit allocation, digital delivery terms, and proceed to secure payment.">
-    <meta name="twitter:image" content="https://jevexa.net/assets/og-image.png">
+    <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
 
     <!-- Icons -->
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
     <link rel="manifest" href="/site.webmanifest">
@@ -53,7 +55,7 @@
     <nav class="navbar" id="navbar">
         <div class="nav-container">
             <a href="/" class="logo">
-                <span class="logo-icon"><i class="fas fa-robot"></i></span>
+                <span class="logo-icon" aria-hidden="true"><svg class="jevexa-brand-mark" viewBox="0 0 36 36" fill="none" focusable="false"><polygon class="emblem-prism-outer" points="18,2.5 31.5,10.25 31.5,25.75 18,33.5 4.5,25.75 4.5,10.25" stroke="rgba(167,139,250,0.65)" stroke-width="1.25" fill="rgba(10,12,28,0.78)"/><polygon class="emblem-prism-inner" points="18,6.5 28,12.25 28,23.75 18,29.5 8,23.75 8,12.25" stroke="rgba(34,211,238,0.34)" stroke-width="0.9"/><path class="emblem-prism-facets" d="M18 2.5V6.5M31.5 10.25L28 12.25M31.5 25.75L28 23.75M18 33.5V29.5M4.5 25.75L8 23.75M4.5 10.25L8 12.25" stroke="rgba(196,181,253,0.32)" stroke-width="0.85"/><path class="emblem-j-stroke" d="M16.5 10.5H23.2V20.6C23.2 24.1 20.8 26.2 17.2 26.2C14.7 26.2 12.8 25.1 11.9 23.1L14.5 21.6C15 22.7 15.9 23.3 17.1 23.3C18.9 23.3 19.9 22.3 19.9 20.4V13.3H16.5V10.5Z" fill="#F8FAFC"/><circle class="emblem-node" cx="24.5" cy="10.2" r="2.2" fill="#22D3EE"/></svg></span>
                 <div class="logo-texts">
                     <span class="logo-text">JEVEXA</span>
                     <span class="logo-sub">AI STUDIO</span>
@@ -127,7 +129,7 @@
 
                     <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:12px;">2. Payment Gateway Status</h2>
                     <div id="checkoutPausedNotice" role="status" style="padding:16px; border-radius:12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.34); color:#fde68a; font-size:0.92rem; line-height:1.6; margin-bottom:18px;">
-                        <strong>Online Checkout Paused (1–2 Days):</strong> Third-party payment gateway verification is currently underway. Live card checkout and manual payment-link requests are temporarily disabled until verification is complete.
+                        <strong>Checkout Paused (Verifying):</strong> Third-party payment gateway verification is currently underway. Live card checkout and payment-link processing are paused until verification is complete.
                     </div>
                     <div id="checkoutActionStatus" role="status" aria-live="polite" hidden style="padding:12px 14px; border-radius:10px; font-size:0.9rem; margin-bottom:14px;"></div>
 
@@ -140,9 +142,9 @@
                     </p>
 
                     <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                        <button type="button" id="checkoutProceedBtn" class="btn btn-primary" hidden style="flex:1; min-width:200px; justify-content:center; padding:14px;">
-                            <span>Proceed to Secure Checkout</span>
-                            <i class="fas fa-lock"></i>
+                        <button type="button" id="checkoutProceedBtn" class="btn btn-outline" disabled aria-disabled="true" style="flex:1; min-width:210px; justify-content:center; padding:14px; opacity:0.55; cursor:not-allowed; filter:grayscale(0.35);">
+                            <i class="fas fa-clock"></i>
+                            <span>Checkout Paused (Verifying)</span>
                         </button>
                         <a href="/signup" id="checkoutFreeCta" class="btn btn-primary" style="flex:1; min-width:180px; justify-content:center; padding:14px;">
                             <span>Start Free (100 Credits)</span>
@@ -162,11 +164,15 @@
 
                     <div class="checkout-summary-row">
                         <span>Billing Cycle</span>
-                        <strong id="summaryCycle">Monthly (Auto-renews)</strong>
+                        <strong id="summaryCycle">Monthly (Paused — Verifying)</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>Credit Allocation</span>
-                        <strong id="summaryCredits">10,000 credits / month</strong>
+                        <strong id="summaryCredits">3,500 credits / month</strong>
+                    </div>
+                    <div class="checkout-summary-row">
+                        <span>Daily Credit Spend Cap</span>
+                        <strong>Zero overall cap (per-feature quotas apply)</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>AI Engines Included</span>
@@ -178,20 +184,20 @@
                     </div>
                     <div class="checkout-summary-row">
                         <span>Included Studio Tools</span>
-                        <strong>All 10 Live AI Tools</strong>
+                        <strong>6 Guest + 4 Sign-In Tools</strong>
                     </div>
 
                     <div class="checkout-summary-total">
                         <div>
-                            <span style="display:block; font-size:0.82rem; color:var(--text-muted);">Total Due Today</span>
-                            <span id="summaryRenewalNote" style="font-size:0.8rem; color:var(--text-secondary);">Renews monthly · Cancel anytime</span>
+                            <span id="summaryTotalLabel" style="display:block; font-size:0.82rem; color:var(--text-muted);">Amount after verification</span>
+                            <span id="summaryRenewalNote" style="font-size:0.8rem; color:var(--text-secondary);">Checkout paused during gateway verification</span>
                         </div>
                         <strong class="total-price" id="summaryTotalPrice">$15.00</strong>
                     </div>
 
                     <ul class="checkout-compliance-list">
-                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> When paid checkout is active, credits unlock automatically in your wallet after payment confirmation. No physical goods shipped.</span></li>
-                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancel Anytime &amp; 7-Day Refund:</strong> Cancel before your next billing cycle via Account Settings or <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a>. Eligible 7-day refunds (&lt;10% credits used) processed within 24h (Mon–Sat).</span></li>
+                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> When paid checkout opens after verification, credits unlock automatically upon payment confirmation. No physical goods shipped.</span></li>
+                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancellations &amp; 7-Day Refund:</strong> Once billing is active, email <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a> before your next cycle to stop renewals. Eligible 7-day refunds (&lt;10% credits used) are reviewed within 24h (Mon–Sat).</span></li>
                         <li><i class="fas fa-headset"></i> <span><strong>Merchant Support:</strong> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></span></li>
                     </ul>
                 </aside>
@@ -205,7 +211,7 @@
             <div class="footer-grid">
                 <div class="footer-brand">
                     <a href="/" class="logo">
-                        <span class="logo-icon"><i class="fas fa-robot"></i></span>
+                        <span class="logo-icon" aria-hidden="true"><svg class="jevexa-brand-mark" viewBox="0 0 36 36" fill="none" focusable="false"><polygon class="emblem-prism-outer" points="18,2.5 31.5,10.25 31.5,25.75 18,33.5 4.5,25.75 4.5,10.25" stroke="rgba(167,139,250,0.65)" stroke-width="1.25" fill="rgba(10,12,28,0.78)"/><polygon class="emblem-prism-inner" points="18,6.5 28,12.25 28,23.75 18,29.5 8,23.75 8,12.25" stroke="rgba(34,211,238,0.34)" stroke-width="0.9"/><path class="emblem-prism-facets" d="M18 2.5V6.5M31.5 10.25L28 12.25M31.5 25.75L28 23.75M18 33.5V29.5M4.5 25.75L8 23.75M4.5 10.25L8 12.25" stroke="rgba(196,181,253,0.32)" stroke-width="0.85"/><path class="emblem-j-stroke" d="M16.5 10.5H23.2V20.6C23.2 24.1 20.8 26.2 17.2 26.2C14.7 26.2 12.8 25.1 11.9 23.1L14.5 21.6C15 22.7 15.9 23.3 17.1 23.3C18.9 23.3 19.9 22.3 19.9 20.4V13.3H16.5V10.5Z" fill="#F8FAFC"/><circle class="emblem-node" cx="24.5" cy="10.2" r="2.2" fill="#22D3EE"/></svg></span>
                         <div class="logo-texts">
                             <span class="logo-text">JEVEXA</span>
                             <span class="logo-sub">AI STUDIO</span>
@@ -216,7 +222,7 @@
                         <p><strong>JEVEXA (Individual / Sole Proprietorship)</strong></p>
                         <p><i class="fas fa-location-dot" aria-hidden="true"></i> Yazman, Punjab, Pakistan</p>
                         <p><i class="fas fa-phone" aria-hidden="true"></i> <a href="tel:+923237776107">+92 323 7776107</a></p>
-                        <p><i class="fas fa-envelope" aria-hidden="true"></i> Support: <a href="mailto:hello@jevexa.net">hello@jevexa.net</a> · Billing: <a href="mailto:billing@jevexa.net">billing@jevexa.net</a></p>
+                        <p><i class="fas fa-envelope" aria-hidden="true"></i> Support &amp; Billing: <a href="mailto:support@jevexaai.com">support@jevexaai.com</a></p>
                     </div>
                 </div>
                 <div class="footer-links-group">
@@ -256,11 +262,11 @@
             const PLANS = {
                 free: {
                     name: 'JEVEXA Free Plan',
-                    tagline: 'Explore all 10 live tools with 100 welcome credits',
+                    tagline: 'Try 6 tools without sign-in or sign in free for all 10 tools with 100 welcome credits',
                     monthlyPrice: 0,
                     annualPrice: 0,
-                    monthlyCredits: '100 welcome credits (zero daily cap)',
-                    annualCredits: '100 welcome credits (zero daily cap)',
+                    monthlyCredits: '100 welcome credits (zero daily spend cap)',
+                    annualCredits: '100 welcome credits (zero daily spend cap)',
                     engines: 'Core Engine (1.0x)',
                     perks: 'Image uploads (up to 5 MB) · 3 seats'
                 },
@@ -269,8 +275,8 @@
                     tagline: 'Fast daily AI & document workflows',
                     monthlyPrice: 5,
                     annualPrice: 48,
-                    monthlyCredits: '2,500 credits / month',
-                    annualCredits: '30,000 credits / year (2,500/mo)',
+                    monthlyCredits: '1,000 credits / month',
+                    annualCredits: '12,000 credits / year (1,000/mo)',
                     engines: 'Core (1.0x) & Pro (3.0x)',
                     perks: 'PDF (25 pgs) & ZIP (15 MB) · 10 MB/file · 5 seats'
                 },
@@ -279,8 +285,8 @@
                     tagline: 'For creators & builders with live web search',
                     monthlyPrice: 15,
                     annualPrice: 144,
-                    monthlyCredits: '10,000 credits / month',
-                    annualCredits: '120,000 credits / year (10,000/mo)',
+                    monthlyCredits: '3,500 credits / month',
+                    annualCredits: '42,000 credits / year (3,500/mo)',
                     engines: 'Core (1.0x) & Pro (3.0x)',
                     perks: 'Low/Med Thinking · 15 searches/day · 15 seats'
                 },
@@ -289,8 +295,8 @@
                     tagline: 'Deep reasoning & high-volume team workflows',
                     monthlyPrice: 29,
                     annualPrice: 278.40,
-                    monthlyCredits: '22,000 credits / month',
-                    annualCredits: '264,000 credits / year (22,000/mo)',
+                    monthlyCredits: '8,000 credits / month',
+                    annualCredits: '96,000 credits / year (8,000/mo)',
                     engines: 'Core, Pro & Deep Reasoning (18.0x)',
                     perks: 'High Thinking · 50 searches/day · 50 seats'
                 },
@@ -299,8 +305,8 @@
                     tagline: 'Maximum reasoning depth & expanded workspace limits',
                     monthlyPrice: 49,
                     annualPrice: 470.40,
-                    monthlyCredits: '40,000 credits / month',
-                    annualCredits: '480,000 credits / year (40,000/mo)',
+                    monthlyCredits: '15,000 credits / month',
+                    annualCredits: '180,000 credits / year (15,000/mo)',
                     engines: 'Ultra Deep Reasoning Priority (18.0x)',
                     perks: 'Max Thinking · 150 searches/day · 250 seats'
                 }
@@ -391,24 +397,49 @@
                 }
                 if (proceedBtn && freeCta) {
                     const showPaidCheckout = !paymentsPaused && !isFree && cardCheckoutAvailable;
-                    proceedBtn.hidden = !showPaidCheckout;
+                    proceedBtn.hidden = !paymentsPaused && !showPaidCheckout;
+                    proceedBtn.disabled = !showPaidCheckout;
+                    proceedBtn.setAttribute('aria-disabled', showPaidCheckout ? 'false' : 'true');
+                    if (showPaidCheckout) {
+                        proceedBtn.className = 'btn btn-primary';
+                        proceedBtn.style.opacity = '1';
+                        proceedBtn.style.cursor = 'pointer';
+                        proceedBtn.style.filter = 'none';
+                        proceedBtn.innerHTML = '<span>Proceed to Secure Checkout</span> <i class="fas fa-lock"></i>';
+                    } else {
+                        proceedBtn.className = 'btn btn-outline';
+                        proceedBtn.style.opacity = '0.55';
+                        proceedBtn.style.cursor = 'not-allowed';
+                        proceedBtn.style.filter = 'grayscale(0.35)';
+                        proceedBtn.innerHTML = isFree
+                            ? '<i class="fas fa-check-circle"></i> <span>No Payment Required (Free)</span>'
+                            : '<i class="fas fa-clock"></i> <span>Checkout Paused (Verifying)</span>';
+                    }
                     freeCta.hidden = showPaidCheckout;
                 }
 
+                const totalLabelEl = document.getElementById('summaryTotalLabel');
+                if (totalLabelEl) {
+                    totalLabelEl.textContent = isFree
+                        ? 'Due Today'
+                        : (paymentsPaused ? 'Amount after verification' : 'Total Due Today');
+                }
                 document.getElementById('summaryPlanName').textContent = plan.name;
                 document.getElementById('summaryPlanTagline').textContent = plan.tagline;
                 document.getElementById('summaryCycle').textContent = isFree
-                    ? 'Free Forever'
-                    : (isAnnual ? 'Annual (Save 20% · Auto-renews)' : 'Monthly (Auto-renews)');
+                    ? 'Free Starter Plan'
+                    : paymentsPaused
+                        ? (isAnnual ? 'Annual (Save 20% · Paused — Verifying)' : 'Monthly (Paused — Verifying)')
+                        : (isAnnual ? 'Annual (Save 20% · Auto-renews)' : 'Monthly (Auto-renews)');
                 document.getElementById('summaryCredits').textContent = isAnnual ? plan.annualCredits : plan.monthlyCredits;
                 document.getElementById('summaryEngines').textContent = plan.engines;
                 document.getElementById('summaryPerks').textContent = plan.perks;
-                document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}`;
+                document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}${!isFree && isAnnual ? '/yr' : (!isFree ? '/mo' : '')}`;
                 document.getElementById('summaryRenewalNote').textContent = isFree
                     ? 'No card required · 100 welcome credits'
                     : paymentsPaused
-                        ? (isAnnual ? 'Billed annually · Checkout paused pending verification' : 'Monthly rate · Checkout paused pending verification')
-                        : (isAnnual ? 'Billed annually · Auto-renews · Cancel anytime' : 'Billed monthly · Auto-renews · Cancel anytime');
+                        ? (isAnnual ? 'Annual rate ($' + price.toFixed(2) + '/yr) · Checkout paused during gateway verification' : 'Monthly rate ($' + price.toFixed(2) + '/mo) · Checkout paused during gateway verification')
+                        : (isAnnual ? 'Billed annually when active · Email support@jevexaai.com to cancel' : 'Billed monthly when active · Email support@jevexaai.com to cancel');
             }
 
             if (proceedBtn) {
@@ -500,7 +531,7 @@
                             } catch (_) {}
                             await new Promise(r => setTimeout(r, 2000));
                         }
-                        setCheckoutStatus('Payment is still confirming. Check Account Settings in a moment or email billing@jevexa.net.', 'info');
+                        setCheckoutStatus('Payment is still confirming. Check Account Settings in a moment or email support@jevexaai.com.', 'info');
                     })();
                 }
             }

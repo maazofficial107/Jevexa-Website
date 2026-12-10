@@ -144,7 +144,7 @@
             platform: "linkedin",
             tone: "professional",
             goal: "awareness",
-            cta: "Try it free with 100 welcome credits at jevexa.net"
+            cta: "Try it free with 100 welcome credits at jevexaai.com"
         },
         founder_lesson: {
             topic: "The #1 mistake first-time founders make with automation: automating a broken process before simplifying it.",
@@ -169,48 +169,119 @@
         }
     };
 
+    function extractSocialCues(topic = '') {
+        const clean = String(topic || '').replace(/\s+/g, ' ').trim();
+        const dayMatch = clean.match(/\b(?:on\s+|every\s+)?(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(s?)\b/i);
+        const dayPhrase = dayMatch
+            ? `${dayMatch[1].charAt(0).toUpperCase() + dayMatch[1].slice(1).toLowerCase()}${dayMatch[2] ? 's' : ''}`
+            : '';
+        const locMatch = clean.match(/\b(?:in|at|from)\s+([A-Z][a-zA-Z]{2,}(?:\s+[A-Z][a-zA-Z]{2,})?)/);
+        const location = locMatch ? locMatch[1].trim() : '';
+        const audMatch = clean.match(/\bfor\s+([a-zA-Z][a-zA-Z\s]{2,34}?)(?=$|[.,;!?]|\s+(?:in|on|at|with|launching|every)\b)/i);
+        const audience = audMatch ? audMatch[1].trim() : '';
+
+        const stopWords = new Set([
+            'a', 'an', 'the', 'in', 'on', 'at', 'for', 'of', 'to', 'and', 'or', 'with', 'from', 'by',
+            'is', 'are', 'was', 'were', 'be', 'been', 'our', 'your', 'my', 'their', 'this', 'that',
+            'small', 'new', 'fresh', 'launching', 'launch', 'making', 'building', 'sharing', 'about',
+            'into', 'over', 'more', 'most', 'very', 'just', 'get', 'how', 'why', 'what', 'when'
+        ]);
+        const words = clean.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+        const tags = [];
+        const seen = new Set();
+        const pushTag = (rawWord) => {
+            const cleaned = rawWord.replace(/[^a-zA-Z0-9]/g, '');
+            if (!cleaned || cleaned.length < 3) return;
+            const lower = cleaned.toLowerCase();
+            if (seen.has(lower)) return;
+            seen.add(lower);
+            tags.push('#' + cleaned.charAt(0).toUpperCase() + cleaned.slice(1));
+        };
+        if (location) pushTag(location.replace(/\s+/g, ''));
+        for (const w of words) {
+            if (tags.length >= 5) break;
+            if (!stopWords.has(w.toLowerCase())) pushTag(w);
+        }
+        if (dayPhrase && tags.length < 5) pushTag(dayPhrase);
+        if (!tags.length) tags.push('#SmallBusiness', '#Updates', '#Community');
+
+        return { clean, dayPhrase, location, audience, hashtags: tags.slice(0, 5) };
+    }
+
+    function capitalizeSentence(str = '') {
+        const s = String(str || '').trim();
+        return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+    }
+
     function deterministicClientSocial(topic, platform, tone, goal, cta) {
         const normPlatform = (platform || 'linkedin').toLowerCase();
-        const normCta = cta || 'Drop your thoughts below!';
-        const cleanTopic = topic.trim();
-        const topicSnippet = formatTopicSnippet(cleanTopic, 44);
-        const shortSnippet = formatTopicSnippet(cleanTopic, 38);
+        const normTone = (tone || 'professional').toLowerCase();
+        const normCta = (cta || '').trim() || 'Let us know what you think in the comments!';
+        const cues = extractSocialCues(topic);
+        const cleanTopic = cues.clean;
+        const capTopic = capitalizeSentence(cleanTopic);
+        const topicSnippet = formatTopicSnippet(cleanTopic, 54);
+        const isCasual = normTone === 'casual' || normTone === 'storytelling';
 
         const hookList = [
-            { text: `Most teams get ${topicSnippet} wrong. Here is the framework that changed our trajectory:`, label: "Framework Angle" },
-            { text: `Building around ${shortSnippet}? Here are 3 core takeaways:`, label: "Key Takeaways" },
-            { text: `The biggest shift we made in ${shortSnippet} this quarter (and why it worked):`, label: "Case Insight" }
+            {
+                text: cues.dayPhrase && cues.location
+                    ? `${cues.dayPhrase} in ${cues.location}: ${capTopic}.`
+                    : `${capTopic}.`,
+                label: 'Direct Announcement'
+            },
+            {
+                text: cues.audience
+                    ? `Made for ${cues.audience}${cues.location ? ` in ${cues.location}` : ''} — ${cleanTopic}.`
+                    : `Here is what is happening: ${cleanTopic}.`,
+                label: 'Audience Focus'
+            },
+            {
+                text: isCasual
+                    ? `Quick update${cues.location ? ` from ${cues.location}` : ''}: ${cleanTopic}!`
+                    : `Spotlight on ${topicSnippet}:`,
+                label: 'Conversation Starter'
+            }
         ];
+
+        const detailBullets = [];
+        if (cues.location) detailBullets.push(`• Local to ${cues.location}`);
+        if (cues.dayPhrase) detailBullets.push(`• Available on ${cues.dayPhrase}`);
+        if (cues.audience) detailBullets.push(`• Crafted for ${cues.audience}`);
+        if (!detailBullets.length) {
+            detailBullets.push(`• Focus: ${topicSnippet}`);
+            detailBullets.push(`• Tailored for ${normPlatform === 'twitter' ? 'X' : capitalizeSentence(normPlatform)} readers`);
+        }
 
         let postBody = '';
         let platformLimit = 3000;
-        let hashtags = ['#BusinessAI', '#Automation', '#Productivity', '#TechInsights', '#GrowthStrategy'];
-        let bestTime = 'Tue & Thu mornings (audience local time)';
+        let hashtags = cues.hashtags;
+        let bestTime = 'Mid-morning or early evening (audience local time)';
 
         if (normPlatform === 'twitter' || normPlatform === 'x') {
             platformLimit = 280;
-            postBody = `Most teams overcomplicate ${formatTopicSnippet(cleanTopic, 52)}.\n\nThe real secret? Automate the repetitive steps, personalize where it matters, and measure weekly.\n\n${normCta}`;
-            hashtags = ['#AI', '#BuildInPublic', '#Productivity'];
+            const shortBody = `${capTopic}.\n\n${normCta}`;
+            postBody = shortBody.length <= 280 ? shortBody : `${formatTopicSnippet(capTopic, 190)}.\n\n${formatTopicSnippet(normCta, 75)}`;
+            hashtags = hashtags.slice(0, 3);
             bestTime = 'Weekdays around midday (audience local time)';
         } else if (normPlatform === 'threads') {
             platformLimit = 500;
-            postBody = `Hot take on ${cleanTopic}:\n\nSpeed doesn't come from longer prompts — it comes from cleaner inputs and repeatable workflows.\n\nWhat's one step you're automating this week? ${normCta}`;
-            hashtags = ['#Threads', '#Automation', '#Creators'];
+            postBody = `${capTopic}.\n\n${detailBullets.join('\n')}\n\n${normCta}`;
+            hashtags = hashtags.slice(0, 3);
             bestTime = 'Tue & Thu late morning (audience local time)';
         } else if (normPlatform === 'facebook') {
             platformLimit = 2500;
-            postBody = `Practical playbook for ${cleanTopic}:\n\nWe broke our process into 3 simple stages: standardize the brief, draft with focused AI tools, and review real metrics every Friday.\n\n${normCta}`;
-            hashtags = ['#SmallBusiness', '#Workflows', '#DigitalGrowth'];
+            postBody = `${capTopic}.\n\nHere are the details:\n${detailBullets.join('\n')}\n\n${normCta}`;
             bestTime = 'Mid-week early afternoon (audience local time)';
         } else if (normPlatform === 'instagram') {
             platformLimit = 2200;
-            postBody = `✨ Here is what nobody tells you about ${cleanTopic}.\n\nWhen we first started scaling operations, we focused on doing more. What actually drove 3x output was simplifying.\n\n📌 3 Rules to Remember:\n1. Eliminate manual friction before adding tools\n2. Prioritize repeatable workflows\n3. Protect high-leverage focus hours\n\n💬 ${normCta}`;
-            hashtags = ['#BusinessGrowth', '#EntrepreneurMindset', '#AutomationTools', '#SmartWork', '#StartupLife'];
+            const opener = isCasual
+                ? `✨ ${capTopic}!`
+                : `📣 ${capTopic}.`;
+            postBody = `${opener}\n\n${detailBullets.join('\n')}\n\nSave or share this post with someone who would enjoy it.\n\n💬 ${normCta}`;
             bestTime = 'Mid-week early evening (audience local time)';
         } else {
-            // LinkedIn / Professional
-            postBody = `Most operators struggle with ${cleanTopic}.\n\nNot because they lack ambition, but because their systems are fragmented across too many manual steps.\n\nHere are 3 actionable principles we follow to streamline execution:\n\n1. Standardize Inputs: Build consistent data formats before executing workflows.\n2. Leverage Modular AI: Use focused tools for specific steps rather than monolithic prompts.\n3. Measure Turnaround Time: The true metric of efficiency is how fast an idea turns into a deliverable.\n\n${normCta}`;
-            hashtags = ['#BusinessAI', '#Productivity', '#Automation', '#TechInsights', '#SaaS'];
+            postBody = `${capTopic}.\n\nKey highlights:\n${detailBullets.join('\n')}\n\n${normCta}`;
             bestTime = 'Tuesday mid-morning (audience local time)';
         }
 
@@ -223,7 +294,7 @@
             char_count: postBody.length,
             platform_limit: platformLimit,
             call_to_action: normCta,
-            strategy_tip: `Post during peak work breaks with an open-ended question to maximize comment velocity in the first 60 minutes.`
+            strategy_tip: 'Review the draft against your exact offer, schedule, and location before posting. No metrics or discounts were added beyond your prompt.'
         };
     }
 
@@ -358,7 +429,7 @@
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
                     id: 'socialCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)'
+                    note: 'Local fallback engine'
                 });
                 state.isGenerating = false;
                 if (generateBtn) {
@@ -432,7 +503,7 @@
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderPostPreview(result.data);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const socialCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const socialCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const socialRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, socialCharged, {
                 id: 'socialCreditReceipt',
@@ -471,13 +542,13 @@
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
                 id: 'socialCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)'
+                note: 'Local fallback engine'
             });
             if (statusEl) {
-                statusEl.textContent = 'Cloud AI unavailable — generated locally via deterministic engine (no credits charged).';
+                statusEl.textContent = 'Cloud AI unavailable — generated locally via deterministic engine (local fallback).';
                 statusEl.className = 'social-status-msg info';
             }
-            window.showToast?.('Social post drafted locally (no credits charged).');
+            window.showToast?.('Social post drafted locally (local fallback).');
         } finally {
             clearTimeout(socialTimeoutId);
             state.isGenerating = false;

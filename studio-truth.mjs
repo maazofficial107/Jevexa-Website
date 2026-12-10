@@ -1,0 +1,235 @@
+/**
+ * JEVEXA AI Studio — Single Source of Truth
+ * Canonical plan pricing, credit limits, daily spend cap vs per-feature limits,
+ * tool access rules (6 guest-accessible, 4 free sign-in required), checkout status,
+ * support SLA, and canonical names.
+ */
+
+export const ANNUAL_DISCOUNT_RATE = 0.2;
+
+export const BUSINESS_IDENTITY = Object.freeze({
+  brand: "JEVEXA",
+  hubName: "JEVEXA AI Studio",
+  fullTitle: "JEVEXA | AI Automation Studio — AI Chat, Content, OCR, Analytics & Workflows",
+  legalType: "Individual / Sole Proprietorship",
+  fullEntity: "JEVEXA (Individual / Sole Proprietorship)",
+  location: "Yazman, Punjab, Pakistan",
+  supportEmail: "support@jevexaai.com",
+  billingEmail: "support@jevexaai.com",
+  phone: "+92 323 7776107",
+  phoneHref: "tel:+923237776107",
+  supportSla: "Email Support: Response within 24 hours (Mon–Sat)",
+  checkoutPausedButtonLabel: "Checkout Paused (Verifying)",
+  checkoutPausedNotice:
+    "Online paid checkout is temporarily paused while payment gateway verification is pending. You can sign up free with 100 welcome credits right now."
+});
+
+export const DAILY_LIMITS_TRUTH = Object.freeze({
+  dailyCreditSpendCap: null,
+  dailyCreditSpendCapSummary:
+    "Zero daily credit spend cap — spend freely from your available balance anytime.",
+  perFeatureDailyLimitsSummary:
+    "Per-feature daily quotas apply separately where listed (e.g., Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra; Free tier includes 3 cloud OCR runs/day, 5 social runs/day, and 3 analytics reports/day)."
+});
+
+export const PLANS_TRUTH = Object.freeze({
+  free: Object.freeze({
+    key: "free",
+    dbKey: "free",
+    name: "Free",
+    displayName: "JEVEXA Free Plan",
+    monthlyPrice: 0,
+    annualPrice: 0,
+    annualMonthlyEquivalent: 0,
+    welcomeCredits: 100,
+    monthlyCredits: 100,
+    annualCredits: 100,
+    engines: "Core Engine (1.0x)",
+    thinking: "Off",
+    webSearchDailyLimit: 0,
+    teamSeats: 3,
+    crmContacts: 50,
+    dailySpendCap: null
+  }),
+  lite: Object.freeze({
+    key: "lite",
+    dbKey: "starter",
+    name: "Lite",
+    displayName: "JEVEXA Lite Plan",
+    monthlyPrice: 5,
+    annualPrice: 48,
+    annualMonthlyEquivalent: 4,
+    monthlyCredits: 1000,
+    annualCredits: 12000,
+    engines: "Core (1.0x) & Pro (3.0x)",
+    thinking: "Off",
+    webSearchDailyLimit: 0,
+    teamSeats: 5,
+    crmContacts: 250,
+    dailySpendCap: null
+  }),
+  pro: Object.freeze({
+    key: "pro",
+    dbKey: "pro",
+    name: "Pro",
+    displayName: "JEVEXA Pro Plan",
+    monthlyPrice: 15,
+    annualPrice: 144,
+    annualMonthlyEquivalent: 12,
+    monthlyCredits: 3500,
+    annualCredits: 42000,
+    engines: "Core (1.0x) & Pro (3.0x)",
+    thinking: "Low & Medium",
+    webSearchDailyLimit: 15,
+    teamSeats: 15,
+    crmContacts: 1000,
+    dailySpendCap: null
+  }),
+  max: Object.freeze({
+    key: "max",
+    dbKey: "business",
+    name: "Max",
+    displayName: "JEVEXA Max Plan",
+    monthlyPrice: 29,
+    annualPrice: 278.4,
+    annualMonthlyEquivalent: 23.2,
+    monthlyCredits: 8000,
+    annualCredits: 96000,
+    engines: "Core (1.0x), Pro (3.0x) & Deep Reasoning (18.0x)",
+    thinking: "High",
+    webSearchDailyLimit: 50,
+    teamSeats: 50,
+    crmContacts: 5000,
+    dailySpendCap: null
+  }),
+  ultra: Object.freeze({
+    key: "ultra",
+    dbKey: "ultra",
+    name: "Ultra",
+    displayName: "JEVEXA Ultra Plan",
+    monthlyPrice: 49,
+    annualPrice: 470.4,
+    annualMonthlyEquivalent: 39.2,
+    monthlyCredits: 15000,
+    annualCredits: 180000,
+    engines: "Core (1.0x), Pro (3.0x) & Deep Reasoning Priority (18.0x)",
+    thinking: "Max",
+    webSearchDailyLimit: 150,
+    teamSeats: 250,
+    crmContacts: 25000,
+    dailySpendCap: null
+  })
+});
+
+export const TOOLS_TRUTH = Object.freeze([
+  Object.freeze({
+    num: "01",
+    id: "chatbot",
+    name: "AI Chat",
+    route: "/tools/ai-chatbot",
+    workspaceId: "chatbotWindow",
+    guestAccess: true,
+    accessLabel: "Try free — no sign-in",
+    accessNote: "3 free guest tries included; sign in free for 100 welcome credits, cloud memory, and file uploads."
+  }),
+  Object.freeze({
+    num: "02",
+    id: "content-generator",
+    name: "Content Generation",
+    route: "/tools/content-generator",
+    workspaceId: "contentWorkspace",
+    guestAccess: true,
+    accessLabel: "Try free — no sign-in",
+    accessNote: "3 free guest tries included; sign in free for 100 welcome credits and saved history."
+  }),
+  Object.freeze({
+    num: "03",
+    id: "ocr",
+    name: "Document AI & OCR",
+    route: "/tools/ocr-extractor",
+    workspaceId: "ocrWorkspace",
+    guestAccess: true,
+    accessLabel: "Try free — no sign-in",
+    accessNote: "Local text/CSV/JSON extraction runs without sign-in; image/PDF Vision OCR requires free sign-in."
+  }),
+  Object.freeze({
+    num: "04",
+    id: "social",
+    name: "Social Media Assistant",
+    route: "/tools/social-media-assistant",
+    workspaceId: "socialWorkspace",
+    guestAccess: true,
+    accessLabel: "Try free — no sign-in",
+    accessNote: "Local post drafting and calendar planning work without sign-in (direct social publishing is not connected)."
+  }),
+  Object.freeze({
+    num: "05",
+    id: "analytics",
+    name: "Business Analytics",
+    route: "/tools/business-analytics",
+    workspaceId: "analyticsWorkspace",
+    guestAccess: true,
+    accessLabel: "Try free — no sign-in",
+    accessNote: "Local KPI calculator and CSV/JSON ingestion work without sign-in; AI executive synthesis uses cloud credits."
+  }),
+  Object.freeze({
+    num: "06",
+    id: "admin",
+    name: "User & Admin Management",
+    route: "/tools/team-admin",
+    workspaceId: "teamAdminWorkspace",
+    guestAccess: false,
+    accessLabel: "Free sign-in required",
+    accessNote: "Free sign-in required to manage workspace roles, team seats, and audit logs."
+  }),
+  Object.freeze({
+    num: "07",
+    id: "workflows",
+    name: "Workflow Automation",
+    route: "/tools/workflow-automation",
+    workspaceId: "workflowsWorkspace",
+    guestAccess: false,
+    accessLabel: "Free sign-in required",
+    accessNote: "Free sign-in required to build and run internal multi-step workspace routines (external webhooks are not connected)."
+  }),
+  Object.freeze({
+    num: "08",
+    id: "data",
+    name: "Data Management",
+    route: "/tools/data-management",
+    workspaceId: "dataWorkspace",
+    guestAccess: true,
+    accessLabel: "Try free — no sign-in",
+    accessNote: "Local CSV/TSV/JSON cleaning, deduplication, and normalization run without sign-in."
+  }),
+  Object.freeze({
+    num: "09",
+    id: "crm",
+    name: "Mini CRM",
+    route: "/tools/mini-crm",
+    workspaceId: "crmWorkspace",
+    guestAccess: false,
+    accessLabel: "Free sign-in required",
+    accessNote: "Free sign-in required to save private contacts, stages, and AI workspace notes."
+  }),
+  Object.freeze({
+    num: "10",
+    id: "email-outreach",
+    name: "Email & Outreach AI",
+    route: "/tools/outreach-generator",
+    workspaceId: "outreachWorkspace",
+    guestAccess: false,
+    accessLabel: "Free sign-in required",
+    accessNote: "Free sign-in required to draft 3-step outreach sequences (opens in Gmail/email client; no auto-sending)."
+  })
+]);
+
+export const JEVEXA_TRUTH = Object.freeze({
+  annualDiscountRate: ANNUAL_DISCOUNT_RATE,
+  business: BUSINESS_IDENTITY,
+  dailyLimits: DAILY_LIMITS_TRUTH,
+  plans: PLANS_TRUTH,
+  tools: TOOLS_TRUTH,
+  guestToolCount: TOOLS_TRUTH.filter((t) => t.guestAccess).length,
+  lockedToolCount: TOOLS_TRUTH.filter((t) => !t.guestAccess).length
+});

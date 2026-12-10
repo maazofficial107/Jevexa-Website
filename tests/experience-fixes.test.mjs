@@ -130,13 +130,13 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
     globalThis.fetch = async (url, init = {}) => {
       const u = typeof url === "string" ? new URL(url) : new URL(url.url);
       if (u.pathname === "/auth/v1/user") {
-        return Response.json({ id: authUserId, email: "pro@jevexa.net" });
+        return Response.json({ id: authUserId, email: "pro@jevexaai.com" });
       }
       if (u.pathname === "/rest/v1/user_credits") {
-        return Response.json([{ plan: "max", balance: 22000 }]);
+        return Response.json([{ plan: "max", balance: 8000 }]);
       }
       if (u.pathname === "/rest/v1/profiles") {
-        return Response.json([{ plan: "max", credits: 22000 }]);
+        return Response.json([{ plan: "max", credits: 8000 }]);
       }
       if (u.pathname === "/rest/v1/jevexa_service_pricing") {
         return Response.json([{ fixed_credits: 18, enabled: true, integration_status: "available" }]);
@@ -160,7 +160,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
       return Response.json([], { status: 200 });
     };
     try {
-      const res = await worker.fetch(new Request("https://jevexa.net/api/chat", {
+      const res = await worker.fetch(new Request("https://jevexaai.com/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -214,13 +214,13 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
       assert.match(b.systemInstruction.parts[0].text, /Roman Urdu/i);
       assert.match(b.systemInstruction.parts[0].text, /Pro \(\$15\/mo/);
       return Response.json({
-        candidates: [{ content: { parts: [{ text: "Pro plan $15/mo ka hai aur is mein 10,000 credits milte hain." }], role: "model" }, finishReason: "STOP" }]
+        candidates: [{ content: { parts: [{ text: "Pro plan $15/mo ka hai aur is mein 3,500 credits milte hain." }], role: "model" }, finishReason: "STOP" }]
       });
     }
     return Response.json({ error: "unexpected" }, { status: 500 });
   };
   try {
-    const supRes = await worker.fetch(new Request("https://jevexa.net/api/support/ai", {
+    const supRes = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" },
       body: JSON.stringify({ message: "Pro plan ki price kya hai bhai?" })
@@ -296,8 +296,8 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Cli
           createClient() {
             return {
               auth: {
-                async getSession() { return { data: { session: { access_token: "jwt", user: { id: "11111111-1111-4111-8111-111111111111", email: "free@jevexa.net" } } }, error: null }; },
-                async getUser() { return { data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "free@jevexa.net" } }, error: null }; },
+                async getSession() { return { data: { session: { access_token: "jwt", user: { id: "11111111-1111-4111-8111-111111111111", email: "free@jevexaai.com" } } }, error: null }; },
+                async getUser() { return { data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "free@jevexaai.com" } }, error: null }; },
                 onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; }
               },
               from() {

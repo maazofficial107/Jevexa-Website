@@ -530,8 +530,11 @@ const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig;
 
 function getCanonicalAuthRedirectUrl() {
     const host = (window.location.hostname || '').toLowerCase();
+    if (host === 'jevexaai.com' || host === 'www.jevexaai.com') {
+        return 'https://jevexaai.com';
+    }
     if (host === 'jevexa.net' || host === 'www.jevexa.net') {
-        return 'https://jevexa.net';
+        return 'https://jevexaai.com';
     }
     if (host.endsWith('.workers.dev')) {
         return `https://${window.location.host}`;
@@ -679,9 +682,8 @@ window.JEVEXA_EXTRACT_CREDIT_USAGE = function extractCreditUsage(payload, option
             break;
         }
     }
-    if (remaining === null && options.fallbackToLiveBalance !== false) {
-        remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? null;
-    }
+    // No fallback to the previously displayed balance: it may predate this
+    // charge and would present a stale remaining figure as current.
     const tier = typeof payload?.tier === 'string' && payload.tier.trim() ? payload.tier.trim() : null;
     const rawModel = typeof payload?.modelName === 'string' && payload.modelName.trim()
         ? payload.modelName.trim()
@@ -1101,7 +1103,7 @@ function getFriendlyAuthError(error, action = 'login') {
     }
 
     if (message.includes('password should be at least') || code === 'weak_password' || message.includes('password')) {
-        if (action === 'signup' || action === 'recovery') return 'Password must be at least 6 characters.';
+        if (action === 'signup' || action === 'recovery') return 'Password must be at least 8 characters.';
     }
 
     if (message.includes('network') || message.includes('fetch') || message.includes('offline')) {
@@ -1224,7 +1226,7 @@ function validateAuthField(fieldId) {
     }
     if (fieldId === 'loginPassword') {
         if (!val) { setFieldError('loginPassword', 'loginPasswordError', isSignupMode ? 'Please create a password.' : 'Please enter your password.'); return false; }
-        if (isSignupMode && val.length < 6) { setFieldError('loginPassword', 'loginPasswordError', 'Password must be at least 6 characters.'); return false; }
+        if (isSignupMode && val.length < 8) { setFieldError('loginPassword', 'loginPasswordError', 'Password must be at least 8 characters.'); return false; }
         setFieldError('loginPassword', 'loginPasswordError', '');
         return true;
     }
@@ -1463,7 +1465,7 @@ async function createAccountWithEmail() {
         return;
     }
     if (!passOk) {
-        showAuthMessage('Password must be at least 6 characters.');
+        showAuthMessage('Password must be at least 8 characters.');
         document.getElementById('loginPassword')?.focus();
         return;
     }
@@ -1793,9 +1795,9 @@ document.addEventListener('submit', async event => {
         setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', '');
         setFieldError('recoveryConfirmPassword', 'recoveryConfirmPasswordError', '');
 
-        if (pw1.length < 6) {
-            setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', 'Password must be at least 6 characters.');
-            if (statusBox) { statusBox.hidden = false; statusBox.dataset.state = 'error'; statusBox.textContent = 'Password must be at least 6 characters.'; }
+        if (pw1.length < 8) {
+            setFieldError('recoveryNewPassword', 'recoveryNewPasswordError', 'Password must be at least 8 characters.');
+            if (statusBox) { statusBox.hidden = false; statusBox.dataset.state = 'error'; statusBox.textContent = 'Password must be at least 8 characters.'; }
             document.getElementById('recoveryNewPassword')?.focus({ preventScroll: true });
             return;
         }
@@ -2017,7 +2019,7 @@ function openJevexaSupport() {
         subject: '[JEVEXA Support] ',
         body: body.join('\n\n')
     });
-    window.location.href = `mailto:hello@jevexa.net?${query.toString()}`;
+    window.location.href = `mailto:support@jevexaai.com?${query.toString()}`;
 }
 
 window.JEVEXA_OPEN_SUPPORT = openJevexaSupport;
@@ -2671,8 +2673,8 @@ function openSettingsView(user) {
         content.innerHTML = `
           ${card('Change password','Choose a strong password you do not use elsewhere.',`
             <form id="settingsPasswordForm" class="settings-form">
-              <label>New password<input id="settingsNewPassword" type="password" minlength="6" autocomplete="new-password" required></label>
-              <label>Confirm new password<input id="settingsConfirmPassword" type="password" minlength="6" autocomplete="new-password" required></label>
+              <label>New password<input id="settingsNewPassword" type="password" minlength="8" autocomplete="new-password" required></label>
+              <label>Confirm new password<input id="settingsConfirmPassword" type="password" minlength="8" autocomplete="new-password" required></label>
               <button class="settings-action-btn" type="submit">Update password</button>
             </form>`)}
           ${card('Password recovery','Send a secure password reset link to your account email.',action('Send password reset email','reset-password',true))}
@@ -2801,7 +2803,7 @@ function openSettingsView(user) {
       if (event.target.id === 'settingsPasswordForm') {
         const password = panel.querySelector('#settingsNewPassword').value;
         const confirmPassword = panel.querySelector('#settingsConfirmPassword').value;
-        if (password.length < 6) { showToast('Password must be at least 6 characters.'); return; }
+        if (password.length < 8) { showToast('Password must be at least 8 characters.'); return; }
         if (password !== confirmPassword) { showToast('Passwords do not match.'); return; }
         const submit = event.target.querySelector('[type="submit"]'); submit.disabled = true; submit.textContent = 'Updating…';
         const { error } = await supabaseClient.auth.updateUser({ password });
@@ -2816,7 +2818,7 @@ function openSettingsView(user) {
         if (!message) { showToast('Please enter a message.'); return; }
         const subject = encodeURIComponent(`[JEVEXA] ${topic}`);
         const body = encodeURIComponent(`Account: ${email}\n\n${message}`);
-        window.location.href = `mailto:support@jevexa.net?subject=${subject}&body=${body}`;
+        window.location.href = `mailto:support@jevexaai.com?subject=${subject}&body=${body}`;
       }
     });
 
@@ -2993,8 +2995,12 @@ async function logoutUser() {
 }
 window.logoutUser = logoutUser;
 
+let lastSyncedAuthSignedIn = null;
+
 function syncAuthNavigation(user) {
     const signedIn = Boolean(user);
+    const authStateChanged = lastSyncedAuthSignedIn !== signedIn;
+    lastSyncedAuthSignedIn = signedIn;
     const authEntryPoints = document.querySelectorAll(
         '[data-auth-action="signup"], [data-auth-action="login"], .nav-cta-group, .nav-link-mobile'
     );
@@ -3042,7 +3048,9 @@ function syncAuthNavigation(user) {
             : (signedIn ? 'AI chat • Online' : 'AI chat • Sign-in required');
         chatStatusText.dataset.connState = isOnlineNow ? 'online' : 'offline';
     }
-    closeMobileMenu();
+    if (authStateChanged) {
+        closeMobileMenu();
+    }
     document.documentElement.classList.remove('jevexa-authenticated-pending');
 }
 
@@ -3466,13 +3474,14 @@ function closeMobileMenu() {
     toggle?.setAttribute('aria-label', 'Open navigation menu');
 }
 
-window.JEVEXA_SAFE_INTERACTION.bind(mobileToggle, 'click', () => {
+window.JEVEXA_SAFE_INTERACTION.bind(mobileToggle, 'click', (event) => {
+    event?.stopPropagation?.();
     closeAccountDropdownMenu(false);
     const isOpen = navLinksEl?.classList.toggle('open') ?? false;
     mobileToggle.classList.toggle('active', isOpen);
     mobileToggle.setAttribute('aria-expanded', String(isOpen));
     mobileToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
-});
+}, { debounceMs: 0 });
 
 window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', (event) => {
     if (!navLinksEl?.classList.contains('open')) return;
@@ -4031,12 +4040,18 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
                 const emailError = await emailResponse.text();
 
                 console.error('Resend notification error:', emailError);
+                showToast('✓ Message saved to our database, though email relay failed. For urgent inquiries, email support@jevexaai.com.');
+                form.reset();
+                return;
 
             }
 
         } catch (emailError) {
 
             console.error('Email notification failed:', emailError);
+            showToast('✓ Message saved to our database, though email relay could not be reached. Please email support@jevexaai.com if urgent.');
+            form.reset();
+            return;
 
         }
 
@@ -4080,16 +4095,25 @@ if (newsletterForm) {
     window.JEVEXA_SAFE_INTERACTION.bind(newsletterForm, 'submit', async (e) => {
         e.preventDefault();
         const emailInput = document.getElementById('newsletterEmail');
+        const statusEl = document.getElementById('newsletterStatus');
         const submitBtn = newsletterForm.querySelector('button[type="submit"]');
         const email = emailInput?.value?.trim() || '';
+        const setNewsletterStatus = (msg, isError = false) => {
+            if (!statusEl) return;
+            statusEl.textContent = msg;
+            statusEl.hidden = !msg;
+            statusEl.className = `newsletter-status ${isError ? 'is-error' : 'is-success'}`;
+        };
 
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            setNewsletterStatus('Please enter a valid email address.', true);
             showToast('⚠ Please enter a valid email address.');
             emailInput?.focus();
             return;
         }
 
         if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            setNewsletterStatus('You appear to be offline. Please check your internet connection.', true);
             showToast('You appear to be offline. Please check your internet connection.');
             return;
         }
@@ -4099,6 +4123,7 @@ if (newsletterForm) {
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>';
         }
+        setNewsletterStatus('');
 
         try {
             const res = await fetch('/api/newsletter', {
@@ -4107,14 +4132,20 @@ if (newsletterForm) {
                 body: JSON.stringify({ email })
             });
             const data = await res.json().catch(() => ({}));
-            if (res.ok && data.success !== false) {
-                showToast('✓ ' + (data.message || 'Thank you for subscribing to Jevexa updates!'));
+            if (res.ok && data.success === true) {
+                const okMsg = data.message || 'Thank you for subscribing to Jevexa updates!';
+                setNewsletterStatus(okMsg, false);
+                showToast('✓ ' + okMsg);
                 newsletterForm.reset();
             } else {
-                showToast(data.error || 'Subscription failed. Please try again.');
+                const errMsg = data.error || 'Newsletter subscription is unavailable right now. Please try again later.';
+                setNewsletterStatus(errMsg, true);
+                showToast(errMsg);
             }
         } catch {
-            showToast('Could not connect to newsletter service. Please try again.');
+            const netMsg = 'Could not connect to newsletter service. Please try again.';
+            setNewsletterStatus(netMsg, true);
+            showToast(netMsg);
         } finally {
             if (submitBtn) {
                 submitBtn.disabled = false;
@@ -4572,7 +4603,7 @@ const JEVEXA_PLANS = {
                 ? 'Secure subscription checkout is active. Monthly and annual plans renew automatically and can be cancelled anytime.'
                 : checkoutNotice.textContent);
     }
-    const planCreditMap = { starter: '2,500', pro: '10,000', business: '22,000', ultra: '40,000' };
+    const planCreditMap = { starter: '1,000', pro: '3,500', business: '8,000', ultra: '15,000' };
     document.querySelectorAll('[data-plan]').forEach(button => {
         const plan = JEVEXA_PLANS[button.dataset.plan];
         if (!plan) return;
@@ -4610,7 +4641,7 @@ const JEVEXA_PLANS = {
         const displayTotal = cycle === 'yearly'
             ? Number((unitMonthly * 12 * (1 - PRICING_CONFIG.annualDiscountRate)).toFixed(2))
             : unitMonthly;
-        const creditsLabel = planCreditMap[planKey] || '10,000';
+        const creditsLabel = planCreditMap[planKey] || '3,500';
         const titleEl = document.getElementById('activationModalTitle');
         const descEl = document.getElementById('activationModalDesc');
         const planInput = document.getElementById('activationPlanInput');
@@ -4650,7 +4681,7 @@ const JEVEXA_PLANS = {
                 if (statusEl) {
                     statusEl.hidden = false;
                     statusEl.style.color = '#fbbf24';
-                    statusEl.textContent = 'Paid checkout is temporarily paused during gateway verification (~1–2 days). Please check back soon or email billing@jevexa.net.';
+                    statusEl.textContent = 'Paid checkout is temporarily paused during gateway verification (~1–2 days). Please check back soon or email support@jevexaai.com.';
                 }
                 toast('Paid checkout is temporarily paused (~1–2 days) during gateway verification.');
                 return;
@@ -4681,7 +4712,7 @@ const JEVEXA_PLANS = {
                 if (statusEl) {
                     statusEl.hidden = false;
                     statusEl.style.color = '#f87171';
-                    statusEl.textContent = 'Network error. Please email hello@jevexa.net.';
+                    statusEl.textContent = 'Network error. Please email support@jevexaai.com.';
                 }
             } finally {
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Request Instant Activation'; }
@@ -4959,99 +4990,107 @@ const JEVEXA_PLANS = {
     const toolsConfig = [
         {
             id: 'chatbot',
-            name: 'AI Chatbot',
-            shortName: 'AI Chatbot',
-            tagline: 'Multi-model reasoning assistant with real-time web intelligence and file analysis.',
+            name: 'AI Chat',
+            shortName: 'AI Chat',
+            tagline: 'Multi-engine assistant with real-time web intelligence and file analysis.',
             icon: 'fas fa-comments',
             status: 'live',
+            guestAccess: true,
             route: '/tools/ai-chatbot',
-            badge: 'LIVE NOW',
+            badge: 'Try free — no sign-in',
             badgeType: 'live',
-            actionText: 'Open Workspace'
+            actionText: 'Try free — no sign-in'
         },
         {
             id: 'content-generator',
             name: 'Content Generation',
-            shortName: 'Content AI',
-            tagline: 'Clear business copy, blog articles, social captions, and product descriptions.',
+            shortName: 'Content Generation',
+            tagline: 'Clear business copy, blog articles, and product descriptions.',
             icon: 'fas fa-pen-nib',
             status: 'live',
+            guestAccess: true,
             route: '/tools/content-generator',
-            badge: 'LIVE NOW',
+            badge: 'Try free — no sign-in',
             badgeType: 'live',
-            actionText: 'Open Workspace'
+            actionText: 'Try free — no sign-in'
         },
         {
             id: 'ocr',
-            name: 'Document AI & OCR',
-            shortName: 'Doc OCR',
-            tagline: 'Automated data extraction from invoices, receipts, and PDF contracts.',
+            name: 'Document OCR',
+            shortName: 'Document OCR',
+            tagline: 'Source-grounded data extraction from invoices, receipts, and PDFs.',
             icon: 'fas fa-file-lines',
             status: 'live',
+            guestAccess: true,
             route: '/tools/ocr-extractor',
-            badge: 'LIVE NOW',
+            badge: 'Try free — no sign-in',
             badgeType: 'live',
-            actionText: 'Open Workspace'
+            actionText: 'Try free — no sign-in'
         },
         {
             id: 'social',
             name: 'Social Media Assistant',
-            shortName: 'Social AI',
+            shortName: 'Social Media Assistant',
             tagline: 'Caption drafting, local-time hook ideas, and visual content calendars.',
             icon: 'fas fa-hashtag',
             status: 'live',
+            guestAccess: true,
             route: '/tools/social-media-assistant',
-            badge: 'LIVE NOW',
+            badge: 'Try free — no sign-in',
             badgeType: 'live',
-            actionText: 'Open Workspace'
+            actionText: 'Try free — no sign-in'
         },
         {
             id: 'analytics',
             name: 'Business Analytics',
-            shortName: 'Analytics AI',
-            tagline: 'Real-time KPI dashboards, revenue forecasting, and growth metrics.',
+            shortName: 'Business Analytics',
+            tagline: 'KPI dashboards, formula breakdowns, and loss-aware forecasting.',
             icon: 'fas fa-chart-line',
             status: 'live',
+            guestAccess: true,
             route: '/tools/business-analytics',
-            badge: 'LIVE NOW',
+            badge: 'Try free — no sign-in',
             badgeType: 'live',
-            actionText: 'Open Workspace'
+            actionText: 'Try free — no sign-in'
         },
         {
             id: 'admin',
-            name: 'User & Admin Management',
+            name: 'Team Admin',
             shortName: 'Team Admin',
-            tagline: 'Role-based workspace permissions, seat limits, and audit log tracking.',
+            tagline: 'Role-based workspace permissions, seat limits, and audit log exports.',
             icon: 'fas fa-users-gear',
             status: 'live',
+            guestAccess: false,
             route: '/tools/team-admin',
-            badge: 'LIVE NOW',
-            badgeType: 'live',
-            actionText: 'Open Workspace'
+            badge: 'Free sign-in required',
+            badgeType: 'auth-required',
+            actionText: 'Free sign-in required'
         },
         {
             id: 'workflows',
             name: 'Workflow Automation',
-            shortName: 'Workflows',
-            tagline: 'Visual multi-step task builder for organizing internal workspace routines.',
+            shortName: 'Workflow Automation',
+            tagline: 'Multi-step internal task builder for organizing workspace routines.',
             icon: 'fas fa-diagram-project',
             status: 'live',
+            guestAccess: false,
             route: '/tools/workflow-automation',
-            badge: 'LIVE NOW',
-            badgeType: 'live',
-            actionText: 'Open Workspace'
+            badge: 'Free sign-in required',
+            badgeType: 'auth-required',
+            actionText: 'Free sign-in required'
         },
         {
             id: 'data',
             name: 'Data Management',
-            shortName: 'Data AI',
-            tagline: 'Automated data cleaning, deduplication, and schema synchronization.',
+            shortName: 'Data Management',
+            tagline: 'CSV cleaning, +92 3xx phone formatting, DD/MM/YYYY dates, and anomaly flags.',
             icon: 'fas fa-database',
             status: 'live',
+            guestAccess: true,
             route: '/tools/data-management',
-            badge: 'LIVE NOW',
+            badge: 'Try free — no sign-in',
             badgeType: 'live',
-            actionText: 'Open Workspace'
+            actionText: 'Try free — no sign-in'
         },
         {
             id: 'crm',
@@ -5060,22 +5099,24 @@ const JEVEXA_PLANS = {
             tagline: 'Internal client notes, contact timeline history, and AI workspace summaries.',
             icon: 'fas fa-address-book',
             status: 'live',
+            guestAccess: false,
             route: '/tools/mini-crm',
-            badge: 'LIVE NOW',
-            badgeType: 'live',
-            actionText: 'Open Workspace'
+            badge: 'Free sign-in required',
+            badgeType: 'auth-required',
+            actionText: 'Free sign-in required'
         },
         {
             id: 'email-outreach',
             name: 'Email & Outreach AI',
-            shortName: 'Outreach AI',
+            shortName: 'Email & Outreach AI',
             tagline: 'Personalized B2B outreach sequences, follow-ups, and subject line variants.',
             icon: 'fas fa-envelope-open-text',
             status: 'live',
+            guestAccess: false,
             route: '/tools/outreach-generator',
-            badge: 'LIVE NOW',
-            badgeType: 'live',
-            actionText: 'Open Workspace'
+            badge: 'Free sign-in required',
+            badgeType: 'auth-required',
+            actionText: 'Free sign-in required'
         }
     ];
     window.JEVEXA_TOOLS_CONFIG = toolsConfig;
@@ -5215,28 +5256,28 @@ const JEVEXA_PLANS = {
     window.JEVEXA_UPDATE_CREDIT_BALANCE = updateCreditBalanceGlobal;
 
     const ROUTE_SEO_META = {
-        '/tools/ai-chatbot': { title: 'AI Chatbot & Deep Reasoning Assistant | JEVEXA AI Studio', desc: 'Run token-weighted Jevexa AI chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x).' },
-        '/tools/chatbot': { title: 'AI Chatbot & Deep Reasoning Assistant | JEVEXA AI Studio', desc: 'Run token-weighted Jevexa AI chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x).' },
-        '/tools/content-generator': { title: 'AI Content Generator | JEVEXA AI Studio', desc: 'Draft articles, workspace memos, and product copy in seconds.' },
-        '/tools/content': { title: 'AI Content Generator | JEVEXA AI Studio', desc: 'Draft articles, workspace memos, and product copy in seconds.' },
-        '/tools/ocr-extractor': { title: 'AI Document & Invoice OCR Extractor | JEVEXA AI Studio', desc: 'Extract structured line items, totals, and JSON/CSV from invoices and PDFs.' },
-        '/tools/ocr': { title: 'AI Document & Invoice OCR Extractor | JEVEXA AI Studio', desc: 'Extract structured line items, totals, and JSON/CSV from invoices and PDFs.' },
-        '/tools/social-media-assistant': { title: 'AI Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, ideas, and content calendars.' },
-        '/tools/social': { title: 'AI Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, ideas, and content calendars.' },
-        '/tools/business-analytics': { title: 'AI Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, unit economics, and predictive growth forecasts.' },
-        '/tools/analytics': { title: 'AI Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, unit economics, and predictive growth forecasts.' },
-        '/tools/team-admin': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage seats, roles, and audit trails for your AI studio.' },
-        '/tools/admin': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage seats, roles, and audit trails for your AI studio.' },
-        '/tools/team': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage seats, roles, and audit trails for your AI studio.' },
-        '/tools/workflow-automation': { title: 'AI Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step AI routines and internal workspace actions.' },
-        '/tools/workflows': { title: 'AI Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step AI routines and internal workspace actions.' },
-        '/tools/data-management': { title: 'AI Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate and normalize CSV/JSON datasets cleanly.' },
-        '/tools/data': { title: 'AI Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate and normalize CSV/JSON datasets cleanly.' },
-        '/tools/mini-crm': { title: 'AI Mini CRM & Client Notes Workspace | JEVEXA AI Studio', desc: 'Organize client notes, track project milestones, and generate AI workspace summaries.' },
-        '/tools/crm': { title: 'AI Mini CRM & Client Notes Workspace | JEVEXA AI Studio', desc: 'Organize client notes, track project milestones, and generate AI workspace summaries.' },
-        '/tools/outreach-generator': { title: 'AI Outreach Sequence Generator | JEVEXA AI Studio', desc: 'Craft personalized B2B outreach email sequences and follow-ups.' },
-        '/tools/outreach': { title: 'AI Outreach Sequence Generator | JEVEXA AI Studio', desc: 'Craft personalized B2B outreach email sequences and follow-ups.' },
-        '/tools/email-outreach': { title: 'AI Outreach Sequence Generator | JEVEXA AI Studio', desc: 'Craft personalized B2B outreach email sequences and follow-ups.' },
+        '/tools/ai-chatbot': { title: 'AI Chat & Multi-Engine Assistant | JEVEXA AI Studio', desc: 'Run Jevexa AI Chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning (18.0x) with optional web search and file uploads.' },
+        '/tools/chatbot': { title: 'AI Chat & Multi-Engine Assistant | JEVEXA AI Studio', desc: 'Run Jevexa AI Chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning (18.0x) with optional web search and file uploads.' },
+        '/tools/content-generator': { title: 'Content Generation | JEVEXA AI Studio', desc: 'Draft articles, workspace memos, and product copy preserving your exact facts.' },
+        '/tools/content': { title: 'Content Generation | JEVEXA AI Studio', desc: 'Draft articles, workspace memos, and product copy preserving your exact facts.' },
+        '/tools/ocr-extractor': { title: 'Document OCR Extractor | JEVEXA AI Studio', desc: 'Extract structured line items, totals, and JSON/CSV from invoices and PDFs without fabricated values.' },
+        '/tools/ocr': { title: 'Document OCR Extractor | JEVEXA AI Studio', desc: 'Extract structured line items, totals, and JSON/CSV from invoices and PDFs without fabricated values.' },
+        '/tools/social-media-assistant': { title: 'Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, hooks, and content calendars preserving your exact offer and schedule.' },
+        '/tools/social': { title: 'Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, hooks, and content calendars preserving your exact offer and schedule.' },
+        '/tools/business-analytics': { title: 'Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, net margin, unit economics, and formula-backed forecasts from CSV or metrics.' },
+        '/tools/analytics': { title: 'Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, net margin, unit economics, and formula-backed forecasts from CSV or metrics.' },
+        '/tools/team-admin': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
+        '/tools/admin': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
+        '/tools/team': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
+        '/tools/workflow-automation': { title: 'Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step internal routines and workspace action sequences.' },
+        '/tools/workflows': { title: 'Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step internal routines and workspace action sequences.' },
+        '/tools/data-management': { title: 'Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate CSV/JSON datasets, format +92 3xx phones, normalize DD/MM/YYYY dates, and flag anomalies.' },
+        '/tools/data': { title: 'Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate CSV/JSON datasets, format +92 3xx phones, normalize DD/MM/YYYY dates, and flag anomalies.' },
+        '/tools/mini-crm': { title: 'Mini CRM & Client Notes Workspace | JEVEXA AI Studio', desc: 'Organize client notes, track project milestones, and generate AI workspace summaries.' },
+        '/tools/crm': { title: 'Mini CRM & Client Notes Workspace | JEVEXA AI Studio', desc: 'Organize client notes, track project milestones, and generate AI workspace summaries.' },
+        '/tools/outreach-generator': { title: 'Email & Outreach AI | JEVEXA AI Studio', desc: 'Craft personalized 3-step B2B outreach email sequences and follow-ups.' },
+        '/tools/outreach': { title: 'Email & Outreach AI | JEVEXA AI Studio', desc: 'Craft personalized 3-step B2B outreach email sequences and follow-ups.' },
+        '/tools/email-outreach': { title: 'Email & Outreach AI | JEVEXA AI Studio', desc: 'Craft personalized 3-step B2B outreach email sequences and follow-ups.' },
         '/login': { title: 'Sign In | JEVEXA AI Studio', desc: 'Sign in to access all 10 JEVEXA AI tools and your credit wallet.' },
         '/signup': { title: 'Create Account — 100 Free Credits | JEVEXA AI Studio', desc: 'Create your free JEVEXA account and start with 100 welcome credits.' }
     };
@@ -5248,7 +5289,9 @@ const JEVEXA_PLANS = {
             const descTag = document.querySelector('meta[name="description"]');
             if (descTag) descTag.setAttribute('content', meta.desc);
         } else if (route === '/' || !route) {
-            document.title = 'JEVEXA — AI Automation Studio | Autonomous Business Intelligence';
+            document.title = 'JEVEXA | AI Automation Studio — 10 AI Business Tools';
+            const descTag = document.querySelector('meta[name="description"]');
+            if (descTag) descTag.setAttribute('content', 'JEVEXA — 6 guest-accessible AI tools and 4 sign-in workspace tools: AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management & more. Start free with 100 welcome credits.');
         }
     }
 
@@ -5665,7 +5708,7 @@ const JEVEXA_PLANS = {
 
         closeAllWorkspaces();
         clearLastWorkspaceState();
-        ['features', 'how', 'pricing', 'reviews', 'faq', 'contact'].forEach(secId => {
+        ['features', 'how', 'pricing', 'showcase', 'faq', 'contact'].forEach(secId => {
             const sec = document.getElementById(secId);
             if (sec) {
                 sec.hidden = false;
@@ -5674,6 +5717,18 @@ const JEVEXA_PLANS = {
         });
         const ssrOverview = document.getElementById('toolSsrOverview');
         if (ssrOverview) ssrOverview.hidden = true;
+        // Tool routes replace the hero heading/subtitle server-side (SEO);
+        // restore the homepage hero when returning to the studio so a stale
+        // tool headline (e.g. "Data Management & Cleanup") does not persist.
+        const heroTitle = document.querySelector('.hero-title');
+        if (heroTitle && !heroTitle.textContent.includes('Automate Your')) {
+            heroTitle.innerHTML = 'Automate Your <span class="gradient-text">Future</span><br> with <span class="gradient-text">JEVEXA</span>';
+        }
+        const heroSubtitle = document.querySelector('.hero-subtitle');
+        if (heroSubtitle && !heroSubtitle.textContent.includes('Explore AI-powered automation')) {
+            heroSubtitle.innerHTML = 'Explore AI-powered automation <span class="hero-sub-static">— Try guest previews in Chat &amp; Content, or sign in free with 100 welcome credits for all 10 workspaces.</span>';
+        }
+        updateClientSeoForRoute('/');
         if (!document.getElementById('loginModal')?.classList.contains('open')) {
             getAndClearPendingServiceIntent();
         }
@@ -5686,6 +5741,14 @@ const JEVEXA_PLANS = {
                 window.location.hash = '';
             }
         }
+        updateClientSeoForRoute('/');
+        ['features', 'how', 'pricing', 'showcase', 'reviews', 'faq', 'contact'].forEach(secId => {
+            const sec = document.getElementById(secId);
+            if (sec) {
+                sec.hidden = false;
+                sec.removeAttribute('hidden');
+            }
+        });
         document.body.classList.remove('workspace-open', 'chat-modal-open', 'modal-open', 'drawer-open');
         document.body.style.removeProperty('top');
 
@@ -5869,14 +5932,16 @@ const JEVEXA_PLANS = {
             }
         }
 
-        // Section anchor (e.g. #how, #contact, #pricing, #features, #faq, #reviews, #home)
+        // Section anchor (e.g. #how, #contact, #pricing, #features, #faq, #showcase, #home)
         if (hash && hash !== '#' && !hash.startsWith('#/tools')) {
-            const targetId = hash.replace(/^#/, '');
+            const rawTargetId = hash.replace(/^#/, '');
+            const targetId = rawTargetId === 'reviews' ? 'showcase' : rawTargetId;
             const workspaceIds = ['chatbotWindow', 'contentWorkspace', 'ocrWorkspace', 'socialWorkspace', 'analyticsWorkspace', 'teamAdminWorkspace', 'workflowsWorkspace', 'dataWorkspace', 'crmWorkspace', 'outreachWorkspace', 'chatTool', 'contentTool', 'ocrTool', 'socialTool', 'analyticsTool', 'teamTool', 'workflowsTool', 'dataTool', 'crmTool', 'outreachTool'];
             if (workspaceIds.includes(targetId)) {
                 return;
             }
-            const targetEl = document.getElementById(targetId);
+            const resolvedTargetId = targetId === 'reviews' && !document.getElementById('reviews') ? 'showcase' : targetId;
+            const targetEl = document.getElementById(resolvedTargetId);
             if (targetEl) {
                 closeAllWorkspaces();
                 if (path.startsWith('/tools')) {
@@ -6065,7 +6130,10 @@ const JEVEXA_PLANS = {
 
             document.querySelectorAll('.tool-launcher-card').forEach(card => {
                 const status = card.dataset.status;
-                const shouldShow = filter === 'all' || status === filter;
+                const hasGuestAttr = card.hasAttribute('data-guest-access');
+                const isGuestOpen = card.dataset.guestAccess === 'true';
+                const shouldShow = filter === 'all'
+                    || (filter === 'live' ? (hasGuestAttr ? isGuestOpen : status === 'live') : status === filter);
                 card.classList.toggle('is-filtered-out', !shouldShow);
             });
         });

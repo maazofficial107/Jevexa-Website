@@ -79,7 +79,7 @@ Before activating payment, choose the provider and currency for the business and
 1. From the project folder, run `npm ci`, `npm test`, and `npm run build`.
 2. Add/verify Cloudflare secrets before deployment; do not put their values in source files. Remove `GEMINI_API_KEY` from the production Worker as explicitly authorized for this release; do not remove other secrets.
 3. Push the changes to the `main` branch to trigger the configured Cloudflare Workers Build, or deploy manually with `npm run deploy`.
-4. Test signup, email confirmation, login, account menu, settings, credit display, logout, chatbot, both support phases, and contact form on `https://jevexa.net`.
+4. Test signup, email confirmation, login, account menu, settings, credit display, logout, chatbot, both support phases, and contact form on `https://jevexaai.com`.
 5. Test payments in the provider's sandbox before accepting real payments.
 
 ## Current limitations

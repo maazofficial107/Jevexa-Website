@@ -85,7 +85,7 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
   }
 
   const sitemapXml = readProjectFile("sitemap.xml");
-  assert.doesNotMatch(sitemapXml, /https:\/\/jevexa\.net\/checkout<\/loc>/);
+  assert.doesNotMatch(sitemapXml, /https:\/\/jevexaai\.com\/checkout<\/loc>/);
 
   const standalonePages = [
     "pricing.html", "checkout.html", "about.html", "security.html",
@@ -112,12 +112,13 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
   globalThis.fetch = async (input) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@example.com" });
-    if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 2500 }]);
+    if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 1000 }]);
     if (u.pathname === "/rest/v1/crm_leads") return Response.json(Array.from({ length: 250 }, (_, i) => ({ id: `c_${i}` })));
+    if (u.pathname === "/rest/v1/newsletter_subscribers") return Response.json({ ok: true }, { status: 201 });
     return Response.json([]);
   };
   try {
-    const crmRes = await worker.fetch(new Request("https://jevexa.net/api/crm/contacts", {
+    const crmRes = await worker.fetch(new Request("https://jevexaai.com/api/crm/contacts", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer test-jwt" },
       body: JSON.stringify({ name: "Overflow Contact" })
@@ -125,18 +126,18 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
     assert.equal(crmRes.status, 403);
     const crmPayload = await crmRes.json();
     assert.equal(crmPayload.limit, 250);
+
+    for (let i = 0; i < 6; i++) {
+      const nlRes = await worker.fetch(new Request("https://jevexaai.com/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" },
+        body: JSON.stringify({ email: `sub${i}@example.com` })
+      }), baseEnv);
+      if (i < 5) assert.equal(nlRes.status, 200);
+      else assert.equal(nlRes.status, 429);
+    }
   } finally {
     globalThis.fetch = origFetch;
-  }
-
-  for (let i = 0; i < 6; i++) {
-    const nlRes = await worker.fetch(new Request("https://jevexa.net/api/newsletter", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" },
-      body: JSON.stringify({ email: `sub${i}@example.com` })
-    }), baseEnv);
-    if (i < 5) assert.equal(nlRes.status, 200);
-    else assert.equal(nlRes.status, 429);
   }
 });
 
@@ -275,9 +276,9 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     await cdp.eval(`
       localStorage.setItem('sb-test-auth-token', JSON.stringify({
         access_token: 'mock-jwt',
-        user: { id: 'u-1', email: 'founder@jevexa.net', user_metadata: { full_name: 'Maaz' } }
+        user: { id: 'u-1', email: 'founder@jevexaai.com', user_metadata: { full_name: 'Maaz' } }
       }));
-      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-1', email: 'founder@jevexa.net' } }));
+      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-1', email: 'founder@jevexaai.com' } }));
       window.JEVEXA_NAV_AUTH.refresh();
     `);
     await cdp.eval(`new Promise(r => {

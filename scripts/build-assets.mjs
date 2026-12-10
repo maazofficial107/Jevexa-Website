@@ -67,6 +67,29 @@ async function buildAssets() {
     }
   }
 
+  const { JEVEXA_TRUTH } = await import(pathToFileURL(path.join(rootDir, "studio-truth.mjs")).href);
+  const truthBrowserEntry = path.join(assetsJsDir, ".studio-truth-entry.js");
+  fs.writeFileSync(
+    truthBrowserEntry,
+    `window.JEVEXA_TRUTH = ${JSON.stringify(JEVEXA_TRUTH)};\n`,
+    "utf8"
+  );
+  try {
+    await esbuild.build({
+      entryPoints: [truthBrowserEntry],
+      outfile: path.join(assetsJsDir, "studio-truth.min.js"),
+      bundle: false,
+      minify: true,
+      charset: "utf8",
+      legalComments: "none",
+      target: ["es2020"]
+    });
+  } finally {
+    if (fs.existsSync(truthBrowserEntry)) {
+      fs.unlinkSync(truthBrowserEntry);
+    }
+  }
+
   // Minify individual JS modules into assets/js/<name>.min.js
   for (const fileName of JS_MODULES) {
     const srcPath = path.join(rootDir, fileName);

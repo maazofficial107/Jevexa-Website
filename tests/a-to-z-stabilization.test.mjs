@@ -97,32 +97,32 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
     }
   };
 
-  const adminAliasRes = await worker.fetch(new Request("https://jevexa.net/tools/admin"), mockAssetsEnv);
+  const adminAliasRes = await worker.fetch(new Request("https://jevexaai.com/tools/admin"), mockAssetsEnv);
   assert.equal(adminAliasRes.status, 301);
   assert.match(adminAliasRes.headers.get("Location") || "", /\/tools\/team-admin$/);
 
-  const adminRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/team-admin"), mockAssetsEnv);
+  const adminRouteRes = await worker.fetch(new Request("https://jevexaai.com/tools/team-admin"), mockAssetsEnv);
   assert.equal(adminRouteRes.status, 200);
   const adminHtml = await adminRouteRes.text();
-  assert.match(adminHtml, /<title>Team Admin &amp; Role-Based Access Workspace \| JEVEXA<\/title>/);
-  assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexa\.net\/tools\/team-admin">/);
+  assert.match(adminHtml, /<title>Team Admin &amp; Access Control \| JEVEXA AI Studio<\/title>/);
+  assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexaai\.com\/tools\/team-admin">/);
   assert.match(adminHtml, /id="toolSsrOverview"/);
 
-  const outreachAliasRes = await worker.fetch(new Request("https://jevexa.net/tools/email-outreach"), mockAssetsEnv);
+  const outreachAliasRes = await worker.fetch(new Request("https://jevexaai.com/tools/email-outreach"), mockAssetsEnv);
   assert.equal(outreachAliasRes.status, 301);
   assert.match(outreachAliasRes.headers.get("Location") || "", /\/tools\/outreach-generator$/);
 
-  const outreachRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/outreach-generator"), mockAssetsEnv);
+  const outreachRouteRes = await worker.fetch(new Request("https://jevexaai.com/tools/outreach-generator"), mockAssetsEnv);
   assert.equal(outreachRouteRes.status, 200);
   const outreachHtml = await outreachRouteRes.text();
-  assert.match(outreachHtml, /<title>AI Email &amp; Outreach Sequence Generator \| JEVEXA<\/title>/);
+  assert.match(outreachHtml, /<title>Email &amp; Outreach AI Sequence Generator \| JEVEXA AI Studio<\/title>/);
 
-  const crmRouteRes = await worker.fetch(new Request("https://jevexa.net/tools/mini-crm"), mockAssetsEnv);
+  const crmRouteRes = await worker.fetch(new Request("https://jevexaai.com/tools/mini-crm"), mockAssetsEnv);
   assert.equal(crmRouteRes.status, 200);
   const crmHtml = await crmRouteRes.text();
-  assert.match(crmHtml, /<title>AI Mini CRM &amp; Client Notes Workspace \| JEVEXA<\/title>/);
+  assert.match(crmHtml, /<title>Mini CRM &amp; Client Notes Workspace \| JEVEXA AI Studio<\/title>/);
 
-  const nestedAssetRes = await worker.fetch(new Request("https://jevexa.net/tools/ai-chatbot/script.js"), mockAssetsEnv);
+  const nestedAssetRes = await worker.fetch(new Request("https://jevexaai.com/tools/ai-chatbot/script.js"), mockAssetsEnv);
   assert.equal(nestedAssetRes.status, 200);
   assert.match(nestedAssetRes.headers.get("Content-Type") || "", /application\/javascript/);
 
@@ -132,16 +132,17 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   globalThis.fetch = async (url, init = {}) => {
     const u = typeof url === "string" ? new URL(url) : new URL(url.url);
     if (u.pathname === "/auth/v1/user") {
-      return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@jevexa.net" });
+      return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@jevexaai.com" });
     }
     if (u.pathname.startsWith("/rest/v1/chat_sessions")) {
+      if (!init.method || init.method === "GET") return Response.json([]);
       persistedBody = JSON.parse(init.body);
       return Response.json([persistedBody]);
     }
     return Response.json([]);
   };
   try {
-    const saveRes = await worker.fetch(new Request("https://jevexa.net/api/chat/sessions", {
+    const saveRes = await worker.fetch(new Request("https://jevexaai.com/api/chat/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": "Bearer jwt" },
       body: JSON.stringify({
@@ -174,7 +175,7 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   const supportMock = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ error: "offline" }, { status: 503 });
   try {
-    const urduSupRes = await worker.fetch(new Request("https://jevexa.net/api/support/ai", {
+    const urduSupRes = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.88" },
       body: JSON.stringify({ message: "Pro plan kitna ka hai aur credits kaise milte hain?" })
@@ -184,13 +185,13 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
     assert.match(urduSupData.reply, /Pro \(\$15\/mo/);
     assert.match(urduSupData.reply, /100 welcome credits/i);
 
-    const humanRes = await worker.fetch(new Request("https://jevexa.net/api/support/ai", {
+    const humanRes = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.89" },
       body: JSON.stringify({ message: "How do I contact human support?" })
     }), workerEnv);
     const humanData = await humanRes.json();
-    assert.match(humanData.reply, /hello@jevexa\.net/);
+    assert.match(humanData.reply, /support@jevexaai\.com/);
     assert.doesNotMatch(humanData.reply, /hello@jevexa\.ai/);
   } finally {
     globalThis.fetch = supportMock;
@@ -258,12 +259,12 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
               auth: {
                 async getSession() {
                   return window.__MOCK_LOGGED_IN
-                    ? { data: { session: { access_token: "jwt", user: { id: "11111111-1111-4111-8111-111111111111", email: "pro@jevexa.net", user_metadata: { full_name: "Test Builder" } } } }, error: null }
+                    ? { data: { session: { access_token: "jwt", user: { id: "11111111-1111-4111-8111-111111111111", email: "pro@jevexaai.com", user_metadata: { full_name: "Test Builder" } } } }, error: null }
                     : { data: { session: null }, error: null };
                 },
                 async getUser() {
                   return window.__MOCK_LOGGED_IN
-                    ? { data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "pro@jevexa.net" } }, error: null }
+                    ? { data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "pro@jevexaai.com" } }, error: null }
                     : { data: { user: null }, error: null };
                 },
                 async signOut() { window.__MOCK_LOGGED_IN = false; return { error: null }; },
@@ -296,7 +297,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     }
     if (pathname === "/api/support/ai" && req.method === "POST") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ reply: "Pro plan is **$15/mo** (10,000 credits). Visit /pricing or click Talk to Human Agent." }));
+      res.end(JSON.stringify({ reply: "Pro plan is **$15/mo** (3,500 credits). Visit /pricing or click Talk to Human Agent." }));
       return;
     }
     if (pathname === "/api/chat" && req.method === "POST") {
@@ -451,7 +452,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
         ok: true,
         tier: "pro",
         maxSeats: 250,
-        members: [{ id: "11111111-1111-4111-8111-111111111111", name: "Test Builder", email: "pro@jevexa.net", role: "Owner", status: "Active" }]
+        members: [{ id: "11111111-1111-4111-8111-111111111111", name: "Test Builder", email: "pro@jevexaai.com", role: "Owner", status: "Active" }]
       }));
       return;
     }
@@ -797,7 +798,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       const c = () => {
         const msgs = document.querySelectorAll('#supportAiMessages .support-ai-message:not(.user)');
         const last = msgs[msgs.length - 1];
-        if (last && /10,000 credits/.test(last.textContent)) r();
+        if (last && /3,500 credits/.test(last.textContent)) r();
         else setTimeout(c, 40);
       };
       c();

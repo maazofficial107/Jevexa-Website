@@ -604,7 +604,7 @@ test("signup and OAuth redirects use getCanonicalAuthRedirectUrl() to isolate en
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
   assert.match(script, /emailRedirectTo:\s*getCanonicalAuthRedirectUrl\(\)/);
   assert.equal((script.match(/redirectTo:\s*getCanonicalAuthRedirectUrl\(\)/g) || []).length, 3);
-  assert.doesNotMatch(script, /(?:email)?redirectTo:\s*['"]https:\/\/jevexa\.net['"]/);
+  assert.doesNotMatch(script, /(?:email)?redirectTo:\s*['"]https:\/\/jevexaai\.com['"]/);
 });
 
 test("signup migration grants the welcome balance and ledger entry once per new user", async () => {
@@ -921,7 +921,7 @@ test("hero rotation, chat controls, and footer interactions stay separate and ac
   assert.match(client, /Upgrade to \$\{requiredPlan\} Plan to unlock this feature\./);
   assert.match(client, /const maxRenderedMessages = 32/);
   assert.match(css, /\.chat-select-option\[data-locked="true"\]\s*\{[^}]*cursor:\s*pointer;/);
-  assert.match(html, /href="mailto:hello@jevexa\.net"/);
+  assert.match(html, /href="mailto:support@jevexaai\.com"/);
   assert.match(html, /href="\/refund-policy"/);
   assert.doesNotMatch(html, /href="#"/);
 
@@ -1069,63 +1069,41 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.doesNotMatch(html, /<h3>Release [123]<\/h3>/);
   assert.match(html, /id="tryChatLink"/);
   assert.match(html, /id="heroFeatureOrbit"/);
-  assert.match(html, /10 AI Tools • One Credit Wallet/);
+  assert.match(html, /10 AI Tools[\s\S]*?6 Guest Open \+ 4 Free Sign-In/);
   assert.match(html, /100 welcome credits included/);
   assert.match(html, /Fast daily AI workflows/);
   assert.match(html, /Built for creators &amp; builders/);
   assert.match(html, /Deep reasoning &amp; high-volume team execution/);
-  assert.match(html, /All 10 AI tools run in one workspace/);
-  assert.match(html, /10 AI tools for your business\. One credit wallet\. Start free with 100 credits\./);
+  assert.match(html, /6 tools are open right now with zero sign-in/);
   assert.equal((html.match(/data-hero-feature-card/g) || []).length, 3);
-  assert.match(html, /AI Chat[\s\S]*?Document AI &amp; OCR[\s\S]*?Workflow Automation/);
+  assert.match(html, /AI Chat[\s\S]*?Document OCR[\s\S]*?Workflow Automation/);
   assert.match(script, /function initHeroFeatureOrbit\(\)/);
   assert.match(script, /\}, 2600\);/);
   assert.match(script, /prefers-reduced-motion: reduce/);
-  const marqueeStart = html.indexOf('<div class="trust-marquee">');
-  const marqueeEnd = html.indexOf("<!-- Features -->", marqueeStart);
-  const marquee = html.slice(marqueeStart, marqueeEnd);
-  const marqueeItems = (marquee.match(/<span><i class="fas [^"]+"><\/i>\s*([^<]+)<\/span>/g) || [])
-    .map((item) => item.replace(/^[\s\S]*<\/i>\s*/, "").replace(/<\/span>$/, ""));
-  assert.equal(marqueeItems.length, 20);
-  assert.deepEqual(marqueeItems, [
-    "AI Chatbots", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
-    "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
-    "User &amp; Admin Management", "Workflow Automation", "Data Management",
-    "AI Chatbots", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
-    "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
-    "User &amp; Admin Management", "Workflow Automation", "Data Management"
-  ]);
-  assert.doesNotMatch(marquee, /paid checkout|coming soon/i);
-  assert.match(css, /\.trust-marquee:hover \.marquee-track \{ animation-play-state: paused; \}/);
-  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.marquee-duplicate \{ display: none; \}/);
-  assert.match(script, /document\.addEventListener\('visibilitychange', \(\) =>/);
-  assert.match(script, /hoverTarget\.addEventListener\('mouseenter', \(\) =>/);
-  assert.match(script, /hoverTarget\.addEventListener\('mouseleave', \(\) =>/);
-  assert.match(script, /window\.addEventListener\('jevexa-motion-change', updateMotionPreference\)/);
   assert.match(workerSource, /JEVEXA features 10 live AI tools for businesses/);
   assert.doesNotMatch(workerSource, /Release [123]/);
   assert.doesNotMatch(html, /class="stars"/);
   assert.equal((html.match(/class="feature-card glass tilt-card"/g) || []).length, 10);
-  assert.equal((html.match(/class="service-chip live"/g) || []).length, 10);
+  assert.equal((html.match(/class="service-chip live"/g) || []).length, 6);
+  assert.equal((html.match(/class="service-chip auth-required"/g) || []).length, 4);
   assert.equal((html.match(/class="service-chip soon"/g) || []).length, 0);
   assert.equal((html.match(/class="feature-stage-heading"/g) || []).length, 0);
   for (const tool of [
     "AI Chat", "Content Generation", "Email &amp; Outreach AI", "Mini CRM",
-    "Document AI &amp; OCR", "Social Media Assistant", "Business Analytics",
-    "User &amp; Admin Management", "Workflow Automation", "Data Management"
+    "Document OCR", "Social Media Assistant", "Business Analytics",
+    "Team Admin", "Workflow Automation", "Data Management"
   ]) {
     assert.ok(html.includes(tool), `Missing staged tool card: ${tool}`);
   }
-  assert.match(html, /All 10 AI tools run in one workspace/);
-  assert.match(html, /<strong>10<\/strong>[\s\S]*?Live AI tools/);
-  assert.match(html, /<strong>100<\/strong>[\s\S]*?Welcome credits/);
+  assert.match(html, /<span class="stat-number" data-count="100">100<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="10">10<\/span>/);
   assert.match(html, /data-pricing-plan="starter"/);
   assert.match(html, /data-pricing-plan="pro"/);
   assert.match(html, /data-pricing-plan="business"/);
   assert.match(html, /data-pricing-plan="ultra"/);
   assert.match(html, /data-original-monthly/);
   assert.match(html, /data-annual-price/);
-  assert.match(html, /Monthly plans renew automatically and can be cancelled anytime/);
+  assert.match(html, /Paid checkout is currently paused during gateway verification\./);
   assert.match(script, /monthlyPrice: 49, annualEligible: true/);
   assert.match(html, /Start free with 100 credits/);
   assert.match(html, /src="\/?assets\/logo\.svg" alt="JEVEXA AI"/);
@@ -1230,7 +1208,7 @@ test("successful OpenRouter usage settles fixed tier credits exactly once", asyn
     if (url.hostname === "openrouter.ai") {
       assert.equal(url.pathname, "/api/v1/chat/completions");
       assert.equal(options.headers.Authorization, "Bearer unit-test-openrouter");
-      assert.equal(options.headers["HTTP-Referer"], "https://jevexa.net");
+      assert.equal(options.headers["HTTP-Referer"], "https://jevexaai.com");
       const providerBody = JSON.parse(options.body);
       assert.equal(providerBody.model, "meta-llama/llama-3.1-8b-instruct");
       assert.equal("reasoning" in providerBody, false);
@@ -1983,7 +1961,7 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-original-monthly/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-price/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
-  assert.match(html, /40,000 credits monthly \/ 480,000 credits annually/);
+  assert.match(html, /15,000 credits monthly \/ 180,000 credits annually/);
   assert.match(html, /Maximum Deep Reasoning &amp; priority compute/);
   assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualEligible:\s*true\s*\}\)/);
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
@@ -2079,7 +2057,7 @@ test("support AI accurately answers full studio FAQs (plans, credits, tools, rec
     { q: "What are the pricing tiers and plans?", expect: [/Lite/i, /Pro/i, /Max/i, /Ultra/i, /20%/] },
     { q: "How much does Ultra cost annually?", expect: [/Ultra/i, /20%/] },
     { q: "What does chat cost per message on Lite and Pro?", expect: [/Lite/i, /Pro/i, /500 token|credit/i] },
-    { q: "What tools are live today versus planned?", expect: [/AI Chat/i, /Content Generation/i, /10 live business tools/i] },
+    { q: "What tools are live today versus planned?", expect: [/AI Chat/i, /Content Generation/i, /6 Guest-Accessible Tools/i] },
     { q: "How do I fix awaiting safe reconciliation lock?", expect: [/awaiting reconciliation|reconcil|hold/i, /release/i] },
     { q: "Who can I contact for human support?", expect: [/Contact Human Support|Talk to Human/i, /24 hours/i] }
   ];
@@ -2123,11 +2101,13 @@ test("hero tools launcher grid renders 10 live tools cleanly without Coming Soon
   assert.match(html, /data-tool-filter="all"/);
   assert.match(html, /data-tool-filter="live"/);
 
-  // Exactly 10 tool cards in grid
-  const toolCards = html.match(/class="tool-launcher-card\s+tool-live"/g) || [];
-  assert.equal(toolCards.length, 10, "Launcher grid must contain all 10 live AI tools");
+  // 6 open guest cards + 4 sign-in required cards
+  const liveCards = html.match(/class="tool-launcher-card\s+tool-live"/g) || [];
+  const lockedCards = html.match(/class="tool-launcher-card\s+tool-locked"/g) || [];
+  assert.equal(liveCards.length, 6, "Launcher grid must contain 6 guest-accessible tools");
+  assert.equal(lockedCards.length, 4, "Launcher grid must contain 4 sign-in required tools");
 
-  // All 10 Live Tools
+  // All 10 Tools present
   const allToolIds = ["chatbot", "content-generator", "crm", "email-outreach", "ocr", "social", "analytics", "admin", "workflows", "data"];
   for (const id of allToolIds) {
     assert.match(html, new RegExp(`data-tool-id="${id}"\\s+data-status="live"`));
@@ -2143,9 +2123,9 @@ test("hero tools launcher grid renders 10 live tools cleanly without Coming Soon
   assert.match(script, /route:\s*['"]\/tools\/mini-crm['"]/);
   assert.match(script, /route:\s*['"]\/tools\/outreach-generator['"]/);
 
-  // Visual hierarchy, live-first ordering, badges, and action cues
-  assert.match(html, /class="tool-status-badge badge-live">[\s\S]*?LIVE NOW/);
-  assert.match(html, /class="tool-card-cta live-cta">Open Workspace/);
+  // Visual hierarchy, honest guest/sign-in badges
+  assert.match(html, /class="tool-status-badge badge-live">Try free — no sign-in/);
+  assert.match(html, /class="tool-status-badge badge-auth-required">Free sign-in required/);
 
   // CSS live-first ordering & electric border glow
   assert.match(css, /\.tool-launcher-card\.tool-live\s*\{[\s\S]*?order:\s*-1;/);
@@ -2595,7 +2575,7 @@ test("content generation uses Gemini primary model and settles credits", async (
       assert.match(url.pathname, /gemini-2\.5-flash-lite:generateContent/);
       const reqBody = JSON.parse(options.body);
       assert.equal(reqBody.generationConfig.maxOutputTokens, 700);
-      assert.equal(reqBody.generationConfig.temperature, 0.7);
+      assert.equal(reqBody.generationConfig.temperature, 0.45);
       return Response.json({
         candidates: [{
           content: {
@@ -3470,11 +3450,11 @@ test("Worker rewrites /tools/* routes to root asset URL without 307 redirect", a
     }
   };
 
-  const aliasRes = await worker.fetch(new Request("https://jevexa.net/tools/chatbot"), mockEnv);
+  const aliasRes = await worker.fetch(new Request("https://jevexaai.com/tools/chatbot"), mockEnv);
   assert.equal(aliasRes.status, 301);
   assert.match(aliasRes.headers.get("Location") || "", /\/tools\/ai-chatbot$/);
 
-  const res = await worker.fetch(new Request("https://jevexa.net/tools/ai-chatbot"), mockEnv);
+  const res = await worker.fetch(new Request("https://jevexaai.com/tools/ai-chatbot"), mockEnv);
   assert.equal(res.status, 200);
   assert.equal(new URL(requestedAssetUrl).pathname, "/");
   assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");
@@ -4126,7 +4106,7 @@ test("Worker serves public pages (/privacy-policy, /terms, /about, /contact) wit
       }
     };
 
-    const res = await worker.fetch(new Request(`https://jevexa.net${path}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
     assert.equal(res.status, 200, `${path} should return 200`);
     assert.equal(new URL(requestedUrl).pathname, expectedAsset, `${path} should map to ${expectedAsset}`);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
@@ -4142,7 +4122,7 @@ test("/api/contact validates payload, handles methods and protects endpoints", a
   };
 
   // Missing fields -> 400
-  const missingReq = new Request("https://jevexa.net/api/contact", {
+  const missingReq = new Request("https://jevexaai.com/api/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "", email: "test@example.com", message: "" })
@@ -4151,7 +4131,7 @@ test("/api/contact validates payload, handles methods and protects endpoints", a
   assert.equal(missingRes.status, 400);
 
   // Invalid email -> 400
-  const invalidEmailReq = new Request("https://jevexa.net/api/contact", {
+  const invalidEmailReq = new Request("https://jevexaai.com/api/contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "Alex", email: "not-an-email", message: "Hello" })
@@ -4160,7 +4140,7 @@ test("/api/contact validates payload, handles methods and protects endpoints", a
   assert.equal(invalidEmailRes.status, 400);
 
   // Method not allowed -> 405
-  const getReq = new Request("https://jevexa.net/api/contact", { method: "GET" });
+  const getReq = new Request("https://jevexaai.com/api/contact", { method: "GET" });
   const getRes = await worker.fetch(getReq, contactEnv);
   assert.equal(getRes.status, 405);
 });
@@ -4175,10 +4155,10 @@ test("monetization & trust compliance: public pages exist with SEO tags and foot
   const scriptCode = await readFile(new URL("../script.js", import.meta.url), "utf8");
 
   // Sitemap includes all public pages
-  assert.match(sitemapXml, /https:\/\/jevexa\.net\/about/);
-  assert.match(sitemapXml, /https:\/\/jevexa\.net\/contact/);
-  assert.match(sitemapXml, /https:\/\/jevexa\.net\/privacy-policy/);
-  assert.match(sitemapXml, /https:\/\/jevexa\.net\/terms/);
+  assert.match(sitemapXml, /https:\/\/jevexaai\.com\/about/);
+  assert.match(sitemapXml, /https:\/\/jevexaai\.com\/contact/);
+  assert.match(sitemapXml, /https:\/\/jevexaai\.com\/privacy-policy/);
+  assert.match(sitemapXml, /https:\/\/jevexaai\.com\/terms/);
 
   // Footer links point to real pages without dead coming-soon-link
   assert.match(html, /<a href="\/about">About Us<\/a>/);
@@ -4225,7 +4205,7 @@ test("Worker rewrites /tools/* static asset requests to root asset URLs cleanly"
       }
     };
 
-    const res = await worker.fetch(new Request(`https://jevexa.net${requestPath}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${requestPath}`), mockEnv);
     assert.equal(res.status, 200, `${requestPath} should return 200`);
     assert.equal(new URL(requestedAssetUrl).pathname, expectedAsset, `${requestPath} should fetch ${expectedAsset}`);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
@@ -4253,7 +4233,7 @@ test("Worker normalizes trailing slashes for public pages (/privacy-policy/, /ab
       }
     };
 
-    const res = await worker.fetch(new Request(`https://jevexa.net${path}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
     assert.equal(res.status, 200, `${path} should return 200`);
     assert.equal(new URL(requestedUrl).pathname, expectedAsset, `${path} should map to ${expectedAsset}`);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
@@ -4307,7 +4287,7 @@ test("Frontend connection resilience and offline error recovery", async () => {
   assert.match(scriptCode, /const pollController = new AbortController\(\)/);
 
   // Anchors (#how, #contact) close workspaces cleanly and scroll
-  assert.match(scriptCode, /const targetId = hash\.replace\(\/\^#\/, ''\);/);
+  assert.match(scriptCode, /const rawTargetId = hash\.replace\(\/\^#\/, ''\);/);
   assert.match(scriptCode, /closeChatWorkspace\(false\);/);
 });
 
@@ -4908,7 +4888,7 @@ test("Edge Hardening: /api/health responds fast and deterministically with servi
       return new Response("OK", { status: 200 });
     };
 
-    const res = await worker.fetch(new Request("https://jevexa.net/api/health"), mockEnv);
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/health"), mockEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.ok, true);
@@ -4946,7 +4926,7 @@ test("Edge Hardening: Nested subroute asset resolution under /tools/* without de
       }
     };
 
-    const res = await worker.fetch(new Request(`https://jevexa.net${requestPath}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${requestPath}`), mockEnv);
     assert.equal(res.status, 200);
     assert.equal(new URL(requestedAssetUrl).pathname, expectedAsset, `${requestPath} should resolve to ${expectedAsset}`);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
@@ -4979,7 +4959,7 @@ test("Edge Hardening: Route normalization for /admin, /pricing, and trailing sla
       }
     };
 
-    const res = await worker.fetch(new Request(`https://jevexa.net${path}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
     assert.equal(res.status, 200);
     assert.equal(new URL(requestedUrl).pathname, expectedAsset, `${path} should map to ${expectedAsset}`);
     assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");
@@ -4987,7 +4967,7 @@ test("Edge Hardening: Route normalization for /admin, /pricing, and trailing sla
   }
 
   // Unknown API route returns clean 404 JSON
-  const unknownApiRes = await worker.fetch(new Request("https://jevexa.net/api/nonexistent-route"), env);
+  const unknownApiRes = await worker.fetch(new Request("https://jevexaai.com/api/nonexistent-route"), env);
   assert.equal(unknownApiRes.status, 404);
   const unknownData = await unknownApiRes.json();
   assert.equal(unknownData.ok, false);
@@ -5011,7 +4991,7 @@ test("Edge Hardening: Response headers enforce MIME types, Cache-Control, and no
       }
     };
 
-    const res = await worker.fetch(new Request(`https://jevexa.net${path}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("Content-Type"), expectedMime, `Content-Type for ${path}`);
     assert.match(res.headers.get("Cache-Control") || "", new RegExp(expectedCache), `Cache-Control for ${path}`);
@@ -5714,8 +5694,8 @@ test("mini crm & email outreach workspaces are configured, live, and compliant",
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
 
   // 1. Hub counter & status badges
-  assert.match(html, /10 WORKSPACES • 1 CREDIT WALLET/);
-  assert.match(html, /Live \(10\)/);
+  assert.match(html, /10 AI TOOLS • 6 GUEST OPEN \+ 4 FREE SIGN-IN/);
+  assert.match(html, /Guest Open \(6\)/);
   assert.match(html, /data-tool-id="crm"[^>]*data-status="live"/);
   assert.match(html, /data-tool-id="email-outreach"[^>]*data-status="live"/);
 
@@ -5866,7 +5846,7 @@ test("Email & Outreach AI Compliance: Terms AUP, UI checkbox, and server complia
 
   const workerModule = await import("../worker.js");
   const worker = workerModule.default;
-  const unconfirmedRes = await worker.fetch(new Request("https://jevexa.net/api/outreach/generate", {
+  const unconfirmedRes = await worker.fetch(new Request("https://jevexaai.com/api/outreach/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -5877,7 +5857,7 @@ test("Email & Outreach AI Compliance: Terms AUP, UI checkbox, and server complia
   }), env, {});
   assert.strictEqual(unconfirmedRes.status, 400);
 
-  const unauthRes = await worker.fetch(new Request("https://jevexa.net/api/outreach/generate", {
+  const unauthRes = await worker.fetch(new Request("https://jevexaai.com/api/outreach/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -5988,7 +5968,7 @@ test("Phase 2 & 3: Newsletter Service, Route Normalization & Live Endpoints", as
   const worker = workerModule.default;
 
   // Invalid email test
-  const badReq = new Request("https://jevexa.net/api/newsletter", {
+  const badReq = new Request("https://jevexaai.com/api/newsletter", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: "invalid-email" })
@@ -5996,16 +5976,39 @@ test("Phase 2 & 3: Newsletter Service, Route Normalization & Live Endpoints", as
   const badRes = await worker.fetch(badReq, {}, {});
   assert.strictEqual(badRes.status, 400);
 
-  // Valid email test
-  const goodReq = new Request("https://jevexa.net/api/newsletter", {
+  // Valid email test: returns 503 honestly when DB not configured (never fakes 200)
+  const unconfiguredRes = await worker.fetch(new Request("https://jevexaai.com/api/newsletter", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: "founder@example.com" })
-  });
-  const goodRes = await worker.fetch(goodReq, {}, {});
-  assert.strictEqual(goodRes.status, 200);
-  const goodData = await goodRes.json();
-  assert.strictEqual(goodData.success, true);
+  }), {}, {});
+  assert.strictEqual(unconfiguredRes.status, 503);
+
+  // Valid email test with DB configured: persists and returns 200
+  const origNlFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const u = typeof input === "string" ? new URL(input) : new URL(input.url);
+    if (u.pathname === "/rest/v1/newsletter_subscribers") return Response.json({ ok: true }, { status: 201 });
+    return Response.json({});
+  };
+  try {
+    const goodReq = new Request("https://jevexaai.com/api/newsletter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "founder@example.com" })
+    });
+    const goodRes = await worker.fetch(goodReq, {
+      SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+      SUPABASE_ANON_KEY: "test-anon-key",
+      SUPABASE_SERVICE_ROLE_KEY: "test-service-role",
+      JEVEXA_ENVIRONMENT: "production"
+    }, {});
+    assert.strictEqual(goodRes.status, 200);
+    const goodData = await goodRes.json();
+    assert.strictEqual(goodData.success, true);
+  } finally {
+    globalThis.fetch = origNlFetch;
+  }
 });
 
 test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergonomics & AI Metering Safety", async () => {
@@ -6070,7 +6073,7 @@ test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergono
     { url: "/api/crm/score", body: { lead: { name: "Test Lead", company: "Test Co" }, requestId: "00000000-0000-4000-8000-000000000001" } }
   ];
   for (const ep of endpoints) {
-    const unauthReq = new Request(`https://jevexa.net${ep.url}`, {
+    const unauthReq = new Request(`https://jevexaai.com${ep.url}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(ep.body)
@@ -6080,7 +6083,7 @@ test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergono
   }
 
   // Support AI invalid body returns 400
-  const badSupport = new Request("https://jevexa.net/api/support/ai", {
+  const badSupport = new Request("https://jevexaai.com/api/support/ai", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message: "" })
@@ -6189,13 +6192,11 @@ test("all 6 unlocked tools are routed in worker.js with deterministic fallback h
   assert.match(workerJs, /url\.pathname === ['"]\/api\/workflows\/run['"]/);
   assert.match(workerJs, /url\.pathname === ['"]\/api\/data\/clean['"]/);
 
-  // Service pricing seeds in /api/health include all 6 new keys
-  assert.match(workerJs, /service_key:\s*['"]document_ocr['"]/);
-  assert.match(workerJs, /service_key:\s*['"]social_assistant['"]/);
-  assert.match(workerJs, /service_key:\s*['"]business_analytics['"]/);
-  assert.match(workerJs, /service_key:\s*['"]team_admin['"]/);
-  assert.match(workerJs, /service_key:\s*['"]workflow_automation['"]/);
-  assert.match(workerJs, /service_key:\s*['"]data_management['"]/);
+  // Service keys for all 6 tools exist (health endpoint is read-only now;
+  // pricing rows are seeded via SQL, not a public GET)
+  for (const key of ["document_ocr", "social_assistant", "business_analytics", "user_admin", "workflow_automation", "data_management"]) {
+    assert.ok(workerJs.includes(`"${key}"`), `worker must reference service key ${key}`);
+  }
 });
 
 test("tier plan limits enforce Cloudflare/Supabase safe quotas proportionally across Free to Ultra", async () => {
@@ -6370,7 +6371,7 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, settle token
         platform: "linkedin",
         tone: "thought_leader",
         goal: "conversion",
-        cta: "Sign up today at jevexa.net"
+        cta: "Sign up today at jevexaai.com"
       }
     });
     const socialRes = await worker.fetch(socialReq, env);
@@ -6528,7 +6529,7 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   assert.doesNotMatch(html, /<span class="stat-label">AI Tools<\/span>/);
 
   // 2. Try link on 01 AI Chat and continuous color-changing animation
-  assert.match(html, /class="chat-tool-link feature-try-link"[^>]*id="tryChatLink"[^>]*>Try AI Chat/);
+  assert.match(html, /class="chat-tool-link feature-try-link"[^>]*id="tryChatLink"[^>]*>Try free — no sign-in/);
   assert.match(scriptJs, /document\.querySelectorAll\('\.chat-tool-link'\)\.forEach/);
   assert.match(scriptJs, /openChatWorkspace\(true\)/);
   assert.match(styles, /@keyframes tryLinkColorCycle\s*\{/);
@@ -6967,10 +6968,10 @@ test("Architectural & Service Modernization: (Jevexa AI) removal, edge 304 handl
 
   // 1. (Jevexa AI) blue text removal
   assert.doesNotMatch(html, /<h3 class="tool-card-title">AI Chatbot <span class="tool-card-sub">\(Jevexa AI\)<\/span><\/h3>/);
-  assert.match(html, /<h3 class="tool-card-title">AI Chatbot<\/h3>/);
+  assert.match(html, /<h3 class="tool-card-title">AI Chat<\/h3>/);
   assert.doesNotMatch(aboutHtml, /AI Chatbot \(Jevexa AI\)/);
   assert.doesNotMatch(termsHtml, /AI Chatbot \(Jevexa AI\)/);
-  assert.match(scriptJs, /id:\s*'chatbot',\s*name:\s*'AI Chatbot',/);
+  assert.match(scriptJs, /id:\s*'chatbot',\s*name:\s*'AI Chat',/);
 
   // 2. Drag and drop file ingestion for OCR & Data Management
   assert.match(ocrJs, /handleOcrFile/);
@@ -7172,14 +7173,14 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
 
   // 1. x-forwarded-proto: http on non-localhost redirects cleanly to HTTPS (301)
   const forwardedHttpRes = await worker.fetch(
-    new Request("https://jevexa.net/pricing?plan=pro", {
+    new Request("https://jevexaai.com/pricing?plan=pro", {
       method: "GET",
       headers: { "x-forwarded-proto": "http" }
     }),
     mockAssetsEnv
   );
   assert.equal(forwardedHttpRes.status, 301);
-  assert.equal(forwardedHttpRes.headers.get("Location"), "https://jevexa.net/pricing?plan=pro");
+  assert.equal(forwardedHttpRes.headers.get("Location"), "https://jevexaai.com/pricing?plan=pro");
   assert.equal(forwardedHttpRes.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
 
   // 2. workers.dev plain http:// redirects to https://
@@ -7190,16 +7191,16 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   assert.equal(workersDevHttpRes.status, 301);
   assert.equal(workersDevHttpRes.headers.get("Location"), "https://jevexa-website.workers.dev/about");
 
-  // 2b. www.jevexa.net (both http:// and https://) cleanly 301-redirects to https://jevexa.net with path & query preserved
+  // 2b. www.jevexaai.com (both http:// and https://) cleanly 301-redirects to https://jevexaai.com with path & query preserved
   const wwwCases = [
-    { input: "http://www.jevexa.net/", method: "GET", expectedLocation: "https://jevexa.net/" },
-    { input: "https://www.jevexa.net/", method: "GET", expectedLocation: "https://jevexa.net/" },
-    { input: "http://www.jevexa.net/pricing?plan=pro&cycle=annual", method: "GET", expectedLocation: "https://jevexa.net/pricing?plan=pro&cycle=annual" },
-    { input: "https://www.jevexa.net/pricing?plan=pro&cycle=annual", method: "HEAD", expectedLocation: "https://jevexa.net/pricing?plan=pro&cycle=annual" },
-    { input: "https://www.jevexa.net/login?next=%2Fpricing", method: "GET", expectedLocation: "https://jevexa.net/login?next=%2Fpricing" },
-    { input: "https://www.jevexa.net/forgot-password", method: "GET", expectedLocation: "https://jevexa.net/forgot-password" },
-    { input: "https://www.jevexa.net/tools/ai-chatbot?ref=nav", method: "GET", expectedLocation: "https://jevexa.net/tools/ai-chatbot?ref=nav" },
-    { input: "https://www.jevexa.net/api/health", method: "GET", expectedLocation: "https://jevexa.net/api/health" }
+    { input: "http://www.jevexaai.com/", method: "GET", expectedLocation: "https://jevexaai.com/" },
+    { input: "https://www.jevexaai.com/", method: "GET", expectedLocation: "https://jevexaai.com/" },
+    { input: "http://www.jevexaai.com/pricing?plan=pro&cycle=annual", method: "GET", expectedLocation: "https://jevexaai.com/pricing?plan=pro&cycle=annual" },
+    { input: "https://www.jevexaai.com/pricing?plan=pro&cycle=annual", method: "HEAD", expectedLocation: "https://jevexaai.com/pricing?plan=pro&cycle=annual" },
+    { input: "https://www.jevexaai.com/login?next=%2Fpricing", method: "GET", expectedLocation: "https://jevexaai.com/login?next=%2Fpricing" },
+    { input: "https://www.jevexaai.com/forgot-password", method: "GET", expectedLocation: "https://jevexaai.com/forgot-password" },
+    { input: "https://www.jevexaai.com/tools/ai-chatbot?ref=nav", method: "GET", expectedLocation: "https://jevexaai.com/tools/ai-chatbot?ref=nav" },
+    { input: "https://www.jevexaai.com/api/health", method: "GET", expectedLocation: "https://jevexaai.com/api/health" }
   ];
   for (const tc of wwwCases) {
     const res = await worker.fetch(new Request(tc.input, { method: tc.method }), mockAssetsEnv);
@@ -7208,9 +7209,9 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
     assert.equal(res.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
   }
 
-  // 2c. CORS OPTIONS preflight on www.jevexa.net does not redirect (returns 204)
+  // 2c. CORS OPTIONS preflight on www.jevexaai.com does not redirect (returns 204)
   const wwwOptionsRes = await worker.fetch(
-    new Request("https://www.jevexa.net/api/auth/bootstrap", { method: "OPTIONS" }),
+    new Request("https://www.jevexaai.com/api/auth/bootstrap", { method: "OPTIONS" }),
     mockAssetsEnv
   );
   assert.equal(wwwOptionsRes.status, 204);
@@ -7232,7 +7233,7 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
     }
   };
   for (const cleanRoute of ["/about", "/pricing", "/contact", "/checkout", "/privacy-policy", "/terms", "/security", "/index.html", "/pricing.html", "/about.html", "/contact.html"]) {
-    const res = await worker.fetch(new Request(`https://jevexa.net${cleanRoute}`), cfAutoTrailingAssetsEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${cleanRoute}`), cfAutoTrailingAssetsEnv);
     assert.equal(res.status, 200, `${cleanRoute} must resolve internally to 200 instead of returning 307 self-redirect`);
   }
 
@@ -7243,14 +7244,14 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
     }
   };
   const notModifiedRes = await worker.fetch(
-    new Request("https://jevexa.net/styles.css", { headers: { "If-None-Match": '"v1"' } }),
+    new Request("https://jevexaai.com/styles.css", { headers: { "If-None-Match": '"v1"' } }),
     notModifiedEnv
   );
   assert.equal(notModifiedRes.status, 304);
 
   // 3. Health check and POST requests are not disrupted by plain http / x-forwarded-proto
   const healthHttpRes = await worker.fetch(
-    new Request("http://jevexa.net/api/health", {
+    new Request("http://jevexaai.com/api/health", {
       method: "GET",
       headers: { "x-forwarded-proto": "http" }
     }),
@@ -7274,7 +7275,7 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   assert.ok(!localCsp.includes("upgrade-insecure-requests"), "Localhost HTML must not force upgrade-insecure-requests");
 
   // 5. Production HTML responses enforce strict CSP (allowing inline, Supabase, Google Fonts, Turnstile) + upgrade-insecure-requests
-  const prodHtmlRes = await worker.fetch(new Request("https://jevexa.net/pricing"), mockAssetsEnv);
+  const prodHtmlRes = await worker.fetch(new Request("https://jevexaai.com/pricing"), mockAssetsEnv);
   assert.equal(prodHtmlRes.status, 200);
   const prodCsp = prodHtmlRes.headers.get("Content-Security-Policy") || "";
   assert.match(prodCsp, /script-src[^;]*'unsafe-inline'/);
@@ -7289,7 +7290,7 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   assert.equal(prodHtmlRes.headers.get("X-Content-Type-Options"), "nosniff");
 
   // 6. /config.js includes HSTS, nosniff, and Referrer-Policy
-  const configRes = await worker.fetch(new Request("https://jevexa.net/config.js"), {
+  const configRes = await worker.fetch(new Request("https://jevexaai.com/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "unit-anon",
     JEVEXA_ENVIRONMENT: "production"
@@ -7341,8 +7342,7 @@ test("Universal Payment Gateway Compliance: entity identity, legal policy suite,
     assert.match(html, /JEVEXA \(Individual \/ Sole Proprietorship\)/, `${rel} must display standardized entity branding`);
     assert.match(html, /Yazman, Punjab, Pakistan/, `${rel} must display standardized location`);
     assert.match(html, /href="tel:\+923237776107"/, `${rel} must display clickable phone link`);
-    assert.match(html, /hello@jevexa\.net/, `${rel} must display support email`);
-    assert.match(html, /billing@jevexa\.net/, `${rel} must display billing email`);
+assert.match(html, /support@jevexaai\.com/, `${rel} must display support email`);
     assert.match(html, /href="\/terms"/, `${rel} footer must link /terms`);
     assert.match(html, /href="\/privacy-policy"/, `${rel} footer must link /privacy-policy`);
     assert.match(html, /href="\/refund-policy"/, `${rel} footer must link /refund-policy`);
@@ -7366,7 +7366,7 @@ test("Universal Payment Gateway Compliance: entity identity, legal policy suite,
   for (const planPrice of ["$5", "$15", "$29", "$49"]) {
     assert.ok(pricingHtml.includes(planPrice), `pricing.html must include ${planPrice}`);
   }
-  assert.match(pricingHtml, /All 10 Live AI Tools Included/i);
+  assert.match(pricingHtml, /All 10 Studio Tools — Guest vs\. Free Sign-In Access/i);
 
   const checkoutHtml = await readFile(new URL("../checkout.html", import.meta.url), "utf8");
   assert.match(checkoutHtml, /data-checkout-plan="lite"/);

@@ -93,7 +93,7 @@
         const lines = cleanText.split(/\n/);
         lines.forEach((line, lineIdx) => {
             if (lineIdx > 0) parent.appendChild(document.createElement('br'));
-            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|privacy-policy)\b|hello@jevexa\.net|billing@jevexa\.net)/g;
+            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|privacy-policy)\b|support@jevexaai\.com)/g;
             let lastIndex = 0;
             let match;
             while ((match = tokenPattern.exec(line)) !== null) {
@@ -114,7 +114,7 @@
                     code.className = 'support-inline-code';
                     code.textContent = tok.slice(1, -1);
                     parent.appendChild(code);
-                } else if (tok === 'hello@jevexa.net' || tok === 'billing@jevexa.net') {
+                } else if (tok === 'support@jevexaai.com') {
                     const link = document.createElement('a');
                     link.href = `mailto:${tok}`;
                     link.textContent = tok;
@@ -179,50 +179,53 @@
         const q = raw.toLowerCase();
         if (/\b(?:kya|kaise|kese|hai|hain|hoon|mujhe|batao|samjhao|karo|krdo|kar\s+do|shukriya|salam|bhai|madad)\b/i.test(q)) {
             if (/price|pricing|plan|pro|max|ultra|lite|cost|kharch|kitna/i.test(q)) {
-                return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo):** 2,500 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo):** 10,000 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo):** 22,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo):** 40,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nNote: Paid checkout filhal 1–2 din ke liye gateway verification ki wajah se paused hai, Free accounts active hain. Details /pricing par dekhein ya 'Contact Human Support (Maaz)' click karein.";
+                return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero overall daily credit spend cap\n• **Lite ($5/mo · $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nNote: Paid checkout filhal gateway verification ki wajah se paused hai (**Checkout Paused (Verifying)**). Free 100-credit accounts active hain. Details /pricing par dekhein ya human support form use karein.";
             }
-            if (/credit|token|balance|refund/i.test(q)) {
-                return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 3.0x, Deep Reasoning 18.0x; Web Search +5 cr; Image +2 / PDF +4 / ZIP +5). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
+            if (/credit|token|balance|refund|welcome|daily|cap/i.test(q)) {
+                return "Naye accounts ko **100 free welcome credits** milte hain (kisi card ki zaroorat nahi). Total wallet par **zero daily credit spend cap** hai, lekin specific features par alag daily limits laagu hoti hain (maslan Web Search: Pro 15/day, Max 50/day, Ultra 150/day). Refund terms (/refund-policy) jab paid checkout active hoga tab <10% usage aur 7 days par laagu hongi.";
             }
             if (/tool|feature|ocr|crm|content|social|analytics|workflow|outreach|email/i.test(q)) {
-                return "JEVEXA AI Studio mein **10 live business tools** shamil hain: AI Chat, Content Generation, Email & Outreach AI, Mini CRM, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, aur Data Management.";
+                return "JEVEXA mein **6 tools bina sign-in ke** open hain (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management) aur **4 tools free sign-in ke saath** khulte hain (Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI).";
             }
-            return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 10 AI tools, Web Search ya Thinking levels ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein.";
+            return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 welcome credits, daily limits, 6 open + 4 sign-in tools, ya Web Search ke baare mein pooch sakte hain. Agar human support chahiye toh Talk to Human Agent par click karein.";
         }
         if (/^(?:hi|hello|hey|aoa|salam|good\s+(?:morning|afternoon|evening))\b[!.?]*$/i.test(raw)) {
-            return "Hello! Welcome to JEVEXA Support. How can I help you today? Feel free to ask about our plans (/pricing), credits, any of our 10 AI tools, or account troubleshooting.";
+            return "Hello! Welcome to JEVEXA Support. How can I help you today? Feel free to ask about our plans (/pricing), 100 welcome credits, tool access (6 guest tools + 4 sign-in tools), or account questions.";
         }
         if (/offline|connect|network|internet|connection/i.test(q)) {
-            return "Every JEVEXA workspace monitors your live connection status (`Online` / `Offline`).\n• If your connection drops, workspaces immediately switch to **Offline** and pause cloud requests so no credits are wasted.\n• Once your internet reconnects, status switches back to **Online** automatically.";
+            return "Every JEVEXA workspace monitors your live connection status (`Online` / `Offline`).\n• If your connection drops, cloud workspaces switch to **Offline** so no credits are deducted on failed requests.\n• Once you reconnect, status returns to **Online** automatically.";
         }
         if (/reconcil|stuck|hold|held|awaiting safe|locked|unlock/i.test(q)) {
-            return "If a credit reservation is ever held after an interrupted request:\n• Stale pending holds older than **15–30 seconds** release automatically and return credits to your wallet.\n• Click **Contact Human Support (Maaz)** below if you need manual account assistance.";
+            return "If a credit reservation is ever held after an interrupted request:\n• Stale pending holds older than **15–30 seconds** release automatically and return credits to your wallet.\n• Click **Talk to Human Agent** below if you need manual account assistance.";
         }
         if (/refund|cancel|money\s*back/i.test(q)) {
-            return "You can cancel your monthly or annual JEVEXA plan anytime before the next billing cycle via Account Settings or billing@jevexa.net.\n• Eligible refund requests within **7 days** of purchase (if less than **10%** of credits are used) are processed within 24 hours (Mon–Sat) via billing@jevexa.net or +92 323 7776107.\n• Read full details at /refund-policy or click **Contact Human Support (Maaz)**.";
+            return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid billing is active yet.\n• Once paid plans are open, you can stop future renewals anytime by emailing support@jevexaai.com before your next billing date.\n• Paid purchases will carry a **7-day refund** window if less than **10%** of credits are used (/refund-policy). Review details or email support@jevexaai.com / +92 323 7776107.";
         }
         if (/\bpro\b.*(?:cost|price|pricing|much|include)|(?:cost|price|pricing).*\bpro\b/i.test(q)) {
-            return "The **Pro Plan** is **$15/mo** (or **$12/mo** billed annually at **$144/yr**, saving 20%):\n• **10,000 credits/month** across all 10 AI Studio tools\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\nCompare all plans at /pricing.";
+            return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **zero daily credit spend cap** on your wallet\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Paid checkout is currently **Checkout Paused (Verifying)**. Compare plans at /pricing.";
         }
-        if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|outreach|email)\b/i.test(q)) {
-            return "JEVEXA AI Studio includes **10 live business tools**: AI Chat, Content Generation, Email & Outreach AI, Mini CRM, Document AI & OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, and Data Management. Test them right now with your **100 free credits**!";
+        if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
+            return "New JEVEXA accounts receive **100 free welcome credits** upon sign-up (no card required).\n• **Overall Daily Spend Cap:** **Zero daily credit spend cap** — spend freely from your available balance anytime.\n• **Separate Feature Limits:** Rate-guarded features carry per-feature daily quotas (Live Web Search: **15/day** Pro, **50/day** Max, **150/day** Ultra; Free cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day).";
+        }
+        if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|outreach|email|guest)\b/i.test(q)) {
+            return "JEVEXA Studio includes 10 tools with clear guest vs. sign-in access:\n• **6 Guest-Accessible Tools (Try free — no sign-in):** AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, and Data Management.\n• **4 Sign-In Required Tools (Free account + 100 welcome credits):** Team Admin, Workflow Automation, Mini CRM, and Email & Outreach AI.";
         }
         if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|safepay|paddle|payfast/i.test(q)) {
-            return "JEVEXA offers 4 paid monthly SaaS plans (plus 100 free starter credits) with an automatic **20% annual discount**:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), Thinking OFF (available now)\n• **Lite ($5/mo · $48/yr):** 2,500 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 10,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 22,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 40,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n**Note:** Paid checkout is temporarily paused (~1–2 days) while payment gateway verification finishes. Visit /pricing to compare specs, or click **Contact Human Support (Maaz)**!";
+            return "JEVEXA offers 5 plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily credit spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 8,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n*Checkout Status:* Paid plans are currently **Checkout Paused (Verifying)** while payment gateway verification finishes. Visit /pricing for full specs.";
         }
-        if (/credit|token|balance|cost|quota|rate limit|welcome/i.test(q)) {
-            return "JEVEXA includes **100 free welcome credits** (no card required), and every output shows **Used credit** and **Remaining credit** right underneath.\n• **Engines:** Core (1.0x), Pro (3.0x), Deep Reasoning (18.0x)\n• **Add-ons:** Web Search (+5 cr/req), Image (+2 cr), PDF (+4 cr), ZIP (+5 cr)\nProtected by our **7-day refund policy** (/refund-policy) when <10% of credits are consumed.";
+        if (/credit|token|balance|cost|quota|rate limit/i.test(q)) {
+            return "JEVEXA includes **100 free welcome credits** on new accounts (no card required) with **zero overall daily credit spend cap** on your wallet.\n• **Engines:** Core (1.0x), Pro (3.0x), Deep Reasoning (18.0x)\n• **Add-ons & Feature Quotas:** Web Search (+5 cr/req · Pro 15/day, Max 50/day, Ultra 150/day), Image (+2 cr), PDF (+4 cr), ZIP (+5 cr)\nEvery response displays **Used credit** and **Remaining credit** underneath.";
         }
         if (/think|reasoning|model|search|upload|attachment|pdf|zip|file/i.test(q)) {
             return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Core (1.0x, Free+), Pro (3.0x, Lite+), Deep/Ultra Reasoning (18.0x, Max/Ultra)\n• **Thinking Mode:** Off on Free/Lite · Low/Medium on Pro · High/Max on Max & Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+5 cr/req)\n• **Uploads:** Free allows 5 images (5 MB); Lite+ unlocks PDF & ZIP archives.";
         }
         if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
-            return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Contact Human Support (Maaz)** below to submit a ticket directly.\n• Or reach us anytime at hello@jevexa.net.";
+            return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Or reach us anytime at support@jevexaai.com.";
         }
         if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {
             return "To sign in or create an account:\n• Click **Get Started** or **Login** in the top-right navigation bar.\n• New accounts receive **100 free welcome credits** right away.\n• Use **Forgot password?** in the login dialog if you need a reset.";
         }
-        return "Happy to help! Ask me about JEVEXA plans (/pricing), credit rates, Web Search & Thinking modes, file uploads, or any of our 10 AI tools—or click **Contact Human Support (Maaz)** for direct account support.";
+        return "Happy to help! Ask me about JEVEXA plans (/pricing), **100 welcome credits**, daily spend cap vs. feature limits, or our 6 guest tools + 4 sign-in tools—or click **Talk to Human Agent** to open a ticket.";
     }
 
     function isCurrentlyOffline() {

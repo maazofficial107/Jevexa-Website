@@ -393,7 +393,22 @@
             mom_growth: b.growth,
             aov: b.aov || Math.round(revenue / (b.customers || 1)),
             timeframe: tfLabel,
-            currency: state.activeCurrency
+            currency: state.activeCurrency,
+            formulas: {
+                mrr: `Demo preset baseline (${preset.name}); MoM growth = ${b.growth}%`,
+                arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
+                revenue: `MRR × ${multiplier} (${tfLabel})`,
+                net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
+                cac: `Preset acquisition cost per new customer`,
+                ltv: `Preset lifetime value per customer`,
+                ltv_cac_ratio: `LTV (${formatCurrency(b.ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(b.cac, state.activeCurrency)})`,
+                churn_rate: `Preset monthly logo churn (${b.churn}%)`,
+                health_score: `Score from LTV/CAC (${ltvCac}x) & Net Margin (${netMargin}%)`,
+                forecast_conservative: `Revenue × 1.06 (+6%)`,
+                forecast_expected: `Revenue × 1.15 (+15%)`,
+                forecast_aggressive: `Revenue × 1.25 (+25%)`
+            },
+            isLoss: netProfit < 0 || netMargin < 0
         };
 
         const report = {
@@ -448,8 +463,10 @@
         const cac = newCust > 0 ? Math.round(adSpend / newCust) : null;
         const churnRate = totalCust > 0 ? Math.round((churned / totalCust) * 1000) / 10 : null;
         const arpu = totalCust > 0 ? (mrr / totalCust) : 0;
-        const grossMarginPct = revenue > 0 ? Math.max(0.1, (revenue - expenses) / revenue) : 0.5;
-        const ltv = (churnRate && churnRate > 0) ? Math.round((arpu * grossMarginPct) / (churnRate / 100)) : (m.aov ? Math.round(m.aov * 4) : null);
+        // Use the actual margin: flooring it at 10% invented a positive LTV
+        // for loss-making inputs. Non-positive margin => LTV not meaningful.
+        const grossMarginPct = revenue > 0 ? (revenue - expenses) / revenue : 0;
+        const ltv = (churnRate && churnRate > 0 && grossMarginPct > 0) ? Math.round((arpu * grossMarginPct) / (churnRate / 100)) : null;
         const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
 
         const isLoss = netProfit < 0 || netMargin < 0;
@@ -474,7 +491,26 @@
             mom_growth: growth,
             aov: parseNum(m.aov) || (totalCust > 0 ? Math.round(revenue / totalCust) : 0),
             timeframe: tfLabel,
-            currency: state.activeCurrency
+            currency: state.activeCurrency,
+            isLoss,
+            formulas: {
+                mrr: `Monthly revenue input (${formatCurrency(mrr, state.activeCurrency)}); MoM proxy = ${isLoss ? `max(-25%, ${netMargin}% × 0.25)` : '12.5%'}`,
+                arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
+                revenue: `MRR × ${multiplier} (${tfLabel})`,
+                net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
+                cac: newCust > 0 ? `Ad Spend (${formatCurrency(adSpend, state.activeCurrency)}) ÷ New Cust (${newCust})` : 'Needs New Customers > 0',
+                ltv: (churnRate && churnRate > 0)
+                    ? `(ARPU ${formatCurrency(arpu, state.activeCurrency)} × Margin ${Math.round(grossMarginPct * 100)}%) ÷ Churn ${churnRate}%`
+                    : (m.aov ? `AOV (${formatCurrency(m.aov, state.activeCurrency)}) × 4 (0% churn)` : 'Needs Churn % or AOV'),
+                ltv_cac_ratio: (ltv !== null && cac && cac > 0) ? `LTV (${formatCurrency(ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(cac, state.activeCurrency)})` : 'Needs both LTV & CAC',
+                churn_rate: totalCust > 0 ? `Churned (${churned}) ÷ Active (${totalCust}) × 100` : 'Needs Active Customers > 0',
+                health_score: isLoss
+                    ? `Deficit score: max(18, 45 + max(-35, ${netMargin}%))`
+                    : `Profit score from Net Margin (${netMargin}%) & LTV/CAC (${ltvCac ?? '—'}x)`,
+                forecast_conservative: isLoss ? 'Period Revenue × 0.96 (-4%)' : 'Period Revenue × 1.06 (+6%)',
+                forecast_expected: isLoss ? 'Period Revenue × 1.02 (+2%)' : 'Period Revenue × 1.15 (+15%)',
+                forecast_aggressive: isLoss ? 'Period Revenue × 1.10 (+10%)' : 'Period Revenue × 1.25 (+25%)'
+            }
         };
 
         const healthScore = (revenue === 0 && expenses === 0)
@@ -595,9 +631,10 @@
         const ltv = aov ? Math.round(aov * 2.8) : null;
         const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
 
-        const conservative = Math.round(totalRev * 1.06);
-        const expected = Math.round(totalRev * 1.15);
-        const aggressive = Math.round(totalRev * 1.25);
+        const isLoss = netProfit < 0 || netMargin < 0;
+        const conservative = Math.round(totalRev * (isLoss ? 0.96 : 1.06));
+        const expected = Math.round(totalRev * (isLoss ? 1.02 : 1.15));
+        const aggressive = Math.round(totalRev * (isLoss ? 1.10 : 1.25));
 
         const kpis = {
             mrr,
@@ -615,13 +652,29 @@
             mom_growth: momGrowth,
             aov,
             timeframe: tfLabel,
-            currency: state.activeCurrency
+            currency: state.activeCurrency,
+            isLoss,
+            formulas: {
+                mrr: `Total Rev (${formatCurrency(totalRev, state.activeCurrency)}) ÷ ${approxMonths} mo; Growth = 2nd half vs 1st half`,
+                arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
+                revenue: `Sum of ${records.length} ingested rows`,
+                net_margin: `(Rev ${formatCurrency(totalRev, state.activeCurrency)} - Exp ${formatCurrency(totalExp, state.activeCurrency)}) ÷ Rev`,
+                cac: cac !== null ? `Ad Spend (${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ est. new buyers` : 'No ad spend column detected',
+                ltv: ltv !== null ? `AOV (${formatCurrency(aov, state.activeCurrency)}) × 2.8 repeat factor` : 'Needs AOV > 0',
+                ltv_cac_ratio: ltvCac !== null ? `LTV (${formatCurrency(ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(cac, state.activeCurrency)})` : 'Needs both LTV & CAC',
+                churn_rate: churnRate !== null ? `Refunds/Churn (${totalChurn}) ÷ Orders (${totalOrders}) × 100` : 'No churn/refunds column detected',
+                health_score: isLoss
+                    ? `Deficit score: max(20, 45 + max(-35, ${netMargin}%))`
+                    : `Profit score from Net Margin (${netMargin}%)`,
+                forecast_conservative: isLoss ? 'Period Revenue × 0.96 (-4%)' : 'Period Revenue × 1.06 (+6%)',
+                forecast_expected: isLoss ? 'Period Revenue × 1.02 (+2%)' : 'Period Revenue × 1.15 (+15%)',
+                forecast_aggressive: isLoss ? 'Period Revenue × 1.10 (+10%)' : 'Period Revenue × 1.25 (+25%)'
+            }
         };
 
         const sortedChannels = Object.entries(channelBuckets).sort((a, b) => b[1] - a[1]);
         const topChannel = sortedChannels[0] ? `${sortedChannels[0][0]} (${formatCurrency(sortedChannels[0][1], state.activeCurrency)})` : 'Primary Channel';
 
-        const isLoss = netProfit < 0 || netMargin < 0;
         const report = {
             health_score: isLoss ? Math.max(20, Math.round(45 + Math.max(-35, netMargin))) : (netMargin >= 25 ? 90 : (netMargin >= 15 ? 82 : 70)),
             executive_summary: isLoss
@@ -782,10 +835,25 @@
         exportJsonBtn: document.getElementById('analyticsExportJsonBtn')
     };
 
+    function setFormulaNote(anchorEl, id, text) {
+        if (!anchorEl || !anchorEl.parentElement) return;
+        let noteEl = document.getElementById(id);
+        if (!noteEl) {
+            noteEl = document.createElement('small');
+            noteEl.id = id;
+            noteEl.className = 'kpi-formula-note';
+            noteEl.style.cssText = 'display:block; margin-top:4px; font-size:0.72rem; color:#94a3b8; line-height:1.35;';
+            anchorEl.parentElement.appendChild(noteEl);
+        }
+        noteEl.textContent = text ? `Formula: ${text}` : '';
+        noteEl.hidden = !text;
+    }
+
     // Render KPI Cards
     function renderKpiCards(kpis) {
         state.kpis = kpis;
         const curr = state.activeCurrency;
+        const f = kpis.formulas || {};
 
         // 1. MRR
         if (el.metricMrr) el.metricMrr.textContent = formatCurrency(kpis.mrr, curr);
@@ -795,6 +863,7 @@
             el.trendMrr.innerHTML = `<i class="fas fa-${g >= 0 ? 'arrow-up' : 'arrow-down'}"></i> ${sign}${g}% MoM`;
             el.trendMrr.className = `kpi-trend ${g >= 0 ? 'positive' : 'negative'}`;
         }
+        setFormulaNote(el.metricMrr, 'analyticsFormulaMrr', f.mrr);
 
         // 2. ARR
         if (el.metricArr) el.metricArr.textContent = formatCurrency(kpis.arr, curr);
@@ -803,10 +872,12 @@
             el.trendArr.innerHTML = `<i class="fas fa-${isProfitable ? 'check' : 'triangle-exclamation'}"></i> ${isProfitable ? 'Profitable' : 'Deficit'}`;
             el.trendArr.className = `kpi-trend ${isProfitable ? 'positive' : 'negative'}`;
         }
+        setFormulaNote(el.metricArr, 'analyticsFormulaArr', f.arr);
 
         // 3. Trailing Revenue
         if (el.metricRevenue) el.metricRevenue.textContent = formatCurrency(kpis.revenue, curr);
         if (el.subRevenue) el.subRevenue.textContent = kpis.timeframe || 'Active Period';
+        setFormulaNote(el.metricRevenue, 'analyticsFormulaRevenue', f.revenue);
 
         // 4. Net Margin
         const margin = kpis.net_margin !== null && kpis.net_margin !== undefined ? Number(kpis.net_margin) : 0;
@@ -818,21 +889,27 @@
             } else if (margin >= 5) {
                 el.trendMargin.innerHTML = `<i class="fas fa-triangle-exclamation"></i> Tight (5-19%)`;
                 el.trendMargin.className = 'kpi-trend warning';
+            } else if (margin >= 0) {
+                el.trendMargin.innerHTML = `<i class="fas fa-circle-info"></i> Break-even / Low (0-4%)`;
+                el.trendMargin.className = 'kpi-trend warning';
             } else {
                 el.trendMargin.innerHTML = `<i class="fas fa-circle-exclamation"></i> Loss (<0%)`;
                 el.trendMargin.className = 'kpi-trend negative';
             }
         }
+        setFormulaNote(el.metricMargin, 'analyticsFormulaMargin', f.net_margin);
 
         // 5. CAC
         if (el.metricCac) {
             el.metricCac.textContent = typeof kpis.cac === 'number' ? formatCurrency(kpis.cac, curr) : '—';
         }
+        setFormulaNote(el.metricCac, 'analyticsFormulaCac', f.cac);
 
         // 6. LTV
         if (el.metricLtv) {
             el.metricLtv.textContent = typeof kpis.ltv === 'number' ? formatCurrency(kpis.ltv, curr) : '—';
         }
+        setFormulaNote(el.metricLtv, 'analyticsFormulaLtv', f.ltv);
 
         // 7. LTV : CAC Ratio
         if (el.metricLtvCac) {
@@ -854,6 +931,7 @@
                 el.trendLtvCac.className = 'kpi-trend negative';
             }
         }
+        setFormulaNote(el.metricLtvCac, 'analyticsFormulaLtvCac', f.ltv_cac_ratio);
 
         // 8. Churn Rate
         if (el.metricChurn) {
@@ -875,6 +953,7 @@
                 el.trendChurn.className = 'kpi-trend negative';
             }
         }
+        setFormulaNote(el.metricChurn, 'analyticsFormulaChurn', f.churn_rate);
     }
 
     // Render Real SVG Trajectory Chart
@@ -1304,7 +1383,10 @@
         const curr = state.activeCurrency;
 
         if (el.execSummary) el.execSummary.textContent = report.executive_summary || 'Performance analysis complete.';
-        if (el.healthScore) el.healthScore.textContent = `${report.health_score ?? 0}/100`;
+        if (el.healthScore) {
+            el.healthScore.textContent = `${report.health_score ?? 0}/100`;
+            setFormulaNote(el.healthScore, 'analyticsFormulaHealth', state.kpis?.formulas?.health_score || `Derived from net margin (${state.kpis?.net_margin ?? 0}%) & LTV/CAC (${state.kpis?.ltv_cac_ratio ?? '—'})`);
+        }
 
         const strengthsHeading = document.getElementById('analyticsStrengthsHeading');
         if (strengthsHeading) {
@@ -1325,9 +1407,26 @@
         }
 
         if (report.forecast) {
-            if (el.forecastConservative) el.forecastConservative.textContent = formatCurrency(report.forecast.conservative, curr);
-            if (el.forecastExpected) el.forecastExpected.textContent = formatCurrency(report.forecast.expected, curr);
-            if (el.forecastAggressive) el.forecastAggressive.textContent = formatCurrency(report.forecast.aggressive, curr);
+            const isDeficit = Boolean(state.kpis && (Number(state.kpis.net_profit) < 0 || Number(state.kpis.net_margin) < 0));
+            const f = state.kpis?.formulas || {};
+            if (el.forecastConservative) {
+                el.forecastConservative.textContent = formatCurrency(report.forecast.conservative, curr);
+                const lbl = el.forecastConservative.parentElement?.querySelector('.scen-label');
+                if (lbl) lbl.textContent = isDeficit ? 'Conservative (-4%)' : 'Conservative (+6%)';
+                setFormulaNote(el.forecastConservative, 'analyticsFormulaForecastCons', f.forecast_conservative || (isDeficit ? 'Period Revenue × 0.96' : 'Period Revenue × 1.06'));
+            }
+            if (el.forecastExpected) {
+                el.forecastExpected.textContent = formatCurrency(report.forecast.expected, curr);
+                const lbl = el.forecastExpected.parentElement?.querySelector('.scen-label');
+                if (lbl) lbl.textContent = isDeficit ? 'Expected (+2%)' : 'Expected (+15%)';
+                setFormulaNote(el.forecastExpected, 'analyticsFormulaForecastExp', f.forecast_expected || (isDeficit ? 'Period Revenue × 1.02' : 'Period Revenue × 1.15'));
+            }
+            if (el.forecastAggressive) {
+                el.forecastAggressive.textContent = formatCurrency(report.forecast.aggressive, curr);
+                const lbl = el.forecastAggressive.parentElement?.querySelector('.scen-label');
+                if (lbl) lbl.textContent = isDeficit ? 'Aggressive (+10%)' : 'Aggressive (+25%)';
+                setFormulaNote(el.forecastAggressive, 'analyticsFormulaForecastAgg', f.forecast_aggressive || (isDeficit ? 'Period Revenue × 1.10' : 'Period Revenue × 1.25'));
+            }
         }
 
         if (el.strategicActions && Array.isArray(report.strategic_actions)) {
@@ -1349,7 +1448,8 @@
 
         const demoBanner = document.getElementById('analyticsDemoBanner');
         if (demoBanner) {
-            const showDemoBanner = state.activeTab === 'demo' && !(state.cleanedRecords && state.cleanedRecords.length > 0);
+            const hasUploaded = Boolean(state.cleanedRecords && state.cleanedRecords.length > 0);
+            const showDemoBanner = !hasUploaded && state.activeTab !== 'manual' && !state.websiteAudit;
             demoBanner.hidden = !showDemoBanner;
         }
 
@@ -1551,9 +1651,14 @@
                 if (el.previewTitle) el.previewTitle.textContent = d.title || url;
                 if (el.previewDesc) el.previewDesc.textContent = d.description || 'Live store signals and technical stack extracted.';
                 if (el.previewScore) {
-            const parsedScore = Number(d.readinessScore);
-            el.previewScore.textContent = Number.isFinite(parsedScore) ? `${parsedScore}/100` : '—';
-        }
+                    const parsedScore = Number(d.readinessScore);
+                    el.previewScore.textContent = Number.isFinite(parsedScore) ? `${parsedScore}/100` : '—';
+                    setFormulaNote(
+                        el.previewScore,
+                        'analyticsFormulaReadiness',
+                        `Signals detected: ${(d.techStack || []).length} stack, ${(d.pixels || []).length} tracking tags, ${(d.paymentSignals || []).length} payment, ${d.ctaCount || 0} CTAs, ${d.formsCount || 0} forms`
+                    );
+                }
                 if (el.previewRating) {
                     el.previewRating.textContent = d.readinessRating || 'Strong';
                 }
@@ -1771,7 +1876,7 @@
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(reportCard, 0, {
                     id: 'analyticsCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)'
+                    note: 'Local fallback engine'
                 });
                 state.isAnalyzing = false;
                 if (el.generateBtn) {
@@ -1861,7 +1966,7 @@
             renderDataTable();
             const reportCard = document.getElementById('analyticsReportCard');
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const analyticsCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const analyticsCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const analyticsRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(reportCard, analyticsCharged, {
                 id: 'analyticsCreditReceipt',
@@ -1901,13 +2006,13 @@
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(reportCard, 0, {
                 id: 'analyticsCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)'
+                note: 'Local fallback engine'
             });
             if (el.status) {
-                el.status.textContent = 'Cloud AI unavailable — KPIs updated via local deterministic engine (no credits charged).';
+                el.status.textContent = 'Cloud AI unavailable — KPIs updated via local deterministic engine (local fallback).';
                 el.status.className = 'analytics-status-msg info';
             }
-            window.showToast?.('Analytics updated locally (no credits charged).');
+            window.showToast?.('Analytics updated locally (local fallback).');
         } finally {
             clearTimeout(analyticsTimeoutId);
             state.isAnalyzing = false;

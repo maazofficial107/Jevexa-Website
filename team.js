@@ -252,7 +252,7 @@
             }
             return { ok: true, data };
         } catch (err) {
-            return { offlineFallback: true, error: err?.message };
+            return { error: 'Network error — this change was not saved on the server. Please retry.', status: 503 };
         }
     }
 

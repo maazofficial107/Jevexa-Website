@@ -209,8 +209,8 @@ test('5. User & Admin Management Behavioral: member invite, seat limit enforceme
     assert.ok(teamFile.includes('Jevexa_Team_and_Audit_'));
 
     const members = [
-        { id: '1', name: 'Sarah Jenkins', email: 'sarah@jevexa.net', role: 'Owner', status: 'Active' },
-        { id: '2', name: 'David Zhao', email: 'david@jevexa.net', role: 'Admin', status: 'Active' }
+        { id: '1', name: 'Sarah Jenkins', email: 'sarah@jevexaai.com', role: 'Owner', status: 'Active' },
+        { id: '2', name: 'David Zhao', email: 'david@jevexaai.com', role: 'Admin', status: 'Active' }
     ];
     const auditLogs = [];
     const maxSeats = 5;

@@ -493,12 +493,12 @@
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(
                 document.querySelector('#workflowExecModal .workflow-exec-body'),
                 0,
-                { id: 'workflowExecCreditReceipt', allowZero: true, note: 'Local engine (no charge)' }
+                { id: 'workflowExecCreditReceipt', allowZero: true, note: 'Local fallback engine' }
             );
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(
                 document.querySelector('#workflowsWorkspace .workflows-builder-card'),
                 0,
-                { id: 'workflowCreditReceipt', allowZero: true, note: 'Local engine (no charge)' }
+                { id: 'workflowCreditReceipt', allowZero: true, note: 'Local fallback engine' }
             );
             state.isRunning = false;
             if (runWorkflowBtn) {
@@ -560,7 +560,7 @@
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             if (execProgressFill) execProgressFill.style.width = '100%';
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const wfCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const wfCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const wfRemaining = usage?.remaining ?? result.remaining_credits;
             const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Core Engine') || 'Core Engine';
             const chargedNote = wfCharged !== null && wfRemaining !== undefined
@@ -626,15 +626,15 @@
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(
                 document.querySelector('#workflowExecModal .workflow-exec-body'),
                 0,
-                { id: 'workflowExecCreditReceipt', allowZero: true, note: 'Local engine (no charge)' }
+                { id: 'workflowExecCreditReceipt', allowZero: true, note: 'Local fallback engine' }
             );
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(
                 document.querySelector('#workflowsWorkspace .workflows-builder-card'),
                 0,
-                { id: 'workflowCreditReceipt', allowZero: true, note: 'Local engine (no charge)' }
+                { id: 'workflowCreditReceipt', allowZero: true, note: 'Local fallback engine' }
             );
             if (statusEl) {
-                statusEl.textContent = 'Cloud runner unavailable — executed workflow locally via client engine (no credits charged).';
+                statusEl.textContent = 'Cloud runner unavailable — executed workflow locally via client engine (local fallback).';
                 statusEl.className = 'workflow-status-msg info';
             }
         } finally {

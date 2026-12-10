@@ -4,27 +4,29 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Security &amp; Data Protection | JEVEXA AI Automation Studio</title>
-    <meta name="description" content="Learn how JEVEXA protects your workspace with Cloudflare Edge WAF, TLS 1.3 encryption, Supabase Row Level Security, zero credit card storage, and atomic two-phase credit accounting.">
-    <meta name="keywords" content="JEVEXA security, data protection, Row Level Security, Cloudflare WAF, PCI-DSS checkout, AI SaaS security">
+    <meta name="description" content="Learn how JEVEXA protects your workspace with HTTPS with HSTS, Supabase Row Level Security, zero credit card storage on JEVEXA servers, and atomic two-phase credit accounting.">
+    <meta name="keywords" content="JEVEXA security, data protection, Row Level Security, HTTPS, AI SaaS security">
     <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#0a0a1f">
-    <link rel="canonical" href="https://jevexa.net/security">
+    <link rel="canonical" href="https://jevexaai.com/security">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="JEVEXA AI Automation Studio">
     <meta property="og:title" content="Security &amp; Data Protection | JEVEXA AI Automation Studio">
-    <meta property="og:description" content="Defense-in-depth security across Cloudflare Workers, Supabase PostgreSQL Row Level Security, and PCI-DSS payment gateways.">
-    <meta property="og:url" content="https://jevexa.net/security">
-    <meta property="og:image" content="https://jevexa.net/assets/og-image.png">
+    <meta property="og:description" content="Defense-in-depth security across Cloudflare Workers, Supabase PostgreSQL Row Level Security, and two-phase credit integrity.">
+    <meta property="og:url" content="https://jevexaai.com/security">
+    <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
+    <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
 
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Security &amp; Data Protection | JEVEXA AI Automation Studio">
-    <meta name="twitter:description" content="Defense-in-depth security across Cloudflare Workers, Supabase PostgreSQL Row Level Security, and PCI-DSS payment gateways.">
-    <meta name="twitter:image" content="https://jevexa.net/assets/og-image.png">
+    <meta name="twitter:description" content="Defense-in-depth security across Cloudflare Workers, Supabase PostgreSQL Row Level Security, and two-phase credit integrity.">
+    <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
     <link rel="manifest" href="/site.webmanifest">
@@ -39,6 +41,7 @@
     <link rel="stylesheet" href="/assets/bundle.min.css">
 </head>
 <body>
+    <a class="skip-link" href="#main">Skip to main content</a>
     <div class="mesh-bg">
         <div class="mesh-blob blob-1"></div>
         <div class="mesh-blob blob-2"></div>
@@ -48,7 +51,7 @@
     <nav class="navbar scrolled" id="navbar">
         <div class="nav-container">
             <a href="/" class="logo">
-                <span class="logo-icon"><i class="fas fa-robot"></i></span>
+                <span class="logo-icon" aria-hidden="true"><svg class="jevexa-brand-mark" viewBox="0 0 36 36" fill="none" focusable="false"><polygon class="emblem-prism-outer" points="18,2.5 31.5,10.25 31.5,25.75 18,33.5 4.5,25.75 4.5,10.25" stroke="rgba(167,139,250,0.65)" stroke-width="1.25" fill="rgba(10,12,28,0.78)"/><polygon class="emblem-prism-inner" points="18,6.5 28,12.25 28,23.75 18,29.5 8,23.75 8,12.25" stroke="rgba(34,211,238,0.34)" stroke-width="0.9"/><path class="emblem-prism-facets" d="M18 2.5V6.5M31.5 10.25L28 12.25M31.5 25.75L28 23.75M18 33.5V29.5M4.5 25.75L8 23.75M4.5 10.25L8 12.25" stroke="rgba(196,181,253,0.32)" stroke-width="0.85"/><path class="emblem-j-stroke" d="M16.5 10.5H23.2V20.6C23.2 24.1 20.8 26.2 17.2 26.2C14.7 26.2 12.8 25.1 11.9 23.1L14.5 21.6C15 22.7 15.9 23.3 17.1 23.3C18.9 23.3 19.9 22.3 19.9 20.4V13.3H16.5V10.5Z" fill="#F8FAFC"/><circle class="emblem-node" cx="24.5" cy="10.2" r="2.2" fill="#22D3EE"/></svg></span>
                 <div class="logo-texts">
                     <span class="logo-text">JEVEXA</span>
                     <span class="logo-sub">AI STUDIO</span>
@@ -59,7 +62,7 @@
                 <li><a href="/#features" class="nav-link">Features</a></li>
                 <li><a href="/pricing" class="nav-link">Pricing</a></li>
                 <li><a href="/about" class="nav-link">About</a></li>
-                <li><a href="/security" class="nav-link active">Security</a></li>
+                <li><a href="/security" class="nav-link active" aria-current="page">Security</a></li>
                 <li><a href="/contact" class="nav-link">Contact</a></li>
                 <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
                 <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/signup" class="nav-link nav-link-cta nav-link-cta-primary" data-auth-action="signup">Get Started</a></li>
@@ -79,7 +82,7 @@
         </div>
     </nav>
 
-    <main class="public-page">
+    <main id="main" class="public-page">
         <div class="container">
             <div class="page-hero">
                 <span class="page-tag"><i class="fas fa-shield-halved"></i> Security &amp; Trust Architecture</span>
@@ -90,34 +93,33 @@
             <article class="legal-wrapper glass">
                 <section class="legal-section">
                     <h2><i class="fas fa-database"></i> 1. Row-Level Data Isolation (Supabase RLS)</h2>
-                    <p>Every user account is authenticated via cryptographic JWT sessions powered by Supabase Auth. All PostgreSQL tables storing credits, transaction ledgers, workspace memories, chat sessions, and CRM records enforce strict <strong>Row Level Security (RLS)</strong> policies so users can only access their own records.</p>
+                    <p>Authenticated sessions use Supabase Auth JWTs. Supabase PostgreSQL user tables (credits ledger, chat sessions, workspace memories, CRM contacts, outreach sequences, and support tickets) are configured with per-user ownership and <strong>Row Level Security (RLS)</strong> policies scoped to <code>auth.uid()</code> for authenticated queries.</p>
                 </section>
 
                 <section class="legal-section">
                     <h2><i class="fas fa-shield"></i> 2. Edge Security, Transport &amp; SSRF Protection</h2>
                     <ul>
-                        <li><strong>HTTPS &amp; HSTS:</strong> All traffic to <code>jevexa.net</code> enforces HTTPS with HSTS (<code>max-age=31536000; includeSubDomains</code>) and TLS 1.3 encryption in transit.</li>
-                        <li><strong>Strict Content Security Policy (CSP):</strong> Every page serves strict CSP, <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, and <code>Referrer-Policy</code> headers.</li>
-                        <li><strong>SSRF &amp; Upload Guards:</strong> URL ingestion endpoints block loopback, private RFC1918, and cloud metadata IPs; file uploads enforce MIME signature verification and ZIP/PDF safety limits.</li>
+                        <li><strong>HTTPS &amp; HSTS:</strong> Traffic to <code>jevexaai.com</code> enforces HTTPS with HSTS (<code>max-age=31536000; includeSubDomains</code>) and Cloudflare TLS transport encryption.</li>
+                        <li><strong>Security Headers:</strong> Pages return strict Content Security Policy (CSP), <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, and <code>Referrer-Policy</code> headers.</li>
+                        <li><strong>SSRF &amp; Upload Guards:</strong> URL ingestion endpoints block loopback, private RFC1918, and cloud metadata IPs; file uploads check MIME/signature bounds and ZIP/PDF size limits.</li>
                     </ul>
                 </section>
 
                 <section class="legal-section">
                     <h2><i class="fas fa-coins"></i> 3. Atomic Two-Phase Credit Integrity</h2>
-                    <p>AI operations reserve credits before execution using idempotency keys and automatically release held credits back to your wallet if an upstream provider fails or times out. Users are never charged for failed AI generations, and there are zero artificial daily credit spend caps on your available balance.</p>
+                    <p>Cloud AI operations reserve credits before execution using idempotency keys and release stale/failed holds back to your wallet. There is <strong>zero overall daily credit spend cap</strong> on your available balance, while separate per-feature daily quotas (such as Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra) apply where listed.</p>
                 </section>
 
                 <section class="legal-section">
                     <h2><i class="fas fa-credit-card"></i> 4. Zero Card Storage &amp; Payment Verification Status</h2>
-                    <p>JEVEXA servers never collect, process, or store raw credit card numbers or CVVs. Online paid checkouts (SafePay and PayFast integrations) are currently paused for 1–2 days while gateway verification finishes. When live, checkouts are handled by third-party payment processors and credit grants apply only after server-side HMAC/signature verification.</p>
+                    <p>JEVEXA servers never collect, process, or store raw credit card numbers or CVVs. Online paid checkout is currently paused while third-party payment gateway verification is pending. When checkout activates, payments will be handled by an authorized third-party payment gateway and wallet credits will only be applied after server-side signature verification.</p>
                 </section>
 
                 <section class="legal-section">
                     <h2><i class="fas fa-envelope-open-text"></i> 5. Responsible Disclosure &amp; Security Contact</h2>
                     <p>If you discover a potential vulnerability or have a security inquiry, please contact <strong>JEVEXA (Individual / Sole Proprietorship)</strong> immediately:</p>
                     <ul>
-                        <li><strong>Security &amp; Support Email:</strong> <a href="mailto:hello@jevexa.net" style="color:var(--cyan);">hello@jevexa.net</a></li>
-                        <li><strong>Billing Inquiries:</strong> <a href="mailto:billing@jevexa.net" style="color:var(--cyan);">billing@jevexa.net</a></li>
+                        <li><strong>Security, Support &amp; Billing Email:</strong> <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a></li>
                         <li><strong>Phone / WhatsApp:</strong> <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></li>
                         <li><strong>Location:</strong> Yazman, Punjab, Pakistan</li>
                         <li><strong>Related Policy:</strong> <a href="/privacy-policy#security" style="color:var(--cyan);">Privacy Policy — Data Security Section</a></li>
@@ -132,7 +134,7 @@
             <div class="footer-grid">
                 <div class="footer-brand">
                     <a href="/" class="logo">
-                        <span class="logo-icon"><i class="fas fa-robot"></i></span>
+                        <span class="logo-icon" aria-hidden="true"><svg class="jevexa-brand-mark" viewBox="0 0 36 36" fill="none" focusable="false"><polygon class="emblem-prism-outer" points="18,2.5 31.5,10.25 31.5,25.75 18,33.5 4.5,25.75 4.5,10.25" stroke="rgba(167,139,250,0.65)" stroke-width="1.25" fill="rgba(10,12,28,0.78)"/><polygon class="emblem-prism-inner" points="18,6.5 28,12.25 28,23.75 18,29.5 8,23.75 8,12.25" stroke="rgba(34,211,238,0.34)" stroke-width="0.9"/><path class="emblem-prism-facets" d="M18 2.5V6.5M31.5 10.25L28 12.25M31.5 25.75L28 23.75M18 33.5V29.5M4.5 25.75L8 23.75M4.5 10.25L8 12.25" stroke="rgba(196,181,253,0.32)" stroke-width="0.85"/><path class="emblem-j-stroke" d="M16.5 10.5H23.2V20.6C23.2 24.1 20.8 26.2 17.2 26.2C14.7 26.2 12.8 25.1 11.9 23.1L14.5 21.6C15 22.7 15.9 23.3 17.1 23.3C18.9 23.3 19.9 22.3 19.9 20.4V13.3H16.5V10.5Z" fill="#F8FAFC"/><circle class="emblem-node" cx="24.5" cy="10.2" r="2.2" fill="#22D3EE"/></svg></span>
                         <div class="logo-texts">
                             <span class="logo-text">JEVEXA</span>
                             <span class="logo-sub">AI STUDIO</span>
@@ -143,7 +145,7 @@
                         <p><strong>JEVEXA (Individual / Sole Proprietorship)</strong></p>
                         <p><i class="fas fa-location-dot" aria-hidden="true"></i> Yazman, Punjab, Pakistan</p>
                         <p><i class="fas fa-phone" aria-hidden="true"></i> <a href="tel:+923237776107">+92 323 7776107</a></p>
-                        <p><i class="fas fa-envelope" aria-hidden="true"></i> Support: <a href="mailto:hello@jevexa.net">hello@jevexa.net</a> · Billing: <a href="mailto:billing@jevexa.net">billing@jevexa.net</a></p>
+                        <p><i class="fas fa-envelope" aria-hidden="true"></i> Support &amp; Billing: <a href="mailto:support@jevexaai.com">support@jevexaai.com</a></p>
                     </div>
                 </div>
                 <div class="footer-links-group">
@@ -159,6 +161,15 @@
                         <a href="/about">About Us</a>
                         <a href="/security">Security</a>
                         <a href="/contact">Contact</a>
+                    </div>
+                    <div>
+                        <h4>AI Tools</h4>
+                        <a href="/tools/ai-chatbot">AI Chatbot</a>
+                        <a href="/tools/content-generator">Content Generator</a>
+                        <a href="/tools/ocr-extractor">Document OCR</a>
+                        <a href="/tools/business-analytics">Business Analytics</a>
+                        <a href="/tools/mini-crm">Mini CRM</a>
+                        <a href="/#features">All 10 Tools</a>
                     </div>
                     <div>
                         <h4>Legal</h4>

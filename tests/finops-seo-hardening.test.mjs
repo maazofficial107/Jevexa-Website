@@ -61,7 +61,7 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 2500 }]);
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 1000 }]);
     if (url.pathname === "/rest/v1/credit_transactions") return Response.json([]);
     if (url.pathname === "/rest/v1/jevexa_service_pricing") return Response.json([]);
     return Response.json({}, { status: 404 });
@@ -76,7 +76,7 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
     globalThis.fetch = async (input, options = {}) => {
       const url = new URL(input);
       if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-      if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 10000 }]);
+      if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 3500 }]);
       if (url.pathname === "/rest/v1/credit_transactions") return Response.json([]);
       if (url.pathname === "/rest/v1/jevexa_service_pricing") return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
@@ -115,7 +115,7 @@ test("FinOps: Flagship 18.0x multiplier & Max thinking locked on Pro, allowed on
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 10000 }]);
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 3500 }]);
     return Response.json({});
   };
   try {
@@ -127,7 +127,7 @@ test("FinOps: Flagship 18.0x multiplier & Max thinking locked on Pro, allowed on
     globalThis.fetch = async (input) => {
       const url = new URL(input);
       if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-      if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "max", balance: 22000 }]);
+      if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "max", balance: 8000 }]);
       if (url.pathname === "/rest/v1/jevexa_service_pricing") return Response.json([{ fixed_credits: 18, enabled: true, integration_status: "available" }]);
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
         return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 18, balance: 21982 });
@@ -173,7 +173,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
   };
 
   try {
-    const healthRes = await worker.fetch(new Request("https://jevexa.net/api/health"), baseEnv);
+    const healthRes = await worker.fetch(new Request("https://jevexaai.com/api/health"), baseEnv);
     assert.equal(healthRes.status, 200);
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
@@ -181,7 +181,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     assert.match(healthQueryUrl, /limit=1/i);
 
     // Paused by default unless JEVEXA_PAYMENTS_ACTIVE="true"
-    const pausedActRes = await worker.fetch(new Request("https://jevexa.net/api/billing/request-activation", {
+    const pausedActRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/request-activation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
@@ -190,7 +190,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     const pausedJson = await pausedActRes.json();
     assert.equal(pausedJson.paused, true);
 
-    const actRes = await worker.fetch(new Request("https://jevexa.net/api/billing/request-activation", {
+    const actRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/request-activation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
@@ -199,7 +199,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     const actJson = await actRes.json();
     assert.equal(actJson.ok, true);
     assert.equal(actJson.amountUsd, 15);
-    assert.equal(actJson.credits, 10000);
+    assert.equal(actJson.credits, 3500);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -227,9 +227,10 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
   assert.match(indexHtml, /id="analyticsDemoBanner"[\s\S]*?DEMO PREVIEW/);
   assert.match(indexHtml, /id="teamDemoBanner"[\s\S]*?SAMPLE DATA/);
   assert.match(indexHtml, /Email Support: Response within 24 hours \(Mon–Sat\)/);
-  assert.match(pricingHtml, /2,500/);
-  assert.match(pricingHtml, /22,000/);
-  assert.match(pricingHtml, /40,000/);
+  assert.match(pricingHtml, /1,000/);
+  assert.match(pricingHtml, /3,500/);
+  assert.match(pricingHtml, /8,000/);
+  assert.match(pricingHtml, /15,000/);
   assert.match(refundHtml, /7-day|7 Days/i);
   assert.match(refundHtml, /10%/);
 
@@ -239,7 +240,7 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
     "/tools/social-media-assistant", "/tools/business-analytics", "/tools/team-admin",
     "/tools/workflow-automation", "/tools/data-management", "/tools/mini-crm", "/tools/outreach-generator"
   ]) {
-    assert.ok(sitemapXml.includes(`https://jevexa.net${slug}`), `sitemap.xml must include ${slug}`);
+    assert.ok(sitemapXml.includes(`https://jevexaai.com${slug}`), `sitemap.xml must include ${slug}`);
   }
 
   const mockAssetsEnv = {
@@ -247,10 +248,10 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
       fetch: async () => new Response(indexHtml, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } })
     }
   };
-  const seoRes = await worker.fetch(new Request("https://jevexa.net/tools/ocr-extractor"), mockAssetsEnv);
+  const seoRes = await worker.fetch(new Request("https://jevexaai.com/tools/ocr-extractor"), mockAssetsEnv);
   const seoHtml = await seoRes.text();
-  assert.match(seoHtml, /<title>AI Document &amp; Invoice OCR Extractor \| JEVEXA<\/title>/);
-  assert.match(seoHtml, /<link rel="canonical" href="https:\/\/jevexa\.net\/tools\/ocr-extractor">/);
+  assert.match(seoHtml, /<title>Document OCR Extractor \| JEVEXA AI Studio<\/title>/);
+  assert.match(seoHtml, /<link rel="canonical" href="https:\/\/jevexaai\.com\/tools\/ocr-extractor">/);
 });
 
 test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier pricing, and interactive Web Search toggle", async () => {
@@ -281,10 +282,10 @@ test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier p
   // 5 tiers & exact credit allocations on both index.html and pricing.html
   for (const html of [indexHtml, pricingHtml]) {
     assert.match(html, /100/);
-    assert.match(html, /2,500/);
-    assert.match(html, /10,000/);
-    assert.match(html, /22,000/);
-    assert.match(html, /40,000/);
+    assert.match(html, /1,000/);
+    assert.match(html, /3,500/);
+    assert.match(html, /8,000/);
+    assert.match(html, /15,000/);
     assert.match(html, /20%/);
     assert.match(html, /Fast \/ Core Engine/);
     assert.match(html, /Pro Engine/);
@@ -328,7 +329,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 10000 }]);
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 3500 }]);
     if (url.pathname === "/rest/v1/credit_transactions" && (!options.method || options.method === "GET")) {
       return Response.json([]);
     }
@@ -383,7 +384,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 10000 }]);
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 3500 }]);
     if (url.pathname === "/rest/v1/credit_transactions" && (!options.method || options.method === "GET")) {
       return Response.json([]);
     }
@@ -443,7 +444,7 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +5 surcharge & web_sear
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 10000 }]);
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 3500 }]);
     if (url.pathname === "/rest/v1/credit_transactions" && (!options.method || options.method === "GET")) {
       return Response.json([]);
     }
@@ -498,7 +499,7 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +5 surcharge & web_sear
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 10000 }]);
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 3500 }]);
     if (url.pathname === "/rest/v1/credit_transactions" && (!options.method || options.method === "GET")) {
       return Response.json([]);
     }

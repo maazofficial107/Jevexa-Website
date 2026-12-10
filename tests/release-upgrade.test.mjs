@@ -115,7 +115,7 @@ test("Release 3: PayFast card checkout and signed ITN webhook verification", asy
   let capturedRpc = null;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
-    if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "buyer@jevexa.net" });
+    if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "buyer@jevexaai.com" });
     if (url.pathname === "/rest/v1/billing_orders" && options.method === "POST") {
       return Response.json([{ id: "ord_pf_101" }]);
     }
@@ -140,14 +140,14 @@ test("Release 3: PayFast card checkout and signed ITN webhook verification", asy
 
   try {
     // Paused by default when JEVEXA_PAYMENTS_ACTIVE is unset
-    const pausedRes = await worker.fetch(new Request("https://jevexa.net/api/billing/checkout", {
+    const pausedRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer unit-token" },
       body: JSON.stringify({ plan: "lite", cycle: "monthly", provider: "payfast" })
     }), { ...baseEnv, PAYFAST_MERCHANT_ID: "10000100", PAYFAST_MERCHANT_KEY: "46f0cd694581a" });
     assert.equal(pausedRes.status, 503);
 
-    const res = await worker.fetch(new Request("https://jevexa.net/api/billing/checkout", {
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/billing/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer unit-token" },
       body: JSON.stringify({ plan: "lite", cycle: "monthly", provider: "payfast" })
@@ -161,7 +161,7 @@ test("Release 3: PayFast card checkout and signed ITN webhook verification", asy
     assert.ok(typeof data.formFields.signature === "string" && data.formFields.signature.length === 32);
 
     // Reject invalid signature on PayFast ITN webhook
-    const badWebhook = await worker.fetch(new Request("https://jevexa.net/api/payfast/webhook", {
+    const badWebhook = await worker.fetch(new Request("https://jevexaai.com/api/payfast/webhook", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -219,5 +219,5 @@ test("Release 4: Auth UI isolation, forgot password flow, scroll preservation, /
   assert.match(socialJs, /formatTopicSnippet/);
   assert.match(dataMgmtJs, /Invalid email removed/);
   assert.match(dataMgmtJs, /Incomplete phone number/);
-  assert.match(dataMgmtJs, /Negative monetary value cleared/);
+  assert.match(dataMgmtJs, /Negative monetary value \(kept/);
 });

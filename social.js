@@ -119,7 +119,7 @@
         const sliced = clean.slice(0, maxLen);
         const lastSpace = sliced.lastIndexOf(' ');
         if (lastSpace >= Math.floor(maxLen * 0.5)) {
-            return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, '').replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, '');
+            return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, '').replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, '').replace(/\s+(?:Rs\.?|PKR|[$€£])\s*$/i, '').replace(/\s+\d[\d,]*$/, '');
         }
         return sliced;
     }
@@ -189,7 +189,10 @@
             'helps', 'made', 'make', 'get', 'gets', 'one', 'all', 'you', 'we', 'it', 'its',
             'offering', 'offer', 'offers', 'off', 'discount', 'sale', 'percent',
             'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
-            'september', 'october', 'november', 'december'
+            'september', 'october', 'november', 'december',
+            'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+            'opens', 'open', 'opening', 'closes', 'closing', 'starts', 'starting', 'ends',
+            'rs', 'pkr', 'usd', 'am', 'pm', 'per', 'each', 'only', 'just'
         ]);
         const words = clean.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
         const tags = [];
@@ -676,7 +679,7 @@
 
         const isMonth = state.calendarView === 'month';
         const count = isMonth ? 28 : 7;
-        const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
         calendarGrid.classList.toggle('is-month-grid', isMonth);
 
@@ -685,7 +688,8 @@
             dayCard.className = `social-cal-day glass${isMonth ? ' is-month-cell' : ''}`;
             const scheduledPost = state.scheduledCalendar[index] || null;
             const hasPost = Boolean(scheduledPost);
-            const dayLabel = isMonth ? `Day ${index + 1}` : dayNames[index % 7];
+            const slotDate = new Date(); slotDate.setDate(slotDate.getDate() + index + 1);
+            const dayLabel = `${dayNames[slotDate.getDay()]} ${slotDate.getDate()}/${slotDate.getMonth() + 1}`;
 
             dayCard.innerHTML = `
                 <div class="social-cal-day-header" style="display:flex; justify-content:space-between; margin-bottom:6px;">
@@ -757,14 +761,8 @@
                     }
                 }
             });
-            if (presetSelect.value && PRESETS[presetSelect.value]) {
-                const initP = PRESETS[presetSelect.value];
-                if (topicInput && !topicInput.value.trim()) topicInput.value = initP.topic;
-                if (platformSelect) platformSelect.value = initP.platform;
-                if (toneSelect) toneSelect.value = initP.tone;
-                if (goalSelect) goalSelect.value = initP.goal;
-                if (ctaInput && !ctaInput.value.trim()) ctaInput.value = initP.cta;
-            }
+            // Do not prefill a preset topic/CTA: a leftover JEVEXA promo
+            // closing note must never leak into a user's own post.
         }
 
         // Copy Post

@@ -3124,7 +3124,7 @@ html.login-open, body.login-open { overflow: hidden !important; }
     color: #fff; box-shadow: 0 6px 18px rgba(139, 92, 246, 0.32);
 }
 .auth-field-error {
-    margin: -6px 0 10px 4px; font-size: 12px; line-height: 1.4; color: #fca5a5; font-weight: 500;
+    margin: 6px 0 10px 4px; font-size: 12px; line-height: 1.4; color: #fca5a5; font-weight: 500;
 }
 .auth-field-error[hidden] { display: none !important; }
 .login-input-wrapper.has-error > input {

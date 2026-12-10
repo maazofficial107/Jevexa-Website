@@ -7518,22 +7518,22 @@ function deterministicOcrExtract(text, docType, currency) {
       }
     }
 
-    const totalMatch = trimmed.match(/(?:Grand Total|Total Paid|Total Due|Total Amount|Total)\s*:\s*[$€£]?\s*([0-9,]+\.[0-9]{1,2}|[0-9,]+)/i);
+    const totalMatch = trimmed.match(/(?:Grand Total|Total Paid|Total Due|Total Amount|Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+\.[0-9]{1,2}|[0-9,]+)/i);
     if (totalMatch) {
       totalAmount = parseFloat(totalMatch[1].replace(/,/g, ""));
     } else {
-      const trailingTotal = trimmed.match(/[$€£]\s*([0-9,]+(?:\.[0-9]{1,2})?)\s*total\b/i);
+      const trailingTotal = trimmed.match(/(?:[$€£]|Rs\.?|PKR)\s*([0-9,]+(?:\.[0-9]{1,2})?)\s*total\b/i);
       if (trailingTotal) totalAmount = parseFloat(trailingTotal[1].replace(/,/g, ""));
     }
     if (totalAmount !== null && !Number.isFinite(totalAmount)) totalAmount = null;
 
-    const subMatch = trimmed.match(/\bSubtotal\s*:\s*[$€£]?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+    const subMatch = trimmed.match(/\bSubtotal(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i);
     if (subMatch) {
       const parsedSub = parseFloat(subMatch[1].replace(/,/g, ""));
       if (Number.isFinite(parsedSub)) subtotal = parsedSub;
     }
 
-    const taxMatch = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)(?:\s*\(([\d.]+)%\))?\s*:\s*[$€£]?\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+    const taxMatch = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)(?:\s*\(([\d.]+)%\))?(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i);
     if (taxMatch) {
       if (taxMatch[1]) {
         const parsedRate = parseFloat(taxMatch[1]);
@@ -7544,7 +7544,8 @@ function deterministicOcrExtract(text, docType, currency) {
     }
 
     const invoiceVendor = trimmed.match(/^(.{2,40}?)\s+(?:Invoice|Receipt)\b/i);
-    const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i);
+    const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i)
+      || trimmed.match(/\bvendor\s+([A-Za-z][^,;\n]*?)(?=\s+(?:date|invoice|total)\b|[,;]|$)/i);
     const looksLikeVendor = (candidate) => {
       const v = String(candidate || "").trim();
       return Boolean(v) && v.length <= 80
@@ -7555,10 +7556,10 @@ function deterministicOcrExtract(text, docType, currency) {
         && !/\b(?:grand\s+total|subtotal|invoice\s*(?:#|no\.?|:))\b/i.test(v)
         && !/\d+(?:\.\d+)?\s*[x×]\s*[$€£]?\s*\d/i.test(v);
     };
-    if (invoiceVendor && looksLikeVendor(invoiceVendor[1])) {
-      vendorName = invoiceVendor[1].trim().replace(/^[#\*\s]+/, "");
-    } else if (labeledVendor && looksLikeVendor(labeledVendor[1])) {
-      vendorName = labeledVendor[1].trim().replace(/^[#\*\s]+/, "");
+    if (labeledVendor && looksLikeVendor(labeledVendor[1])) {
+      vendorName = labeledVendor[1].trim().replace(/^[#\*\s]+/, "").replace(/^(?:from|vendor|company|merchant|seller)\s*:\s*/i, "").replace(/[,;]+$/, "");
+    } else if (invoiceVendor && looksLikeVendor(invoiceVendor[1])) {
+      vendorName = invoiceVendor[1].trim().replace(/^[#\*\s]+/, "").replace(/^(?:from|vendor|company|merchant|seller)\s*:\s*/i, "").replace(/[,;]+$/, "");
     } else if (lines.length === 1 && trimmed.includes(",")) {
       const firstSeg = trimmed.split(",")[0].trim().replace(/^[#\*\s]+/, "");
       if (looksLikeVendor(firstSeg)) vendorName = firstSeg;
@@ -7575,7 +7576,7 @@ function deterministicOcrExtract(text, docType, currency) {
     invoice_number: invoiceNum,
     date: invoiceDate,
     due_date: dueDate,
-    currency: normCurr,
+    currency: /\b(?:Rs\.?|PKR)\b/i.test(trimmed) ? "PKR" : normCurr,
     subtotal,
     tax_rate: taxRate,
     tax_amount: taxAmount,
@@ -7594,7 +7595,7 @@ function formatSocialTopicSnippet(topic = "", maxLen = 48) {
   const sliced = clean.slice(0, maxLen);
   const lastSpace = sliced.lastIndexOf(" ");
   if (lastSpace >= Math.floor(maxLen * 0.5)) {
-    return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, "");
+    return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, "").replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, "").replace(/\s+(?:Rs\.?|PKR|[$€£])\s*$/i, "").replace(/\s+\d[\d,]*$/, "");
   }
   return sliced;
 }
@@ -7614,7 +7615,12 @@ function extractSocialTopicCues(topic = "") {
     "a", "an", "the", "in", "on", "at", "for", "of", "to", "and", "or", "with", "from", "by",
     "is", "are", "was", "were", "be", "been", "our", "your", "my", "their", "this", "that",
     "small", "new", "fresh", "launching", "launch", "making", "building", "sharing", "about",
-    "into", "over", "more", "most", "very", "just", "get", "how", "why", "what", "when"
+    "into", "over", "more", "most", "very", "just", "get", "how", "why", "what", "when",
+    "offering", "offer", "offers", "off", "discount", "sale", "percent", "opens", "open",
+    "opening", "closes", "closing", "starts", "starting", "rs", "pkr", "usd", "am", "pm",
+    "january", "february", "march", "april", "may", "june", "july", "august", "september",
+    "october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug",
+    "sep", "sept", "oct", "nov", "dec", "every", "now", "today", "introducing", "announcing"
   ]);
   const words = clean.replace(/[^a-zA-Z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
   const tags = [];

@@ -257,16 +257,31 @@
     const GUEST_CONTENT_TRIES_KEY = 'jevexa_guest_content_tries_used';
     const GUEST_CONTENT_MAX_TRIES = 3;
 
+    const GUEST_CONTENT_WINDOW_MS = 24 * 60 * 60 * 1000;
     function getGuestContentTriesUsed() {
         try {
-            const val = parseInt(localStorage.getItem(GUEST_CONTENT_TRIES_KEY) || '0', 10);
-            return Number.isFinite(val) && val > 0 ? Math.min(GUEST_CONTENT_MAX_TRIES, val) : 0;
+            const raw = localStorage.getItem(GUEST_CONTENT_TRIES_KEY);
+            if (!raw) return 0;
+            const parsed = JSON.parse(raw);
+            // Legacy plain-number values had no expiry and locked guests out
+            // forever; treat them as expired so visitors get a fresh window.
+            if (!parsed || typeof parsed !== 'object' || !parsed.startedAt) return 0;
+            if (Date.now() - Number(parsed.startedAt) >= GUEST_CONTENT_WINDOW_MS) return 0;
+            const val = Number(parsed.count) || 0;
+            return Math.max(0, Math.min(GUEST_CONTENT_MAX_TRIES, val));
         } catch (_) { return 0; }
     }
 
     function setGuestContentTriesUsed(count) {
         const clamped = Math.max(0, Math.min(GUEST_CONTENT_MAX_TRIES, Number(count) || 0));
-        try { localStorage.setItem(GUEST_CONTENT_TRIES_KEY, String(clamped)); } catch (_) {}
+        try {
+            let startedAt = Date.now();
+            try {
+                const prev = JSON.parse(localStorage.getItem(GUEST_CONTENT_TRIES_KEY) || 'null');
+                if (prev?.startedAt && Date.now() - Number(prev.startedAt) < GUEST_CONTENT_WINDOW_MS) startedAt = Number(prev.startedAt);
+            } catch (_) {}
+            localStorage.setItem(GUEST_CONTENT_TRIES_KEY, JSON.stringify({ count: clamped, startedAt }));
+        } catch (_) {}
         return clamped;
     }
 
@@ -285,7 +300,7 @@
         banner.hidden = false;
         textEl.innerHTML = rem > 0
             ? `Free guest preview: <strong>${rem} of ${GUEST_CONTENT_MAX_TRIES}</strong> tries remaining · Sign up for 100 free credits`
-            : `All <strong>${GUEST_CONTENT_MAX_TRIES}</strong> free guest tries used · Sign up free for 100 welcome credits`;
+            : `All <strong>${GUEST_CONTENT_MAX_TRIES}</strong> free guest tries used · Tries reset after 24 hours, or sign up free for 100 welcome credits`;
     }
     void syncGuestContentBanner();
     window.addEventListener('jevexa:auth-changed', () => { void syncGuestContentBanner(); });

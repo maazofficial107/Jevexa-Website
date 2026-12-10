@@ -1384,12 +1384,10 @@ async function loginWithEmail() {
     const emailOk = validateAuthField('loginEmail');
     const passOk = validateAuthField('loginPassword');
     if (!emailOk) {
-        showAuthMessage('Please enter a valid email address.');
         document.getElementById('loginEmail')?.focus();
         return;
     }
     if (!passOk) {
-        showAuthMessage('Please enter your password.');
         document.getElementById('loginPassword')?.focus();
         return;
     }
@@ -1455,22 +1453,18 @@ async function createAccountWithEmail() {
     const consentOk = !consentEl || validateAuthField('signupTermsConsent');
 
     if (!nameOk) {
-        showAuthMessage('Please enter your full name (at least 2 characters).');
         document.getElementById('signupName')?.focus();
         return;
     }
     if (!emailOk) {
-        showAuthMessage('Please enter a valid email address.');
         document.getElementById('loginEmail')?.focus();
         return;
     }
     if (!passOk) {
-        showAuthMessage('Password must be at least 8 characters.');
         document.getElementById('loginPassword')?.focus();
         return;
     }
     if (!consentOk) {
-        showAuthMessage('Please accept the Terms of Service and Privacy Policy to create an account.');
         consentEl?.focus();
         return;
     }
@@ -3588,7 +3582,9 @@ function animateValue(el, target, duration = 1800, useComma = false, suffix = ''
         el.textContent = finalText;
         return;
     }
-    el.textContent = '0' + suffix;
+    // Keep the true final value visible; never flash a wrong number.
+    el.textContent = finalText;
+    return;
     const start = performance.now();
     const update = (now) => {
         const progress = Math.min((now - start) / duration, 1);
@@ -5140,14 +5136,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r3-20261210', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r4-20261210', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r4-20261210', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r4-20261210', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r4-20261210', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r4-20261210', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r4-20261210', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r4-20261210', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r4-20261210', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     const workspaceModulePromises = new Map();
 

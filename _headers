@@ -8,6 +8,12 @@
 /assets/*
   Cache-Control: public, max-age=3600, must-revalidate
 
+/sitemap.xml
+  Cache-Control: public, max-age=0, must-revalidate
+
+/robots.txt
+  Cache-Control: public, max-age=0, must-revalidate
+
 /*.css
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 

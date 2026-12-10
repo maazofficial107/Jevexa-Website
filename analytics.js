@@ -916,7 +916,7 @@
         if (el.metricArr) el.metricArr.textContent = formatCurrency(kpis.arr, curr);
         if (el.trendArr) {
             const isProfitable = (kpis.net_profit || 0) > 0;
-            el.trendArr.innerHTML = `<i class="fas fa-${isProfitable ? 'check' : 'triangle-exclamation'}"></i> ${isProfitable ? 'Profitable' : 'Deficit'}`;
+            el.trendArr.innerHTML = `<i class="fas fa-${isProfitable ? 'check' : 'triangle-exclamation'}"></i> ${isProfitable ? 'Profitable run-rate' : 'Run-rate at a loss'}`;
             el.trendArr.className = `kpi-trend ${isProfitable ? 'positive' : 'negative'}`;
         }
         setFormulaNote(el.metricArr, 'analyticsFormulaArr', f.arr);
@@ -948,7 +948,7 @@
 
         // 5. CAC
         if (el.metricCac) {
-            el.metricCac.textContent = typeof kpis.cac === 'number' ? formatCurrency(kpis.cac, curr) : '—';
+            el.metricCac.textContent = (typeof kpis.cac === 'number' && kpis.cac > 0) ? formatCurrency(kpis.cac, curr) : 'Not provided';
         }
         setFormulaNote(el.metricCac, 'analyticsFormulaCac', f.cac);
 

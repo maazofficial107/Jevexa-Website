@@ -626,7 +626,9 @@
         try {
             const val = input.value;
             if (val && val.length > 0) {
-                localStorage.setItem(key, val.slice(0, 16000));
+                // Guest drafts expire after 24h so a later visitor on the
+                // same browser never sees someone else's old draft.
+                localStorage.setItem(key, uid ? val.slice(0, 16000) : JSON.stringify({ text: val.slice(0, 16000), savedAt: Date.now() }));
             } else {
                 localStorage.removeItem(key);
             }
@@ -639,7 +641,15 @@
             ? userIdOverride
             : (historyUserId || activeAuthUserId || getPersistedUserId());
         try {
-            const savedDraft = localStorage.getItem(draftKey(uid));
+            let savedDraft = localStorage.getItem(draftKey(uid));
+            if (!uid && savedDraft) {
+                try {
+                    const parsedDraft = JSON.parse(savedDraft);
+                    savedDraft = (parsedDraft?.savedAt && Date.now() - Number(parsedDraft.savedAt) < 24 * 60 * 60 * 1000)
+                        ? String(parsedDraft.text || '') : '';
+                    if (!savedDraft) localStorage.removeItem(draftKey(uid));
+                } catch (_) { savedDraft = ''; localStorage.removeItem(draftKey(uid)); }
+            }
             if (typeof savedDraft === 'string' && savedDraft.length > 0 && !input.value) {
                 input.value = savedDraft;
                 input.style.height = 'auto';
@@ -3933,16 +3943,29 @@
     const GUEST_CHAT_TRIES_KEY = 'jevexa_guest_chat_tries_used';
     const GUEST_CHAT_MAX_TRIES = 3;
 
+    const GUEST_CHAT_WINDOW_MS = 24 * 60 * 60 * 1000;
     function getGuestChatTriesUsed() {
         try {
-            const val = parseInt(localStorage.getItem(GUEST_CHAT_TRIES_KEY) || '0', 10);
-            return Number.isFinite(val) && val > 0 ? Math.min(GUEST_CHAT_MAX_TRIES, val) : 0;
+            const raw = localStorage.getItem(GUEST_CHAT_TRIES_KEY);
+            if (!raw) return 0;
+            const parsed = JSON.parse(raw);
+            // Legacy plain-number values had no expiry; treat as expired.
+            if (!parsed || typeof parsed !== 'object' || !parsed.startedAt) return 0;
+            if (Date.now() - Number(parsed.startedAt) >= GUEST_CHAT_WINDOW_MS) return 0;
+            return Math.max(0, Math.min(GUEST_CHAT_MAX_TRIES, Number(parsed.count) || 0));
         } catch (_) { return 0; }
     }
 
     function setGuestChatTriesUsed(count) {
         const clamped = Math.max(0, Math.min(GUEST_CHAT_MAX_TRIES, Number(count) || 0));
-        try { localStorage.setItem(GUEST_CHAT_TRIES_KEY, String(clamped)); } catch (_) {}
+        try {
+            let startedAt = Date.now();
+            try {
+                const prev = JSON.parse(localStorage.getItem(GUEST_CHAT_TRIES_KEY) || 'null');
+                if (prev?.startedAt && Date.now() - Number(prev.startedAt) < GUEST_CHAT_WINDOW_MS) startedAt = Number(prev.startedAt);
+            } catch (_) {}
+            localStorage.setItem(GUEST_CHAT_TRIES_KEY, JSON.stringify({ count: clamped, startedAt }));
+        } catch (_) {}
         syncGuestChatIndicator();
         return clamped;
     }
@@ -3954,7 +3977,7 @@
         if (promptText) {
             promptText.textContent = rem > 0
                 ? `Free preview: ${rem} of ${GUEST_CHAT_MAX_TRIES} guest tries left · Sign up for 100 free credits`
-                : 'Free guest tries used (3/3) · Sign up free for 100 welcome credits';
+                : 'Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits';
         }
     }
     syncGuestChatIndicator();

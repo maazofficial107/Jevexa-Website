@@ -415,11 +415,12 @@ Due Date: Upon completion`
         };
         const invoiceVendor = trimmed.match(/^(.{2,40}?)\s+(?:Invoice|Receipt)\b/i);
         if (invoiceVendor && looksLikeVendor(invoiceVendor[1])) {
-            vendor = invoiceVendor[1].trim().replace(/^[#\*\s]+/, '');
+            vendor = invoiceVendor[1].trim().replace(/^[#\*\s]+/, '').replace(/^(?:from|vendor|company|merchant|seller)\s*:\s*/i, '').replace(/[,;]+$/, '');
         }
-        const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i);
+        const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i)
+            || trimmed.match(/\bvendor\s+([A-Za-z][^,;\n]*?)(?=\s+(?:date|invoice|total)\b|[,;]|$)/i);
         if (vendor === 'Not found' && labeledVendor && looksLikeVendor(labeledVendor[1])) {
-            vendor = labeledVendor[1].trim().replace(/^[#\*\s]+/, '');
+            vendor = labeledVendor[1].trim().replace(/^[#\*\s]+/, '').replace(/^(?:from|vendor|company|merchant|seller)\s*:\s*/i, '');
         } else if (lines.length === 1 && trimmed.includes(',')) {
             const firstSeg = trimmed.split(',')[0].trim().replace(/^[#\*\s]+/, '');
             if (looksLikeVendor(firstSeg)) vendor = firstSeg;
@@ -522,17 +523,17 @@ Due Date: Upon completion`
         }
 
         let total = null;
-        const totalLabeled = trimmed.match(/(?:Grand\s+Total|Total\s+Paid|Total\s+Due|Total\s+Amount|Total)(?:\s*:\s*[$€£]?\s*|\s+[$€£]\s*)([\d,]+(?:\.\d{1,2})?)/i);
+        const totalLabeled = trimmed.match(/(?:Grand\s+Total|Total\s+Paid|Total\s+Due|Total\s+Amount|Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i);
         if (totalLabeled) {
             total = parseFloat(totalLabeled[1].replace(/,/g, ''));
         } else {
-            const totalTrailing = trimmed.match(/[$€£]\s*([\d,]+(?:\.\d{1,2})?)\s*total\b/i);
+            const totalTrailing = trimmed.match(/(?:[$€£]|Rs\.?|PKR)\s*([\d,]+(?:\.\d{1,2})?)\s*total\b/i);
             if (totalTrailing) total = parseFloat(totalTrailing[1].replace(/,/g, ''));
         }
         if (total !== null && !Number.isFinite(total)) total = null;
 
         let subtotal = null;
-        const subMatch = trimmed.match(/\bSubtotal(?:\s*:\s*[$€£]?\s*|\s+[$€£]\s*)([\d,]+(?:\.\d{1,2})?)/i);
+        const subMatch = trimmed.match(/\bSubtotal(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i);
         if (subMatch) {
             const parsedSub = parseFloat(subMatch[1].replace(/,/g, ''));
             if (Number.isFinite(parsedSub)) subtotal = parsedSub;
@@ -540,7 +541,7 @@ Due Date: Upon completion`
 
         let tax = null;
         let taxRate = null;
-        const taxMatch = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)(?:\s*\(([\d.]+)%\))?(?:\s*:\s*[$€£]?\s*|\s+[$€£]\s*)([\d,]+(?:\.\d{1,2})?)/i);
+        const taxMatch = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)(?:\s*\(([\d.]+)%\))?(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i);
         if (taxMatch) {
             if (taxMatch[1]) {
                 const parsedRate = parseFloat(taxMatch[1]);
@@ -562,7 +563,7 @@ Due Date: Upon completion`
             date,
             due_date: dueDate,
             payment_status: paymentStatus,
-            currency: currency || 'USD',
+            currency: /\b(?:Rs\.?|PKR)\b/i.test(trimmed) ? 'PKR' : (currency || 'USD'),
             line_items: items,
             subtotal,
             tax_amount: tax,

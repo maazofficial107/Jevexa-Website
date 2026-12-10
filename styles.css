@@ -1024,7 +1024,8 @@ section { padding: 100px 0; position: relative; }
 .switch input:checked + .slider::before { transform: translateX(26px); }
 
 .pricing-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; align-items: stretch;
+    display: grid; width: 100%; min-width: 0;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; align-items: stretch;
 }
 @media (min-width: 1280px) {
     .pricing-grid {
@@ -1036,7 +1037,7 @@ section { padding: 100px 0; position: relative; }
     }
 }
 .price-card {
-    padding: 36px 24px; position: relative; overflow: hidden;
+    padding: 36px 24px; position: relative; min-width: 0;
     transition: transform 0.4s, box-shadow 0.4s;
     display: flex; flex-direction: column;
 }
@@ -1044,14 +1045,14 @@ section { padding: 100px 0; position: relative; }
 .price-card.popular {
     border-color: var(--primary);
     box-shadow: 0 0 40px rgba(139,92,246,0.25);
-    transform: scale(1.03);
 }
-.price-card.popular:hover { transform: scale(1.03) translateY(-12px); }
+.price-card.popular:hover { transform: translateY(-12px); }
 .popular-badge {
     position: absolute; top: 16px; right: 16px;
     background: var(--gradient); color: #fff;
     font-size: 11px; font-weight: 700; padding: 5px 12px;
     border-radius: 20px; display: flex; align-items: center; gap: 5px;
+    max-width: calc(100% - 32px); white-space: nowrap; z-index: 2;
 }
 .price-header { min-height: 82px; }
 .price-header h3 {

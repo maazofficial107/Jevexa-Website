@@ -4592,6 +4592,8 @@ test("comprehensive audit: 0 flat 1 credit/msg labels remain across entire codeb
 test("pricing toggle & 20% annual discount calculations across all plans", async () => {
   const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const scriptJs = await readFile(new URL("../script.js", import.meta.url), "utf8");
+  const stylesCss = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  const premiumCss = await readFile(new URL("../premium.css", import.meta.url), "utf8");
 
   // Free plan card exists and is $0 forever
   assert.match(indexHtml, /data-pricing-plan="free"/);
@@ -4602,6 +4604,14 @@ test("pricing toggle & 20% annual discount calculations across all plans", async
   assert.match(indexHtml, /data-pricing-plan="pro"/);
   assert.match(indexHtml, /data-pricing-plan="business"/);
   assert.match(indexHtml, /data-pricing-plan="ultra"/);
+  const pricingMarkup = indexHtml.match(/<section id="pricing"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.deepEqual(
+    [...pricingMarkup.matchAll(/data-pricing-plan="([^"]+)"/g)].map(([, plan]) => plan),
+    ["free", "starter", "pro", "business", "ultra"]
+  );
+  assert.match(stylesCss, /\.popular-badge\s*\{[^}]*position:\s*absolute/s);
+  assert.match(premiumCss, /\.price-card\s*>\s*\*:not\(\.popular-badge\)/);
+  assert.match(premiumCss, /\.price-card\.popular\s*\{[^}]*overflow:\s*visible/s);
 
   // 20% Annual calculations
   const discountRate = 0.2;

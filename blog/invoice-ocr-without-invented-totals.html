@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Extracting Invoice Data Without Invented Totals | JEVEXA Blog</title>
     <meta name="description" content="How JEVEXA Document OCR keeps missing tax or subtotal fields as Not found and flags arithmetic mismatches between line items and grand totals.">
-    <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
+    <meta name="author" content="JEVEXA Team">
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#0a0a1f">
     <link rel="canonical" href="https://jevexaai.com/blog/invoice-ocr-without-invented-totals">
@@ -16,6 +16,14 @@
     <meta property="og:description" content="Source-grounded invoice extraction without back-calculating fake tax or subtotal numbers.">
     <meta property="og:url" content="https://jevexaai.com/blog/invoice-ocr-without-invented-totals">
     <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
+    <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
+    <meta property="article:author" content="JEVEXA Team">
+    <meta property="article:published_time" content="2026-12-08">
+    <meta property="article:modified_time" content="2026-12-10">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Extracting Invoice Data Without Invented Totals | JEVEXA Blog">
+    <meta name="twitter:description" content="How JEVEXA Document OCR keeps missing tax or subtotal fields as Not found and flags arithmetic mismatches between line items and grand totals.">
+    <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
     <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">
@@ -57,6 +65,7 @@
                 <span class="page-tag"><i class="fas fa-file-lines"></i> Document OCR Guide · Dec 8, 2026</span>
                 <h1 class="page-title">Extracting Invoice Data <span class="gradient-text">Without Invented Totals</span></h1>
                 <p class="page-subtitle">How to audit receipt and invoice extraction so missing tax lines remain <code>Not found</code> and mismatches are surfaced cleanly.</p>
+                <p style="font-size:0.85rem; color:var(--text-secondary); margin-top:10px;">By <strong>JEVEXA Team</strong> · Published <time datetime="2026-12-08">Dec 8, 2026</time> · Updated <time datetime="2026-12-10">Dec 10, 2026</time></p>
             </div>
 
             <article class="legal-wrapper glass">
@@ -71,6 +80,31 @@
                         <li><strong>Explicit Arithmetic Verification:</strong> When extracted line items plus stated tax disagree with the stated grand total, Document OCR displays <code>Totals do not match — please verify</code> rather than rewriting your numbers to force agreement.</li>
                         <li><strong>Sensitive Document Caution:</strong> Avoid uploading sensitive government IDs or raw card numbers to guest/AI previews.</li>
                     </ul>
+                </section>
+                
+                <section class="legal-section">
+                    <h2>A Step-by-Step Extraction Workflow</h2>
+                    <ol>
+                        <li><strong>Start with the clearest source you have.</strong> A sharp photo or the original PDF gives the extractor readable text. Text, CSV, and JSON inputs can be processed locally in the workspace; image and PDF extraction uses cloud vision, so treat uploads as data leaving your device.</li>
+                        <li><strong>Run the extraction, then read every field against the document.</strong> Check vendor name, invoice number, date, each line item's quantity and rate, and the grand total. Extraction is a draft for your books, not a substitute for looking at the source.</li>
+                        <li><strong>Treat <code>Not found</code> as information, not an error to paper over.</strong> If subtotal, tax, due date, or payment status is reported as <code>Not found</code>, that field was not stated on the document. Enter it in your ledger as unknown, or ask the vendor — do not back-calculate a tax rate from the total.</li>
+                        <li><strong>Resolve mismatch warnings before posting.</strong> If line items plus stated tax do not add up to the stated grand total, you will see a totals-mismatch notice. Common causes are a discount line, rounding, a partially cropped receipt, or a misread digit. Correct the record from the source document, not by editing numbers until they agree.</li>
+                        <li><strong>Export only after the check.</strong> Once fields match the source, copy or export the structured result into your spreadsheet or accounting tool, keeping the original invoice on file.</li>
+                    </ol>
+                </section>
+                <section class="legal-section">
+                    <h2>Worked Example: What Honest Output Looks Like</h2>
+                    <p>Suppose a slip says only: <code>2 x Blue notebook $3 = $6 total</code>, with a store name, invoice number, and date. A helpful extractor returns exactly those facts and leaves subtotal and tax as <code>Not found</code>. An unhelpful one invents, say, a 10% tax and a $5.45 subtotal so the form looks complete. The second version is worse than useless: if you later claim that invented tax, your filing no longer matches any document you hold.</p>
+                    <p>The same logic applies in reverse. If a document states a subtotal, tax, and total that do not reconcile, the right behaviour is to flag the disagreement for a human, because only a human can tell a vendor's arithmetic error from a scanning error.</p>
+                </section>
+                <section class="legal-section">
+                    <h2>Limitations to Plan Around</h2>
+                    <ul>
+                        <li>Blurry, folded, or low-contrast receipts can produce misread digits; the mismatch warning catches some of these, but a misread that still adds up will not be flagged. Spot-check totals on high-value invoices.</li>
+                        <li>Handwritten notes and unusual layouts are harder to parse than printed invoices. Review those extractions field by field.</li>
+                        <li>Do not upload unredacted sensitive IDs or card details. Redact first, or type the needed fields manually.</li>
+                    </ul>
+                    <p>Document OCR is one of the six JEVEXA tools you can try without sign-in. If you use it regularly, compare plan credit allowances on the <a href="/pricing" style="color:var(--cyan);">pricing page</a> (Free includes 100 welcome credits; Lite 1,000, Pro 3,500, Max 8,000, Ultra 15,000 credits per month), and read our <a href="/blog/understanding-jevexa-credits" style="color:var(--cyan);">guide to how credits work</a>.</p>
                 </section>
                 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:20px;">
                     <a href="/tools/ocr-extractor" class="btn btn-primary">Try Document OCR (No Sign-In Required) →</a>

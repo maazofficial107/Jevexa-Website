@@ -13,6 +13,7 @@
     <link rel="manifest" href="/site.webmanifest">
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#0a0a1f">
+    <meta property="og:site_name" content="JEVEXA AI Automation Studio">
     <meta property="og:title" content="Pricing &amp; Plans — Monthly AI SaaS Plans | JEVEXA">
     <meta property="og:description" content="Transparent monthly SaaS plans starting at $5/mo (1,000 credits/mo) with 20% annual savings across Core, Pro, and Deep Reasoning engines, cancel anytime, plus 7-day refund protection.">
     <meta property="og:type" content="website">
@@ -45,9 +46,9 @@
         .pricing-header { min-height: 76px; }
         .pricing-header h3 { font-family: var(--font-display); font-size: 1.38rem; font-weight: 800; margin-bottom: 6px; }
         .pricing-header p { font-size: 0.86rem; color: var(--text-muted); line-height: 1.45; min-height: 40px; }
-        .pricing-price { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 5px; margin: 16px 0 8px; min-height: 58px; }
-        .pricing-price .amount { font-family: var(--font-display); font-size: clamp(2.15rem, 3.1vw, 2.75rem); font-weight: 900; line-height: 1.05; white-space: nowrap; display: inline-block; font-variant-numeric: tabular-nums; background: var(--gradient-text); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-        .pricing-price .period { font-size: 0.9rem; color: var(--text-muted); white-space: nowrap; }
+        .pricing-price { display: flex; align-items: baseline; flex-wrap: nowrap; gap: 5px; margin: 16px 0 8px; min-height: 58px; min-width: 0; max-width: 100%; }
+        .pricing-price .amount { font-family: var(--font-display); font-size: clamp(1.8rem, 2.45vw, 2.35rem); letter-spacing: -0.02em; min-width: 0; font-weight: 900; line-height: 1.05; white-space: nowrap; display: inline-block; font-variant-numeric: tabular-nums; background: var(--gradient-text); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+        .pricing-price .period { font-size: 0.9rem; color: var(--text-muted); white-space: nowrap; flex: 0 0 auto; }
         .annual-note { font-size: 0.78rem; font-weight: 600; color: #c4b5fd; background: rgba(139,92,246,0.12); border: 1px solid rgba(167,139,250,0.24); border-radius: 10px; padding: 7px 10px; min-height: 36px; display: flex; align-items: center; justify-content: center; text-align: center; margin-bottom: 18px; }
         .pricing-features { list-style: none; padding: 0; margin: 0 0 26px; display: flex; flex-direction: column; gap: 10px; flex: 1; font-size: 0.87rem; color: var(--text-secondary); }
         .pricing-features li { display: flex; align-items: flex-start; gap: 9px; line-height: 1.45; }

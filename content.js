@@ -40,6 +40,30 @@
         status.dataset.state = state;
     }
 
+    // The output pane is a <pre>, so markdown emphasis would show as raw
+    // ** / __ marks. Strip only the formatting marks and keep every word,
+    // number, and fact from the generated text exactly as written.
+    function cleanGeneratedContent(raw) {
+        let text = typeof raw === 'string' ? raw : '';
+        if (typeof window.JEVEXA_SANITIZE_MARKDOWN_TEXT === 'function') {
+            text = window.JEVEXA_SANITIZE_MARKDOWN_TEXT(text, { keepHr: true });
+        }
+        return text
+            .replace(/\r\n?/g, '\n')
+            .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)')
+            .replace(/(\*\*\*|___)(.+?)\1/g, '$2')
+            .replace(/(\*\*|__)(.+?)\1/g, '$2')
+            .replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,;:!?]|$)/gm, '$1$2')
+            .replace(/(^|[\s(])_([^_\n]+?)_(?=[\s).,;:!?]|$)/gm, '$1$2')
+            .replace(/~~(.+?)~~/g, '$1')
+            .replace(/`([^`\n]+)`/g, '$1')
+            .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, '')
+            .replace(/^[ \t]*>[ \t]?/gm, '')
+            .replace(/\*\*/g, '')
+            .trim();
+    }
+
     function pendingRequestKey(userId) {
         return `jevexa_${userId}_pending_content_request`;
     }
@@ -359,7 +383,7 @@
                 const nextUsed = setGuestContentTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
                 const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - nextUsed);
                 void syncGuestContentBanner();
-                output.textContent = payload.content || '';
+                output.textContent = cleanGeneratedContent(payload.content || '');
                 copyButton.disabled = false;
                 downloadButton.disabled = false;
                 if (downloadMdButton) downloadMdButton.disabled = false;
@@ -489,7 +513,7 @@
             if (!response.ok) {
                 clearContentProcessing();
                 if (payload?.content && typeof payload.content === 'string' && payload.content.trim()) {
-                    output.textContent = payload.content;
+                    output.textContent = cleanGeneratedContent(payload.content);
                     forgetPendingRequest(session, requestId);
                     copyButton.disabled = false;
                     downloadButton.disabled = false;
@@ -554,9 +578,7 @@
                 throw new Error('The content response could not be verified. Please contact JEVEXA Support before retrying.');
             }
 
-            const cleanContent = typeof window.JEVEXA_SANITIZE_MARKDOWN_TEXT === 'function'
-                ? window.JEVEXA_SANITIZE_MARKDOWN_TEXT(payload.content, { keepHr: true })
-                : payload.content;
+            const cleanContent = cleanGeneratedContent(payload.content);
             clearContentProcessing();
             output.textContent = cleanContent;
             if (typeof window.JEVEXA_RENDER_USED_CREDITS_FOOTER === 'function') {
@@ -597,7 +619,7 @@
                 type: typeInput.value,
                 tone: toneInput.value,
                 length: lengthInput.value,
-                content: payload.content,
+                content: cleanContent,
                 creditsUsed: used,
                 remainingCredits: remaining,
                 timestamp: Date.now()
@@ -835,7 +857,7 @@
 
         historyList.innerHTML = history.map(item => {
             const dateStr = new Date(item.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-            const preview = escapeContentHtml((item.content || '').slice(0, 140));
+            const preview = escapeContentHtml(cleanGeneratedContent(item.content || '').slice(0, 140));
             const safeTopic = escapeContentHtml((item.topic || 'Untitled').slice(0, 48));
             const safeType = escapeContentHtml(item.type || 'content');
             const safeTone = escapeContentHtml(item.tone || 'standard');
@@ -870,7 +892,7 @@
                     if (item.length) lengthInput.value = item.length;
                     const charCount = document.getElementById('contentCharCount');
                     if (charCount) charCount.textContent = `${topicInput.value.length} / 1000`;
-                    output.textContent = item.content || '';
+                    output.textContent = cleanGeneratedContent(item.content || '');
                     if (Number.isInteger(item.creditsUsed) && item.creditsUsed > 0) {
                         const histRemaining = Number.isInteger(item.remainingCredits) && item.remainingCredits >= 0
                             ? item.remainingCredits

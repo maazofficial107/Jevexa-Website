@@ -183,24 +183,37 @@
         const stopWords = new Set([
             'a', 'an', 'the', 'in', 'on', 'at', 'for', 'of', 'to', 'and', 'or', 'with', 'from', 'by',
             'is', 'are', 'was', 'were', 'be', 'been', 'our', 'your', 'my', 'their', 'this', 'that',
-            'small', 'new', 'fresh', 'launching', 'launch', 'making', 'building', 'sharing', 'about',
-            'into', 'over', 'more', 'most', 'very', 'just', 'get', 'how', 'why', 'what', 'when'
+            'small', 'new', 'launching', 'launch', 'making', 'building', 'sharing', 'about',
+            'into', 'over', 'more', 'most', 'very', 'just', 'get', 'how', 'why', 'what', 'when',
+            'every', 'now', 'today', 'introducing', 'announcing', 'available', 'using', 'help',
+            'helps', 'made', 'make', 'get', 'gets', 'one', 'all', 'you', 'we', 'it', 'its'
         ]);
         const words = clean.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
         const tags = [];
         const seen = new Set();
         const pushTag = (rawWord) => {
-            const cleaned = rawWord.replace(/[^a-zA-Z0-9]/g, '');
+            const cleaned = String(rawWord || '').replace(/[^a-zA-Z0-9]/g, '');
             if (!cleaned || cleaned.length < 3) return;
             const lower = cleaned.toLowerCase();
             if (seen.has(lower)) return;
             seen.add(lower);
             tags.push('#' + cleaned.charAt(0).toUpperCase() + cleaned.slice(1));
         };
+        const meaningful = (w) => w && w.length >= 3 && !stopWords.has(w.toLowerCase())
+            && !/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?$/i.test(w);
         if (location) pushTag(location.replace(/\s+/g, ''));
+        // Adjacent meaningful pairs (e.g. "fresh sourdough", "office workers")
+        // make far more relevant hashtags than single generic words.
+        for (let i = 0; i + 1 < words.length && tags.length < 5; i++) {
+            if (meaningful(words[i]) && meaningful(words[i + 1])
+                && words[i].toLowerCase() !== location.toLowerCase()) {
+                pushTag(words[i] + words[i + 1].charAt(0).toUpperCase() + words[i + 1].slice(1));
+            }
+        }
+        if (audience) pushTag(audience.replace(/\s+/g, ''));
         for (const w of words) {
             if (tags.length >= 5) break;
-            if (!stopWords.has(w.toLowerCase())) pushTag(w);
+            if (meaningful(w)) pushTag(w);
         }
         if (dayPhrase && tags.length < 5) pushTag(dayPhrase);
         if (!tags.length) tags.push('#SmallBusiness', '#Updates', '#Community');
@@ -221,37 +234,63 @@
         const cleanTopic = cues.clean;
         const capTopic = capitalizeSentence(cleanTopic);
         const topicSnippet = formatTopicSnippet(cleanTopic, 54);
-        const isCasual = normTone === 'casual' || normTone === 'storytelling';
+        const isCasual = normTone === 'casual' || normTone === 'storytelling' || normTone === 'friendly';
+        const normGoal = (goal || 'engagement').toLowerCase();
+        // Stable per-input variation: same prompt -> same draft, different
+        // prompts/tones/goals -> different structure instead of one template.
+        let seed = 0;
+        for (const ch of `${cleanTopic}|${normTone}|${normGoal}|${normPlatform}`) {
+            seed = ((seed * 31) + ch.charCodeAt(0)) >>> 0;
+        }
+        const variant = seed % 3;
+        const sentence = (t) => /[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`;
+        const topicSentence = sentence(capTopic);
 
         const hookList = [
             {
                 text: cues.dayPhrase && cues.location
-                    ? `${cues.dayPhrase} in ${cues.location}: ${capTopic}.`
-                    : `${capTopic}.`,
+                    ? `${cues.dayPhrase} in ${cues.location}: ${topicSentence}`
+                    : topicSentence,
                 label: 'Direct Announcement'
             },
             {
                 text: cues.audience
-                    ? `Made for ${cues.audience}${cues.location ? ` in ${cues.location}` : ''} — ${cleanTopic}.`
-                    : `Here is what is happening: ${cleanTopic}.`,
+                    ? `${capitalizeSentence(cues.audience)}${cues.location ? ` in ${cues.location}` : ''} — this one is for you: ${sentence(cleanTopic)}`
+                    : (variant === 0
+                        ? `A quick update: ${sentence(cleanTopic)}`
+                        : variant === 1
+                            ? `Sharing this today: ${sentence(cleanTopic)}`
+                            : `Worth a look: ${sentence(cleanTopic)}`),
                 label: 'Audience Focus'
             },
             {
-                text: isCasual
-                    ? `Quick update${cues.location ? ` from ${cues.location}` : ''}: ${cleanTopic}!`
-                    : `Spotlight on ${topicSnippet}:`,
+                text: /\?$/.test(normCta)
+                    ? normCta
+                    : (isCasual
+                        ? `Quick update${cues.location ? ` from ${cues.location}` : ''}: ${sentence(cleanTopic).replace(/\.$/, '!')}`
+                        : normGoal === 'clicks'
+                            ? `${topicSnippet} — details below.`
+                            : `What are your thoughts on this? ${topicSentence}`),
                 label: 'Conversation Starter'
             }
         ];
 
         const detailBullets = [];
-        if (cues.location) detailBullets.push(`• Local to ${cues.location}`);
-        if (cues.dayPhrase) detailBullets.push(`• Available on ${cues.dayPhrase}`);
-        if (cues.audience) detailBullets.push(`• Crafted for ${cues.audience}`);
-        if (!detailBullets.length) {
-            detailBullets.push(`• Focus: ${topicSnippet}`);
-            detailBullets.push(`• Tailored for ${normPlatform === 'twitter' ? 'X' : capitalizeSentence(normPlatform)} readers`);
-        }
+        if (cues.location) detailBullets.push(`• ${cues.location}`);
+        if (cues.dayPhrase) detailBullets.push(`• ${cues.dayPhrase}`);
+        if (cues.audience) detailBullets.push(`• For ${cues.audience}`);
+        if (!detailBullets.length) detailBullets.push(`• ${topicSnippet}`);
+
+        // Framing varies by variant/tone/goal; the user's own wording above
+        // stays intact and no offer, metric, or brand line is added.
+        const leadIns = isCasual
+            ? ['', 'Quick update — ', 'Some news to share: ']
+            : normGoal === 'awareness'
+                ? ['', 'An update worth sharing: ', 'Now sharing: ']
+                : ['', 'Sharing an update: ', 'A note for our audience: '];
+        const leadIn = leadIns[variant];
+        const detailHeadings = ['The details:', 'At a glance:', 'What to know:'];
+        const detailBlock = `${detailHeadings[variant]}\n${detailBullets.join('\n')}`;
 
         let postBody = '';
         let platformLimit = 3000;
@@ -260,28 +299,32 @@
 
         if (normPlatform === 'twitter' || normPlatform === 'x') {
             platformLimit = 280;
-            const shortBody = `${capTopic}.\n\n${normCta}`;
-            postBody = shortBody.length <= 280 ? shortBody : `${formatTopicSnippet(capTopic, 190)}.\n\n${formatTopicSnippet(normCta, 75)}`;
+            const shortBody = `${leadIn}${topicSentence}\n\n${normCta}`;
+            postBody = shortBody.length <= 280 ? shortBody : `${formatTopicSnippet(topicSentence, 190)}\n\n${formatTopicSnippet(normCta, 75)}`;
             hashtags = hashtags.slice(0, 3);
             bestTime = 'Weekdays around midday (audience local time)';
         } else if (normPlatform === 'threads') {
             platformLimit = 500;
-            postBody = `${capTopic}.\n\n${detailBullets.join('\n')}\n\n${normCta}`;
+            postBody = variant === 1
+                ? `${leadIn}${topicSentence}\n\n${normCta}`
+                : `${leadIn}${topicSentence}\n\n${detailBullets.join('\n')}\n\n${normCta}`;
             hashtags = hashtags.slice(0, 3);
             bestTime = 'Tue & Thu late morning (audience local time)';
         } else if (normPlatform === 'facebook') {
             platformLimit = 2500;
-            postBody = `${capTopic}.\n\nHere are the details:\n${detailBullets.join('\n')}\n\n${normCta}`;
+            postBody = `${leadIn}${topicSentence}\n\n${detailBlock}\n\n${normCta}`;
             bestTime = 'Mid-week early afternoon (audience local time)';
         } else if (normPlatform === 'instagram') {
             platformLimit = 2200;
             const opener = isCasual
-                ? `✨ ${capTopic}!`
-                : `📣 ${capTopic}.`;
-            postBody = `${opener}\n\n${detailBullets.join('\n')}\n\nSave or share this post with someone who would enjoy it.\n\n💬 ${normCta}`;
+                ? `${['✨', '🌿', '📸'][variant]} ${sentence(capTopic).replace(/\.$/, '!')}`
+                : `📣 ${topicSentence}`;
+            postBody = `${opener}\n\n${detailBullets.join('\n')}\n\n💬 ${normCta}`;
             bestTime = 'Mid-week early evening (audience local time)';
         } else {
-            postBody = `${capTopic}.\n\nKey highlights:\n${detailBullets.join('\n')}\n\n${normCta}`;
+            postBody = variant === 2
+                ? `${leadIn}${topicSentence}\n\n${normCta}`
+                : `${leadIn}${topicSentence}\n\n${detailBlock}\n\n${normCta}`;
             bestTime = 'Tuesday mid-morning (audience local time)';
         }
 
@@ -310,7 +353,43 @@
         }
     }
 
-    function renderPostPreview(data) {
+    // Never append a JEVEXA promo line to a user's post. If an upstream
+    // generator added one at the end, strip it — unless the user's own
+    // topic/CTA is about JEVEXA, in which case their wording stays.
+    function stripInjectedPromo(data) {
+        if (!data || typeof data.post_body !== 'string') return data;
+        const userText = `${topicInput?.value || ''} ${ctaInput?.value || ''}`;
+        if (/jevexa/i.test(userText)) return data;
+        const lines = data.post_body.replace(/\s+$/, '').split('\n');
+        let changed = false;
+        while (lines.length) {
+            const last = lines[lines.length - 1].trim();
+            if (!last) { lines.pop(); continue; }
+            const isPromo = /jevexaai\.com/i.test(last)
+                || /\b(?:created|generated|powered|made)\s+(?:with|by)\s+jevexa\b/i.test(last)
+                || /\btry\s+jevexa\b/i.test(last)
+                || /^[\s—\-–·|]*(?:jevexa(?:\s+ai(?:\s+studio)?)?)[\s.!]*$/i.test(last);
+            if (!isPromo) break;
+            // Promo sentence sharing a line with user copy: keep the copy.
+            const sentenceSplit = last.match(/^(.*[.!?])\s+[^.!?]*jevexa[^.!?]*[.!?]?$/i);
+            if (sentenceSplit && !/jevexa/i.test(sentenceSplit[1])) {
+                lines[lines.length - 1] = sentenceSplit[1];
+                changed = true;
+                break;
+            }
+            lines.pop();
+            changed = true;
+        }
+        const hashtags = Array.isArray(data.hashtags)
+            ? data.hashtags.filter(t => !/^#?jevexa/i.test(String(t).trim()))
+            : data.hashtags;
+        if (!changed && hashtags === data.hashtags) return data;
+        if (Array.isArray(hashtags) && hashtags.length !== (data.hashtags || []).length) changed = true;
+        return changed ? { ...data, post_body: lines.join('\n').replace(/\s+$/, ''), hashtags } : data;
+    }
+
+    function renderPostPreview(rawData) {
+        const data = stripInjectedPromo(rawData);
         state.currentPost = data;
         if (previewContainer) previewContainer.hidden = false;
 
@@ -343,7 +422,7 @@
                         const hookText = selectedHook.text.trim();
                         const currentVal = postBodyEl.value.trim();
                         if (!currentVal) {
-                            postBodyEl.value = `${hookText}\n\nHere is how we solved it...\n\nWhat is your biggest bottleneck?`;
+                            postBodyEl.value = hookText;
                         } else {
                             const lines = postBodyEl.value.split('\n');
                             lines[0] = hookText;

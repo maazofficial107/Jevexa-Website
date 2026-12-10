@@ -3045,7 +3045,7 @@ function syncAuthNavigation(user) {
         const isOnlineNow = window.JEVEXA_CONNECTIVITY ? window.JEVEXA_CONNECTIVITY.isOnline() : (typeof navigator === 'undefined' || navigator.onLine !== false);
         chatStatusText.textContent = !isOnlineNow
             ? 'Offline'
-            : (signedIn ? 'AI chat • Online' : 'AI chat • Sign-in required');
+            : (signedIn ? 'AI chat • Online' : 'AI chat • Guest preview · Sign in free for full access');
         chatStatusText.dataset.connState = isOnlineNow ? 'online' : 'offline';
     }
     if (authStateChanged) {
@@ -5978,6 +5978,59 @@ const JEVEXA_PLANS = {
         tools: toolsConfig
     };
 
+    // Non-blocking sign-in prompt for the 4 free sign-in tools. The tool card
+    // (name, description, feature list) stays visible; the Create Account
+    // dialog opens only when the visitor clicks the prompt's CTA.
+    function showGatedToolSignInPrompt(serviceKey, displayName) {
+        storePendingServiceIntent(serviceKey);
+        document.querySelectorAll('.gated-tool-prompt').forEach(el => el.remove());
+        const configId = serviceKey === 'outreach' ? 'email-outreach' : serviceKey;
+        const tool = toolsConfig.find(t => t.id === configId);
+        const prompt = document.createElement('div');
+        prompt.className = 'gated-tool-prompt';
+        prompt.setAttribute('role', 'status');
+        prompt.setAttribute('aria-live', 'polite');
+        prompt.tabIndex = -1;
+        const heading = document.createElement('strong');
+        heading.className = 'gated-tool-prompt-title';
+        heading.textContent = `${displayName} — free sign-in required`;
+        const body = document.createElement('p');
+        body.className = 'gated-tool-prompt-text';
+        body.textContent = `${tool?.tagline ? tool.tagline + ' ' : ''}Sign in free (100 welcome credits) to use this workspace. You can keep browsing — nothing opens until you choose.`;
+        const actions = document.createElement('div');
+        actions.className = 'gated-tool-prompt-actions';
+        const cta = document.createElement('button');
+        cta.type = 'button';
+        cta.className = 'gated-tool-prompt-cta';
+        cta.textContent = 'Sign in / Create free account';
+        cta.addEventListener('click', () => {
+            storePendingServiceIntent(serviceKey);
+            openAuthModal?.('signup');
+        });
+        const dismiss = document.createElement('button');
+        dismiss.type = 'button';
+        dismiss.className = 'gated-tool-prompt-dismiss';
+        dismiss.textContent = 'Not now';
+        dismiss.addEventListener('click', () => prompt.remove());
+        actions.append(cta, dismiss);
+        prompt.append(heading, body, actions);
+        // Clicks inside the prompt must not re-trigger the feature card.
+        prompt.addEventListener('click', event => event.stopPropagation());
+        const card = document.querySelector(`.feature-card[data-service-id="${serviceKey}"]`);
+        if (card) {
+            card.appendChild(prompt);
+            const rect = card.getBoundingClientRect();
+            if (rect.top < 0 || rect.bottom > window.innerHeight) {
+                const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+            }
+        } else {
+            prompt.classList.add('gated-tool-prompt--floating');
+            document.body.appendChild(prompt);
+        }
+        prompt.focus({ preventScroll: true });
+    }
+
     // Define unified openExactServiceWorkspace in Studio scope and expose on window
     function openExactServiceWorkspace(serviceKey, pushState = true) {
         const key = String(serviceKey || '').toLowerCase().trim();
@@ -6012,9 +6065,7 @@ const JEVEXA_PLANS = {
             case 'team':
             case 'team-admin':
                 if (!currentUser) {
-                    storePendingServiceIntent('admin');
-                    showToast?.('Please sign in or create an account to open User & Admin Management.');
-                    openAuthModal?.('signup');
+                    showGatedToolSignInPrompt('admin', 'Team Admin');
                     return false;
                 }
                 openTeamAdminWorkspace(pushState);
@@ -6023,9 +6074,7 @@ const JEVEXA_PLANS = {
             case 'workflows':
             case 'workflow-automation':
                 if (!currentUser) {
-                    storePendingServiceIntent('workflows');
-                    showToast?.('Please sign in or create an account to open Workflow Automation.');
-                    openAuthModal?.('signup');
+                    showGatedToolSignInPrompt('workflows', 'Workflow Automation');
                     return false;
                 }
                 openWorkflowsWorkspace(pushState);
@@ -6039,9 +6088,7 @@ const JEVEXA_PLANS = {
             case 'crm':
             case 'mini-crm':
                 if (!currentUser) {
-                    storePendingServiceIntent('crm');
-                    showToast?.('Please sign in or create an account to open Mini CRM.');
-                    openAuthModal?.('signup');
+                    showGatedToolSignInPrompt('crm', 'Mini CRM');
                     return false;
                 }
                 openCrmWorkspace(pushState);
@@ -6050,9 +6097,7 @@ const JEVEXA_PLANS = {
             case 'outreach':
             case 'email-outreach':
                 if (!currentUser) {
-                    storePendingServiceIntent('outreach');
-                    showToast?.('Please sign in or create an account to open Email & Outreach AI.');
-                    openAuthModal?.('signup');
+                    showGatedToolSignInPrompt('outreach', 'Email & Outreach AI');
                     return false;
                 }
                 openOutreachWorkspace(pushState);
@@ -6231,9 +6276,7 @@ const JEVEXA_PLANS = {
                 if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
             }
             if (!currentUser) {
-                storePendingServiceIntent('crm');
-                showToast?.('Please sign in or create an account to open Mini CRM.');
-                openAuthModal?.('signup');
+                showGatedToolSignInPrompt('crm', 'Mini CRM');
                 return;
             }
             openCrmWorkspace(true);
@@ -6247,9 +6290,7 @@ const JEVEXA_PLANS = {
                 if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
             }
             if (!currentUser) {
-                storePendingServiceIntent('outreach');
-                showToast?.('Please sign in or create an account to open Email & Outreach AI.');
-                openAuthModal?.('signup');
+                showGatedToolSignInPrompt('outreach', 'Email & Outreach AI');
                 return;
             }
             openOutreachWorkspace(true);
@@ -6293,9 +6334,7 @@ const JEVEXA_PLANS = {
                 if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
             }
             if (!currentUser) {
-                storePendingServiceIntent('admin');
-                showToast?.('Please sign in or create an account to open User & Admin Management.');
-                openAuthModal?.('signup');
+                showGatedToolSignInPrompt('admin', 'Team Admin');
                 return;
             }
             openTeamAdminWorkspace(true);
@@ -6309,9 +6348,7 @@ const JEVEXA_PLANS = {
                 if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
             }
             if (!currentUser) {
-                storePendingServiceIntent('workflows');
-                showToast?.('Please sign in or create an account to open Workflow Automation.');
-                openAuthModal?.('signup');
+                showGatedToolSignInPrompt('workflows', 'Workflow Automation');
                 return;
             }
             openWorkflowsWorkspace(true);
@@ -6405,7 +6442,7 @@ const JEVEXA_PLANS = {
                 chatStatusText.textContent = 'Offline';
             } else if (/offline/i.test(chatStatusText.textContent || '')) {
                 const isAuthed = Boolean(typeof currentUser !== 'undefined' && currentUser);
-                chatStatusText.textContent = isAuthed ? 'AI chat • Online' : 'AI chat • Sign-in required';
+                chatStatusText.textContent = isAuthed ? 'AI chat • Online' : 'AI chat • Guest preview · Sign in free for full access';
             }
         }
     }

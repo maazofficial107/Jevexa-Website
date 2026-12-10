@@ -810,7 +810,7 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
   assert.match(script, /'Idempotency-Key': requestId/);
-  assert.match(script, /output\.textContent = payload\.content/);
+  assert.match(script, /output\.textContent = cleanGeneratedContent\(payload\.content\)/);
   assert.match(script, /window\.JEVEXA_SETTINGS\?\.refreshCredits/);
   assert.match(script, /window\.openLogin\(\)/);
   assert.match(script, /navigator\.clipboard\?\.writeText/);

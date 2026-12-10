@@ -1170,3 +1170,26 @@ html.jevexa-reduce-motion .px-reveal-pending {
     transform: none !important;
 }
 html.jevexa-reduce-motion .cursor-glow { display: none; }
+
+/* Audit fixes: gated-tool prompt focus + reduced motion (premium layer) */
+.gated-tool-prompt-cta:focus-visible,
+.gated-tool-prompt-dismiss:focus-visible {
+    outline: 2px solid var(--px-cyan, #22d3ee);
+    outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .gated-tool-prompt,
+    .gated-tool-prompt-cta,
+    .gated-tool-prompt-dismiss {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+    }
+}
+html.jevexa-reduce-motion .gated-tool-prompt,
+html.jevexa-reduce-motion .gated-tool-prompt-cta,
+html.jevexa-reduce-motion .gated-tool-prompt-dismiss {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+}

@@ -1,0 +1,130 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import worker from "../worker.js";
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => readFile(path.join(rootDir, rel), "utf8");
+const baseEnv = {
+  GROQ_API_KEY: "",
+  GEMINI_API_KEY: "",
+  SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+  SUPABASE_ANON_KEY: "unit-anon",
+  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  JEVEXA_ENVIRONMENT: "production"
+};
+
+const guestCookie = (obj) => `jevexa_guest_tries=${encodeURIComponent(JSON.stringify(obj))}`;
+
+test("Round5 guest status: server cookie is authoritative for banner sync", async () => {
+  // Fresh visitor: full allowance.
+  let res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status"), baseEnv);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  let body = await res.json();
+  assert.equal(body.chat.remainingTries, 3);
+  assert.equal(body.content.remainingTries, 3);
+
+  // Exhausted cookie (the audit desync case): status must say 0 left so
+  // the client banner never promises tries the server will reject.
+  res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
+    headers: { Cookie: guestCookie({ chat: 3, content: 3, startedAt: Date.now() }) }
+  }), baseEnv);
+  body = await res.json();
+  assert.equal(body.chat.triesUsed, 3);
+  assert.equal(body.chat.remainingTries, 0);
+  assert.equal(body.content.remainingTries, 0);
+
+  // Expired window: fresh allowance again.
+  res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
+    headers: { Cookie: guestCookie({ chat: 3, content: 2, startedAt: Date.now() - 25 * 60 * 60 * 1000 }) }
+  }), baseEnv);
+  body = await res.json();
+  assert.equal(body.chat.remainingTries, 3);
+  assert.equal(body.content.remainingTries, 3);
+
+  // Clients actually sync from the endpoint.
+  const contentJs = await read("content.js");
+  const creditsJs = await read("credits.js");
+  assert.match(contentJs, /fetch\('\/api\/guest\/status'/);
+  assert.match(creditsJs, /fetch\('\/api\/guest\/status'/);
+  // Stuck processing placeholder is removed on clear.
+  assert.match(contentJs, /querySelector\('\.content-processing-container'\)/);
+});
+
+test("Round5 sitemap/robots: served no-store so plain URL is never stale", async () => {
+  const env = {
+    ...baseEnv,
+    ASSETS: { fetch: async () => new Response("<urlset></urlset>", { status: 200, headers: { "Content-Type": "application/xml" } }) }
+  };
+  for (const p of ["/sitemap.xml", "/robots.txt"]) {
+    const res = await worker.fetch(new Request(`https://jevexaai.com${p}`), env);
+    assert.equal(res.status, 200, p);
+    assert.match(res.headers.get("Cache-Control") || "", /no-store/, p);
+  }
+  const headers = await read("_headers");
+  assert.match(headers, /\/sitemap\.xml\s*\n\s*Cache-Control: no-store/);
+  const sitemap = await read("sitemap.xml");
+  assert.equal((sitemap.match(/<url>/g) || []).length, 26);
+  assert.equal((sitemap.match(/\/blog\//g) || []).length, 6);
+});
+
+test("Round5 OCR: single-line Vendor: label extracts clean vendor", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    return Response.json({});
+  };
+  try {
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/ocr/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer unit", "CF-Connecting-IP": "198.51.100.230" },
+      body: JSON.stringify({
+        requestId: "11111111-1111-4111-8111-000000000501",
+        documentText: "Invoice INV-9 Vendor: Yazman Bakery Date 10/12/2026 Total: Rs 1,250",
+        documentType: "auto", currency: "USD"
+      })
+    }), baseEnv);
+    assert.equal(res.status, 200);
+    const ext = (await res.json()).data;
+    assert.equal(ext.vendor_name, "Yazman Bakery");
+    assert.equal(ext.total_amount, 1250);
+    assert.equal(ext.currency, "PKR");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  const ocrJs = await read("ocr.js");
+  assert.match(ocrJs, /\\b\(\?:from\|vendor\|company\|merchant\|seller\)\\s\*:\\s\*/);
+});
+
+test("Round5 social: snippet never dangles currency, calendar starts today", async () => {
+  const socialJs = await read("social.js");
+  const workerJs = await read("worker.js");
+  // Repeated strip loop in both snippet formatters.
+  assert.match(socialJs, /while \(snippet !== prev\)/);
+  assert.match(workerJs, /while \(snippet !== prev\)/);
+  // Calendar first slot is today.
+  assert.match(socialJs, /slotDate\.setDate\(slotDate\.getDate\(\) \+ index\);/);
+  assert.match(socialJs, /index === 0 \? 'Today'/);
+  // No redundant pair hashtag when both single tags already exist.
+  assert.match(socialJs, /seen\.has\(words\[i\]\.toLowerCase\(\)\) && seen\.has\(words\[i \+ 1\]\.toLowerCase\(\)\)/);
+});
+
+test("Round5 polish: neutral placeholder, aria labels, r5 assets, scroll spacing", async () => {
+  const contact = await read("contact.html");
+  assert.doesNotMatch(contact, /Alex Mercer/);
+  assert.match(contact, /placeholder="Your full name"/);
+  const index = await read("index.html");
+  assert.match(index, /id="crmDrawerEditBtn"[^>]*aria-label="Edit Contact"/);
+  assert.match(index, /id="crmDrawerDeleteBtn"[^>]*aria-label="Delete Contact"/);
+  assert.match(index, /\?v=r5-20261210/);
+  assert.doesNotMatch(index, /\?v=r4-20261210/);
+  const styles = await read("styles.css");
+  assert.match(styles, /\.scroll-indicator \{\s*grid-column: 1 \/ -1;\s*justify-self: center;\s*margin: 72px auto 0;/);
+});

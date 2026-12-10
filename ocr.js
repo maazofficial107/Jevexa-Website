@@ -417,7 +417,7 @@ Due Date: Upon completion`
         if (invoiceVendor && looksLikeVendor(invoiceVendor[1])) {
             vendor = invoiceVendor[1].trim().replace(/^[#\*\s]+/, '').replace(/^(?:from|vendor|company|merchant|seller)\s*:\s*/i, '').replace(/[,;]+$/, '');
         }
-        const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i)
+        const labeledVendor = trimmed.match(/\b(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+?)(?=\s+(?:date|dated|invoice|receipt|grand\s+total|subtotal|tax|total|due)\b|[,;\n]|$)/i)
             || trimmed.match(/\bvendor\s+([A-Za-z][^,;\n]*?)(?=\s+(?:date|invoice|total)\b|[,;]|$)/i);
         if (vendor === 'Not found' && labeledVendor && looksLikeVendor(labeledVendor[1])) {
             vendor = labeledVendor[1].trim().replace(/^[#\*\s]+/, '').replace(/^(?:from|vendor|company|merchant|seller)\s*:\s*/i, '');

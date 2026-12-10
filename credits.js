@@ -3966,11 +3966,11 @@
             } catch (_) {}
             localStorage.setItem(GUEST_CHAT_TRIES_KEY, JSON.stringify({ count: clamped, startedAt }));
         } catch (_) {}
-        syncGuestChatIndicator();
+        renderGuestChatIndicator();
         return clamped;
     }
 
-    function syncGuestChatIndicator() {
+    function renderGuestChatIndicator() {
         const promptText = document.getElementById('chatGuestTryText');
         const used = getGuestChatTriesUsed();
         const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - used);
@@ -3980,7 +3980,22 @@
                 : 'Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits';
         }
     }
-    syncGuestChatIndicator();
+
+    async function syncGuestChatIndicator() {
+        renderGuestChatIndicator();
+        // Server cookie is authoritative; localStorage can desync when
+        // one store is cleared or expires before the other.
+        try {
+            const statusRes = await fetch('/api/guest/status', { headers: { 'Accept': 'application/json' } });
+            if (!statusRes.ok) return;
+            const statusPayload = await statusRes.json().catch(() => null);
+            const serverUsed = statusPayload?.chat?.triesUsed;
+            if (Number.isFinite(serverUsed) && serverUsed !== getGuestChatTriesUsed()) {
+                setGuestChatTriesUsed(serverUsed);
+            }
+        } catch (_) { /* offline: keep local counter */ }
+    }
+    void syncGuestChatIndicator();
 
     async function handleSend() {
         if (sending) {

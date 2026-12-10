@@ -119,7 +119,18 @@
         const sliced = clean.slice(0, maxLen);
         const lastSpace = sliced.lastIndexOf(' ');
         if (lastSpace >= Math.floor(maxLen * 0.5)) {
-            return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, '').replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, '').replace(/\s+(?:Rs\.?|PKR|[$€£])\s*$/i, '').replace(/\s+\d[\d,]*$/, '');
+            // Strip repeatedly: "...for Rs 1" -> number goes first, then
+            // the dangling currency, then the preposition.
+            let snippet = sliced.slice(0, lastSpace);
+            let prev;
+            do {
+                prev = snippet;
+                snippet = snippet.replace(/[,:;.\-]+$/, '')
+                    .replace(/\s+\d[\d,]*$/, '')
+                    .replace(/\s+(?:Rs\.?|PKR|[$€£])\s*$/i, '')
+                    .replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, '');
+            } while (snippet !== prev);
+            return snippet;
         }
         return sliced;
     }
@@ -218,6 +229,7 @@
         // Adjacent meaningful pairs only fill remaining slots.
         for (let i = 0; i + 1 < words.length && tags.length < 5; i++) {
             if (meaningful(words[i]) && meaningful(words[i + 1])
+                && !(seen.has(words[i].toLowerCase()) && seen.has(words[i + 1].toLowerCase()))
                 && words[i].toLowerCase() !== location.toLowerCase()) {
                 pushTag(words[i] + words[i + 1].charAt(0).toUpperCase() + words[i + 1].slice(1));
             }
@@ -688,13 +700,13 @@
             dayCard.className = `social-cal-day glass${isMonth ? ' is-month-cell' : ''}`;
             const scheduledPost = state.scheduledCalendar[index] || null;
             const hasPost = Boolean(scheduledPost);
-            const slotDate = new Date(); slotDate.setDate(slotDate.getDate() + index + 1);
+            const slotDate = new Date(); slotDate.setDate(slotDate.getDate() + index);
             const dayLabel = `${dayNames[slotDate.getDay()]} ${slotDate.getDate()}/${slotDate.getMonth() + 1}`;
 
             dayCard.innerHTML = `
                 <div class="social-cal-day-header" style="display:flex; justify-content:space-between; margin-bottom:6px;">
                     <strong>${dayLabel}</strong>
-                    <span class="social-cal-date" style="font-size:11px; color:#94a3b8;">+${index + 1}d</span>
+                    <span class="social-cal-date" style="font-size:11px; color:#94a3b8;">${index === 0 ? 'Today' : '+' + index + 'd'}</span>
                 </div>
                 <div class="social-cal-day-body">
                     ${hasPost && scheduledPost ? `

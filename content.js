@@ -244,6 +244,11 @@
             clearInterval(contentProcessingTimer);
             contentProcessingTimer = null;
         }
+        // Remove the processing placeholder itself; otherwise a guest-limit
+        // or error response leaves "Searching the web..." on screen forever.
+        if (output && output.querySelector('.content-processing-container')) {
+            output.textContent = 'Your generated content will appear here.';
+        }
     }
     window.clearContentProcessing = clearContentProcessing;
 
@@ -295,6 +300,16 @@
             banner.hidden = true;
             return;
         }
+        // Server cookie is authoritative; localStorage can desync when
+        // one store is cleared or expires before the other.
+        try {
+            const statusRes = await fetch('/api/guest/status', { headers: { 'Accept': 'application/json' } });
+            if (statusRes.ok) {
+                const statusPayload = await statusRes.json().catch(() => null);
+                const serverUsed = statusPayload?.content?.triesUsed;
+                if (Number.isFinite(serverUsed)) setGuestContentTriesUsed(serverUsed);
+            }
+        } catch (_) { /* offline: fall back to local counter */ }
         const used = getGuestContentTriesUsed();
         const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - used);
         banner.hidden = false;

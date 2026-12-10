@@ -5548,16 +5548,50 @@ const guestTryStore = new Map();
 function parseGuestTryCookie(request) {
   const cookieHeader = request.headers.get("Cookie") || "";
   const match = cookieHeader.match(/(?:^|;\s*)jevexa_guest_tries=([^;]+)/);
-  if (!match) return { chat: 0, content: 0 };
+  if (!match) return { chat: 0, content: 0, startedAt: 0 };
   try {
     const parsed = JSON.parse(decodeURIComponent(match[1]));
+    const startedAt = Number(parsed?.startedAt) || 0;
+    // Window is anchored at the first try; an expired window means a
+    // fresh allowance even if the cookie itself has not expired yet.
+    if (startedAt && (Date.now() - startedAt) >= GUEST_TRY_WINDOW_MS) {
+      return { chat: 0, content: 0, startedAt: 0 };
+    }
     return {
       chat: Math.max(0, Math.min(GUEST_FREE_TRIES_LIMIT, Number(parsed?.chat) || 0)),
-      content: Math.max(0, Math.min(GUEST_FREE_TRIES_LIMIT, Number(parsed?.content) || 0))
+      content: Math.max(0, Math.min(GUEST_FREE_TRIES_LIMIT, Number(parsed?.content) || 0)),
+      startedAt
     };
   } catch {
-    return { chat: 0, content: 0 };
+    return { chat: 0, content: 0, startedAt: 0 };
   }
+}
+
+// Authoritative guest-try state for the client banner/indicator. The
+// HttpOnly cookie is invisible to page JS, so without this the client
+// localStorage counter and the server limit desync (banner promises
+// 3 tries, first request returns guest_limit_reached).
+function handleGuestStatus(request) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ error: "Method not allowed." }, 405);
+  }
+  const counts = parseGuestTryCookie(request);
+  const toolState = (used) => ({
+    triesUsed: used,
+    triesLimit: GUEST_FREE_TRIES_LIMIT,
+    remainingTries: Math.max(0, GUEST_FREE_TRIES_LIMIT - used)
+  });
+  const headers = new Headers(JSON_HEADERS);
+  headers.set("Cache-Control", "no-store");
+  return new Response(JSON.stringify({
+    guestMode: true,
+    triesLimit: GUEST_FREE_TRIES_LIMIT,
+    chat: toolState(counts.chat),
+    content: toolState(counts.content)
+  }), { status: 200, headers });
 }
 
 function getGuestTryState(request, toolKey) {
@@ -5591,7 +5625,10 @@ function recordGuestTry(key, prevIpCount, cookieCounts, toolKey) {
       if ((now - v.startedAt) >= GUEST_TRY_WINDOW_MS) guestTryStore.delete(k);
     }
   }
-  const nextCookie = { ...cookieCounts, [toolKey]: Math.min(GUEST_FREE_TRIES_LIMIT, Math.max(nextCount, (cookieCounts[toolKey] || 0) + 1)) };
+  const startedAt = (cookieCounts.startedAt && (now - cookieCounts.startedAt) < GUEST_TRY_WINDOW_MS)
+    ? cookieCounts.startedAt
+    : now;
+  const nextCookie = { ...cookieCounts, startedAt, [toolKey]: Math.min(GUEST_FREE_TRIES_LIMIT, Math.max(nextCount, (cookieCounts[toolKey] || 0) + 1)) };
   return nextCookie;
 }
 
@@ -7544,7 +7581,7 @@ function deterministicOcrExtract(text, docType, currency) {
     }
 
     const invoiceVendor = trimmed.match(/^(.{2,40}?)\s+(?:Invoice|Receipt)\b/i);
-    const labeledVendor = trimmed.match(/(?:^|[\n,;])\s*(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+)/i)
+    const labeledVendor = trimmed.match(/\b(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+?)(?=\s+(?:date|dated|invoice|receipt|grand\s+total|subtotal|tax|total|due)\b|[,;\n]|$)/i)
       || trimmed.match(/\bvendor\s+([A-Za-z][^,;\n]*?)(?=\s+(?:date|invoice|total)\b|[,;]|$)/i);
     const looksLikeVendor = (candidate) => {
       const v = String(candidate || "").trim();
@@ -7595,7 +7632,16 @@ function formatSocialTopicSnippet(topic = "", maxLen = 48) {
   const sliced = clean.slice(0, maxLen);
   const lastSpace = sliced.lastIndexOf(" ");
   if (lastSpace >= Math.floor(maxLen * 0.5)) {
-    return sliced.slice(0, lastSpace).replace(/[,:;.\-]+$/, "").replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, "").replace(/\s+(?:Rs\.?|PKR|[$€£])\s*$/i, "").replace(/\s+\d[\d,]*$/, "");
+    let snippet = sliced.slice(0, lastSpace);
+    let prev;
+    do {
+      prev = snippet;
+      snippet = snippet.replace(/[,:;.\-]+$/, "")
+        .replace(/\s+\d[\d,]*$/, "")
+        .replace(/\s+(?:Rs\.?|PKR|[$€£])\s*$/i, "")
+        .replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, "");
+    } while (snippet !== prev);
+    return snippet;
   }
   return sliced;
 }
@@ -11799,6 +11845,10 @@ export default {
       return handleChat(request, env, ctx);
     }
 
+    if (url.pathname === "/api/guest/status") {
+      return handleGuestStatus(request);
+    }
+
     if (url.pathname === "/api/guest/chat") {
       return handleGuestChat(request, env, ctx);
     }
@@ -12123,7 +12173,10 @@ export default {
       const isHtml = url.pathname.endsWith(".html") || url.pathname === "/" || !url.pathname.includes(".");
       const isLongCacheMedia = /\.(png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf)$/i.test(url.pathname);
       const isRevalidateAsset = /\.(?:js|css|xml|txt)$/i.test(url.pathname);
-      const cacheControl = isHtml || isRevalidateAsset
+      const isSitemapOrRobots = url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt";
+      const cacheControl = isSitemapOrRobots
+        ? "no-store, max-age=0, must-revalidate"
+        : isHtml || isRevalidateAsset
         ? "public, max-age=0, must-revalidate"
         : isLongCacheMedia
           ? "public, max-age=2592000, stale-while-revalidate=604800"

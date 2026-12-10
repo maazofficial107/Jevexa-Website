@@ -1267,6 +1267,10 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
         const stats = document.querySelector('.hero-stats');
         if (stats) stats.scrollIntoView({ behavior: 'instant', block: 'center' });
       })()`);
+      await evalJs(`(async () => {
+        try { await document.fonts.ready; } catch {}
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
       await new Promise((r) => setTimeout(r, 900));
 
       const geo = await evalJs(`(() => {

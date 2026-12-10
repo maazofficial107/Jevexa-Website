@@ -5516,7 +5516,7 @@ body.chat-is-resizing {
     .scroll-indicator {
         grid-column: 1 / -1;
         justify-self: center;
-        margin: 52px auto 0;
+        margin: 72px auto 0;
     }
 }
 

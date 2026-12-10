@@ -219,5 +219,5 @@ test("Release 4: Auth UI isolation, forgot password flow, scroll preservation, /
   assert.match(socialJs, /formatTopicSnippet/);
   assert.match(dataMgmtJs, /Invalid email removed/);
   assert.match(dataMgmtJs, /Incomplete phone number/);
-  assert.match(dataMgmtJs, /Negative monetary value cleared/);
+  assert.match(dataMgmtJs, /Negative monetary value \(kept/);
 });

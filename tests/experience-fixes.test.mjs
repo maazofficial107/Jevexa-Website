@@ -133,10 +133,10 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
         return Response.json({ id: authUserId, email: "pro@jevexaai.com" });
       }
       if (u.pathname === "/rest/v1/user_credits") {
-        return Response.json([{ plan: "max", balance: 22000 }]);
+        return Response.json([{ plan: "max", balance: 8000 }]);
       }
       if (u.pathname === "/rest/v1/profiles") {
-        return Response.json([{ plan: "max", credits: 22000 }]);
+        return Response.json([{ plan: "max", credits: 8000 }]);
       }
       if (u.pathname === "/rest/v1/jevexa_service_pricing") {
         return Response.json([{ fixed_credits: 18, enabled: true, integration_status: "available" }]);
@@ -214,7 +214,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
       assert.match(b.systemInstruction.parts[0].text, /Roman Urdu/i);
       assert.match(b.systemInstruction.parts[0].text, /Pro \(\$15\/mo/);
       return Response.json({
-        candidates: [{ content: { parts: [{ text: "Pro plan $15/mo ka hai aur is mein 10,000 credits milte hain." }], role: "model" }, finishReason: "STOP" }]
+        candidates: [{ content: { parts: [{ text: "Pro plan $15/mo ka hai aur is mein 3,500 credits milte hain." }], role: "model" }, finishReason: "STOP" }]
       });
     }
     return Response.json({ error: "unexpected" }, { status: 500 });

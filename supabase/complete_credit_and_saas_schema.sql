@@ -194,19 +194,19 @@ create index if not exists support_tickets_user_created_idx
 -- In case any legacy function, dashboard query, or test references jevexa_ prefixed names
 -- instead of canonical names (or vice versa), these automatically updatable views ensure
 -- complete bidirectional compatibility.
-create or replace view public.jevexa_credit_reservations as
+create or replace view public.jevexa_credit_reservations with (security_invoker = true) as
   select * from public.credit_reservations;
 
-create or replace view public.jevexa_credit_ledger as
+create or replace view public.jevexa_credit_ledger with (security_invoker = true) as
   select * from public.credit_transactions;
 
-create or replace view public.jevexa_user_credits as
+create or replace view public.jevexa_user_credits with (security_invoker = true) as
   select * from public.user_credits;
 
-create or replace view public.jevexa_billing_orders as
+create or replace view public.jevexa_billing_orders with (security_invoker = true) as
   select * from public.billing_orders;
 
-create or replace view public.jevexa_support_tickets as
+create or replace view public.jevexa_support_tickets with (security_invoker = true) as
   select * from public.support_tickets;
 
 -- 5. ROW LEVEL SECURITY (RLS) POLICIES

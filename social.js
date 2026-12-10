@@ -429,7 +429,7 @@
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
                     id: 'socialCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)'
+                    note: 'Local fallback engine'
                 });
                 state.isGenerating = false;
                 if (generateBtn) {
@@ -503,7 +503,7 @@
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderPostPreview(result.data);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const socialCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const socialCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const socialRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, socialCharged, {
                 id: 'socialCreditReceipt',
@@ -542,13 +542,13 @@
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
                 id: 'socialCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)'
+                note: 'Local fallback engine'
             });
             if (statusEl) {
-                statusEl.textContent = 'Cloud AI unavailable — generated locally via deterministic engine (no credits charged).';
+                statusEl.textContent = 'Cloud AI unavailable — generated locally via deterministic engine (local fallback).';
                 statusEl.className = 'social-status-msg info';
             }
-            window.showToast?.('Social post drafted locally (no credits charged).');
+            window.showToast?.('Social post drafted locally (local fallback).');
         } finally {
             clearTimeout(socialTimeoutId);
             state.isGenerating = false;

@@ -265,7 +265,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
 
     if (pathname === "/mock-upgrade-pro") {
       currentPlan = "pro";
-      currentBalance = 10000;
+      currentBalance = 3500;
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ balance: currentBalance, plan: currentPlan }));
       return;

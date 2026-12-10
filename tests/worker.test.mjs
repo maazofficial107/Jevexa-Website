@@ -1961,7 +1961,7 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-original-monthly/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-price/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
-  assert.match(html, /40,000 credits monthly \/ 480,000 credits annually/);
+  assert.match(html, /15,000 credits monthly \/ 180,000 credits annually/);
   assert.match(html, /Maximum Deep Reasoning &amp; priority compute/);
   assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualEligible:\s*true\s*\}\)/);
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
@@ -4287,7 +4287,7 @@ test("Frontend connection resilience and offline error recovery", async () => {
   assert.match(scriptCode, /const pollController = new AbortController\(\)/);
 
   // Anchors (#how, #contact) close workspaces cleanly and scroll
-  assert.match(scriptCode, /const targetId = hash\.replace\(\/\^#\/, ''\);/);
+  assert.match(scriptCode, /const rawTargetId = hash\.replace\(\/\^#\/, ''\);/);
   assert.match(scriptCode, /closeChatWorkspace\(false\);/);
 });
 
@@ -6192,13 +6192,11 @@ test("all 6 unlocked tools are routed in worker.js with deterministic fallback h
   assert.match(workerJs, /url\.pathname === ['"]\/api\/workflows\/run['"]/);
   assert.match(workerJs, /url\.pathname === ['"]\/api\/data\/clean['"]/);
 
-  // Service pricing seeds in /api/health include all 6 new keys
-  assert.match(workerJs, /service_key:\s*['"]document_ocr['"]/);
-  assert.match(workerJs, /service_key:\s*['"]social_assistant['"]/);
-  assert.match(workerJs, /service_key:\s*['"]business_analytics['"]/);
-  assert.match(workerJs, /service_key:\s*['"]team_admin['"]/);
-  assert.match(workerJs, /service_key:\s*['"]workflow_automation['"]/);
-  assert.match(workerJs, /service_key:\s*['"]data_management['"]/);
+  // Service keys for all 6 tools exist (health endpoint is read-only now;
+  // pricing rows are seeded via SQL, not a public GET)
+  for (const key of ["document_ocr", "social_assistant", "business_analytics", "user_admin", "workflow_automation", "data_management"]) {
+    assert.ok(workerJs.includes(`"${key}"`), `worker must reference service key ${key}`);
+  }
 });
 
 test("tier plan limits enforce Cloudflare/Supabase safe quotas proportionally across Free to Ultra", async () => {

@@ -504,7 +504,6 @@ Due Date: Upon completion`
                 if (Number.isFinite(parsedRate)) taxRate = parsedRate;
             }
         }
-
         const out = {
             vendor_name: vendor,
             document_type: docType === 'auto' ? (/receipt/i.test(trimmed) ? 'Receipt' : (/statement|sow|contract/i.test(trimmed) ? 'Contract' : 'Invoice')) : docType,
@@ -720,7 +719,7 @@ Due Date: Upon completion`
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(resultCard, 0, {
                     id: 'ocrCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)',
+                    note: 'Local fallback engine',
                     insertBefore: '.ocr-actions-bar'
                 });
                 state.isProcessing = false;
@@ -797,7 +796,7 @@ Due Date: Upon completion`
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderExtraction(result.data, text);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const ocrCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const ocrCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const ocrRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(resultCard, ocrCharged, {
                 id: 'ocrCreditReceipt',
@@ -837,14 +836,14 @@ Due Date: Upon completion`
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(resultCard, 0, {
                 id: 'ocrCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)',
+                note: 'Local fallback engine',
                 insertBefore: '.ocr-actions-bar'
             });
             if (statusEl) {
-                statusEl.textContent = 'Cloud AI unavailable — parsed locally via deterministic engine (no credits charged).';
+                statusEl.textContent = 'Cloud AI unavailable — parsed locally via deterministic engine (local fallback).';
                 statusEl.className = 'ocr-status-msg info';
             }
-            window.showToast?.('Parsed locally via deterministic fallback (no credits charged).');
+            window.showToast?.('Parsed locally via deterministic fallback (local fallback).');
         } finally {
             clearTimeout(ocrTimeoutId);
             state.isProcessing = false;

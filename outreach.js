@@ -602,7 +602,7 @@
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(outreachPreviewEl, 0, {
                     id: 'outreachCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)'
+                    note: 'Local fallback engine'
                 });
                 setStatus('3-step outreach sequence generated successfully! (Sign in to sync with cloud CRM)', 'success');
                 renderSavedSequencesList();
@@ -695,7 +695,7 @@
             state.currentSequenceId = data.sequence_id || null;
             state.useAlternativeSubject = false;
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(data);
-            const outreachCharged = usage?.used ?? (Number.isInteger(data.charged_credits) ? data.charged_credits : (Number.isInteger(data.credits_used) ? data.credits_used : 1));
+            const outreachCharged = usage?.used ?? (Number.isInteger(data.charged_credits) ? data.charged_credits : (Number.isInteger(data.credits_used) ? data.credits_used : null));
             const outreachRemaining = usage?.remaining ?? data.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(outreachPreview, outreachCharged, {
                 id: 'outreachCreditReceipt',
@@ -752,11 +752,11 @@
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(outreachPreview, 0, {
                 id: 'outreachCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)'
+                note: 'Local fallback engine'
             });
-            setStatus('Cloud AI unavailable — outreach sequence drafted locally (no credits charged).', 'info');
+            setStatus('Cloud AI unavailable — outreach sequence drafted locally (local fallback).', 'info');
             if (typeof window.showToast === 'function') {
-                window.showToast('Sequence drafted locally (no credits charged).');
+                window.showToast('Sequence drafted locally (local fallback).');
             }
         } finally {
             clearTimeout(outreachTimeoutId);

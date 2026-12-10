@@ -201,9 +201,16 @@ test('Codebase Integrity: permanent jevexaai.com and support@jevexaai.com domain
     /support@jevexa\.(?!ai\.com)/i,
     /(?:hello|billing|admin|contact)@jevexa(?:ai)?\.(?:net|ai|com)/i
   ];
+  const allowedLegacyHostHandling = {
+    'script.js': "if (host === 'jevexa.net' || host === 'www.jevexa.net') {",
+    'worker.js': 'const isLegacyCustomDomain = hostname === "jevexa.net" || hostname === "www.jevexa.net";'
+  };
 
   for (const relPath of roots) {
-    const content = fs.readFileSync(relPath, 'utf8');
+    let content = fs.readFileSync(relPath, 'utf8');
+    if (allowedLegacyHostHandling[relPath]) {
+      content = content.replace(allowedLegacyHostHandling[relPath], '');
+    }
     for (const pattern of forbiddenPatterns) {
       assert.doesNotMatch(content, pattern, `${relPath} must not contain retired domain/email pattern ${pattern}`);
     }

@@ -533,6 +533,9 @@ function getCanonicalAuthRedirectUrl() {
     if (host === 'jevexaai.com' || host === 'www.jevexaai.com') {
         return 'https://jevexaai.com';
     }
+    if (host === 'jevexa.net' || host === 'www.jevexa.net') {
+        return 'https://jevexaai.com';
+    }
     if (host.endsWith('.workers.dev')) {
         return `https://${window.location.host}`;
     }
@@ -679,9 +682,8 @@ window.JEVEXA_EXTRACT_CREDIT_USAGE = function extractCreditUsage(payload, option
             break;
         }
     }
-    if (remaining === null && options.fallbackToLiveBalance !== false) {
-        remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? null;
-    }
+    // No fallback to the previously displayed balance: it may predate this
+    // charge and would present a stale remaining figure as current.
     const tier = typeof payload?.tier === 'string' && payload.tier.trim() ? payload.tier.trim() : null;
     const rawModel = typeof payload?.modelName === 'string' && payload.modelName.trim()
         ? payload.modelName.trim()
@@ -4601,7 +4603,7 @@ const JEVEXA_PLANS = {
                 ? 'Secure subscription checkout is active. Monthly and annual plans renew automatically and can be cancelled anytime.'
                 : checkoutNotice.textContent);
     }
-    const planCreditMap = { starter: '2,500', pro: '10,000', business: '22,000', ultra: '40,000' };
+    const planCreditMap = { starter: '1,000', pro: '3,500', business: '8,000', ultra: '15,000' };
     document.querySelectorAll('[data-plan]').forEach(button => {
         const plan = JEVEXA_PLANS[button.dataset.plan];
         if (!plan) return;
@@ -4639,7 +4641,7 @@ const JEVEXA_PLANS = {
         const displayTotal = cycle === 'yearly'
             ? Number((unitMonthly * 12 * (1 - PRICING_CONFIG.annualDiscountRate)).toFixed(2))
             : unitMonthly;
-        const creditsLabel = planCreditMap[planKey] || '10,000';
+        const creditsLabel = planCreditMap[planKey] || '3,500';
         const titleEl = document.getElementById('activationModalTitle');
         const descEl = document.getElementById('activationModalDesc');
         const planInput = document.getElementById('activationPlanInput');
@@ -5706,7 +5708,7 @@ const JEVEXA_PLANS = {
 
         closeAllWorkspaces();
         clearLastWorkspaceState();
-        ['features', 'how', 'pricing', 'reviews', 'faq', 'contact'].forEach(secId => {
+        ['features', 'how', 'pricing', 'showcase', 'faq', 'contact'].forEach(secId => {
             const sec = document.getElementById(secId);
             if (sec) {
                 sec.hidden = false;
@@ -5715,6 +5717,18 @@ const JEVEXA_PLANS = {
         });
         const ssrOverview = document.getElementById('toolSsrOverview');
         if (ssrOverview) ssrOverview.hidden = true;
+        // Tool routes replace the hero heading/subtitle server-side (SEO);
+        // restore the homepage hero when returning to the studio so a stale
+        // tool headline (e.g. "Data Management & Cleanup") does not persist.
+        const heroTitle = document.querySelector('.hero-title');
+        if (heroTitle && !heroTitle.textContent.includes('Automate Your')) {
+            heroTitle.innerHTML = 'Automate Your <span class="gradient-text">Future</span><br> with <span class="gradient-text">JEVEXA</span>';
+        }
+        const heroSubtitle = document.querySelector('.hero-subtitle');
+        if (heroSubtitle && !heroSubtitle.textContent.includes('Explore AI-powered automation')) {
+            heroSubtitle.innerHTML = 'Explore AI-powered automation <span class="hero-sub-static">— Try guest previews in Chat &amp; Content, or sign in free with 100 welcome credits for all 10 workspaces.</span>';
+        }
+        updateClientSeoForRoute('/');
         if (!document.getElementById('loginModal')?.classList.contains('open')) {
             getAndClearPendingServiceIntent();
         }
@@ -5918,9 +5932,10 @@ const JEVEXA_PLANS = {
             }
         }
 
-        // Section anchor (e.g. #how, #contact, #pricing, #features, #faq, #reviews, #home)
+        // Section anchor (e.g. #how, #contact, #pricing, #features, #faq, #showcase, #home)
         if (hash && hash !== '#' && !hash.startsWith('#/tools')) {
-            const targetId = hash.replace(/^#/, '');
+            const rawTargetId = hash.replace(/^#/, '');
+            const targetId = rawTargetId === 'reviews' ? 'showcase' : rawTargetId;
             const workspaceIds = ['chatbotWindow', 'contentWorkspace', 'ocrWorkspace', 'socialWorkspace', 'analyticsWorkspace', 'teamAdminWorkspace', 'workflowsWorkspace', 'dataWorkspace', 'crmWorkspace', 'outreachWorkspace', 'chatTool', 'contentTool', 'ocrTool', 'socialTool', 'analyticsTool', 'teamTool', 'workflowsTool', 'dataTool', 'crmTool', 'outreachTool'];
             if (workspaceIds.includes(targetId)) {
                 return;

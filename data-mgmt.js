@@ -231,9 +231,10 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     const cleanNum = val.replace(/[\$,\s]/g, '');
                     const num = parseFloat(cleanNum);
                     if (!isNaN(num) && num < 0) {
-                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Negative monetary value cleared' });
+                        // Flag only: negative values can be legitimate
+                        // refunds/credits, so do not silently delete them.
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Negative monetary value (kept — verify it is intended)' });
                         anomaliesDetected++;
-                        val = '';
                         isAnomaly = true;
                     } else if (val && isNaN(num)) {
                         anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Non-numeric monetary value flagged for review' });
@@ -477,7 +478,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(dataPreviewContainer, 0, {
                     id: 'dataCreditReceipt',
                     allowZero: true,
-                    note: 'Local engine (no charge)'
+                    note: 'Local fallback engine'
                 });
                 state.isProcessing = false;
                 if (processBtn) {
@@ -551,7 +552,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderResults(result, text);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const dataCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : 1));
+            const dataCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
             const dataRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(dataPreviewContainer, dataCharged, {
                 id: 'dataCreditReceipt',
@@ -590,13 +591,13 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(dataPreviewContainer, 0, {
                 id: 'dataCreditReceipt',
                 allowZero: true,
-                note: 'Local engine (no charge)'
+                note: 'Local fallback engine'
             });
             if (statusEl) {
-                statusEl.textContent = `Cloud AI unavailable — cleaned ${fallbackResult.summary.cleanedCount} records locally (no credits charged).`;
+                statusEl.textContent = `Cloud AI unavailable — cleaned ${fallbackResult.summary.cleanedCount} records locally (local fallback).`;
                 statusEl.className = 'data-status-msg info';
             }
-            window.showToast?.('Dataset cleaned locally (no credits charged).');
+            window.showToast?.('Dataset cleaned locally (local fallback).');
         } finally {
             clearTimeout(dataTimeoutId);
             state.isProcessing = false;

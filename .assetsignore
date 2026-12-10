@@ -16,3 +16,6 @@ supabase/**
 tests/**
 scripts/**
 studio-truth.mjs
+worker.js
+.wrangler-dry/**
+**/*.map

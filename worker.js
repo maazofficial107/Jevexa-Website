@@ -104,10 +104,10 @@ ABOUT JEVEXA:
 
 PRICING (facts — quote exactly):
 - Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Fast / Core Engine (1.0x), thinking OFF, web search disabled, 3 Team Admin seats.
-- Lite: $5 monthly package = 2,500 credits (annual package $48 = 30,000 credits, 20% off). Unlocks Pro Engine (3.0x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
-- Pro: $15 monthly package = 10,000 credits (annual $144 = 120,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (3.0x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +5 credits/search), 15 Team Admin seats.
-- Max: $29 monthly package = 22,000 credits (annual $278.40 = 264,000 credits, 20% off). Unlocks Deep Reasoning Engine (18.0x), High thinking & priority queues, Real-Time Web Search (max 50 searches/day, +5 credits/search), 50 Team Admin seats.
-- Ultra: $49 monthly package = 40,000 credits (annual $470.40 = 480,000 credits, 20% off). Maximum Deep Reasoning & priority compute, Max thinking depth, Real-Time Web Search (max 150 searches/day, +5 credits/search), 250 Team Admin seats.
+- Lite: $5 monthly package = 1,000 credits (annual package $48 = 12,000 credits, 20% off). Unlocks Pro Engine (3.0x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
+- Pro: $15 monthly package = 3,500 credits (annual $144 = 42,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (3.0x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +5 credits/search), 15 Team Admin seats.
+- Max: $29 monthly package = 8,000 credits (annual $278.40 = 96,000 credits, 20% off). Unlocks Deep Reasoning Engine (18.0x), High thinking & priority queues, Real-Time Web Search (max 50 searches/day, +5 credits/search), 50 Team Admin seats.
+- Ultra: $49 monthly package = 15,000 credits (annual $470.40 = 180,000 credits, 20% off). Maximum Deep Reasoning & priority compute, Max thinking depth, Real-Time Web Search (max 150 searches/day, +5 credits/search), 250 Team Admin seats.
 - AI Chat uses transparent token-weighted billing across Jevexa Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x), plus attachment surcharges (+2 cr Image, +4 cr PDF, +5 cr ZIP) and +5 credits per grounded web search request.
 - Paid checkout upgrades are currently paused while payment gateway verification finishes; Free 100-credit accounts remain active. When paid billing is open, monthly & annual plans include a 20% annual discount and our 7-day refund policy (<10% credits used).
 - Support SLA: Email Support: Response within 24 hours (Mon–Sat).
@@ -508,6 +508,7 @@ const newsletterRequests = new Map();
 const CHAT_BURST_RATE_WINDOW_MS = 60_000;
 const CHAT_BURST_RATE_LIMIT = 60;
 const chatBurstRequests = new Map();
+const fetchUrlRequests = new Map();
 const CONTENT_MAX_TOKENS = { short: 300, medium: 700, long: 1200 };
 const CONTENT_TYPES = ["blog", "caption", "email", "product", "social"];
 const CONTENT_TONES = ["professional", "friendly", "casual", "persuasive"];
@@ -3612,9 +3613,9 @@ async function getAccountChatTier(cfg, userId) {
     }
     // Only fall back to balance heuristics if plan is completely unknown/empty (never override explicit free)
     if (!plan && balance > 0) {
-      if (balance >= 22000) return "max";
-      if (balance >= 10000) return "pro";
-      if (balance >= 2500) return "pro";
+      if (balance >= 15000) return "ultra";
+      if (balance >= 8000) return "max";
+      if (balance >= 3500) return "pro";
     }
     return "lite";
   } catch (err) {
@@ -3687,9 +3688,32 @@ async function readRequestJson(request, maxBytes = 65536) {
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > maxBytes) return { error: "Request payload is too large.", status: 413 };
   try {
-    const text = await request.text();
-    if (new TextEncoder().encode(text).length > maxBytes) {
-      return { error: "Request payload is too large.", status: 413 };
+    // Stream with a hard cap so a missing/lying Content-Length cannot force
+    // the whole (potentially huge) body into memory before the size check.
+    let text;
+    if (request.body && typeof request.body.getReader === "function") {
+      const reader = request.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          return { error: "Request payload is too large.", status: 413 };
+        }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { buf.set(chunk, offset); offset += chunk.byteLength; }
+      text = new TextDecoder().decode(buf);
+    } else {
+      text = await request.text();
+      if (new TextEncoder().encode(text).length > maxBytes) {
+        return { error: "Request payload is too large.", status: 413 };
+      }
     }
     return { body: JSON.parse(text) };
   } catch {
@@ -3700,7 +3724,7 @@ async function readRequestJson(request, maxBytes = 65536) {
 async function handleCreditQuote(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
-  const parsedBody = await readRequestJson(request, 140 * 1024 * 1024);
+  const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body;
   const parsed = parseChatPayload(body, { allowQuoteOnly: true });
@@ -3848,7 +3872,7 @@ async function handleChat(request, env, ctx) {
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
   if (!geminiApiKey && !groqApiKey && !openRouterApiKey) return json({ error: "AI service is being configured. Please contact support." }, 503);
 
-  const parsedBody = await readRequestJson(request, 140 * 1024 * 1024);
+  const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body;
   const wantsStream = body?.stream === true || (request.headers.get("Accept") || "").includes("text/event-stream");
@@ -3930,8 +3954,9 @@ async function handleChat(request, env, ctx) {
     if (Object.hasOwn(ACCOUNT_PLAN_TIER, userPlan) && ACCOUNT_PLAN_TIER[userPlan]) {
       accountTier = ACCOUNT_PLAN_TIER[userPlan];
     } else if (bal > 0 && userPlan !== "free") {
-      if (bal >= 22000) accountTier = "max";
-      else if (bal >= 2500) accountTier = "pro";
+      if (bal >= 15000) accountTier = "ultra";
+      else if (bal >= 8000) accountTier = "max";
+      else if (bal >= 3500) accountTier = "pro";
       else accountTier = "lite";
     } else {
       accountTier = "lite";
@@ -5572,7 +5597,7 @@ function jsonWithGuestCookie(data, status = 200, cookieObj = null) {
   if (cookieObj) {
     headers.set(
       "Set-Cookie",
-      `jevexa_guest_tries=${encodeURIComponent(JSON.stringify(cookieObj))}; Path=/; Max-Age=86400; SameSite=Lax; HttpOnly`
+      `jevexa_guest_tries=${encodeURIComponent(JSON.stringify(cookieObj))}; Path=/; Max-Age=86400; SameSite=Lax; HttpOnly; Secure`
     );
   }
   return new Response(JSON.stringify(data), { status, headers });
@@ -5836,6 +5861,9 @@ async function handleCrmScore(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!allowWindowRateLimit(fetchUrlRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+    return json({ error: "Too many URL fetch requests. Please wait a minute and try again." }, 429);
+  }
 
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -8520,6 +8548,58 @@ function isBlockedSsrfHost(urlObj) {
   return false;
 }
 
+// Fetch a user-supplied public URL safely: validate every redirect hop
+// against the SSRF blocklist BEFORE following it, and cap the response
+// body size while streaming (timeout signal covers the body read too).
+async function fetchPublicUrlCapped(initialUrl, { headers, signal, maxBytes }) {
+  let current = new URL(initialUrl);
+  for (let hop = 0; hop <= 3; hop++) {
+    if (!/^https?:$/.test(current.protocol) || isBlockedSsrfHost(current)) {
+      const err = new Error("Blocked URL target.");
+      err.code = "blocked_target";
+      throw err;
+    }
+    const res = await fetch(current.href, { headers, signal, redirect: "manual" });
+    if ([301, 302, 303, 307, 308].includes(res.status) && res.headers.get("Location")) {
+      current = new URL(res.headers.get("Location"), current);
+      continue;
+    }
+    let text = "";
+    if (res.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          const err = new Error("Response is too large.");
+          err.code = "response_too_large";
+          throw err;
+        }
+        chunks.push(value);
+      }
+      const buf = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { buf.set(chunk, offset); offset += chunk.byteLength; }
+      text = new TextDecoder().decode(buf);
+    } else {
+      text = await res.text();
+      if (text.length > maxBytes) {
+        const err = new Error("Response is too large.");
+        err.code = "response_too_large";
+        throw err;
+      }
+    }
+    return { res, text, finalUrl: current.href };
+  }
+  const err = new Error("Too many redirects.");
+  err.code = "too_many_redirects";
+  throw err;
+}
+
 async function handleAnalyticsFetchUrl(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -8575,13 +8655,13 @@ async function handleAnalyticsFetchUrl(request, env) {
     const timeout = setTimeout(() => controller.abort(), 9500);
 
     try {
-      const res = await fetch(exportUrl, {
+      const { res, text } = await fetchPublicUrlCapped(exportUrl, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) JevexaAnalytics/2.0",
           "Accept": "text/csv, text/plain, */*"
         },
         signal: controller.signal,
-        redirect: "follow"
+        maxBytes: 2 * 1024 * 1024
       });
       clearTimeout(timeout);
 
@@ -8590,8 +8670,6 @@ async function handleAnalyticsFetchUrl(request, env) {
           error: `Google Sheets returned status ${res.status}. Please check permissions: set 'General access' to 'Anyone with the link' (Viewer).`
         }, 400);
       }
-
-      const text = await res.text();
 
       // Check if redirected to HTML Google login page
       if (text.includes("<!DOCTYPE html") && (text.includes('id="service-name"') || text.includes("accounts.google.com") || text.includes("Sign in - Google Accounts"))) {
@@ -8617,7 +8695,7 @@ async function handleAnalyticsFetchUrl(request, env) {
     } catch (err) {
       clearTimeout(timeout);
       return json({
-        error: `Could not fetch Google Sheet (${err.name === "AbortError" ? "timeout after 9s" : err.message}). Please ensure the spreadsheet is public.`
+        error: `Could not fetch Google Sheet (${err.name === "AbortError" ? "timeout after 9s" : "fetch failed"}). Please ensure the spreadsheet is public.`
       }, 502);
     }
   }
@@ -8628,24 +8706,16 @@ async function handleAnalyticsFetchUrl(request, env) {
   const startTime = Date.now();
 
   try {
-    const res = await fetch(targetUrl.href, {
+    const { res, text: html } = await fetchPublicUrlCapped(targetUrl.href, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 JevexaBot/2.0",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
       },
       signal: controller.signal,
-      redirect: "follow"
+      maxBytes: 1024 * 1024
     });
     clearTimeout(timeout);
     const latencyMs = Date.now() - startTime;
-
-    if (res.url) {
-      try {
-        if (isBlockedSsrfHost(new URL(res.url))) {
-          return json({ error: "Blocked redirect destination." }, 400);
-        }
-      } catch (_) {}
-    }
 
     if (!res.ok) {
       return json({
@@ -8653,7 +8723,6 @@ async function handleAnalyticsFetchUrl(request, env) {
       }, 400);
     }
 
-    const html = await res.text();
     const htmlSizeKb = Math.round((html.length || 0) / 1024);
 
     // Extract Title & Meta Description
@@ -9808,7 +9877,7 @@ function generateContextualSupportResponse(message, history = []) {
 
   if (detectedLang.code === "roman_urdu") {
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
-      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 2,500 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 10,000 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 22,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 40,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nMukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
+      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nMukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 3.0x, Deep Reasoning 18.0x; Web Search +5 cr; Image +2 / PDF +4 / ZIP +5). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
@@ -9833,7 +9902,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **10,000 credits/month** with **zero overall daily credit spend cap**\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Paid checkout is currently **Checkout Paused (Verifying)**. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **zero overall daily credit spend cap**\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Paid checkout is currently **Checkout Paused (Verifying)**. Compare plans at /pricing.";
   }
 
   if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
@@ -9845,7 +9914,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\b(?:lite|max|ultra|free)\b.*(?:cost|price|pricing|much|include)/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|safepay|payfast/i.test(q)) {
-    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 2,500 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 10,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 22,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 40,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n*Note:* Paid checkout is currently **Checkout Paused (Verifying)** during third-party gateway verification while Free 100-credit accounts remain open. Compare specs at /pricing.";
+    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 8,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n*Note:* Paid checkout is currently **Checkout Paused (Verifying)** during third-party gateway verification while Free 100-credit accounts remain open. Compare specs at /pricing.";
   }
 
   if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|data|outreach|email|guest)\b/i.test(q)) {
@@ -9911,10 +9980,10 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
 - Welcome Credits & Daily Caps: New accounts get **100 free welcome credits** (no card required). There is **ZERO overall daily credit spend cap** on your wallet balance. Separate per-feature daily limits apply only where specified (e.g., Live Web Search: 15/day Pro, 50/day Max, 150/day Ultra; Free tier cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day). NEVER claim a 15 cr/day wallet cap.
 - Plans & Checkout Status: Paid checkout is currently **Checkout Paused (Verifying)** while third-party payment gateway verification is pending (Free 100-credit accounts are active now). When paid checkout resumes after verification, plans support 20% annual billing discounts and 7-day refunds if <10% credits are used (/refund-policy):
   * Free ($0): 100 welcome credits, Core Engine (1.0x), Thinking Off, Web Search locked, up to 5 images (5 MB).
-  * Lite ($5/mo, $48/yr): 2,500 credits/mo, Pro Engine (3.0x), Thinking Off, Images + PDF + ZIP unlocked.
-  * Pro ($15/mo, $144/yr): 10,000 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +5 cr/request).
-  * Max ($29/mo, $278.40/yr): 22,000 credits/mo, Deep Reasoning Engine (18.0x), High/Max Thinking, Web Search (50/day).
-  * Ultra ($49/mo, $470.40/yr): 40,000 credits/mo, Ultra Reasoning priority, Max Thinking, Web Search (150/day).
+  * Lite ($5/mo, $48/yr): 1,000 credits/mo, Pro Engine (3.0x), Thinking Off, Images + PDF + ZIP unlocked.
+  * Pro ($15/mo, $144/yr): 3,500 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +5 cr/request).
+  * Max ($29/mo, $278.40/yr): 8,000 credits/mo, Deep Reasoning Engine (18.0x), High/Max Thinking, Web Search (50/day).
+  * Ultra ($49/mo, $470.40/yr): 15,000 credits/mo, Ultra Reasoning priority, Max Thinking, Web Search (150/day).
 - Credit billing: Token-weighted (1.0x / 3.0x / 18.0x) + Web Search (+5 cr/req) + attachments (+2 Image, +4 PDF, +5 ZIP). Used and remaining credits display after each response. Stuck reservations auto-release after 15–30s.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
 - Human support: Click 'Talk to Human Agent' or email support@jevexaai.com (Response within 24 hours, Mon–Sat). Never claim to be human or invent policies or unverified payment processor names.`;
@@ -10010,10 +10079,10 @@ function paymentsPausedResponse() {
 // ---- Safepay sandbox checkout, manual activation fallback, and signed webhook ----
 const ANNUAL_PACKAGE_DISCOUNT = 0.2;
 const BILLING_PLANS = Object.freeze({
-  starter: { name: "Lite", monthlyPrice: 5, monthlyCredits: 2500 },
-  pro: { name: "Pro", monthlyPrice: 15, monthlyCredits: 10000 },
-  business: { name: "Max", monthlyPrice: 29, monthlyCredits: 22000 },
-  ultra: { name: "Ultra", monthlyPrice: 49, monthlyCredits: 40000 }
+  starter: { name: "Lite", monthlyPrice: 5, monthlyCredits: 1000 },
+  pro: { name: "Pro", monthlyPrice: 15, monthlyCredits: 3500 },
+  business: { name: "Max", monthlyPrice: 29, monthlyCredits: 8000 },
+  ultra: { name: "Ultra", monthlyPrice: 49, monthlyCredits: 15000 }
 });
 
 function getAnnualPackagePrice(plan) {
@@ -11017,15 +11086,7 @@ async function handleMemories(request, env) {
     } catch (err) {
       console.warn("Memory insert notice:", err?.message || err);
     }
-    return json({
-      ok: true,
-      memory: {
-        id: crypto.randomUUID?.() || String(Date.now()),
-        content,
-        enabled: true,
-        created_at: new Date().toISOString()
-      }
-    }, 201);
+    return json({ error: "Memory could not be saved. Please try again later." }, 502);
   }
 
   if (request.method === "PUT") {
@@ -11173,6 +11234,17 @@ async function handleChatSessions(request, env) {
     const updatedAtIso = new Date(Number.isFinite(s.updatedAt) ? s.updatedAt : Date.now()).toISOString();
 
     try {
+      // Ownership check: service-role upsert on id alone would let a user
+      // overwrite/transfer another user's session if they knew its ID.
+      const existingRes = await sbRequest(
+        cfg,
+        `/rest/v1/chat_sessions?select=user_id&id=eq.${encodeURIComponent(id)}&limit=1`
+      );
+      const existingRows = await readJsonResponse(existingRes);
+      if (existingRes.ok && Array.isArray(existingRows) && existingRows.length > 0
+          && existingRows[0]?.user_id && existingRows[0].user_id !== user.id) {
+        return json({ error: "This session belongs to another account." }, 403);
+      }
       const upsertRes = await sbRequest(
         cfg,
         `/rest/v1/chat_sessions?on_conflict=id`,
@@ -11276,7 +11348,8 @@ function buildCanonicalHttpsRedirect(request, url) {
     .trim()
     .toLowerCase();
   const isInsecureProtocol = url.protocol === "http:" || forwardedProto === "http";
-  const isWwwCustomDomain = hostname === "www.jevexaai.com";
+  const isLegacyCustomDomain = hostname === "jevexa.net" || hostname === "www.jevexa.net";
+  const isWwwCustomDomain = hostname === "www.jevexaai.com" || isLegacyCustomDomain;
 
   // Keep health probes on non-www hosts responsive without redirect interference
   if (!isWwwCustomDomain && url.pathname === "/api/health") {
@@ -11559,7 +11632,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
 
   // Prevent dedicated tool URLs from rendering full duplicate homepage marketing blocks on initial SSR
   updatedHtml = updatedHtml.replace(
-    /<section id="(features|how|pricing|showcase|reviews|faq|contact)" class="/gi,
+    /<section id="(features|how|pricing|showcase|faq|contact)" class="/gi,
     '<section hidden id="$1" class="'
   );
 
@@ -11643,6 +11716,14 @@ export default {
     const canonicalRedirect = buildCanonicalHttpsRedirect(request, url);
     if (canonicalRedirect) {
       return canonicalRedirect;
+    }
+
+    // Never serve source/config/database files as static assets, even if
+    // .assetsignore is bypassed or a file is tracked by mistake.
+    if (/^\/(worker\.js|wrangler\.jsonc|package(-lock)?\.json|\.dev\.vars.*|\.env.*|\.assetsignore|\.gitignore)$/i.test(url.pathname)
+        || /^\/(supabase|tests|scripts|\.wrangler-dry|\.git|node_modules)\//i.test(url.pathname)
+        || /\.map$/i.test(url.pathname)) {
+      return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
     }
 
     // Handle CORS preflight for everything
@@ -11818,28 +11899,8 @@ export default {
           databaseStatus = `degraded (${pingRes.status})`;
           pricingStatus = "degraded";
         } else if (!Array.isArray(rows) || rows.length === 0) {
-          try {
-            await sbRequest(cfg, "/rest/v1/jevexa_service_pricing", {
-              method: "POST",
-              headers: { Prefer: "resolution=merge-duplicates" },
-              body: JSON.stringify([
-                { service_key: "ai_chat", display_name: "AI Chat — Core Engine (1.0x)", integration_status: "available", fixed_credits: 1, credits_per_1000_tokens: null, enabled: true },
-                { service_key: "ai_chat_pro", display_name: "AI Chat — Pro Engine (3.0x)", integration_status: "available", fixed_credits: 3, credits_per_1000_tokens: null, enabled: true },
-                { service_key: "ai_chat_max", display_name: "AI Chat — Deep Reasoning (18.0x)", integration_status: "available", fixed_credits: 18, credits_per_1000_tokens: null, enabled: true },
-                { service_key: "ai_chat_ultra", display_name: "AI Chat — Ultra Reasoning (Priority)", integration_status: "available", fixed_credits: 18, credits_per_1000_tokens: null, enabled: true },
-                { service_key: "content_generation", display_name: "Content Generation", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "mini_crm", display_name: "Mini CRM", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "email_outreach", display_name: "Email & Outreach AI", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "document_ocr", display_name: "Document AI & OCR", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "social_assistant", display_name: "Social Media Assistant", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "business_analytics", display_name: "Business Analytics", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "team_admin", display_name: "User & Admin Management", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "workflow_automation", display_name: "Workflow Automation", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true },
-                { service_key: "data_management", display_name: "Data Management", integration_status: "available", fixed_credits: null, credits_per_1000_tokens: 1, enabled: true }
-              ])
-            });
-            pricingStatus = "seeded";
-          } catch (_) {}
+          // Read-only health check: never seed/write from a public GET.
+          pricingStatus = "empty";
         }
       } catch (err) {
         databaseStatus = "unconfigured";

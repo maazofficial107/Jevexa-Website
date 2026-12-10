@@ -112,7 +112,7 @@ test("Final Polish 1: Single source of truth across HTML, sitemap, CRM quotas, a
   globalThis.fetch = async (input) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@example.com" });
-    if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 2500 }]);
+    if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 1000 }]);
     if (u.pathname === "/rest/v1/crm_leads") return Response.json(Array.from({ length: 250 }, (_, i) => ({ id: `c_${i}` })));
     if (u.pathname === "/rest/v1/newsletter_subscribers") return Response.json({ ok: true }, { status: 201 });
     return Response.json([]);

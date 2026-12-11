@@ -648,6 +648,7 @@ Due Date: Upon completion`
             if (t.btn) {
                 t.btn.classList.toggle('active', isActive);
                 t.btn.setAttribute('aria-selected', String(isActive));
+                t.btn.tabIndex = isActive ? 0 : -1;
             }
             if (t.pane) {
                 t.pane.classList.toggle('active', isActive);
@@ -941,6 +942,7 @@ Due Date: Upon completion`
                 }
                 const err = new Error(result.error || 'Failed to extract document data.');
                 err.status = res.status;
+                err.unconfirmedSettlement = result?.unconfirmedSettlement === true;
                 throw err;
             }
 
@@ -972,7 +974,7 @@ Due Date: Upon completion`
             }
             window.showToast?.('Document data extracted successfully!');
         } catch (err) {
-            if (err?.status && err.status >= 400 && err.status < 500) {
+            if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
                 window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(resultCard, 'ocrCreditReceipt');
                 if (statusEl) {
                     statusEl.textContent = err.message || 'Could not process document request.';
@@ -1213,13 +1215,6 @@ Due Date: Upon completion`
             dropzone.addEventListener('click', (e) => {
                 if (e.target === fileInput || e.target.closest?.('#ocrBrowseBtn, #ocrClearFileBtn')) return;
                 openFilePicker();
-            });
-
-            dropzone.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    openFilePicker();
-                }
             });
 
             ['dragenter', 'dragover'].forEach(eventName => {

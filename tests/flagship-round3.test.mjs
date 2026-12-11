@@ -18,7 +18,8 @@ const baseEnv = {
 
 test("Round3 cache: versioned assets and revalidating JS/CSS/sitemap", async () => {
   const index = await read("index.html");
-  const refs = [...index.matchAll(/\/assets\/(?:js\/[\w.-]+\.min\.js|bundle\.min\.css)([^"']*)/g)];
+  const modules = await read("script.js");
+  const refs = [...(index + modules).matchAll(/\/assets\/(?:js\/[\w.-]+\.min\.js|bundle\.min\.css)([^"']*)/g)];
   assert.ok(refs.length >= 10);
   for (const [, suffix] of refs) assert.match(suffix, /^\?v=/);
   const headers = await read("_headers");

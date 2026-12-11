@@ -29,15 +29,15 @@ async function supportAsk(message, ip) {
 
 test("Round12 root cause: lazy workspace loader uses current asset version, no stale r7/r11", async () => {
   const script = await read("script.js");
-  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r12-20261211'/);
-  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r12-20261211'/);
+  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r13-20261211'/);
+  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r13-20261211'/);
   for (const f of ["script.js", "index.html", "ocr.js", "social.js", "support.js", "worker.js"]) {
     assert.doesNotMatch(await read(f), /v=r(?:7|11)-20261211/, f);
   }
   for (const f of await readdir(path.join(rootDir, "assets/js"))) {
     if (f.endsWith(".min.js")) assert.doesNotMatch(await read(`assets/js/${f}`), /v=r(?:7|11)-20261211/, f);
   }
-  assert.match(await read("index.html"), /\?v=r12-20261211/);
+  assert.match(await read("index.html"), /\?v=r13-20261211/);
 });
 
 test("Round12 OCR client: mocked wrong API result cannot override deterministic amounts", async () => {
@@ -93,7 +93,7 @@ test("Round12 social: old seeds labelled, chosen date honoured, no occupied incr
     { id: "u2", platform: "instagram", content: "Second draft", scheduledFor: plus(3), status: "Scheduled", is_sample: false }
   ];
   const ctx = {
-    console, CALENDAR_STORAGE_KEY: "jevexa_social_calendar_cache",
+    console, CALENDAR_STORAGE_KEY: "jevexa_social_calendar_cache", scopedKey: k => k + ":test-account",
     localStorage: { getItem: () => JSON.stringify(fixture) },
     generateUuid: () => "uuid-test",
     localDateKey: (date = new Date()) => key(new Date(date)),

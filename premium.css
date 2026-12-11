@@ -1193,3 +1193,35 @@ html.jevexa-reduce-motion .gated-tool-prompt-dismiss {
     transition: none !important;
     transform: none !important;
 }
+
+.workspace-load-error {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding: 1rem;
+    text-align: center;
+    color: var(--text, #f8fafc);
+    background: var(--bg, #10121c);
+}
+.workflow-input-label { display: block; margin: 1rem 0 .4rem; font-weight: 600; }
+.workflow-input-note {
+    display: block;
+    width: 100%;
+    padding: .75rem;
+    border: 1px solid var(--border);
+    border-radius: .65rem;
+    color: inherit;
+    background: var(--bg);
+    font: inherit;
+    resize: vertical;
+}
+.workflow-step-output { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+:where(.workspace-load-error button, .workflow-input-note):focus-visible {
+    outline: 2px solid #67e8f9;
+    outline-offset: 3px;
+}
+
+.public-page :is(p, li) a:not(.btn), .public-page address a {
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}

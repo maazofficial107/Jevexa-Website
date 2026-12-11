@@ -864,24 +864,6 @@ async function extractZipSummaryForPrompt(base64Data, archiveName = "archive.zip
   return lines.join("\n");
 }
 
-async function syncUserCreditsAndProfile(cfg, userId, newBalance) {
-  if (!userId || !Number.isInteger(newBalance)) return;
-  try {
-    await Promise.allSettled([
-      sbRequest(cfg, `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(userId)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ balance: newBalance, updated_at: new Date().toISOString() })
-      }),
-      sbRequest(cfg, `/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
-        method: "PATCH",
-        body: JSON.stringify({ credits: newBalance, updated_at: new Date().toISOString() })
-      })
-    ]);
-  } catch (err) {
-    console.warn("Credit sync notice:", err?.message || err, userId);
-  }
-}
-
 function calculateUsageCredits({
   tier = "lite",
   thinkingLevel = "off",
@@ -1028,14 +1010,14 @@ async function verifyTurnstileGraceful(request, env, token = "") {
       body: new URLSearchParams({ secret, response: provided, ...(ip ? { remoteip: ip } : {}) }),
       signal: AbortSignal.timeout(5000)
     });
-    if (!verifyRes.ok) return { ok: true, skipped: true };
+    if (!verifyRes.ok) return { ok: false, unavailable: true };
     const result = await verifyRes.json().catch(() => null);
-    if (result && result.success === false) {
-      return { ok: false, codes: result["error-codes"] || [] };
+    if (result?.success !== true) {
+      return { ok: false, codes: result?.["error-codes"] || [] };
     }
     return { ok: true };
   } catch {
-    return { ok: true, skipped: true };
+    return { ok: false, unavailable: true };
   }
 }
 
@@ -1079,68 +1061,6 @@ async function reserveServiceCredits({
         reservation = fbData;
       }
     } catch (_) {}
-  }
-
-  const needsDirectFallback = !reservationResponse?.ok || (reservation && !reservation.ok && reservation.error !== "insufficient_credits" && reservation.error !== "rate_limited" && !reservation.duplicate);
-  if (needsDirectFallback) {
-    try {
-      const balRes = await sbRequest(
-        cfg,
-        `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-      );
-      const balRows = await readJsonResponse(balRes);
-      if (balRes.ok && Array.isArray(balRows) && balRows.length > 0) {
-        const currentBal = Number.isInteger(balRows[0]?.balance) ? balRows[0].balance : 0;
-        const multiplier = getModelMultiplier(userTier);
-        const estimatedCredits = Math.max(1, Math.ceil((estimatedTokens / 500) * multiplier));
-        if (currentBal < estimatedCredits) {
-          return {
-            errorResponse: json({
-              error: `You do not have enough credits to run ${serviceName}.`,
-              code: "insufficient_credits",
-              requiredCredits: estimatedCredits,
-              availableCredits: currentBal
-            }, 402)
-          };
-        }
-        const patchRes = await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=gte.${estimatedCredits}`,
-          {
-            method: "PATCH",
-            headers: { Prefer: "return=representation" },
-            body: JSON.stringify({
-              balance: currentBal - estimatedCredits,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        const patchedRows = await readJsonResponse(patchRes);
-        if (patchRes.ok && Array.isArray(patchedRows) && patchedRows.length > 0) {
-          const nextBal = Number.isInteger(patchedRows[0]?.balance) ? patchedRows[0].balance : (currentBal - estimatedCredits);
-          reservation = {
-            ok: true,
-            duplicate: false,
-            status: "reserved",
-            reserved_credits: estimatedCredits,
-            balance: nextBal,
-            fallbackDirect: true
-          };
-          reservationResponse = { ok: true, status: 200 };
-        } else if (patchRes.ok) {
-          return {
-            errorResponse: json({
-              error: `You do not have enough credits to run ${serviceName}.`,
-              code: "insufficient_credits",
-              requiredCredits: estimatedCredits,
-              availableCredits: currentBal
-            }, 402)
-          };
-        }
-      }
-    } catch (directErr) {
-      console.warn(`Direct ${serviceName} reservation fallback notice:`, directErr?.message || directErr, requestId);
-    }
   }
 
   if (reservation?.duplicate) {
@@ -1201,78 +1121,24 @@ function buildCreditUsageFields(chargedCredits, remainingCredits, totalTokens) {
   };
 }
 
-async function readUserCreditBalance(cfg, userId) {
-  if (!cfg || !userId) return undefined;
+async function settleServiceCredits({ cfg, user, requestId, reservation, totalTokens, defaultTokens = 1000 }) {
+  const tokenLimit = Math.max(1, Math.floor(reservation.reserved_credits * 1000 / 2));
+  const safeTokens = Math.max(1, Math.min(tokenLimit, 50000, Math.round(Number(totalTokens) || defaultTokens)));
   try {
-    const res = await sbRequest(
-      cfg,
-      `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(userId)}&limit=1`
-    );
-    const rows = await readJsonResponse(res);
-    if (res.ok && Array.isArray(rows) && rows.length > 0 && Number.isInteger(rows[0]?.balance) && rows[0].balance >= 0) {
-      return rows[0].balance;
+    const response = await callCreditRpc(cfg, "jevexa_credit_settle", {
+      p_user_id: user.id, p_request_id: requestId, p_usage_tokens: safeTokens
+    });
+    const settlement = await readJsonResponse(response);
+    if (response.ok && settlement?.ok === true && Number.isInteger(settlement.charged_credits)
+        && settlement.charged_credits >= 1 && settlement.charged_credits <= reservation.reserved_credits
+        && Number.isInteger(settlement.balance) && settlement.balance >= 0) {
+      return { chargedCredits: settlement.charged_credits, remainingCredits: settlement.balance };
     }
-  } catch (_) {}
-  return undefined;
-}
-
-async function settleServiceCredits({
-  cfg,
-  user,
-  requestId,
-  reservation,
-  usageCredits,
-  totalTokens,
-  defaultTokens = 1000
-}) {
-  let chargedCredits;
-  let remainingCredits;
-
-  if (reservation?.fallbackDirect) {
-    chargedCredits = Math.min(reservation.reserved_credits || 1, Math.max(1, usageCredits));
-    const refundCredits = (reservation.reserved_credits || 1) - chargedCredits;
-    let finalBalance = Number.isInteger(reservation.balance) ? reservation.balance : 0;
-    if (refundCredits > 0) {
-      finalBalance += refundCredits;
-      try {
-        await syncUserCreditsAndProfile(cfg, user.id, finalBalance);
-      } catch (_) {}
-    }
-    remainingCredits = finalBalance;
-  } else {
-    const maxAllowedTokens = reservation?.reserved_credits
-      ? Math.max(1, Math.floor(reservation.reserved_credits * 1000 / 2))
-      : 50000;
-    const safeTokens = Math.max(1, Math.min(maxAllowedTokens, 50000, Math.round(Number(totalTokens) || defaultTokens)));
-    try {
-      const settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", {
-        p_user_id: user.id,
-        p_request_id: requestId,
-        p_usage_tokens: safeTokens
-      });
-      const settlement = await readJsonResponse(settlementResponse);
-      if (settlement?.ok) {
-        chargedCredits = settlement.charged_credits;
-        remainingCredits = settlement.balance;
-        await syncUserCreditsAndProfile(cfg, user.id, remainingCredits);
-      } else {
-        chargedCredits = Math.min(reservation?.reserved_credits || 1, usageCredits);
-        remainingCredits = reservation?.balance;
-      }
-    } catch {
-      chargedCredits = Math.min(reservation?.reserved_credits || 1, usageCredits);
-      remainingCredits = reservation?.balance;
-    }
-  }
-
-  if (!Number.isInteger(remainingCredits) || remainingCredits < 0) {
-    remainingCredits = await readUserCreditBalance(cfg, user?.id);
-  }
-
-  return {
-    chargedCredits: Number.isInteger(chargedCredits) && chargedCredits >= 1 ? chargedCredits : Math.max(1, usageCredits),
-    remainingCredits: Number.isInteger(remainingCredits) && remainingCredits >= 0 ? remainingCredits : undefined
-  };
+  } catch { /* The ledger may have committed before the connection closed. */ }
+  return { errorResponse: json({
+    error: "Credit settlement is unconfirmed. Check your history before retrying.",
+    requestId, unconfirmedSettlement: true
+  }, 503) };
 }
 
 const SSE_HEADERS = Object.freeze({
@@ -3547,6 +3413,7 @@ function parseDataCleanPayload(body) {
   } else if (typeof body?.csvText === "string" && body.csvText.trim()) {
     records = parseSimpleCsv(body.csvText);
   }
+  if (records.some(row => !row || typeof row !== "object" || Array.isArray(row))) return { error: "Each data record must be an object." };
   if (!records.length) {
     return { error: "At least one data record or valid CSV row is required." };
   }
@@ -3925,6 +3792,7 @@ async function handleChat(request, env, ctx) {
     return json({ error: "Too many rapid chat requests. Please wait a few seconds and try again.", code: "rate_limited" }, 429);
   }
   const turnstileCheck = await verifyTurnstileGraceful(request, env, parsed.turnstileToken);
+  if (turnstileCheck.unavailable) return json({ error: "Security verification is temporarily unavailable. Please retry." }, 503);
   if (!turnstileCheck.ok) {
     return json({ error: "Security verification expired. Please refresh and try again.", code: "turnstile_failed" }, 403);
   }
@@ -4127,52 +3995,6 @@ async function handleChat(request, env, ctx) {
     }
   }
 
-  // If DB service pricing row is unconfigured in Postgres, direct reservation fallback
-  if (!reservationResponse.ok) {
-    try {
-      const balRes = await sbRequest(
-        cfg,
-        `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-      );
-      const balRows = await readJsonResponse(balRes);
-      if (balRes.ok && Array.isArray(balRows) && balRows.length > 0) {
-        const currentBal = Number.isInteger(balRows[0]?.balance) ? balRows[0].balance : 0;
-        if (currentBal < fixedCredits) {
-          return json({
-            error: "You do not have enough credits for this request.",
-            code: "insufficient_credits",
-            requiredCredits: fixedCredits,
-            availableCredits: currentBal
-          }, 402);
-        }
-        const patchRes = await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              balance: currentBal - fixedCredits,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        if (patchRes.ok) {
-          reservation = {
-            ok: true,
-            duplicate: false,
-            status: "reserved",
-            reserved_credits: fixedCredits,
-            balance: currentBal - fixedCredits,
-            fallbackDirect: true
-          };
-          reservationResponse = { ok: true, status: 200 };
-        }
-      }
-    } catch (directErr) {
-      console.warn("Direct credit reservation fallback notice:", directErr?.message || directErr, requestId);
-    }
-  }
-
   if (!reservationResponse.ok) {
     console.error("Credit reservation rejected:", reservationResponse.status, requestId);
     return json({
@@ -4232,72 +4054,7 @@ async function handleChat(request, env, ctx) {
     return json({ error: "Could not confirm the credit reservation. Please try again." }, 503);
   }
 
-  const releaseReservationSafe = async () => {
-    if (reservation?.fallbackDirect) {
-      try {
-        await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              balance: (reservation.balance || 0) + fixedCredits,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        return true;
-      } catch (refundErr) {
-        console.error("Direct reservation refund notice:", refundErr?.message || refundErr, requestId);
-        return false;
-      }
-    }
-    let released = await releaseChatReservation(cfg, user.id, requestId);
-    if (!released) {
-      try {
-        const resRes = await sbRequest(
-          cfg,
-          `/rest/v1/credit_reservations?select=id,status,reserved_credits&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&status=eq.reserved&limit=1`
-        );
-        const resRows = await readJsonResponse(resRes);
-        if (resRes.ok && Array.isArray(resRows) && resRows.length > 0) {
-          const resCreds = resRows[0].reserved_credits || 1;
-          const releasePatchRes = await sbRequest(
-            cfg,
-            `/rest/v1/credit_reservations?id=eq.${resRows[0].id}&status=eq.reserved`,
-            {
-              method: "PATCH",
-              headers: { Prefer: "return=representation" },
-              body: JSON.stringify({ status: "released", updated_at: new Date().toISOString() })
-            }
-          );
-          const releasedRows = await readJsonResponse(releasePatchRes);
-          if (releasePatchRes.ok && Array.isArray(releasedRows) && releasedRows.length > 0) {
-            const balRes = await sbRequest(
-              cfg,
-              `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-            );
-            const balRows = await readJsonResponse(balRes);
-            if (balRes.ok && Array.isArray(balRows) && balRows.length > 0) {
-              const newBal = (balRows[0].balance || 0) + resCreds;
-              await sbRequest(
-                cfg,
-                `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
-                {
-                  method: "PATCH",
-                  body: JSON.stringify({ balance: newBal, updated_at: new Date().toISOString() })
-                }
-              );
-            }
-            released = true;
-          }
-        }
-      } catch (fbErr) {
-        console.warn("Direct reconcile fallback notice:", fbErr?.message || fbErr, requestId);
-      }
-    }
-    return released;
-  };
+  const releaseReservationSafe = () => releaseChatReservation(cfg, user.id, requestId);
 
   if (reservation.reserved_credits !== fixedCredits) {
     const released = await releaseReservationSafe();
@@ -4688,176 +4445,80 @@ async function handleChat(request, env, ctx) {
       tier: parsed.tier
     };
 
-    if (reservation?.fallbackDirect) {
-      const desiredCredits = Math.max(fixedCredits, usage.credits);
-      const maxAffordableTotal = reservedCredits + Math.max(0, reservation.balance || 0);
-      chargedCredits = Math.min(desiredCredits, maxAffordableTotal);
-      const balanceDelta = reservedCredits - chargedCredits;
-      let finalBal = reservation.balance;
-      if (balanceDelta !== 0) {
-        finalBal = Math.max(0, finalBal + balanceDelta);
-      }
-      try {
-        await syncUserCreditsAndProfile(cfg, user.id, finalBal);
-      } catch (err) {
-        console.warn("Direct settlement delta notice:", err?.message || err, requestId);
-      }
-      remainingCredits = finalBal;
-      try {
-        await sbRequest(cfg, "/rest/v1/credit_transactions", {
-          method: "POST",
-          body: JSON.stringify({
-            user_id: user.id,
-            amount: -chargedCredits,
-            description: `AI chatbot usage (${parsed.tier.toUpperCase()})`,
-            type: "usage",
-            reference: `usage:${requestId}`,
-            service: parsed.service,
-            status: "settled",
-            request_id: requestId,
-            metadata: {
-              ...settleMetadata,
-              base_credits: fixedCredits,
-              extra_credits: Math.max(0, chargedCredits - fixedCredits)
-            }
-          })
-        });
-      } catch (txErr) {
-        console.warn("Direct settlement transaction log notice:", txErr?.message || txErr, requestId);
-      }
-    } else {
-      let settlementResponse;
-      let settlement;
-      const extraCreditsRequested = Math.max(0, usage.credits - fixedCredits);
-      const extendedSettlePayload = {
-        p_user_id: user.id,
-        p_request_id: requestId,
-        p_usage_tokens: safeTotalTokens,
-        p_extra_credits: extraCreditsRequested,
-        p_metadata: settleMetadata
-      };
-      const legacySettlePayload = {
-        p_user_id: user.id,
-        p_request_id: requestId,
-        p_usage_tokens: safeTotalTokens
-      };
-      let usedLegacySignature = false;
-      try {
-        settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", extendedSettlePayload);
+    let settlementResponse;
+    let settlement;
+    const extraCreditsRequested = Math.max(0, usage.credits - fixedCredits);
+    const extendedSettlePayload = {
+      p_user_id: user.id,
+      p_request_id: requestId,
+      p_usage_tokens: safeTotalTokens,
+      p_extra_credits: extraCreditsRequested,
+      p_metadata: settleMetadata
+    };
+    const legacySettlePayload = {
+      p_user_id: user.id,
+      p_request_id: requestId,
+      p_usage_tokens: safeTotalTokens
+    };
+    let usedLegacySignature = false;
+    try {
+      settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", extendedSettlePayload);
+      settlement = await readJsonResponse(settlementResponse);
+      if (!settlementResponse.ok && extraCreditsRequested === 0 && (settlementResponse.status === 404 || settlementResponse.status === 400)) {
+        usedLegacySignature = true;
+        settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", legacySettlePayload);
         settlement = await readJsonResponse(settlementResponse);
-        if (!settlementResponse.ok && (settlementResponse.status === 404 || settlementResponse.status === 400)) {
-          usedLegacySignature = true;
-          settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", legacySettlePayload);
-          settlement = await readJsonResponse(settlementResponse);
-        }
-        if (!settlementResponse.ok && settlementResponse.status >= 500) {
-          try {
-            const retryRes = await callCreditRpc(
-              cfg,
-              "jevexa_credit_settle",
-              usedLegacySignature ? legacySettlePayload : extendedSettlePayload
-            );
-            const retryData = await readJsonResponse(retryRes);
-            if (retryRes.ok && retryData?.ok) {
-              settlementResponse = retryRes;
-              settlement = retryData;
-            }
-          } catch { /* ignore retry error */ }
-        }
-      } catch (error) {
-        console.error("Credit settlement failed:", error?.message || "network", requestId);
-        return {
-          ok: false,
-          status: 503,
-          payload: {
-            reply,
-            error: "AI completed the request, but credit settlement could not be confirmed. The reservation remains held; do not retry with a new request ID.",
-            requestId,
-            unconfirmedSettlement: true
-          }
-        };
       }
-      if (!settlementResponse.ok
-        || settlement?.ok !== true
-        || !Number.isInteger(settlement.charged_credits)
-        || settlement.charged_credits < 1
-        || settlement.charged_credits > reservedCredits
-        || !Number.isInteger(settlement.balance)
-        || settlement.balance < 0) {
-        console.error("Credit settlement rejected:", settlementResponse.status, requestId);
-        return {
-          ok: false,
-          status: 503,
-          payload: {
-            reply,
-            error: "AI completed the request, but credit settlement could not be confirmed. The reservation remains held; do not retry with a new request ID.",
-            requestId,
-            unconfirmedSettlement: true
+      if (!settlementResponse.ok && settlementResponse.status >= 500) {
+        try {
+          const retryRes = await callCreditRpc(
+            cfg,
+            "jevexa_credit_settle",
+            usedLegacySignature ? legacySettlePayload : extendedSettlePayload
+          );
+          const retryData = await readJsonResponse(retryRes);
+          if (retryRes.ok && retryData?.ok) {
+            settlementResponse = retryRes;
+            settlement = retryData;
           }
-        };
+        } catch { /* ignore retry error */ }
       }
-
-      const rpcHandledTotal = Number.isInteger(settlement.total_charged_credits)
-        && settlement.total_charged_credits >= settlement.charged_credits;
-      if (rpcHandledTotal) {
-        chargedCredits = settlement.total_charged_credits;
-        remainingCredits = settlement.balance;
-        await syncUserCreditsAndProfile(cfg, user.id, remainingCredits);
-      } else {
-        chargedCredits = settlement.charged_credits;
-        remainingCredits = settlement.balance;
-        const extraCredits = Math.max(0, usage.credits - chargedCredits);
-        const appliedExtra = (!settlement.duplicate && extraCredits > 0 && remainingCredits > 0)
-          ? Math.min(extraCredits, remainingCredits)
-          : 0;
-        if (appliedExtra > 0) {
-          try {
-            remainingCredits = Math.max(0, remainingCredits - appliedExtra);
-            chargedCredits += appliedExtra;
-            await syncUserCreditsAndProfile(cfg, user.id, remainingCredits);
-          } catch (extraErr) {
-            console.warn("Incremental usage adjustment notice:", extraErr?.message || extraErr, requestId);
-          }
-        } else {
-          await syncUserCreditsAndProfile(cfg, user.id, remainingCredits);
+    } catch (error) {
+      console.error("Credit settlement failed:", error?.message || "network", requestId);
+      return {
+        ok: false,
+        status: 503,
+        payload: {
+          reply,
+          error: "AI completed the request, but credit settlement could not be confirmed. Check the status of this request ID before retrying.",
+          requestId,
+          unconfirmedSettlement: true
         }
-
-        if (!settlement.duplicate && appliedExtra > 0) {
-          const ledgerDescription = appliedWebSearch && appliedExtra === webSearchSurcharge && appliedExtra > 0
-            ? `Web search grounding (${parsed.tier.toUpperCase()})`
-            : (appliedWebSearch
-                ? `AI chatbot extra usage & web search (${parsed.tier.toUpperCase()})`
-                : `AI chatbot extra usage (${parsed.tier.toUpperCase()})`);
-          try {
-            await sbRequest(cfg, "/rest/v1/credit_transactions", {
-              method: "POST",
-              body: JSON.stringify({
-                user_id: user.id,
-                amount: -appliedExtra,
-                description: ledgerDescription,
-                type: "usage",
-                reference: `usage-extra:${requestId}`,
-                service: parsed.service,
-                status: "settled",
-                request_id: null,
-                metadata: {
-                  ...settleMetadata,
-                  parent_request_id: requestId,
-                  base_credits: settlement.charged_credits,
-                  extra_credits: appliedExtra
-                }
-              })
-            });
-          } catch (ledgerErr) {
-            console.warn("Supplementary ledger sync notice:", ledgerErr?.message || ledgerErr, requestId);
-          }
+      };
+    }
+    if (!settlementResponse.ok
+      || settlement?.ok !== true
+      || !Number.isInteger(settlement.charged_credits)
+      || settlement.charged_credits < 1
+      || settlement.charged_credits > reservedCredits
+      || !Number.isInteger(settlement.balance)
+      || settlement.balance < 0) {
+      console.error("Credit settlement rejected:", settlementResponse.status, requestId);
+      return {
+        ok: false,
+        status: 503,
+        payload: {
+          reply,
+          error: "AI completed the request, but credit settlement could not be confirmed. Check the status of this request ID before retrying.",
+          requestId,
+          unconfirmedSettlement: true
         }
-      }
+      };
     }
 
-    if (!Number.isInteger(remainingCredits) || remainingCredits < 0) {
-      remainingCredits = await readUserCreditBalance(cfg, user.id);
-    }
+    chargedCredits = Number.isInteger(settlement.total_charged_credits)
+      ? settlement.total_charged_credits : settlement.charged_credits;
+    remainingCredits = settlement.balance;
 
     return {
       ok: true,
@@ -5128,65 +4789,6 @@ async function handleContent(request, env) {
     }
   }
 
-  // If DB service pricing row is entirely unconfigured in Postgres, direct reservation fallback
-  if (!reservationResponse.ok) {
-    try {
-      const balRes = await sbRequest(
-        cfg,
-        `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-      );
-      const balRows = await readJsonResponse(balRes);
-      if (balRes.ok && Array.isArray(balRows) && balRows.length > 0) {
-        const currentBal = Number.isInteger(balRows[0]?.balance) ? balRows[0].balance : 0;
-        const estimatedCredits = Math.max(1, Math.ceil(parsed.estimatedTokens / 1000));
-        if (currentBal < estimatedCredits) {
-          return json({
-            error: "You do not have enough credits to generate this content.",
-            code: "insufficient_credits",
-            requiredCredits: estimatedCredits,
-            availableCredits: currentBal
-          }, 402);
-        }
-        const patchRes = await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=gte.${estimatedCredits}`,
-          {
-            method: "PATCH",
-            headers: { Prefer: "return=representation" },
-            body: JSON.stringify({
-              balance: currentBal - estimatedCredits,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        const patchedRows = await readJsonResponse(patchRes);
-        if (patchRes.ok && Array.isArray(patchedRows) && patchedRows.length > 0) {
-          const nextBal = Number.isInteger(patchedRows[0]?.balance) ? patchedRows[0].balance : (currentBal - estimatedCredits);
-          reservation = {
-            ok: true,
-            duplicate: false,
-            status: "reserved",
-            reserved_credits: estimatedCredits,
-            balance: nextBal,
-            fallbackDirect: true
-          };
-          reservationResponse = { ok: true, status: 200 };
-        } else if (patchRes.ok) {
-          return {
-            errorResponse: json({
-              error: `You do not have enough credits to run ${serviceName}.`,
-              code: "insufficient_credits",
-              requiredCredits: estimatedCredits,
-              availableCredits: currentBal
-            }, 402)
-          };
-        }
-      }
-    } catch (directErr) {
-      console.warn("Direct content reservation fallback notice:", directErr?.message || directErr, parsed.requestId);
-    }
-  }
-
   if (!reservationResponse.ok
     || !reservation
     || typeof reservation !== "object"
@@ -5243,24 +4845,6 @@ async function handleContent(request, env) {
   }
 
   const releaseWithError = async (message, status) => {
-    if (reservation?.fallbackDirect) {
-      try {
-        await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              balance: (reservation.balance || 0) + (reservation.reserved_credits || 1),
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-      } catch (refundErr) {
-        console.error("Direct content refund notice:", refundErr?.message || refundErr, parsed.requestId);
-      }
-      return json({ error: message, requestId: parsed.requestId }, status);
-    }
     const released = await releaseChatReservation(cfg, user.id, parsed.requestId);
     return json({
       error: released
@@ -5444,93 +5028,59 @@ async function handleContent(request, env) {
   let chargedCredits;
   let remainingCredits;
 
-  if (reservation?.fallbackDirect) {
-    chargedCredits = Math.min(reservation.reserved_credits, Math.max(1, usage.credits));
-    const refundCredits = reservation.reserved_credits - chargedCredits;
-    let finalBalance = reservation.balance;
-    if (refundCredits > 0) {
+  let settlementResponse;
+  let settlement;
+  const maxAllowedTokens = reservation.reserved_credits
+    ? Math.max(1, Math.floor(reservation.reserved_credits * 1000 / 2))
+    : 50000;
+  const safeTotalTokens = Math.max(1, Math.min(maxAllowedTokens, 50000, Math.round(Number(totalTokens) || 1000)));
+  try {
+    settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", {
+      p_user_id: user.id,
+      p_request_id: parsed.requestId,
+      p_usage_tokens: safeTotalTokens
+    });
+    settlement = await readJsonResponse(settlementResponse);
+    if (!settlementResponse.ok && settlementResponse.status >= 500) {
       try {
-        finalBalance += refundCredits;
-        await syncUserCreditsAndProfile(cfg, user.id, finalBalance);
-      } catch (err) {
-        console.warn("Direct content settle refund notice:", err?.message || err);
-      }
+        const retryRes = await callCreditRpc(cfg, "jevexa_credit_settle", {
+          p_user_id: user.id,
+          p_request_id: parsed.requestId,
+          p_usage_tokens: safeTotalTokens
+        });
+        const retryData = await readJsonResponse(retryRes);
+        if (retryRes.ok && retryData?.ok) {
+          settlementResponse = retryRes;
+          settlement = retryData;
+        }
+      } catch { /* ignore retry failure */ }
     }
-    try {
-      await sbRequest(cfg, "/rest/v1/credit_transactions", {
-        method: "POST",
-        body: JSON.stringify({
-          user_id: user.id,
-          amount: -chargedCredits,
-          description: "Content Generation usage",
-          type: "usage",
-          reference: `usage:${parsed.requestId}`,
-          service: "content_generation",
-          status: "settled",
-          request_id: parsed.requestId,
-          metadata: { total_tokens: totalTokens, type: parsed.type, length: parsed.length }
-        })
-      });
-    } catch (txErr) {
-      console.warn("Direct content settlement transaction notice:", txErr?.message || txErr);
-    }
-    remainingCredits = finalBalance;
-  } else {
-    let settlementResponse;
-    let settlement;
-    const maxAllowedTokens = reservation.reserved_credits
-      ? Math.max(1, Math.floor(reservation.reserved_credits * 1000 / 2))
-      : 50000;
-    const safeTotalTokens = Math.max(1, Math.min(maxAllowedTokens, 50000, Math.round(Number(totalTokens) || 1000)));
-    try {
-      settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", {
-        p_user_id: user.id,
-        p_request_id: parsed.requestId,
-        p_usage_tokens: safeTotalTokens
-      });
-      settlement = await readJsonResponse(settlementResponse);
-      if (!settlementResponse.ok && settlementResponse.status >= 500) {
-        try {
-          const retryRes = await callCreditRpc(cfg, "jevexa_credit_settle", {
-            p_user_id: user.id,
-            p_request_id: parsed.requestId,
-            p_usage_tokens: safeTotalTokens
-          });
-          const retryData = await readJsonResponse(retryRes);
-          if (retryRes.ok && retryData?.ok) {
-            settlementResponse = retryRes;
-            settlement = retryData;
-          }
-        } catch { /* ignore retry failure */ }
-      }
-    } catch (error) {
-      console.error("Content credit settlement failed:", error?.message || "network", parsed.requestId);
-      return json({
-        content: stripContentMarkdown(content),
-        error: "Content was generated, but credit settlement could not be confirmed. The reservation remains held; do not retry with a new request ID.",
-        requestId: parsed.requestId,
-        unconfirmedSettlement: true
-      }, 503);
-    }
-    if (!settlementResponse.ok
-      || settlement?.ok !== true
-      || !Number.isInteger(settlement.charged_credits)
-      || settlement.charged_credits < 1
-      || settlement.charged_credits > reservation.reserved_credits
-      || !Number.isInteger(settlement.balance)
-      || settlement.balance < 0) {
-      console.error("Content credit settlement rejected:", settlementResponse.status, parsed.requestId);
-      return json({
-        content: stripContentMarkdown(content),
-        error: "Content was generated, but credit settlement could not be confirmed. The reservation remains held; do not retry with a new request ID.",
-        requestId: parsed.requestId,
-        unconfirmedSettlement: true
-      }, 503);
-    }
-    chargedCredits = settlement.charged_credits;
-    remainingCredits = settlement.balance;
-    await syncUserCreditsAndProfile(cfg, user.id, remainingCredits);
+  } catch (error) {
+    console.error("Content credit settlement failed:", error?.message || "network", parsed.requestId);
+    return json({
+      content: stripContentMarkdown(content),
+      error: "Content was generated, but credit settlement could not be confirmed. Check the status of this request ID before retrying.",
+      requestId: parsed.requestId,
+      unconfirmedSettlement: true
+    }, 503);
   }
+  if (!settlementResponse.ok
+    || settlement?.ok !== true
+    || !Number.isInteger(settlement.charged_credits)
+    || settlement.charged_credits < 1
+    || settlement.charged_credits > reservation.reserved_credits
+    || !Number.isInteger(settlement.balance)
+    || settlement.balance < 0) {
+    console.error("Content credit settlement rejected:", settlementResponse.status, parsed.requestId);
+    return json({
+      content: stripContentMarkdown(content),
+      error: "Content was generated, but credit settlement could not be confirmed. Check the status of this request ID before retrying.",
+      requestId: parsed.requestId,
+      unconfirmedSettlement: true
+    }, 503);
+  }
+  chargedCredits = settlement.charged_credits;
+  remainingCredits = settlement.balance;
 
   return json({
     content: stripContentMarkdown(content),
@@ -5906,6 +5456,16 @@ async function handleGuestContent(request, env) {
   }, 200, nextCookie);
 }
 
+async function checkOwnedLead(cfg, userId, leadId) {
+  if (!leadId) return null;
+  try {
+    const res = await sbRequest(cfg, `/rest/v1/crm_leads?select=id&id=eq.${encodeURIComponent(leadId)}&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
+    const rows = await readJsonResponse(res);
+    if (res.ok && Array.isArray(rows)) return rows.length ? null : json({ error: "Contact not found." }, 404);
+  } catch { /* Return an availability error if ownership cannot be established. */ }
+  return json({ error: "Could not verify the linked contact." }, 503);
+}
+
 async function handleCrmScore(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -5939,6 +5499,8 @@ async function handleCrmScore(request, env) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before scoring leads." }, 401);
+  const ownershipError = await checkOwnedLead(cfg, user.id, parsed.lead.id);
+  if (ownershipError) return ownershipError;
 
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
@@ -5986,65 +5548,6 @@ async function handleCrmScore(request, env) {
     }
   }
 
-  const needsDirectCrmFallback = !reservationResponse.ok || (reservation && !reservation.ok && reservation.error !== "insufficient_credits" && reservation.error !== "rate_limited" && !reservation.duplicate);
-  if (needsDirectCrmFallback) {
-    try {
-      const balRes = await sbRequest(
-        cfg,
-        `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-      );
-      const balRows = await readJsonResponse(balRes);
-      if (balRes.ok && Array.isArray(balRows) && balRows.length > 0) {
-        const currentBal = Number.isInteger(balRows[0]?.balance) ? balRows[0].balance : 0;
-        const estimatedCredits = Math.max(1, Math.ceil(parsed.estimatedTokens / 1000));
-        if (currentBal < estimatedCredits) {
-          return json({
-            error: "You do not have enough credits to run AI Lead Scoring.",
-            code: "insufficient_credits",
-            requiredCredits: estimatedCredits,
-            availableCredits: currentBal
-          }, 402);
-        }
-        const patchRes = await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=gte.${estimatedCredits}`,
-          {
-            method: "PATCH",
-            headers: { Prefer: "return=representation" },
-            body: JSON.stringify({
-              balance: currentBal - estimatedCredits,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        const patchedRows = await readJsonResponse(patchRes);
-        if (patchRes.ok && Array.isArray(patchedRows) && patchedRows.length > 0) {
-          const nextBal = Number.isInteger(patchedRows[0]?.balance) ? patchedRows[0].balance : (currentBal - estimatedCredits);
-          reservation = {
-            ok: true,
-            duplicate: false,
-            status: "reserved",
-            reserved_credits: estimatedCredits,
-            balance: nextBal,
-            fallbackDirect: true
-          };
-          reservationResponse = { ok: true, status: 200 };
-        } else if (patchRes.ok) {
-          return {
-            errorResponse: json({
-              error: `You do not have enough credits to run ${serviceName}.`,
-              code: "insufficient_credits",
-              requiredCredits: estimatedCredits,
-              availableCredits: currentBal
-            }, 402)
-          };
-        }
-      }
-    } catch (directErr) {
-      console.warn("Direct CRM reservation fallback notice:", directErr?.message || directErr, parsed.requestId);
-    }
-  }
-
   if (!reservationResponse.ok || !reservation || typeof reservation !== "object" || Array.isArray(reservation)) {
     return json({
       error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
@@ -6079,24 +5582,6 @@ async function handleCrmScore(request, env) {
   }
 
   const releaseWithError = async (message, status) => {
-    if (reservation?.fallbackDirect) {
-      try {
-        await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              balance: (reservation.balance || 0) + (reservation.reserved_credits || 1),
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-      } catch (refundErr) {
-        console.error("Direct CRM refund notice:", refundErr?.message || refundErr, parsed.requestId);
-      }
-      return json({ error: message, requestId: parsed.requestId }, status);
-    }
     const released = await releaseChatReservation(cfg, user.id, parsed.requestId);
     return json({
       error: released ? message : "AI Lead Scoring failed and its credit reservation is being held for safe reconciliation.",
@@ -6248,6 +5733,7 @@ async function handleCrmScore(request, env) {
     totalTokens: usage.totalTokens,
     defaultTokens: 1000
   });
+  if (settlement.errorResponse) return settlement.errorResponse;
   const chargedCredits = settlement.chargedCredits;
   const remainingCredits = settlement.remainingCredits;
 
@@ -6478,7 +5964,7 @@ async function handleCrmLeads(request, env) {
         `/rest/v1/crm_leads?id=eq.${encodeURIComponent(leadId)}&user_id=eq.${encodeURIComponent(user.id)}`,
         { method: "DELETE" }
       );
-      return json({ ok: delRes.ok });
+      return delRes.ok ? json({ ok: true }) : json({ error: "Could not confirm deletion." }, 503);
     } catch (err) {
       return json({ error: "Could not delete lead." }, 500);
     }
@@ -6698,7 +6184,7 @@ async function handleCrmContacts(request, env) {
         `/rest/v1/crm_leads?id=eq.${encodeURIComponent(contactId)}&user_id=eq.${encodeURIComponent(user.id)}`,
         { method: "DELETE" }
       );
-      return json({ ok: delRes.ok });
+      return delRes.ok ? json({ ok: true }) : json({ error: "Could not confirm deletion." }, 503);
     } catch (err) {
       return json({ error: "Could not delete contact." }, 500);
     }
@@ -6739,7 +6225,8 @@ async function handleCrmActivities(request, env) {
         `/rest/v1/crm_activities?user_id=eq.${encodeURIComponent(user.id)}&lead_id=eq.${encodeURIComponent(contactId)}&order=created_at.desc`
       );
       const rows = await readJsonResponse(res);
-      return json({ ok: true, activities: res.ok && Array.isArray(rows) ? rows : [] });
+      if (!res.ok || !Array.isArray(rows)) return json({ error: "Could not load activities." }, 503);
+      return json({ ok: true, activities: rows });
     } catch (err) {
       return json({ error: "Could not load activities." }, 500);
     }
@@ -6755,6 +6242,8 @@ async function handleCrmActivities(request, env) {
     if (!contactId || !REQUEST_ID_PATTERN.test(contactId) || !description) {
       return json({ error: "Valid contactId and description are required." }, 400);
     }
+    const ownershipError = await checkOwnedLead(cfg, user.id, contactId);
+    if (ownershipError) return ownershipError;
     try {
       const res = await sbRequest(cfg, "/rest/v1/crm_activities", {
         method: "POST",
@@ -6806,6 +6295,8 @@ async function handleOutreachGenerate(request, env) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before generating outreach sequences." }, 401);
+  const ownershipError = await checkOwnedLead(cfg, user.id, parsed.lead_id);
+  if (ownershipError) return ownershipError;
 
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
@@ -6850,65 +6341,6 @@ async function handleOutreachGenerate(request, env) {
       }
     } catch (fbErr) {
       console.warn("Outreach base reservation fallback notice:", fbErr?.message || fbErr, parsed.requestId);
-    }
-  }
-
-  const needsDirectOutreachFallback = !reservationResponse.ok || (reservation && !reservation.ok && reservation.error !== "insufficient_credits" && reservation.error !== "rate_limited" && !reservation.duplicate);
-  if (needsDirectOutreachFallback) {
-    try {
-      const balRes = await sbRequest(
-        cfg,
-        `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-      );
-      const balRows = await readJsonResponse(balRes);
-      if (balRes.ok && Array.isArray(balRows) && balRows.length > 0) {
-        const currentBal = Number.isInteger(balRows[0]?.balance) ? balRows[0].balance : 0;
-        const estimatedCredits = Math.max(1, Math.ceil(parsed.estimatedTokens / 1000));
-        if (currentBal < estimatedCredits) {
-          return json({
-            error: "You do not have enough credits to generate this sequence.",
-            code: "insufficient_credits",
-            requiredCredits: estimatedCredits,
-            availableCredits: currentBal
-          }, 402);
-        }
-        const patchRes = await sbRequest(
-          cfg,
-          `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}&balance=gte.${estimatedCredits}`,
-          {
-            method: "PATCH",
-            headers: { Prefer: "return=representation" },
-            body: JSON.stringify({
-              balance: currentBal - estimatedCredits,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        const patchedRows = await readJsonResponse(patchRes);
-        if (patchRes.ok && Array.isArray(patchedRows) && patchedRows.length > 0) {
-          const nextBal = Number.isInteger(patchedRows[0]?.balance) ? patchedRows[0].balance : (currentBal - estimatedCredits);
-          reservation = {
-            ok: true,
-            duplicate: false,
-            status: "reserved",
-            reserved_credits: estimatedCredits,
-            balance: nextBal,
-            fallbackDirect: true
-          };
-          reservationResponse = { ok: true, status: 200 };
-        } else if (patchRes.ok) {
-          return {
-            errorResponse: json({
-              error: `You do not have enough credits to run ${serviceName}.`,
-              code: "insufficient_credits",
-              requiredCredits: estimatedCredits,
-              availableCredits: currentBal
-            }, 402)
-          };
-        }
-      }
-    } catch (directErr) {
-      console.warn("Direct outreach reservation fallback notice:", directErr?.message || directErr, parsed.requestId);
     }
   }
 
@@ -7111,6 +6543,7 @@ async function handleOutreachGenerate(request, env) {
     totalTokens: usage.totalTokens,
     defaultTokens: 1500
   });
+  if (settlement.errorResponse) return settlement.errorResponse;
   const chargedCredits = settlement.chargedCredits;
   const remainingCredits = settlement.remainingCredits;
 
@@ -7198,7 +6631,8 @@ async function handleOutreachSequences(request, env) {
         `/rest/v1/outreach_sequences?user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc`
       );
       const seqs = await readJsonResponse(res);
-      return json({ ok: true, sequences: Array.isArray(seqs) ? seqs : [] });
+      if (!res.ok || !Array.isArray(seqs)) return json({ error: "Could not load saved sequences." }, 503);
+      return json({ ok: true, sequences: seqs });
     } catch (err) {
       return json({ error: "Could not fetch sequences." }, 500);
     }
@@ -7214,50 +6648,30 @@ async function handleOutreachSequences(request, env) {
     }
 
     const status = body?.status;
-    const syncCrm = body?.sync_crm === true;
-    const leadId = body?.lead_id;
-
+    if (!["Draft", "Opened in Gmail", "Sent", "Replied"].includes(status)) {
+      return json({ error: "Choose a valid sequence status." }, 400);
+    }
+    const linkedId = body?.sync_crm === true && status === "Sent" ? body.lead_id : null;
+    if (linkedId && !REQUEST_ID_PATTERN.test(linkedId)) return json({ error: "Invalid contact ID." }, 400);
     try {
-      if (status) {
-        await sbRequest(
-          cfg,
-          `/rest/v1/outreach_sequences?id=eq.${encodeURIComponent(seqId)}&user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({ status })
-          }
-        );
+      if (linkedId) {
+        const sync = await sbRequest(cfg, "/rest/v1/rpc/jevexa_mark_outreach_sent", {
+          method: "POST", body: JSON.stringify({ p_user_id: user.id, p_sequence_id: seqId, p_lead_id: linkedId })
+        });
+        const outcome = await readJsonResponse(sync);
+        if (!sync.ok) return json({ error: "Could not synchronize the sequence and contact." }, 503);
+        if (outcome !== true) return json({ error: "Sequence or linked contact not found." }, 404);
+      } else {
+        const res = await sbRequest(cfg, `/rest/v1/outreach_sequences?id=eq.${encodeURIComponent(seqId)}&user_id=eq.${encodeURIComponent(user.id)}`, {
+          method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status })
+        });
+        if (!res.ok) return json({ error: "Could not update sequence." }, 503);
+        const rows = await readJsonResponse(res);
+        if (!Array.isArray(rows) || !rows.length) return json({ error: "Sequence not found." }, 404);
       }
-
-      if (status === "Sent" && syncCrm && leadId) {
-        const nextFollowup = new Date(Date.now() + 3 * 86400000).toISOString();
-        await sbRequest(
-          cfg,
-          `/rest/v1/crm_leads?id=eq.${encodeURIComponent(leadId)}&user_id=eq.${encodeURIComponent(user.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify({
-              stage: "Contacted",
-              last_contacted_at: new Date().toISOString(),
-              next_followup_at: nextFollowup,
-              updated_at: new Date().toISOString()
-            })
-          }
-        );
-        await sbRequest(cfg, "/rest/v1/crm_activities", {
-          method: "POST",
-          body: JSON.stringify({
-            user_id: user.id,
-            lead_id: leadId,
-            type: "email_sent",
-            description: "Outreach email marked as sent. CRM stage updated; check-in scheduled for 3 days."
-          })
-        }).catch(() => {});
-      }
-
       return json({ ok: true });
-    } catch (err) {
-      return json({ error: "Could not update sequence." }, 500);
+    } catch {
+      return json({ error: "Could not confirm sequence update." }, 503);
     }
   }
 
@@ -7272,7 +6686,7 @@ async function handleOutreachSequences(request, env) {
         `/rest/v1/outreach_sequences?id=eq.${encodeURIComponent(seqId)}&user_id=eq.${encodeURIComponent(user.id)}`,
         { method: "DELETE" }
       );
-      return json({ ok: delRes.ok });
+      return delRes.ok ? json({ ok: true }) : json({ error: "Could not confirm deletion." }, 503);
     } catch (err) {
       return json({ error: "Could not delete sequence." }, 500);
     }
@@ -7337,12 +6751,12 @@ function deterministicOutreachGenerate({ goal, recipient_name, company, tone, of
     initial: {
       subject: `Quick question regarding ${comp}'s automation stack`,
       alternative_subject: `Idea for ${name} & ${comp}`,
-      body: `${greeting}\n\nI came across ${comp} and noticed your team has been scaling operations recently.\n\nMost teams in your space spend 10+ hours a week managing manual data flow and disconnected tools. We built Jevexa AI Studio to unify chatbots, content engines, document OCR, and CRM outreach into one single workflow.\n\n${offer || "Would you be open to a 10-minute chat this Thursday to see how much overhead this could save your team?"}\n\nBest regards,\nJEVEXA AI Team`
+      body: `${greeting}\n\nI am reaching out to ${comp} about your workflow.\n\nDoes your team spend time moving information between tools? We built Jevexa AI Studio to unify chatbots, content engines, document OCR, and CRM outreach into one single workflow.\n\n${offer || "Would you be open to a 10-minute chat this Thursday to see how much overhead this could save your team?"}\n\nBest regards,\nJEVEXA AI Team`
     },
     followup_1: {
       day: "Day 3",
       subject: `Re: Quick question regarding ${comp}'s automation stack`,
-      body: `${greeting}\n\nFollowing up on my note from earlier this week. I know inboxes get crowded fast!\n\nJust wanted to share a quick 2-minute overview showing how teams streamline client turnaround by 60% without adding headcount.\n\nWould later this week or early next week work better for a quick touchbase?\n\nBest,\nJEVEXA AI Team`
+      body: `${greeting}\n\nFollowing up on my note from earlier this week. I know inboxes get crowded fast!\n\nWould a short walkthrough of the workflow help your team evaluate it?\n\nWould later this week or early next week work better for a quick touchbase?\n\nBest,\nJEVEXA AI Team`
     },
     followup_2: {
       day: "Day 7",
@@ -7904,77 +7318,44 @@ function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
 
 function deterministicWorkflowRun(steps, inputData) {
   const stepsExecuted = [];
-  let currentContext = { ...inputData };
+  const context = { ...inputData };
   const startTime = Date.now();
-
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    const stepType = step.type || "custom";
-    let stepOutput = {};
-
-    if (stepType === "summarize_record" || stepType === "score_lead") {
-      const contactName = currentContext.record?.name || currentContext.name || "Sample Lead";
-      const contactOrg = currentContext.record?.company || currentContext.company || "Demo Tech Client Ltd.";
-      stepOutput = {
-        priority_score: 88,
-        priority_level: "High",
-        status: "Priority",
-        action: `Workspace note for ${contactName} at ${contactOrg} summarized and ready for team review.`
-      };
-      currentContext.recordSummary = stepOutput;
-    } else if (stepType === "draft_content" || stepType === "generate_outreach") {
-      stepOutput = stepType === "generate_outreach"
-        ? {
-          sequence_status: "Drafted",
-          steps_count: 3,
-          primary_subject: `Quick question regarding ${currentContext.company || "your infrastructure"}`,
-          ready_to_send: true
-        }
-        : {
-          content_status: "Drafted",
-          format: "Summary & Brief",
-          primary_subject: `Executive brief for ${currentContext.company || "your project"}`,
-          ready_for_review: true
-        };
-      if (stepType === "generate_outreach") currentContext.outreach = stepOutput;
-      else currentContext.draftContent = stepOutput;
-    } else if (stepType === "social_draft") {
-      stepOutput = {
-        platform: "linkedin",
-        status: "Ready",
-        preview: `Excited to partner with ${currentContext.company || "growing teams"} on automated ops!`
-      };
-      currentContext.social = stepOutput;
-    } else if (stepType === "analytics_log") {
-      stepOutput = {
-        logged: true,
-        event_id: "evt_" + Math.random().toString(36).slice(2, 9),
-        timestamp: new Date().toISOString()
-      };
-      currentContext.analytics = stepOutput;
-    } else {
-      stepOutput = {
-        step_index: i + 1,
-        status: "Completed",
-        result: `Processed step "${step.name || stepType}" successfully.`
-      };
+  const topic = String(inputData.topic || inputData.record?.name || inputData.name || "Workspace note").slice(0, 2000);
+  for (const [index, step] of steps.entries()) {
+    const startedAt = Date.now();
+    let output;
+    let status = "succeeded";
+    switch (step.type) {
+      case "score_lead":
+        output = context.recordSummary = deterministicCrmScore(inputData.record || inputData);
+        break;
+      case "summarize_record":
+        output = context.recordSummary = { text: topic.split(/(?<=[.!?])\s+/).slice(0, 3).join(" ") };
+        break;
+      case "generate_outreach":
+        output = context.outreach = deterministicOutreachGenerate({ ...inputData, offer: topic });
+        break;
+      case "draft_content":
+        output = context.draftContent = { text: `${step.name || "Workspace brief"}\n\n${context.recordSummary?.text || topic}` };
+        break;
+      case "social_draft":
+        output = context.social = { platform: "linkedin", text: topic };
+        break;
+      case "analytics_log":
+        output = context.analytics = { text: `Processed ${index} preceding steps in this run.`, timestamp: new Date().toISOString() };
+        break;
+      default:
+        status = "skipped";
+        output = { result: "This step has no connected action." };
     }
-
     stepsExecuted.push({
-      stepId: step.id || `step_${i + 1}`,
-      name: step.name || `Step ${i + 1}: ${stepType}`,
-      type: stepType,
-      durationMs: Math.floor(10 + Math.random() * 40),
-      status: "succeeded",
-      output: stepOutput
+      stepId: step.id || `step_${index + 1}`, name: step.name || `Step ${index + 1}`,
+      type: step.type || "custom", durationMs: Date.now() - startedAt, status, output
     });
   }
-
   return {
-    workflowDurationMs: Date.now() - startTime + 45,
-    stepsExecuted,
-    finalContext: currentContext,
-    status: "completed"
+    workflowDurationMs: Date.now() - startTime, stepsExecuted, finalContext: context,
+    status: stepsExecuted.some(step => step.status === "skipped") ? "partial" : "completed"
   };
 }
 
@@ -8293,6 +7674,7 @@ async function handleOcrExtract(request, env) {
     usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
+  if (settlement.errorResponse) return settlement.errorResponse;
 
   return json({
     ok: true,
@@ -8442,6 +7824,7 @@ async function handleSocialGenerate(request, env) {
     usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
+  if (settlement.errorResponse) return settlement.errorResponse;
 
   return json({
     ok: true,
@@ -8641,6 +8024,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
     usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
+  if (settlement.errorResponse) return settlement.errorResponse;
 
   return json({
     ok: true,
@@ -9140,14 +8524,14 @@ function buildDefaultTeamOwner(user) {
     email: (user.email || "owner@workspace.com").toLowerCase(),
     role: "Owner",
     status: "Active",
-    joined_at: user.created_at || new Date(Date.now() - 30 * 86400000).toISOString(),
+    joined_at: user.created_at || null,
     last_active_at: new Date().toISOString()
   };
 }
 
 function getMetadataTeamStore(user) {
   const raw = user?.user_metadata?.jevexa_team;
-  const members = Array.isArray(raw?.members) ? raw.members : [];
+  const members = Array.isArray(raw?.members) ? raw.members.filter(m => typeof m?.email === "string" && m.email.trim()) : [];
   const auditLogs = Array.isArray(raw?.auditLogs) ? raw.auditLogs : [];
   return { members, auditLogs };
 }
@@ -9216,18 +8600,20 @@ async function handleTeamMembers(request, env) {
     }
     try {
       const res = await sbRequest(cfg, `/rest/v1/team_members?workspace_user_id=eq.${encodeURIComponent(user.id)}&order=created_at.asc`);
-      if (res.ok) {
+      if (res.status !== 404) {
         const rows = await readJsonResponse(res);
-        if (Array.isArray(rows) && rows.length > 0) {
-          return json({
-            ok: true,
-            members: [defaultOwner, ...rows],
-            maxSeats,
-            tier: userTier
-          });
-        }
+        if (!res.ok || !Array.isArray(rows)) throw new Error();
+        const emails = new Set(rows.map(row => String(row.email).toLowerCase()));
+        return json({
+          ok: true,
+          members: [defaultOwner, ...rows, ...metaStore.members.filter(m => !emails.has(m.email.toLowerCase()))],
+          maxSeats,
+          tier: userTier
+        });
       }
-    } catch (_) {}
+    } catch {
+      return json({ error: "Could not load the workspace roster." }, 503);
+    }
 
     return json({
       ok: true,
@@ -9261,7 +8647,6 @@ async function handleTeamMembers(request, env) {
       return json({ error: "No valid member updates supplied." }, 400);
     }
 
-    let tableHandled = false;
     try {
       const filter = targetId && REQUEST_ID_PATTERN.test(targetId)
         ? `workspace_user_id=eq.${encodeURIComponent(user.id)}&id=eq.${encodeURIComponent(targetId)}`
@@ -9271,10 +8656,10 @@ async function handleTeamMembers(request, env) {
         headers: { Prefer: "return=representation" },
         body: JSON.stringify(updates)
       });
-      if (res.ok) {
+      if (res.status !== 404) {
         const rows = await readJsonResponse(res);
-        if (Array.isArray(rows) && rows.length > 0) {
-          tableHandled = true;
+        if (!res.ok || !Array.isArray(rows)) throw new Error();
+        if (rows.length > 0) {
           const nextLogs = appendTeamAuditEntry(metaStore, {
             action: updates.role ? "Role Changed" : "Status Changed",
             actor: defaultOwner.email,
@@ -9282,36 +8667,40 @@ async function handleTeamMembers(request, env) {
               ? `Assigned role ${updates.role} to ${rows[0].email || targetEmail}`
               : `Set ${rows[0].email || targetEmail} status to ${updates.status}`
           });
-          await saveMetadataTeamStore(user, cfg, { members: metaStore.members, auditLogs: nextLogs }).catch(() => {});
+          const retained = metaStore.members.filter(m => m.email.toLowerCase() !== String(rows[0].email).toLowerCase());
+          const saved = await saveMetadataTeamStore(user, cfg, { members: retained, auditLogs: nextLogs }).catch(() => false);
+          if (!saved && retained.length !== metaStore.members.length) {
+            return json({ error: "Could not synchronize the legacy team entry. Refresh the roster." }, 503);
+          }
           return json({ ok: true, member: rows[0], message: "Member updated successfully." });
         }
       }
-    } catch (_) {}
-
-    if (!tableHandled) {
-      const idx = metaStore.members.findIndex(m =>
-        (targetId && String(m.id) === String(targetId))
-        || (targetEmail && String(m.email || "").toLowerCase() === targetEmail)
-      );
-      if (idx === -1) {
-        return json({ error: "Team member not found." }, 404);
-      }
-      const updatedMember = { ...metaStore.members[idx], ...updates, last_active_at: new Date().toISOString() };
-      const nextMembers = [...metaStore.members];
-      nextMembers[idx] = updatedMember;
-      const nextLogs = appendTeamAuditEntry(metaStore, {
-        action: updates.role ? "Role Changed" : "Status Changed",
-        actor: defaultOwner.email,
-        details: updates.role
-          ? `Assigned role ${updates.role} to ${updatedMember.email}`
-          : `Set ${updatedMember.email} status to ${updatedMember.status}`
-      });
-      const saved = await saveMetadataTeamStore(user, cfg, { members: nextMembers, auditLogs: nextLogs });
-      if (!saved) {
-        return json({ error: "Could not persist team member update." }, 503);
-      }
-      return json({ ok: true, member: updatedMember, message: "Member updated successfully." });
+    } catch {
+      return json({ error: "Could not confirm the team change. Refresh the roster." }, 503);
     }
+
+    const idx = metaStore.members.findIndex(m =>
+      (targetId && String(m.id) === String(targetId))
+      || (targetEmail && String(m.email || "").toLowerCase() === targetEmail)
+    );
+    if (idx === -1) {
+      return json({ error: "Team member not found." }, 404);
+    }
+    const updatedMember = { ...metaStore.members[idx], ...updates, last_active_at: new Date().toISOString() };
+    const nextMembers = [...metaStore.members];
+    nextMembers[idx] = updatedMember;
+    const nextLogs = appendTeamAuditEntry(metaStore, {
+      action: updates.role ? "Role Changed" : "Status Changed",
+      actor: defaultOwner.email,
+      details: updates.role
+        ? `Assigned role ${updates.role} to ${updatedMember.email}`
+        : `Set ${updatedMember.email} status to ${updatedMember.status}`
+    });
+    const saved = await saveMetadataTeamStore(user, cfg, { members: nextMembers, auditLogs: nextLogs }).catch(() => false);
+    if (!saved) {
+      return json({ error: "Could not persist team member update." }, 503);
+    }
+    return json({ ok: true, member: updatedMember, message: "Member updated successfully." });
   }
 
   if (request.method === "DELETE") {
@@ -9325,7 +8714,6 @@ async function handleTeamMembers(request, env) {
       return json({ error: "Primary Workspace Owner cannot be removed." }, 400);
     }
 
-    let tableDeleted = false;
     try {
       const filter = validId && REQUEST_ID_PATTERN.test(validId)
         ? `workspace_user_id=eq.${encodeURIComponent(user.id)}&id=eq.${encodeURIComponent(validId)}`
@@ -9334,42 +8722,46 @@ async function handleTeamMembers(request, env) {
         method: "DELETE",
         headers: { Prefer: "return=representation" }
       });
-      if (res.ok) {
+      if (res.status !== 404) {
         const rows = await readJsonResponse(res);
-        if (Array.isArray(rows) && rows.length > 0) {
-          tableDeleted = true;
+        if (!res.ok || !Array.isArray(rows)) throw new Error();
+        if (rows.length > 0) {
           const nextLogs = appendTeamAuditEntry(metaStore, {
             action: "Member Removed",
             actor: defaultOwner.email,
-            details: `Revoked workspace access for ${rows[0].email || targetEmail}`
+            details: `Removed directory entry for ${rows[0].email || targetEmail}`
           });
-          await saveMetadataTeamStore(user, cfg, { members: metaStore.members, auditLogs: nextLogs }).catch(() => {});
+          const retained = metaStore.members.filter(m => m.email.toLowerCase() !== String(rows[0].email).toLowerCase());
+          const saved = await saveMetadataTeamStore(user, cfg, { members: retained, auditLogs: nextLogs }).catch(() => false);
+          if (!saved && retained.length !== metaStore.members.length) {
+            return json({ error: "Could not synchronize the legacy team entry. Refresh the roster." }, 503);
+          }
           return json({ ok: true, message: "Member removed successfully." });
         }
       }
-    } catch (_) {}
-
-    if (!tableDeleted) {
-      const idx = metaStore.members.findIndex(m =>
-        (validId && String(m.id) === String(validId))
-        || (targetEmail && String(m.email || "").toLowerCase() === targetEmail)
-      );
-      if (idx === -1) {
-        return json({ error: "Team member not found." }, 404);
-      }
-      const removed = metaStore.members[idx];
-      const nextMembers = metaStore.members.filter((_, i) => i !== idx);
-      const nextLogs = appendTeamAuditEntry(metaStore, {
-        action: "Member Removed",
-        actor: defaultOwner.email,
-        details: `Revoked workspace access for ${removed.email || targetEmail}`
-      });
-      const saved = await saveMetadataTeamStore(user, cfg, { members: nextMembers, auditLogs: nextLogs });
-      if (!saved) {
-        return json({ error: "Could not persist member removal." }, 503);
-      }
-      return json({ ok: true, message: "Member removed successfully." });
+    } catch {
+      return json({ error: "Could not confirm the team change. Refresh the roster." }, 503);
     }
+
+    const idx = metaStore.members.findIndex(m =>
+      (validId && String(m.id) === String(validId))
+      || (targetEmail && String(m.email || "").toLowerCase() === targetEmail)
+    );
+    if (idx === -1) {
+      return json({ error: "Team member not found." }, 404);
+    }
+    const removed = metaStore.members[idx];
+    const nextMembers = metaStore.members.filter((_, i) => i !== idx);
+    const nextLogs = appendTeamAuditEntry(metaStore, {
+      action: "Member Removed",
+      actor: defaultOwner.email,
+      details: `Removed directory entry for ${removed.email || targetEmail}`
+    });
+    const saved = await saveMetadataTeamStore(user, cfg, { members: nextMembers, auditLogs: nextLogs }).catch(() => false);
+    if (!saved) {
+      return json({ error: "Could not persist member removal." }, 503);
+    }
+    return json({ ok: true, message: "Member removed successfully." });
   }
 
   return json({ error: "Method not allowed." }, 405);
@@ -9414,10 +8806,21 @@ async function handleTeamInvite(request, env) {
   const maxSeats = planCaps.teamMaxSeats || 3;
   const metaStore = getMetadataTeamStore(user);
   const defaultOwner = buildDefaultTeamOwner(user);
-  const effectiveCount = Math.max(
-    Number.isInteger(Number(parsedBody.body?.currentMemberCount)) ? Number(parsedBody.body?.currentMemberCount) : 0,
-    1 + metaStore.members.length
-  );
+  let tableAvailable = true;
+  let existingMembers = metaStore.members;
+  try {
+    const result = await sbRequest(cfg, `/rest/v1/team_members?select=email&workspace_user_id=eq.${encodeURIComponent(user.id)}&limit=${maxSeats}`);
+    if (result.status === 404) tableAvailable = false;
+    else {
+      const rows = await readJsonResponse(result);
+      if (!result.ok || !Array.isArray(rows)) throw new Error();
+      existingMembers = [...rows, ...metaStore.members];
+    }
+  } catch {
+    return json({ error: "Could not verify the workspace roster." }, 503);
+  }
+  const memberEmails = new Set(existingMembers.map(m => String(m.email || "").toLowerCase()));
+  const effectiveCount = 1 + memberEmails.size;
   if (effectiveCount >= maxSeats) {
     return json({
       error: `You have reached the maximum seat limit (${maxSeats}) for your ${userTier.toUpperCase()} plan. Upgrade your plan to invite more team members.`,
@@ -9427,7 +8830,7 @@ async function handleTeamInvite(request, env) {
     }, 402);
   }
 
-  if (email === defaultOwner.email || metaStore.members.some(m => (m.email || "").toLowerCase() === email)) {
+  if (email === defaultOwner.email || memberEmails.has(email)) {
     return json({ error: `Member with email ${email} is already in the workspace.` }, 409);
   }
 
@@ -9442,35 +8845,44 @@ async function handleTeamInvite(request, env) {
   };
 
   let persisted = false;
-  try {
-    const insertRes = await sbRequest(cfg, "/rest/v1/team_members", {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        workspace_user_id: user.id,
-        name: newMember.name,
-        email: newMember.email,
-        role: newMember.role,
-        status: newMember.status,
-        last_active_at: new Date().toISOString()
-      })
-    });
-    if (insertRes.ok) {
+  if (tableAvailable) {
+    try {
+      const insertRes = await sbRequest(cfg, "/rest/v1/team_members", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          workspace_user_id: user.id,
+          name: newMember.name,
+          email: newMember.email,
+          role: newMember.role,
+          status: newMember.status,
+          last_active_at: new Date().toISOString()
+        })
+      });
+      if (!insertRes.ok) {
+        const failure = await readJsonResponse(insertRes);
+        if (failure?.message === "workspace_seat_limit") return json({ error: "Workspace seat limit reached.", code: "seat_limit_reached", maxSeats }, 402);
+        if (failure?.code === "23505") return json({ error: "Member already exists in this workspace." }, 409);
+        return json({ error: "Could not save the pending member." }, 503);
+      }
       const rows = await readJsonResponse(insertRes);
       if (Array.isArray(rows) && rows[0]) {
         newMember = rows[0];
         persisted = true;
       }
+      if (!persisted) return json({ error: "Could not confirm the pending member." }, 503);
+    } catch {
+      return json({ error: "Could not confirm the pending member. Refresh the roster." }, 503);
     }
-  } catch (_) {}
+  }
 
   const nextLogs = appendTeamAuditEntry(metaStore, {
     action: "Member Invited",
     actor: defaultOwner.email,
-    details: `Dispatched workspace invitation to ${email} as ${role}`
+    details: `Recorded pending membership for ${email} as ${role}`
   });
   const nextMembers = persisted ? metaStore.members : [...metaStore.members, newMember];
-  const metaSaved = await saveMetadataTeamStore(user, cfg, { members: nextMembers, auditLogs: nextLogs });
+  const metaSaved = await saveMetadataTeamStore(user, cfg, { members: nextMembers, auditLogs: nextLogs }).catch(() => false);
   if (!persisted && !metaSaved) {
     return json({ error: "Could not persist team invitation. Please try again." }, 503);
   }
@@ -9480,7 +8892,7 @@ async function handleTeamInvite(request, env) {
     member: newMember,
     maxSeats,
     tier: userTier,
-    message: `Invitation successfully dispatched to ${email}.`
+    message: `Pending member saved for ${email}.`
   });
 }
 
@@ -9514,18 +8926,7 @@ async function handleTeamAudit(request, env) {
   const maxEvents = planCaps.teamAuditEvents || 10;
   const metaStore = getMetadataTeamStore(user);
 
-  const logs = metaStore.auditLogs.length > 0
-    ? metaStore.auditLogs
-    : [
-        {
-          id: "aud_init_1",
-          action: "Workspace Initialized",
-          actor: user.email || "owner@workspace.com",
-          timestamp: user.last_sign_in_at || new Date().toISOString(),
-          status: "Success",
-          details: "Verified workspace owner session and RBAC policy"
-        }
-      ];
+  const logs = metaStore.auditLogs;
 
   return json({
     ok: true,
@@ -9606,6 +9007,7 @@ async function handleWorkflowsRun(request, env) {
     usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
+  if (settlement.errorResponse) return settlement.errorResponse;
 
   return json({
     ok: true,
@@ -9691,6 +9093,7 @@ async function handleDataClean(request, env) {
     usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
+  if (settlement.errorResponse) return settlement.errorResponse;
 
   return json({
     ok: true,
@@ -10070,7 +9473,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/reconcil|stuck|hold|held|awaiting safe|locked|unlock/i.test(q)) {
-    return "If a credit reservation is ever held after an interrupted request:\n• Stale pending holds older than **15–30 seconds** release automatically and return credits to your wallet.\n• You can also click **Talk to Human Agent** below if you would like us to verify your account balance manually.";
+    return "If a credit reservation is ever held after an interrupted request:\n• Check the reservation in your credit history. If it stays pending, share the request ID with support.\n• You can also click **Talk to Human Agent** below if you would like us to verify your account balance manually.";
   }
 
   if (/refund|cancel|money\s*back/i.test(q)) {
@@ -10172,7 +9575,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
   * Pro ($15/mo, $144/yr): 3,500 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +5 cr/request).
   * Max ($29/mo, $278.40/yr): 8,000 credits/mo, Deep Reasoning Engine (18.0x), High/Max Thinking, Web Search (50/day).
   * Ultra ($49/mo, $470.40/yr): 15,000 credits/mo, Ultra Reasoning priority, Max Thinking, Web Search (150/day).
-- Credit billing: Token-weighted (1.0x / 3.0x / 18.0x) + Web Search (+5 cr/req) + attachments (+2 Image, +4 PDF, +5 ZIP). Used and remaining credits display after each response. Stuck reservations auto-release after 15–30s.
+- Credit billing: Token-weighted (1.0x / 3.0x / 18.0x) + Web Search (+5 cr/req) + attachments (+2 Image, +4 PDF, +5 ZIP). Used and remaining credits display after each response. Pending reservations can be checked in credit history. Escalate persistent holds to support.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
 - Human support: Click 'Talk to Human Agent', email support@jevexaai.com, or Phone / WhatsApp +92 323 7776107 (https://wa.me/923237776107) (Response within 24 hours, Mon–Sat). JEVEXA DOES list this public phone/WhatsApp number — never deny it or claim no phone number is available. Never claim to be human or invent policies or unverified payment processor names.`;
 
@@ -10340,6 +9743,7 @@ async function handleAuthTurnstile(request, env) {
   const parsed = await readRequestJson(request, 8192);
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
   const check = await verifyTurnstileGraceful(request, env, parsed.body?.token || "");
+  if (check.unavailable) return json({ error: "Security verification is temporarily unavailable. Please retry." }, 503);
   if (!check.ok) {
     return json({ ok: false, error: "Security verification failed. Please retry.", codes: check.codes || [] }, 403);
   }
@@ -10383,6 +9787,8 @@ async function handleAuthBootstrap(request, env) {
         plan: typeof row.plan === "string" && row.plan.trim() ? row.plan.trim().toLowerCase() : "free"
       });
     }
+
+    if (!existingRes.ok || !Array.isArray(existingRows)) return json({ error: "Could not verify your credit wallet." }, 503);
 
     // Provision default 100 welcome credits idempotently when DB trigger hasn't created the row yet
     const insertRes = await sbRequest(cfg, "/rest/v1/user_credits?on_conflict=user_id", {
@@ -11118,56 +10524,15 @@ async function handleCreditReconcile(request, env) {
     return json({ error: "Valid requestId is required for reconciliation." }, 400);
   }
 
-  let released = await releaseChatReservation(cfg, user.id, requestId);
-  if (!released) {
-    try {
-      const resRes = await sbRequest(
-        cfg,
-        `/rest/v1/credit_reservations?select=id,status,reserved_credits&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&status=eq.reserved&limit=1`
-      );
-      const resRows = await readJsonResponse(resRes);
-      if (resRes.ok && Array.isArray(resRows) && resRows.length > 0) {
-        const reservedCredits = resRows[0].reserved_credits || 1;
-        const releasePatchRes = await sbRequest(
-          cfg,
-          `/rest/v1/credit_reservations?id=eq.${resRows[0].id}&status=eq.reserved`,
-          {
-            method: "PATCH",
-            headers: { Prefer: "return=representation" },
-            body: JSON.stringify({ status: "released", updated_at: new Date().toISOString() })
-          }
-        );
-        const releasedRows = await readJsonResponse(releasePatchRes);
-        if (releasePatchRes.ok && Array.isArray(releasedRows) && releasedRows.length > 0) {
-          const balRes = await sbRequest(
-            cfg,
-            `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-          );
-          const balRows = await readJsonResponse(balRes);
-          if (balRes.ok && Array.isArray(balRows) && balRows.length > 0) {
-            const newBal = (balRows[0].balance || 0) + reservedCredits;
-            await sbRequest(
-              cfg,
-              `/rest/v1/user_credits?user_id=eq.${encodeURIComponent(user.id)}`,
-              {
-                method: "PATCH",
-                body: JSON.stringify({ balance: newBal, updated_at: new Date().toISOString() })
-              }
-            );
-          }
-          released = true;
-        }
-      }
-    } catch (fbErr) {
-      console.warn("Direct reconcile fallback notice:", fbErr?.message || fbErr, requestId);
+  try {
+    const res = await sbRequest(cfg, `/rest/v1/credit_reservations?select=status,charged_credits,reserved_credits&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
+    const rows = await readJsonResponse(res);
+    if (res.ok && Array.isArray(rows)) {
+      const status = rows[0]?.status || "missing";
+      return json({ ok: true, requestId, status, released: status === "released", chargedCredits: rows[0]?.charged_credits });
     }
-  }
-  return json({
-    ok: true,
-    released: Boolean(released),
-    requestId,
-    status: released ? "released" : "unreconciled"
-  });
+  } catch { /* The reservation stays pending until the ledger can be read. */ }
+  return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
 }
 
 async function handleMemories(request, env) {
@@ -11410,7 +10775,7 @@ async function handleChatSessions(request, env) {
         return json({ ok: true, sessions, storage: "supabase" });
       }
     } catch (_) {}
-    return json({ ok: true, sessions: [], storage: "local" });
+    return json({ error: "Cloud history is temporarily unavailable.", storage: "local" }, 503);
   }
 
   if (request.method === "POST" || request.method === "PUT") {
@@ -11428,26 +10793,12 @@ async function handleChatSessions(request, env) {
     const updatedAtIso = new Date(safeUpdatedAt).toISOString();
 
     try {
-      // Ownership check: service-role upsert on id alone would let a user
-      // overwrite/transfer another user's session if they knew its ID.
-      const existingRes = await sbRequest(
-        cfg,
-        `/rest/v1/chat_sessions?select=user_id&id=eq.${encodeURIComponent(id)}&limit=1`
-      );
-      const existingRows = await readJsonResponse(existingRes);
-      if (!existingRes.ok) {
-        return json({ error: "Could not verify session ownership. Please try again later." }, 502);
-      }
-      if (Array.isArray(existingRows) && existingRows.length > 0
-          && existingRows[0]?.user_id && existingRows[0].user_id !== user.id) {
-        return json({ error: "This session belongs to another account." }, 403);
-      }
       const upsertRes = await sbRequest(
         cfg,
         `/rest/v1/chat_sessions?on_conflict=id`,
         {
           method: "POST",
-          headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+          headers: { Authorization: request.headers.get("Authorization"), Prefer: "resolution=merge-duplicates,return=minimal" },
           body: JSON.stringify({
             id,
             user_id: user.id,
@@ -11457,13 +10808,13 @@ async function handleChatSessions(request, env) {
             messages,
             updated_at: updatedAtIso
           })
-        }
+        }, false
       );
       if (upsertRes.ok) {
         return json({ ok: true, id, storage: "supabase" });
       }
     } catch (_) {}
-    return json({ ok: true, id, storage: "local" });
+    return json({ error: "Conversation saved on this device. Cloud sync is unavailable.", storage: "local" }, 503);
   }
 
   if (request.method === "DELETE") {
@@ -11475,9 +10826,10 @@ async function handleChatSessions(request, env) {
       const query = clearAll
         ? `/rest/v1/chat_sessions?user_id=eq.${encodeURIComponent(user.id)}`
         : `/rest/v1/chat_sessions?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}`;
-      await sbRequest(cfg, query, { method: "DELETE" });
+      const result = await sbRequest(cfg, query, { method: "DELETE" });
+      if (result.ok) return json({ ok: true, deleted: clearAll ? "all" : id });
     } catch (_) {}
-    return json({ ok: true, deleted: clearAll ? "all" : id });
+    return json({ error: "Could not delete the cloud conversation. Please retry." }, 503);
   }
 
   return json({ error: "Method not allowed." }, 405);
@@ -11613,6 +10965,12 @@ function secureAssetResponse(assetResponse, options = {}) {
     }
   }
 
+  if (options.transformed) {
+    for (const name of ["etag", "last-modified", "content-length", "content-encoding", "accept-ranges"]) {
+      secured.headers.delete(name);
+    }
+  }
+
   if (options.cacheControl) {
     secured.headers.set("Cache-Control", options.cacheControl);
   } else if (!secured.headers.has("Cache-Control")) {
@@ -11705,13 +11063,13 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/analytics": { alias: "/tools/business-analytics" },
   "/tools/team-admin": {
     canonical: "/tools/team-admin",
-    title: "Team Admin & Access Control | JEVEXA",
-    description: "Manage team seats, role-based permissions, invite workflows, and workspace audit logs in one control center.",
-    h1: "Team Admin &amp; <span class=\"text-gradient\">Access Control</span>",
-    summary: "Configure Owner, Admin, Member, and Viewer permissions, track seat utilization against your plan tier, and export CSV audit logs.",
+    title: "Team Directory & Roles | JEVEXA",
+    description: "Manage seat limits, pending members, directory roles and the activity history for your workspace.",
+    h1: "Team Admin &amp; <span class=\"text-gradient\">Directory Roles</span>",
+    summary: "Organize your team directory, track seats against your plan limit and export activity as CSV.",
     bullets: [
       "Enforced seat caps per tier (Free: 3, Lite: 5, Pro: 15, Max: 50, Ultra: 250).",
-      "Server-enforced Owner/Admin authorization checks with Supabase session isolation.",
+      "The signed-in owner manages the directory. Each account keeps its own private data.",
       "Filter and download CSV workspace audit logs."
     ],
     accessNote: "Free sign-in required (100 welcome credits included) to manage team rosters and audit records."
@@ -11792,7 +11150,7 @@ function resolveToolSeoMeta(pathname) {
 async function applyToolSeoMetadata(response, seoMeta) {
   if (!seoMeta || !response || !response.ok) return response;
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
-  if (!contentType.includes("text/html") && !response.body) return response;
+  if (!response.body || (contentType && !contentType.includes("text/html"))) return response;
   const html = await response.text();
   const fullCanonical = `${SITE_URL}${seoMeta.canonical}`;
   const bulletsHtml = Array.isArray(seoMeta.bullets) && seoMeta.bullets.length
@@ -11826,6 +11184,15 @@ async function applyToolSeoMetadata(response, seoMeta) {
     .replace(/<meta name="twitter:description" content="[^"]*">/i, `<meta name="twitter:description" content="${escapeHtml(seoMeta.description)}">`)
     .replace(/<h1 class="hero-title"[^>]*>[\s\S]*?<\/h1>/i, `<h1 class="hero-title">${seoMeta.h1}</h1>`)
     .replace(/<p class="hero-subtitle"[^>]*>[\s\S]*?<\/p>/i, `<p class="hero-subtitle">${escapeHtml(seoMeta.summary || seoMeta.description)}</p>${overviewHtml}`);
+
+  const breadcrumbs = {
+    "@context": "https://schema.org", "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "JEVEXA", item: SITE_URL },
+      { "@type": "ListItem", position: 2, name: seoMeta.title.split(" | ")[0], item: fullCanonical }
+    ]
+  };
+  updatedHtml = updatedHtml.replace("</head>", `<script type="application/ld+json">${JSON.stringify(breadcrumbs).replace(/</g, "\\u003c")}</script></head>`);
 
   // Prevent dedicated tool URLs from rendering full duplicate homepage marketing blocks on initial SSR
   updatedHtml = updatedHtml.replace(
@@ -11876,7 +11243,13 @@ async function applyAuthPageMetadata(response, routePath) {
   return new Response(updatedHtml, { status: response.status, statusText: response.statusText, headers });
 }
 
-async function fetchHtmlAsset(request, env, targetPath) {
+async function fetchHtmlAsset(request, env, targetPath, isTemplate = false) {
+  // A validator or byte range for a page cannot validate its shared homepage template.
+  if (isTemplate) {
+    const headers = new Headers(request.headers);
+    for (const name of ["if-none-match", "if-modified-since", "range", "if-range"]) headers.delete(name);
+    request = new Request(request, { headers });
+  }
   let nextUrl = new URL(targetPath, request.url);
   let res = await env.ASSETS.fetch(new Request(nextUrl, request));
   for (let hop = 0; hop < 3 && res.status >= 300 && res.status < 400; hop++) {
@@ -12180,14 +11553,15 @@ export default {
 
       if (publicRoutes[normalizedPath]) {
         const targetPath = publicRoutes[normalizedPath];
-        let assetResponse = await fetchHtmlAsset(request, env, targetPath);
+        const isAuthPage = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(normalizedPath);
+        let assetResponse = await fetchHtmlAsset(request, env, targetPath, isAuthPage);
         if (assetResponse.status === 404 && (targetPath === "/" || targetPath === "")) {
-          assetResponse = await fetchHtmlAsset(request, env, "/index.html");
+          assetResponse = await fetchHtmlAsset(request, env, "/index.html", isAuthPage);
         }
-        if ((normalizedPath === "/login" || normalizedPath === "/signup" || normalizedPath === "/forgot-password" || normalizedPath === "/reset-password") && request.method !== "HEAD") {
+        if (isAuthPage && request.method !== "HEAD") {
           assetResponse = await applyAuthPageMetadata(assetResponse, normalizedPath);
         }
-        return secureAssetResponse(assetResponse, { isHtml: true, isHead: request.method === "HEAD", isLocalhost, cacheControl: "public, max-age=0, must-revalidate" });
+        return secureAssetResponse(assetResponse, { isHtml: true, transformed: isAuthPage, isHead: request.method === "HEAD", isLocalhost, cacheControl: "public, max-age=0, must-revalidate" });
       }
 
       if (url.pathname.startsWith("/tools/") || url.pathname === "/tools") {
@@ -12216,15 +11590,16 @@ export default {
               }
             });
           }
-          let assetResponse = await fetchHtmlAsset(request, env, "/");
+          let assetResponse = await fetchHtmlAsset(request, env, "/", true);
           if (assetResponse.status === 404) {
-            assetResponse = await fetchHtmlAsset(request, env, "/index.html");
+            assetResponse = await fetchHtmlAsset(request, env, "/index.html", true);
           }
           if (request.method !== "HEAD") {
             assetResponse = await applyToolSeoMetadata(assetResponse, toolSeo);
           }
           return secureAssetResponse(assetResponse, {
             isStaticAsset: false,
+            transformed: true,
             isHead: request.method === "HEAD",
             isLocalhost,
             mime: null,

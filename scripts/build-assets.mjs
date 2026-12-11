@@ -39,6 +39,34 @@ const JS_MODULES = [
   "nav-auth.js"
 ];
 
+// The deployment directory contains public files only. Developer checkouts can
+// contain local credentials, Wrangler state, dependencies and audit reports.
+function stagePublicSite() {
+  const output = path.join(rootDir, "dist");
+  const fixedPages = ["index", "404", "about", "admin", "blog", "checkout", "contact",
+    "pricing", "privacy-policy", "refund-policy", "security", "service-delivery-policy", "terms"];
+  const files = [
+    ...fixedPages.map(page => `${page}.html`),
+    "site.webmanifest", "robots.txt", "sitemap.xml", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
+    ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
+    ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
+      "icon-512.png", "logo.svg", "og-image.png", "bundle.min.css"].map(name => `assets/${name}`),
+    ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
+  ];
+  // Wrangler also checks this exact allowlist on reused build directories.
+  fs.mkdirSync(output, { recursive: true });
+  fs.copyFileSync(path.join(rootDir, "_headers"), path.join(output, "_headers"));
+  const directories = ["assets", "assets/js", "blog"];
+  fs.writeFileSync(path.join(output, ".assetsignore"),
+    ["**", ...directories.map(dir => `!/${dir}/`), ...files.map(file => `!/${file}`)].join("\n") + "\n");
+  for (const file of files) {
+    const target = path.join(output, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(rootDir, file), target);
+  }
+  console.log(`Staged ${files.length} public files in dist/.`);
+}
+
 async function buildAssets() {
   const esbuild = await loadEsbuild();
   fs.mkdirSync(assetsJsDir, { recursive: true });
@@ -108,6 +136,7 @@ async function buildAssets() {
     });
   }
 
+  stagePublicSite();
   const cssOut = path.join(assetsDir, "bundle.min.css");
   const cssSizeKb = (fs.statSync(cssOut).size / 1024).toFixed(1);
   console.log(`Built assets/bundle.min.css (${cssSizeKb} KB) and ${JS_MODULES.length} minified JS modules.`);

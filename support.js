@@ -211,7 +211,7 @@
             return "Every JEVEXA workspace monitors your live connection status (`Online` / `Offline`).\n• If your connection drops, cloud workspaces switch to **Offline** so no credits are deducted on failed requests.\n• Once you reconnect, status returns to **Online** automatically.";
         }
         if (/reconcil|stuck|hold|held|awaiting safe|locked|unlock/i.test(q)) {
-            return "If a credit reservation is ever held after an interrupted request:\n• Stale pending holds older than **15–30 seconds** release automatically and return credits to your wallet.\n• Click **Talk to Human Agent** below if you need manual account assistance.";
+            return "If a credit reservation is ever held after an interrupted request:\n• You can check the reservation in your credit history. Share the request ID with support if it stays pending.\n• Click **Talk to Human Agent** below if you need manual account assistance.";
         }
         if (/refund|cancel|money\s*back/i.test(q)) {
             return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid billing is active yet.\n• Once paid plans are open, you can stop future renewals anytime by emailing support@jevexaai.com before your next billing date.\n• Paid purchases will carry a **7-day refund** window if less than **10%** of credits are used (/refund-policy). Review details or email support@jevexaai.com / +92 323 7776107.";

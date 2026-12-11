@@ -1286,6 +1286,7 @@
                 }
                 const err = new Error(data?.error || 'AI summary request failed.');
                 err.status = res.status;
+                err.unconfirmedSettlement = data?.unconfirmedSettlement === true;
                 throw err;
             }
 
@@ -1320,7 +1321,7 @@
                 window.showToast(`AI Summary ready: ${scoreVal}/100 (${levelVal} Priority)`);
             }
         } catch (err) {
-            if (err?.status && err.status >= 400 && err.status < 500) {
+            if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
                 window.showToast?.(err.message || 'Could not summarize contact.');
                 return;
             }

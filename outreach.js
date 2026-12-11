@@ -8,6 +8,10 @@
 (() => {
     'use strict';
 
+    let workspaceOwner = window.JEVEXA_WORKSPACE_OWNER?.() || 'guest';
+    const scopedKey = key => `${key}:${workspaceOwner}`;
+
+
     const bindSafe = (target, type, handler, options) => {
         if (!target) return;
         if (window.JEVEXA_SAFE_INTERACTION?.bind) {
@@ -236,7 +240,7 @@
 
     function loadCachedSequences() {
         try {
-            const raw = sessionStorage.getItem('jevexa_outreach_sequences_cache');
+            const raw = sessionStorage.getItem(scopedKey('jevexa_outreach_sequences_cache'));
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed) && parsed.length > 0) {
@@ -270,16 +274,18 @@
                 const { data, error } = await window.supabaseClient
                     .from('outreach_sequences')
                     .select('*')
+                    .eq('user_id', session.user.id)
                     .order('created_at', { ascending: false });
                 if (!error && Array.isArray(data)) {
                     seqs = data;
                 }
             }
 
+            if (workspaceOwner !== session.user.id) return;
             if (seqs) {
                 state.savedSequences = seqs;
                 try {
-                    sessionStorage.setItem('jevexa_outreach_sequences_cache', JSON.stringify(seqs));
+                    sessionStorage.setItem(scopedKey('jevexa_outreach_sequences_cache'), JSON.stringify(seqs));
                 } catch (_) {}
             }
             renderSavedSequencesList();
@@ -357,7 +363,7 @@
         if (!session?.user?.id) {
             state.savedSequences = state.savedSequences.filter(s => s.id !== seqId);
             try {
-                sessionStorage.setItem('jevexa_outreach_sequences_cache', JSON.stringify(state.savedSequences));
+                sessionStorage.setItem(scopedKey('jevexa_outreach_sequences_cache'), JSON.stringify(state.savedSequences));
             } catch (_) {}
             renderSavedSequencesList();
             if (typeof window.showToast === 'function') window.showToast('Sequence deleted.');
@@ -593,7 +599,7 @@
                     steps: seq
                 });
                 try {
-                    sessionStorage.setItem('jevexa_outreach_sequences_cache', JSON.stringify(state.savedSequences.slice(0, 30)));
+                    sessionStorage.setItem(scopedKey('jevexa_outreach_sequences_cache'), JSON.stringify(state.savedSequences.slice(0, 30)));
                 } catch (_) {}
 
                 updateSequenceStatusPill('Draft');
@@ -687,6 +693,7 @@
                 }
                 const err = new Error(data?.error || 'Sequence generation failed.');
                 err.status = res.status;
+                err.unconfirmedSettlement = data?.unconfirmedSettlement === true;
                 throw err;
             }
 
@@ -727,7 +734,7 @@
                 window.showToast('Outreach sequence generated! Ready to review and send.');
             }
         } catch (err) {
-            if (err?.status && err.status >= 400 && err.status < 500) {
+            if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
                 window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(outreachPreview, 'outreachCreditReceipt');
                 setStatus(err.message || 'Sequence generation failed.', 'error');
                 if (typeof window.showToast === 'function') {
@@ -830,130 +837,37 @@
             return;
         }
 
-        const subject = emailSubjectInput?.value?.trim() || 'Outreach Email';
-        const stepName = state.activeStep === 1 ? 'Initial Email' : state.activeStep === 2 ? 'Day 3 Follow-up' : 'Day 7 Breakup Email';
         const leadId = state.linkedLead?.id || leadSelect?.value || null;
-
-        try {
-            await updateSequenceStatus('Sent');
-
-            if (leadId) {
-                const followupDate = new Date(Date.now() + 3 * 86400000).toISOString();
-
-                const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-                let synced = false;
-                if (state.currentSequenceId && uuidPattern.test(state.currentSequenceId)) {
-                    try {
-                        const res = await fetch('/api/outreach/sequences', {
-                            method: 'PATCH',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Authorization': `Bearer ${session.access_token}`
-                            },
-                            body: JSON.stringify({
-                                id: state.currentSequenceId,
-                                status: 'Sent',
-                                sync_crm: true,
-                                lead_id: leadId
-                            })
-                        });
-                        if (res.ok) synced = true;
-                    } catch (_) {}
-                }
-
-                if (!synced && uuidPattern.test(String(leadId))) {
-                    try {
-                        const crmPatchRes = await fetch('/api/crm/contacts', {
-                            method: 'PATCH',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Authorization': `Bearer ${session.access_token}`
-                            },
-                            body: JSON.stringify({
-                                id: leadId,
-                                stage: 'Active',
-                                reminder_at: followupDate
-                            })
-                        });
-                        if (crmPatchRes.ok) synced = true;
-                    } catch (_) {}
-                }
-
-                if (!synced && window.supabaseClient) {
-                    await window.supabaseClient
-                        .from('crm_leads')
-                        .update({
-                            stage: 'Active',
-                            last_contacted_at: new Date().toISOString(),
-                            next_followup_at: followupDate,
-                            updated_at: new Date().toISOString()
-                        })
-                        .eq('id', leadId)
-                        .eq('user_id', session.user.id);
-
-                    await window.supabaseClient
-                        .from('crm_activities')
-                        .insert({
-                            user_id: session.user.id,
-                            lead_id: leadId,
-                            type: 'email_sent',
-                            description: `Sent ${stepName} (${subject}). CRM stage updated; check-in scheduled in 3 days.`
-                        });
-                }
-
-                if (typeof window.JEVEXA_CRM?.fetchContacts === 'function') {
-                    window.JEVEXA_CRM.fetchContacts();
-                } else if (typeof window.JEVEXA_CRM?.fetchLeads === 'function') {
-                    window.JEVEXA_CRM.fetchLeads();
-                }
-            }
-
-            if (typeof window.showToast === 'function') {
-                window.showToast('Marked as Sent! CRM synchronized (Next check-in: +3 days).');
-            }
-        } catch (err) {
-            console.error('CRM sync failed:', err);
-            if (typeof window.showToast === 'function') {
-                window.showToast('Could not sync with CRM: ' + err.message);
-            }
+        const saved = await updateSequenceStatus('Sent', leadId);
+        if (saved) {
+            setStatus(leadId ? 'Marked as sent. The contact follow-up and activity are saved.' : 'Sequence marked as sent.', 'success');
+            window.JEVEXA_CRM?.fetchContacts?.();
         }
     }
 
-    async function updateSequenceStatus(newStatus) {
-        updateSequenceStatusPill(newStatus);
-        if (!state.currentSequenceId) return;
+    async function updateSequenceStatus(newStatus, leadId = null) {
+        const id = state.currentSequenceId;
         const session = await getSession();
-        if (!session?.user?.id) return;
-
+        if (!session?.user?.id || !id) {
+            setStatus('Save this sequence to your account to update its status.', 'info');
+            return false;
+        }
         try {
-            const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-            let updated = false;
-            if (uuidPattern.test(String(state.currentSequenceId))) {
-                try {
-                    const res = await fetch('/api/outreach/sequences', {
-                        method: 'PATCH',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${session.access_token}`
-                        },
-                        body: JSON.stringify({ id: state.currentSequenceId, status: newStatus })
-                    });
-                    if (res.ok) updated = true;
-                } catch (_) {}
-            }
-            if (!updated && window.supabaseClient) {
-                await window.supabaseClient
-                    .from('outreach_sequences')
-                    .update({ status: newStatus })
-                    .eq('id', state.currentSequenceId)
-                    .eq('user_id', session.user.id);
-            }
-
-            const saved = state.savedSequences.find(s => s.id === state.currentSequenceId);
+            const response = await fetch('/api/outreach/sequences', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                body: JSON.stringify({ id, status: newStatus, sync_crm: Boolean(leadId), lead_id: leadId })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.error || 'Could not save sequence status.');
+            if (state.currentSequenceId === id) updateSequenceStatusPill(newStatus);
+            const saved = state.savedSequences.find(sequence => sequence.id === id);
             if (saved) saved.status = newStatus;
             renderSavedSequencesList();
-        } catch (err) {
-            console.warn('Update sequence status warning:', err);
+            return true;
+        } catch (error) {
+            setStatus(error.message || 'Could not confirm the sequence update.', 'error');
+            return false;
         }
     }
 
@@ -1174,6 +1088,15 @@
         window.dispatchEvent(new CustomEvent('outreach:ready'));
         document.dispatchEvent(new CustomEvent('outreach:ready'));
     }
+
+    window.addEventListener('jevexa:auth-changed', event => {
+        const next = event.detail?.user?.id || 'guest';
+        if (next === workspaceOwner) return;
+        workspaceOwner = next;
+        window.JEVEXA_OUTREACH.resetOnLogout();
+        loadCachedSequences();
+        if (next !== 'guest') void loadSavedSequences();
+    });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', checkAutoMount);

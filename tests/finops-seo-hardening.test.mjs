@@ -83,7 +83,8 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
         return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 9997 });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-        return Response.json({ ok: true, charged_credits: 3, balance: 9997 });
+        assert.equal(JSON.parse(options.body).p_extra_credits, 5);
+        return Response.json({ ok: true, charged_credits: 3, total_charged_credits: 8, balance: 9992 });
       }
       if (url.hostname === "generativelanguage.googleapis.com") {
         geminiPayload = JSON.parse(options.body);
@@ -124,7 +125,7 @@ test("FinOps: Flagship 18.0x multiplier & Max thinking locked on Pro, allowed on
     const blockedData = await blockedRes.json();
     assert.equal(blockedData.code, "tier_required");
 
-    globalThis.fetch = async (input) => {
+    globalThis.fetch = async (input, options = {}) => {
       const url = new URL(input);
       if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
       if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "max", balance: 8000 }]);
@@ -133,7 +134,8 @@ test("FinOps: Flagship 18.0x multiplier & Max thinking locked on Pro, allowed on
         return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 18, balance: 21982 });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-        return Response.json({ ok: true, charged_credits: 18, balance: 21982 });
+        assert.equal(JSON.parse(options.body).p_extra_credits, 18);
+        return Response.json({ ok: true, charged_credits: 18, total_charged_credits: 36, balance: 21964 });
       }
       if (url.hostname === "generativelanguage.googleapis.com") {
         capturedModel = url.pathname;
@@ -378,7 +380,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
     globalThis.fetch = originalFetch;
   }
 
-  // Case B: Legacy 3-arg RPC fallback records supplementary credit_transactions row with web_search: true & extraCredits
+  // A legacy RPC cannot settle a surcharge atomically. Retain the hold for review.
   let postedLedgerBody = null;
   let settleAttempts = 0;
   globalThis.fetch = async (input, options = {}) => {
@@ -417,19 +419,11 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
 
   try {
     const res = await worker.fetch(makeChatReq({ message: "Latest news", tier: "pro", webSearch: true }), baseEnv);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 503);
     const data = await res.json();
-    // 800 tokens * 3.0x / 500 = ceil(4.8) = 5 + 5 webSearch = 10 total (3 base + 7 extra)
-    assert.equal(settleAttempts, 2);
-    assert.equal(data.creditsCharged, 10);
-    assert.equal(data.creditsRemaining, 9990);
-    assert.ok(postedLedgerBody, "Supplementary credit_transactions row must be inserted on 3-arg RPC");
-    assert.equal(postedLedgerBody.amount, -7);
-    assert.equal(postedLedgerBody.type, "usage");
-    assert.equal(postedLedgerBody.request_id, null);
-    assert.equal(postedLedgerBody.reference, `usage-extra:${requestId}`);
-    assert.equal(postedLedgerBody.metadata.web_search, true);
-    assert.equal(postedLedgerBody.metadata.extra_credits, 7);
+    assert.equal(data.unconfirmedSettlement, true);
+    assert.equal(settleAttempts, 1);
+    assert.equal(postedLedgerBody, null);
   } finally {
     globalThis.fetch = originalFetch;
   }

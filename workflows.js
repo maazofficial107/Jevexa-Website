@@ -6,6 +6,10 @@
 (() => {
     'use strict';
 
+    let workspaceOwner = window.JEVEXA_WORKSPACE_OWNER?.() || 'guest';
+    const scopedKey = key => `${key}:${workspaceOwner}`;
+
+
     const bindSafe = (target, type, handler, options) => {
         if (!target) return;
         if (window.JEVEXA_SAFE_INTERACTION?.bind) {
@@ -68,7 +72,7 @@
 
     function loadCachedWorkflowRuns() {
         try {
-            const raw = localStorage.getItem(WORKFLOW_RUNS_STORAGE_KEY);
+            const raw = localStorage.getItem(scopedKey(WORKFLOW_RUNS_STORAGE_KEY));
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -79,13 +83,13 @@
 
     function saveCachedWorkflowRuns() {
         try {
-            localStorage.setItem(WORKFLOW_RUNS_STORAGE_KEY, JSON.stringify(state.runs));
+            localStorage.setItem(scopedKey(WORKFLOW_RUNS_STORAGE_KEY), JSON.stringify(state.runs));
         } catch (_) {}
     }
 
     function loadCachedWorkflowState() {
         try {
-            const raw = localStorage.getItem(WORKFLOW_STATE_STORAGE_KEY);
+            const raw = localStorage.getItem(scopedKey(WORKFLOW_STATE_STORAGE_KEY));
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (parsed && Array.isArray(parsed.steps) && parsed.steps.length > 0) {
@@ -98,7 +102,7 @@
 
     function saveCachedWorkflowState() {
         try {
-            localStorage.setItem(WORKFLOW_STATE_STORAGE_KEY, JSON.stringify({
+            localStorage.setItem(scopedKey(WORKFLOW_STATE_STORAGE_KEY), JSON.stringify({
                 templateKey: state.templateKey,
                 currentWorkflow: state.currentWorkflow,
                 steps: state.steps
@@ -110,16 +114,7 @@
         templateKey: 'workspace_triage',
         currentWorkflow: null,
         steps: [],
-        runs: loadCachedWorkflowRuns() || [
-            {
-                id: 'run_init_1',
-                name: 'Client Note & Brief Summary',
-                stepsCount: 2,
-                durationMs: 115,
-                status: 'Success',
-                timestamp: new Date(Date.now() - 3600000).toISOString()
-            }
-        ],
+        runs: (loadCachedWorkflowRuns() || []).filter(run => run.id !== 'run_init_1'),
         isRunning: false,
         maxSteps: 10,
         userTier: 'free',
@@ -437,6 +432,7 @@
         if (execProgressText) execProgressText.textContent = `Initializing workflow with ${state.steps.length} steps...`;
         if (execLogsEl) execLogsEl.innerHTML = '<div class="exec-log-line info" style="color:#38bdf8; padding:4px 0;">⚡ Workflow runner initialized. Validating steps...</div>';
 
+        const runOwner = workspaceOwner;
         const requestId = generateUuid();
         const payload = {
             requestId,
@@ -444,8 +440,7 @@
             trigger: state.currentWorkflow?.trigger || { type: "manual" },
             steps: state.steps,
             inputData: {
-                record: { name: "Sample Lead", company: "Demo Tech Client Ltd.", budget: 15000 },
-                topic: "Workspace Productivity Summary"
+                topic: document.getElementById('workflowInputNote')?.value.trim() || state.currentWorkflow?.name || "Workspace note"
             }
         };
 
@@ -453,11 +448,13 @@
 
         // Animated step execution simulator function
         const executeSimulatedSteps = async () => {
+            const startedAt = performance.now();
             for (let i = 0; i < state.steps.length; i++) {
+                if (workspaceOwner !== runOwner) return;
                 const s = state.steps[i];
                 const pct = Math.round(((i + 1) / state.steps.length) * 100);
                 if (execProgressFill) execProgressFill.style.width = `${pct}%`;
-                if (execProgressText) execProgressText.textContent = `Executing Step ${i + 1} of ${state.steps.length}: ${s.name}...`;
+                if (execProgressText) execProgressText.textContent = `Previewing step ${i + 1} of ${state.steps.length}: ${s.name}...`;
 
                 await new Promise(r => setTimeout(r, 220));
 
@@ -465,26 +462,27 @@
                     const line = document.createElement('div');
                     line.className = 'exec-log-line success';
                     line.style.cssText = 'color:#4ade80; padding:3px 0; font-size:12px; display:flex; justify-content:space-between;';
-                    line.innerHTML = `<span>✔ [Step ${i + 1}] ${escapeHtml(s.name)}</span> <span style="color:#94a3b8;">${Math.floor(25 + Math.random() * 45)}ms</span>`;
+                    line.innerHTML = `<span>✔ [Step ${i + 1}] ${escapeHtml(s.name)}</span> <span style="color:#94a3b8;">Preview</span>`;
                     execLogsEl.appendChild(line);
                 }
             }
 
             if (execProgressText) {
-                execProgressText.textContent = `Workflow completed successfully (100%) in ${state.steps.length * 35 + 20}ms!`;
+                execProgressText.textContent = `Local preview complete. Reviewed ${state.steps.length} steps.`;
             }
 
+            if (workspaceOwner !== runOwner) return;
             const historyEntry = {
                 id: requestId,
                 name: state.currentWorkflow?.name || "Workflow",
                 stepsCount: state.steps.length,
-                durationMs: state.steps.length * 35 + 20,
-                status: "Success",
+                durationMs: Math.round(performance.now() - startedAt),
+                status: "Preview",
                 timestamp: new Date().toISOString()
             };
             state.runs.unshift(historyEntry);
             renderHistory();
-            window.showToast?.('Workflow executed successfully!');
+            window.showToast?.('Local preview complete.');
         };
 
         if (!session) {
@@ -521,7 +519,7 @@
                 { id: 'workflowCreditReceipt', allowZero: true, note: 'Offline local engine (no charge)' }
             );
             if (statusEl) {
-                statusEl.textContent = 'You are currently offline — executed locally (0 credits charged). Reconnect for Cloud Runner.';
+                statusEl.textContent = 'You are currently offline — previewed locally (0 credits charged). Reconnect for Cloud Runner.';
                 statusEl.className = 'workflow-status-msg info';
             }
             window.showToast?.('⚠️ You are currently offline. Reconnect to use Cloud Workflow Runner.');
@@ -548,6 +546,7 @@
             });
 
             const result = await res.json().catch(() => ({}));
+            if (workspaceOwner !== runOwner) return;
             if (!res.ok) {
                 if (res.status === 402) {
                     window.JEVEXA_SHOW_UPGRADE_MODAL?.('Pro', 'Workflow Automation credits');
@@ -566,7 +565,7 @@
             const chargedNote = wfCharged !== null && wfRemaining !== undefined
                 ? ` (${engineLabel}   Used credit: ${wfCharged}   Remaining credit: ${wfRemaining})`
                 : (wfCharged ? ` (${engineLabel}   Used credit: ${wfCharged})` : '');
-            if (execProgressText) execProgressText.textContent = `Workflow completed successfully in ${result.durationMs || 120}ms!${chargedNote}`;
+            if (execProgressText) execProgressText.textContent = `Workflow ${result.status === "partial" ? "finished with skipped steps" : "completed"} in ${result.durationMs ?? 0}ms.${chargedNote}`;
 
             if (typeof wfRemaining === 'number') {
                 window.JEVEXA_UPDATE_CREDIT_BALANCE?.(wfRemaining);
@@ -579,7 +578,13 @@
                     const line = document.createElement('div');
                     line.className = 'exec-log-line success';
                     line.style.cssText = 'color:#4ade80; padding:3px 0; font-size:12px; display:flex; justify-content:space-between;';
-                    line.innerHTML = `<span>✔ [Step ${i+1}] ${escapeHtml(step.name)}</span> <span style="color:#94a3b8;">${step.durationMs}ms</span>`;
+                    line.innerHTML = `<span>${step.status === 'skipped' ? 'Skipped' : '✔'} [Step ${i+1}] ${escapeHtml(step.name)}</span> <span style="color:#94a3b8;">${step.durationMs}ms</span>`;
+                    if (step.output) {
+                        const output = document.createElement('p');
+                        output.className = 'workflow-step-output';
+                        output.textContent = step.output.text || step.output.result || JSON.stringify(step.output);
+                        line.appendChild(output);
+                    }
                     execLogsEl.appendChild(line);
                 });
             }
@@ -596,46 +601,28 @@
             );
 
             // Record to history
+            if (workspaceOwner !== runOwner) return;
             const historyEntry = {
                 id: requestId,
                 name: state.currentWorkflow?.name || "Workflow",
                 stepsCount: state.steps.length,
-                durationMs: result.durationMs || 120,
-                status: "Success",
+                durationMs: result.durationMs ?? 0,
+                status: result.status === "partial" ? "Partial" : "Success",
                 timestamp: new Date().toISOString()
             };
             state.runs.unshift(historyEntry);
             renderHistory();
 
-            window.showToast?.('Workflow executed successfully!');
+            window.showToast?.(result.status === 'partial' ? 'Some workflow steps were skipped.' : 'Workflow completed.');
         } catch (err) {
-            if (err?.status && err.status >= 400 && err.status < 500) {
-                window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#workflowExecModal .workflow-exec-body'), 'workflowExecCreditReceipt');
-                window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#workflowsWorkspace .workflows-builder-card'), 'workflowCreditReceipt');
-                if (execProgressFill) execProgressFill.style.width = '0%';
-                if (execProgressText) execProgressText.textContent = err.message || 'Workflow execution blocked.';
-                if (statusEl) {
-                    statusEl.textContent = err.message || 'Workflow execution failed.';
-                    statusEl.className = 'workflow-status-msg error';
-                }
-                window.showToast?.(err.message || 'Workflow execution failed.');
-                return;
-            }
-            console.warn('API execution notice, completing via client engine:', err);
-            await executeSimulatedSteps();
-            window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(
-                document.querySelector('#workflowExecModal .workflow-exec-body'),
-                0,
-                { id: 'workflowExecCreditReceipt', allowZero: true, note: 'Local fallback engine' }
-            );
-            window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(
-                document.querySelector('#workflowsWorkspace .workflows-builder-card'),
-                0,
-                { id: 'workflowCreditReceipt', allowZero: true, note: 'Local fallback engine' }
-            );
+            window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#workflowExecModal .workflow-exec-body'), 'workflowExecCreditReceipt');
+            window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#workflowsWorkspace .workflows-builder-card'), 'workflowCreditReceipt');
+            const reason = err.status ? err.message : 'Connection interrupted. Check your credit history before trying again.';
+            if (execProgressFill) execProgressFill.style.width = '0%';
+            if (execProgressText) execProgressText.textContent = reason;
             if (statusEl) {
-                statusEl.textContent = 'Cloud runner unavailable — executed workflow locally via client engine (local fallback).';
-                statusEl.className = 'workflow-status-msg info';
+                statusEl.textContent = reason;
+                statusEl.className = 'workflow-status-msg error';
             }
         } finally {
             clearTimeout(wfTimeoutId);
@@ -660,9 +647,9 @@
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td><strong style="color:#f1f5f9; font-size:12.5px;">${escapeHtml(run.name)}</strong></td>
-                <td><span style="font-size:12px; color:#cbd5e1;">${run.stepsCount} steps</span></td>
-                <td><span style="font-size:12px; color:#38bdf8;">${run.durationMs}ms</span></td>
-                <td><span class="workflow-status-badge status-ok" style="padding:2px 6px; border-radius:4px; font-size:11px; background:rgba(34,197,94,0.15); color:#4ade80; border:1px solid rgba(34,197,94,0.3);">${run.status}</span></td>
+                <td><span style="font-size:12px; color:#cbd5e1;">${Number(run.stepsCount) || 0} steps</span></td>
+                <td><span style="font-size:12px; color:#38bdf8;">${Number(run.durationMs) || 0}ms</span></td>
+                <td><span class="workflow-status-badge status-ok" style="padding:2px 6px; border-radius:4px; font-size:11px; background:rgba(34,197,94,0.15); color:#4ade80; border:1px solid rgba(34,197,94,0.3);">${escapeHtml(run.status)}</span></td>
                 <td><span class="history-time" style="font-size:12px; color:#94a3b8;">${new Date(run.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></td>
             `;
             historyTableBody.appendChild(tr);
@@ -767,6 +754,10 @@
             });
         }
 
+        restoreWorkflow();
+    }
+
+    function restoreWorkflow() {
         const savedState = loadCachedWorkflowState();
         if (savedState && TEMPLATES[savedState.templateKey]) {
             state.templateKey = savedState.templateKey || 'workspace_triage';
@@ -808,7 +799,6 @@
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#workflowsWorkspace .workflows-builder-card'), 'workflowCreditReceipt');
             if (templateSelect) templateSelect.value = 'workspace_triage';
             loadTemplate('workspace_triage', false);
-            renderHistory();
         },
         closeExecModal: () => {
             const execModal = document.getElementById('workflowExecModal');
@@ -819,6 +809,16 @@
             }
         }
     };
+
+    window.addEventListener('jevexa:auth-changed', event => {
+        const next = event.detail?.user?.id || 'guest';
+        if (next === workspaceOwner) return;
+        workspaceOwner = next;
+        state.runs = (loadCachedWorkflowRuns() || []).filter(run => run.id !== 'run_init_1');
+        const note = document.getElementById('workflowInputNote');
+        if (note) note.value = '';
+        restoreWorkflow();
+    });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

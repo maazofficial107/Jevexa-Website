@@ -419,6 +419,9 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Cli
     assert.equal(await cdp.eval(`window.__LAST_COPIED`), "Generated Sample Article");
     assert.equal(await cdp.eval(`document.getElementById('toast').classList.contains('show')`), true);
 
+    for (const key of ["ocr", "social", "analytics", "data"]) {
+      assert.equal(await cdp.eval(`window.JEVEXA_LOAD_WORKSPACE_MODULE('${key}')`), true);
+    }
     for (const [btnId, prepExpr] of [
       ["ocrCopyJsonBtn", ""],
       ["ocrCopyTextBtn", ""],

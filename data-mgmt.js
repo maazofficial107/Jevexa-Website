@@ -374,6 +374,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             if (t.btn) {
                 t.btn.classList.toggle('active', isActive);
                 t.btn.setAttribute('aria-selected', String(isActive));
+                t.btn.tabIndex = isActive ? 0 : -1;
             }
             if (t.pane) {
                 t.pane.classList.toggle('active', isActive);
@@ -568,6 +569,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                 }
                 const err = new Error(result.error || 'Failed to clean dataset.');
                 err.status = res.status;
+                err.unconfirmedSettlement = result?.unconfirmedSettlement === true;
                 throw err;
             }
 
@@ -598,7 +600,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             }
             window.showToast?.('Dataset cleaned and normalized successfully!');
         } catch (err) {
-            if (err?.status && err.status >= 400 && err.status < 500) {
+            if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
                 window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(dataPreviewContainer, 'dataCreditReceipt');
                 if (statusEl) {
                     statusEl.textContent = err.message || 'Could not clean dataset.';
@@ -632,6 +634,13 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
 
     function handleDataFile(file) {
         if (!file) return;
+        if (file.size > 15 * 1024 * 1024) {
+            if (statusEl) {
+                statusEl.textContent = 'Choose a CSV, TSV, or JSON file under 15 MB.';
+                statusEl.className = 'data-status-msg error';
+            }
+            return;
+        }
         if (file.size === 0) {
             if (statusEl) {
                 statusEl.textContent = `File "${file.name}" is empty (0 bytes). Please upload a CSV, TSV, or JSON file with records.`;
@@ -825,8 +834,12 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
         bindSafe(copyClipboardBtn, 'click', async () => {
             if (!ensureCleanedRecordsForExport()) return;
             const headers = Object.keys(state.cleanedRecords[0] || {});
-            const rows = state.cleanedRecords.map(r => headers.map(h => String(r[h] ?? '')).join('\t'));
-            const tsv = [headers.join('\t'), ...rows].join('\n');
+            const tsvCell = value => {
+                const text = String(value ?? '').replace(/[\t\r\n]+/g, ' ');
+                return /^\s*[=+@-]/.test(text) ? "'" + text : text;
+            };
+            const rows = state.cleanedRecords.map(row => headers.map(key => tsvCell(row[key])).join('\t'));
+            const tsv = [headers.map(tsvCell).join('\t'), ...rows].join('\n');
             const ok = typeof window.JEVEXA_COPY_TO_CLIPBOARD === 'function'
                 ? await window.JEVEXA_COPY_TO_CLIPBOARD(tsv, {
                     button: copyClipboardBtn,

@@ -35,23 +35,8 @@ const urls = [
   'https://jevexaai.com/assets/js/nav-auth.min.js',
   'https://jevexaai.com/assets/js/script.min.js',
   'https://jevexaai.com/assets/js/credits.min.js',
-  // CSS Assets
-  'https://jevexaai.com/styles.css',
-  'https://jevexaai.com/premium.css',
-  // Client Controllers for all 10 Services
-  'https://jevexaai.com/script.js',
-  'https://jevexaai.com/credits.js',
-  'https://jevexaai.com/content.js',
-  'https://jevexaai.com/crm.js',
-  'https://jevexaai.com/outreach.js',
-  'https://jevexaai.com/ocr.js',
-  'https://jevexaai.com/social.js',
-  'https://jevexaai.com/analytics.js',
-  'https://jevexaai.com/team.js',
-  'https://jevexaai.com/workflows.js',
-  'https://jevexaai.com/data-mgmt.js',
-  'https://jevexaai.com/support.js',
-  'https://jevexaai.com/premium.js',
+  ...['content', 'crm', 'outreach', 'ocr', 'social', 'analytics', 'team', 'workflows', 'data-mgmt', 'support', 'premium', 'studio-truth']
+    .map(name => `https://jevexaai.com/assets/js/${name}.min.js`),
   // Dynamic Worker Endpoints
   'https://jevexaai.com/config.js',
   'https://jevexaai.com/api/health'
@@ -85,6 +70,7 @@ async function checkUrlRaw(url, options = {}) {
     req.on('error', (err) => {
       resolve({ url, method, status: 'ERROR', error: err.message, data: '' });
     });
+    req.setTimeout(15000, () => req.destroy(new Error('Verification timed out')));
     req.end();
   });
 }
@@ -122,6 +108,7 @@ async function checkUrl(url, options = {}, maxRedirects = 3) {
     req.on('error', (err) => {
       resolve({ url, method, status: 'ERROR', error: err.message, data: '' });
     });
+    req.setTimeout(15000, () => req.destroy(new Error('Verification timed out')));
     req.end();
   });
 }
@@ -137,7 +124,7 @@ async function verifyLive() {
     const res = await checkUrl(url);
     const pass = res.status === 200 || res.status === 304;
     if (!pass) allOk = false;
-    if (url.endsWith('styles.css') && res.etag) {
+    if (url.endsWith('bundle.min.css') && res.etag) {
       stylesEtag = res.etag;
     }
     console.log(`${pass ? '✅' : '❌'} ${res.status} [${res.contentType}] ${url}`);
@@ -169,8 +156,7 @@ async function verifyLive() {
     'https://jevexaai.com/service-delivery-policy',
     'https://jevexaai.com/checkout',
     'https://jevexaai.com/admin',
-    'https://jevexaai.com/styles.css',
-    'https://jevexaai.com/premium.css'
+    'https://jevexaai.com/assets/bundle.min.css'
   ];
   for (const hUrl of headUrls) {
     const res = await checkUrl(hUrl, { method: 'HEAD' });
@@ -188,12 +174,12 @@ async function verifyLive() {
 
   // 4. Conditional Request 304
   if (stylesEtag) {
-    const condRes = await checkUrl('https://jevexaai.com/styles.css', {
+    const condRes = await checkUrl('https://jevexaai.com/assets/bundle.min.css', {
       headers: { 'If-None-Match': stylesEtag }
     });
     const condPass = condRes.status === 304 || condRes.status === 200;
     if (!condPass) allOk = false;
-    console.log(`${condPass ? '✅' : '❌'} CONDITIONAL ${condRes.status} https://jevexaai.com/styles.css`);
+    console.log(`${condPass ? '✅' : '❌'} CONDITIONAL ${condRes.status} https://jevexaai.com/assets/bundle.min.css`);
   }
 
   // 5. Payload Validation

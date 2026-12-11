@@ -6,6 +6,10 @@
 (() => {
     'use strict';
 
+    let workspaceOwner = window.JEVEXA_WORKSPACE_OWNER?.() || 'guest';
+    const scopedKey = key => `${key}:${workspaceOwner}`;
+
+
     const bindSafe = (target, type, handler, options) => {
         if (!target) return;
         if (window.JEVEXA_SAFE_INTERACTION?.bind) {
@@ -74,7 +78,7 @@
 
     function loadCachedTeamMembers() {
         try {
-            const raw = localStorage.getItem(MEMBERS_STORAGE_KEY);
+            const raw = localStorage.getItem(scopedKey(MEMBERS_STORAGE_KEY));
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -85,7 +89,7 @@
 
     function loadCachedAuditLogs() {
         try {
-            const raw = localStorage.getItem(AUDIT_STORAGE_KEY);
+            const raw = localStorage.getItem(scopedKey(AUDIT_STORAGE_KEY));
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -96,14 +100,14 @@
 
     function saveCachedTeam() {
         try {
-            localStorage.setItem(MEMBERS_STORAGE_KEY, JSON.stringify(state.members));
-            localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(state.auditLogs));
+            localStorage.setItem(scopedKey(MEMBERS_STORAGE_KEY), JSON.stringify(state.members));
+            localStorage.setItem(scopedKey(AUDIT_STORAGE_KEY), JSON.stringify(state.auditLogs));
         } catch (_) {}
     }
 
     const state = {
-        members: loadCachedTeamMembers() || [...DEFAULT_MEMBERS],
-        auditLogs: loadCachedAuditLogs() || [...DEFAULT_AUDIT_LOGS],
+        members: loadCachedTeamMembers() || (workspaceOwner === 'guest' ? [...DEFAULT_MEMBERS] : []),
+        auditLogs: loadCachedAuditLogs() || (workspaceOwner === 'guest' ? [...DEFAULT_AUDIT_LOGS] : []),
         maxSeats: 3,
         userTier: 'free',
         isLoading: false
@@ -181,7 +185,7 @@
 
     async function fetchTeamMembers() {
         const session = await getSession();
-        if (!session) return;
+        if (!session) return false;
 
         try {
             const res = await fetchWithTimeout('/api/team/members', {
@@ -189,6 +193,7 @@
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok && Array.isArray(data.members)) {
+                if (workspaceOwner !== session.user.id) return false;
                 state.members = data.members;
                 state.maxSeats = data.maxSeats || 3;
                 state.userTier = data.tier || 'free';
@@ -206,37 +211,45 @@
                         note: 'Included in plan'
                     }
                 );
+                return true;
             } else if (!res.ok) {
                 setAdminStatus(data.error || 'Could not load team members from server.', 'error');
             }
         } catch (err) {
             console.warn('Failed to load team members from API:', err);
         }
+        return false;
     }
 
     async function fetchAuditLogs() {
         const session = await getSession();
-        if (!session) return;
+        if (!session) return false;
 
         try {
             const res = await fetchWithTimeout('/api/team/audit', {
                 headers: { 'Authorization': `Bearer ${session.access_token}` }
             });
             const data = await res.json().catch(() => ({}));
-            if (res.ok && Array.isArray(data.logs) && data.logs.length > 0) {
+            if (res.ok && Array.isArray(data.logs)) {
+                if (workspaceOwner !== session.user.id) return false;
                 state.auditLogs = data.logs;
                 saveCachedTeam();
                 renderAuditLogs();
+                return true;
             }
         } catch (err) {
             console.warn('Failed to load audit logs from API:', err);
         }
+        return false;
     }
 
     // Helper to sync member changes when authenticated
     async function syncTeamMemberMutation(method, payload, query = '') {
+        const owner = workspaceOwner;
         const session = await getSession();
-        if (!session) return { localOnly: true };
+        if (owner !== workspaceOwner) return { error: 'The active account changed.', status: 409 };
+        if (!session && workspaceOwner === 'guest') return { localOnly: true };
+        if (!session || workspaceOwner !== session.user.id) return { error: 'Sign in again to update this directory.', status: 401 };
         try {
             const res = await fetchWithTimeout(`/api/team/members${query}`, {
                 method,
@@ -247,8 +260,9 @@
                 body: payload ? JSON.stringify(payload) : undefined
             });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                return { error: data.error || 'Could not update team member on server.', status: res.status };
+            if (workspaceOwner !== session.user.id) return { error: 'The active account changed.', status: 409 };
+            if (!res.ok || !data.ok) {
+                return { error: data.error || 'Could not confirm this directory change.', status: res.ok ? 503 : res.status };
             }
             return { ok: true, data };
         } catch (err) {
@@ -433,7 +447,7 @@
                     timestamp: new Date().toISOString(),
                     action: "Member Removed",
                     actor: "Workspace Admin",
-                    details: `Revoked workspace access for ${targetEmail}`,
+                    details: `Removed directory entry for ${targetEmail}`,
                     status: "Success"
                 });
                 renderMembers();
@@ -539,8 +553,14 @@
         }
 
         if (submitBtn) submitBtn.disabled = true;
+        const owner = workspaceOwner;
         try {
             const session = await getSession();
+            if (owner !== workspaceOwner || (session && owner !== session.user.id)) return;
+            if (!session && workspaceOwner !== 'guest') {
+                setInviteError('Sign in again to save this member.');
+                return;
+            }
             if (!session) {
                 // Local client provisioning for guest / demo mode
                 const newMember = {
@@ -562,7 +582,7 @@
                 renderMembers();
                 renderAuditLogs();
                 closeInviteModal();
-                setAdminStatus(`Invite saved locally for ${email} as ${role} — sign in to send invitations.`, 'info');
+                setAdminStatus(`Pending member saved on this device for ${email}.`, 'info');
                 window.showToast?.(`Invite saved locally for ${email} — not sent yet.`);
                 return;
             }
@@ -574,31 +594,26 @@
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${session.access_token}`
                     },
-                    body: JSON.stringify({ email, role, currentMemberCount: state.members.length })
+                    body: JSON.stringify({ email, role })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
                     if (res.status === 402 || res.status === 403) {
                         window.JEVEXA_SHOW_UPGRADE_MODAL?.('Pro', 'Team seat expansion');
                     }
-                    const err = new Error(data.error || 'Failed to dispatch invitation.');
+                    const err = new Error(data.error || 'Could not save pending member.');
                     err.status = res.status;
                     throw err;
                 }
 
-                state.members.push(data.member || {
-                    id: 'mem_' + Date.now(),
-                    name: email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-                    email,
-                    role,
-                    status: 'Pending Invite',
-                    last_active_at: new Date().toISOString()
-                });
+                if (!data.member?.id) throw new Error('Could not confirm the saved member. Refresh your roster.');
+                if (workspaceOwner !== session.user.id) return;
+                state.members.push(data.member);
                 state.auditLogs.unshift({
                     timestamp: new Date().toISOString(),
                     action: "Member Invited",
                     actor: "Workspace Admin",
-                    details: `Dispatched workspace invitation to ${email} as ${role}`,
+                    details: `Recorded pending membership for ${email} as ${role}`,
                     status: "Success"
                 });
                 saveCachedTeam();
@@ -617,37 +632,16 @@
                         note: 'Included in plan'
                     }
                 );
-                setAdminStatus(`Invitation sent to ${email} as ${role} (${state.members.length}/${state.maxSeats} seats used).`, 'success');
-                window.showToast?.(`Invitation sent to ${email} as ${role}!`);
+                setAdminStatus(`Pending member saved for ${email} as ${role} (${state.members.length}/${state.maxSeats} seats used).`, 'success');
+                window.showToast?.(`Pending member saved for ${email} as ${role}!`);
             } catch (err) {
                 if (err?.status && err.status >= 400) {
                     setInviteError(err.message || 'Could not invite team member.');
                     window.showToast?.(err.message || 'Could not invite team member.');
                     return;
                 }
-                console.warn('API invite failed, using local member addition:', err);
-                const fallbackMember = {
-                    id: 'mem_' + Date.now(),
-                    name: email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
-                    email,
-                    role,
-                    status: 'Pending Invite',
-                    last_active_at: new Date().toISOString()
-                };
-                state.members.push(fallbackMember);
-                state.auditLogs.unshift({
-                    timestamp: new Date().toISOString(),
-                    action: "Member Invited",
-                    actor: "Workspace Admin",
-                    details: `Saved pending invite locally for ${email} as ${role} (not sent)`,
-                    status: "Local"
-                });
-                saveCachedTeam();
-                renderMembers();
-                renderAuditLogs();
-                closeInviteModal();
-                setAdminStatus(`Invitation saved locally for ${email} as ${role} — not sent yet.`, 'info');
-                window.showToast?.(`Invitation saved locally for ${email} — not sent yet.`);
+                console.warn('Pending member could not be confirmed:', err);
+                setInviteError(err.message || 'Could not confirm this change. Refresh the roster before trying again.');
             }
         } finally {
             if (submitBtn) submitBtn.disabled = false;
@@ -689,11 +683,11 @@
             if (icon) icon.classList.add('fa-spin');
             renderMembers();
             renderAuditLogs();
-            await Promise.allSettled([fetchTeamMembers(), fetchAuditLogs()]);
+            const [roster, audit] = await Promise.all([fetchTeamMembers(), fetchAuditLogs()]);
             setTimeout(() => {
                 if (icon) icon.classList.remove('fa-spin');
                 const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                window.showToast?.(`Workspace team and audit log refreshed at ${nowTime}!`);
+                window.showToast?.(roster && audit ? `Team directory refreshed at ${nowTime}.` : 'Could not refresh the full directory. Check your connection and sign-in.');
             }, 300);
         });
 
@@ -754,10 +748,21 @@
                 'teamCreditReceipt'
             );
             closeInviteModal();
-            renderMembers();
-            renderAuditLogs();
         }
     };
+
+    window.addEventListener('jevexa:auth-changed', event => {
+        const next = event.detail?.user?.id || 'guest';
+        if (next === workspaceOwner) return;
+        workspaceOwner = next;
+        state.members = loadCachedTeamMembers() || (next === 'guest' ? [...DEFAULT_MEMBERS] : []);
+        state.auditLogs = loadCachedAuditLogs() || (next === 'guest' ? [...DEFAULT_AUDIT_LOGS] : []);
+        state.maxSeats = 3;
+        state.userTier = 'free';
+        renderMembers();
+        renderAuditLogs();
+        if (next !== 'guest') { void fetchTeamMembers(); void fetchAuditLogs(); }
+    });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

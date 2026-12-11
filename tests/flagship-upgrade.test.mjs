@@ -125,8 +125,8 @@ test("Phase 1: Auth triggers, tabs, 4s timeout guard, and zero document.write", 
   assert.match(indexHtml, /id="signupNameError"/);
   assert.match(indexHtml, /id="loginEmailError"/);
   assert.match(indexHtml, /id="loginPasswordError"/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/crm\.min\.js(\?v=[^"]+)?"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/analytics\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.doesNotMatch(indexHtml, /<script defer src="\/assets\/js\/crm\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.doesNotMatch(indexHtml, /<script defer src="\/assets\/js\/analytics\.min\.js(\?v=[^"]+)?"><\/script>/);
 
   assert.match(scriptJs, /async function fetchSessionWithTimeoutAndRetry\(\{ timeoutMs = 4000, maxRetries = 2 \}/);
   assert.match(scriptJs, /window\.JEVEXA_GET_SESSION = fetchSessionWithTimeoutAndRetry/);
@@ -145,6 +145,8 @@ test("Phase 3: Worker /api/chat/sessions lifecycle and fast Groq failover profil
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "pro@jevexaai.com" });
     if (url.pathname === "/rest/v1/chat_sessions") {
       if (options.method === "POST") {
+        assert.equal(options.headers.get("Authorization"), "Bearer tok");
+        assert.equal(options.headers.get("apikey"), baseEnv.SUPABASE_ANON_KEY);
         storedSession = JSON.parse(options.body);
         return Response.json([storedSession], { status: 201 });
       }

@@ -97,73 +97,25 @@
         let requestId;
         try {
             requestId = localStorage.getItem(pendingRequestKey(session.user.id));
-        } catch (error) {
-            console.error('Could not read pending content request:', error);
-            setStatus('Could not verify an earlier content request. Do not generate again until your account history is available.', 'error');
-            return true;
-        }
-        if (!requestId) return false;
-
-        let result;
-        try {
-            result = await supabaseClient
-                .from('credit_reservations')
-                .select('status,reserved_credits,charged_credits,created_at')
-                .eq('user_id', session.user.id)
-                .eq('request_id', requestId)
-                .maybeSingle();
-        } catch (error) {
-            console.warn('Could not check pending content reservation:', error);
-            return false;
-        }
-        if (result.error || !result.data) {
-            forgetPendingRequest(session, requestId);
-            setStatus('No active reservation is held for the previous request. You can generate content.');
-            return false;
-        }
-        if (result.data.status === 'reserved') {
-            const reservationTime = result.data.created_at ? new Date(result.data.created_at).getTime() : Date.now();
-            const ageMs = Date.now() - reservationTime;
-            if (ageMs > 15000) {
-                try {
-                    const recRes = await fetch('/api/credits/reconcile', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${session.access_token}`
-                        },
-                        body: JSON.stringify({ requestId })
-                    });
-                    const recData = await recRes.json().catch(() => ({}));
-                    if (recRes.ok && recData?.released) {
-                        forgetPendingRequest(session, requestId);
-                        setStatus(`Stale request ${requestId} was auto-reconciled (${result.data.reserved_credits} credits released). Ready to generate.`);
-                        return false;
-                    }
-                } catch (recErr) {
-                    console.warn('Content auto-reconciliation call:', recErr);
-                }
-                if (ageMs > 30000) {
-                    forgetPendingRequest(session, requestId);
-                    setStatus('Stale generation hold expired and was safely cleared.');
-                    return false;
-                }
-                setStatus('Previous credit hold is still reconciling. Please retry in a few seconds.', 'info');
-                return true;
+            if (!requestId) return false;
+            const res = await fetch('/api/credits/reconcile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                body: JSON.stringify({ requestId }),
+                signal: AbortSignal.timeout(10000)
+            });
+            if (!res.ok) throw new Error('History unavailable');
+            const result = await res.json();
+            if (['missing', 'settled', 'released'].includes(result.status)) {
+                forgetPendingRequest(session, requestId);
+                setStatus(result.status === 'missing' ? 'No reservation was recorded.' : `Previous request ${result.status}. Check your credit history for details.`);
+                return false;
             }
-            setStatus('A previous generation is still finalizing. Please wait a few seconds and try again.', 'info');
-            return true;
+            setStatus(`Credit reservation pending. If it persists, give support request ID ${requestId}.`);
+        } catch {
+            setStatus('Your previous request is awaiting confirmation. Check again when your credit history is available.');
         }
-        if (result.data.status === 'settled' || result.data.status === 'released') {
-            const previousStatus = result.data.status === 'settled'
-                ? `settled for ${result.data.charged_credits} credits`
-                : 'released; its reserved credits were returned';
-            forgetPendingRequest(session, requestId);
-            setStatus(`Previous request ${previousStatus}. Check your balance or generate again.`);
-            return false;
-        }
-        forgetPendingRequest(session, requestId);
-        return false;
+        return true;
     }
 
     function createRequestId() {
@@ -549,11 +501,11 @@
                 clearContentProcessing();
                 if (payload?.content && typeof payload.content === 'string' && payload.content.trim()) {
                     output.textContent = cleanGeneratedContent(payload.content);
-                    forgetPendingRequest(session, requestId);
+                    rememberPendingRequest(session, requestId);
                     copyButton.disabled = false;
                     downloadButton.disabled = false;
                     if (downloadMdButton) downloadMdButton.disabled = false;
-                    setStatus('Content generated successfully! (Credits will reconcile automatically).', 'success');
+                    setStatus('Content is ready. Credit settlement is pending.', 'info');
                     if (typeof window.JEVEXA_SETTINGS?.refreshCredits === 'function') {
                         try {
                             await window.JEVEXA_SETTINGS.refreshCredits();

@@ -5,6 +5,10 @@
  */
 (() => {
     'use strict';
+
+    let workspaceOwner = window.JEVEXA_WORKSPACE_OWNER?.() || 'guest';
+    const scopedKey = key => `${key}:${workspaceOwner}`;
+
     if (window.JEVEXA_SOCIAL) return; // single authoritative calendar handler
 
     const bindSafe = (target, type, handler, options) => {
@@ -74,7 +78,7 @@
 
     function loadCachedCalendar() {
         try {
-            const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
+            const raw = localStorage.getItem(scopedKey(CALENDAR_STORAGE_KEY));
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed) && parsed.length > 0) {
@@ -94,7 +98,7 @@
 
     function saveCachedCalendar() {
         try {
-            localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(state.scheduledCalendar));
+            localStorage.setItem(scopedKey(CALENDAR_STORAGE_KEY), JSON.stringify(state.scheduledCalendar));
         } catch (_) {}
     }
 
@@ -638,6 +642,7 @@
                 }
                 const err = new Error(result.error || 'Failed to generate social media content.');
                 err.status = res.status;
+                err.unconfirmedSettlement = result?.unconfirmedSettlement === true;
                 throw err;
             }
 
@@ -668,7 +673,7 @@
             }
             window.showToast?.('Social post generated!');
         } catch (err) {
-            if (err?.status && err.status >= 400 && err.status < 500) {
+            if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
                 window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(previewContainer, 'socialCreditReceipt');
                 if (statusEl) {
                     statusEl.textContent = err.message || 'Could not generate social post.';
@@ -951,6 +956,15 @@
             renderCalendar();
         }
     };
+
+    window.addEventListener('jevexa:auth-changed', event => {
+        const next = event.detail?.user?.id || 'guest';
+        if (next === workspaceOwner) return;
+        workspaceOwner = next;
+        window.JEVEXA_SOCIAL.resetOnLogout();
+        state.scheduledCalendar = loadCachedCalendar() || [];
+        renderCalendar();
+    });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

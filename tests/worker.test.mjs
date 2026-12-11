@@ -512,7 +512,7 @@ test("local development uses the Worker on port 8788 and ignores local credentia
   const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const wranglerConfig = JSON.parse(await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
   const gitignore = await readFile(new URL("../.gitignore", import.meta.url), "utf8");
-  assert.equal(packageJson.scripts.dev, "wrangler dev --persist-to ../.jevexa-wrangler-state");
+  assert.equal(packageJson.scripts.dev, "wrangler dev --assets ./ --persist-to ../.jevexa-wrangler-state");
   assert.equal(wranglerConfig.dev.port, 8788);
   assert.match(gitignore, /^\.dev\.vars\*/m);
   assert.match(gitignore, /^\.env\.\*/m);
@@ -624,7 +624,7 @@ test("credit UI starts without a fabricated balance and displays only persisted 
   assert.match(script, /\.select\('balance'\)[\s\S]*?\.eq\('user_id', user\.id\)/);
   assert.doesNotMatch(script, /settingsUsed|updateCreditsSettingsUI|monthly_allowance\s*-\s*balance/i);
   assert.match(credits, /localStorage\.setItem\(pendingRequestKey\(session\.user\.id\), requestId\)/);
-  assert.match(credits, /from\('credit_reservations'\)[\s\S]*?\.eq\('request_id', requestId\)/);
+  assert.match(credits, /fetch\('\/api\/credits\/reconcile'[\s\S]*?JSON\.stringify\(\{ requestId \}\)/);
   assert.match(credits, /title\.textContent = transaction\.description/);
   assert.match(credits, /list\.replaceChildren\(message\)/);
 });
@@ -804,8 +804,8 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<pre id="contentOutput"/);
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
-  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js?v=r12-20261211"></script>'), html.indexOf('<script src="/credits.js"></script>'));
-  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js?v=r12-20261211"></script>'), html.indexOf('<script src="/content.js"></script>'));
+  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js?v=r13-20261211"></script>'), html.indexOf('<script src="/credits.js"></script>'));
+  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js?v=r13-20261211"></script>'), html.indexOf('<script src="/content.js"></script>'));
   assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
@@ -1225,7 +1225,8 @@ test("successful OpenRouter usage settles fixed tier credits exactly once", asyn
       assert.equal(args.p_user_id, userId);
       assert.equal(args.p_request_id, requestId);
       assert.equal(args.p_usage_tokens, 1100);
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      assert.equal(args.p_extra_credits, 2);
+      return Response.json({ ok: true, charged_credits: 1, total_charged_credits: 3, balance: 97 });
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
@@ -1279,7 +1280,8 @@ test("chat tier access, model selection, attachments, and history are enforced s
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       assert.equal(JSON.parse(options.body).p_usage_tokens, 300);
-      return Response.json({ ok: true, charged_credits: 3, balance: 97 });
+      assert.equal(JSON.parse(options.body).p_extra_credits, 1);
+      return Response.json({ ok: true, charged_credits: 3, total_charged_credits: 4, balance: 96 });
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   }, null, "pro");
@@ -1727,7 +1729,7 @@ test("settlement errors keep the reservation held and never report a successful 
     const payload = await response.json();
     assert.equal(response.status, 503);
     assert.equal(payload.creditsCharged, undefined);
-    assert.match(payload.error, /reservation remains held/i);
+    assert.equal(payload.unconfirmedSettlement, true);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
   } finally {
     mock.restore();
@@ -1755,7 +1757,7 @@ test("settlement cannot charge more than the confirmed reservation", async () =>
     const payload = await response.json();
     assert.equal(response.status, 503);
     assert.equal(payload.creditsCharged, undefined);
-    assert.match(payload.error, /reservation remains held/i);
+    assert.equal(payload.unconfirmedSettlement, true);
   } finally {
     mock.restore();
   }
@@ -1782,7 +1784,7 @@ test("settlement HTTP success without confirmed charge details is not reported a
     const payload = await response.json();
     assert.equal(response.status, 503);
     assert.equal(payload.creditsCharged, undefined);
-    assert.match(payload.error, /reservation remains held/i);
+    assert.equal(payload.unconfirmedSettlement, true);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
   } finally {
     mock.restore();
@@ -2008,7 +2010,7 @@ test("upgrade click closes active workspace, drawers and modals and scrolls to p
   assert.match(html, /id="upgradeModalPlans"/);
 });
 
-test("stale reconciliation lock auto-recovery, endpoint routing and resilient chat response", async () => {
+test("reservation status lookup, endpoint routing and resilient chat response", async () => {
   const workerJs = await readFile(new URL("../worker.js", import.meta.url), "utf8");
   const credits = await readFile(new URL("../credits.js", import.meta.url), "utf8");
   const content = await readFile(new URL("../content.js", import.meta.url), "utf8");
@@ -2016,9 +2018,9 @@ test("stale reconciliation lock auto-recovery, endpoint routing and resilient ch
 
   assert.match(workerJs, /url\.pathname === "\/api\/credits\/reconcile"/);
   assert.match(workerJs, /url\.pathname === "\/api\/ai\/chat"/);
-  assert.match(credits, /ageMs > 15000/);
+  assert.doesNotMatch(credits, /Stale credit hold expired/);
   assert.match(credits, /\/api\/credits\/reconcile/);
-  assert.match(content, /ageMs > 15000/);
+  assert.doesNotMatch(content, /Stale generation hold expired/);
   assert.match(content, /\/api\/credits\/reconcile/);
   assert.match(credits, /AI chat • Online/);
   assert.match(html, /id="chatbotStatusText"/);
@@ -2028,9 +2030,10 @@ test("stale reconciliation lock auto-recovery, endpoint routing and resilient ch
 
   // Test /api/credits/reconcile route with mock
   const mock = mockFetch((url, options) => {
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
-      assert.equal(JSON.parse(options.body).p_request_id, "b53a11ac-3a9f-4bfb-a758-27159cb16144");
-      return Response.json({ ok: true, balance: 100 });
+    if (url.pathname === "/rest/v1/credit_reservations") {
+      assert.equal(url.searchParams.get("request_id"), "eq.b53a11ac-3a9f-4bfb-a758-27159cb16144");
+      assert.equal(url.searchParams.get("user_id"), `eq.${userId}`);
+      return Response.json([{ status: "released" }]);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
@@ -2058,7 +2061,7 @@ test("support AI accurately answers full studio FAQs (plans, credits, tools, rec
     { q: "How much does Ultra cost annually?", expect: [/Ultra/i, /20%/] },
     { q: "What does chat cost per message on Lite and Pro?", expect: [/Lite/i, /Pro/i, /500 token|credit/i] },
     { q: "What tools are live today versus planned?", expect: [/AI Chat/i, /Content Generation/i, /6 Guest-Accessible Tools/i] },
-    { q: "How do I fix awaiting safe reconciliation lock?", expect: [/awaiting reconciliation|reconcil|hold/i, /release/i] },
+    { q: "How do I fix awaiting safe reconciliation lock?", expect: [/reservation/i, /request ID/i] },
     { q: "Who can I contact for human support?", expect: [/Contact Human Support|Talk to Human/i, /24 hours/i] }
   ];
 
@@ -3664,7 +3667,7 @@ test("stability: Content Generation succeeds cleanly and fails over seamlessly t
   }
 });
 
-test("stability: client pending-request recovery auto-reconciles stale hold and never deadlocks subsequent user messages", async () => {
+test("stability: client pending-request recovery preserves active reservations until settlement", async () => {
   const scriptContent = await readFile(new URL("../credits.js", import.meta.url), "utf8");
   const contentJs = await readFile(new URL("../content.js", import.meta.url), "utf8");
 
@@ -3685,6 +3688,10 @@ test("stability: client pending-request recovery auto-reconciles stale hold and 
     if (url.pathname === "/auth/v1/user") {
       return Response.json({ id: userId });
     }
+    if (url.pathname === "/rest/v1/credit_reservations") {
+      assert.equal(url.searchParams.get("user_id"), `eq.${userId}`);
+      return Response.json([{ status: "reserved" }]);
+    }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       releaseCalled = true;
       assert.equal(JSON.parse(options.body).p_request_id, "9f6d785d-5e07-434c-b64b-5565458a7ddc");
@@ -3701,9 +3708,9 @@ test("stability: client pending-request recovery auto-reconciles stale hold and 
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.ok, true);
-    assert.equal(data.released, true);
-    assert.equal(data.status, "released");
-    assert.equal(releaseCalled, true);
+    assert.equal(data.released, false);
+    assert.equal(data.status, "reserved");
+    assert.equal(releaseCalled, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -5719,8 +5726,8 @@ test("mini crm & email outreach workspaces are configured, live, and compliant",
   assert.match(html, /id="crmTableContainer"/);
   assert.match(html, /id="crmContactModal"/);
   assert.match(html, /id="crmContactDrawer"/);
-  assert.match(html, /src="\/assets\/js\/crm\.min\.js(\?v=[^"]+)?"/);
-  assert.match(html, /src="\/assets\/js\/outreach\.min\.js(\?v=[^"]+)?"/);
+  assert.match(script, /src: '\/assets\/js\/crm\.min\.js(\?v=[^']+)?'/);
+  assert.match(script, /src: '\/assets\/js\/outreach\.min\.js(\?v=[^']+)?'/);
 
   // 4. SQL Migration
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.crm_leads/);
@@ -5885,8 +5892,7 @@ test("Worker Credit Metering & Fallback: Robust CRM scoring without tier pricing
   // 1. CRM Score Fallback cascade & pricing resilience
   assert.match(workerJs, /const needsCrmFallback = !reservationResponse\.ok \|\| \(reservation && !reservation\.ok && reservation\.error !== "insufficient_credits"/);
   assert.match(workerJs, /p_service:\s*"ai_chat"/);
-  assert.match(workerJs, /const needsDirectCrmFallback = !reservationResponse\.ok \|\| \(reservation && !reservation\.ok/);
-  assert.match(workerJs, /fallbackDirect:\s*true/);
+  assert.doesNotMatch(workerJs, /fallbackDirect:\s*true/);
 
   // 2. Multi-provider priority order: Gemini -> Groq -> OpenRouter
   assert.match(workerJs, /const primaryIsGroq = env\?\.AI_PRIMARY_PROVIDER === "groq";/);
@@ -5897,7 +5903,7 @@ test("Worker Credit Metering & Fallback: Robust CRM scoring without tier pricing
 
   // 4. Idempotent settlement and profile balance synchronization
   assert.match(workerJs, /await callCreditRpc\(cfg,\s*"jevexa_credit_settle"/);
-  assert.match(workerJs, /await syncUserCreditsAndProfile\(cfg,\s*user\.id,\s*remainingCredits\)/);
+  assert.doesNotMatch(workerJs, /syncUserCreditsAndProfile/);
 });
 
 test("Mini CRM: 100% zoom responsiveness, fast splash dismissal, and instant cache hydration", async () => {
@@ -6255,12 +6261,12 @@ test("all 6 unlocked workspace HTML structures and client controllers are wired 
   assert.match(html, /id="dataWorkspace"/);
 
   // Script tags in index.html
-  assert.match(html, /src="\/assets\/js\/ocr\.min\.js(\?v=[^"]+)?"/);
-  assert.match(html, /src="\/assets\/js\/social\.min\.js(\?v=[^"]+)?"/);
-  assert.match(html, /src="\/assets\/js\/analytics\.min\.js(\?v=[^"]+)?"/);
-  assert.match(html, /src="\/assets\/js\/team\.min\.js(\?v=[^"]+)?"/);
-  assert.match(html, /src="\/assets\/js\/workflows\.min\.js(\?v=[^"]+)?"/);
-  assert.match(html, /src="\/assets\/js\/data-mgmt\.min\.js(\?v=[^"]+)?"/);
+  assert.match(script, /src: '\/assets\/js\/ocr\.min\.js(\?v=[^']+)?'/);
+  assert.match(script, /src: '\/assets\/js\/social\.min\.js(\?v=[^']+)?'/);
+  assert.match(script, /src: '\/assets\/js\/analytics\.min\.js(\?v=[^']+)?'/);
+  assert.match(script, /src: '\/assets\/js\/team\.min\.js(\?v=[^']+)?'/);
+  assert.match(script, /src: '\/assets\/js\/workflows\.min\.js(\?v=[^']+)?'/);
+  assert.match(script, /src: '\/assets\/js\/data-mgmt\.min\.js(\?v=[^']+)?'/);
 
   // Global controller exposures
   assert.match(ocrJs, /window\.JEVEXA_OCR\s*=/);
@@ -6445,6 +6451,7 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, settle token
 
 test("Team Management: enforces seat limits based on plan tier", async () => {
   const mock = mockFetch(async (url, options) => {
+    if (url.pathname === "/rest/v1/team_members") return Response.json([{ email: "one@example.com" }, { email: "two@example.com" }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, reserved_credits: 1, balance: 99, account_tier: "free" });
     }
@@ -6452,12 +6459,12 @@ test("Team Management: enforces seat limits based on plan tier", async () => {
   }, () => Response.json({ id: userId }), "free");
 
   try {
-    // Free plan has max 3 seats. When currentMemberCount is 3, invite must be rejected with 402/Seat limit
+    // Free plan has max 3 seats. When the owner and two stored members occupy every seat, invite must be rejected with 402/Seat limit
     const inviteReq = makeRequest("/api/team/invite", {
       body: {
         email: "colleague@example.com",
         role: "Member",
-        currentMemberCount: 3
+        currentMemberCount: 1
       }
     });
     const inviteRes = await worker.fetch(inviteReq, env);
@@ -6518,7 +6525,7 @@ test("Frontend Integration: credit managers, workspace synchronization, and moda
   assert.match(dataJs, /window\.JEVEXA_UPDATE_CREDIT_BALANCE/);
 
   // Team has modal backdrop & Escape key handling and passes member count
-  assert.match(teamJs, /currentMemberCount:\s*state\.members\.length/);
+  assert.doesNotMatch(teamJs, /currentMemberCount:/);
   assert.match(teamJs, /e\.key === 'Escape'/);
   assert.match(teamJs, /window\.JEVEXA_SHOW_UPGRADE_MODAL/);
 });
@@ -6786,9 +6793,9 @@ test("Service 06 Dedicated: User & Admin Management member provisioning, role se
   assert.match(teamJs, /team-status-toggle/);
   assert.match(teamJs, /renderAuditLogs/);
 
-  // Permission matrix in HTML
-  assert.match(html, /Billing &amp; Credit Management/);
-  assert.match(html, /Team Invites &amp; Seat Provisioning/);
+  // Directory labels describe the account boundary accurately.
+  assert.match(html, /Admin, Member and Viewer are labels/);
+  assert.match(html, /Each colleague keeps a separate account and private data/);
 
   // Seat enforcement in worker
   assert.match(workerJs, /teamMaxSeats/);
@@ -7393,3 +7400,51 @@ assert.match(html, /support@jevexaai\.com/, `${rel} must display support email`)
 
 
 
+
+test("route-specific HTML ignores homepage validators and byte ranges for GET and HEAD", async () => {
+  for (const pathname of ["/login", "/tools/ocr-extractor"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const request = new Request(`https://jevexaai.com${pathname}`, {
+        method, headers: { "If-None-Match": '"homepage"', Range: "bytes=0-15" }
+      });
+      const ASSETS = { fetch: async template => {
+        assert.equal(template.headers.has("if-none-match"), false);
+        assert.equal(template.headers.has("range"), false);
+        return new Response(method === "HEAD" ? null : "<html><head><title>Home</title></head><body></body></html>", {
+          headers: { "Content-Type": "text/html", ETag: '"homepage"', "Accept-Ranges": "bytes" }
+        });
+      } };
+      const result = await worker.fetch(request, { ASSETS });
+      assert.equal(result.status, 200);
+      assert.equal(result.headers.has("etag"), false);
+      assert.equal(result.headers.has("accept-ranges"), false);
+      const html = await result.text();
+      if (method === "HEAD") assert.equal(html, "");
+      else assert.match(html, pathname === "/login" ? /Sign In/ : /BreadcrumbList/);
+    }
+  }
+});
+
+test("team directory outages keep legacy member records intact", async () => {
+  const mock = mockFetch(url => {
+    if (url.pathname === "/auth/v1/user") return Response.json({
+      id: userId, email: "owner@example.test",
+      user_metadata: { jevexa_team: { members: [{ email: "member@example.test", role: "Member" }] } }
+    });
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free" }]);
+    if (url.pathname === "/rest/v1/team_members") return new Response(null, { status: 503 });
+    assert.fail(`Unexpected operation on ${url.pathname}`);
+  });
+  try {
+    for (const method of ["GET", "PATCH", "DELETE"]) {
+      const request = new Request("https://jevexaai.com/api/team/members?email=member%40example.test", {
+        method, headers: { Authorization: "Bearer test-token", "Content-Type": "application/json" },
+        body: method === "PATCH" ? JSON.stringify({ email: "member@example.test", role: "Viewer" }) : undefined
+      });
+      assert.equal((await worker.fetch(request, env)).status, 503);
+    }
+    assert.equal(mock.calls.some(call => call.url.pathname.includes("/admin/users/")), false);
+  } finally {
+    mock.restore();
+  }
+});

@@ -1375,17 +1375,18 @@
     const sessionSyncQueue = new Map();
     async function syncChatSessionToServer(method, payload, { keepalive = false } = {}) {
         if (!historyUserId || typeof window.supabaseClient?.auth?.getSession !== 'function') return;
-        const queueKey = payload?.id || '__all__';
+        const ownerId = historyUserId;
+        const queueKey = ownerId;
         const prev = sessionSyncQueue.get(queueKey) || Promise.resolve();
         const next = prev.then(async () => {
             try {
                 const session = await getSession().catch(() => null);
-                if (!session?.access_token) return;
+                if (session?.user?.id !== ownerId || historyUserId !== ownerId || !session.access_token) return;
                 const url = method === 'DELETE'
                     ? (payload?.all ? '/api/chat/sessions?all=true' : `/api/chat/sessions?id=${encodeURIComponent(payload.id)}`)
                     : '/api/chat/sessions';
                 const remotePayload = method === 'DELETE' ? undefined : sanitizeSessionForRemoteSync(payload);
-                await fetch(url, {
+                const response = await fetch(url, {
                     method,
                     keepalive: Boolean(keepalive),
                     headers: {
@@ -1393,10 +1394,14 @@
                         'Authorization': `Bearer ${session.access_token}`
                     },
                     body: method === 'DELETE' ? undefined : JSON.stringify({ session: remotePayload })
-                }).catch(() => {});
-            } catch (_) {}
+                });
+                if (!response.ok) throw new Error('Cloud sync unavailable');
+            } catch {
+                if (historyUserId === ownerId) setStatus(method === 'DELETE' ? 'Cloud deletion is unconfirmed. Reconnect and check your history.' : 'Saved on this device. Cloud sync is pending.');
+            }
         });
-        sessionSyncQueue.set(queueKey, next.catch(() => {}));
+        sessionSyncQueue.set(queueKey, next);
+        next.finally(() => { if (sessionSyncQueue.get(queueKey) === next) sessionSyncQueue.delete(queueKey); });
         return next;
     }
 
@@ -1404,7 +1409,7 @@
         if (!userId) return;
         try {
             const session = await getSession().catch(() => null);
-            if (!session?.access_token || historyUserId !== userId) return;
+            if (session?.user?.id !== userId || !session.access_token || historyUserId !== userId) return;
             const res = await fetch('/api/chat/sessions', {
                 headers: { 'Authorization': `Bearer ${session.access_token}` }
             });
@@ -1984,10 +1989,26 @@
         const DEFAULT_WIDTH = 290;
         const getMaxWidth = () => Math.min(480, Math.floor(window.innerWidth * 0.45));
 
+        const applyWidth = value => {
+            const width = Math.max(MIN_WIDTH, Math.min(getMaxWidth(), Math.round(value)));
+            chatbotWin.style.setProperty('--chat-sidebar-width', `${width}px`);
+            resizer.setAttribute('aria-valuenow', String(width));
+            resizer.setAttribute('aria-valuemax', String(Math.max(MIN_WIDTH, getMaxWidth())));
+            return width;
+        };
+        applyWidth(DEFAULT_WIDTH);
+        resizer.addEventListener('keydown', event => {
+            const width = Number(resizer.getAttribute('aria-valuenow'));
+            const widths = { ArrowLeft: width - 10, ArrowRight: width + 10, Home: MIN_WIDTH, End: getMaxWidth() };
+            if (!Object.hasOwn(widths, event.key)) return;
+            event.preventDefault();
+            const adjusted = applyWidth(widths[event.key]);
+            try { localStorage.setItem('jevexa_chat_sidebar_width', String(adjusted)); } catch (_) {}
+        });
         try {
             const savedWidth = parseInt(localStorage.getItem('jevexa_chat_sidebar_width'), 10);
             if (savedWidth && savedWidth >= MIN_WIDTH && savedWidth <= getMaxWidth()) {
-                chatbotWin.style.setProperty('--chat-sidebar-width', `${savedWidth}px`);
+                applyWidth(savedWidth);
             }
         } catch (_) {}
 
@@ -2013,7 +2034,7 @@
             const deltaX = event.clientX - startX;
             const maxWidth = getMaxWidth();
             const newWidth = Math.max(MIN_WIDTH, Math.min(maxWidth, startWidth + deltaX));
-            chatbotWin.style.setProperty('--chat-sidebar-width', `${newWidth}px`);
+            applyWidth(newWidth);
         };
 
         const onPointerUp = () => {
@@ -2032,7 +2053,7 @@
 
         const onDoubleClick = () => {
             if (window.innerWidth <= 767) return;
-            chatbotWin.style.setProperty('--chat-sidebar-width', `${DEFAULT_WIDTH}px`);
+            applyWidth(DEFAULT_WIDTH);
             try {
                 localStorage.setItem('jevexa_chat_sidebar_width', String(DEFAULT_WIDTH));
             } catch (_) {}
@@ -3598,108 +3619,29 @@
     }
 
     async function reconcilePendingRequest(session) {
-        let requestId = ambiguousRequestId;
-        let storedTimestamp = 0;
+        if (!session?.user?.id) return false;
+        let requestId;
         try {
-            requestId ||= localStorage.getItem(pendingRequestKey(session.user.id));
-            const savedTime = localStorage.getItem(pendingRequestKey(session.user.id) + '_time');
-            if (savedTime) storedTimestamp = Number(savedTime) || 0;
-        } catch (error) {
-            console.error('Could not read pending credit request:', error);
-        }
-        if (!requestId) return false;
-
-        ambiguousRequestId = requestId;
-        let data = null;
-        try {
-            const res = await supabaseClient
-                .from('credit_reservations')
-                .select('status,reserved_credits,charged_credits,created_at')
-                .eq('user_id', session.user.id)
-                .eq('request_id', requestId)
-                .maybeSingle();
-            if (res.error) throw res.error;
-            data = res.data;
-        } catch (error) {
-            console.warn('Reconciliation status check query error:', error);
-            if (storedTimestamp && (Date.now() - storedTimestamp > 30000)) {
+            requestId = ambiguousRequestId || localStorage.getItem(pendingRequestKey(session.user.id));
+            if (!requestId) return false;
+            const res = await fetch('/api/credits/reconcile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                body: JSON.stringify({ requestId }),
+                signal: AbortSignal.timeout(10000)
+            });
+            if (!res.ok) throw new Error('History unavailable');
+            const result = await res.json();
+            if (['missing', 'settled', 'released'].includes(result.status)) {
                 forgetPendingRequest(session);
-                setStatus('Stale credit hold expired. AI chat is ready.');
+                setStatus(result.status === 'missing' ? 'No reservation was recorded.' : `Previous request ${result.status}. Check your credit history for details.`);
                 return false;
             }
-            return false;
+            setStatus(`Credit reservation pending. If it persists, give support request ID ${requestId}.`);
+        } catch {
+            setStatus('Your previous request is awaiting confirmation. Check again when your credit history is available.');
         }
-
-        if (!data) {
-            forgetPendingRequest(session);
-            setStatus('No credit reservation was recorded for the previous request. It is safe to retry.');
-            await refreshDisplayedCredits();
-            return false;
-        }
-
-        if (data.status === 'settled' || data.status === 'released') {
-            const statusText = data.status === 'settled'
-                ? `settled for ${data.charged_credits} credits`
-                : 'released; its reserved credits were returned';
-            forgetPendingRequest(session);
-            setStatus(`Previous request ${statusText}. Your wallet and history have been refreshed.`);
-            await refreshDisplayedCredits();
-            return false;
-        }
-
-        if (data.status === 'reserved') {
-            const reservationTime = data.created_at ? new Date(data.created_at).getTime() : (storedTimestamp || Date.now());
-            const ageMs = Date.now() - reservationTime;
-
-            // Auto-reconciliation: stale holds older than 15 seconds are released safely
-            if (ageMs > 15000) {
-                try {
-                    const reconcileRes = await requestJson('/api/credits/reconcile', session, {
-                        method: 'POST',
-                        body: JSON.stringify({ requestId })
-                    });
-                    if (reconcileRes?.released) {
-                        forgetPendingRequest(session);
-                        await refreshDisplayedCredits();
-                        setStatus(`Stale request ${requestId} was auto-reconciled (${data.reserved_credits} credits released). Chat is ready.`);
-                        return false;
-                    }
-                } catch (recError) {
-                    console.warn('Auto-reconciliation network attempt:', recError);
-                }
-
-                if (ageMs > 30000) {
-                    forgetPendingRequest(session);
-                    await refreshDisplayedCredits();
-                    setStatus('Stale reservation hold expired and was safely cleared. You can now chat.');
-                    return false;
-                }
-            }
-
-            // Immediately auto-reconcile or release so user is never trapped in a deadlocked state
-            try {
-                const recRes = await requestJson('/api/credits/reconcile', session, {
-                    method: 'POST',
-                    body: JSON.stringify({ requestId })
-                });
-                if (recRes?.released) {
-                    forgetPendingRequest(session);
-                    await refreshDisplayedCredits();
-                    setStatus(`Pending hold on request ${requestId} was auto-reconciled (${data.reserved_credits} credits released). Ready to chat.`);
-                    return false;
-                }
-            } catch (err) {
-                console.warn('Immediate reconciliation notice:', err);
-            }
-
-            forgetPendingRequest(session);
-            await refreshDisplayedCredits();
-            setStatus('Previous request status checked. AI chat is ready.');
-            return false;
-        }
-
-        forgetPendingRequest(session);
-        return false;
+        return true;
     }
 
     async function requestJson(url, session, options = {}, retries = 1) {
@@ -4530,8 +4472,8 @@
                     trimConversationToMax(100);
                     appendMessage(replyText, false, conversation.length - 1, replyMeta);
                     persistConversation(session.user.id);
-                    forgetPendingRequest(session);
-                    setStatus('AI reply completed. (Credits will reconcile automatically).');
+                    rememberPendingRequest(session, requestId);
+                    setStatus(`Reply saved. Credit settlement is pending for ${requestId}.`);
                     await refreshDisplayedCredits();
                     return;
                 }
@@ -4543,14 +4485,14 @@
                     try {
                         const stillPending = await reconcilePendingRequest(session);
                         if (!stillPending) {
-                            setStatus('Request could not be confirmed. No credits were charged. You can send another message.');
+                            await refreshDisplayedCredits();
                             if (input && !input.value && displayText) {
                                 input.value = displayText;
                             }
                         }
                     } catch {
-                        forgetPendingRequest(session);
-                        setStatus('Could not verify the interrupted request. You can send another message.');
+                        rememberPendingRequest(session, requestId);
+                        setStatus('Could not verify the interrupted request. Check your credit history.');
                         if (input && !input.value && displayText) {
                             input.value = displayText;
                         }
@@ -4563,26 +4505,7 @@
                     appendMessage(error.message);
                 } else if (error.payload?.requestId && /reservation.*held/i.test(error.message)) {
                     rememberPendingRequest(session, requestId);
-                    setStatus('Checking request status…');
-                    try {
-                        const recRes = await requestJson('/api/credits/reconcile', session, {
-                            method: 'POST',
-                            body: JSON.stringify({ requestId })
-                        });
-                        if (recRes?.released) {
-                            forgetPendingRequest(session);
-                            await refreshDisplayedCredits();
-                            setStatus('Held credits were released. You can send another message.');
-                            if (input && !input.value && displayText) {
-                                input.value = displayText;
-                            }
-                            return;
-                        }
-                    } catch (recErr) {
-                        console.warn('Auto-reconciliation notice:', recErr);
-                    }
-                    setStatus('AI is temporarily busy. Any held credits will clear automatically.');
-                    appendMessage('The previous request was held for safety and will release automatically. Please try again shortly.');
+                    await reconcilePendingRequest(session);
                     if (input && !input.value && displayText) {
                         input.value = displayText;
                     }

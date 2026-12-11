@@ -2036,6 +2036,7 @@
                 }
                 const err = new Error(result.error || 'Failed to generate analytics forecast.');
                 err.status = res.status;
+                err.unconfirmedSettlement = result?.unconfirmedSettlement === true;
                 throw err;
             }
 
@@ -2082,7 +2083,7 @@
             window.showToast?.('Business Analytics forecast generated!');
         } catch (err) {
             const reportCard = document.getElementById('analyticsReportCard');
-            if (err?.status && err.status >= 400 && err.status < 500) {
+            if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
                 window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(reportCard, 'analyticsCreditReceipt');
                 if (el.status) {
                     el.status.textContent = err.message || 'Could not generate analytics forecast.';

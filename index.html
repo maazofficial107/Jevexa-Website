@@ -48,12 +48,10 @@
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://byopcuspgnhwsrmsxqvm.supabase.co" crossorigin>
-    <link rel="dns-prefetch" href="https://api.groq.com">
-    <link rel="dns-prefetch" href="https://generativelanguage.googleapis.com">
 
-    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r12-20261211">
+    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r13-20261211">
     <link rel="preload" as="script" href="/config.js">
-    <link rel="preload" as="script" href="/assets/js/script.min.js?v=r12-20261211">
+    <link rel="preload" as="script" href="/assets/js/script.min.js?v=r13-20261211">
 
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
@@ -61,7 +59,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
 
-    <link rel="stylesheet" href="/assets/bundle.min.css?v=r12-20261211">
+    <link rel="stylesheet" href="/assets/bundle.min.css?v=r13-20261211">
 
     <!-- Anti-Flash Session Hydration: Check persistent auth synchronously before initial paint -->
     <script>
@@ -419,7 +417,7 @@
                         </div>
                         <div class="tool-card-content">
                             <h3 class="tool-card-title">Team Admin</h3>
-                            <p class="tool-card-desc">Role-based permissions, seat limits, and CSV audit exports.</p>
+                            <p class="tool-card-desc">Team roles, seat limits, and CSV audit exports.</p>
                         </div>
                         <div class="tool-card-footer">
                             <span class="tool-card-cta locked"><i class="fas fa-lock" aria-hidden="true"></i> Sign in free <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></span>
@@ -683,7 +681,7 @@
                     <span class="service-chip auth-required"><i class="fas fa-lock"></i> Free sign-in required</span>
                     <div class="feature-icon"><i class="fas fa-users-gear"></i></div>
                     <h3>Team Admin</h3>
-                    <p>Manage team members, role-based access, seat caps, and audit exports after free sign-in.</p>
+                    <p>Manage team members, directory roles, seat caps, and audit exports after free sign-in.</p>
                     <ul class="feature-list">
                         <li><i class="fas fa-check"></i> Free sign-in required (100 credits)</li>
                         <li><i class="fas fa-check"></i> Plan seat limits &amp; role controls</li>
@@ -860,7 +858,7 @@
                                     <button id="contentHistoryBtn" type="button" class="btn btn-outline"><i class="fas fa-clock-rotate-left"></i> History (<span id="contentHistoryCount">0</span>)</button>
                                 </div>
                             </div>
-                            <pre id="contentOutput" tabindex="0" aria-label="Generated content output"></pre>
+                            <pre id="contentOutput" role="region" tabindex="0" aria-label="Generated content output"></pre>
                         </div>
                     </div>
                 </div>
@@ -1453,7 +1451,7 @@
                                     <option value="consulting_statement">Nexus Strategy SOW ($3,750.00)</option>
                                 </select>
                             </div>
-                            <div class="ocr-dropzone glass" id="ocrDropzone" role="button" tabindex="0" aria-label="Upload document file or drag and drop">
+                            <div class="ocr-dropzone glass" id="ocrDropzone" role="group" aria-label="Upload document file or drag and drop">
                                 <i class="fas fa-cloud-arrow-up drop-icon" aria-hidden="true"></i>
                                 <div class="ocr-dropzone-copy">
                                     <span class="ocr-dropzone-main">Drag &amp; drop document, or <button type="button" class="ocr-browse-text" id="ocrBrowseBtn">browse files</button></span>
@@ -1505,10 +1503,10 @@
                         <div class="tool-pane-preview glass">
                             <div class="pane-head">
                                 <span class="crm-ai-tag"><i class="fas fa-table"></i> STRUCTURED RESULT</span>
-                                <div class="ocr-tabs" role="tablist">
-                                    <button type="button" class="btn btn-xs btn-outline active" id="ocrTabStructured">Structured</button>
-                                    <button type="button" class="btn btn-xs btn-outline" id="ocrTabJson">JSON</button>
-                                    <button type="button" class="btn btn-xs btn-outline" id="ocrTabText">Text</button>
+                                <div class="ocr-tabs" role="tablist" aria-label="Document result">
+                                    <button type="button" class="btn btn-xs btn-outline active" id="ocrTabStructured" role="tab" tabindex="0" aria-selected="true" aria-controls="ocrPaneStructured">Structured</button>
+                                    <button type="button" class="btn btn-xs btn-outline" id="ocrTabJson" role="tab" tabindex="-1" aria-selected="false" aria-controls="ocrPaneJson">JSON</button>
+                                    <button type="button" class="btn btn-xs btn-outline" id="ocrTabText" role="tab" tabindex="-1" aria-selected="false" aria-controls="ocrPaneText">Text</button>
                                 </div>
                             </div>
                             <div id="ocrResultCard" class="ocr-result-card glass">
@@ -1522,13 +1520,13 @@
                                         <span id="ocrConfidence" class="ocr-confidence-pill">Demo Data</span>
                                     </div>
                                 </div>
-                                <div id="ocrPaneStructured" class="ocr-tab-pane active">
+                                <div id="ocrPaneStructured" role="tabpanel" aria-labelledby="ocrTabStructured" class="ocr-tab-pane active">
                                     <div class="ocr-meta-grid">
                                         <div><span class="ocr-meta-label">Invoice #</span><strong id="ocrInvoiceNumber">INV-2026-0842</strong></div>
                                         <div><span class="ocr-meta-label">Date</span><span id="ocrDate">2026-10-15</span></div>
                                         <div><span class="ocr-meta-label">Due Date</span><span id="ocrDueDate">2026-11-15</span></div>
                                     </div>
-                                    <div class="ocr-table-wrap">
+                                    <div class="ocr-table-wrap" role="region" aria-label="Extracted line items" tabindex="0">
                                         <table class="ocr-table">
                                             <thead>
                                                 <tr><th>Description</th><th>Qty</th><th>Rate</th><th>Total</th></tr>
@@ -1545,10 +1543,10 @@
                                         <div class="ocr-total-row grand"><span>Grand Total:</span><strong id="ocrTotal">$757.75</strong></div>
                                     </div>
                                 </div>
-                                <div id="ocrPaneJson" class="ocr-tab-pane" hidden>
+                                <div id="ocrPaneJson" role="tabpanel" aria-labelledby="ocrTabJson" class="ocr-tab-pane" hidden>
                                     <pre id="ocrJsonView" class="ocr-code-view">{}</pre>
                                 </div>
-                                <div id="ocrPaneText" class="ocr-tab-pane" hidden>
+                                <div id="ocrPaneText" role="tabpanel" aria-labelledby="ocrTabText" class="ocr-tab-pane" hidden>
                                     <pre id="ocrRawTextView" class="ocr-code-view"></pre>
                                 </div>
                                 <div class="ocr-actions-bar">
@@ -2108,7 +2106,7 @@
                             <span id="analyticsNoticeText">Displaying catalog products and pricing signals from the analyzed store URL.</span>
                         </div>
 
-                        <div class="table-responsive-wrapper analytics-table-wrapper">
+                        <div class="table-responsive-wrapper analytics-table-wrapper" role="region" aria-label="Analytics records" tabindex="0">
                             <table class="analytics-data-table" id="analyticsDataTable">
                                 <thead>
                                     <tr>
@@ -2214,7 +2212,7 @@
                 </div>
                 <div class="workspace-title-group">
                     <h2 class="workspace-tool-name">Team Admin</h2>
-                    <span class="workspace-tool-tagline">Workspace permissions, seat limits, and audit logs</span>
+                    <span class="workspace-tool-tagline">Directory roles, seat limits, and audit logs</span>
                 </div>
             </div>
             <div class="workspace-top-right">
@@ -2222,7 +2220,7 @@
                     <span class="conn-dot" aria-hidden="true"></span>
                     <span class="conn-label"></span>
                 </span>
-                <button type="button" class="btn btn-primary btn-sm" id="teamInviteModalBtn"><i class="fas fa-user-plus"></i> Invite Member</button>
+                <button type="button" class="btn btn-primary btn-sm" id="teamInviteModalBtn"><i class="fas fa-user-plus"></i> Add Member</button>
                 <button type="button" class="workspace-close-btn" id="teamAdminWorkspaceClose" aria-label="Close workspace">
                     <i class="fas fa-xmark"></i>
                 </button>
@@ -2232,8 +2230,8 @@
             <section id="teamTool" class="content-tool-section workspace-mode" aria-labelledby="teamToolTitle">
                 <div class="container workspace-container">
                     <div class="section-header">
-                        <span class="section-tag"><i class="fas fa-shield-halved"></i> Access Governance</span>
-                        <h2 class="section-title" id="teamToolTitle">Workspace Team &amp; <span class="gradient-text">Permissions</span></h2>
+                        <span class="section-tag"><i class="fas fa-shield-halved"></i> Team Directory</span>
+                        <h2 class="section-title" id="teamToolTitle">Workspace Team &amp; <span class="gradient-text">Roles</span></h2>
                     </div>
 
                     <div class="demo-preview-banner" id="teamDemoBanner" role="note">
@@ -2275,33 +2273,9 @@
                         </div>
                     </div>
 
-                    <!-- RBAC Permissions Matrix -->
                     <div class="team-rbac-card glass">
-                        <div class="pane-head">
-                            <h3>Role-Based Access Control (RBAC) Matrix</h3>
-                            <span class="pane-sub">Permissions per workspace tier</span>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="rbac-matrix-table">
-                                <thead>
-                                    <tr>
-                                        <th>Capability</th>
-                                        <th>Owner</th>
-                                        <th>Admin</th>
-                                        <th>Member</th>
-                                        <th>Viewer</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr><td>AI Chat &amp; Content Tools</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Read-only</td></tr>
-                                    <tr><td>CRM &amp; Outreach Sequences</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Assigned Only</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
-                                    <tr><td>Document AI &amp; Data Tools</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
-                                    <tr><td>Workflow Automation Builder</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Edit</td><td><i class="fas fa-play text-cyan"></i> Run Only</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
-                                    <tr><td>Billing &amp; Credit Management</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> View</td><td><i class="fas fa-times text-muted"></i> No</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
-                                    <tr><td>Team Invites &amp; Seat Provisioning</td><td><i class="fas fa-check text-green"></i> Full</td><td><i class="fas fa-check text-green"></i> Invite</td><td><i class="fas fa-times text-muted"></i> No</td><td><i class="fas fa-times text-muted"></i> No</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        <div class="pane-head"><h3>Directory roles</h3></div>
+                        <p>The owner manages the directory. Admin, Member and Viewer are labels for organizing colleagues. Saving an entry records a seat in this workspace. Each colleague keeps a separate account and private data.</p>
                     </div>
 
                     <!-- Workspace Audit Log -->
@@ -2309,7 +2283,7 @@
                         <div class="pane-head">
                             <div>
                                 <h3>Workspace Audit &amp; Activity Log</h3>
-                                <span class="pane-sub">Chronological security and access audit trail</span>
+                                <span class="pane-sub">Recent changes to your team directory</span>
                             </div>
                             <div class="audit-actions">
                                 <button type="button" class="btn btn-xs btn-outline" id="teamRefreshAuditBtn"><i class="fas fa-sync"></i> Refresh</button>
@@ -2339,7 +2313,7 @@
         <div class="crm-modal-backdrop" id="teamInviteModal" hidden>
             <div class="crm-modal-card glass" role="dialog" aria-modal="true" aria-labelledby="teamInviteTitle">
                 <div class="crm-modal-header">
-                    <h3 id="teamInviteTitle"><i class="fas fa-user-plus"></i> Invite Team Member</h3>
+                    <h3 id="teamInviteTitle"><i class="fas fa-user-plus"></i> Add Pending Member</h3>
                     <button type="button" class="crm-modal-close" id="teamInviteClose" aria-label="Close modal">×</button>
                 </div>
                 <form id="teamInviteForm" class="crm-modal-form" novalidate>
@@ -2348,17 +2322,17 @@
                         <input type="email" id="teamInviteEmail" required placeholder="colleague@company.com">
                     </div>
                     <div class="crm-form-group">
-                        <label for="teamInviteRole">Assigned Workspace Role</label>
+                        <label for="teamInviteRole">Directory Role</label>
                         <select id="teamInviteRole" class="crm-select">
-                            <option value="Admin">Admin (Full tool &amp; invite access)</option>
-                            <option value="Member" selected>Member (Standard AI workspace access)</option>
-                            <option value="Viewer">Viewer (Read-only observation)</option>
+                            <option value="Admin">Admin</option>
+                            <option value="Member" selected>Member</option>
+                            <option value="Viewer">Viewer</option>
                         </select>
                     </div>
                     <p id="teamInviteError" class="team-invite-error" role="alert" hidden></p>
                     <div class="crm-modal-actions">
                         <button type="button" class="btn btn-outline" id="teamInviteCancel">Cancel</button>
-                        <button type="submit" class="btn btn-primary" id="teamInviteSubmitBtn">Send Invitation</button>
+                        <button type="submit" class="btn btn-primary" id="teamInviteSubmitBtn">Save pending member</button>
                     </div>
                 </form>
             </div>
@@ -2423,6 +2397,8 @@
                             </div>
                         </div>
 
+                        <label class="workflow-input-label" for="workflowInputNote">Workspace note</label>
+                        <textarea id="workflowInputNote" class="workflow-input-note" rows="2" maxlength="2000" placeholder="Enter the note or topic to use in this run"></textarea>
                         <!-- Step List -->
                         <div id="workflowStepList" class="workflow-steps-container"></div>
                         <p id="workflowStatus" class="workflow-status-msg" role="status" aria-live="polite"></p>
@@ -2433,7 +2409,7 @@
                         <div class="pane-head" style="display:flex; justify-content:space-between; align-items:center;">
                             <div>
                                 <h3>Workflow Execution History</h3>
-                                <span class="pane-sub">Live runs and execution durations</span>
+                                <span class="pane-sub">Runs and previews from this browser</span>
                             </div>
                             <button type="button" class="btn btn-outline btn-xs" id="workflowExportHistoryBtn"><i class="fas fa-file-csv"></i> Export Runs CSV</button>
                         </div>
@@ -2599,15 +2575,15 @@
                             <!-- Tabs -->
                             <div class="pane-head">
                                 <span class="crm-ai-tag"><i class="fas fa-table-list"></i> INSPECTOR</span>
-                                <div class="ocr-tabs" role="tablist">
-                                    <button type="button" class="btn btn-xs btn-outline active" id="dataTabCleaned">Cleaned Table</button>
-                                    <button type="button" class="btn btn-xs btn-outline" id="dataTabRaw">Raw Data</button>
-                                    <button type="button" class="btn btn-xs btn-outline" id="dataTabAnomalies">Anomalies</button>
+                                <div class="ocr-tabs" role="tablist" aria-label="Dataset result">
+                                    <button type="button" class="btn btn-xs btn-outline active" id="dataTabCleaned" role="tab" tabindex="0" aria-selected="true" aria-controls="dataPaneCleaned">Cleaned Table</button>
+                                    <button type="button" class="btn btn-xs btn-outline" id="dataTabRaw" role="tab" tabindex="-1" aria-selected="false" aria-controls="dataPaneRaw">Raw Data</button>
+                                    <button type="button" class="btn btn-xs btn-outline" id="dataTabAnomalies" role="tab" tabindex="-1" aria-selected="false" aria-controls="dataPaneAnomalies">Anomalies</button>
                                 </div>
                             </div>
 
-                            <div id="dataPaneCleaned" class="data-tab-pane active">
-                                <div class="table-responsive data-table-wrap">
+                            <div id="dataPaneCleaned" role="tabpanel" aria-labelledby="dataTabCleaned" class="data-tab-pane active">
+                                <div class="table-responsive data-table-wrap" role="region" aria-label="Cleaned data" tabindex="0">
                                     <table class="crm-table">
                                         <thead id="dataCleanedTableHead"></thead>
                                         <tbody id="dataCleanedTableBody"></tbody>
@@ -2615,11 +2591,11 @@
                                 </div>
                             </div>
 
-                            <div id="dataPaneRaw" class="data-tab-pane" hidden>
+                            <div id="dataPaneRaw" role="tabpanel" aria-labelledby="dataTabRaw" class="data-tab-pane" hidden>
                                 <pre id="dataRawTableView" class="ocr-code-view"></pre>
                             </div>
 
-                            <div id="dataPaneAnomalies" class="data-tab-pane" hidden>
+                            <div id="dataPaneAnomalies" role="tabpanel" aria-labelledby="dataTabAnomalies" class="data-tab-pane" hidden>
                                 <div id="dataAnomaliesList" class="data-anomalies-list"></div>
                             </div>
 
@@ -3435,7 +3411,7 @@
                     </button>
                 </div>
             </aside>
-            <div class="chat-sidebar-resizer" id="chatSidebarResizer" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize sidebar • Double-click to reset" aria-label="Resize chat sidebar">
+            <div class="chat-sidebar-resizer" id="chatSidebarResizer" role="separator" aria-controls="chatSidebar" aria-valuemin="220" aria-valuemax="480" aria-valuenow="290" aria-orientation="vertical" tabindex="0" title="Drag to resize sidebar • Double-click to reset" aria-label="Resize chat sidebar">
                 <div class="chat-resizer-line"></div>
             </div>
             <main class="chat-main">
@@ -3854,17 +3830,9 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/script.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/credits.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/content.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/crm.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/outreach.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/ocr.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/social.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/analytics.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/team.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/workflows.min.js?v=r12-20261211"></script>
- <script defer src="/assets/js/data-mgmt.min.js?v=r12-20261211"></script>
+ <script defer src="/assets/js/script.min.js?v=r13-20261211"></script>
+ <script defer src="/assets/js/credits.min.js?v=r13-20261211"></script>
+ <script defer src="/assets/js/content.min.js?v=r13-20261211"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4201,7 +4169,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r12-20261211"></script>
+<script defer src="/assets/js/premium.min.js?v=r13-20261211"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4249,7 +4217,7 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/support.min.js?v=r12-20261211"></script>
+<script defer src="/assets/js/support.min.js?v=r13-20261211"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

@@ -903,6 +903,10 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       for (const route of ["/", "/pricing", "/checkout", "/about", "/contact", "/security", "/privacy-policy", "/terms", "/refund-policy", "/service-delivery-policy", "/404.html"]) {
         await goto(`${baseUrl}${route}`);
         const metrics = await cdp.eval(`(async () => {
+          const readyBy = Date.now() + 5000;
+          while (!document.querySelector('#jevexaAccountUI .jevexa-account-toggle') && Date.now() < readyBy) {
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
           const docOverflow = document.documentElement.scrollWidth > window.innerWidth;
           const dupLogout = Boolean(document.getElementById('navLogoutBtn'));
           const toggle = document.querySelector('#jevexaAccountUI .jevexa-account-toggle');

@@ -3063,6 +3063,8 @@ function syncAuthNavigation(user) {
     document.documentElement.classList.remove('jevexa-authenticated-pending');
 }
 
+window.JEVEXA_WORKSPACE_OWNER = () => currentUser?.id || 'guest';
+
 function applyAuthState(user) {
     currentUser = user || null;
     const revision = ++authStateRevision;
@@ -5076,7 +5078,7 @@ const JEVEXA_PLANS = {
             id: 'admin',
             name: 'Team Admin',
             shortName: 'Team Admin',
-            tagline: 'Role-based workspace permissions, seat limits, and audit log exports.',
+            tagline: 'Team directory roles, seat limits, and audit log exports.',
             icon: 'fas fa-users-gear',
             status: 'live',
             guestAccess: false,
@@ -5159,15 +5161,26 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r12-20261211', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r12-20261211', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r12-20261211', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r12-20261211', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r12-20261211', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r12-20261211', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r12-20261211', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r12-20261211', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
+    document.addEventListener('keydown', event => {
+        const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
+        if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+        const next = { Home: 0, End: tabs.length - 1, ArrowLeft: tabs.indexOf(tab) - 1, ArrowRight: tabs.indexOf(tab) + 1 }[event.key];
+        const target = tabs[(next + tabs.length) % tabs.length];
+        event.preventDefault();
+        target.focus();
+        target.click();
+    });
+
     const workspaceModulePromises = new Map();
 
     function ensureWorkspaceModule(key, workspaceEl = null) {
@@ -5176,54 +5189,46 @@ const JEVEXA_PLANS = {
         if (entry.globalCheck()) return Promise.resolve(true);
         if (workspaceModulePromises.has(key)) return workspaceModulePromises.get(key);
 
-        if (workspaceEl) workspaceEl.classList.add('is-module-loading');
+        const script = document.createElement('script');
+        if (workspaceEl) {
+            workspaceEl.querySelector('.workspace-load-error')?.remove();
+            workspaceEl.setAttribute('aria-busy', 'true');
+            workspaceEl.classList.add('is-module-loading');
+        }
         const promise = new Promise(resolve => {
-            const existing = document.querySelector(`script[src="${entry.src}"]`);
-            if (existing && entry.globalCheck()) {
-                if (workspaceEl) workspaceEl.classList.remove('is-module-loading');
-                resolve(true);
-                return;
-            }
-            const script = existing || document.createElement('script');
             const finish = (ok) => {
-                if (workspaceEl) workspaceEl.classList.remove('is-module-loading');
+                workspaceEl?.removeAttribute('aria-busy');
+                workspaceEl?.classList.remove('is-module-loading');
+                if (!ok) {
+                    script.remove();
+                    workspaceModulePromises.delete(key);
+                    if (workspaceEl) {
+                        const notice = document.createElement('div');
+                        notice.className = 'workspace-load-error';
+                        notice.setAttribute('role', 'alert');
+                        notice.textContent = 'This tool could not load. ';
+                        const retry = document.createElement('button');
+                        retry.type = 'button';
+                        retry.className = 'btn btn-outline btn-sm';
+                        retry.textContent = 'Try again';
+                        retry.addEventListener('click', () => ensureWorkspaceModule(key, workspaceEl), { once: true });
+                        notice.append(retry);
+                        workspaceEl.prepend(notice);
+                        retry.focus();
+                    }
+                }
                 resolve(ok);
             };
-            script.addEventListener('load', () => finish(true), { once: true });
-            script.addEventListener('error', () => {
-                workspaceModulePromises.delete(key);
-                finish(false);
-            }, { once: true });
-            if (!existing) {
-                script.src = entry.src;
-                script.async = true;
-                document.body.appendChild(script);
-            }
+            script.onload = () => finish(entry.globalCheck());
+            script.onerror = () => finish(false);
+            script.src = entry.src;
+            document.body.appendChild(script);
         });
         workspaceModulePromises.set(key, promise);
         return promise;
     }
     window.JEVEXA_LOAD_WORKSPACE_MODULE = ensureWorkspaceModule;
 
-    // Low-priority idle prefetch of workspace modules after initial render
-    const scheduleIdlePrefetch = () => {
-        if (navigator.connection?.saveData) return;
-        const keys = Object.keys(WORKSPACE_MODULE_MAP);
-        const prefetchNext = (idx) => {
-            if (idx >= keys.length) return;
-            const run = () => {
-                ensureWorkspaceModule(keys[idx]).finally(() => prefetchNext(idx + 1));
-            };
-            if (typeof window.requestIdleCallback === 'function') {
-                window.requestIdleCallback(run, { timeout: 2500 });
-            } else {
-                setTimeout(run, 350);
-            }
-        };
-        setTimeout(() => prefetchNext(0), 2200);
-    };
-    if (document.readyState === 'complete') scheduleIdlePrefetch();
-    else window.addEventListener('load', scheduleIdlePrefetch, { once: true });
     function captureStudioScroll(pushState = true) {
         if (!pushState) return;
         const alreadyInWorkspace = document.body.classList.contains('workspace-open')
@@ -5285,9 +5290,9 @@ const JEVEXA_PLANS = {
         '/tools/social': { title: 'Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, hooks, and content calendars preserving your exact offer and schedule.' },
         '/tools/business-analytics': { title: 'Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, net margin, unit economics, and formula-backed forecasts from CSV or metrics.' },
         '/tools/analytics': { title: 'Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, net margin, unit economics, and formula-backed forecasts from CSV or metrics.' },
-        '/tools/team-admin': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
-        '/tools/admin': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
-        '/tools/team': { title: 'Team Admin & Access Control | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
+        '/tools/team-admin': { title: 'Team Directory & Roles | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
+        '/tools/admin': { title: 'Team Directory & Roles | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
+        '/tools/team': { title: 'Team Directory & Roles | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
         '/tools/workflow-automation': { title: 'Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step internal routines and workspace action sequences.' },
         '/tools/workflows': { title: 'Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step internal routines and workspace action sequences.' },
         '/tools/data-management': { title: 'Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate CSV/JSON datasets, format +92 3xx phones, normalize DD/MM/YYYY dates, and flag anomalies.' },

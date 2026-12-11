@@ -36,7 +36,7 @@ test("Round11 title: JS never overwrites chosen homepage title, old title gone e
   for (const f of await readdir(path.join(rootDir, "assets/js"))) {
     if (f.endsWith(".min.js")) assert.doesNotMatch(await read(`assets/js/${f}`), /10 AI Business Tools/, f);
   }
-  assert.match(await read("index.html"), /\?v=r12-20261211/);
+  assert.match(await read("index.html"), /\?v=r13-20261211/);
   assert.doesNotMatch(await read("index.html"), /r(?:10|11)-20261211/);
 });
 
@@ -78,7 +78,7 @@ test("Round11 social: old localStorage migration labels samples, normalizes date
   ];
   const ctx = {
     console,
-    CALENDAR_STORAGE_KEY: "jevexa_social_calendar_cache",
+    CALENDAR_STORAGE_KEY: "jevexa_social_calendar_cache", scopedKey: k => k + ":test-account",
     localStorage: { getItem: () => JSON.stringify(oldFixture) },
     generateUuid: () => "uuid-test",
     localDateKey: (date = new Date()) => key(new Date(date)),

@@ -5,6 +5,7 @@
  */
 (() => {
     'use strict';
+    if (window.JEVEXA_SOCIAL) return; // single authoritative calendar handler
 
     const bindSafe = (target, type, handler, options) => {
         if (!target) return;
@@ -59,8 +60,8 @@
         const rawDate = String(entry.scheduledFor || entry.date || entry.scheduled_for || '');
         const dateMatch = rawDate.match(/(\d{4}-\d{2}-\d{2})/);
         if (!dateMatch) return null;
-        const isSeed = entry.id === 'cal_1' || entry.id === 'cal_2'
-            || /Unified credit wallet metering|Stop paying 6 different AI subscriptions/i.test(String(entry.content || ''));
+        const isSeed = /^cal_\d+$/.test(String(entry.id || ''))
+            || /Unified credit wallet metering|Stop paying 6 different AI subscriptions|Product launch teaser/i.test(String(entry.content || ''));
         return {
             id: entry.id || generateUuid(),
             platform: String(entry.platform || 'linkedin').toLowerCase(),
@@ -934,6 +935,8 @@
 
     window.JEVEXA_SOCIAL = {
         init,
+        normalizeCalendarEntry,
+        loadCachedCalendar,
         generatePost: generateSocialPost,
         addToCalendar,
         renderCalendar,

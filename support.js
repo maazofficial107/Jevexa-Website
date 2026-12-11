@@ -1,4 +1,6 @@
 (function () {
+    if (window.__JEVEXA_SUPPORT_BOUND) return;
+    window.__JEVEXA_SUPPORT_BOUND = true;
     const bindSafe = (target, type, handler, options) => {
         if (window.JEVEXA_SAFE_INTERACTION?.bind) {
             window.JEVEXA_SAFE_INTERACTION.bind(target, type, handler, options);
@@ -220,7 +222,10 @@
         if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
             return "New JEVEXA accounts receive **100 free welcome credits** upon sign-up (no card required).\n• **Overall Daily Spend Cap:** **Zero daily credit spend cap** — spend freely from your available balance anytime.\n• **Separate Feature Limits:** Rate-guarded features carry per-feature daily quotas (Live Web Search: **15/day** Pro, **50/day** Max, **150/day** Ultra; Free cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day).";
         }
-        if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|outreach|email|guest)\b/i.test(q)) {
+        if (/contact|phone|whatsapp|e-?mail|rabta|call/i.test(q)) {
+            return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
+        }
+        if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|outreach|guest)\b/i.test(q)) {
             return "JEVEXA Studio includes 10 tools with clear guest vs. sign-in access:\n• **6 Guest-Accessible Tools (Try free — no sign-in):** AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, and Data Management.\n• **4 Sign-In Required Tools (Free account + 100 welcome credits):** Team Admin, Workflow Automation, Mini CRM, and Email & Outreach AI.";
         }
         if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|safepay|paddle|payfast/i.test(q)) {

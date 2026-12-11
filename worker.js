@@ -7448,20 +7448,24 @@ function sanitizeOcrLlmResult(raw, sourceText = "", currency = "USD") {
   const rawVendor = normalizeOcrStr(obj.vendor_name);
   const vendorEcho = trimmed && rawVendor !== "Not found"
     && (rawVendor.length > 80 || trimmed.toLowerCase().includes(rawVendor.toLowerCase()) && /\b(?:invoice|grand total|items?)\b/i.test(rawVendor));
+  // Deterministic parse of the supplied text is authoritative for amounts:
+  // an LLM result must never override labelled line items / grand total.
+  const det = trimmed ? deterministicOcrExtract(trimmed, "auto", currency) : null;
+  const detAuthoritative = Boolean(det && (det.line_items.length > 0 || det.total_amount !== null));
   const sanitized = {
     vendor_name: vendorEcho ? "Not found" : rawVendor,
     document_type: normalizeOcrStr(obj.document_type, "Document"),
     invoice_number: normalizeOcrStr(obj.invoice_number),
     date: normalizeOcrStr(obj.date),
     due_date: normalizeOcrStr(obj.due_date),
-    currency: normalizeOcrStr(obj.currency, currency || "USD"),
-    subtotal,
-    tax_rate: taxRate,
-    tax_amount: taxAmount,
-    total_amount: totalAmount,
+    currency: detAuthoritative ? det.currency : normalizeOcrStr(obj.currency, currency || "USD"),
+    subtotal: detAuthoritative ? det.subtotal : subtotal,
+    tax_rate: detAuthoritative ? det.tax_rate : taxRate,
+    tax_amount: detAuthoritative ? det.tax_amount : taxAmount,
+    total_amount: detAuthoritative ? det.total_amount : totalAmount,
     payment_status: normalizeOcrStr(obj.payment_status),
     extraction_source: normalizeOcrStr(obj.extraction_source, "Cloud Vision / AI Extractor"),
-    line_items: items,
+    line_items: detAuthoritative && det.line_items.length ? det.line_items : items,
     notes: typeof obj.notes === "string" ? obj.notes : ""
   };
   return { ...sanitized, ...verifyOcrArithmeticAndFields(sanitized, trimmed) };
@@ -10089,7 +10093,11 @@ function generateContextualSupportResponse(message, history = []) {
     return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 8,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n*Note:* Paid checkout is currently **Checkout Paused (Verifying)** during third-party gateway verification while Free 100-credit accounts remain open. Compare specs at /pricing.";
   }
 
-  if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|data|outreach|email|guest)\b/i.test(q)) {
+  if (/contact|phone|whatsapp|e-?mail|rabta|call/i.test(q)) {
+    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
+  }
+
+  if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|data|outreach|guest)\b/i.test(q)) {
     return "JEVEXA AI Studio includes 10 tools with clear guest vs. sign-in access:\n• **6 Guest-Accessible Tools (no sign-in required):** AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, and Data Management.\n• **4 Free Sign-In Required Tools (100 welcome credits):** Team Admin, Workflow Automation, Mini CRM, and Email & Outreach AI.";
   }
 
@@ -10130,8 +10138,11 @@ async function handleSupportAi(request, env) {
     ).map(item => ({ role: item.role, content: item.content.trim() }))
     : [];
 
-  // Contact questions always get the exact public details, never an LLM guess.
-  if (/contact|phone|whatsapp|rabta|call (?:us|me|number)|number (?:kya|batao|do)/i.test(message)) {
+  // Contact + general pricing questions always get exact deterministic
+  // answers, never an LLM guess (LLM omitted Ultra/checkout-paused live,
+  // and "email" matched the tools branch before contact).
+  if (/contact|phone|whatsapp|rabta|e-?mail address|call (?:us|me|number)|number (?:kya|batao|do)/i.test(message)
+      || /\b(?:pricing|prices?|plans?|subscription|annual|discount|checkout)\b|kitne ka|qimat/i.test(message)) {
     return json({ reply: generateContextualSupportResponse(message, history) });
   }
 

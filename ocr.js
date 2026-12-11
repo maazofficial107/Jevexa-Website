@@ -5,6 +5,7 @@
  */
 (() => {
     'use strict';
+    if (window.JEVEXA_OCR) return; // single authoritative handler set
 
     const bindSafe = (target, type, handler, options) => {
         if (!target) return;
@@ -660,6 +661,38 @@ Due Date: Upon completion`
         return n === null ? 'Not found' : `${symbol}${n.toFixed(2)}`;
     }
 
+    // Deterministic parse of the user's own text is authoritative for
+    // amounts: an API/LLM result must never override labelled line items
+    // or the stated grand total (live fail: API returned total 900, no
+    // items, for a 900+800=1,700 labelled invoice). AI may only fill
+    // vendor/date/invoice fields the deterministic parse could not find.
+    function mergeAuthoritativeOcr(upstream, rawText, docType, currency) {
+        const text = String(rawText || '').trim();
+        if (!text || !upstream || upstream.is_sample) return upstream;
+        const det = deterministicClientOcr(text, docType || 'auto', currency || upstream.currency || 'USD');
+        if (!det.line_items.length && det.total_amount === null) return upstream;
+        const keep = (detVal, upVal) => (detVal && detVal !== 'Not found') ? detVal : upVal;
+        return {
+            ...upstream,
+            vendor_name: keep(det.vendor_name, upstream.vendor_name),
+            invoice_number: keep(det.invoice_number, upstream.invoice_number),
+            date: keep(det.date, upstream.date),
+            due_date: keep(det.due_date, upstream.due_date),
+            payment_status: keep(det.payment_status, upstream.payment_status),
+            currency: det.currency,
+            line_items: det.line_items.length ? det.line_items : upstream.line_items,
+            subtotal: det.subtotal,
+            tax_amount: det.tax_amount,
+            tax_rate: det.tax_rate,
+            total_amount: det.total_amount,
+            arithmetic_status: det.arithmetic_status,
+            arithmetic_message: det.arithmetic_message,
+            arithmetic_warning: det.arithmetic_warning,
+            low_confidence_fields: det.low_confidence_fields,
+            verification_warning: det.verification_warning
+        };
+    }
+
     function renderExtraction(data, rawText) {
         // An upstream result must not echo the whole input (or an invoice
         // code / total line) as the vendor heading.
@@ -673,6 +706,7 @@ Due Date: Upon completion`
                 data = { ...data, vendor_name: 'Not found' };
             }
         }
+        data = mergeAuthoritativeOcr(data, rawText);
         const verified = data ? { ...data, ...computeOcrVerification(data, rawText) } : data;
         state.currentResult = verified;
         if (!resultCard) return;
@@ -1358,6 +1392,8 @@ Due Date: Upon completion`
 
     window.JEVEXA_OCR = {
         init,
+        mergeAuthoritativeOcr,
+        deterministicClientOcr,
         extractDocument,
         renderExtraction,
         loadSample: (key) => {

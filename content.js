@@ -1,4 +1,6 @@
 (() => {
+    if (window.__JEVEXA_CONTENT_BOUND) return;
+    window.__JEVEXA_CONTENT_BOUND = true;
     const bindSafe = (target, type, handler, options) => {
         if (window.JEVEXA_SAFE_INTERACTION?.bind) {
             window.JEVEXA_SAFE_INTERACTION.bind(target, type, handler, options);

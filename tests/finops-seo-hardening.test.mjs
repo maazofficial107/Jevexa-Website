@@ -250,7 +250,7 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
   };
   const seoRes = await worker.fetch(new Request("https://jevexaai.com/tools/ocr-extractor"), mockAssetsEnv);
   const seoHtml = await seoRes.text();
-  assert.match(seoHtml, /<title>Document OCR Extractor \| JEVEXA AI Studio<\/title>/);
+  assert.match(seoHtml, /<title>Invoice OCR Extractor \| JEVEXA<\/title>/);
   assert.match(seoHtml, /<link rel="canonical" href="https:\/\/jevexaai\.com\/tools\/ocr-extractor">/);
 });
 

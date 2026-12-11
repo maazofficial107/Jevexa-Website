@@ -67,8 +67,8 @@ test("Round5 sitemap/robots: served no-store so plain URL is never stale", async
   const headers = await read("_headers");
   assert.match(headers, /\/sitemap\.xml\s*\n\s*Cache-Control: no-store/);
   const sitemap = await read("sitemap.xml");
-  assert.equal((sitemap.match(/<url>/g) || []).length, 26);
-  assert.equal((sitemap.match(/\/blog\//g) || []).length, 6);
+  assert.equal((sitemap.match(/<url>/g) || []).length, 28);
+  assert.equal((sitemap.match(/\/blog\//g) || []).length, 8);
 });
 
 test("Round5 OCR: single-line Vendor: label extracts clean vendor", async () => {

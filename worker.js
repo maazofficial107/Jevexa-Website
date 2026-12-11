@@ -11584,9 +11584,9 @@ function secureAssetResponse(assetResponse, options = {}) {
 const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/ai-chatbot": {
     canonical: "/tools/ai-chatbot",
-    title: "AI Chat & Multi-Engine Assistant | JEVEXA AI Studio",
-    description: "Run Jevexa AI Chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x) with memory, PDF/ZIP analysis, and live web search.",
-    h1: "AI Chat &amp; <span class=\"text-gradient\">Reasoning Studio</span>",
+    title: "AI Chatbot & AI Assistant | JEVEXA",
+    description: "JEVEXA AI chatbot with Core, Pro and Deep Reasoning engines, memory, PDF/ZIP analysis and live web search. Try 3 guest replies free.",
+    h1: "AI Chatbot &amp; <span class=\"text-gradient\">AI Assistant</span>",
     summary: "Chat across multiple AI model tiers inside one unified interface with conversation persistence and transparent per-response credit receipts.",
     bullets: [
       "Switch between Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning (18.0x).",
@@ -11600,9 +11600,9 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/chatbot": { alias: "/tools/ai-chatbot" },
   "/tools/content-generator": {
     canonical: "/tools/content-generator",
-    title: "Content Generation | JEVEXA AI Studio",
-    description: "Generate clear articles, product copy, workspace memos, and documentation drafts tailored to your tone while preserving your exact prompt facts.",
-    h1: "Content <span class=\"text-gradient\">Generation</span>",
+    title: "AI Content Generator | JEVEXA",
+    description: "AI content generator for articles, product copy and memos that preserves your exact facts, dates and offers. Try free, no sign-in.",
+    h1: "AI Content <span class=\"text-gradient\">Generator</span>",
     summary: "Produce structured articles, landing page copy, product descriptions, and internal briefs preserving your exact launch schedule, city, and offer.",
     bullets: [
       "Pick formats including blog articles, product copy, ad headlines, or memos.",
@@ -11616,9 +11616,9 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/content": { alias: "/tools/content-generator" },
   "/tools/ocr-extractor": {
     canonical: "/tools/ocr-extractor",
-    title: "Document OCR Extractor | JEVEXA AI Studio",
-    description: "Extract structured line items, totals, and JSON/CSV tables from invoices and receipts without guessing or fabricating missing tax or subtotal fields.",
-    h1: "Document <span class=\"text-gradient\">OCR Extractor</span>",
+    title: "Invoice OCR Extractor | JEVEXA",
+    description: "Invoice OCR that extracts line items, totals and JSON/CSV from invoices and receipts without inventing missing tax or subtotal fields.",
+    h1: "Invoice <span class=\"text-gradient\">OCR Extractor</span>",
     summary: "Turn raw invoice text, receipts, CSVs, and uploaded images or PDFs into structured tables and JSON/CSV exports without inventing missing fields.",
     bullets: [
       "Missing fields remain Not found — never back-calculated or fabricated.",
@@ -11632,9 +11632,9 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/ocr": { alias: "/tools/ocr-extractor" },
   "/tools/social-media-assistant": {
     canonical: "/tools/social-media-assistant",
-    title: "Social Media Assistant | JEVEXA AI Studio",
-    description: "Draft platform-tailored LinkedIn, X, Instagram, and Threads posts with fact-grounded hooks and concise topic hashtags.",
-    h1: "Social Media <span class=\"text-gradient\">Assistant</span>",
+    title: "Social Media Caption Generator | JEVEXA",
+    description: "Social media caption generator for LinkedIn, X, Instagram, Threads and Facebook with hooks, hashtags and a draft calendar. Try free.",
+    h1: "Social Media <span class=\"text-gradient\">Caption Generator</span>",
     summary: "Draft post copy, three hook variations, and relevant hashtags tailored for LinkedIn, X, Instagram, Threads, or Facebook without fabricated metrics or discounts.",
     bullets: [
       "Real-time platform character counters preserving your exact offer and schedule.",
@@ -11648,9 +11648,9 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/social": { alias: "/tools/social-media-assistant" },
   "/tools/business-analytics": {
     canonical: "/tools/business-analytics",
-    title: "Business Analytics & Forecasting | JEVEXA AI Studio",
-    description: "Analyze MRR, expenses, net margin, unit economics, and formula-backed scenario projections from CSV uploads or manual inputs.",
-    h1: "Business <span class=\"text-gradient\">Analytics &amp; Forecasting</span>",
+    title: "Business Analytics Dashboard | JEVEXA",
+    description: "Business analytics dashboard for MRR, expenses, net margin and unit economics from CSV or manual inputs, with visible formulas.",
+    h1: "Business Analytics <span class=\"text-gradient\">Dashboard</span>",
     summary: "Compute real KPIs from uploaded CSV/JSON datasets or manual business metrics—reflecting losses accurately and showing plain-language formulas next to every derived metric.",
     bullets: [
       "Calculate MRR, ARR, Net Profit, Net Margin %, CAC, LTV, LTV/CAC, and Churn with visible formulas.",
@@ -11664,7 +11664,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/analytics": { alias: "/tools/business-analytics" },
   "/tools/team-admin": {
     canonical: "/tools/team-admin",
-    title: "Team Admin & Access Control | JEVEXA AI Studio",
+    title: "Team Admin & Access Control | JEVEXA",
     description: "Manage team seats, role-based permissions, invite workflows, and workspace audit logs in one control center.",
     h1: "Team Admin &amp; <span class=\"text-gradient\">Access Control</span>",
     summary: "Configure Owner, Admin, Member, and Viewer permissions, track seat utilization against your plan tier, and export CSV audit logs.",
@@ -11679,9 +11679,9 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/admin": { alias: "/tools/team-admin" },
   "/tools/workflow-automation": {
     canonical: "/tools/workflow-automation",
-    title: "Workflow Automation Builder | JEVEXA AI Studio",
-    description: "Chain triggers, AI summaries, analytics logging, and internal workspace routines into repeatable multi-step workflows.",
-    h1: "Workflow <span class=\"text-gradient\">Automation</span>",
+    title: "AI Workflow Automation | JEVEXA",
+    description: "AI workflow automation for small teams: chain triggers, AI summaries and analytics logging into repeatable multi-step routines.",
+    h1: "AI Workflow <span class=\"text-gradient\">Automation</span>",
     summary: "Design multi-step internal routines combining record summaries, content/social drafts, analytics logging, and run-history digests inside JEVEXA.",
     bullets: [
       "Add, reorder, edit, and run sequential steps inside your workspace.",
@@ -11693,9 +11693,9 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/workflows": { alias: "/tools/workflow-automation" },
   "/tools/data-management": {
     canonical: "/tools/data-management",
-    title: "Data Management & CSV Cleanup | JEVEXA AI Studio",
+    title: "CSV Data Cleanup for Pakistan | JEVEXA",
     description: "Deduplicate CSV/JSON records, format +92 3xx mobile numbers, normalize DD/MM/YYYY dates, and inspect clear anomaly reasons.",
-    h1: "Data <span class=\"text-gradient\">Management &amp; Cleanup</span>",
+    h1: "CSV Data <span class=\"text-gradient\">Cleanup</span>",
     summary: "Clean messy spreadsheets and JSON arrays with +92 3xx xxxxxxx mobile formatting, DD/MM/YYYY date normalization, deduplication, and explicit anomaly reasons.",
     bullets: [
       "Formats PK 03xx mobiles as +92 3xx xxxxxxx and standardizes dates to DD/MM/YYYY.",
@@ -11709,7 +11709,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/data": { alias: "/tools/data-management" },
   "/tools/mini-crm": {
     canonical: "/tools/mini-crm",
-    title: "Mini CRM & Client Notes Workspace | JEVEXA AI Studio",
+    title: "Mini CRM for Small Business | JEVEXA",
     description: "Organize client accounts, summarize workspace notes with AI, track pipeline stages, and keep follow-up check-ins.",
     h1: "Mini CRM &amp; <span class=\"text-gradient\">Client Notes</span>",
     summary: "Store client contacts, pipeline stages, budgets, and interaction notes per account, with AI note summarization and direct handoff to Email & Outreach AI.",
@@ -11723,8 +11723,8 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/crm": { alias: "/tools/mini-crm" },
   "/tools/outreach-generator": {
     canonical: "/tools/outreach-generator",
-    title: "Email & Outreach AI Sequence Generator | JEVEXA AI Studio",
-    description: "Draft personalized multi-touch email outreach sequences, subject variants, and follow-ups ready for manual review in Gmail or any email client.",
+    title: "AI Email Outreach Generator | JEVEXA",
+    description: "AI email outreach generator for personalised multi-touch sequences, subject variants and follow-ups, ready for manual review.",
     h1: "Email &amp; <span class=\"text-gradient\">Outreach AI</span>",
     summary: "Generate a 3-step B2B email outreach sequence (Initial + A/B subject line, Day 3 follow-up, and Day 7 closing check-in) tailored to your prospect and offer.",
     bullets: [
@@ -12122,6 +12122,8 @@ export default {
         "/blog/pakistan-csv-data-cleanup-phone-dates": "/blog/pakistan-csv-data-cleanup-phone-dates.html",
         "/blog/understanding-jevexa-credits": "/blog/understanding-jevexa-credits.html",
         "/blog/fact-preserving-content-generation-workflow": "/blog/fact-preserving-content-generation-workflow.html",
+        "/blog/ai-automation-tools-small-businesses-pakistan": "/blog/ai-automation-tools-small-businesses-pakistan.html",
+        "/blog/ai-workflow-automation-practical-guide-small-teams": "/blog/ai-workflow-automation-practical-guide-small-teams.html",
         "/login": "/",
         "/signup": "/",
         "/forgot-password": "/",

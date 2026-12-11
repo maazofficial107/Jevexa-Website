@@ -4170,7 +4170,7 @@ test("monetization & trust compliance: public pages exist with SEO tags and foot
   // Public pages have proper titles and meta descriptions
   assert.match(privacyHtml, /<title>Privacy Policy \| JEVEXA<\/title>/);
   assert.match(termsHtml, /<title>Terms of Service \| JEVEXA<\/title>/);
-  assert.match(aboutHtml, /<title>About JEVEXA \| JEVEXA<\/title>/);
+  assert.match(aboutHtml, /<title>About JEVEXA AI Automation Studio \| JEVEXA<\/title>/);
   assert.match(contactHtml, /<title>Contact JEVEXA \| JEVEXA<\/title>/);
 
   // Modal backdrop dismissal

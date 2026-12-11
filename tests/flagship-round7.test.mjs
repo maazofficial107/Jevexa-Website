@@ -44,7 +44,7 @@ test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/sch
   assert.match(index, /No reviews yet — be the first to share feedback/);
   assert.doesNotMatch(index, /Neural Core Active|Scroll to explore|orders_export\.csv/);
   const sitemap = await read("sitemap.xml");
-  assert.equal((sitemap.match(/<url>/g) || []).length, 26);
+  assert.equal((sitemap.match(/<url>/g) || []).length, 28);
   assert.doesNotMatch(sitemap, /jevexa\.net/);
   const robots = await read("robots.txt");
   assert.match(robots, /Sitemap: https:\/\/jevexaai\.com\/sitemap\.xml/);

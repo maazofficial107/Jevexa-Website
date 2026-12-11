@@ -168,7 +168,7 @@ test("Round3 homepage wording, sitemap blog routes", async () => {
   assert.match(index, /Sign Up Free — 100 Credits/);
   assert.doesNotMatch(index, /Launch Free Workspace/);
   const blogLocs = [...sitemap.matchAll(/<loc>https:\/\/jevexaai\.com\/blog\/[^<]+<\/loc>/g)];
-  assert.equal(blogLocs.length, 6);
+  assert.equal(blogLocs.length, 8);
   const env = { ...baseEnv, ASSETS: { fetch: async () => new Response("<html><head><title>Guide</title></head><body>ok</body></html>", { status: 200, headers: { "Content-Type": "text/html" } }) } };
   for (const slug of ["pakistan-csv-data-cleanup-phone-dates", "understanding-jevexa-credits", "fact-preserving-content-generation-workflow"]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com/blog/${slug}`), env);

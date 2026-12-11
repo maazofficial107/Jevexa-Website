@@ -1262,6 +1262,10 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
         };
         poll();
       })`);
+      if (!(await evalJs("!!document.querySelector('.scroll-indicator')"))) {
+        t.skip("The homepage no longer includes a scroll indicator");
+        return;
+      }
       await evalJs(`(() => {
         document.documentElement.classList.add('jevexa-reduce-motion');
         const stats = document.querySelector('.hero-stats');

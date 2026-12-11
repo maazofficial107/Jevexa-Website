@@ -637,6 +637,10 @@
 
     function restoreChatDraft(userIdOverride = undefined) {
         if (!input) return;
+        // Guests always start with an empty input: never restore a previous
+        // visitor's draft on a shared browser.
+        const guestCheckId = userIdOverride !== undefined ? userIdOverride : (historyUserId || activeAuthUserId || getPersistedUserId());
+        if (!guestCheckId) { try { localStorage.removeItem(draftKey(null)); } catch (_) {} input.value = ''; return; }
         const uid = userIdOverride !== undefined
             ? userIdOverride
             : (historyUserId || activeAuthUserId || getPersistedUserId());

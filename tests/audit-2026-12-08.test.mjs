@@ -467,7 +467,7 @@ test("Test I, J, K: Auth 8-char passwords, Back-to-Studio title reset, /blog rou
   const signupRes = await worker.fetch(new Request("https://jevexaai.com/signup"), mockAssets);
   assert.equal(signupRes.status, 200);
   const signupHtml = await signupRes.text();
-  assert.match(signupHtml, /<meta property="og:title" content="Create Free Account — 100 Welcome Credits \| JEVEXA">/);
+  assert.match(signupHtml, /<meta property="og:title" content="Create Free Account \| JEVEXA">/);
   assert.match(signupHtml, /<meta name="robots" content="noindex, follow">/);
 
   // Newsletter honest failure when Supabase rejects

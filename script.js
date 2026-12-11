@@ -1195,6 +1195,12 @@ function setFieldError(inputId, errorId, message) {
         errEl.textContent = message || '';
         errEl.hidden = !message;
     }
+    // Show the password rule once: hide the static hint while an error shows.
+    if (inputId === 'loginPassword') {
+        const rules = document.getElementById('signupPasswordRules');
+        if (rules && message) rules.hidden = true;
+        else if (rules && isSignupMode) rules.hidden = false;
+    }
 }
 
 function clearAllFieldErrors() {
@@ -1679,6 +1685,8 @@ window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', event => {
         return;
     }
     isSignupMode = mode;
+    // Never carry typed values across login/signup tabs.
+    ['signupName', 'loginEmail', 'loginPassword'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     clearAuthMessage();
     syncAuthModeUI();
     document.getElementById(isSignupMode ? 'signupName' : 'loginEmail')?.focus({ preventScroll: true });
@@ -5151,14 +5159,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r6-20261210', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r7-20261211', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r7-20261211', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r7-20261211', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r7-20261211', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r7-20261211', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r7-20261211', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r7-20261211', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r7-20261211', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     const workspaceModulePromises = new Map();
 

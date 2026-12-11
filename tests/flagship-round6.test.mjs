@@ -46,7 +46,7 @@ test("Round6 a11y/SEO: skip links, blog structured data, r6 assets", async () =>
   assert.match(post, /"@type": "Article"/);
   assert.match(post, /"@type": "BreadcrumbList"/);
   const index = await read("index.html");
-  assert.match(index, /\?v=r6-20261210/);
+  assert.match(index, /\?v=r7-20261211/);
   assert.doesNotMatch(index, /\?v=r5-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /--text-secondary:/);

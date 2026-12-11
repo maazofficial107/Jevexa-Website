@@ -169,9 +169,9 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     if (val !== originalEmail) emailsCleaned++;
 
                     if (val && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(val)) {
-                        anomalies.push({ row: rowNumber, column: h, value: originalEmail, reason: 'Invalid email removed' });
+                        anomalies.push({ row: rowNumber, column: h, value: originalEmail, reason: 'Invalid email — kept for review' });
                         anomaliesDetected++;
-                        val = '';
+                        val = originalEmail; // flag, never silently delete data
                         emailsCleaned++;
                         isAnomaly = true;
                     }

@@ -804,8 +804,8 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<pre id="contentOutput"/);
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
-  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js?v=r6-20261210"></script>'), html.indexOf('<script src="/credits.js"></script>'));
-  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js?v=r6-20261210"></script>'), html.indexOf('<script src="/content.js"></script>'));
+  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js?v=r7-20261211"></script>'), html.indexOf('<script src="/credits.js"></script>'));
+  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js?v=r7-20261211"></script>'), html.indexOf('<script src="/content.js"></script>'));
   assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
@@ -4168,10 +4168,10 @@ test("monetization & trust compliance: public pages exist with SEO tags and foot
   assert.doesNotMatch(html, /class="coming-soon-link"[^>]*>Terms<\/a>/);
 
   // Public pages have proper titles and meta descriptions
-  assert.match(privacyHtml, /<title>Privacy Policy \| JEVEXA AI Automation Studio<\/title>/);
-  assert.match(termsHtml, /<title>Terms of Service \| JEVEXA AI Automation Studio<\/title>/);
-  assert.match(aboutHtml, /<title>About Us \| JEVEXA AI Automation Studio<\/title>/);
-  assert.match(contactHtml, /<title>Contact Us &amp; Studio Inquiries \| JEVEXA AI Automation Studio<\/title>/);
+  assert.match(privacyHtml, /<title>Privacy Policy \| JEVEXA<\/title>/);
+  assert.match(termsHtml, /<title>Terms of Service \| JEVEXA<\/title>/);
+  assert.match(aboutHtml, /<title>About JEVEXA \| JEVEXA<\/title>/);
+  assert.match(contactHtml, /<title>Contact JEVEXA \| JEVEXA<\/title>/);
 
   // Modal backdrop dismissal
   assert.match(scriptCode, /loginModalBackdropTarget/);
@@ -4969,7 +4969,7 @@ test("Edge Hardening: Route normalization for /admin, /pricing, and trailing sla
       }
     };
 
-    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`, { headers: { Authorization: "Bearer unit-admin" } }), mockEnv);
     assert.equal(res.status, 200);
     assert.equal(new URL(requestedUrl).pathname, expectedAsset, `${path} should map to ${expectedAsset}`);
     assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");

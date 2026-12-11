@@ -370,7 +370,8 @@
         const feeDeduction = Math.round(rawRevenue * (state.activeFeeRate / 100));
         const revenue = rawRevenue;
         const expenses = Math.round(revenue * b.expensesRatio);
-        const netProfit = revenue - expenses - feeDeduction;
+        const growthSpend = Math.round((b.adSpend || 0) * multiplier);
+        const netProfit = revenue - expenses - growthSpend - feeDeduction;
         const netMargin = Math.round((netProfit / (revenue || 1)) * 1000) / 10;
         const ltvCac = Math.round((b.ltv / (b.cac || 1)) * 10) / 10;
 
@@ -400,7 +401,7 @@
                 mrr: `Demo preset baseline (${preset.name}); MoM growth = ${b.growth}%`,
                 arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
                 revenue: `MRR × ${multiplier} (${tfLabel})`,
-                net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
+                net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)} - Growth ${formatCurrency(growthSpend, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
                 cac: `Preset acquisition cost per new customer`,
                 ltv: `Preset lifetime value per customer`,
                 ltv_cac_ratio: `LTV (${formatCurrency(b.ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(b.cac, state.activeCurrency)})`,
@@ -452,7 +453,8 @@
         const revenue = rawRevenue;
         const monthlyExp = Math.max(0, parseNum(m.expenses));
         const expenses = Math.round(monthlyExp * multiplier);
-        const netProfit = revenue - expenses - feeDeduction;
+        const growthSpend = Math.round(Math.max(0, parseNum(m.adSpend)) * multiplier);
+        const netProfit = revenue - expenses - growthSpend - feeDeduction;
         const netMargin = revenue > 0
             ? Math.round((netProfit / revenue) * 1000) / 10
             : (netProfit < 0 ? -100 : 0);
@@ -467,7 +469,7 @@
         const arpu = totalCust > 0 ? (mrr / totalCust) : 0;
         // Use the actual margin: flooring it at 10% invented a positive LTV
         // for loss-making inputs. Non-positive margin => LTV not meaningful.
-        const grossMarginPct = revenue > 0 ? (revenue - expenses) / revenue : 0;
+        const grossMarginPct = revenue > 0 ? (revenue - expenses - growthSpend) / revenue : 0;
         const ltv = (churnRate && churnRate > 0 && grossMarginPct > 0) ? Math.round((arpu * grossMarginPct) / (churnRate / 100)) : null;
         const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
 
@@ -500,7 +502,7 @@
                 mrr: `Monthly revenue input (${formatCurrency(mrr, state.activeCurrency)}); MoM growth needs a prior-month input, so it is shown as —`,
                 arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
                 revenue: `MRR × ${multiplier} (${tfLabel})`,
-                net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
+                net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)} - Growth ${formatCurrency(growthSpend, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
                 cac: newCust > 0 ? `Ad Spend (${formatCurrency(adSpend, state.activeCurrency)}) ÷ New Cust (${newCust})` : 'Needs New Customers > 0',
                 ltv: (churnRate && churnRate > 0)
                     ? `(ARPU ${formatCurrency(arpu, state.activeCurrency)} × Margin ${Math.round(grossMarginPct * 100)}%) ÷ Churn ${churnRate}%`
@@ -560,7 +562,7 @@
         const report = {
             health_score: healthScore,
             executive_summary: isLoss
-                ? `Calculated from your inputs over ${tfLabel.toLowerCase()}: Gross Revenue stands at ${formatCurrency(revenue, state.activeCurrency)} against ${formatCurrency(expenses + feeDeduction, state.activeCurrency)} in total costs, resulting in a net operating deficit of ${formatCurrency(Math.abs(netProfit), state.activeCurrency)} (${netMargin}% margin).`
+                ? `Calculated from your inputs over ${tfLabel.toLowerCase()}: Gross Revenue stands at ${formatCurrency(revenue, state.activeCurrency)} against ${formatCurrency(expenses + growthSpend + feeDeduction, state.activeCurrency)} in total costs (incl. growth spend), resulting in a net operating deficit of ${formatCurrency(Math.abs(netProfit), state.activeCurrency)} (${netMargin}% margin).`
                 : `Calculated from your inputs over ${tfLabel.toLowerCase()}: Gross Revenue stands at ${formatCurrency(revenue, state.activeCurrency)} yielding ${formatCurrency(netProfit, state.activeCurrency)} in net operating profit (${netMargin}% margin).`,
             top_strengths: topStrengths,
             top_risks: topRisks,
@@ -614,7 +616,7 @@
         const arr = mrr * 12;
 
         const feeDeduction = Math.round(totalRev * (state.activeFeeRate / 100));
-        const netProfit = totalRev - totalExp - feeDeduction;
+        const netProfit = totalRev - totalExp - totalAdSpend - feeDeduction;
         const netMargin = totalRev > 0 ? Math.round((netProfit / totalRev) * 1000) / 10 : 0;
         const aov = totalOrders > 0 ? Math.round(totalRev / totalOrders) : Math.round(totalRev / Math.max(1, records.length));
 
@@ -664,7 +666,7 @@
                 mrr: `Total Rev (${formatCurrency(totalRev, state.activeCurrency)}) ÷ ${approxMonths} mo; Growth = 2nd half vs 1st half`,
                 arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
                 revenue: `Sum of ${records.length} ingested rows`,
-                net_margin: `(Rev ${formatCurrency(totalRev, state.activeCurrency)} - Exp ${formatCurrency(totalExp, state.activeCurrency)}) ÷ Rev`,
+                net_margin: `(Rev ${formatCurrency(totalRev, state.activeCurrency)} - Exp ${formatCurrency(totalExp, state.activeCurrency)} - Growth ${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ Rev`,
                 cac: cac !== null ? `Ad Spend (${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ est. new buyers` : 'No ad spend column detected',
                 ltv: ltv !== null ? `AOV (${formatCurrency(aov, state.activeCurrency)}) × 2.8 repeat factor` : 'Needs AOV > 0',
                 ltv_cac_ratio: ltvCac !== null ? `LTV (${formatCurrency(ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(cac, state.activeCurrency)})` : 'Needs both LTV & CAC',

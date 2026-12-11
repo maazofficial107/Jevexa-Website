@@ -1,3 +1,4 @@
+const SITE_URL = "https://jevexaai.com";
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
@@ -3264,7 +3265,7 @@ JSON Schema:
   "total_amount": null,
   "payment_status": "Paid" | "Pending" | "Due" | "Draft" | "Not found",
   "extraction_source": "Cloud Vision / AI Extractor",
-  "arithmetic_status": "ok" | "mismatch",
+  "arithmetic_status": "ok" | "mismatch" | "unverified",
   "arithmetic_warning": null,
   "low_confidence_fields": [],
   "line_items": [
@@ -5554,7 +5555,6 @@ async function handleContent(request, env) {
 // ============================================================================
 const GUEST_FREE_TRIES_LIMIT = 3;
 const GUEST_TRY_WINDOW_MS = 24 * 60 * 60 * 1000;
-const guestTryStore = new Map();
 
 function parseGuestTryCookie(request) {
   const cookieHeader = request.headers.get("Cookie") || "";
@@ -5601,46 +5601,28 @@ function handleGuestStatus(request) {
     guestMode: true,
     triesLimit: GUEST_FREE_TRIES_LIMIT,
     chat: toolState(counts.chat),
-    content: toolState(counts.content)
+    content: toolState(counts.content),
+    resetAt: guestTryResetAt(counts)
   }), { status: 200, headers });
 }
 
-function getGuestTryState(request, toolKey) {
-  const ip = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "anon";
-  const key = `${toolKey}:${ip}`;
-  const now = Date.now();
-  const entry = guestTryStore.get(key);
-  const ipCount = (entry && (now - entry.startedAt) < GUEST_TRY_WINDOW_MS) ? entry.count : 0;
-  const cookieCounts = parseGuestTryCookie(request);
-  const cookieCount = cookieCounts[toolKey] || 0;
-  return {
-    key,
-    ipCount,
-    cookieCounts,
-    // Allowance is per-browser (cookie), not per-IP: shared NAT/audit IPs
-    // must not silently consume a fresh visitor's tries or desync the banner.
-    used: cookieCount
-  };
+function guestTryResetAt(cookieCounts) {
+  return cookieCounts.startedAt ? new Date(cookieCounts.startedAt + GUEST_TRY_WINDOW_MS).toISOString() : null;
 }
 
-function recordGuestTry(key, prevIpCount, cookieCounts, toolKey) {
+function getGuestTryState(request, toolKey) {
+  // Per-device/browser only: the HttpOnly cookie is the sole authority.
+  // Never key guest allowance by IP — shared NAT/hostel/office/mobile
+  // networks must not consume a fresh visitor's tries.
+  const cookieCounts = parseGuestTryCookie(request);
+  return { cookieCounts, used: cookieCounts[toolKey] || 0, resetAt: guestTryResetAt(cookieCounts) };
+}
+
+function recordGuestTry(cookieCounts, toolKey) {
   const now = Date.now();
-  const nextCount = Math.min(GUEST_FREE_TRIES_LIMIT, (cookieCounts[toolKey] || 0) + 1);
-  const existing = guestTryStore.get(key);
-  guestTryStore.set(key, {
-    count: nextCount,
-    startedAt: (existing && (now - existing.startedAt) < GUEST_TRY_WINDOW_MS) ? existing.startedAt : now
-  });
-  if (guestTryStore.size > 2000) {
-    for (const [k, v] of guestTryStore) {
-      if ((now - v.startedAt) >= GUEST_TRY_WINDOW_MS) guestTryStore.delete(k);
-    }
-  }
   const startedAt = (cookieCounts.startedAt && (now - cookieCounts.startedAt) < GUEST_TRY_WINDOW_MS)
-    ? cookieCounts.startedAt
-    : now;
-  const nextCookie = { ...cookieCounts, startedAt, [toolKey]: Math.min(GUEST_FREE_TRIES_LIMIT, Math.max(nextCount, (cookieCounts[toolKey] || 0) + 1)) };
-  return nextCookie;
+    ? cookieCounts.startedAt : now;
+  return { ...cookieCounts, startedAt, [toolKey]: Math.min(GUEST_FREE_TRIES_LIMIT, (cookieCounts[toolKey] || 0) + 1) };
 }
 
 function jsonWithGuestCookie(data, status = 200, cookieObj = null) {
@@ -5682,11 +5664,12 @@ async function handleGuestChat(request, env) {
   const tryState = getGuestTryState(request, "chat");
   if (tryState.used >= GUEST_FREE_TRIES_LIMIT) {
     return json({
-      error: "You have used all 3 free guest chat tries. Create a free account to get 100 welcome credits and keep chatting!",
+      error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
       code: "guest_limit_reached",
       triesUsed: GUEST_FREE_TRIES_LIMIT,
       triesLimit: GUEST_FREE_TRIES_LIMIT,
-      remainingTries: 0
+      remainingTries: 0,
+      resetAt: tryState.resetAt
     }, 403);
   }
 
@@ -5776,7 +5759,7 @@ async function handleGuestChat(request, env) {
     return json({ error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access." }, 503);
   }
 
-  const nextCookie = recordGuestTry(tryState.key, tryState.ipCount, tryState.cookieCounts, "chat");
+  const nextCookie = recordGuestTry(tryState.cookieCounts, "chat");
   const triesUsed = nextCookie.chat;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
 
@@ -5826,11 +5809,12 @@ async function handleGuestContent(request, env) {
   const tryState = getGuestTryState(request, "content");
   if (tryState.used >= GUEST_FREE_TRIES_LIMIT) {
     return json({
-      error: "You have used all 3 free guest content tries. Create a free account to get 100 welcome credits and save your drafts!",
+      error: "You have used all 3 free guest content tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and save your drafts!",
       code: "guest_limit_reached",
       triesUsed: GUEST_FREE_TRIES_LIMIT,
       triesLimit: GUEST_FREE_TRIES_LIMIT,
-      remainingTries: 0
+      remainingTries: 0,
+      resetAt: tryState.resetAt
     }, 403);
   }
 
@@ -5904,7 +5888,7 @@ async function handleGuestContent(request, env) {
     return json({ error: "Content generation is temporarily busy. Please try again in a moment." }, 503);
   }
 
-  const nextCookie = recordGuestTry(tryState.key, tryState.ipCount, tryState.cookieCounts, "content");
+  const nextCookie = recordGuestTry(tryState.cookieCounts, "content");
   const triesUsed = nextCookie.content;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
 
@@ -7394,8 +7378,8 @@ function verifyOcrArithmeticAndFields(result, sourceText = "") {
   if (normalizeOcrStr(result.invoice_number) === "Not found") lowConfidence.push("invoice_number");
   if (normalizeOcrStr(result.date) === "Not found") lowConfidence.push("date");
 
-  let arithmeticStatus = "ok";
-  let arithmeticWarning = null;
+  let arithmeticStatus = "unverified";
+  let arithmeticWarning = "Could not verify totals — line items or total missing";
   if (items.length > 0) {
     const itemsSum = Math.round(items.reduce((acc, it) => acc + (cleanOcrNum(it.total) ?? ((cleanOcrNum(it.quantity) || 0) * (cleanOcrNum(it.unit_price) || 0))), 0) * 100) / 100;
     if (subtotal !== null && Math.abs(itemsSum - subtotal) > 0.02) {
@@ -7409,6 +7393,9 @@ function verifyOcrArithmeticAndFields(result, sourceText = "") {
         arithmeticStatus = "mismatch";
         arithmeticWarning = "Totals do not match — please verify";
         warnings.push(`Totals do not match — please verify (expected ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
+      } else {
+        arithmeticStatus = "ok";
+        arithmeticWarning = null;
       }
     }
   } else if (subtotal !== null && total !== null) {
@@ -7417,6 +7404,9 @@ function verifyOcrArithmeticAndFields(result, sourceText = "") {
       arithmeticStatus = "mismatch";
       arithmeticWarning = "Totals do not match — please verify";
       warnings.push(`Totals do not match — please verify (subtotal${taxAmount !== null ? " + tax" : ""} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
+    } else if (items.length > 0) {
+      arithmeticStatus = "ok";
+      arithmeticWarning = null;
     }
   }
 
@@ -7570,6 +7560,17 @@ function deterministicOcrExtract(text, docType, currency) {
           items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
         }
       }
+    }
+
+    if (items.length === 0) {
+      lines.forEach(l => {
+        const m = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?([A-Za-z][^:]*?)\s*[:\-]?\s*(?:Rs\.?|PKR)\s*([\d,]+(?:\.\d{1,2})?)\s*$/i);
+        if (!m) return;
+        const desc = m[1].trim().replace(/[-–:\s]+$/, "");
+        if (!desc || /^(?:grand\s+total|total|subtotal|tax|vat|gst|invoice|receipt|vendor|date)\b/i.test(desc)) return;
+        const amt = parseFloat(m[2].replace(/,/g, ""));
+        if (Number.isFinite(amt)) items.push({ description: desc, quantity: 1, unit_price: amt, total: amt });
+      });
     }
 
     const totalMatch = trimmed.match(/\b(?:Grand Total|Total Paid|Total Due|Total Amount|(?<!Sub)Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+\.[0-9]{1,2}|[0-9,]+)/i);
@@ -7990,8 +7991,8 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
           }
           if (str && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(str)) {
             anomaliesDetected++;
-            anomalies.push({ row: i + 1, column: col, value: originalEmail, reason: "Invalid email removed" });
-            str = "";
+            anomalies.push({ row: i + 1, column: col, value: originalEmail, reason: "Invalid email — kept for review" });
+            str = originalEmail; // flag, never silently delete data
             emailsCleaned++;
           }
         }
@@ -11752,7 +11753,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
   if (!contentType.includes("text/html") && !response.body) return response;
   const html = await response.text();
-  const fullCanonical = `https://jevexaai.com${seoMeta.canonical}`;
+  const fullCanonical = `${SITE_URL}${seoMeta.canonical}`;
   const bulletsHtml = Array.isArray(seoMeta.bullets) && seoMeta.bullets.length
     ? `<ul class="tool-ssr-bullets">${seoMeta.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
     : "";
@@ -11803,18 +11804,18 @@ async function applyAuthPageMetadata(response, routePath) {
   const isForgot = routePath === "/forgot-password";
   const isRecovery = routePath === "/reset-password";
   const pageTitle = isSignup
-    ? "Create Free Account — 100 Welcome Credits | JEVEXA"
+    ? "Create Free Account | JEVEXA"
     : isForgot
-      ? "Forgot Password | JEVEXA AI Studio"
+      ? "Forgot Password | JEVEXA"
       : isRecovery
-        ? "Reset Password | JEVEXA AI Studio"
-        : "Sign In | JEVEXA AI Studio";
+        ? "Reset Password | JEVEXA"
+        : "Sign In | JEVEXA";
   const pageDesc = isSignup
     ? "Create your free JEVEXA account and receive 100 welcome credits for 10 AI business workspaces."
     : isForgot || isRecovery
       ? "Recover or update your JEVEXA AI Studio account password securely."
       : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
-  const canonicalUrl = `https://jevexaai.com${routePath}`;
+  const canonicalUrl = `${SITE_URL}${routePath}`;
   let updatedHtml = html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(pageDesc)}">`)
@@ -12084,6 +12085,18 @@ export default {
 
     if (url.pathname.startsWith("/api/")) {
       return json({ ok: false, error: "API endpoint not found" }, 404);
+    }
+
+    // Admin shell requires an Authorization header; unauthenticated
+    // requests get 401 instead of the admin page (item 17).
+    if (decodedPath === "/admin" || decodedPath === "/admin/" || decodedPath === "/admin.html") {
+      const authHeader = request.headers.get("Authorization") || "";
+      if (!/^Bearer\s+\S+$/i.test(authHeader)) {
+        return new Response("Unauthorized — admin sign-in required.", {
+          status: 401,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" }
+        });
+      }
     }
 
     if (env.ASSETS) {

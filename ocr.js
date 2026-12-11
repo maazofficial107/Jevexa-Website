@@ -260,8 +260,8 @@ Due Date: Upon completion`
         if (normalizeOcrField(result.invoice_number) === 'Not found') lowConfidenceFields.push('invoice_number');
         if (normalizeOcrField(result.date) === 'Not found') lowConfidenceFields.push('date');
 
-        let arithmeticStatus = 'ok';
-        let arithmeticMessage = '';
+        let arithmeticStatus = 'unverified';
+        let arithmeticMessage = 'Could not verify totals — line items or total missing';
 
         if (items.length > 0) {
             const itemsSum = Math.round(items.reduce((acc, it) => acc + (cleanOcrNumber(it.total) ?? ((cleanOcrNumber(it.quantity) || 0) * (cleanOcrNumber(it.unit_price) || 0))), 0) * 100) / 100;
@@ -276,6 +276,9 @@ Due Date: Upon completion`
                     arithmeticStatus = 'mismatch';
                     arithmeticMessage = 'Totals do not match — please verify';
                     warnings.push(`Totals do not match — please verify (line items/subtotal${taxAmount !== null ? ' + tax' : ''} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
+                } else {
+                    arithmeticStatus = 'ok';
+                    arithmeticMessage = '';
                 }
             }
         } else if (subtotal !== null && total !== null) {
@@ -284,6 +287,9 @@ Due Date: Upon completion`
                 arithmeticStatus = 'mismatch';
                 arithmeticMessage = 'Totals do not match — please verify';
                 warnings.push(`Totals do not match — please verify (subtotal${taxAmount !== null ? ' + tax' : ''} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
+            } else if (items.length > 0) {
+                arithmeticStatus = 'ok';
+                arithmeticMessage = '';
             }
         }
 
@@ -528,6 +534,19 @@ Due Date: Upon completion`
                     items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
                 }
             }
+        }
+
+        if (items.length === 0) {
+            // Plain Rs/PKR amount lines, e.g. "Item A Rs 900" / "Item B: PKR 800"
+            // (audit invoice). Skip labelled totals/tax/subtotal lines.
+            lines.forEach(l => {
+                const m = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?([A-Za-z][^:]*?)\s*[:\-]?\s*(?:Rs\.?|PKR)\s*([\d,]+(?:\.\d{1,2})?)\s*$/i);
+                if (!m) return;
+                const desc = m[1].trim().replace(/[-–:\s]+$/, '');
+                if (!desc || /^(?:grand\s+total|total|subtotal|tax|vat|gst|invoice|receipt|vendor|date)\b/i.test(desc)) return;
+                const amt = parseFloat(m[2].replace(/,/g, ''));
+                if (Number.isFinite(amt)) items.push({ description: desc, quantity: 1, unit_price: amt, total: amt });
+            });
         }
 
         let total = null;

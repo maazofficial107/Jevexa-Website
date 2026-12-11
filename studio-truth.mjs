@@ -5,6 +5,8 @@
  * support SLA, and canonical names.
  */
 
+export const SITE_URL = "https://jevexaai.com";
+
 export const ANNUAL_DISCOUNT_RATE = 0.2;
 
 export const BUSINESS_IDENTITY = Object.freeze({

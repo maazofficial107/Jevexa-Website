@@ -39,6 +39,19 @@
 
     const CALENDAR_STORAGE_KEY = 'jevexa_social_calendar_cache';
 
+    // Local calendar date (YYYY-MM-DD) — never toISOString(), which is UTC
+    // and shifts the date back a day in Asia/Karachi mornings.
+    function localDateKey(date = new Date()) {
+        const d = new Date(date);
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+    function localDateKeyPlusDays(days) {
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        return localDateKey(d);
+    }
+
     function loadCachedCalendar() {
         try {
             const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
@@ -63,14 +76,14 @@
                 id: 'cal_1',
                 platform: 'linkedin',
                 content: 'Launching an AI tool stack should accelerate your team, not create more friction. Here is how we solved unified credit wallet metering across 10 business tools...',
-                scheduledFor: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+                scheduledFor: localDateKeyPlusDays(1),
                 status: 'Scheduled'
             },
             {
                 id: 'cal_2',
                 platform: 'twitter',
                 content: 'Stop paying 6 different AI subscriptions. Unified credit wallet metering is the future of enterprise software efficiency.',
-                scheduledFor: new Date(Date.now() + 86400000 * 3).toISOString().split('T')[0],
+                scheduledFor: localDateKeyPlusDays(3),
                 status: 'Draft'
             }
         ],
@@ -671,14 +684,14 @@
             id: generateUuid(),
             platform,
             content,
-            scheduledFor: new Date(Date.now() + 86400000 * (state.scheduledCalendar.length + 1)).toISOString().split('T')[0],
+            scheduledFor: localDateKeyPlusDays(state.scheduledCalendar.length + 1),
             status: 'Scheduled'
         };
 
         state.scheduledCalendar.push(entry);
         saveCachedCalendar();
         renderCalendar();
-        window.showToast?.(`Post added to Content Calendar (${platform.toUpperCase()})!`);
+        window.showToast?.(`Post added to Content Calendar for ${entry.scheduledFor} (${platform.toUpperCase()})!`);
         if (statusEl) {
             statusEl.textContent = `Added draft to calendar for ${entry.scheduledFor}.`;
             statusEl.className = 'social-status-msg success';
@@ -698,7 +711,8 @@
         for (let index = 0; index < count; index++) {
             const dayCard = document.createElement('div');
             dayCard.className = `social-cal-day glass${isMonth ? ' is-month-cell' : ''}`;
-            const scheduledPost = state.scheduledCalendar[index] || null;
+            const slotKeyDate = new Date(); slotKeyDate.setDate(slotKeyDate.getDate() + index);
+            const scheduledPost = state.scheduledCalendar.find(p => p.scheduledFor === localDateKey(slotKeyDate)) || null;
             const hasPost = Boolean(scheduledPost);
             const slotDate = new Date(); slotDate.setDate(slotDate.getDate() + index);
             const dayLabel = `${dayNames[slotDate.getDay()]} ${slotDate.getDate()}/${slotDate.getMonth() + 1}`;
@@ -812,7 +826,7 @@
             bindSafe(exportDraftBtn, 'click', () => {
                 if (!postBodyEl) return;
                 const fullContent = `${postBodyEl.value}\n\nHashtags: ${(state.currentPost?.hashtags || []).join(' ')}\n\nSuggested Posting Window: ${bestTimeEl?.textContent || 'Peak engagement window'}`;
-                const filename = `Social_Draft_${platformSelect?.value || 'post'}_${new Date().toISOString().split('T')[0]}.txt`;
+                const filename = `Social_Draft_${platformSelect?.value || 'post'}_${localDateKey()}.txt`;
                 downloadFile(filename, fullContent, 'text/plain;charset=utf-8;');
                 window.showToast?.('Draft exported as text file!');
                 if (statusEl) {
@@ -857,7 +871,7 @@
                 csvCell(c.content || '')
             ].join(','));
             const csv = [headers.join(','), ...rows].join('\n');
-            downloadFile(`Jevexa_Content_Calendar_${new Date().toISOString().split('T')[0]}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8;');
+            downloadFile(`Jevexa_Content_Calendar_${localDateKey()}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8;');
             window.showToast?.('Content Calendar exported to CSV!');
         });
 
@@ -866,7 +880,7 @@
                 window.showToast?.('No scheduled posts to export. Add drafts to calendar first.');
                 return;
             }
-            downloadFile(`Jevexa_Content_Calendar_${new Date().toISOString().split('T')[0]}.json`, JSON.stringify(state.scheduledCalendar, null, 2), 'application/json');
+            downloadFile(`Jevexa_Content_Calendar_${localDateKey()}.json`, JSON.stringify(state.scheduledCalendar, null, 2), 'application/json');
             window.showToast?.('Content Calendar exported to JSON!');
         });
 

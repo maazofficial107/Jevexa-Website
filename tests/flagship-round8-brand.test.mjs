@@ -54,8 +54,12 @@ test("Round8 brand: IndexNow key file at root contains its key", async () => {
 
 test("Round8 keywords: homepage and tool titles/meta aligned, lengths ok", async () => {
   const index = await read("index.html");
-  assert.match(index, /<title>AI Automation Tools for Small Business \| JEVEXA<\/title>/);
+  assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
+  assert.match(index, /<meta property="og:title" content="JEVEXA \| AI Automation Tools &amp; Workflow Studio">/);
+  assert.match(index, /<meta name="twitter:title" content="JEVEXA \| AI Automation Tools &amp; Workflow Studio">/);
   assert.match(index, /JEVEXA AI Automation<br>/);
+  assert.match(index, /&amp; <span class="gradient-text">Workflow Studio<\/span>/);
+  assert.doesNotMatch(index, /<title>[^<]*Small Business/);
   assert.match(index, /"FAQPage"/);
   const worker = await read("worker.js");
   const titles = [...worker.matchAll(/title: "([^"]*\| JEVEXA)"/g)].map((m) => m[1]);

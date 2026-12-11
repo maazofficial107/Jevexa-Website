@@ -14216,3 +14216,7 @@ textarea:focus-visible,
 @media (max-width: 768px) {
     input, select, textarea { font-size: 16px !important; }
 }
+
+/* Round11: OCR meta labels must never clip (INVOICE NUMBER) */
+.ocr-meta-grid > div { min-width: 0; overflow: visible; }
+.ocr-meta-label { white-space: normal; overflow: visible; text-overflow: clip; word-break: break-word; }

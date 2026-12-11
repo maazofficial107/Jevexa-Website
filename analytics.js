@@ -1050,7 +1050,7 @@
         const isSimulatedHistory = !points.length;
         if (isSimulatedHistory) {
             const baseRev = Number(kpis.revenue) || 120000;
-            const baseExp = Number(kpis.expenses) || Math.round(baseRev * 0.45);
+            const baseExp = (Number(kpis.expenses) || Math.round(baseRev * 0.45)) + (Number(kpis.growth_spend) || 0) + (Number(kpis.fee_deduction) || 0); // incl. growth+fees
             const intervals = ['Est. -5 mo', 'Est. -4 mo', 'Est. -3 mo', 'Est. -2 mo', 'Est. -1 mo', 'Current (input)'];
             const mults = [0.72, 0.78, 0.84, 0.91, 0.96, 1.0];
             points = intervals.map((lbl, idx) => {
@@ -1338,7 +1338,7 @@
             const preset = PRESETS[state.activePreset] || PRESETS.saas_50k;
             const b = preset.baseMetrics;
             const rev = b.mrr;
-            const exp = Math.round(rev * b.expensesRatio);
+            const exp = Math.round(rev * b.expensesRatio) + (b.adSpend || 0); // incl. growth spend so Revenue - Expenses = Profit
             const months = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
             rows = months.map((m, i) => {
                 const factor = 0.82 + (i * 0.05);

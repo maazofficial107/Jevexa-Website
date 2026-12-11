@@ -52,12 +52,40 @@
         return localDateKey(d);
     }
 
+    // Migrate drafts saved by older versions: seed samples had no
+    // is_sample flag and dates may be ISO datetimes or stale.
+    function normalizeCalendarEntry(entry) {
+        if (!entry || typeof entry !== 'object') return null;
+        const rawDate = String(entry.scheduledFor || entry.date || entry.scheduled_for || '');
+        const dateMatch = rawDate.match(/(\d{4}-\d{2}-\d{2})/);
+        if (!dateMatch) return null;
+        const isSeed = entry.id === 'cal_1' || entry.id === 'cal_2'
+            || /Unified credit wallet metering|Stop paying 6 different AI subscriptions/i.test(String(entry.content || ''));
+        return {
+            id: entry.id || generateUuid(),
+            platform: String(entry.platform || 'linkedin').toLowerCase(),
+            content: String(entry.content || ''),
+            scheduledFor: dateMatch[1],
+            status: entry.status || 'Draft',
+            is_sample: entry.is_sample === true || isSeed
+        };
+    }
+
     function loadCachedCalendar() {
         try {
             const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
             if (raw) {
                 const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    const normalized = parsed.map(normalizeCalendarEntry).filter(Boolean);
+                    // Refresh stale sample dates so samples stay visible/labelled.
+                    normalized.forEach((entry, i) => {
+                        if (entry.is_sample && entry.scheduledFor < localDateKey()) {
+                            entry.scheduledFor = localDateKeyPlusDays(entry.id === 'cal_2' ? 3 : 1);
+                        }
+                    });
+                    if (normalized.length) return normalized;
+                }
             }
         } catch (_) {}
         return null;

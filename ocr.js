@@ -483,7 +483,7 @@ Due Date: Upon completion`
         // Labelled invoice rows first (common real format):
         // "1. Blue Notebook - Qty: 1 - Unit Price: Rs 900 - Total: Rs 900"
         lines.forEach(l => {
-            const lm = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?(.+?)\s*[-–|]\s*(?:Qty|Quantity)\s*:?\s*(\d+(?:\.\d+)?)\s*[-–|]\s*(?:Unit\s*Price|Price|Rate)\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)\s*[-–|]\s*(?:Line\s*)?Total\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)/i);
+            const lm = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?(.+?)\s*[-–|,;]?\s*(?:Qty|Quantity)\s*:?\s*(\d+(?:\.\d+)?)\s*[-–|,;]?\s*(?:Unit\s*Price|Price|Rate)\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)\s*[-–|,;]?\s*(?:Line\s*)?Total\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)/i);
             if (!lm) return;
             const desc = lm[1].trim().replace(/[-–:\s]+$/, '');
             const qty = Number(lm[2]);
@@ -716,7 +716,7 @@ Due Date: Upon completion`
             verifyBanner.style.background = verified.arithmetic_status === 'mismatch' ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.12)';
             verifyBanner.style.border = verified.arithmetic_status === 'mismatch' ? '1px solid rgba(239,68,68,0.35)' : '1px solid rgba(245,158,11,0.34)';
             verifyBanner.style.color = verified.arithmetic_status === 'mismatch' ? '#fca5a5' : '#fde68a';
-            verifyBanner.textContent = verified.verification_warning || verified.arithmetic_warning;
+            verifyBanner.textContent = String(verified.verification_warning || verified.arithmetic_warning).replace(/\*\*/g, '');
         } else {
             verifyBanner.hidden = true;
             verifyBanner.textContent = '';

@@ -5308,7 +5308,7 @@ const JEVEXA_PLANS = {
             const descTag = document.querySelector('meta[name="description"]');
             if (descTag) descTag.setAttribute('content', meta.desc);
         } else if (route === '/' || !route) {
-            document.title = 'JEVEXA | AI Automation Studio — 10 AI Business Tools';
+            document.title = 'JEVEXA | AI Automation Tools & Workflow Studio';
             const descTag = document.querySelector('meta[name="description"]');
             if (descTag) descTag.setAttribute('content', 'JEVEXA — 6 guest-accessible AI tools and 4 sign-in workspace tools: AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management & more. Start free with 100 welcome credits.');
         }

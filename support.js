@@ -85,6 +85,9 @@
         text = text.replace(/\*{3,}/g, '');
         text = text.replace(/^[ \t]*#{1,4}[ \t]+(.+)$/gm, '**$1**');
         text = text.replace(/^[ \t]*[-*][ \t]+/gm, '• ');
+        // Join bold spans split across lines, then drop any unmatched **
+        text = text.replace(/\*\*([^*]+?)\*\*/gs, (m, inner) => '**' + inner.replace(/\s*\n\s*/g, ' ') + '**');
+        if ((text.match(/\*\*/g) || []).length % 2 === 1) text = text.replace(/\*\*/g, '');
         return text.replace(/\n{3,}/g, '\n\n').trim();
     }
 
@@ -93,7 +96,7 @@
         const lines = cleanText.split(/\n/);
         lines.forEach((line, lineIdx) => {
             if (lineIdx > 0) parent.appendChild(document.createElement('br'));
-            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|privacy-policy)\b|support@jevexaai\.com)/g;
+            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|https:\/\/wa\.me\/923237776107|\+92 323 7776107|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|privacy-policy)\b|support@jevexaai\.com)/g;
             let lastIndex = 0;
             let match;
             while ((match = tokenPattern.exec(line)) !== null) {
@@ -114,6 +117,13 @@
                     code.className = 'support-inline-code';
                     code.textContent = tok.slice(1, -1);
                     parent.appendChild(code);
+                } else if (tok === 'https://wa.me/923237776107' || tok === '+92 323 7776107') {
+                    const link = document.createElement('a');
+                    link.href = 'https://wa.me/923237776107';
+                    link.target = '_blank'; link.rel = 'noopener';
+                    link.textContent = tok === '+92 323 7776107' ? tok : 'WhatsApp';
+                    link.style.cssText = 'color:#22d3ee; text-decoration:underline;';
+                    parent.appendChild(link);
                 } else if (tok === 'support@jevexaai.com') {
                     const link = document.createElement('a');
                     link.href = `mailto:${tok}`;
@@ -178,6 +188,9 @@
         const raw = String(userMessage || '').trim();
         const q = raw.toLowerCase();
         if (/\b(?:kya|kaise|kese|hai|hain|hoon|mujhe|batao|samjhao|karo|krdo|kar\s+do|shukriya|salam|bhai|madad)\b/i.test(q)) {
+            if (/contact|phone|whatsapp|number|rabta|call/i.test(q)) {
+                return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• **Phone / WhatsApp:** +92 323 7776107 (https://wa.me/923237776107)\n• Ya **Talk to Human Agent** par click karke ticket bhejein.";
+            }
             if (/price|pricing|plan|pro|max|ultra|lite|cost|kharch|kitna/i.test(q)) {
                 return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero overall daily credit spend cap\n• **Lite ($5/mo · $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nNote: Paid checkout filhal gateway verification ki wajah se paused hai (**Checkout Paused (Verifying)**). Free 100-credit accounts active hain. Details /pricing par dekhein ya human support form use karein.";
             }
@@ -220,7 +233,7 @@
             return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Core (1.0x, Free+), Pro (3.0x, Lite+), Deep/Ultra Reasoning (18.0x, Max/Ultra)\n• **Thinking Mode:** Off on Free/Lite · Low/Medium on Pro · High/Max on Max & Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+5 cr/req)\n• **Uploads:** Free allows 5 images (5 MB); Lite+ unlocks PDF & ZIP archives.";
         }
         if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
-            return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Or reach us anytime at support@jevexaai.com.";
+            return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
         }
         if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {
             return "To sign in or create an account:\n• Click **Get Started** or **Login** in the top-right navigation bar.\n• New accounts receive **100 free welcome credits** right away.\n• Use **Forgot password?** in the login dialog if you need a reset.";

@@ -7514,7 +7514,7 @@ function deterministicOcrExtract(text, docType, currency) {
     // Labelled invoice rows first (common real format):
     // "1. Blue Notebook - Qty: 1 - Unit Price: Rs 900 - Total: Rs 900"
     lines.forEach(l => {
-      const lm = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?(.+?)\s*[-–|]\s*(?:Qty|Quantity)\s*:?\s*(\d+(?:\.\d+)?)\s*[-–|]\s*(?:Unit\s*Price|Price|Rate)\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)\s*[-–|]\s*(?:Line\s*)?Total\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)/i);
+      const lm = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?(.+?)\s*[-–|,;]?\s*(?:Qty|Quantity)\s*:?\s*(\d+(?:\.\d+)?)\s*[-–|,;]?\s*(?:Unit\s*Price|Price|Rate)\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)\s*[-–|,;]?\s*(?:Line\s*)?Total\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)/i);
       if (!lm) return;
       const desc = lm[1].trim().replace(/[-–:\s]+$/, "");
       const qty = Number(lm[2]);
@@ -10033,6 +10033,8 @@ function sanitizeSupportReply(raw) {
   text = text.replace(/^[ \t]*#{1,4}[ \t]+(.+)$/gm, "**$1**");
   // Normalize leading * / - bullets into clean bullet points
   text = text.replace(/^[ \t]*[-*][ \t]+/gm, "• ");
+  text = text.replace(/\*\*([^*]+?)\*\*/gs, (m, inner) => "**" + inner.replace(/\s*\n\s*/g, " ") + "**");
+  if ((text.match(/\*\*/g) || []).length % 2 === 1) text = text.replace(/\*\*/g, "");
   text = text.replace(/\n{3,}/g, "\n\n");
   return text.trim();
 }
@@ -10043,6 +10045,9 @@ function generateContextualSupportResponse(message, history = []) {
   const detectedLang = detectScriptAndLanguage(raw);
 
   if (detectedLang.code === "roman_urdu") {
+    if (/contact|phone|whatsapp|number|rabta|call/i.test(q)) {
+      return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• **Phone / WhatsApp:** +92 323 7776107 (https://wa.me/923237776107)\n• Ya 'Talk to Human Agent' par click karke ticket bhejein.";
+    }
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
       return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nNote: Paid checkout abhi **Checkout Paused (Verifying)** hai, Free 100 credits wala account active hai. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
@@ -10125,6 +10130,11 @@ async function handleSupportAi(request, env) {
     ).map(item => ({ role: item.role, content: item.content.trim() }))
     : [];
 
+  // Contact questions always get the exact public details, never an LLM guess.
+  if (/contact|phone|whatsapp|rabta|call (?:us|me|number)|number (?:kya|batao|do)/i.test(message)) {
+    return json({ reply: generateContextualSupportResponse(message, history) });
+  }
+
   const geminiApiKey = String(env.GEMINI_API_KEY || "").trim();
   const groqApiKey = String(env.GROQ_API_KEY || "").trim();
   const apiKey = String(env.OPENROUTER_API_KEY || "").trim();
@@ -10153,7 +10163,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
   * Ultra ($49/mo, $470.40/yr): 15,000 credits/mo, Ultra Reasoning priority, Max Thinking, Web Search (150/day).
 - Credit billing: Token-weighted (1.0x / 3.0x / 18.0x) + Web Search (+5 cr/req) + attachments (+2 Image, +4 PDF, +5 ZIP). Used and remaining credits display after each response. Stuck reservations auto-release after 15–30s.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
-- Human support: Click 'Talk to Human Agent' or email support@jevexaai.com (Response within 24 hours, Mon–Sat). Never claim to be human or invent policies or unverified payment processor names.`;
+- Human support: Click 'Talk to Human Agent', email support@jevexaai.com, or Phone / WhatsApp +92 323 7776107 (https://wa.me/923237776107) (Response within 24 hours, Mon–Sat). JEVEXA DOES list this public phone/WhatsApp number — never deny it or claim no phone number is available. Never claim to be human or invent policies or unverified payment processor names.`;
 
   const executeSupportGroq = async () => {
     if (!groqApiKey) return false;

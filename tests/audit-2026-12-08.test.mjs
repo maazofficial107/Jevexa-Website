@@ -203,7 +203,8 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
   assert.equal(makeEl("ocrSubtotal").textContent, "Not found");
   assert.equal(makeEl("ocrTax").textContent, "Not found");
   assert.equal(makeEl("ocrTotal").textContent, "$6.00");
-  assert.equal(makeEl("ocrVerificationBanner").hidden, true);
+  assert.equal(makeEl("ocrVerificationBanner").hidden, false);
+  assert.match(makeEl("ocrVerificationBanner").textContent, /Arithmetic verified/i);
 
   makeEl("ocrTextInput").value = "TEST SHOP, INV-55, 2026-12-03, 2 x Blue notebook $3 = $6, 1 x Pen $2 = $2, Total: $12.00";
   makeEl("ocrExtractBtn").click();

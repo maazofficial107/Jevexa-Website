@@ -299,7 +299,10 @@ Due Date: Upon completion`
 
         return {
             arithmetic_status: arithmeticStatus,
-            arithmetic_warning: arithmeticMessage || null,
+            arithmetic_message: arithmeticStatus === 'ok'
+                ? 'Arithmetic verified — line items sum to the stated total.'
+                : (arithmeticMessage || null),
+            arithmetic_warning: arithmeticStatus === 'ok' ? null : (arithmeticMessage || null),
             low_confidence_fields: lowConfidenceFields,
             verification_warning: warnings.length ? warnings.join(' ') : null
         };
@@ -448,7 +451,7 @@ Due Date: Upon completion`
 
         let invoiceNumber = 'Not found';
         const labeledInv = trimmed.match(/(?:INVOICE|RECEIPT|STATEMENT|SOW|ORDER|REC|BILL|DOC)\s*(?:#|No\.?|Number)?\s*:?\s*([A-Za-z0-9][A-Za-z0-9\-_]{1,24})/i);
-        if (labeledInv && !/^(?:date|dated|total|subtotal|tax|paid|due|amount)$/i.test(labeledInv[1].trim())) {
+        if (labeledInv && /\d/.test(labeledInv[1]) && !/^(?:date|dated|total|subtotal|tax|paid|due|amount|invoice|receipt)$/i.test(labeledInv[1].trim())) {
             invoiceNumber = labeledInv[1].trim();
         } else {
             const codeInv = trimmed.match(/\b([A-Za-z]{1,6}-\d{2,10}(?:-\d+)?)\b/);
@@ -477,7 +480,21 @@ Due Date: Upon completion`
         }
 
         const items = [];
+        // Labelled invoice rows first (common real format):
+        // "1. Blue Notebook - Qty: 1 - Unit Price: Rs 900 - Total: Rs 900"
         lines.forEach(l => {
+            const lm = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?(.+?)\s*[-–|]\s*(?:Qty|Quantity)\s*:?\s*(\d+(?:\.\d+)?)\s*[-–|]\s*(?:Unit\s*Price|Price|Rate)\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)\s*[-–|]\s*(?:Line\s*)?Total\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)/i);
+            if (!lm) return;
+            const desc = lm[1].trim().replace(/[-–:\s]+$/, '');
+            const qty = Number(lm[2]);
+            const unitPrice = parseFloat(lm[3].replace(/,/g, ''));
+            const lineTotal = parseFloat(lm[4].replace(/,/g, ''));
+            if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt)\b/i.test(desc)
+                && Number.isFinite(qty) && Number.isFinite(unitPrice) && Number.isFinite(lineTotal)) {
+                items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
+            }
+        });
+        if (items.length === 0) lines.forEach(l => {
             const itemMatch = l.match(/^(?:\d+\.|[\-•*])\s*([^@\$\-]+?)\s*(?:[-–]|@|\(Qty:|\:)\s*(?:Qty:\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*@)?\s*[\$€£]?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:=|Total:)?\s*[\$€£]?\s*([\d,]+(?:\.\d{1,2})?)?/i);
             if (itemMatch) {
                 const desc = itemMatch[1].trim();
@@ -550,7 +567,10 @@ Due Date: Upon completion`
         }
 
         let total = null;
-        const totalLabeled = trimmed.match(/\b(?:Grand\s+Total|Total\s+Paid|Total\s+Due|Total\s+Amount|(?<!Sub)Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i);
+        const totalLabeled = trimmed.match(/\bGrand\s+Total(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i)
+            || trimmed.match(/\b(?:Total\s+Paid|Total\s+Due|Total\s+Amount)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i)
+            || trimmed.split(/\r?\n/).filter(l => !/\b(?:qty|quantity|unit\s*price)\b/i.test(l)).join('\n')
+                .match(/\b(?<!Sub)Total(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([\d,]+(?:\.\d{1,2})?)/i);
         if (totalLabeled) {
             total = parseFloat(totalLabeled[1].replace(/,/g, ''));
         } else {
@@ -685,7 +705,13 @@ Due Date: Upon completion`
             verifyBanner.style.cssText = 'margin:10px 0; padding:10px 12px; border-radius:8px; font-size:0.84rem; line-height:1.45;';
             resultCard.insertBefore(verifyBanner, document.getElementById('ocrPaneStructured'));
         }
-        if (verified.arithmetic_warning || verified.verification_warning) {
+        if (verified.arithmetic_status === 'ok') {
+            verifyBanner.hidden = false;
+            verifyBanner.style.background = 'rgba(52,211,153,0.12)';
+            verifyBanner.style.border = '1px solid rgba(52,211,153,0.35)';
+            verifyBanner.style.color = '#6ee7b7';
+            verifyBanner.textContent = '✓ ' + (verified.arithmetic_message || 'Arithmetic verified — line items sum to the stated total.');
+        } else if (verified.arithmetic_warning || verified.verification_warning) {
             verifyBanner.hidden = false;
             verifyBanner.style.background = verified.arithmetic_status === 'mismatch' ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.12)';
             verifyBanner.style.border = verified.arithmetic_status === 'mismatch' ? '1px solid rgba(239,68,68,0.35)' : '1px solid rgba(245,158,11,0.34)';

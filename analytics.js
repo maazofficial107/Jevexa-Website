@@ -385,6 +385,7 @@
             revenue,
             expenses,
             fee_deduction: feeDeduction,
+            growth_spend: growthSpend,
             net_profit: netProfit,
             net_margin: netMargin,
             customers: b.customers,
@@ -485,6 +486,7 @@
             revenue,
             expenses,
             fee_deduction: feeDeduction,
+            growth_spend: growthSpend,
             net_profit: netProfit,
             net_margin: netMargin,
             customers: totalCust,
@@ -649,6 +651,7 @@
             revenue: totalRev,
             expenses: totalExp,
             fee_deduction: feeDeduction,
+            growth_spend: totalAdSpend,
             net_profit: netProfit,
             net_margin: netMargin,
             customers: totalOrders,
@@ -1039,7 +1042,7 @@
             // a fabricated rising history for a possibly loss-making input.
             points = [{
                 revenue: Number(kpis.revenue) || 0,
-                expenses: Number(kpis.expenses) || 0,
+                expenses: (Number(kpis.expenses) || 0) + (Number(kpis.growth_spend) || 0) + (Number(kpis.fee_deduction) || 0),
                 profit: Number(kpis.net_profit) || 0,
                 label: 'Current (input)'
             }];
@@ -1218,7 +1221,7 @@
                 period: `Manual (${state.kpis.timeframe || 'Period'})`,
                 orders: Number(state.kpis.customers || 0),
                 revenue: Number(state.kpis.revenue || 0),
-                expenses: Number(state.kpis.expenses || 0),
+                expenses: Number(state.kpis.expenses || 0) + Number(state.kpis.growth_spend || 0) + Number(state.kpis.fee_deduction || 0), // incl. growth+fees so Revenue - Expenses = Net
                 profit: Number(state.kpis.net_profit || 0),
                 margin: Number(state.kpis.net_margin || 0),
                 growth: state.kpis.mom_growth ?? null,
@@ -1324,7 +1327,7 @@
                 period: `Manual (${state.kpis.timeframe || 'Period'})`,
                 orders: Number(state.kpis.customers || 0),
                 revenue: Number(state.kpis.revenue || 0),
-                expenses: Number(state.kpis.expenses || 0),
+                expenses: Number(state.kpis.expenses || 0) + Number(state.kpis.growth_spend || 0) + Number(state.kpis.fee_deduction || 0), // incl. growth+fees so Revenue - Expenses = Net
                 profit: Number(state.kpis.net_profit || 0),
                 margin: Number(state.kpis.net_margin || 0),
                 growth: state.kpis.mom_growth ?? null,

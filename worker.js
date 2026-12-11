@@ -7416,7 +7416,10 @@ function verifyOcrArithmeticAndFields(result, sourceText = "") {
 
   return {
     arithmetic_status: arithmeticStatus,
-    arithmetic_warning: arithmeticWarning,
+    arithmetic_message: arithmeticStatus === "ok"
+      ? "Arithmetic verified — line items sum to the stated total."
+      : arithmeticWarning,
+    arithmetic_warning: arithmeticStatus === "ok" ? null : arithmeticWarning,
     low_confidence_fields: lowConfidence,
     verification_warning: warnings.length ? warnings.join(" ") : null
   };
@@ -7482,7 +7485,7 @@ function deterministicOcrExtract(text, docType, currency) {
 
   if (trimmed) {
     const labeledInv = trimmed.match(/(?:Invoice|Receipt|Statement|SOW|Order|REC|Bill|Doc)\s*(?:#|No\.?|Number)?\s*:?\s*([A-Za-z0-9][A-Za-z0-9\-_]{1,24})/i);
-    if (labeledInv) {
+    if (labeledInv && /\d/.test(labeledInv[1]) && !/^(?:date|dated|total|subtotal|tax|paid|due|amount|invoice|receipt)$/i.test(labeledInv[1].trim())) {
       invoiceNum = labeledInv[1].trim();
     } else {
       const codeInv = trimmed.match(/\b([A-Za-z]{1,6}-\d{2,10}(?:-\d+)?)\b/);
@@ -7508,7 +7511,21 @@ function deterministicOcrExtract(text, docType, currency) {
     }
 
     const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    // Labelled invoice rows first (common real format):
+    // "1. Blue Notebook - Qty: 1 - Unit Price: Rs 900 - Total: Rs 900"
     lines.forEach(l => {
+      const lm = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?(.+?)\s*[-–|]\s*(?:Qty|Quantity)\s*:?\s*(\d+(?:\.\d+)?)\s*[-–|]\s*(?:Unit\s*Price|Price|Rate)\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)\s*[-–|]\s*(?:Line\s*)?Total\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)/i);
+      if (!lm) return;
+      const desc = lm[1].trim().replace(/[-–:\s]+$/, "");
+      const qty = Number(lm[2]);
+      const unitPrice = parseFloat(lm[3].replace(/,/g, ""));
+      const lineTotal = parseFloat(lm[4].replace(/,/g, ""));
+      if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt)\b/i.test(desc)
+          && Number.isFinite(qty) && Number.isFinite(unitPrice) && Number.isFinite(lineTotal)) {
+        items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
+      }
+    });
+    if (items.length === 0) lines.forEach(l => {
       const itemMatch = l.match(/^(?:\d+\.|[\-•*])\s*([^@\$\-]+?)\s*(?:[-–]|@|\(Qty:|\:)\s*(?:Qty:\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*@)?\s*[\$€£]?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:=|Total:)?\s*[\$€£]?\s*([\d,]+(?:\.\d{1,2})?)?/i);
       if (itemMatch) {
         const desc = itemMatch[1].trim();
@@ -7573,7 +7590,10 @@ function deterministicOcrExtract(text, docType, currency) {
       });
     }
 
-    const totalMatch = trimmed.match(/\b(?:Grand Total|Total Paid|Total Due|Total Amount|(?<!Sub)Total)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+\.[0-9]{1,2}|[0-9,]+)/i);
+    const totalMatch = trimmed.match(/\bGrand\s+Total(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i)
+          || trimmed.match(/\b(?:Total\s+Paid|Total\s+Due|Total\s+Amount)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i)
+          || trimmed.split(/\r?\n/).filter(l => !/\b(?:qty|quantity|unit\s*price)\b/i.test(l)).join('\n')
+              .match(/\b(?<!Sub)Total(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i);
     if (totalMatch) {
       totalAmount = parseFloat(totalMatch[1].replace(/,/g, ""));
     } else {
@@ -9746,10 +9766,6 @@ async function handleContact(request, env) {
     return json({ error: "Too many contact submissions. Please wait a few minutes before trying again." }, 429);
   }
 
-  if (!env.RESEND_API_KEY) {
-    return json({ error: "Contact email service is not configured." }, 503);
-  }
-
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) {
     return json({ error: parsedBody.error === "Invalid JSON request body." ? "Invalid request format." : parsedBody.error }, parsedBody.status || 400);
@@ -9776,6 +9792,10 @@ async function handleContact(request, env) {
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json({ error: "Please enter a valid email address." }, 400);
+  }
+
+  if (!env.RESEND_API_KEY) {
+    return json({ error: "Contact email service is not configured. Please email support@jevexaai.com or WhatsApp +92 323 7776107." }, 503);
   }
 
   const controller = new AbortController();
@@ -10024,7 +10044,7 @@ function generateContextualSupportResponse(message, history = []) {
 
   if (detectedLang.code === "roman_urdu") {
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
-      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nMukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
+      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nNote: Paid checkout abhi **Checkout Paused (Verifying)** hai, Free 100 credits wala account active hai. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 3.0x, Deep Reasoning 18.0x; Web Search +5 cr; Image +2 / PDF +4 / ZIP +5). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
@@ -10073,7 +10093,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
-    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Or email us anytime at support@jevexaai.com.";
+    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
   }
 
   if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {

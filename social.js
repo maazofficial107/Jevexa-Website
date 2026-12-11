@@ -77,14 +77,16 @@
                 platform: 'linkedin',
                 content: 'Launching an AI tool stack should accelerate your team, not create more friction. Here is how we solved unified credit wallet metering across 10 business tools...',
                 scheduledFor: localDateKeyPlusDays(1),
-                status: 'Scheduled'
+                status: 'Scheduled',
+                is_sample: true
             },
             {
                 id: 'cal_2',
                 platform: 'twitter',
                 content: 'Stop paying 6 different AI subscriptions. Unified credit wallet metering is the future of enterprise software efficiency.',
                 scheduledFor: localDateKeyPlusDays(3),
-                status: 'Draft'
+                status: 'Draft',
+                is_sample: true
             }
         ],
         calendarView: 'week',
@@ -115,6 +117,7 @@
     const strategyTipEl = document.getElementById('socialStrategyTip');
 
     // Preview actions
+    const scheduleDateInput = document.getElementById('socialScheduleDate');
     const copyPostBtn = document.getElementById('socialCopyPostBtn');
     const exportDraftBtn = document.getElementById('socialExportDraftBtn');
     const addToCalendarBtn = document.getElementById('socialAddToCalendarBtn');
@@ -680,12 +683,18 @@
         }
 
         const platform = state.currentPost.platform || 'linkedin';
+        // Honour the date the user picked (local YYYY-MM-DD from the date
+        // input); fall back to tomorrow. Never derive the date from the
+        // number of existing drafts.
+        const picked = scheduleDateInput?.value || '';
+        const scheduledFor = /^\d{4}-\d{2}-\d{2}$/.test(picked) ? picked : localDateKeyPlusDays(1);
         const entry = {
             id: generateUuid(),
             platform,
             content,
-            scheduledFor: localDateKeyPlusDays(state.scheduledCalendar.length + 1),
-            status: 'Scheduled'
+            scheduledFor,
+            status: 'Scheduled',
+            is_sample: false
         };
 
         state.scheduledCalendar.push(entry);
@@ -712,23 +721,22 @@
             const dayCard = document.createElement('div');
             dayCard.className = `social-cal-day glass${isMonth ? ' is-month-cell' : ''}`;
             const slotKeyDate = new Date(); slotKeyDate.setDate(slotKeyDate.getDate() + index);
-            const scheduledPost = state.scheduledCalendar.find(p => p.scheduledFor === localDateKey(slotKeyDate)) || null;
-            const hasPost = Boolean(scheduledPost);
+            const dayPosts = state.scheduledCalendar.filter(p => p.scheduledFor === localDateKey(slotKeyDate));
             const slotDate = new Date(); slotDate.setDate(slotDate.getDate() + index);
             const dayLabel = `${dayNames[slotDate.getDay()]} ${slotDate.getDate()}/${slotDate.getMonth() + 1}`;
 
             dayCard.innerHTML = `
                 <div class="social-cal-day-header" style="display:flex; justify-content:space-between; margin-bottom:6px;">
                     <strong>${dayLabel}</strong>
-                    <span class="social-cal-date" style="font-size:11px; color:#94a3b8;">${index === 0 ? 'Today' : '+' + index + 'd'}</span>
+                    <span class="social-cal-date" style="font-size:11px; color:#94a3b8;">${index === 0 ? 'Today' : '+' + index + 'd'}${dayPosts.length > 1 ? ` \u00b7 ${dayPosts.length} drafts` : ''}</span>
                 </div>
-                <div class="social-cal-day-body">
-                    ${hasPost && scheduledPost ? `
-                        <div class="social-cal-entry status-${escapeHtml(scheduledPost.status.toLowerCase())}" style="padding:6px 8px; border-radius:6px; background:rgba(168,85,247,0.15); border:1px solid rgba(168,85,247,0.3);">
-                            <span class="social-cal-platform" style="font-size:11px; font-weight:700; color:#c084fc;"><i class="fab fa-${escapeHtml(scheduledPost.platform)}"></i> ${escapeHtml(scheduledPost.platform)}</span>
-                            <p class="social-cal-snippet" style="font-size:11.5px; margin:4px 0 0; line-height:1.3; color:#f1f5f9;">${escapeHtml(scheduledPost.content.slice(0, isMonth ? 45 : 75))}...</p>
+                <div class="social-cal-day-body" style="display:flex; flex-direction:column; gap:6px;">
+                    ${dayPosts.length ? dayPosts.map(scheduledPost => `
+                        <div class="social-cal-entry status-${escapeHtml(String(scheduledPost.status || 'Draft').toLowerCase())}" style="padding:6px 8px; border-radius:6px; background:rgba(168,85,247,0.15); border:1px solid rgba(168,85,247,0.3);">
+                            <span class="social-cal-platform" style="font-size:11px; font-weight:700; color:#c084fc;"><i class="fab fa-${escapeHtml(scheduledPost.platform)}"></i> ${escapeHtml(scheduledPost.platform)}${scheduledPost.is_sample ? ' <span class="social-cal-sample" style="color:#fbbf24;">(Sample)</span>' : ''}</span>
+                            <p class="social-cal-snippet" style="font-size:11.5px; margin:4px 0 0; line-height:1.3; color:#f1f5f9;">${escapeHtml(String(scheduledPost.content || '').slice(0, isMonth ? 45 : 75))}...</p>
                         </div>
-                    ` : '<span class="social-cal-empty" style="font-size:11px; color:#64748b;">No post scheduled</span>'}
+                    `).join('') : '<span class="social-cal-empty" style="font-size:11px; color:#64748b;">No post scheduled</span>'}
                 </div>
             `;
             calendarGrid.appendChild(dayCard);
@@ -742,6 +750,10 @@
         bindSafe(backBtn, 'click', () => window.JEVEXA_STUDIO?.closeWorkspaces?.());
         bindSafe(closeBtn, 'click', () => window.JEVEXA_STUDIO?.closeWorkspaces?.());
         bindSafe(form, 'submit', generateSocialPost);
+        if (scheduleDateInput && !scheduleDateInput.value) {
+            scheduleDateInput.min = localDateKey();
+            scheduleDateInput.value = localDateKeyPlusDays(1);
+        }
 
         if (postBodyEl) {
             postBodyEl.addEventListener('input', updateCharCount);
@@ -815,10 +827,11 @@
                         return false;
                     }
                 })();
-            if (ok && statusEl) {
-                statusEl.textContent = 'Post copied to clipboard.';
-                statusEl.className = 'social-status-msg success';
+            if (statusEl) {
+                statusEl.textContent = ok ? 'Post copied to clipboard.' : 'Copy failed \u2014 select the post text and copy it manually.';
+                statusEl.className = ok ? 'social-status-msg success' : 'social-status-msg error';
             }
+            if (!ok) window.showToast?.('Copy failed \u2014 copy the post text manually.');
         });
 
         // Export Draft directly

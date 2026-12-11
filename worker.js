@@ -12087,18 +12087,6 @@ export default {
       return json({ ok: false, error: "API endpoint not found" }, 404);
     }
 
-    // Admin shell requires an Authorization header; unauthenticated
-    // requests get 401 instead of the admin page (item 17).
-    if (decodedPath === "/admin" || decodedPath === "/admin/" || decodedPath === "/admin.html") {
-      const authHeader = request.headers.get("Authorization") || "";
-      if (!/^Bearer\s+\S+$/i.test(authHeader)) {
-        return new Response("Unauthorized — admin sign-in required.", {
-          status: 401,
-          headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" }
-        });
-      }
-    }
-
     if (env.ASSETS) {
       const normalizedPath = url.pathname.length > 1 && url.pathname.endsWith("/")
         ? url.pathname.slice(0, -1)

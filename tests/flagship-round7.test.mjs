@@ -143,12 +143,24 @@ test("Round7 analytics/social/data: growth margin, local dates, invalid email ke
   }
 });
 
-test("Round7 technical: /admin 401 unauthenticated, r7 assets, SITE_URL, headers intact", async () => {
-  const env = { ...baseEnv, ASSETS: { fetch: async () => new Response("<html>admin</html>", { status: 200, headers: { "Content-Type": "text/html" } }) } };
+test("Round7 technical: owner reaches /admin login, admin data stays protected, r7 assets, SITE_URL, headers intact", async () => {
+  // Owner decision 2026-12-11: /admin shell must load so the owner can sign in;
+  // restriction lives server-side on /api/admin/contacts (confirmed allowlisted
+  // JEVEXA_ADMIN_EMAIL only, fail-closed 503 when unconfigured).
+  const adminHtml = await read("admin.html");
+  assert.match(adminHtml, /Admin Email/);
+  assert.match(adminHtml, /signInWithPassword/);
+  assert.match(adminHtml, /fetch\('\/api\/admin\/contacts'/);
+  const env = { ...baseEnv, ASSETS: { fetch: async () => new Response(adminHtml, { status: 200, headers: { "Content-Type": "text/html" } }) } };
   for (const p of ["/admin", "/admin/", "/admin.html"]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com${p}`), env);
-    assert.equal(res.status, 401, p);
+    assert.equal(res.status, 200, p);
+    assert.match(await res.text(), /Admin Email/, p);
   }
+  // Unauthenticated admin data access stays protected (no JEVEXA_ADMIN_EMAIL in
+  // baseEnv => fail closed; allowlist/403 cases covered in worker.test.mjs).
+  const dataRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/contacts"), env);
+  assert.equal(dataRes.status, 503);
   const index = await read("index.html");
   assert.match(index, /\?v=r7-20261211/);
   assert.doesNotMatch(index, /\?v=r[67]-20261210/);

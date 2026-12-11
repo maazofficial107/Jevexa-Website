@@ -4969,7 +4969,7 @@ test("Edge Hardening: Route normalization for /admin, /pricing, and trailing sla
       }
     };
 
-    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`, { headers: { Authorization: "Bearer unit-admin" } }), mockEnv);
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
     assert.equal(res.status, 200);
     assert.equal(new URL(requestedUrl).pathname, expectedAsset, `${path} should map to ${expectedAsset}`);
     assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");

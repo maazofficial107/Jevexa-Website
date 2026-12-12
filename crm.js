@@ -372,9 +372,9 @@
                     : '';
 
                 return `
-                    <div class="crm-kanban-card" data-contact-id="${contact.id}" tabindex="0" role="button" aria-label="Contact: ${escapeHtml(contact.name)}">
+                    <div class="crm-kanban-card" data-contact-id="${escapeHtml(contact.id)}">
                         <div class="crm-card-header">
-                            <h4 class="crm-card-title">${escapeHtml(contact.name)}</h4>
+                            <h4 class="crm-card-title"><button type="button" class="crm-open-contact">${escapeHtml(contact.name)}</button></h4>
                             <span class="crm-card-value">${formatCurrency(contact.project_budget)}</span>
                         </div>
                         <div class="crm-card-sub">
@@ -386,8 +386,8 @@
                             ${scorePill}
                             ${reminderBadge}
                         </div>
-                        <div class="crm-card-actions" onclick="event.stopPropagation()">
-                            <select class="crm-stage-mover" data-contact-id="${contact.id}" aria-label="Change stage for ${escapeHtml(contact.name)}">
+                        <div class="crm-card-actions">
+                            <select class="crm-stage-mover" data-contact-id="${escapeHtml(contact.id)}" aria-label="Change stage for ${escapeHtml(contact.name)}">
                                 ${STAGES.map(s => `<option value="${s}" ${s === stage ? 'selected' : ''}>Move: ${s}</option>`).join('')}
                             </select>
                         </div>
@@ -416,12 +416,8 @@
 
         kanbanContainer.querySelectorAll('.crm-kanban-card').forEach(card => {
             const contactId = card.dataset.contactId;
-            card.addEventListener('click', () => openContactDrawer(contactId));
-            card.addEventListener('keydown', e => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    openContactDrawer(contactId);
-                }
+            card.addEventListener('click', event => {
+                if (!event.target.closest('.crm-card-actions')) openContactDrawer(contactId);
             });
         });
 

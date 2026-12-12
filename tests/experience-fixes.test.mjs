@@ -180,7 +180,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
     }
   };
 
-  // Verify off vs low vs standard vs max produce distinct thinkingBudget and depth guidance
+  // Verify off vs low vs standard vs max use the levels supported by the selected model and distinct depth guidance
   const captured = [];
   await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "off" }, captured);
   await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "low" }, captured);
@@ -188,10 +188,10 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
   await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "max" }, captured);
 
   assert.equal(captured.length, 4);
-  assert.equal(captured[0].generationConfig.thinkingConfig.thinkingBudget, 0);
-  assert.equal(captured[1].generationConfig.thinkingConfig.thinkingBudget, 512);
-  assert.equal(captured[2].generationConfig.thinkingConfig.thinkingBudget, 1536);
-  assert.equal(captured[3].generationConfig.thinkingConfig.thinkingBudget, 4096);
+  assert.equal(captured[0].generationConfig.thinkingConfig.thinkingLevel, "LOW");
+  assert.equal(captured[1].generationConfig.thinkingConfig.thinkingLevel, "LOW");
+  assert.equal(captured[2].generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
+  assert.equal(captured[3].generationConfig.thinkingConfig.thinkingLevel, "HIGH");
 
   assert.match(captured[0].systemInstruction.parts[0].text, /THINKING DEPTH = OFF/);
   assert.match(captured[1].systemInstruction.parts[0].text, /THINKING DEPTH = LOW/);

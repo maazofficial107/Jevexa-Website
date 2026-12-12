@@ -1,4 +1,5 @@
 import test from "node:test";
+import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -638,29 +639,9 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
 
-    const loaded = new Promise(resolve => {
-      const onEvt = evt => {
-        const parsed = JSON.parse(evt.data);
-        if (parsed.method === "Page.loadEventFired") {
-          cdp.ws.removeEventListener("message", onEvt);
-          resolve();
-        }
-      };
-      cdp.ws.addEventListener("message", onEvt);
-      setTimeout(() => { cdp.ws.removeEventListener("message", onEvt); resolve(); }, 6000);
-    });
-    await cdp.send("Page.navigate", { url: `${baseUrl}/tools/chatbot` });
-    await loaded;
-
-    const waitForReady = async () => {
-      for (let i = 0; i < 40; i++) {
-        const ready = await cdp.eval(`Boolean(document.getElementById('chatInput') && window.JEVEXA_SYNC_CHAT_AUTH)`);
-        if (ready) return;
-        await new Promise(r => setTimeout(r, 150));
-      }
-      throw new Error("Chatbot UI did not initialize in time");
-    };
-    await waitForReady();
+    await prepareLocalBrowser(cdp);
+    await navigateLocal(cdp, baseUrl + "/tools/chatbot",
+      "document.getElementById('chatInput') && window.JEVEXA_SYNC_CHAT_AUTH");
 
     // Sign in mock user
     await cdp.eval(`(() => {

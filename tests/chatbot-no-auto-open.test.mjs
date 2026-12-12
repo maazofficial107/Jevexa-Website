@@ -1,4 +1,5 @@
 import test from "node:test";
+import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -197,31 +198,8 @@ test("Headless E2E: Normal website visit never auto-opens chatbot even with stal
     }
   });
 
-  const navigateAndWait = async (targetUrl, conditionExpr = "typeof window.openExactServiceWorkspace === 'function'") => {
-    const loaded = new Promise(resolve => {
-      const onEvt = evt => {
-        const parsed = JSON.parse(evt.data);
-        if (parsed.method === "Page.loadEventFired") {
-          cdp.ws.removeEventListener("message", onEvt);
-          resolve();
-        }
-      };
-      cdp.ws.addEventListener("message", onEvt);
-      setTimeout(() => { cdp.ws.removeEventListener("message", onEvt); resolve(); }, 6000);
-    });
-    await cdp.send("Page.navigate", { url: targetUrl });
-    await loaded;
-    await cdp.eval(`new Promise(r => {
-      const start = Date.now();
-      const poll = () => {
-        if (document.readyState !== 'loading' && (${conditionExpr})) return r();
-        if (Date.now() - start > 6000) return r();
-        setTimeout(poll, 30);
-      };
-      poll();
-    })`);
-    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
-  };
+  await prepareLocalBrowser(cdp);
+  const navigateAndWait = url => navigateLocal(cdp, url, "typeof window.openExactServiceWorkspace === 'function'");
 
   const readUiState = () => cdp.eval(`(() => {
     const chatWin = document.getElementById('chatbotWindow');

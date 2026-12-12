@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import worker from "../worker.js";
+import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 const readAsset = (relPath) => readFile(new URL(`../${relPath}`, import.meta.url), "utf8");
@@ -549,32 +550,10 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     }
   });
 
-  const navigateAndWait = async (targetUrl, conditionExpr = "true") => {
-    const loaded = new Promise(resolve => {
-      const onEvt = evt => {
-        const parsed = JSON.parse(evt.data);
-        if (parsed.method === "Page.loadEventFired") {
-          cdp.ws.removeEventListener("message", onEvt);
-          resolve();
-        }
-      };
-      cdp.ws.addEventListener("message", onEvt);
-      setTimeout(() => { cdp.ws.removeEventListener("message", onEvt); resolve(); }, 6000);
-    });
-    await cdp.send("Page.navigate", { url: targetUrl });
-    await loaded;
-    await cdp.eval(`new Promise(r => {
-      const start = Date.now();
-      const poll = () => {
-        if (document.readyState !== 'loading' && (${conditionExpr})) return r();
-        if (Date.now() - start > 6000) return r();
-        setTimeout(poll, 40);
-      };
-      poll();
-    })`);
-  };
+  const navigateAndWait = (url, ready) => navigateLocal(cdp, url, ready);
 
   try {
+    await prepareLocalBrowser(cdp);
     // 1. Desktop Laptop viewport (1366x768)
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
     await navigateAndWait(`${baseUrl}/`, "typeof window.openExactServiceWorkspace === 'function'");
@@ -762,8 +741,11 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
 
     const crmFooter = await runLazyServiceAndAwaitFooter(
       "crm",
-      "Boolean(window.JEVEXA_CRM && window.JEVEXA_CRM.getContacts().length)",
-      "window.JEVEXA_CRM.openContactDrawer(window.JEVEXA_CRM.getContacts()[0].id); document.getElementById('crmAiScoreBtn').click();",
+      "Boolean(window.JEVEXA_CRM && window.JEVEXA_CRM.getContacts().length && document.querySelector('.crm-open-contact'))",
+      `document.querySelector('.crm-stage-mover').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+       if (!document.getElementById('crmContactDrawer').hidden) throw new Error("Stage selector opened the contact drawer");
+       document.querySelector('.crm-open-contact').click();
+       document.getElementById('crmAiScoreBtn').click();`,
       "crmScoreCreditReceipt"
     );
     assertUsedBeforeRemaining(crmFooter, 2, 9930, "Mini CRM");
@@ -786,6 +768,11 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assertUsedBeforeRemaining(outreachFooter, 3, 9927, "Outreach");
     const outreachCopied = await cdp.eval(`document.getElementById('outreachCopyEmailBtn').click(); window.__COPIED`);
     assert.doesNotMatch(outreachCopied, /Used credit/);
+
+    const keyboardRegions = await cdp.eval(`[...document.querySelectorAll(
+      ".team-roster-card .table-responsive, .team-audit-card .table-responsive, .workflow-history-card .table-responsive"
+    )].filter(el => el.tabIndex === 0 && el.getAttribute("role") === "region" && el.getAttribute("aria-label")).length`);
+    assert.equal(keyboardRegions, 3, "Team and workflow tables need named keyboard scroll regions");
 
     // 5. Support Assistant interactive check
     await cdp.eval(`
@@ -814,8 +801,31 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assert.equal(supportState.linkHref, "/pricing");
     assert.match(supportState.html, /<strong>\$15\/mo<\/strong>/);
 
-    // Close Support with Escape and verify Logout clears receipts cleanly
+    // Settings lives outside the studio closure and must use the public launcher.
     await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`);
+    const openedSettings = await cdp.eval(`(async () => {
+      document.querySelector('.jevexa-account-toggle').click();
+      document.querySelector('[data-account-action="settings"]').click();
+      document.querySelector('[data-settings-section="personalization"]').click();
+      document.getElementById('openChatbotSettingsModalBtn').click();
+      const deadline = Date.now() + 2500;
+      while (Date.now() < deadline) {
+        if (document.querySelector('#chatbotWindow.open #chatCustomizationModal.open[aria-hidden="false"]:not([hidden])')
+          && document.activeElement?.id === 'chatCustomClose') return true;
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      return false;
+    })()`);
+    assert.equal(openedSettings, true, "Personalization must open the chat settings dialog");
+    await cdp.eval(`Promise.allSettled(document.getElementById("chatCustomizationModal").getAnimations({ subtree: true })
+      .filter(animation => animation instanceof CSSTransition).map(animation => animation.finished)).then(() => true)`);
+    assert.equal(await cdp.eval("document.activeElement.id"), "chatCustomClose", "Chat must not reclaim focus during opening");
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 });
+    assert.equal(await cdp.eval("Boolean(document.activeElement.closest('#chatCustomizationModal')) && document.activeElement.id !== 'chatCustomClose'"), true);
+    await cdp.eval("document.getElementById('chatCustomClose').click()");
+    assert.equal(await cdp.eval("document.activeElement.id"), "chatInput", "Closing settings restores the chat input");
+
+    // Verify Logout clears receipts cleanly
     await cdp.eval(`window.logoutUser?.();`);
     await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
     const postLogoutHidden = await cdp.eval(`

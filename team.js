@@ -353,7 +353,7 @@
                 </td>
                 <td><span class="team-last-active" style="font-size:12px; color:#cbd5e1;">${escapeHtml(lastActiveLabel)}</span></td>
                 <td>
-                    ${isOwner ? '<span class="team-action-locked" style="font-size:11.5px; color:#64748b; font-style:italic;">Primary Owner</span>' : `
+                    ${isOwner ? '<span class="team-action-locked">Primary Owner</span>' : `
                         <button type="button" class="btn btn-xs btn-outline team-remove-btn" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" style="font-size:11px; padding:3px 8px;">Remove</button>
                     `}
                 </td>

@@ -3488,7 +3488,10 @@ html[data-jevexa-theme="light"] .forgot-link:hover {
     overflow: hidden;
     overscroll-behavior: none;
 }
-.chatbot-window.open { transform: none; }
+.chatbot-window.open {
+    transform: none;
+    transition-property: opacity, transform;
+}
 
 /* Sleek 1px Hairline Resizer Divider Handle */
 .chat-sidebar-resizer {
@@ -4100,6 +4103,8 @@ body.chat-is-resizing {
 .chat-custom-modal.open {
     opacity: 1;
     visibility: visible;
+    /* Let the dialog's first control take focus as soon as it opens. */
+    transition-property: opacity;
 }
 .chat-custom-modal[hidden] {
     display: none !important;
@@ -4160,7 +4165,7 @@ body.chat-is-resizing {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 160ms ease;
+    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
 .chat-custom-close:hover {
     color: #fff;
@@ -8280,7 +8285,7 @@ html[data-jevexa-theme="light"] .service-used-credits-footer .used-credits-rem s
 .crm-col-empty {
     padding: 24px 12px;
     text-align: center;
-    color: #64748b;
+    color: #94a3b8;
     font-size: 12px;
     font-style: italic;
 }
@@ -8329,6 +8334,25 @@ html[data-jevexa-theme="light"] .service-used-credits-footer .used-credits-rem s
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: 100%;
+}
+
+.crm-open-contact {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.crm-open-contact:focus-visible {
+    outline: 2px solid #a5b4fc;
+    outline-offset: -2px;
 }
 
 .crm-card-value,
@@ -8396,7 +8420,7 @@ html[data-jevexa-theme="light"] .service-used-credits-footer .used-credits-rem s
 
 .crm-score-pill.score-none {
     background: rgba(148, 163, 184, 0.1);
-    color: #64748b;
+    color: #94a3b8;
     border: 1px solid rgba(148, 163, 184, 0.2);
 }
 

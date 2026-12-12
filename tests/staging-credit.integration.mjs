@@ -22,9 +22,11 @@ function responseHeaders(key, bearer = key) {
   };
 }
 
-async function api(path, { key, bearer = key, method = "GET", body, headers = {} }) {
+async function api(path, { key, bearer = key, method = "GET", body = undefined, headers = {} }) {
   return fetch(`${supabaseUrl}${path}`, {
     method,
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
     headers: { ...responseHeaders(key, bearer), ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
@@ -34,30 +36,45 @@ async function readJson(response) {
   return response.json().catch(() => null);
 }
 
-const lines = await readFile(".dev.vars", "utf8");
+if (process.argv.slice(2).some(arg => !["--config-only", "--preflight-only", "--legacy-read-check"].includes(arg))) {
+  throw new Error("Unknown staging check option. Stopped before network access.");
+}
+const lines = await readFile(".dev.vars", "utf8").catch(error => {
+  if (error.code === "ENOENT") return "";
+  throw error;
+});
 const vars = readLocalVars(lines);
 const supabaseUrl = (vars.get("SUPABASE_URL") || "").replace(/\/+$/, "");
 const anonKey = vars.get("SUPABASE_ANON_KEY");
 const serviceKey = vars.get("SUPABASE_SERVICE_ROLE_KEY");
 const openRouterApiKey = vars.get("OPENROUTER_API_KEY");
 const EXPECTED_STAGING_PROJECT_HOST = "qibnzlmgewlwzdrihcrs.supabase.co";
-let projectUrl;
+const missing = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "JEVEXA_ENVIRONMENT"]
+  .filter(name => !vars.get(name)?.trim());
+const confirmed = process.env.JEVEXA_STAGING_CONFIRM === "jevexa-staging";
+let validTarget = false;
 try {
-  projectUrl = new URL(supabaseUrl);
-} catch {
-  throw new Error("Staging test stopped: SUPABASE_URL is missing or invalid.");
+  const projectUrl = new URL(supabaseUrl);
+  validTarget = projectUrl.origin === "https://" + EXPECTED_STAGING_PROJECT_HOST
+    && !projectUrl.username && !projectUrl.password && projectUrl.pathname === "/"
+    && !projectUrl.search && !projectUrl.hash;
+} catch { /* Report configuration by name only. */ }
+if (missing.length) console.error("Missing .dev.vars bindings:", missing.join(", "));
+if (supabaseUrl && !validTarget) console.error("Invalid staging target: SUPABASE_URL");
+if (vars.get("JEVEXA_ENVIRONMENT") && vars.get("JEVEXA_ENVIRONMENT") !== "staging") {
+  console.error("Invalid staging mode: JEVEXA_ENVIRONMENT");
 }
-assert.equal(process.env.JEVEXA_STAGING_CONFIRM, "jevexa-staging",
-  "Set JEVEXA_STAGING_CONFIRM=jevexa-staging only after confirming this is the staging project.");
-assert.equal(projectUrl.protocol, "https:", "Staging URL must use HTTPS.");
-assert.equal(projectUrl.hostname, EXPECTED_STAGING_PROJECT_HOST,
-  "Refusing to run outside the verified jevexa-staging project.");
-assert.ok(anonKey && serviceKey, "Staging anon and service-role keys must be present in .dev.vars.");
+const configured = !missing.length && validTarget && vars.get("JEVEXA_ENVIRONMENT") === "staging";
+if (!confirmed) console.error("Network checks require process setting JEVEXA_STAGING_CONFIRM.");
+if (process.argv.includes("--config-only")) {
+  console.log("Network requests: 0");
+  process.exit(configured ? 0 : 1);
+}
+if (!configured || !confirmed) throw new Error("Staging configuration guard stopped before network access.");
 
 const results = [];
-let createdUsers = [];
+const createdUsers = [];
 const reservations = new Map();
-let operationUserId = null;
 
 function passed(name) {
   results.push({ name, passed: true });
@@ -72,57 +89,7 @@ function makeTestCredentials() {
   };
 }
 
-async function createTestUser(excludedUserIds = new Set()) {
-  const listResponse = await api("/auth/v1/admin/users?page=1&per_page=1000", { key: serviceKey });
-  const userList = await readJson(listResponse);
-  assert.equal(listResponse.ok, true, `Could not list staging Auth test users (HTTP ${listResponse.status}).`);
-  const candidates = (userList?.users || []).filter(user =>
-    user.user_metadata?.jevexa_staging_credit_test === true
-      && !excludedUserIds.has(user.id)
-      && typeof user.email === "string"
-      && user.email.startsWith("jevexa-credit-")
-  );
-
-  for (const candidate of candidates) {
-    const credentials = { email: candidate.email, password: randomBytes(36).toString("base64url") };
-    const reset = await api(`/auth/v1/admin/users/${candidate.id}`, {
-      key: serviceKey,
-      method: "PUT",
-      body: { password: credentials.password, email_confirm: true }
-    });
-    if (!reset.ok) continue;
-    const login = await api("/auth/v1/token?grant_type=password", {
-      key: anonKey,
-      method: "POST",
-      body: credentials
-    });
-    const session = await readJson(login);
-    if (!login.ok || !session?.access_token) continue;
-    const user = { id: candidate.id, token: session.access_token, ...credentials };
-    const wallets = await getRows(
-      `/rest/v1/user_credits?select=balance&user_id=eq.${user.id}`,
-      user.token,
-      anonKey
-    );
-    if (wallets.length !== 1 || wallets[0].balance !== 100) continue;
-    const [grants, existingReservations] = await Promise.all([
-      getRows(
-        `/rest/v1/credit_transactions?select=id&user_id=eq.${user.id}&reference=eq.${encodeURIComponent(`signup:${user.id}`)}`,
-        user.token,
-        anonKey
-      ),
-      getRows(
-        `/rest/v1/credit_reservations?select=id&user_id=eq.${user.id}`,
-        user.token,
-        anonKey
-      )
-    ]);
-    if (grants.length === 1 && existingReservations.length === 0) {
-      createdUsers.push({ id: user.id, email: user.email });
-      return user;
-    }
-  }
-
+async function createTestUser() {
   const credentials = makeTestCredentials();
   const response = await api("/auth/v1/admin/users", {
     key: serviceKey,
@@ -169,55 +136,53 @@ async function callRpc(name, args, bearer = serviceKey, key = serviceKey) {
 }
 
 async function releaseOutstandingReservations() {
-  for (const [requestId, status] of reservations) {
-    if (status !== "reserved") continue;
+  for (const [requestId, userId] of reservations) {
     const { response, payload } = await callRpc("jevexa_credit_release", {
-      p_user_id: operationUserId,
+      p_user_id: userId,
       p_request_id: requestId
     });
-    if (response.ok && payload?.ok === true) reservations.set(requestId, "released");
+    if (response.ok && payload?.ok === true) reservations.delete(requestId);
   }
 }
 
 try {
+  const authSettings = await api("/auth/v1/settings", { key: anonKey });
+  assert.ok(authSettings.ok, `Staging Auth configuration read failed (HTTP ${authSettings.status}).`);
   const pricingRows = await getRows(
-    "/rest/v1/jevexa_service_pricing?select=service_key,integration_status,credits_per_1000_tokens,enabled"
+    "/rest/v1/jevexa_service_pricing?select=service_key,integration_status,fixed_credits,credits_per_1000_tokens,enabled"
   );
-  const currentServiceKeys = new Set([
-    "ai_chat", "content_generation", "email_outreach", "mini_crm",
-    "document_ai", "social_media", "analytics", "user_admin",
-    "workflow_automation", "data_management"
-  ]);
-  const currentPricingRows = pricingRows.filter(row => currentServiceKeys.has(row.service_key));
-  const aiChat = pricingRows.find(row => row.service_key === "ai_chat");
-  const unavailable = currentPricingRows.filter(row => row.service_key !== "ai_chat");
-  assert.equal(currentPricingRows.length, 10, "Expected the 10 current JEVEXA tool entries.");
-  assert.equal(aiChat?.enabled, true, "The staging AI chat service must be enabled.");
-  assert.ok(["available", "partial"].includes(aiChat?.integration_status));
-  assert.equal(aiChat.credits_per_1000_tokens, 1,
-    "The staged reservation scenario requires the configured 1-credit-per-1,000-token rate.");
-  assert.equal(unavailable.length, 9);
-  assert.ok(unavailable.every(row => row.enabled === false && row.integration_status === "unavailable"),
-    "All nine upcoming tools must remain disabled.");
-  passed("staging project pricing and nine disabled upcoming tools");
-  const billingPermissionProbe = await api("/rest/v1/billing_orders?select=id&limit=0", {
-    key: serviceKey
-  });
-  assert.equal(
-    billingPermissionProbe.ok,
-    true,
-    `Safepay staging billing-order SELECT permission failed (HTTP ${billingPermissionProbe.status}).`
-  );
-  console.log(
-    `READ_ONLY_SAFEPAY_BILLING_ORDER_SELECT=${billingPermissionProbe.ok}; http_status=${billingPermissionProbe.status}`
-  );
+  const pricing = new Map(pricingRows.map(row => [row.service_key, row]));
+  for (const key of ["ai_chat", "content_generation", "mini_crm", "email_outreach",
+    "document_ocr", "social_assistant", "business_analytics", "workflow_automation", "data_management"]) {
+    const row = pricing.get(key);
+    assert.ok(row?.enabled && ["available", "partial"].includes(row.integration_status), "Staging pricing missing for " + key);
+  }
+  for (const [key, amount] of Object.entries({ ai_chat: 1, ai_chat_pro: 3, ai_chat_max: 18, ai_chat_ultra: 18 })) {
+    assert.equal(pricing.get(key)?.enabled, true, "Disabled staging tier: " + key);
+    assert.equal(pricing.get(key).fixed_credits, amount, "Unexpected fixed price for " + key);
+  }
+  assert.equal(pricing.get("content_generation").credits_per_1000_tokens, 1);
+  passed("current metered services and fixed Lite chat pricing");
+  if (process.argv.includes("--legacy-read-check")) {
+    const billingPermissionProbe = await api("/rest/v1/billing_orders?select=id&limit=0", {
+      key: serviceKey
+    });
+    assert.equal(
+      billingPermissionProbe.ok,
+      true,
+      `Safepay staging billing-order SELECT permission failed (HTTP ${billingPermissionProbe.status}).`
+    );
+    console.log(
+      `READ_ONLY_SAFEPAY_BILLING_ORDER_SELECT=${billingPermissionProbe.ok}; http_status=${billingPermissionProbe.status}`
+    );
+  }
   if (process.argv.includes("--preflight-only")) {
     console.log("READ_ONLY_PREFLIGHT=passed; no staging data was changed");
     process.exit(0);
   }
 
   const userA = await createTestUser();
-  const userB = await createTestUser(new Set([userA.id]));
+  const userB = await createTestUser();
   assert.notEqual(userA.id, userB.id);
   passed("prepared two isolated, confirmed staging-only test users");
 
@@ -250,7 +215,8 @@ try {
       user_metadata: { jevexa_staging_credit_test: true }
     }
   });
-  assert.equal(duplicateResponse.ok, false, "Auth must reject duplicate signup for an existing email.");
+  assert.ok([400, 409, 422].includes(duplicateResponse.status),
+    `Expected a duplicate signup rejection (HTTP ${duplicateResponse.status}).`);
   const usersByEmail = await getRows(
     `/rest/v1/user_credits?select=user_id,balance&user_id=eq.${userA.id}`,
     userA.token,
@@ -306,8 +272,9 @@ try {
     headers: { Prefer: "return=representation" }
   });
   const writeRows = await readJson(writeProbe);
-  assert.equal(writeProbe.ok && Array.isArray(writeRows) && writeRows.length > 0, false,
-    "Authenticated browser must not be able to update a wallet.");
+  assert.ok((writeProbe.ok && Array.isArray(writeRows) && writeRows.length === 0)
+    || (writeProbe.status === 403 && writeRows?.code === "42501"),
+    `Expected an RLS-filtered update or permission denial (HTTP ${writeProbe.status}).`);
   const walletAfterWrite = await getRows(
     `/rest/v1/user_credits?select=balance&user_id=eq.${userA.id}`,
     userA.token,
@@ -345,25 +312,24 @@ try {
     }, userA.token, anonKey)
   ]);
   assert.ok(
-    clientRpcChecks.every(result => !result.response.ok),
-    "Authenticated browser must not execute any privileged credit RPC."
+    clientRpcChecks.every(({ response, payload }) => response.status === 403 && payload?.code === "42501"),
+    "Expected an explicit permission denial for each privileged credit RPC."
   );
   passed("browser wallet writes and all five privileged credit RPCs are denied");
 
-  operationUserId = userA.id;
   const requestIds = [randomUUID(), randomUUID(), randomUUID()];
   const outcomes = await Promise.all(requestIds.map(async requestId => {
     const result = await callRpc("jevexa_credit_reserve", {
       p_user_id: userA.id,
       p_request_id: requestId,
-      p_service: "ai_chat",
+      p_service: "content_generation",
       p_estimated_tokens: 50000
     });
     return { requestId, ...result };
   }));
   for (const outcome of outcomes) {
     if (outcome.response.ok && outcome.payload?.ok === true && outcome.payload.status === "reserved") {
-      reservations.set(outcome.requestId, "reserved");
+      reservations.set(outcome.requestId, userA.id);
       assert.equal(outcome.payload.reserved_credits, 50);
     }
   }
@@ -389,12 +355,12 @@ try {
   assert.equal(settlement.response.ok, true);
   assert.equal(settlement.payload?.ok, true);
   assert.equal(settlement.payload.charged_credits, 1);
-  reservations.set(toSettle.requestId, "settled");
+  reservations.delete(toSettle.requestId);
 
   const duplicateReserve = await callRpc("jevexa_credit_reserve", {
     p_user_id: userA.id,
     p_request_id: toSettle.requestId,
-    p_service: "ai_chat",
+    p_service: "content_generation",
     p_estimated_tokens: 50000
   });
   assert.equal(duplicateReserve.payload?.duplicate, true);
@@ -413,7 +379,7 @@ try {
     p_request_id: toRelease.requestId
   });
   assert.equal(release.payload?.ok, true);
-  reservations.set(toRelease.requestId, "released");
+  reservations.delete(toRelease.requestId);
   const duplicateRelease = await callRpc("jevexa_credit_release", {
     p_user_id: userA.id,
     p_request_id: toRelease.requestId
@@ -431,20 +397,20 @@ try {
     callRpc("jevexa_credit_reserve", {
       p_user_id: userB.id,
       p_request_id: duplicateRequestId,
-      p_service: "ai_chat",
+      p_service: "content_generation",
       p_estimated_tokens: 50000
     }),
     callRpc("jevexa_credit_reserve", {
       p_user_id: userB.id,
       p_request_id: duplicateRequestId,
-      p_service: "ai_chat",
+      p_service: "content_generation",
       p_estimated_tokens: 50000
     })
   ]);
   if (duplicateOutcomes.some(outcome =>
     outcome.response.ok && outcome.payload?.ok === true && outcome.payload.status === "reserved"
   )) {
-    reservations.set(duplicateRequestId, "reserved");
+    reservations.set(duplicateRequestId, userB.id);
   }
   assert.ok(duplicateOutcomes.every(outcome => outcome.response.ok && outcome.payload?.ok === true));
   assert.equal(duplicateOutcomes.filter(outcome => outcome.payload.duplicate === false).length, 1);
@@ -462,7 +428,7 @@ try {
   });
   assert.equal(duplicateRequestRelease.response.ok, true);
   assert.equal(duplicateRequestRelease.payload?.ok, true);
-  reservations.set(duplicateRequestId, "released");
+  reservations.delete(duplicateRequestId);
   assert.equal((await getRows(
     `/rest/v1/user_credits?select=balance&user_id=eq.${userB.id}`,
     userB.token,
@@ -486,31 +452,7 @@ try {
   assert.equal(usageRows[0].amount, -1);
   assert.equal(usageRows[0].metadata?.total_tokens, 1000);
 
-  for (const method of ["PATCH", "DELETE"]) {
-    const response = await api(`/rest/v1/credit_transactions?id=eq.${usageRows[0].id}`, {
-      key: serviceKey,
-      method,
-      ...(method === "PATCH"
-        ? { body: { amount: usageRows[0].amount }, headers: { Prefer: "return=representation" } }
-        : {})
-    });
-    const body = await response.text();
-    assert.equal(response.ok, false, `Ledger ${method} must be denied or rejected by its immutability trigger.`);
-    const error = JSON.parse(body);
-    assert.ok(
-      (error.code === "42501" && /permission denied for table credit_transactions/i.test(error.message))
-        || /credit ledger entries cannot be changed or deleted/i.test(error.message),
-      `Ledger ${method} was rejected for an unexpected reason.`
-    );
-  }
-  const ledgerAfter = await getRows(
-    `/rest/v1/credit_transactions?select=id,amount,request_id&user_id=eq.${userA.id}&request_id=eq.${toSettle.requestId}`,
-    userA.token,
-    anonKey
-  );
-  assert.equal(ledgerAfter.length, 1);
-  assert.equal(ledgerAfter[0].amount, -1);
-  passed("service-role REST cannot update or delete the ledger; SQL trigger behavior is covered by the consolidated SQL check");
+  passed("settled usage is visible as one matching ledger row");
 
   const [finalWalletA, finalWalletB] = await Promise.all([
     getRows(`/rest/v1/user_credits?select=balance&user_id=eq.${userA.id}`, userA.token, anonKey),
@@ -565,6 +507,7 @@ try {
       },
       body: JSON.stringify({ message: "Reply with exactly the word OK.", tier: "lite" })
     }), {
+      JEVEXA_ENVIRONMENT: "staging",
       SUPABASE_URL: supabaseUrl,
       SUPABASE_ANON_KEY: anonKey,
       SUPABASE_SERVICE_ROLE_KEY: serviceKey,

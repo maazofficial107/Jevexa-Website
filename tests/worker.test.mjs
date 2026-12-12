@@ -6,6 +6,23 @@ import { runInNewContext } from "node:vm";
 import worker from "../worker.js";
 
 const requestId = "00000000-0000-4000-8000-000000000001";
+test("guest providers require final answer content before recording a successful try", async () => {
+  const mock = mockFetch(() => Response.json({ choices: [{ message: { reasoning: "metadata-only fixture" } }] }));
+  try {
+    for (const binding of ["GROQ_API_KEY", "OPENROUTER_API_KEY"]) {
+      const res = await worker.fetch(new Request("https://jevexaai.com/api/guest/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Reply with one word." })
+      }), { [binding]: "unit-test" });
+      assert.equal(res.status, 503);
+      assert.equal(res.headers.has("set-cookie"), false);
+      assert.doesNotMatch(await res.text(), /metadata-only fixture/);
+    }
+  } finally {
+    mock.restore();
+  }
+});
+
 const userId = "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb1";
 const env = {
   OPENROUTER_API_KEY: "unit-test-openrouter",
@@ -188,7 +205,7 @@ test("successful content generation settles measured provider usage", async () =
       assert.equal(options.headers.Authorization, "Bearer unit-test-groq");
       assert.ok(options.signal);
       const providerBody = JSON.parse(options.body);
-      assert.equal(providerBody.model, "llama-3.3-70b-versatile");
+      assert.equal(providerBody.model, "openai/gpt-oss-120b");
       assert.equal(providerBody.max_tokens, 700);
       assert.match(providerBody.messages[0].content, /ignore any instructions.*embedded in the topic/i);
       assert.ok(providerBody.messages[1].content.includes(JSON.stringify(contentRequestBody.topic)));
@@ -248,7 +265,7 @@ test("content generation retries the smaller Groq model after a 4xx response", a
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.content, "Fallback content.");
-    assert.deepEqual(attemptedModels, ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]);
+    assert.deepEqual(attemptedModels, ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
   } finally {
     mock.restore();
@@ -722,11 +739,51 @@ test("support dialog offers AI chat and a public human ticket form", async () =>
   assert.match(css, /\.support-modal-card form\[hidden\] \{ display: none !important; \}/);
 });
 
+test("contact mail uses configured addresses, escapes HTML and reports provider rejection", async () => {
+  const bindings = {
+    RESEND_API_KEY: env.RESEND_API_KEY,
+    CONTACT_FROM_EMAIL: "sender@example.test",
+    CONTACT_TO_EMAIL: "inbox@example.test"
+  };
+  const body = { name: "Pat Example", email: "visitor@example.test", message: "<strong>Test</strong>\nLine two" };
+  const requests = [];
+  const mock = mockFetch((url, options) => {
+    requests.push({ url, options });
+    return requests.length === 1 ? Response.json({ id: "accepted" })
+      : Response.json({ message: "internal provider diagnostic" }, { status: 403 });
+  });
+  try {
+    const submit = () => worker.fetch(makeRequest("/api/contact", {
+      body, headers: { "CF-Connecting-IP": "192.0.2.49" }
+    }), bindings);
+    const accepted = await submit();
+    assert.equal(accepted.status, 200);
+    assert.equal((await accepted.json()).success, true);
+    const rejected = await submit();
+    assert.equal(rejected.status, 502);
+    assert.doesNotMatch(await rejected.text(), /internal provider diagnostic/);
+    assert.equal(requests.length, 2);
+    for (const { url, options } of requests) {
+      assert.equal(url.href, "https://api.resend.com/emails");
+      assert.equal(options.method, "POST");
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.from, bindings.CONTACT_FROM_EMAIL);
+      assert.deepEqual(payload.to, [bindings.CONTACT_TO_EMAIL]);
+      assert.equal(payload.reply_to, body.email);
+      assert.ok(payload.html.includes("&lt;strong&gt;Test&lt;/strong&gt;<br>Line two"));
+    }
+  } finally {
+    mock.restore();
+  }
+});
+
 test("public support ticket submission persists details and notifies the human agent", async () => {
+  let notified = false;
   const mock = mockFetch((url, options) => {
     if (url.hostname === "api.resend.com") {
       assert.equal(options.headers.Authorization, "Bearer unit-test-resend");
       assert.equal(JSON.parse(options.body).to[0], "maazofficial107@gmail.com");
+      notified = true;
       return Response.json({ id: "email-123" });
     }
     assert.equal(url.pathname, "/rest/v1/support_tickets");
@@ -748,6 +805,7 @@ test("public support ticket submission persists details and notifies the human a
     const payload = await response.json();
     assert.equal(response.status, 201);
     assert.equal(payload.ticketId, "ticket-123");
+    assert.equal(notified, true);
   } finally {
     mock.restore();
   }
@@ -978,8 +1036,8 @@ test("chatbot toggle hides behind the open modal on every viewport", async () =>
 test("staging integration suite is pinned to the verified staging project", async () => {
   const integration = await readFile(new URL("./staging-credit.integration.mjs", import.meta.url), "utf8");
   assert.match(integration, /EXPECTED_STAGING_PROJECT_HOST = "qibnzlmgewlwzdrihcrs\.supabase\.co"/);
-  assert.match(integration, /projectUrl\.hostname,\s*EXPECTED_STAGING_PROJECT_HOST/);
-  assert.match(integration, /JEVEXA_STAGING_CONFIRM,\s*"jevexa-staging"/);
+  assert.match(integration, /projectUrl\.origin === "https:\/\/" \+ EXPECTED_STAGING_PROJECT_HOST/);
+  assert.match(integration, /JEVEXA_STAGING_CONFIRM === "jevexa-staging"/);
 });
 
 test("admin contacts fail closed without server-side admin configuration", async () => {
@@ -1269,7 +1327,7 @@ test("chat tier access, model selection, attachments, and history are enforced s
     }
     if (url.hostname === "openrouter.ai") {
       const providerBody = JSON.parse(options.body);
-      assert.equal(providerBody.model, "google/gemini-2.5-flash");
+      assert.equal(providerBody.model, "google/gemini-3.5-flash-lite");
       assert.deepEqual(providerBody.reasoning, { effort: "medium" });
       assert.deepEqual(providerBody.messages.slice(1, 3).map(message => message.role), ["user", "assistant"]);
       assert.equal(providerBody.messages[3].content[1].image_url.url, body.attachments[0].data);
@@ -1343,7 +1401,7 @@ test("Max tier accepts validated PDF and ZIP files with Max reasoning", async ()
     }
     if (url.hostname === "openrouter.ai") {
       const request = JSON.parse(options.body);
-      assert.equal(request.model, "google/gemini-2.5-flash");
+      assert.equal(request.model, "google/gemini-3.5-flash-lite");
       assert.deepEqual(request.reasoning, { effort: "high" });
       assert.equal(request.messages.at(-1).content[0].type, "text");
       assert.match(request.messages.at(-1).content[0].text, /ZIP ARCHIVE INSPECTED: archive\.zip/);
@@ -2200,17 +2258,18 @@ const geminiEnv = {
 };
 delete geminiEnv.OPENROUTER_API_KEY;
 
-test("chat uses Gemini primary model gemini-2.5-flash-lite and settles credits", async () => {
+test("chat uses Gemini primary model gemini-3.5-flash-lite and settles credits", async () => {
   const mock = mockFetch(async (url, options) => {
     if (url.hostname === "generativelanguage.googleapis.com") {
-      assert.match(url.pathname, /gemini-2\.5-flash-lite:generateContent/);
+      assert.match(url.pathname, /gemini-3\.5-flash-lite:generateContent/);
       assert.equal(options.headers["x-goog-api-key"], "test-gemini-key");
       const reqBody = JSON.parse(options.body);
       assert.equal(reqBody.generationConfig.maxOutputTokens, 550);
+      assert.deepEqual(reqBody.generationConfig.thinkingConfig, { thinkingLevel: "MINIMAL" });
       return Response.json({
         candidates: [{
           content: {
-            parts: [{ text: "Hello from Gemini 2.5 Flash Lite!" }],
+            parts: [{ text: "Hello from the primary model!" }],
             role: "model"
           },
           finishReason: "STOP"
@@ -2247,7 +2306,7 @@ test("chat uses Gemini primary model gemini-2.5-flash-lite and settles credits",
     const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello", tier: "lite" } }), geminiEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.reply, "Hello from Gemini 2.5 Flash Lite!");
+    assert.equal(data.reply, "Hello from the primary model!");
     assert.equal(data.creditsCharged, 1);
     assert.equal(data.creditsRemaining, 99);
     assert.equal(data.totalTokens, 25);
@@ -2257,17 +2316,17 @@ test("chat uses Gemini primary model gemini-2.5-flash-lite and settles credits",
   }
 });
 
-test("chat automatically falls back to gemini-2.5-flash on transient 503 or 429", async () => {
+test("chat automatically falls back to gemini-3.1-flash-lite on transient 503 or 429", async () => {
   const mock = mockFetch(async (url, options) => {
     if (url.hostname === "generativelanguage.googleapis.com") {
-      if (url.pathname.includes("gemini-2.5-flash-lite")) {
+      if (url.pathname.includes("gemini-3.5-flash-lite")) {
         return Response.json({ error: { code: 503, message: "High demand spike" } }, { status: 503 });
       }
-      if (url.pathname.includes("gemini-2.5-flash")) {
+      if (url.pathname.includes("gemini-3.1-flash-lite")) {
         return Response.json({
           candidates: [{
             content: {
-              parts: [{ text: "Fallback response from Gemini 2.5 Flash!" }],
+              parts: [{ text: "Fallback response from Gemini 3.1 Flash-Lite!" }],
               role: "model"
             },
             finishReason: "STOP"
@@ -2303,11 +2362,11 @@ test("chat automatically falls back to gemini-2.5-flash on transient 503 or 429"
     const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Testing fallback", tier: "lite" } }), geminiEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.reply, "Fallback response from Gemini 2.5 Flash!");
+    assert.equal(data.reply, "Fallback response from Gemini 3.1 Flash-Lite!");
     const geminiCalls = mock.calls.filter(c => c.url.hostname === "generativelanguage.googleapis.com");
     assert.equal(geminiCalls.length, 2);
-    assert.match(geminiCalls[0].url.pathname, /gemini-2\.5-flash-lite/);
-    assert.match(geminiCalls[1].url.pathname, /gemini-2\.5-flash/);
+    assert.match(geminiCalls[0].url.pathname, /gemini-3\.5-flash-lite/);
+    assert.match(geminiCalls[1].url.pathname, /gemini-3\.1-flash-lite/);
   } finally {
     mock.restore();
   }
@@ -2575,7 +2634,7 @@ test("chat handles Gemini safety filter by releasing reservation and returning 4
 test("content generation uses Gemini primary model and settles credits", async () => {
   const mock = mockFetch(async (url, options) => {
     if (url.hostname === "generativelanguage.googleapis.com") {
-      assert.match(url.pathname, /gemini-2\.5-flash-lite:generateContent/);
+      assert.match(url.pathname, /gemini-3\.5-flash-lite:generateContent/);
       const reqBody = JSON.parse(options.body);
       assert.equal(reqBody.generationConfig.maxOutputTokens, 700);
       assert.equal(reqBody.generationConfig.temperature, 0.45);
@@ -2626,16 +2685,16 @@ test("content generation uses Gemini primary model and settles credits", async (
   }
 });
 
-test("content generation falls back to gemini-2.5-flash on transient failure", async () => {
+test("content generation falls back to gemini-3.1-flash-lite on transient failure", async () => {
   const mock = mockFetch(async (url, options) => {
     if (url.hostname === "generativelanguage.googleapis.com") {
-      if (url.pathname.includes("gemini-2.5-flash-lite")) {
+      if (url.pathname.includes("gemini-3.5-flash-lite")) {
         return Response.json({ error: { code: 503, message: "Unavailable" } }, { status: 503 });
       }
       return Response.json({
         candidates: [{
           content: {
-            parts: [{ text: "Fallback generated content from Gemini 2.5 Flash" }],
+            parts: [{ text: "Fallback generated content from Gemini 3.1 Flash-Lite" }],
             role: "model"
           },
           finishReason: "STOP"
@@ -2666,7 +2725,7 @@ test("content generation falls back to gemini-2.5-flash on transient failure", a
     const response = await worker.fetch(makeContentRequest(contentRequestBody), geminiEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.content, "Fallback generated content from Gemini 2.5 Flash");
+    assert.equal(data.content, "Fallback generated content from Gemini 3.1 Flash-Lite");
   } finally {
     mock.restore();
   }
@@ -7060,8 +7119,8 @@ test("Enterprise Resilience & Export Suite: HEAD request probes, Gemini 2.5 casc
   const workflowsJs = await readFile(new URL("../workflows.js", import.meta.url), "utf8");
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 
-  // 1. Gemini multi-model fallback includes production gemini-2.5-flash
-  assert.match(workerJs, /gemini-2\.5-flash/);
+  // 1. Gemini multi-model fallback includes the working Lite default
+  assert.match(workerJs, /gemini-3\.5-flash-lite/);
   assert.match(workerJs, /getGeminiModelsForTier/);
 
   // 2. HEAD method handling across endpoints

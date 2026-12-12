@@ -251,7 +251,7 @@ test("Phase 2: Real-time SSE token streaming settles credits on completion and r
   }
 });
 
-test("Phase 3: Groq full 4-model failover chain reaches legacy models then falls through to Gemini & OpenRouter", async () => {
+test("Phase 3: Groq full 4-model failover chain reaches alternate models then falls through to Gemini & OpenRouter", async () => {
   const groqModelsTried = [];
   const geminiModelsTried = [];
   const originalFetch = globalThis.fetch;
@@ -276,9 +276,9 @@ test("Phase 3: Groq full 4-model failover chain reaches legacy models then falls
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       geminiModelsTried.push(url.pathname);
-      if (url.pathname.includes("gemini-2.5-flash:")) {
+      if (url.pathname.includes("gemini-3.1-flash-lite:")) {
         return Response.json({
-          candidates: [{ content: { parts: [{ text: "Recovered on Gemini 2.5 Flash!" }], role: "model" }, finishReason: "STOP" }],
+          candidates: [{ content: { parts: [{ text: "Recovered on Gemini 3.1 Flash-Lite!" }], role: "model" }, finishReason: "STOP" }],
           usageMetadata: { totalTokenCount: 55 }
         });
       }
@@ -292,12 +292,12 @@ test("Phase 3: Groq full 4-model failover chain reaches legacy models then falls
     const res = await worker.fetch(makeChatReq({ message: "Test full cascade", tier: "lite" }), env);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.reply, "Recovered on Gemini 2.5 Flash!");
-    assert.equal(groqModelsTried.length, 4, "Groq must try primary, fallback, and both legacy models");
-    assert.equal(groqModelsTried[0], "llama-3.3-70b-versatile");
-    assert.equal(groqModelsTried[1], "llama-3.1-8b-instant");
-    assert.equal(geminiModelsTried.some(p => p.includes("gemini-2.5-flash-lite")), true);
-    assert.equal(geminiModelsTried.some(p => p.includes("gemini-2.5-flash")), true);
+    assert.equal(data.reply, "Recovered on Gemini 3.1 Flash-Lite!");
+    assert.equal(groqModelsTried.length, 4, "Groq must try primary, fallback, and both alternate models");
+    assert.equal(groqModelsTried[0], "openai/gpt-oss-120b");
+    assert.equal(groqModelsTried[1], "openai/gpt-oss-20b");
+    assert.equal(geminiModelsTried.some(p => p.includes("gemini-3.5-flash-lite")), true);
+    assert.equal(geminiModelsTried.some(p => p.includes("gemini-3.1-flash-lite")), true);
   } finally {
     globalThis.fetch = originalFetch;
   }

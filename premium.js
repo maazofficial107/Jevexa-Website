@@ -286,7 +286,15 @@
     }, true);
     const chatWin = $('#chatbotWindow');
     if (chatWin && 'MutationObserver' in window) {
-        new MutationObserver(() => { if (chatWin.classList.contains('open')) setTimeout(() => $('#chatInput')?.focus({ preventScroll: true }), 250); }).observe(chatWin, { attributes: true, attributeFilter: ['class'] });
+        let wasOpen = chatWin.classList.contains('open');
+        new MutationObserver(() => {
+            const isOpen = chatWin.classList.contains('open');
+            if (isOpen && !wasOpen && !chatWin.contains(document.activeElement)
+                && !chatWin.querySelector('[role="dialog"]:not([hidden])')) {
+                $('#chatInput')?.focus({ preventScroll: true });
+            }
+            wasOpen = isOpen;
+        }).observe(chatWin, { attributes: true, attributeFilter: ['class'] });
     }
     document.addEventListener('keydown', (e) => {
         if (window.JEVEXA_SAFE_INTERACTION) return;

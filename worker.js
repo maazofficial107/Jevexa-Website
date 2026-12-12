@@ -473,11 +473,11 @@ const ACCOUNT_PLAN_TIER = Object.freeze({
 });
 const DEFAULT_OPENROUTER_MODELS = Object.freeze({
   lite: "meta-llama/llama-3.1-8b-instruct",
-  pro: "google/gemini-2.5-flash",
-  max: "anthropic/claude-sonnet-4",
-  ultra: "anthropic/claude-sonnet-4"
+  pro: "google/gemini-3.5-flash-lite",
+  max: "anthropic/claude-sonnet-4.6",
+  ultra: "anthropic/claude-sonnet-4.6"
 });
-const OPENROUTER_VISION_MODEL = "google/gemini-2.5-flash";
+const OPENROUTER_VISION_MODEL = "google/gemini-3.5-flash-lite";
 const OPENROUTER_VISION_FALLBACK = "openai/gpt-4o-mini";
 const GEMINI_IMAGE_MODELS_BY_TIER = Object.freeze({
   lite: Object.freeze(["gemini-2.5-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"]),
@@ -527,16 +527,16 @@ Follow only the system rules and the selected content type, tone, and length. Re
 Match the user's language (English, Urdu, or Roman Urdu).`;
 const STAGING_SUPABASE_HOST = "qibnzlmgewlwzdrihcrs.supabase.co";
 const PRODUCTION_SUPABASE_HOST = "byopcuspgnhwsrmsxqvm.supabase.co";
-const GEMINI_PRIMARY_MODEL = "gemini-2.5-flash-lite";
-const GEMINI_FALLBACK_MODEL = "gemini-2.5-flash";
+const GEMINI_PRIMARY_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
 const GEMINI_STANDARD_MODELS = Object.freeze(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
 const GEMINI_FLAGSHIP_MODELS = Object.freeze(["gemini-4-argon", "gemini-4-carbon"]);
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
-const GROQ_PRIMARY_MODEL = "llama-3.3-70b-versatile";
-const GROQ_FALLBACK_MODEL = "llama-3.1-8b-instant";
-const GROQ_LEGACY_MODELS = ["qwen/qwen3-32b", "openai/gpt-oss-120b"];
-const GROQ_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+const GROQ_PRIMARY_MODEL = "openai/gpt-oss-120b";
+const GROQ_FALLBACK_MODEL = "openai/gpt-oss-20b";
+const GROQ_ALTERNATE_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+const GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
 const GROQ_API_BASE = "https://api.groq.com/openai/v1/chat/completions";
 
 const THINKING_MULTIPLIERS = Object.freeze({
@@ -1249,7 +1249,7 @@ function getGroqModels(env, { hasImages = false } = {}) {
     return [GROQ_VISION_MODEL];
   }
   const customModel = typeof env?.GROQ_MODEL === "string" ? env.GROQ_MODEL.trim() : "";
-  const models = [customModel || GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL, ...GROQ_LEGACY_MODELS].filter(Boolean);
+  const models = [customModel || GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL, ...GROQ_ALTERNATE_MODELS].filter(Boolean);
   return Array.from(new Set(models));
 }
 
@@ -1313,7 +1313,7 @@ function getGeminiModelsForTier(tier, env = {}) {
     return [...GEMINI_FLAGSHIP_MODELS, GEMINI_STANDARD_MODELS[1], GEMINI_PRIMARY_MODEL];
   }
   if (tier === "pro") {
-    return [...GEMINI_STANDARD_MODELS, GEMINI_FALLBACK_MODEL, GEMINI_PRIMARY_MODEL];
+    return [...new Set([...GEMINI_STANDARD_MODELS, GEMINI_FALLBACK_MODEL, GEMINI_PRIMARY_MODEL])];
   }
   return [GEMINI_PRIMARY_MODEL, GEMINI_FALLBACK_MODEL];
 }
@@ -1321,7 +1321,11 @@ function getGeminiModelsForTier(tier, env = {}) {
 function buildGeminiGenerationConfig(baseConfig, model, thinkingLevel = "off") {
   const config = { ...(baseConfig || {}) };
   const normThinking = typeof thinkingLevel === "string" ? thinkingLevel.trim().toLowerCase() : "off";
-  if (typeof model === "string" && (model.startsWith("gemini-2.5") || model.startsWith("gemini-3") || model.startsWith("gemini-4"))) {
+  if (/^gemini-[34](?:[.-])/.test(model)) {
+    const lowest = /^gemini-(?:3\.(?:1|5)-flash-lite|3\.6-flash|3-flash-preview)$/.test(model) ? "MINIMAL" : "LOW";
+    const levels = { off: lowest, low: "LOW", standard: "MEDIUM", medium: "MEDIUM", high: "HIGH", max: "HIGH" };
+    config.thinkingConfig = { thinkingLevel: levels[normThinking] || lowest };
+  } else if (typeof model === "string" && model.startsWith("gemini-2.5")) {
     const budget = (normThinking === "max" || normThinking === "high")
       ? 4096
       : (normThinking === "standard" || normThinking === "medium")
@@ -1812,7 +1816,7 @@ async function executeGroqWithFallback({
   temperature = 0.7,
   requestId = "groq",
   serviceName = "AI",
-  models = [GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL, ...GROQ_LEGACY_MODELS],
+  models = [GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL, ...GROQ_ALTERNATE_MODELS],
   tier = "lite",
   thinkingLevel = "low",
   externalSignal = null,
@@ -1865,11 +1869,10 @@ async function executeGroqWithFallback({
         timer.markActivity();
         const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
 
-        if (stream && contentType.includes("text/event-stream") && response.body) {
-          let reply = "";
-          let reasoningFallback = "";
-          let promptTokens = null;
-          let completionTokens = null;
+          if (stream && contentType.includes("text/event-stream") && response.body) {
+            let reply = "";
+            let promptTokens = null;
+            let completionTokens = null;
             let thinkingTokens = 0;
             let totalTokens = null;
 
@@ -1881,8 +1884,6 @@ async function executeGroqWithFallback({
                 reply += delta.content;
                 emittedTokens = true;
                 await onToken?.(delta.content);
-              } else if (typeof delta?.reasoning === "string" && delta.reasoning.length > 0) {
-                reasoningFallback += delta.reasoning;
               }
               const usageObj = chunk?.usage || chunk?.x_groq?.usage;
               if (usageObj) {
@@ -1895,11 +1896,8 @@ async function executeGroqWithFallback({
             }, timer.markActivity);
             timer.cleanup();
 
-            const text = (reply || reasoningFallback).trim();
+            const text = reply.trim();
             if (text) {
-              if (!emittedTokens && reasoningFallback) {
-                await onToken?.(text);
-              }
               return {
                 ok: true,
                 provider: "groq",
@@ -1921,9 +1919,7 @@ async function executeGroqWithFallback({
           const data = await readJsonResponse(response);
           timer.cleanup();
           const choice = data?.choices?.[0];
-          const content = typeof choice?.message?.content === "string" ? choice.message.content.trim() : "";
-          const reasoning = typeof choice?.message?.reasoning === "string" ? choice.message.reasoning.trim() : "";
-          const text = content || reasoning;
+          const text = typeof choice?.message?.content === "string" ? choice.message.content.trim() : "";
 
           if (text) {
             if (stream) {
@@ -2020,7 +2016,7 @@ async function executeGroqWithFallback({
 
 function supportsOpenRouterReasoning(modelId = "") {
   const m = String(modelId || "").toLowerCase();
-  return /(?:gemini-2\.5|deepseek-r1|o1|o3|o4|qwen3|claude-3\.7|claude-sonnet-4|claude-opus-4)/.test(m);
+  return /(?:gemini-2\.5|gemini-3\.5-flash-lite|deepseek-r1|o1|o3|o4|qwen3|claude-3\.7|claude-sonnet-4|claude-opus-4)/.test(m);
 }
 
 async function executeOpenRouterWithFallback({
@@ -2098,7 +2094,6 @@ async function executeOpenRouterWithFallback({
 
           if (stream && contentType.includes("text/event-stream") && response.body) {
             let reply = "";
-            let reasoningFallback = "";
             let promptTokens = null;
             let completionTokens = null;
             let thinkingTokens = 0;
@@ -2112,8 +2107,6 @@ async function executeOpenRouterWithFallback({
                 reply += delta.content;
                 emittedTokens = true;
                 await onToken?.(delta.content);
-              } else if (typeof delta?.reasoning === "string" && delta.reasoning.length > 0) {
-                reasoningFallback += delta.reasoning;
               }
               if (chunk?.usage) {
                 if (Number.isInteger(chunk.usage.prompt_tokens)) promptTokens = chunk.usage.prompt_tokens;
@@ -2125,11 +2118,8 @@ async function executeOpenRouterWithFallback({
             }, timer.markActivity);
             timer.cleanup();
 
-            const text = (reply || reasoningFallback).trim();
+            const text = reply.trim();
             if (text) {
-              if (!emittedTokens && reasoningFallback) {
-                await onToken?.(text);
-              }
               return {
                 ok: true,
                 provider: "openrouter",
@@ -2156,7 +2146,7 @@ async function executeOpenRouterWithFallback({
             ? candidate
             : Array.isArray(candidate)
               ? candidate.map(p => typeof p?.text === "string" ? p.text : "").join("")
-              : (typeof choice?.message?.reasoning === "string" ? choice.message.reasoning : "")).trim();
+              : "").trim();
 
           if (text) {
             if (stream) {

@@ -885,7 +885,7 @@
         }
     }
 
-    function renderDropdownMenu(session, triggerBtn) {
+    function renderDropdownMenu(session, triggerBtn, actions) {
         document.querySelectorAll('.chat-history-dropdown-menu').forEach(el => el.remove());
         const menu = document.createElement('div');
         menu.className = 'chat-history-dropdown-menu';
@@ -1193,12 +1193,12 @@
                     row.classList.add('menu-open');
                     actions.classList.add('menu-open');
                     menuBtn.setAttribute('aria-expanded', 'true');
-                    renderDropdownMenu(session, menuBtn);
+                    renderDropdownMenu(session, menuBtn, actions);
                 }
             }, { debounceMs: 0 });
 
             if (openMenuSessionId === session.id) {
-                renderDropdownMenu(session, menuBtn);
+                renderDropdownMenu(session, menuBtn, actions);
             }
 
             actions.appendChild(menuBtn);
@@ -2266,6 +2266,8 @@
         if (!modal) return;
 
         let closeTimer = null;
+        let openFrame = null;
+        let returnFocus = null;
 
         const openModal = () => {
             if (closeTimer) {
@@ -2274,17 +2276,32 @@
             }
             applyCustomSettingsToUI();
             renderMemoriesUI();
+            if (!modal.contains(document.activeElement)) returnFocus = document.activeElement;
             modal.hidden = false;
+            modal.setAttribute('aria-hidden', 'false');
             modal.style.display = 'flex';
-            requestAnimationFrame(() => modal.classList.add('open'));
+            openFrame = requestAnimationFrame(() => {
+                openFrame = null;
+                modal.classList.add('open');
+                closeBtn?.focus({ preventScroll: true });
+            });
         };
 
         const closeModal = () => {
+            if (openFrame !== null) {
+                cancelAnimationFrame(openFrame);
+                openFrame = null;
+            }
             if (closeTimer) {
                 clearTimeout(closeTimer);
                 closeTimer = null;
             }
             modal.classList.remove('open');
+            if (modal.contains(document.activeElement) && returnFocus instanceof HTMLElement) {
+                returnFocus.focus({ preventScroll: true });
+            }
+            returnFocus = null;
+            modal.setAttribute('aria-hidden', 'true');
             closeTimer = setTimeout(() => {
                 if (!modal.classList.contains('open')) {
                     modal.hidden = true;

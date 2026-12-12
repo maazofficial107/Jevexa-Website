@@ -2066,7 +2066,7 @@ function renderUserAccount(user) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'jevexa-account-toggle';
-    button.setAttribute('aria-label', 'Open account menu');
+    button.setAttribute('aria-label', `${initials} ${name} — Open account menu`);
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-controls', 'jevexaProfilePanel');
     button.setAttribute('aria-expanded', 'false');
@@ -2666,11 +2666,10 @@ function openSettingsView(user) {
         const openChatModalBtn = content.querySelector('#openChatbotSettingsModalBtn');
         if (openChatModalBtn) {
           window.JEVEXA_SAFE_INTERACTION.bind(openChatModalBtn, 'click', () => {
+            if (!('openExactServiceWorkspace' in window) || typeof window.openExactServiceWorkspace !== 'function') return;
             backdrop.style.display = 'none';
-            openChatWorkspace();
-            setTimeout(() => {
-              document.getElementById('chatOpenCustomizationBtn')?.click();
-            }, 150);
+            window.openExactServiceWorkspace('chatbot', true);
+            document.getElementById('chatOpenCustomizationBtn')?.click();
           });
         }
       } else if (section === 'security') {
@@ -2946,10 +2945,7 @@ function resetPostLogoutUi() {
 
     closeAllWorkspacesAndModals();
     if (typeof window.closeAllWorkspaces === 'function') window.closeAllWorkspaces();
-    if (typeof closeAllWorkspaces === 'function') closeAllWorkspaces();
-    if (typeof closeChatWorkspace === 'function') closeChatWorkspace(false);
     if (typeof window.returnToStudio === 'function') window.returnToStudio();
-    if (typeof returnToStudio === 'function') returnToStudio();
 
     window.abortChatRequest?.();
     window.removeChatTyping?.();
@@ -3591,30 +3587,12 @@ function isCounterReducedMotion() {
         || document.documentElement.classList.contains('jevexa-reduce-motion');
 }
 
-function animateValue(el, target, duration = 1800, useComma = false, suffix = '') {
+function animateValue(el, target, useComma = false, suffix = '') {
     if (!el || el.dataset.animated === '1') return;
     el.dataset.animated = '1';
     const finalText = (useComma ? target.toLocaleString() : target) + suffix;
-    if (isCounterReducedMotion()) {
-        el.textContent = finalText;
-        return;
-    }
     // Keep the true final value visible; never flash a wrong number.
     el.textContent = finalText;
-    return;
-    const start = performance.now();
-    const update = (now) => {
-        const progress = Math.min((now - start) / duration, 1);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        const value = Math.floor(target * eased);
-        el.textContent = (useComma ? value.toLocaleString() : value) + suffix;
-        if (progress < 1) {
-            requestAnimationFrame(update);
-        } else {
-            el.textContent = finalText;
-        }
-    };
-    requestAnimationFrame(update);
 }
 
 function animateCounterElement(el) {
@@ -3625,7 +3603,6 @@ function animateCounterElement(el) {
     animateValue(
         el,
         target,
-        isTaskCounter ? 1200 : 900,
         isTaskCounter,
         el.getAttribute('data-suffix') || ''
     );
@@ -4316,9 +4293,10 @@ window.JEVEXA_SAFE_INTERACTION.bind(chatbotToggle, 'click', () => {
 document.addEventListener('keydown', event => {
     if (!chatbotWindow?.classList.contains('open')) return;
     if (event.key !== 'Tab') return;
-    const focusable = Array.from(chatbotWindow.querySelectorAll(
+    const focusRoot = chatbotWindow.querySelector('#chatCustomizationModal.open:not([hidden])') || chatbotWindow;
+    const focusable = Array.from(focusRoot.querySelectorAll(
         'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], summary'
-    )).filter(element => !element.hidden && element.getClientRects().length);
+    )).filter(element => element.tabIndex >= 0 && element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { rm } from "node:fs/promises";
@@ -573,19 +574,8 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     }
   });
 
-  async function goto(url, waitExpr = "document.readyState === 'complete'") {
-    await cdp.send("Page.navigate", { url });
-    await cdp.eval(`new Promise(r => {
-      const t0 = Date.now();
-      const poll = () => {
-        if (document.readyState !== 'loading' && (${waitExpr})) return r();
-        if (Date.now() - t0 > 6000) return r();
-        setTimeout(poll, 30);
-      };
-      poll();
-    })`);
-    await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
-  }
+  await prepareLocalBrowser(cdp);
+  const goto = (url, waitExpr) => navigateLocal(cdp, url, waitExpr);
 
   try {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });

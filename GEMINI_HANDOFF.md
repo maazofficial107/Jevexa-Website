@@ -1,8 +1,8 @@
 # JEVEXA AI | Production readiness handoff | 14 December 2026
 
-**Release `r21-20261214` Ready for GitHub Push & Cloudflare Auto-Deploy (`origin/main` baseline `9ede7a21f5b3b2795f9a100afec0031a3e87adf2`, Worker `daaf3c34-72d5-48ab-abfe-2ca3b271a3a1` @ `100%`, full rollback chain `daaf3c34-72d5-48ab-abfe-2ca3b271a3a1` / `121cb6a7-0b83-4a05-8de2-418ac0028031` / `4dffad21-dc82-45f2-8627-3c2471b610e1` / `47bdec31-e43e-4d67-ae11-55fe72f6c2b2` / `9f61ec35-c615-4a7f-89d1-f8ecb6ee7f6c` / `7a49b100-0042-41cc-93dd-fe15941bbd1f`).**
+**Release `r21-20261214` DEPLOYED & LIVE (`code` `94022408ff2e5dd3db641ffbf6462a63d553e4da` -> Cloudflare Worker `67594404-24ca-4324-bc40-f6fe521298b0` @ `100%`, `paymentsPaused: true`, `OPENROUTER_FREE_ONLY="true"`, rollback chain `daaf3c34-72d5-48ab-abfe-2ca3b271a3a1` / `121cb6a7-0b83-4a05-8de2-418ac0028031` / `4dffad21-dc82-45f2-8627-3c2471b610e1` / `47bdec31-e43e-4d67-ae11-55fe72f6c2b2` / `9f61ec35-c615-4a7f-89d1-f8ecb6ee7f6c` / `7a49b100-0042-41cc-93dd-fe15941bbd1f`).**
 
-## What was completed in `r21-20261214` (Turnstile UX + Credit Audit + DNS/Gmail Confirmation)
+## What was completed & verified live in `r21-20261214` (Turnstile UX + Credit Audit + DNS/Gmail + Post-Deploy Verification)
 
 1. **Cloudflare Turnstile Pre-Clearance & Persistent UX Fix (`0x4AAAAAAGttazVeoL1QXHNp`, [`turnstile.js`](./turnstile.js), [`styles.css`](./styles.css), [`credits.js`](./credits.js), [`script.js`](./script.js)):**
    - Updated live widget `JEVEXA-Production` (`0x4AAAAAAGttazVeoL1QXHNp`) from `clearance_level: "no_clearance"` to `clearance_level: "interactive"` via Cloudflare REST API while retaining `mode: "managed"` and `domains: ["jevexaai.com"]`.
@@ -10,9 +10,10 @@
 2. **AI Credit System Audit & Pre-Send Transparency ([`worker.js`](./worker.js), [`credits.js`](./credits.js), [`index.html`](./index.html), [`styles.css`](./styles.css)):**
    - Audited observed `Core (1.0x): 4 cr` vs `Pro (3.0x): 11 cr` charge math: server prompt context overhead (~`1,500` tokens) + draft + completion (~`1,750` total tokens) computes `ceil((1750 / 500) * 1.0) = 4` (Core) and `ceil((1750 / 500) * 3.0) = ceil(10.5) = 11` (Pro) identically via `calculateUsageCredits` + `jevexa_credit_settle`.
    - Extended `POST /api/credits/quote` to return `minimumCredits`, `engineMultiplier`, `estimatedTypicalCredits`, `estimatedInputTokens`, and `attachmentSurcharge` alongside backwards-compatible `estimatedCredits`, and added live composer badge `#chatCreditEstimate` showing engine multiplier and draft/attachment-aware estimates in real time without disturbing `#chatCreditStatus`.
-3. **DNS DMARC Propagation, Gmail Arrival & Full Pre-Deploy Verification:**
+3. **DNS DMARC Propagation, Gmail Arrival & Full Pre/Post-Deploy Verification:**
    - Verified `_dmarc.jevexa.net` (`v=DMARC1; p=none; sp=none; adkim=r; aspf=r;`), `_dmarc.jevexaai.com` (`v=DMARC1; p=none;`), SPF, DKIM, and Cloudflare MX identically across `1.1.1.1` & `8.8.8.8`; owner confirmed Gmail inbox receipt for all 4 email flows; kept `hello@jevexa.net` -> `support@jevexaai.com` intact.
-   - Added [`tests/turnstile-and-credits.test.mjs`](./tests/turnstile-and-credits.test.mjs) (`2/2` PASS); full `npm.cmd test` (`420/421` pass, `0` fail, `1` skip), `npm.cmd audit` (`0`), `npm.cmd run build` (`502.75 KiB / 108.86 KiB` gzip), `verify-local-worker.mjs --in-process` (`PASS`), `git diff --check` clean, secret scan `0` hits, DB integrity (`nonAutonomousUsers=22`, `nonAutonomousWallets=22`, `contactsTotal=4`, `supportTicketsTotal=1`, `0` autonomous orphans).
+   - Local suite: [`tests/turnstile-and-credits.test.mjs`](./tests/turnstile-and-credits.test.mjs) (`2/2` PASS); full `npm.cmd test` (`420/421` pass, `0` fail, `1` skip `Test O`), `npm.cmd audit` (`0`), `npm.cmd run build` (`502.75 KiB / 108.86 KiB` gzip), `verify-local-worker.mjs --in-process` (`PASS`), `git diff --check` clean, secret scan `0` hits.
+   - Live Worker `67594404-24ca-4324-bc40-f6fe521298b0` (`100%`): `wrangler versions view` (`16` secrets, `ASSETS`, `OPENROUTER_FREE_ONLY="true"`), `tests/verify-live.mjs` (`100%`), `verify-production-canary.mjs --confirm-canary` (health/config/401 PASS), `autonomous-prod-verify.mjs` Phases A–G (`Auth/Recover/OAuth`, controlled live `/api/credits/quote Core 1x est=4 vs Pro 3x est=11`, Guest/Support + `10/10` workspaces, failed-provider `jevexa_credit_release`, two-account RLS, live `#chatCreditEstimate`, `10/10` desktop launchers, mobile CRM `overflow <= 2px`, logout `0` errors), `wrangler tail` (`58/58 outcome="ok"`, `0` exceptions), and `verify-db-integrity.mjs` (`nonAutonomousUsers=22`, `nonAutonomousWallets=22`, `nonAutonomousBalanceSum=13932`, `contactsTotal=4`, `supportTicketsTotal=1`, `0` orphans).
 
 ## Prior history (`r20-20261213` baseline)
 

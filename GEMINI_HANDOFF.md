@@ -1,10 +1,16 @@
 # JEVEXA AI | Production readiness handoff | 13 December 2026
 
-**Flagship `r20-20261213` PUBLISHED & LIVE (`origin/main` `db21d80`, Worker `6126298b-5648-4478-9d46-73ab07bd6cb4` @ `100%`, rollback `7a49b100-0042-41cc-93dd-fe15941bbd1f`).** Production DB migrated (`48/48 ALL OK`, 21 original customers preserved). Post-deploy checks passed (`verify-live.mjs`, `50/50` live browser QA, `LIVE_HOME_GUEST_STATUS_REQUESTS=1`, payment pause `503`, Guest Groq `200`); human-only inbox confirmation & Turnstile checks remain clearly gated for owner completion.
+**Flagship `r20-20261213` PUBLISHED & END-TO-END VERIFIED (`origin/main` code `db21d80` / docs `f250bca`, Worker `47bdec31-e43e-4d67-ae11-55fe72f6c2b2` @ `100%`, rollback `9f61ec35-c615-4a7f-89d1-f8ecb6ee7f6c` / `7a49b100-0042-41cc-93dd-fe15941bbd1f`).** Production DB migrated (`48/48 ALL OK`, 21 original customers preserved). Authenticated Auth/Recovery, all 10 AI workspaces, Gemini/Groq/OpenRouter free-only cascade + reserve/release refund, two-account RLS isolation, signed-in desktop/mobile browser journey, and cleanup all PASSED; only live human Managed Turnstile challenge (`200` on `/api/chat`) and Gmail inbox click-confirmation remain explicitly `BLOCKED`.
 
 ## What was completed since Codex handoff
 
-1. **Production database migration & Worker deployment EXECUTED & VERIFIED:**
+1. **Autonomous Live End-to-End Verification & Cleanup EXECUTED (`47bdec31-e43e-4d67-ae11-55fe72f6c2b2` @ 100%):**
+   - Verified Worker `47bdec31-e43e-4d67-ae11-55fe72f6c2b2` retains all 16 secrets, `fetch_redirect_error`, `ASSETS`, and `OPENROUTER_FREE_ONLY="true"`, with `paymentsPaused: true` (`JEVEXA_PAYMENTS_ACTIVE` unset) and `4/4` payment/webhook endpoints enforcing `503 payments_temporarily_paused`.
+   - Verified Auth E2E (`autonomous-a` / `autonomous-b` via real public `anon` sessions): login (`200`), live SMTP `/auth/v1/recover` (`200`), recovery token -> `PUT /auth/v1/user` reset (`200`), old password rejected (`400`), new password accepted (`200`), global logout (`204`) + revoked token rejection, and Google & GitHub OAuth `302` redirects.
+   - Executed Guest AI (`/api/guest/chat`, `/api/guest/content`), Support AI (`/api/support`), and all 10 live production workspaces (`/api/content` Groq + `409` idempotency, `/api/ocr/extract` Gemini text + binary `image/png` `+2 cr` surcharge, `/api/social/generate`, `/api/analytics/report` + SSRF `400`, `/api/crm/leads` + `/api/crm/score`, `/api/outreach/generate` + `/api/outreach/sequences`, `/api/workflows/run` 2-step pass + 4-step `400`, `/api/data/clean`, `/api/team/invite` `402` seat cap + `/api/team/audit`, `/api/memories`, `/api/chat/sessions`), reconciling exact wallet/ledger math (`balance=72`) and real Supabase reserve/release on failed providers (`status="released"`, `charged_credits=0`).
+   - Verified two-account RLS isolation across direct PostgREST `anon` JWTs and Worker APIs, Cloudflare `siteverify` `1x`/`2x`/`3x` dummy keys + live `/api/chat` negative `403 turnstile_failed`, signed-in Headless Edge desktop & mobile UI (`10/10` workspaces `35ms`–`686ms`, Settings/Wallet modal, `overflow <= 2px`, logout, `0` console/runtime errors), and CWV measurements.
+   - Cleaned up all `autonomous-a`/`autonomous-b` workspace rows (`0` orphans) and banned/locked both disposable accounts cleanly (`nonAutonomousUsers=22, nonAutonomousBalanceSum=13951` preserved). Post-cleanup `npm.cmd test` (`418/419`, `0` fail, `1` skip), `npm.cmd audit` (`0`), `npm.cmd run build` (`501.49 KiB / 108.60 KiB gzip`), `verify-local-worker.mjs --in-process` (PASS), `tests/verify-live.mjs` (PASS 100%), `verify-production-canary.mjs --confirm-canary` (unauth/public PASS), and `wrangler tail` (`outcome="ok"`, `exceptions=[]`) all passed.
+2. **Production database migration & Worker deployment EXECUTED & VERIFIED:**
    - Executed `01` -> `02` -> `03` on `byopcuspgnhwsrmsxqvm` (`SUMMARY | 48 checks | ALL OK`; 21 original customer accounts, `13,851` credits, `111` ledger entries, `114` reservations 100% preserved).
    - Verified `jevexa.net` Resend DNS (SPF/MX/DKIM) and `jevexaai.com` Cloudflare Email Routing (`to:support@jevexaai.com` -> verified `support.jevexaai@gmail.com`).
    - Deployed Worker version `9f61ec35-c615-4a7f-89d1-f8ecb6ee7f6c` via [`scripts/Deploy-Production-Approved.ps1`](./scripts/Deploy-Production-Approved.ps1) with `CONTACT_FROM_EMAIL=hello@jevexa.net`, `CONTACT_TO_EMAIL=support@jevexaai.com`, `TURNSTILE_SITE_KEY=0x4AAAAAAGttazVeoL1QXHNp`, `TURNSTILE_ENABLED=true`, `TURNSTILE_PRODUCTION_ENABLED=true`, `TURNSTILE_AUTH_ENABLED=false`, `OPENROUTER_FREE_ONLY="true"`, and `JEVEXA_PAYMENTS_ACTIVE` unset, then promoted to 100% traffic.
@@ -22,13 +28,12 @@
    - Fixed live-discovered defects in `worker.js` (`parseOcrPayload`/`parseSocialPayload`/`parseAnalyticsPayload` headroom + `settleServiceCredits` capped retry on `P0001 Measured usage exceeds reserved credits`, and single `openrouter/free` empty-completion retry) and `scripts/verify-production-canary.mjs` (`401` payload checks, `type: "blog"`, and dynamic `creditsCharged >= 1`).
    - Verified `production-20261213-152705Z` (PG 17.11 dump) on isolated local PostgreSQL 17.12: `rehearse-restored-free.py` (33/33 catalog, 14/14 shared, settlement contract, functional checks, rollback), `verify-postgres-concurrency.py` (21/21 groups), extended edge-case checks, and full 6-step migration package lifecycle (`01` -> `02` -> `03` `48/48 ALL OK` -> functional checks -> `04` data-loss guard -> `04` clean rollback to 18/33).
 
-## Remaining interactive blockers before final GitHub push
+## Remaining human-only gates (`BLOCKED`)
 
-1. **Interactive Inbox Confirmation, Auth, Turnstile & Authenticated Canary Completion (Remaining Step 3):**
-   - Confirm email arrival in `support.jevexaai@gmail.com` for the canary Contact inquiry (`hello@jevexa.net` -> `support@jevexaai.com`), Support Ticket `478d6678-d2d7-4738-a002-66657b2624f5`, and Signup confirmation for `support.jevexaai+canary-a@gmail.com`.
-   - Click the Signup confirmation link, complete Forgot/Reset Password (`https://jevexaai.com/forgot-password`) -> Login -> positive Managed Turnstile (`0x4AAAAAAGttazVeoL1QXHNp`) `/api/chat` -> authenticated Gemini/OpenRouter/10-workspace/settlement/two-account isolation checks -> Logout.
-2. **Final GitHub Commit & Push (Step 4):**
-   - After interactive canary checks pass, update release docs to final live state and push clean commit on `main` to `https://github.com/maazofficial107/Jevexa-Website.git`.
+1. **Interactive Human Managed Turnstile Challenge (`0x4AAAAAAGttazVeoL1QXHNp`):**
+   - Authenticated signed-in chat (`POST https://jevexaai.com/api/chat`) requires a real browser-solved interactive Managed Turnstile token (`200` settlement); invalid/missing/spent proofs (`403 turnstile_failed` and `2x`/`3x` `siteverify` tests) already passed. Cannot be bypassed autonomously.
+2. **End-User Gmail Inbox Delivery & Optional DMARC Record (`support.jevexaai@gmail.com`):**
+   - No Gmail/Resend inbox plugin is connected; confirm physical arrival/rendering in `support.jevexaai@gmail.com` for Contact, Support Ticket, Signup, and Recovery messages (HTTP `200` SMTP dispatch and DNS SPF/MX/DKIM are already verified; `_dmarc` TXT records on `jevexa.net` / `jevexaai.com` are absent in DNS and require Cloudflare DNS dashboard access if desired).
 
 ## Conditional commands from workspace root
 

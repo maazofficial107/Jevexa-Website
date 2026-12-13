@@ -1,0 +1,493 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import worker from "../worker.js";
+import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
+
+const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+
+function findBrowserExecutable() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser"
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+class SimpleCdp {
+  constructor(wsUrl) {
+    this.wsUrl = wsUrl;
+    this.nextId = 1;
+    this.pending = new Map();
+  }
+  async connect() {
+    this.ws = new WebSocket(this.wsUrl);
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener("open", resolve, { once: true });
+      this.ws.addEventListener("error", reject, { once: true });
+    });
+    this.ws.addEventListener("message", evt => {
+      const msg = JSON.parse(evt.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      }
+    });
+  }
+  send(method, params = {}) {
+    const id = this.nextId++;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+  }
+  async eval(expression) {
+    const res = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true
+    });
+    if (res.exceptionDetails) {
+      throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text || "Runtime exception");
+    }
+    return res.result?.value;
+  }
+  close() {
+    this.ws?.close();
+  }
+}
+
+test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (3.0x) quote metadata, settlement & refund release", async () => {
+  const baseEnv = {
+    SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+    SUPABASE_ANON_KEY: "anon-key",
+    SUPABASE_SERVICE_ROLE_KEY: "service-role-key",
+    GEMINI_API_KEY: "test-gemini-key",
+    JEVEXA_ENVIRONMENT: "production"
+  };
+
+  let walletBalance = 200;
+  let currentReservationCredits = 0;
+  const reservations = [];
+  const settlements = [];
+  const releases = [];
+  let forceProviderFailure = false;
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = typeof url === "string" ? new URL(url) : new URL(url.url);
+    if (u.pathname === "/auth/v1/user") {
+      return Response.json({ id: "33333333-3333-4333-8333-333333333333", email: "audit@jevexaai.com" });
+    }
+    if (u.pathname.startsWith("/rest/v1/user_credits")) {
+      return Response.json([{ plan: "pro", balance: walletBalance }]);
+    }
+    if (u.pathname.startsWith("/rest/v1/jevexa_service_pricing")) {
+      const key = u.searchParams.get("service_key") || "";
+      const fixed = key.includes("ai_chat_pro") ? 3 : 1;
+      return Response.json([{ fixed_credits: fixed, credits_per_1000_tokens: null, enabled: true, integration_status: "available" }]);
+    }
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_quote") {
+      const body = JSON.parse(init.body || "{}");
+      return Response.json(body.p_service === "ai_chat_pro" ? 3 : 1);
+    }
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
+      const body = JSON.parse(init.body || "{}");
+      currentReservationCredits = Math.max(1, Math.round((body.p_estimated_tokens || 1000) / 1000));
+      walletBalance -= currentReservationCredits;
+      reservations.push(body);
+      return Response.json({
+        ok: true,
+        duplicate: false,
+        status: "reserved",
+        reservation_id: "res-1",
+        reserved_credits: currentReservationCredits,
+        balance: walletBalance
+      });
+    }
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
+      const body = JSON.parse(init.body || "{}");
+      const extraCredits = body.p_extra_credits || 0;
+      const totalCharged = currentReservationCredits + extraCredits;
+      const baseCharged = currentReservationCredits;
+      walletBalance -= extraCredits;
+      currentReservationCredits = 0;
+      settlements.push({ ...body, totalCharged });
+      return Response.json({
+        ok: true,
+        status: "settled",
+        charged_credits: baseCharged,
+        extra_credits_charged: extraCredits,
+        total_charged_credits: totalCharged,
+        balance: walletBalance
+      });
+    }
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_release") {
+      const body = JSON.parse(init.body || "{}");
+      walletBalance += currentReservationCredits;
+      currentReservationCredits = 0;
+      releases.push(body);
+      return Response.json({ ok: true, balance: walletBalance });
+    }
+    if (u.hostname === "generativelanguage.googleapis.com") {
+      if (forceProviderFailure) {
+        return Response.json({ error: { message: "Upstream unavailable" } }, { status: 503 });
+      }
+      return Response.json({
+        candidates: [{
+          content: { parts: [{ text: "Controlled identical response for Core vs Pro audit." }] },
+          finishReason: "STOP"
+        }],
+        usageMetadata: { promptTokenCount: 1600, candidatesTokenCount: 150, totalTokenCount: 1750 }
+      });
+    }
+    return Response.json({ error: "Unexpected call " + u.pathname }, { status: 404 });
+  };
+
+  try {
+    let reqCounter = 0;
+    const makeReq = (pathname, body) => new Request(`https://jevexaai.com${pathname}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer test-jwt",
+        "Idempotency-Key": `00000000-0000-4000-8000-00000000010${++reqCounter}`
+      },
+      body: JSON.stringify(body)
+    });
+
+    // 1. Pre-send quote keeps backward-compatible minimum reserve AND surfaces typical token-weighted estimate
+    const liteQuoteRes = await worker.fetch(makeReq("/api/credits/quote", { message: "Audit identical prompt", tier: "lite" }), baseEnv);
+    assert.equal(liteQuoteRes.status, 200);
+    const liteQuote = await liteQuoteRes.json();
+    assert.equal(liteQuote.estimatedCredits, 1);
+    assert.equal(liteQuote.minimumCredits, 1);
+    assert.equal(liteQuote.engineMultiplier, 1);
+    assert.ok(liteQuote.estimatedTypicalCredits >= 4, `Expected Core typical estimate >= 4, got ${liteQuote.estimatedTypicalCredits}`);
+
+    const proQuoteRes = await worker.fetch(makeReq("/api/credits/quote", { message: "Audit identical prompt", tier: "pro" }), baseEnv);
+    assert.equal(proQuoteRes.status, 200);
+    const proQuote = await proQuoteRes.json();
+    assert.equal(proQuote.estimatedCredits, 3);
+    assert.equal(proQuote.minimumCredits, 3);
+    assert.equal(proQuote.engineMultiplier, 3);
+    assert.ok(proQuote.estimatedTypicalCredits >= 10, `Expected Pro typical estimate >= 10, got ${proQuote.estimatedTypicalCredits}`);
+
+    // 2. Identical prompt + identical 1750 token usage -> Core (1.0x) charges ceil(1750/500 * 1) = 4; Pro (3.0x) charges ceil(1750/500 * 3) = 11
+    const liteChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "lite" }), baseEnv);
+    assert.equal(liteChat.status, 200);
+    const liteData = await liteChat.json();
+    assert.equal(liteData.creditsCharged, 4);
+    assert.equal(liteData.remaining_credits, 196);
+
+    const proChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "pro" }), baseEnv);
+    assert.equal(proChat.status, 200);
+    const proData = await proChat.json();
+    assert.equal(proData.creditsCharged, 11);
+    assert.equal(proData.remaining_credits, 185);
+    assert.equal(settlements.length, 2);
+
+    // 3. Failed upstream releases hold with zero balance loss
+    forceProviderFailure = true;
+    const failedChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "lite" }), baseEnv);
+    assert.equal(failedChat.status, 502);
+    assert.equal(releases.length, 1);
+    assert.equal(walletBalance, 185);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser CDP)", async t => {
+  const browserBin = findBrowserExecutable();
+  if (!browserBin) {
+    t.skip("No Chromium/Edge executable available for headless verification");
+    return;
+  }
+
+  const userDataDir = await mkdtemp(path.join(os.tmpdir(), "jevexa-turnstile-credits-"));
+  const sentTokens = [];
+  const mimeTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json"
+  };
+
+  let server;
+  server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+    if (pathname === "/config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(`window.JEVEXA_SUPABASE_CONFIG={url:"http://127.0.0.1:${server.address().port}",anonKey:"e2e-anon",turnstileEnabled:true,turnstileSiteKey:"0x4AAAAAAGttazVeoL1QXHNp"};`);
+      return;
+    }
+    if (pathname === "/mock-supabase.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+      res.end(`
+        window.supabase = {
+          createClient() {
+            return {
+              auth: {
+                async getSession() {
+                  return { data: { session: { access_token: "jwt", user: { id: "44444444-4444-4444-8444-444444444444", email: "ux@jevexaai.com" } } }, error: null };
+                },
+                async getUser() {
+                  return { data: { user: { id: "44444444-4444-4444-8444-444444444444", email: "ux@jevexaai.com" } }, error: null };
+                },
+                onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; }
+              },
+              from() {
+                const chain = {
+                  select() { return chain; }, eq() { return chain; }, in() { return chain; }, order() { return chain; }, limit() { return chain; },
+                  async maybeSingle() { return { data: { plan: "pro", balance: 150 }, error: null }; },
+                  then(resolve) { return Promise.resolve({ data: [], error: null }).then(resolve); }
+                };
+                return chain;
+              }
+            };
+          }
+        };
+      `);
+      return;
+    }
+    if (pathname === "/api/credits/quote") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ estimatedCredits: 1, minimumCredits: 1, estimatedTypicalCredits: 4, engineMultiplier: 1 }));
+      return;
+    }
+    if (pathname === "/api/credits/pricing" || pathname === "/api/memories" || pathname === "/api/chat/sessions") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, services: [], memories: [], sessions: [] }));
+      return;
+    }
+    if (pathname === "/api/chat" && req.method === "POST") {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const body = JSON.parse(raw);
+      sentTokens.push(body.turnstileToken);
+      const count = sentTokens.length;
+      const rem = 150 - count * 4;
+      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
+      res.write(`event: token\ndata: ${JSON.stringify({ text: `Reply ${count}` })}\n\n`);
+      res.write(`event: done\ndata: ${JSON.stringify({
+        reply: `Reply ${count}`,
+        tier: "lite",
+        creditsCharged: 4,
+        creditsUsed: 4,
+        credits_used: 4,
+        creditsRemaining: rem,
+        remaining_credits: rem,
+        remainingCredits: rem,
+        requestId: `00000000-0000-4000-8000-00000000070${count}`
+      })}\n\n`);
+      res.end();
+      return;
+    }
+
+    const relPath = pathname === "/" ? "index.html" : pathname.slice(1);
+    const targetPath = path.join(projectRoot, relPath);
+    if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    const ext = path.extname(targetPath).toLowerCase();
+    let content = await readFile(targetPath);
+    if (path.basename(targetPath) === "index.html") {
+      content = content.toString("utf8")
+        .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\/dist\/umd\/supabase\.js/, "/mock-supabase.js");
+    }
+    res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    res.end(content);
+  });
+
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const browser = spawn(browserBin, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-sandbox",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank"
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  const devToolsUrl = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("DevTools timeout")), 10000);
+    const onData = chunk => {
+      const m = chunk.toString("utf8").match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (m) {
+        clearTimeout(timer);
+        resolve(m[1]);
+      }
+    };
+    browser.stdout.on("data", onData);
+    browser.stderr.on("data", onData);
+    browser.once("exit", code => reject(new Error(`Browser exited (${code})`)));
+  });
+
+  const targets = await (await fetch(devToolsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
+  const pageTarget = targets.find(x => x.type === "page") || targets[0];
+  const cdp = new SimpleCdp(pageTarget.webSocketDebuggerUrl);
+  await cdp.connect();
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+  await cdp.send("DOM.enable");
+
+  try {
+    await prepareLocalBrowser(cdp);
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await navigateLocal(cdp, `${baseUrl}/`, "typeof window.JEVEXA_REQUEST_TURNSTILE === 'function'");
+
+    // Install realistic Turnstile stub supporting render, reset, execute, remove, interaction-only & before-interactive
+    await cdp.eval(`(() => {
+      let widgetSeq = 0;
+      let tokenSeq = 0;
+      let storedOpts = null;
+      window.__tsEvents = { renders: 0, resets: 0, executes: 0, removes: 0, openedInteractively: 0, mode: 'passive' };
+      window.turnstile = {
+        render(mount, opts) {
+          window.__tsEvents.renders++;
+          window.__tsEvents.execution = opts.execution;
+          window.__tsEvents.appearance = opts.appearance;
+          storedOpts = opts;
+          return 'persistent-w-' + (++widgetSeq);
+        },
+        reset() {
+          window.__tsEvents.resets++;
+        },
+        execute() {
+          window.__tsEvents.executes++;
+          const current = ++tokenSeq;
+          setTimeout(() => {
+            const dlg = document.getElementById('jevexaTurnstileDialog');
+            if (window.__tsEvents.mode === 'interactive') {
+              storedOpts['before-interactive-callback']?.();
+              if (dlg && dlg.open) window.__tsEvents.openedInteractively++;
+              setTimeout(() => {
+                storedOpts['after-interactive-callback']?.();
+                storedOpts.callback('fresh-tok-' + current);
+              }, 20);
+            } else if (window.__tsEvents.mode === 'expire') {
+              storedOpts['expired-callback']?.();
+            } else {
+              storedOpts.callback('fresh-tok-' + current);
+            }
+          }, 15);
+        },
+        remove() {
+          window.__tsEvents.removes++;
+        }
+      };
+    })()`);
+
+    // 1. Open chat workspace & verify live pre-send composer estimate updates cleanly
+    const estCheck = await cdp.eval(`(() => {
+      window.openExactServiceWorkspace('ai-chatbot', true);
+      const estEl = document.getElementById('chatCreditEstimate');
+      const shortEst = estEl?.textContent?.trim() || '';
+      const inp = document.getElementById('chatInput');
+      inp.value = 'a'.repeat(3000);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      const longEst = estEl?.textContent?.trim() || '';
+      inp.value = '';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      return { shortEst, longEst };
+    })()`);
+    assert.match(estCheck.shortEst, /1\.0x rate · Est\. ~4 cr/);
+    assert.match(estCheck.longEst, /1\.0x rate · Est\. ~\d/);
+    assert.notEqual(estCheck.longEst, estCheck.shortEst, "Draft length changes live credit estimate");
+
+    // 2. Send 3 consecutive messages under passive clearance: widget rendered ONCE, modal NEVER opened, 3 distinct single-use tokens sent
+    for (let i = 1; i <= 3; i++) {
+      await cdp.eval(`new Promise(r => setTimeout(r, 150))`);
+      await cdp.eval(`(() => {
+        const inp = document.getElementById('chatInput');
+        inp.value = 'Consecutive message ${i}';
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        document.getElementById('chatSend').click();
+      })()`);
+      await cdp.eval(`new Promise((r, rej) => {
+        const deadline = Date.now() + 5000;
+        const tick = () => {
+          const el = document.getElementById('chatCreditStatus');
+          const sendBtn = document.getElementById('chatSend');
+          if (el && el.textContent.includes('Remaining credit: ${150 - i * 4}') && sendBtn && !sendBtn.classList.contains('chat-stop-btn')) return r();
+          if (Date.now() > deadline) return rej(new Error('Timeout waiting for reply ${i}: status=' + (el?.textContent || '') + ' events=' + JSON.stringify(window.__tsEvents) + ' active=' + window.JEVEXA_IS_TURNSTILE_ACTIVE?.()));
+          setTimeout(tick, 25);
+        };
+        tick();
+      })`);
+    }
+
+    const afterThree = await cdp.eval(`({
+      events: window.__tsEvents,
+      dialogOpen: Boolean(document.getElementById('jevexaTurnstileDialog')?.open),
+      isStealth: Boolean(document.getElementById('jevexaTurnstileDialog')?.classList.contains('is-turnstile-stealth')),
+      statusText: document.getElementById('chatCreditStatus')?.textContent.trim() || ''
+    })`);
+    assert.equal(afterThree.events.renders, 1, "Persistent widget renders once instead of tearing down on every chat turn");
+    assert.equal(afterThree.events.execution, "execute");
+    assert.equal(afterThree.events.appearance, "interaction-only");
+    assert.equal(afterThree.events.resets, 2, "reset() runs on turns 2 and 3 to clear consumed single-use state");
+    assert.equal(afterThree.events.executes, 3);
+    assert.equal(afterThree.events.openedInteractively, 0, "Passive checks never trigger interactive security modal");
+    assert.equal(afterThree.dialogOpen, false);
+    assert.equal(afterThree.isStealth, true);
+    assert.match(afterThree.statusText, /^Core Engine\s+Used credit:\s*4\s+Remaining credit:\s*138$/);
+    assert.deepEqual(sentTokens, ["fresh-tok-1", "fresh-tok-2", "fresh-tok-3"]);
+
+    // 3. Trigger genuine interactive challenge via before-interactive-callback -> opens modal, then closes on completion
+    const interactiveRes = await cdp.eval(`(async () => {
+      window.__tsEvents.mode = 'interactive';
+      const tok = await window.JEVEXA_REQUEST_TURNSTILE('chat');
+      const dlg = document.getElementById('jevexaTurnstileDialog');
+      return {
+        tok,
+        openedInteractively: window.__tsEvents.openedInteractively,
+        closedAfter: !dlg.open && dlg.classList.contains('is-turnstile-stealth')
+      };
+    })()`);
+    assert.equal(interactiveRes.tok, "fresh-tok-4");
+    assert.equal(interactiveRes.openedInteractively, 1);
+    assert.equal(interactiveRes.closedAfter, true);
+
+    // 4. Expired callback rejects cleanly, resets widget, never leaks token to storage, then recovers on passive mode
+    const recoveryRes = await cdp.eval(`(async () => {
+      window.__tsEvents.mode = 'expire';
+      let expiredRejected = false;
+      try { await window.JEVEXA_REQUEST_TURNSTILE('chat'); } catch (e) { expiredRejected = /expired/i.test(e.message); }
+      window.__tsEvents.mode = 'passive';
+      const nextTok = await window.JEVEXA_REQUEST_TURNSTILE('chat');
+      const storageDump = JSON.stringify(localStorage) + JSON.stringify(sessionStorage);
+      return { expiredRejected, nextTok, tokenLeaked: storageDump.includes('fresh-tok-') };
+    })()`);
+    assert.equal(recoveryRes.expiredRejected, true);
+    assert.equal(recoveryRes.nextTok, "fresh-tok-6");
+    assert.equal(recoveryRes.tokenLeaked, false);
+  } finally {
+    cdp.close();
+    browser.kill();
+    server.close();
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

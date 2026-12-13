@@ -97,6 +97,57 @@
         return labels[(tier || 'lite').toLowerCase()] || 'Core Engine';
     }
 
+    function getEngineMultiplier(tier = currentTier) {
+        const multipliers = { lite: 1.0, pro: 3.0, max: 18.0, ultra: 18.0 };
+        return multipliers[(tier || 'lite').toLowerCase()] || 1.0;
+    }
+
+    function estimateComposerCredits({
+        tier = currentTier,
+        text = input?.value || '',
+        webSearch = isWebSearchAllowed() && Boolean(webSearchEnabled),
+        attachments = pendingAttachments,
+        historyCount = conversation.length
+    } = {}) {
+        const normTier = (tier || 'lite').toLowerCase();
+        const multiplier = getEngineMultiplier(normTier);
+        const fixedMinMap = { lite: 1, pro: 3, max: 18, ultra: 18 };
+        const fixedMin = fixedMinMap[normTier] || 1;
+        let surcharge = webSearch ? 5 : 0;
+        const surchargeNotes = webSearch ? ['+5 Web'] : [];
+        let imgCount = 0;
+        let pdfCount = 0;
+        let zipCount = 0;
+        for (const att of (attachments || [])) {
+            const t = (att?.type || '').toLowerCase();
+            if (t.startsWith('image/')) { surcharge += 2; imgCount += 1; }
+            else if (t === 'application/pdf') { surcharge += 4; pdfCount += 1; }
+            else if (t.includes('zip')) { surcharge += 5; zipCount += 1; }
+        }
+        if (imgCount > 0) surchargeNotes.push(`+${imgCount * 2} Img`);
+        if (pdfCount > 0) surchargeNotes.push(`+${pdfCount * 4} PDF`);
+        if (zipCount > 0) surchargeNotes.push(`+${zipCount * 5} ZIP`);
+        const baseSystemTokens = 1500;
+        const historyTokens = Math.min(Number(historyCount) || 0, 8) * 140;
+        const draftTokens = Math.ceil(String(text || '').length / 4);
+        const estInputTokens = baseSystemTokens + historyTokens + draftTokens;
+        const maxOutMap = { lite: 200, pro: 250, max: 300, ultra: 350 };
+        const typicalOut = maxOutMap[normTier] || 200;
+        const minCredits = Math.max(fixedMin, Math.ceil(((estInputTokens + 80) / 500) * multiplier)) + surcharge;
+        const maxCredits = Math.max(minCredits, Math.ceil(((estInputTokens + typicalOut) / 500) * multiplier)) + surcharge;
+        return { multiplier, fixedMin, surcharge, surchargeNotes, minCredits, maxCredits };
+    }
+
+    function updateComposerCreditEstimate() {
+        const estEl = document.getElementById('chatCreditEstimate');
+        if (!estEl) return;
+        const { multiplier, minCredits, maxCredits, surchargeNotes } = estimateComposerCredits();
+        const multText = `${multiplier.toFixed(1)}x`;
+        const rangeText = minCredits === maxCredits ? `~${minCredits}` : `~${minCredits}–${maxCredits}`;
+        const suffix = surchargeNotes.length > 0 ? ` (${surchargeNotes.join(', ')})` : '';
+        estEl.textContent = `${multText} rate · Est. ${rangeText} cr${suffix}`;
+    }
+
     function getCachedRemainingCredits() {
         const countEl = document.getElementById('creditsCount');
         const raw = countEl ? countEl.textContent.replace(/,/g, '').trim() : '';
@@ -210,6 +261,7 @@
             badge.hidden = !webSearchEnabled;
             badge.textContent = webSearchEnabled ? 'Live Web Search active (+5 credits/request)' : '';
         }
+        updateComposerCreditEstimate();
     }
 
     const PLAN_MEMORY_CONFIG = {
@@ -2594,6 +2646,7 @@
             attachmentList.appendChild(chip);
         });
         attachmentList.hidden = pendingAttachments.length === 0;
+        updateComposerCreditEstimate();
     }
 
     const PLAN_UPLOAD_CONFIG = {
@@ -2722,6 +2775,7 @@
             status.textContent = message;
         }
         if (upgradeLink) upgradeLink.hidden = !showUpgrade;
+        updateComposerCreditEstimate();
     }
 
     async function refreshDisplayedCredits() {
@@ -4115,7 +4169,7 @@
         // Verify before clearing the user's draft, uploading history or reserving credit.
         let turnstileToken;
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true) {
-            if (activeChatAbortController || document.getElementById('securityCheckDialog')) return;
+            if (activeChatAbortController || window.JEVEXA_IS_TURNSTILE_ACTIVE?.() || document.getElementById('securityCheckDialog')) return;
             const verification = new AbortController();
             activeChatAbortController = verification;
             try {
@@ -4222,8 +4276,8 @@
                 memories: getActiveMemoriesList()
             };
 
-            const tierMultipliers = { lite: 1.0, pro: 3.0, max: 18.0, ultra: 18.0 };
-            const multiplier = tierMultipliers[selectedTier] || 1.0;
+            const fixedMinMap = { lite: 1, pro: 3, max: 18, ultra: 18 };
+            const multiplier = getEngineMultiplier(selectedTier);
             let attachmentSurcharge = effectiveWebSearch ? 5 : 0;
             for (const att of attachments) {
                 const t = (att?.type || '').toLowerCase();
@@ -4231,9 +4285,7 @@
                 else if (t === 'application/pdf') attachmentSurcharge += 4;
                 else if (t.includes('zip')) attachmentSurcharge += 5;
             }
-            const estInputTokens = Math.max(1, Math.ceil((text.length + 50) / 4));
-            const estOutputTokens = selectedTier === 'ultra' ? 800 : selectedTier === 'max' ? 600 : selectedTier === 'pro' ? 400 : 250;
-            const calculatedEstCredits = Math.max(1, Math.ceil(((estInputTokens + estOutputTokens) / 500) * multiplier)) + attachmentSurcharge;
+            const minRequiredFallback = (fixedMinMap[selectedTier] || 1) + attachmentSurcharge;
 
             let quote = null;
             try {
@@ -4253,7 +4305,7 @@
                 console.warn('Credit quote lookup notice:', quoteErr?.message || quoteErr);
             }
 
-            const estimatedCredits = quote?.estimatedCredits || calculatedEstCredits;
+            const estimatedCredits = quote?.minimumCredits || quote?.estimatedCredits || minRequiredFallback;
 
             let wallet = null;
             const countEl = document.getElementById('creditsCount');
@@ -4485,6 +4537,24 @@
                     used: usedCreditsMeta,
                     remaining: remaining !== null ? remaining : undefined
                 }));
+                if (remaining !== null && usedCreditsMeta !== null && remaining >= 0 && usedCreditsMeta >= 0) {
+                    if (activeChatAbortController === currentAbortController) {
+                        activeChatAbortController = null;
+                        activeChatRequestId = null;
+                    }
+                    sending = false;
+                    if (sendButton) {
+                        sendButton.disabled = false;
+                        sendButton.classList.remove('chat-stop-btn');
+                        sendButton.setAttribute('aria-label', 'Send message');
+                        sendButton.title = 'Send message';
+                        sendButton.innerHTML = '<i class="fas fa-paper-plane" aria-hidden="true"></i>';
+                    }
+                    if (input) input.disabled = false;
+                    if (attachButton) attachButton.disabled = false;
+                    void refreshDisplayedCredits();
+                    return;
+                }
                 await refreshDisplayedCredits();
                 const postRefreshRemaining = getCachedRemainingCredits();
                 const finalRemaining = (remaining !== null && remaining >= 0)
@@ -4684,6 +4754,7 @@
         input.style.height = 'auto';
         input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
         saveChatDraft();
+        updateComposerCreditEstimate();
     });
 
     async function writeClipboardText(text) {

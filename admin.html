@@ -834,7 +834,7 @@ loginForm.addEventListener('submit', async (e)=>{
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r14-20261212');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r15-20261214');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };

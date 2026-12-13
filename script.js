@@ -573,7 +573,7 @@ async function requestTurnstileToken(action, signal) {
     const config = window.JEVEXA_SUPABASE_CONFIG;
     const enabled = action === 'chat' ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
-    const moduleUrl = '/assets/js/turnstile.min.js?v=r14-20261212';
+    const moduleUrl = '/assets/js/turnstile.min.js?v=r15-20261214';
     const challenge = await import(moduleUrl).catch(() => {
         throw new Error('Security check unavailable. Please try again.');
     });
@@ -2980,6 +2980,7 @@ function clearAllPersistedAuthCaches() {
 
 function resetPostLogoutUi() {
     window.JEVEXA_CLEAR_ACCOUNT_STATE?.();
+    window.JEVEXA_RESET_TURNSTILE?.({ remove: false });
     window.JEVEXA_CONTENT?.resetOnLogout?.();
     window.JEVEXA_OCR?.resetOnLogout?.();
     window.JEVEXA_SOCIAL?.resetOnLogout?.();
@@ -4378,6 +4379,7 @@ function closeChatbot() {
     window.JEVEXA_CLOSE_SELECTORS?.();
     window.closeChatMenu?.();
     window.closeChatConfirmModal?.();
+    window.JEVEXA_RESET_TURNSTILE?.({ remove: false });
     clearLastWorkspaceState();
     chatbotWindow?.classList.remove('open', 'chat-history-open');
     chatbotWindow?.setAttribute('aria-hidden', 'true');
@@ -5477,6 +5479,7 @@ const JEVEXA_PLANS = {
         window.closeChatCustomizationModal?.();
         window.closeChatMenu?.();
         window.closeChatConfirmModal?.();
+        window.JEVEXA_RESET_TURNSTILE?.({ remove: false });
         clearLastWorkspaceState();
         if (chatbotWindow) {
             chatbotWindow.classList.remove('open', 'chat-history-open');

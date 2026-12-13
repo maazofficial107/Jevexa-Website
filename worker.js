@@ -3710,6 +3710,26 @@ async function handleCreditQuote(request, env) {
 
   const fixedCredits = await getFixedChatPricing(cfg, parsed.tier);
   const webSearchExtra = parsed.webSearch ? WEB_SEARCH_CREDIT_SURCHARGE : 0;
+  const quoteAttachmentSurcharge = getAttachmentSurcharge(parsed.attachments);
+  const historyTextChars = Array.isArray(parsed.history)
+    ? parsed.history.reduce((sum, item) => {
+        if (typeof item?.text === "string") return sum + item.text.length;
+        if (typeof item?.content === "string") return sum + item.content.length;
+        return sum;
+      }, 0)
+    : 0;
+  const promptChars = String(parsed.message || "").length + historyTextChars;
+  const estimatedInputTokens = Math.max(1500, 1500 + Math.ceil(promptChars / 4));
+  const estimatedOutputTokens = parsed.tier === "ultra" ? 350 : parsed.tier === "max" ? 300 : parsed.tier === "pro" ? 250 : 200;
+  const typicalUsage = calculateUsageCredits({
+    promptTokens: estimatedInputTokens,
+    completionTokens: estimatedOutputTokens,
+    tier: parsed.tier,
+    thinkingLevel: parsed.thinkingLevel,
+    attachments: parsed.attachments,
+    extraSurcharge: webSearchExtra
+  });
+  const pricingSummary = "Token-weighted credits across Jevexa Core (1.0x), Pro (3.0x), and Deep Reasoning (18.0x) engines, plus attachment surcharges and +5 credits per web search.";
 
   try {
     const response = await callCreditRpc(cfg, "jevexa_credit_quote", {
@@ -3720,10 +3740,15 @@ async function handleCreditQuote(request, env) {
     if (response.ok && Number.isInteger(result) && result > 0) {
       return json({
         estimatedCredits: result + webSearchExtra,
+        minimumCredits: result + webSearchExtra,
+        estimatedTypicalCredits: typicalUsage.credits,
         estimatedTokens: fixedCredits * 1000,
+        estimatedInputTokens,
+        engineMultiplier: typicalUsage.modelMultiplier,
+        attachmentSurcharge: quoteAttachmentSurcharge,
         tier: parsed.tier,
         webSearchSurcharge: webSearchExtra,
-        pricing: "Token-weighted credits across Jevexa Core (1.0x), Pro (3.0x), and Deep Reasoning (18.0x) engines, plus attachment surcharges and +5 credits per web search."
+        pricing: pricingSummary
       });
     }
   } catch (error) {
@@ -3732,10 +3757,15 @@ async function handleCreditQuote(request, env) {
 
   return json({
     estimatedCredits: fixedCredits + webSearchExtra,
+    minimumCredits: fixedCredits + webSearchExtra,
+    estimatedTypicalCredits: typicalUsage.credits,
     estimatedTokens: fixedCredits * 1000,
+    estimatedInputTokens,
+    engineMultiplier: typicalUsage.modelMultiplier,
+    attachmentSurcharge: quoteAttachmentSurcharge,
     tier: parsed.tier,
     webSearchSurcharge: webSearchExtra,
-    pricing: "Token-weighted credits across Jevexa Core (1.0x), Pro (3.0x), and Deep Reasoning (18.0x) engines, plus attachment surcharges and +5 credits per web search."
+    pricing: pricingSummary
   });
 }
 

@@ -1,10 +1,15 @@
 # JEVEXA AI release readiness
 
-**13 December 2026 · Flagship r20 QA & WCAG 2.2 AA polish complete (0/170 audit findings) · Ready for final GitHub push & Cloudflare r20 deploy**
+**13 December 2026 · LIVE on `jevexaai.com` (Worker `6126298b-5648-4478-9d46-73ab07bd6cb4` @ 100%, code commit `db21d80dd9907a712805b0715e684cebb251a3e6`) · DB migrated (`48/48 ALL OK`)**
 
-## Flagship audit, fixes & release verification, 13 December 2026
+## Flagship audit, release deployment & post-deploy verification, 13 December 2026
 
-**Release candidate VERIFIED (`418` passed, `0` failed, `1` intentional skip; `0` npm audit vulnerabilities; `TOTAL_FINDINGS=0` across `34 routes x 5 viewports = 170` renders).** Production DB (`byopcuspgnhwsrmsxqvm`) migrated cleanly earlier (`48/48 ALL OK`) with all 21 original customers preserved; payments stay safely paused (`JEVEXA_PAYMENTS_ACTIVE` unset -> `paymentsPaused: true`); `OPENROUTER_FREE_ONLY="true"` enforced server-side.
+**Cloudflare Worker `6126298b-5648-4478-9d46-73ab07bd6cb4` deployed at `100%` (`Created: 2026-12-13T19:14:12.583Z`, source commit `db21d80dd9907a712805b0715e684cebb251a3e6` on `origin/main`).** Previous baseline rollback version `7a49b100-0042-41cc-93dd-fe15941bbd1f` (and immediate predecessor `9f61ec35-c615-4a7f-89d1-f8ecb6ee7f6c`) preserved. Payments remain paused (`JEVEXA_PAYMENTS_ACTIVE` unset -> `paymentsPaused: true`); `OPENROUTER_FREE_ONLY="true"` enforced server-side. Human-only interactive checks (Gmail inbox confirmation, signup/reset email click, Managed Turnstile positive `200`, authenticated Gemini/OpenRouter/two-account isolation) stay explicitly marked `BLOCKED` / `NOT TESTED` until completed by the owner.
+
+- **Post-deploy live `r20` verification on `https://jevexaai.com` (`6126298b-5648-4478-9d46-73ab07bd6cb4`):**
+  - `node tests/verify-live.mjs` (`exit 0`): all 43 GET URLs, 24 HEADs, OPTIONS, 304, health, config, `www` 301s, zero-307 HTML, 404, and 401 bootstrap passed.
+  - `node scripts/verify-production-canary.mjs --confirm-canary` (`exit 0`): `/api/health` (`database="ok"`, `pricing="active"`), `/config.js` (`paymentsPaused=true`, `turnstileEnabled=true`, `turnstileSiteKey="0x4AAAAAAGttazVeoL1QXHNp"`), and unauthenticated `401` gates passed.
+  - Live Edge QA across 25 desktop/mobile routes (`50/50`, `exit 0`, `runtimeErrors=0`, `consoleErrors=0`, `failedRequests=0`, `secretScan=clean`), live home `/api/guest/status` request count verified reduced from `3` to `1` (`LIVE_HOME_GUEST_STATUS_REQUESTS=1`), `https://jevexa.net/` canonical redirect (`301 https://jevexaai.com/`), payment pause enforcement (`4/4 -> 503`), source block (`7/7 -> 404`), live `/api/guest/chat` (`200 provider=Groq`), `wrangler tail` (`outcome="ok"`, `exceptions=[]`), and DB integrity (`users=22`, `wallets=22`, `balance_sum=13951`, `ledger=112`, `reservations=114`, `orders=40`, `contacts=4`, `tickets=1`).
 
 - **Flagship UI/UX, WCAG 2.2 AA, SEO & Performance fixes (`r20-20261213`):**
   - **API request coalescing:** Added shared `window.JEVEXA_GET_GUEST_STATUS` / `JEVEXA_SET_GUEST_TOOL_COUNT` helper in [`script.js`](./script.js) wired into [`credits.js`](./credits.js) and [`content.js`](./content.js), cutting concurrent startup `/api/guest/status` calls on tool/home pages from `3` down to `1` with zero redundant post-generation polls.

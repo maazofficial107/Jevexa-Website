@@ -1,6 +1,6 @@
 # JEVEXA AI | Production readiness handoff | 13 December 2026
 
-**Flagship `r20-20261213` release ready (`TOTAL_FINDINGS=0` across 170 renders; `418/419` tests pass; `0` npm vulnerabilities).** Production DB migrated (`48/48 ALL OK`, all 21 original customers preserved). Completing GitHub `main` release, final Cloudflare Worker `r20` deployment, and post-deploy verification; human-only inbox confirmation & Turnstile checks stay strictly gated for owner action.
+**Flagship `r20-20261213` PUBLISHED & LIVE (`origin/main` `db21d80`, Worker `6126298b-5648-4478-9d46-73ab07bd6cb4` @ `100%`, rollback `7a49b100-0042-41cc-93dd-fe15941bbd1f`).** Production DB migrated (`48/48 ALL OK`, 21 original customers preserved). Post-deploy checks passed (`verify-live.mjs`, `50/50` live browser QA, `LIVE_HOME_GUEST_STATUS_REQUESTS=1`, payment pause `503`, Guest Groq `200`); human-only inbox confirmation & Turnstile checks remain clearly gated for owner completion.
 
 ## What was completed since Codex handoff
 

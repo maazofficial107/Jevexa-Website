@@ -1,10 +1,10 @@
 # JEVEXA release candidate · 13 December 2026
 
-**Flagship Free-User Release (`r20-20261213`): 170-render WCAG 2.2 AA / SEO / responsiveness audit `0` findings; `418/419` tests pass (`0` fail, `1` skip); `0` npm vulnerabilities.** Payments remain paused (`JEVEXA_PAYMENTS_ACTIVE` unset -> `paymentsPaused: true`) and `OPENROUTER_FREE_ONLY="true"` is enforced server-side. See [current evidence](./GEMINI_HANDOFF.md) and [production migration package](./scripts/production-free-migration/README.md).
+**Flagship Free-User Release (`r20-20261213`): GitHub `main` (`db21d80dd9907a712805b0715e684cebb251a3e6`) & Cloudflare Worker (`6126298b-5648-4478-9d46-73ab07bd6cb4` @ `100%`) LIVE.** Payments remain paused (`JEVEXA_PAYMENTS_ACTIVE` unset -> `paymentsPaused: true`) and `OPENROUTER_FREE_ONLY="true"` is enforced server-side. See [current evidence](./GEMINI_HANDOFF.md) and [production migration package](./scripts/production-free-migration/README.md).
 
 ## Production decision, 13 December 2026
 
-**READY FOR GITHUB RELEASE & WORKER `r20` PROMOTION (human-only interactive Turnstile / Gmail confirmation gate remains clearly marked below).** Post-fix verification passes `npm test` (`418` passed, `0` failed, `1` skip), `npm audit` (`0` vulnerabilities), `npm run build` (`501.49 KiB / 108.60 KiB gzip`, `55` files), `verify-local-worker.mjs --in-process` (`0`), 170-render 5-viewport audit (`TOTAL_FINDINGS=0`), `git diff --check` (`0`), and 172-file secret scan cleanly. Previous deployed Worker baseline was `9f61ec35-c615-4a7f-89d1-f8ecb6ee7f6c` (rollback target `7a49b100-0042-41cc-93dd-fe15941bbd1f`).
+**DEPLOYED `r20` AT 100% — PUBLIC INFRASTRUCTURE & SECURITY COMPLETE; HUMAN-ONLY AUTH / INBOX / TURNSTILE GATES REMAIN `BLOCKED`.** Target `byopcuspgnhwsrmsxqvm` (`jevexa-ai`) & Cloudflare Worker `jevexa-website` (`6126298b-5648-4478-9d46-73ab07bd6cb4` @ `100%`, `Created: 2026-12-13T19:14:12.583Z`; previous rollback `7a49b100-0042-41cc-93dd-fe15941bbd1f`). Post-deploy verification passes `tests/verify-live.mjs` (`0`), `verify-production-canary.mjs --confirm-canary` (`0`), Headless Edge QA (`50/50`, `0` errors), `LIVE_HOME_GUEST_STATUS_REQUESTS=1`, `https://jevexa.net/` 301 redirect, payment pause (`4/4 -> 503`), source block (`7/7 -> 404`), Guest Groq AI (`200`), `wrangler tail` (`outcome="ok"`, `exceptions=[]`), `npm test` (`418` passed, `0` failed, `1` skip), `npm audit` (`0`), and 170-render WCAG audit (`TOTAL_FINDINGS=0`).
 
 | Gate | Production evidence |
 | --- | --- |

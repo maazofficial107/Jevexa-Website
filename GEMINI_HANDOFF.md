@@ -1,6 +1,6 @@
 # JEVEXA AI | Production readiness handoff | 13 December 2026
 
-**Flagship `r20-20261213` PUBLISHED & VERIFIED (`origin/main` `ea1fd9da6ab295bf7de2509584f390c2837b3bc0` / code `db21d80`, Worker `4dffad21-dc82-45f2-8627-3c2471b610e1` @ `100%`, rollback `47bdec31-e43e-4d67-ae11-55fe72f6c2b2` / `9f61ec35-c615-4a7f-89d1-f8ecb6ee7f6c` / `7a49b100-0042-41cc-93dd-fe15941bbd1f`).** Production DB migrated (`48/48 ALL OK`, 21 original customers preserved). Two-blocker telemetry run verified Cloudflare Turnstile widget (`JEVEXA-Production` `managed`, `domains=["jevexaai.com"]`), Cloudflare Email Routing `status="delivered"` (`spf="pass", dkim="pass", dmarc="none", isNDR=0`) for controlled Contact & Support Ticket emails, Supabase Auth GoTrue SMTP `200` logs (`18:02:33Z`, `20:13:13Z`), and full re-run of Auth/Recovery/10 workspaces/Gemini PNG OCR/credit release/RLS/desktop+mobile UI (`autonomous-a=62`, `autonomous-b=97`, `0` orphans).
+**Flagship `r20-20261213` PUBLISHED & LIVE (`origin/main` `f62311d1c715b291c10f60d349a21691fe3e1da4` / code `db21d80`, Worker `121cb6a7-0b83-4a05-8de2-418ac0028031` @ `100%`, rollback chain `4dffad21-dc82-45f2-8627-3c2471b610e1` / `47bdec31-e43e-4d67-ae11-55fe72f6c2b2` / `9f61ec35-c615-4a7f-89d1-f8ecb6ee7f6c` / `7a49b100-0042-41cc-93dd-fe15941bbd1f`).** All automatable code, DB, security, RLS, workspace, credit, build, DNS propagation (`1.1.1.1`/`8.8.8.8`), and provider-side email/Turnstile checks are **`COMPLETED`**. Remaining manual/external items are explicitly marked **`BLOCKED`** or **`PENDING`** below (official completion declaration held until owner resolves them).
 
 ## What was completed since Codex handoff
 
@@ -32,12 +32,14 @@
    - Fixed live-discovered defects in `worker.js` (`parseOcrPayload`/`parseSocialPayload`/`parseAnalyticsPayload` headroom + `settleServiceCredits` capped retry on `P0001 Measured usage exceeds reserved credits`, and single `openrouter/free` empty-completion retry) and `scripts/verify-production-canary.mjs` (`401` payload checks, `type: "blog"`, and dynamic `creditsCharged >= 1`).
    - Verified `production-20261213-152705Z` (PG 17.11 dump) on isolated local PostgreSQL 17.12: `rehearse-restored-free.py` (33/33 catalog, 14/14 shared, settlement contract, functional checks, rollback), `verify-postgres-concurrency.py` (21/21 groups), extended edge-case checks, and full 6-step migration package lifecycle (`01` -> `02` -> `03` `48/48 ALL OK` -> functional checks -> `04` data-loss guard -> `04` clean rollback to 18/33).
 
-## Remaining human-only gates (`BLOCKED`)
+## Remaining human-only gates (`BLOCKED` / `PENDING`)
 
-1. **Interactive Human Managed Turnstile Challenge (`0x4AAAAAAGttazVeoL1QXHNp`):**
-   - Authenticated signed-in chat (`POST https://jevexaai.com/api/chat`) requires a real browser-solved interactive Managed Turnstile token (`200` settlement); widget config, negative `403`, replay/expired, context guard, and `1x`/`2x`/`3x` checks passed. Preserved cleanly without bypass.
-2. **Gmail Inbox Read (`support.jevexaai@gmail.com`) & Optional `_dmarc.jevexa.net` TXT / Resend Dashboard Log View:**
-   - Provider-side SMTP dispatch (`200`), SPF/DKIM (`pass`), and Cloudflare Email Routing forwarding delivery (`status="delivered"`, `isNDR=0`) are verified; direct inbox reading inside `support.jevexaai@gmail.com` (no Gmail plugin / Chrome debugging enabled), Resend dashboard direct `/emails` view, and adding optional `_dmarc.jevexa.net` TXT (`v=DMARC1; p=none;`, requiring Cloudflare DNS write permission) remain `BLOCKED`.
+1. **Genuine Human Managed Turnstile Challenge (`PENDING` — Owner Browser Action):**
+   - Sign in on `https://jevexaai.com/tools/ai-chatbot`, solve the Managed Turnstile challenge (`0x4AAAAAAGttazVeoL1QXHNp`), and confirm one authenticated `/api/chat` response returns `200` and settles in credit history. Widget config, negative/replay `403`, zero credit debit, and `1x`/`2x`/`3x` checks are **`COMPLETED`**.
+2. **Authoritative DMARC Record Configuration (`BLOCKED` on CLI Scope / `PENDING` Owner DNS Action):**
+   - Verified via `1.1.1.1` & `8.8.8.8` DNS resolvers that existing `send.jevexa.net` (SPF + MX), `resend._domainkey.jevexa.net` (DKIM), and `jevexaai.com` (MX + SPF) are identically propagated, while `_dmarc.jevexa.net` and `_dmarc.jevexaai.com` are `NXDOMAIN` (causing `dmarc="none"` in Cloudflare Email Routing logs). Wrangler OAuth only grants `zone (read)` (zero DNS write scope; `/dns_records` returns `10000 Authentication error`). Add in Cloudflare DNS (`jevexa.net`): `TXT` `_dmarc` -> `v=DMARC1; p=none; sp=none; adkim=r; aspf=r;` (and optionally on `jevexaai.com`: `TXT` `_dmarc` -> `v=DMARC1; p=none;`).
+3. **Gmail Inbox Receipt Confirmation & Resend Event Log View (`BLOCKED` / `PENDING`):**
+   - No Gmail plugin is connected (`list_plugin_accounts`: none), Google Chrome remote debugging is disabled (`DevToolsActivePort` absent), and no Resend key exists outside Worker secrets. Provider-side Supabase SMTP `200` and Cloudflare Email Routing forwarding `status="delivered"` are **`COMPLETED`**; physical confirmation in `support.jevexaai@gmail.com` for Signup, Password Recovery, Contact, and Support Ticket emails remains **`PENDING`** owner check (or connect the official Gmail plugin).
 
 ## Conditional commands from workspace root
 

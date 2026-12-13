@@ -145,6 +145,8 @@ test("Phase 3: Worker /api/chat/sessions lifecycle and fast Groq failover profil
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "pro@jevexaai.com" });
     if (url.pathname === "/rest/v1/chat_sessions") {
       if (options.method === "POST") {
+        assert.equal(url.searchParams.has("on_conflict"), false);
+        assert.match(options.headers.get("Prefer"), /resolution=merge-duplicates/);
         assert.equal(options.headers.get("Authorization"), "Bearer tok");
         assert.equal(options.headers.get("apikey"), baseEnv.SUPABASE_ANON_KEY);
         storedSession = JSON.parse(options.body);

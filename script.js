@@ -1,5 +1,6 @@
 /* ===== JEVEXA Premium — Smooth Optimized Script ===== */
 
+/// <reference path="./types/turnstile.d.ts" />
 function reportInteractionError(error, message = 'That action could not be completed. Please try again.') {
     console.error('JEVEXA interaction failed:', error);
     try {
@@ -62,6 +63,44 @@ window.JEVEXA_SAFE_INTERACTION = {
         }, options.listenerOptions);
     }
 };
+
+(() => {
+    let guestStatusPromise = null;
+    let guestStatusCache = null;
+    let guestStatusFetchedAt = 0;
+    const GUEST_STATUS_TTL_MS = 5000;
+    window.JEVEXA_GET_GUEST_STATUS = function getSharedGuestStatus(force = false) {
+        const now = Date.now();
+        if (!force && guestStatusCache && (now - guestStatusFetchedAt) < GUEST_STATUS_TTL_MS) {
+            return Promise.resolve(guestStatusCache);
+        }
+        if (!force && guestStatusPromise) return guestStatusPromise;
+        guestStatusPromise = fetch('/api/guest/status', { headers: { Accept: 'application/json' } })
+            .then(async res => {
+                if (!res.ok) return null;
+                const payload = await res.json().catch(() => null);
+                if (payload && typeof payload === 'object') {
+                    guestStatusCache = payload;
+                    guestStatusFetchedAt = Date.now();
+                }
+                return payload;
+            })
+            .catch(() => null)
+            .finally(() => { guestStatusPromise = null; });
+        return guestStatusPromise;
+    };
+    window.JEVEXA_SET_GUEST_TOOL_COUNT = function updateCachedGuestToolCount(toolKey, triesUsed) {
+        if (!guestStatusCache || typeof guestStatusCache !== 'object') return;
+        const limit = guestStatusCache.triesLimit || 3;
+        if (toolKey === 'chat' && guestStatusCache.chat) {
+            guestStatusCache.chat.triesUsed = triesUsed;
+            guestStatusCache.chat.remainingTries = Math.max(0, limit - triesUsed);
+        } else if (toolKey === 'content' && guestStatusCache.content) {
+            guestStatusCache.content.triesUsed = triesUsed;
+            guestStatusCache.content.remainingTries = Math.max(0, limit - triesUsed);
+        }
+    };
+})();
 
 window.JEVEXA_CONFIRM = function showJevexaConfirm(options = {}) {
     return new Promise(resolve => {
@@ -528,6 +567,25 @@ const SUPABASE_KEY = supabaseConfig?.anonKey;
 const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey);
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig;
 
+// Never download a verification module or widget while the relevant switch is off.
+/** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
+async function requestTurnstileToken(action, signal) {
+    const config = window.JEVEXA_SUPABASE_CONFIG;
+    const enabled = action === 'chat' ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
+    if (enabled !== true) return undefined;
+    const moduleUrl = '/assets/js/turnstile.min.js?v=r14-20261212';
+    const challenge = await import(moduleUrl).catch(() => {
+        throw new Error('Security check unavailable. Please try again.');
+    });
+    return challenge.requestTurnstileToken(action, signal);
+}
+window.JEVEXA_REQUEST_TURNSTILE = requestTurnstileToken;
+
+async function authCaptchaOptions() {
+    const captchaToken = await requestTurnstileToken('auth');
+    return captchaToken ? { captchaToken } : {};
+}
+
 function getCanonicalAuthRedirectUrl() {
     const host = (window.location.hostname || '').toLowerCase();
     if (host === 'jevexaai.com' || host === 'www.jevexaai.com') {
@@ -543,6 +601,51 @@ function getCanonicalAuthRedirectUrl() {
 }
 window.JEVEXA_AUTH_REDIRECT_URL = getCanonicalAuthRedirectUrl;
 
+// Both reset entry points share the same cooldown. Never persist an address or token.
+class ResetWaitError extends Error {}
+const resetDeadlines = new Map();
+let resetPending = false;
+let resetRetryAfter = 0;
+async function authFetch(input, init) {
+    const response = await fetch(input, init);
+    if (response.status === 429 && new URL(response.url, location.origin).pathname === '/auth/v1/recover') {
+        const header = response.headers.get('Retry-After');
+        if (header) resetRetryAfter = /^\d+$/.test(header) ? Date.now() + Number(header) * 1000 : Date.parse(header) || 0;
+    }
+    return response;
+}
+
+async function requestPasswordReset(email) {
+    if (resetPending) throw new ResetWaitError('Reset request already in progress.');
+    resetPending = true;
+    try {
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.trim().toLowerCase()));
+        const key = 'jevexa_reset_until_' + Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+        let until = resetDeadlines.get(key) || 0;
+        try { until = Math.max(until, Number(localStorage.getItem(key)) || 0); } catch (_) {}
+        const wait = () => new ResetWaitError('Too many attempts. Wait at least ' + Math.ceil((until - Date.now()) / 1000) + ' seconds. Check your inbox for the newest link first.');
+        if (until > Date.now()) throw wait();
+        const options = { redirectTo: getCanonicalAuthRedirectUrl(), ...await authCaptchaOptions() };
+        resetRetryAfter = 0;
+        const pause = () => {
+            until = Math.max(Date.now() + 60000, resetRetryAfter);
+            resetDeadlines.set(key, until);
+            try { localStorage.setItem(key, String(until)); } catch (_) {}
+        };
+        pause();
+        const { error } = await withTimeout(supabaseClient.auth.resetPasswordForEmail(email, options),
+            12000, 'Password reset request timed out. Check your inbox before retrying.');
+        if (error && (error.status === 429 || /rate.limit|too many/i.test([error.code, error.message].join(' ')))) {
+            pause();
+            throw wait();
+        }
+        if (error) throw error;
+        pause();
+    } finally {
+        resetPending = false;
+    }
+}
+
 let supabaseClient = null;
 function createSupabaseClientInstance() {
     if (supabaseClient) return supabaseClient;
@@ -550,6 +653,7 @@ function createSupabaseClientInstance() {
     if (cfg?.url && cfg?.anonKey && typeof window.supabase?.createClient === 'function') {
         try {
             supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey, {
+                global: { fetch: authFetch },
                 auth: {
                     persistSession: true,
                     autoRefreshToken: true,
@@ -873,7 +977,7 @@ const initialAuthUrlState = (() => {
         const errDesc = hashParams.get('error_description') || searchParams.get('error_description') || '';
         const type = hashParams.get('type') || searchParams.get('type') || '';
         return {
-            hasRecovery: type === 'recovery',
+            hasRecovery: type === 'recovery' && !err && !errCode && hashParams.has('access_token'),
             error: err || errCode ? { error: err, errorCode: errCode, description: errDesc } : null
         };
     } catch (_) {
@@ -1061,6 +1165,8 @@ document.addEventListener('submit', event => {
 });
 
 function getFriendlyAuthError(error, action = 'login') {
+    if (error instanceof ResetWaitError) return error.message;
+    if (error?.message?.startsWith('Security check ')) return error.message;
     const message = String(error?.message || error?.description || '').toLowerCase();
     const code = String(error?.code || error?.errorCode || '').toLowerCase();
     const status = Number(error?.status || 0);
@@ -1072,7 +1178,7 @@ function getFriendlyAuthError(error, action = 'login') {
         return 'Request timed out. Please check your internet connection and try again.';
     }
     if (code === 'otp_expired' || message.includes('otp_expired') || message.includes('token has expired') || message.includes('link is invalid') || message.includes('expired')) {
-        return 'This verification or password reset link has expired. Please request a new one.';
+        return 'This link has expired or was already used. Return to the tab where you first opened it. If needed, request one new link and open only the latest email.';
     }
     if (message.includes('auth session missing') || message.includes('session_not_found')) {
         return 'Your reset session expired. Please request a new password reset link.';
@@ -1409,10 +1515,13 @@ async function loginWithEmail() {
     setAuthButtonLoading(true, 'Signing in...');
 
     try {
+        const captcha = await authCaptchaOptions();
+        if (authStateRevision !== submitRev || logoutInFlightPromise) return;
         const { data, error } = await withTimeout(
             supabaseClient.auth.signInWithPassword({
                 email,
-                password
+                password,
+                options: captcha
             }),
             15000,
             'Sign-in request timed out. Please check your internet connection and try again.'
@@ -1486,11 +1595,14 @@ async function createAccountWithEmail() {
     setAuthButtonLoading(true, 'Creating account...');
 
     try {
+        const captcha = await authCaptchaOptions();
+        if (authStateRevision !== submitRev || logoutInFlightPromise) return;
         const { data, error } = await withTimeout(
             supabaseClient.auth.signUp({
                 email,
                 password,
                 options: {
+                    ...captcha,
                     data: {
                         full_name: name,
                         name: name
@@ -1758,15 +1870,7 @@ document.addEventListener('submit', async event => {
         if (statusBox) { statusBox.hidden = true; statusBox.textContent = ''; }
 
         try {
-            const redirectTo = typeof window.JEVEXA_AUTH_REDIRECT_URL === 'function'
-                ? window.JEVEXA_AUTH_REDIRECT_URL()
-                : window.location.origin;
-            const { error } = await withTimeout(
-                supabaseClient.auth.resetPasswordForEmail(email, { redirectTo }),
-                12000,
-                'Password reset request timed out. Please try again.'
-            );
-            if (error) throw error;
+            await requestPasswordReset(email);
             if (statusBox) {
                 statusBox.hidden = false;
                 statusBox.dataset.state = 'success';
@@ -1840,6 +1944,7 @@ document.addEventListener('submit', async event => {
                 'Password update timed out. Please try again.'
             );
             if (error) throw error;
+            initialAuthUrlState.hasRecovery = false;
             if (data?.user) {
                 applyAuthState(data.user);
             }
@@ -2747,16 +2852,9 @@ function openSettingsView(user) {
         return;
       }
       if (actionName === 'reset-password') {
-        const { error } = await withTimeout(
-          supabaseClient.auth.resetPasswordForEmail(email, {
-            redirectTo: getCanonicalAuthRedirectUrl()
-          }),
-          12000,
-          'Password reset request timed out'
-        ).catch(err => ({ error: err }));
-
-        if (error) {
-          console.error(error);
+        try {
+          await requestPasswordReset(email);
+        } catch (error) {
           showToast(getFriendlyAuthError(error, 'reset'));
           return;
         }
@@ -2966,30 +3064,50 @@ async function logoutUser() {
         try { authCreditsAbortController?.abort(); } catch (_) {}
         authCreditsAbortController = null;
 
+        // Supabase reads storage asynchronously. Keep only the current access
+        // token for revocation so clearing the UI cannot cancel server logout.
+        let logoutToken = null;
+        try {
+            const storageKey = supabaseClient?.auth?.storageKey ||
+                'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token';
+            const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+            if (saved?.user?.id === currentUser?.id && typeof saved?.access_token === 'string') {
+                logoutToken = saved.access_token;
+            }
+        } catch (_) {}
         clearAllPersistedAuthCaches();
         applyAuthState(null);
         resetPostLogoutUi();
 
+        let confirmed = false;
         if (supabaseClient?.auth?.signOut) {
             try {
-                const signOutCall = scope
-                    ? supabaseClient.auth.signOut({ scope })
-                    : supabaseClient.auth.signOut();
-                const { error } = await withTimeout(
-                    signOutCall,
-                    3000,
-                    'Sign-out request timed out'
-                );
-                if (error) console.warn('Supabase signOut notice:', error);
-            } catch (error) {
-                console.warn('Logout notice:', error);
+                if (logoutToken) {
+                    const logoutUrl = new URL('/auth/v1/logout', SUPABASE_URL);
+                    logoutUrl.searchParams.set('scope', scope === 'local' ? 'local' : 'global');
+                    const response = await fetch(logoutUrl, {
+                        method: 'POST',
+                        headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + logoutToken },
+                        redirect: 'error',
+                        signal: AbortSignal.timeout(6000),
+                        keepalive: true
+                    });
+                    confirmed = response.ok;
+                } else {
+                    const signOutCall = scope ? supabaseClient.auth.signOut({ scope }) : supabaseClient.auth.signOut();
+                    const { error } = await withTimeout(signOutCall, 3000, 'Sign-out request timed out');
+                    confirmed = !error && scope !== 'global';
+                }
+            } catch (_) {
+                confirmed = false;
             } finally {
+                logoutToken = null;
                 // Re-clear storage in case SDK wrote anything during signOut teardown
                 clearAllPersistedAuthCaches();
             }
         }
 
-        showToast(toastMessage);
+        showToast(confirmed ? toastMessage : 'Signed out on this device. Server sign-out could not be confirmed.');
     })();
 
     try {
@@ -3134,7 +3252,7 @@ if (supabaseClient) {
         }
         if (!error && data?.session?.user) {
             applyAuthState(data.session.user);
-            if (initialAuthUrlState.hasRecovery && authViewMode !== 'recovery') {
+            if ((initialAuthUrlState.hasRecovery || window.location.pathname === '/reset-password') && authViewMode !== 'recovery') {
                 openPasswordRecoveryView();
             }
         } else if (!error && !data?.session && (earlyPersistedAuth?.user || currentUser)) {
@@ -3694,7 +3812,7 @@ function initializePackagePricing() {
         amount.dataset.annualEligible = String(plan.annualEligible);
         amount.textContent = formatPackagePrice(plan.monthlyPrice);
         period.dataset.monthlyLabel = plan.annualEligible ? 'per month' : 'per plan';
-        period.dataset.yearlyLabel = plan.annualEligible ? 'per month (billed annually)' : 'per plan';
+        period.dataset.yearlyLabel = plan.annualEligible ? 'per month (prepaid for the year)' : 'per plan';
         if (!plan.annualEligible) return;
         if (!original || !annualNote) {
             console.error(`Annual pricing markup is incomplete for "${planName}".`);
@@ -3703,7 +3821,7 @@ function initializePackagePricing() {
         original.textContent = `$${formatPackagePrice(plan.monthlyPrice)} / mo`;
         original.hidden = true;
         const annualTotal = annualEquivalent * 12;
-        annualNote.textContent = `$${formatPackagePrice(annualTotal, true)} billed annually · cancel anytime`;
+        annualNote.textContent = `$${formatPackagePrice(annualTotal, true)} paid upfront for the year`;
         annualNote.hidden = true;
         const badge20 = card.querySelector('[data-badge-20-off]');
         if (badge20) badge20.hidden = true;
@@ -4019,7 +4137,9 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
                     company: company,
 
-                    message: message
+                    message: message,
+
+                    savedToContacts: true
 
                 })
 
@@ -4599,18 +4719,18 @@ const JEVEXA_PLANS = {
         checkoutNotice.textContent = paymentsPaused
             ? 'Paid checkout is temporarily paused while gateway verification finishes. Create a free account with 100 welcome credits now.'
             : (cardCheckoutAvailable
-                ? 'Secure subscription checkout is active. Monthly and annual plans renew automatically and can be cancelled anytime.'
-                : checkoutNotice.textContent);
+                ? 'Choose a prepaid package. You pay once and receive the credits after payment confirmation.'
+                : 'Checkout unavailable. You can still sign up for free.');
     }
     const planCreditMap = { starter: '1,000', pro: '3,500', business: '8,000', ultra: '15,000' };
     document.querySelectorAll('[data-plan]').forEach(button => {
         const plan = JEVEXA_PLANS[button.dataset.plan];
         if (!plan) return;
-        if (paymentsPaused) {
+        if (!cardCheckoutAvailable) {
             button.disabled = true;
             button.classList.add('btn-paused-disabled');
             button.setAttribute('aria-disabled', 'true');
-            button.textContent = 'Checkout Paused (Verifying)';
+            button.textContent = paymentsPaused ? 'Checkout Paused (Verifying)' : 'Checkout unavailable';
             return;
         }
         button.disabled = false;
@@ -4648,8 +4768,8 @@ const JEVEXA_PLANS = {
         const checkoutLink = document.getElementById('activationCheckoutLink');
         const emailInput = document.getElementById('activationEmail');
         const statusEl = document.getElementById('activationStatus');
-        if (titleEl) titleEl.textContent = `Subscribe to ${planMeta.name} (${cycle === 'yearly' ? 'Annual' : 'Monthly'})`;
-        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${formatPackagePrice(displayTotal, cycle === 'yearly')}${cycle === 'yearly' ? '/yr' : '/mo'} (${creditsLabel} cr/mo · auto-renews · cancel anytime).`;
+        if (titleEl) titleEl.textContent = `Buy ${planMeta.name} (${cycle === 'yearly' ? 'Annual' : 'Monthly'})`;
+        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${formatPackagePrice(displayTotal, cycle === 'yearly')}${cycle === 'yearly' ? '/yr' : '/mo'} (${cycle === 'yearly' ? (Number(creditsLabel.replace(/,/g, '')) * 12).toLocaleString('en-US') : creditsLabel} credits · one-time purchase).`;
         if (planInput) planInput.value = normalizedPlan;
         if (cycleInput) cycleInput.value = cycle;
         if (checkoutLink) checkoutLink.href = `/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${billingParam}`;
@@ -4758,7 +4878,7 @@ const JEVEXA_PLANS = {
                 return;
             }
             if (!cardCheckoutAvailable) {
-                openActivationModal(planButton.dataset.plan, cycle);
+                toast('Checkout unavailable. You can still sign up for free.');
                 return;
             }
             if (!currentUser) { openLogin(); return; }
@@ -5139,8 +5259,8 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        crm: { src: '/assets/js/crm.min.js?v=r14-20261212', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r14-20261212', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
         ocr: { src: '/assets/js/ocr.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_OCR) },
         social: { src: '/assets/js/social.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
         analytics: { src: '/assets/js/analytics.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
@@ -5293,7 +5413,7 @@ const JEVEXA_PLANS = {
         } else if (route === '/' || !route) {
             document.title = 'JEVEXA | AI Automation Tools & Workflow Studio';
             const descTag = document.querySelector('meta[name="description"]');
-            if (descTag) descTag.setAttribute('content', 'JEVEXA — 6 guest-accessible AI tools and 4 sign-in workspace tools: AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management & more. Start free with 100 welcome credits.');
+            if (descTag) descTag.setAttribute('content', 'JEVEXA AI gives businesses and teams 10 AI automation tools — chat, content, OCR, social, analytics and workflows. Try 6 free.');
         }
     }
 

@@ -1,11 +1,19 @@
 # Local development only; do not commit real .dev.vars values.
 GEMINI_API_KEY=
+GROQ_API_KEY=
 OPENROUTER_API_KEY=
 # Optional server-side model overrides; omit to use the Worker defaults.
 OPENROUTER_MODEL_LITE=
 OPENROUTER_MODEL_PRO=
 OPENROUTER_MODEL_MAX=
 OPENROUTER_MODEL_ULTRA=
+# Keep production opt-in off until a dedicated production widget is approved.
+TURNSTILE_PRODUCTION_ENABLED=false
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+TURNSTILE_ENABLED=false
+TURNSTILE_AUTH_ENABLED=false
+
 RESEND_API_KEY=
 CONTACT_FROM_EMAIL=
 CONTACT_TO_EMAIL=

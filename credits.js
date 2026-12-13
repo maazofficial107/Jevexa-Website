@@ -1,3 +1,4 @@
+/// <reference path="./types/turnstile.d.ts" />
 /* Authenticated credit controls for the existing JEVEXA account and chatbot UI. */
 (function () {
     const bindSafe = (target, type, handler, options) => {
@@ -239,6 +240,8 @@
     };
 
     let userMemories = [];
+    let memoryRevision = 0;
+    const memoryWrites = new Map();
     let renamingSessionId = null;
     let openMenuSessionId = null;
 
@@ -562,6 +565,9 @@
         renamingSessionId = null;
         openMenuSessionId = null;
         userMemories = [];
+        memoryRevision++;
+        const memoryDraft = /** @type {HTMLInputElement | null} */ (document.getElementById('chatNewMemoryInput'));
+        if (memoryDraft) memoryDraft.value = '';
         chatCustomSettings = {
             aboutUser: '',
             responseStyle: '',
@@ -1761,6 +1767,7 @@
     }
 
     function loadMemories(userId) {
+        const revision = ++memoryRevision;
         userMemories = [];
         if (userId) {
             try {
@@ -1777,10 +1784,11 @@
 
         if (userId && typeof window.supabaseClient?.auth?.getSession === 'function') {
             window.supabaseClient.auth.getSession().then(({ data: { session } }) => {
-                if (session?.access_token) {
+                if (session?.access_token && session.user?.id === userId && historyUserId === userId && revision === memoryRevision) {
                     fetch('/api/memories', {
                         headers: { 'Authorization': `Bearer ${session.access_token}` }
                     }).then(res => res.json()).then(data => {
+                        if (historyUserId !== userId || revision !== memoryRevision) return;
                         if (data?.ok && Array.isArray(data.memories) && data.memories.length > 0) {
                             const existingIds = new Set(userMemories.map(m => m.id));
                             let updated = false;
@@ -1801,6 +1809,8 @@
     }
 
     function saveMemories(userId) {
+        if (userId !== historyUserId) return;
+        memoryRevision++;
         if (userId) {
             try {
                 const key = memoriesKey(userId);
@@ -1942,18 +1952,25 @@
 
     async function syncMemoryToServer(method, body) {
         if (!historyUserId || typeof window.supabaseClient?.auth?.getSession !== 'function') return;
-        try {
+        const owner = historyUserId;
+        // Keep edits and deletes behind creation of the same device-generated UUID.
+        const previous = memoryWrites.get(owner) || Promise.resolve();
+        const next = previous.then(async () => {
+            if (historyUserId !== owner) return;
             const { data: { session } } = await window.supabaseClient.auth.getSession();
-            if (!session?.access_token) return;
-            fetch('/api/memories', {
+            if (historyUserId !== owner || session?.user?.id !== owner || !session.access_token) return;
+            const response = await fetch('/api/memories', {
                 method,
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${session.access_token}`
-                },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
                 body: JSON.stringify(body)
-            }).catch(() => {});
-        } catch (_) {}
+            });
+            if (!response.ok) throw new Error('Memory sync failed');
+        }).catch(() => {
+            if (historyUserId === owner) setStatus('Memory change saved on this device. Cloud update unconfirmed.');
+        });
+        memoryWrites.set(owner, next);
+        await next;
+        if (memoryWrites.get(owner) === next) memoryWrites.delete(owner);
     }
 
     function getActiveMemoriesList() {
@@ -2435,7 +2452,7 @@
         });
 
         const addMemoryBtn = document.getElementById('chatAddMemoryBtn');
-        const newMemoryInput = document.getElementById('chatNewMemoryInput');
+        const newMemoryInput = /** @type {HTMLInputElement | null} */ (document.getElementById('chatNewMemoryInput'));
         const submitMemoryEntry = () => {
             const limits = getUserPlanMemoryLimits();
             const text = newMemoryInput?.value.trim();
@@ -2452,7 +2469,7 @@
                 return;
             }
             const newMem = {
-                id: crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                id: createRequestId(),
                 content: text.slice(0, limits.maxMemoryChars),
                 enabled: true,
                 createdAt: Date.now()
@@ -2460,7 +2477,7 @@
             userMemories.unshift(newMem);
             if (newMemoryInput) newMemoryInput.value = '';
             saveMemories(historyUserId);
-            syncMemoryToServer('POST', { content: newMem.content });
+            syncMemoryToServer('POST', { id: newMem.id, content: newMem.content });
         };
         bindSafe(addMemoryBtn, 'click', submitMemoryEntry);
         newMemoryInput?.addEventListener('keydown', e => {
@@ -3744,7 +3761,7 @@
             return `Hello! I am ${activeModelName}, your intelligent workspace assistant. Ready to help you draft content, organize project ideas, explain our AI tools, or streamline daily workflows. What would you like to work on today?`;
         }
         if (/who are you|what can you do|what is jevexa/i.test(q)) {
-            return `I am ${activeModelName}, the core assistant for JEVEXA AI Studio. I help teams organize operations, draft clear documentation & business notes, analyze documents (PDF & ZIP on Paid plans), generate custom AI images, and streamline workflows with dedicated AI tools.`;
+            return `I am ${activeModelName}, the core assistant for JEVEXA AI Studio. I help teams organize operations, draft clear documentation & business notes, analyze documents (PDF & ZIP on Paid plans), write image prompts, and streamline workflows with dedicated AI tools.`;
         }
         if (detectClientImageIntent(raw)) {
             return `I can generate that image for you right here in JEVEXA AI Chat! Please sign in to get 100 free welcome credits and start creating images immediately.`;
@@ -3797,7 +3814,9 @@
                     body: JSON.stringify({ ...bodyObj, requestId, stream: true })
                 });
             } catch (netErr) {
-                if (netErr?.name === 'AbortError' || signal?.aborted || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+                // The first request may already have redeemed a single-use token.
+                // Reconcile its request ID instead of submitting that token again.
+                if (bodyObj.turnstileToken || netErr?.name === 'AbortError' || signal?.aborted || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
                     throw netErr;
                 }
                 await new Promise(r => setTimeout(r, 350));
@@ -3949,9 +3968,12 @@
         // Server cookie is authoritative; localStorage can desync when
         // one store is cleared or expires before the other.
         try {
-            const statusRes = await fetch('/api/guest/status', { headers: { 'Accept': 'application/json' } });
-            if (!statusRes.ok) return;
-            const statusPayload = await statusRes.json().catch(() => null);
+            const statusPayload = typeof window.JEVEXA_GET_GUEST_STATUS === 'function'
+                ? await window.JEVEXA_GET_GUEST_STATUS()
+                : await (async () => {
+                    const statusRes = await fetch('/api/guest/status', { headers: { 'Accept': 'application/json' } });
+                    return statusRes.ok ? await statusRes.json().catch(() => null) : null;
+                })();
             const serverUsed = statusPayload?.chat?.triesUsed;
             if (Number.isFinite(serverUsed) && serverUsed !== getGuestChatTriesUsed()) {
                 setGuestChatTriesUsed(serverUsed);
@@ -3966,6 +3988,14 @@
         }
         const text = input?.value.trim();
         if (!text && pendingAttachments.length === 0) return;
+
+        const isLikelyImagePrompt = detectClientImageIntent(text, pendingAttachments);
+        if (isLikelyImagePrompt && window.JEVEXA_SUPABASE_CONFIG?.imageGenerationEnabled !== true) {
+            const notice = 'Image generation is temporarily unavailable. No credits were used. You can still chat or ask for an image prompt.';
+            setStatus(notice);
+            window.showToast?.(notice);
+            return;
+        }
 
         if (!getChatbotOnlineState() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
             setStatus('You are currently offline. Please check your internet connection before sending.', true);
@@ -4029,6 +4059,7 @@
                 if (!res.ok) {
                     if (payload?.code === 'guest_limit_reached') {
                         setGuestChatTriesUsed(GUEST_CHAT_MAX_TRIES);
+                        window.JEVEXA_SET_GUEST_TOOL_COUNT?.('chat', GUEST_CHAT_MAX_TRIES);
                         if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('chatbot');
                         setStatus(payload.error || 'Free guest tries used! Sign up free for 100 welcome credits.', true);
                         window.openAuthModal?.('signup');
@@ -4037,6 +4068,7 @@
                     throw new Error(payload.error || 'Could not reach AI assistant right now.');
                 }
                 const nextUsed = setGuestChatTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
+                window.JEVEXA_SET_GUEST_TOOL_COUNT?.('chat', nextUsed);
                 const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - nextUsed);
                 const replyText = String(payload.reply || generateChatbotGuestReply(text)).trim();
                 const guestNote = rem > 0
@@ -4079,6 +4111,28 @@
                 return;
             }
         } catch (_) {}
+
+        // Verify before clearing the user's draft, uploading history or reserving credit.
+        let turnstileToken;
+        if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true) {
+            if (activeChatAbortController || document.getElementById('securityCheckDialog')) return;
+            const verification = new AbortController();
+            activeChatAbortController = verification;
+            try {
+                turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE('chat', verification.signal);
+                if (!turnstileToken || verification.signal.aborted) return;
+                const fresh = await getSession();
+                if (verification.signal.aborted || fresh?.user?.id !== session.user.id) return;
+                session = fresh;
+            } catch (error) {
+                if (!verification.signal.aborted) {
+                    setStatus(error?.message?.startsWith('Security check ') ? error.message : 'Security check unavailable. Please try again.', true);
+                }
+                return;
+            } finally {
+                if (activeChatAbortController === verification) activeChatAbortController = null;
+            }
+        }
 
         // Guarantee active session and user ID
         historyUserId = session.user.id;
@@ -4145,7 +4199,6 @@
         }
         renderChatHistory();
 
-        const isLikelyImagePrompt = detectClientImageIntent(text, attachments);
         if (isLikelyImagePrompt) {
             showImageProgressCard(displayText);
         } else {
@@ -4292,6 +4345,7 @@
             };
 
             try {
+                if (turnstileToken) chatPayload.turnstileToken = turnstileToken;
                 const result = await streamChatRequest('/api/chat', session, chatPayload, {
                     signal: currentAbortController.signal,
                     requestId,
@@ -4520,7 +4574,7 @@
                 } else if (error.status === 403 && error.payload?.code === 'tier_required') {
                     setStatus(error.message, true);
                     appendMessage(error.message);
-                } else if (error.payload?.requestId && /reservation.*held/i.test(error.message)) {
+                } else if (error.payload?.requestId && (error.payload.released === false || /reservation.*held/i.test(error.message))) {
                     rememberPendingRequest(session, requestId);
                     await reconcilePendingRequest(session);
                     if (input && !input.value && displayText) {
@@ -4531,6 +4585,10 @@
                     const message = `Request ${requestId} is still processing. Do not submit it again.`;
                     setStatus(message);
                     appendMessage(message);
+                } else if (error.payload?.code === 'image_generation_unavailable') {
+                    setStatus(error.message);
+                    appendMessage(error.message);
+                    if (input && !input.value) input.value = displayText;
                 } else if (error.status === 503) {
                     setStatus(warmingMessage);
                     const isPricingConfigNotice = error.message && /pricing.*not configured|tier pricing|could not be confirmed/i.test(error.message);
@@ -4545,8 +4603,11 @@
                         input.value = displayText;
                     }
                 } else if (error.status === 429) {
-                    setStatus('Rate limited. Wait 60 seconds before sending another message.');
-                    appendMessage('Rate limited. Wait 60 seconds before sending another message.');
+                    const notice = error.payload?.code === 'image_quota_unavailable'
+                        ? error.message
+                        : 'Rate limited. Wait 60 seconds before sending another message.';
+                    setStatus(notice);
+                    appendMessage(notice);
                     if (input && !input.value && displayText) {
                         input.value = displayText;
                     }

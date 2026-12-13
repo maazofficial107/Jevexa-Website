@@ -229,6 +229,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
   }
 
   const userDataDir = await mkdtemp(path.join(os.tmpdir(), "jevexa-atoz-e2e-"));
+  const chatProofs = [];
   const mimeTypes = {
     ".html": "text/html; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
@@ -302,6 +303,9 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       return;
     }
     if (pathname === "/api/chat" && req.method === "POST") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      chatProofs.push(JSON.parse(body).turnstileToken);
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
       res.write(`event: token\ndata: ${JSON.stringify({ text: "Clean AI response without footer pollution." })}\n\n`);
       res.write(`event: done\ndata: ${JSON.stringify({
@@ -604,6 +608,33 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assert.equal(emptyChatLayout.sidebarOverflowX, false, "Sidebar must have zero horizontal clipping");
     assert.equal(emptyChatLayout.settingsInsideSidebar, true, "Sidebar Settings button must sit cleanly inside sidebar");
 
+    const challenge = await cdp.eval(`(async () => {
+      const disabled = await window.JEVEXA_REQUEST_TURNSTILE('chat') === undefined &&
+        !document.querySelector('script[src*="challenges.cloudflare.com"]');
+      Object.assign(window.JEVEXA_SUPABASE_CONFIG, { turnstileEnabled: true, turnstileSiteKey: 'fixture-public' });
+      window.__checks = [];
+      window.turnstile = {
+        render(mount, opts) {
+          window.__checks.push(opts.action);
+          if (window.__checks.length === 1) document.querySelector('#securityCheckDialog button').click();
+          else if (window.__checks.length === 3) opts['expired-callback']();
+          else opts.callback('chat-proof');
+          return 'fixture-id';
+        },
+        remove() { window.__checks.push('removed'); }
+      };
+      const cancelled = await window.JEVEXA_REQUEST_TURNSTILE('chat').catch(e => /cancelled/.test(e.message));
+      const input = document.getElementById('chatInput');
+      input.value = 'Keep this draft';
+      document.getElementById('chatSend').click();
+      for (let i = 0; i < 100 && window.__checks.length < 4; i++) await new Promise(r => setTimeout(r, 25));
+      return { disabled, cancelled, draft: input.value, closed: !document.getElementById('securityCheckDialog'),
+        checks: window.__checks };
+    })()`);
+    assert.deepEqual(challenge, { disabled: true, cancelled: true, draft: "Keep this draft", closed: true,
+      checks: ["chat", "removed", "chat", "removed"] });
+    assert.deepEqual(chatProofs, []);
+    await cdp.eval('new Promise(r => setTimeout(r, 400))');
     await cdp.eval(`
       document.getElementById('chatInput').value = 'Test clean response';
       document.getElementById('chatSend').click();
@@ -641,6 +672,13 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assert.match(chatState.statusText, /Remaining credit/, "Bottom status bar must show remaining credit");
     assert.equal(chatState.copied, "Clean AI response without footer pollution.");
     assert.doesNotMatch(chatState.copied, /Used credit/);
+    assert.deepEqual(chatProofs, ["chat-proof"]);
+    assert.equal(await cdp.eval(`(() => {
+      window.JEVEXA_SUPABASE_CONFIG.turnstileEnabled = false;
+      delete window.turnstile;
+      return window.__checks.length === 6 && !document.getElementById('securityCheckDialog') &&
+        ![JSON.stringify(localStorage), JSON.stringify(sessionStorage)].some(s => s.includes('chat-proof'));
+    })()`), true);
 
     // 3. Test Content Generator slim top bar, Used credit -> Remaining credit footer & clean copy
     await cdp.eval(`
@@ -824,6 +862,27 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assert.equal(await cdp.eval("Boolean(document.activeElement.closest('#chatCustomizationModal')) && document.activeElement.id !== 'chatCustomClose'"), true);
     await cdp.eval("document.getElementById('chatCustomClose').click()");
     assert.equal(await cdp.eval("document.activeElement.id"), "chatInput", "Closing settings restores the chat input");
+
+    // A slow contact request must not restore the previous account after logout.
+    assert.equal(await cdp.eval(`(async () => {
+      const original = window.fetch;
+      let release;
+      const pending = new Promise(resolve => { release = resolve; });
+      let waiting = false;
+      window.fetch = (resource, init) => {
+        if (resource === '/api/crm/contacts') { waiting = true; return pending; }
+        return original(resource, init);
+      };
+      try {
+        const refresh = window.JEVEXA_CRM.fetchContacts();
+        for (let i = 0; i < 80 && !waiting; i++) await new Promise(r => setTimeout(r, 25));
+        if (!waiting) return false;
+        window.JEVEXA_CRM.resetOnLogout();
+        release(Response.json({ contacts: [{ id: 'stale', name: 'Previous owner' }] }));
+        await refresh;
+        return window.JEVEXA_CRM.getContacts().length === 0 && !sessionStorage.getItem('jevexa_crm_contacts_cache');
+      } finally { window.fetch = original; }
+    })()`), true, "A late CRM response must never restore contacts after a reset");
 
     // Verify Logout clears receipts cleanly
     await cdp.eval(`window.logoutUser?.();`);

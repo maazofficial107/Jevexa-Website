@@ -471,6 +471,7 @@ const ACCOUNT_PLAN_TIER = Object.freeze({
   max: "max",
   ultra: "ultra"
 });
+/** @type {Readonly<Record<"lite" | "pro" | "max" | "ultra", string>>} */
 const DEFAULT_OPENROUTER_MODELS = Object.freeze({
   lite: "meta-llama/llama-3.1-8b-instruct",
   pro: "google/gemini-3.5-flash-lite",
@@ -996,24 +997,42 @@ function allowChatBurstRequest(request, userId) {
   return true;
 }
 
-async function verifyTurnstileGraceful(request, env, token = "") {
+// Production needs an independent opt-in. Copying staging settings is insufficient.
+function turnstileFlags(env) {
+  const eligible = env?.JEVEXA_ENVIRONMENT === "staging" ||
+    (env?.JEVEXA_ENVIRONMENT === "production" && env.TURNSTILE_PRODUCTION_ENABLED === "true");
+  const turnstileEnabled = eligible && env.TURNSTILE_ENABLED === "true";
+  const turnstileAuthEnabled = eligible && env.TURNSTILE_AUTH_ENABLED === "true";
+  return {
+    turnstileEnabled,
+    turnstileAuthEnabled,
+    turnstileSiteKey: (turnstileEnabled || turnstileAuthEnabled)
+      ? String(env.TURNSTILE_SITE_KEY || "").trim() || null : null
+  };
+}
+
+async function verifyTurnstileGraceful(request, env, token = "", action = "chat") {
+  if (!turnstileFlags(env).turnstileEnabled) return { ok: true, skipped: true };
   const secret = String(env?.TURNSTILE_SECRET_KEY || "").trim();
+  if (!secret || !String(env.TURNSTILE_SITE_KEY || "").trim()) return { ok: false, unavailable: true };
   const provided = typeof token === "string" && token.trim() ? token.trim() : (request.headers.get("cf-turnstile-response") || "").trim();
-  // Fail gracefully so valid logged-in users or automated API sessions without Turnstile secret/widget never get locked out.
-  if (!secret) return { ok: true, skipped: true };
   if (!provided) return { ok: false, codes: ["missing-input-response"] };
+  if (provided.length > 2048) return { ok: false, codes: ["invalid-input-response"] };
   try {
     const ip = request.headers.get("CF-Connecting-IP") || "";
     const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ secret, response: provided, ...(ip ? { remoteip: ip } : {}) }),
       signal: AbortSignal.timeout(5000)
     });
     if (!verifyRes.ok) return { ok: false, unavailable: true };
     const result = await verifyRes.json().catch(() => null);
-    if (result?.success !== true) {
-      return { ok: false, codes: result?.["error-codes"] || [] };
+    if (typeof result?.success !== "boolean") return { ok: false, unavailable: true };
+    if (!result.success) return { ok: false, codes: result["error-codes"] || [] };
+    if (result.hostname !== new URL(request.url).hostname || result.action !== action) {
+      return { ok: false, codes: ["invalid-context"] };
     }
     return { ok: true };
   } catch {
@@ -1122,13 +1141,25 @@ function buildCreditUsageFields(chargedCredits, remainingCredits, totalTokens) {
 }
 
 async function settleServiceCredits({ cfg, user, requestId, reservation, totalTokens, defaultTokens = 1000 }) {
-  const tokenLimit = Math.max(1, Math.floor(reservation.reserved_credits * 1000 / 2));
-  const safeTokens = Math.max(1, Math.min(tokenLimit, 50000, Math.round(Number(totalTokens) || defaultTokens)));
+  // The ledger applies the service price and caps the debit at the reservation.
+  const safeTokens = Math.max(1, Math.min(50000, Math.round(Number(totalTokens) || defaultTokens)));
   try {
-    const response = await callCreditRpc(cfg, "jevexa_credit_settle", {
+    let response = await callCreditRpc(cfg, "jevexa_credit_settle", {
       p_user_id: user.id, p_request_id: requestId, p_usage_tokens: safeTokens
     });
-    const settlement = await readJsonResponse(response);
+    let settlement = await readJsonResponse(response);
+    if (!response.ok && response.status === 400
+        && typeof settlement?.message === "string"
+        && settlement.message.includes("Measured usage exceeds reserved credits")
+        && Number.isInteger(reservation?.reserved_credits) && reservation.reserved_credits >= 1) {
+      const cappedTokens = Math.min(safeTokens, reservation.reserved_credits * 1000);
+      if (cappedTokens >= 1 && cappedTokens < safeTokens) {
+        response = await callCreditRpc(cfg, "jevexa_credit_settle", {
+          p_user_id: user.id, p_request_id: requestId, p_usage_tokens: cappedTokens
+        });
+        settlement = await readJsonResponse(response);
+      }
+    }
     if (response.ok && settlement?.ok === true && Number.isInteger(settlement.charged_credits)
         && settlement.charged_credits >= 1 && settlement.charged_credits <= reservation.reserved_credits
         && Number.isInteger(settlement.balance) && settlement.balance >= 0) {
@@ -1511,6 +1542,17 @@ async function callGeminiGenerateContent({
   return { response, data };
 }
 
+function tokenCountOrNull(value, minimum = 1) {
+  return Number.isInteger(value) && value >= minimum ? value : null;
+}
+
+// Upstream error bodies can contain user data or credentials. Log a bounded category only.
+function providerFailureLabel(status) {
+  if (status === 429) return "quota or rate limit";
+  if (status === 401 || status === 403) return "authorization failed";
+  return status >= 500 ? "provider unavailable" : "request rejected";
+}
+
 async function executeGeminiWithFallback({
   apiKey,
   systemInstruction,
@@ -1626,9 +1668,9 @@ async function executeGeminiWithFallback({
                 model,
                 reply: trimmedReply,
                 webSearchGrounded: Boolean(activeTools),
-                totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
-                promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
-                completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+                totalTokens: tokenCountOrNull(totalTokens),
+                promptTokens: tokenCountOrNull(promptTokens),
+                completionTokens: tokenCountOrNull(completionTokens, 0),
                 thinkingTokens
               };
             }
@@ -1651,12 +1693,12 @@ async function executeGeminiWithFallback({
           const data = await readJsonResponse(response);
           timer.cleanup();
           lastStatus = response.status;
-          lastData = data;
-          const errorMsg = String(data?.error?.message || response.statusText || "").slice(0, 300);
+          lastData = { status: response.status };
+          const errorMsg = providerFailureLabel(response.status);
           lastErrorMsg = errorMsg;
           console.error(`Gemini stream ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
 
-          if (response.status === 400 && activeTools && !retriedWithoutSearch && /search|tool|grounding/i.test(errorMsg)) {
+          if (response.status === 400 && activeTools && !retriedWithoutSearch && /search|tool|grounding/i.test(String(data?.error?.message || "").slice(0, 300))) {
             retriedWithoutSearch = true;
             activeTools = null;
             continue;
@@ -1711,9 +1753,9 @@ async function executeGeminiWithFallback({
               model,
               reply: text,
               webSearchGrounded: Boolean(activeTools),
-              totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
-              promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
-              completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+              totalTokens: tokenCountOrNull(totalTokens),
+              promptTokens: tokenCountOrNull(promptTokens),
+              completionTokens: tokenCountOrNull(completionTokens, 0),
               thinkingTokens,
               data
             };
@@ -1741,12 +1783,12 @@ async function executeGeminiWithFallback({
         }
 
         lastStatus = response.status;
-        lastData = data;
-        const errorMsg = String(data?.error?.message || response.statusText || "").slice(0, 300);
+        lastData = { status: response.status };
+        const errorMsg = providerFailureLabel(response.status);
         lastErrorMsg = errorMsg;
         console.error(`Gemini ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
 
-        if (response.status === 400 && activeTools && !retriedWithoutSearch && /search|tool|grounding/i.test(errorMsg)) {
+        if (response.status === 400 && activeTools && !retriedWithoutSearch && /search|tool|grounding/i.test(String(data?.error?.message || "").slice(0, 300))) {
           retriedWithoutSearch = true;
           activeTools = null;
           continue;
@@ -1777,7 +1819,7 @@ async function executeGeminiWithFallback({
           return { ok: false, aborted: true, emittedTokens, status: 499, message: "Request aborted by client." };
         }
         const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
-        const errorMsg = isTimeout ? "timeout" : err?.message || "network";
+        const errorMsg = isTimeout ? "timeout" : "network";
         lastErrorMsg = errorMsg;
         console.error(`Gemini ${model} request error: ${errorMsg} (${requestId})`);
 
@@ -1903,9 +1945,9 @@ async function executeGroqWithFallback({
                 provider: "groq",
                 model,
                 reply: text,
-                totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
-                promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
-                completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+                totalTokens: tokenCountOrNull(totalTokens),
+                promptTokens: tokenCountOrNull(promptTokens),
+                completionTokens: tokenCountOrNull(completionTokens, 0),
                 thinkingTokens
               };
             }
@@ -1937,9 +1979,9 @@ async function executeGroqWithFallback({
               provider: "groq",
               model,
               reply: text,
-              totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
-              promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
-              completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+              totalTokens: tokenCountOrNull(totalTokens),
+              promptTokens: tokenCountOrNull(promptTokens),
+              completionTokens: tokenCountOrNull(completionTokens, 0),
               thinkingTokens,
               data
             };
@@ -1960,8 +2002,8 @@ async function executeGroqWithFallback({
       const data = await readJsonResponse(response);
       timer.cleanup();
       lastStatus = response.status;
-      lastData = data;
-      const errorMsg = String(data?.error?.message || response.statusText || "").slice(0, 300);
+      lastData = { status: response.status };
+      const errorMsg = providerFailureLabel(response.status);
       lastErrorMsg = errorMsg;
       console.error(`Groq ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
 
@@ -1984,7 +2026,7 @@ async function executeGroqWithFallback({
         return { ok: false, aborted: true, emittedTokens, status: 499, message: "Request aborted by client." };
       }
       const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
-      const errorMsg = isTimeout ? "timeout" : err?.message || "network";
+      const errorMsg = isTimeout ? "timeout" : "network";
       lastErrorMsg = errorMsg;
       console.error(`Groq ${model} request error: ${errorMsg} (${requestId})`);
 
@@ -2020,6 +2062,7 @@ function supportsOpenRouterReasoning(modelId = "") {
 }
 
 async function executeOpenRouterWithFallback({
+  freeOnly = false,
   apiKey,
   systemInstruction,
   messages,
@@ -2037,7 +2080,7 @@ async function executeOpenRouterWithFallback({
   stream = false,
   onToken = null
 }) {
-  const models = Array.from(new Set([model, fallbackModel].filter(Boolean)));
+  const models = freeOnly ? ["openrouter/free"] : Array.from(new Set([model, fallbackModel].filter(Boolean)));
   let lastStatus = 0;
   let lastData = null;
   let lastErrorMsg = "";
@@ -2057,6 +2100,7 @@ async function executeOpenRouterWithFallback({
     const nextModel = models[i + 1];
     let includeReasoning = Boolean(thinkingEffort);
     let retriedWithoutReasoning = false;
+    let retriedEmptyFree = false;
 
     while (true) {
       const timer = createStreamTimeoutController({ ...timeoutProfile, externalSignal });
@@ -2125,11 +2169,16 @@ async function executeOpenRouterWithFallback({
                 provider: "openrouter",
                 model: currentModel,
                 reply: text,
-                totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
-                promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
-                completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+                totalTokens: tokenCountOrNull(totalTokens),
+                promptTokens: tokenCountOrNull(promptTokens),
+                completionTokens: tokenCountOrNull(completionTokens, 0),
                 thinkingTokens
               };
+            }
+            if (freeOnly && !retriedEmptyFree && !emittedTokens) {
+              retriedEmptyFree = true;
+              console.warn(`OpenRouter ${currentModel} stream returned empty response, retrying free pool (${requestId})`);
+              continue;
             }
             if (hasNext && !emittedTokens) {
               console.warn(`OpenRouter stream ${currentModel} returned empty response, failing over to ${nextModel} (${requestId})`);
@@ -2164,12 +2213,18 @@ async function executeOpenRouterWithFallback({
               provider: "openrouter",
               model: currentModel,
               reply: text,
-              totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
-              promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
-              completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+              totalTokens: tokenCountOrNull(totalTokens),
+              promptTokens: tokenCountOrNull(promptTokens),
+              completionTokens: tokenCountOrNull(completionTokens, 0),
               thinkingTokens,
               data
             };
+          }
+
+          if (freeOnly && !retriedEmptyFree) {
+            retriedEmptyFree = true;
+            console.warn(`OpenRouter ${currentModel} returned empty response, retrying free pool (${requestId})`);
+            continue;
           }
 
           if (hasNext) {
@@ -2187,8 +2242,8 @@ async function executeOpenRouterWithFallback({
         const data = await readJsonResponse(response);
         timer.cleanup();
         lastStatus = response.status;
-        lastData = data;
-        const errorMsg = String(data?.error?.message || response.statusText || "").slice(0, 300);
+        lastData = { status: response.status };
+        const errorMsg = providerFailureLabel(response.status);
         lastErrorMsg = errorMsg;
         console.error(`OpenRouter ${currentModel} returned ${response.status}: ${errorMsg} (${requestId})`);
 
@@ -2217,7 +2272,7 @@ async function executeOpenRouterWithFallback({
           return { ok: false, aborted: true, emittedTokens, status: 499, message: "Request aborted by client." };
         }
         const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
-        const errorMsg = isTimeout ? "timeout" : err?.message || "network";
+        const errorMsg = isTimeout ? "timeout" : "network";
         lastErrorMsg = errorMsg;
         console.error(`OpenRouter ${currentModel} request error: ${errorMsg} (${requestId})`);
 
@@ -2334,6 +2389,18 @@ function checkImagePromptSafety(prompt) {
   return { safe: true };
 }
 
+function imageGenerationEnabled(env) {
+  return env.IMAGE_GENERATION_ENABLED === "true"
+    && [env.GEMINI_API_KEY, env.OPENROUTER_API_KEY].some(key => typeof key === "string" && key.trim());
+}
+
+function imageGenerationUnavailable() {
+  return json({
+    code: "image_generation_unavailable",
+    error: "Image generation is temporarily unavailable. No credits were used. You can still chat or ask for an image prompt."
+  }, 503);
+}
+
 function getGeminiImageModelsForTier(tier, env = {}) {
   const custom = typeof env?.GEMINI_IMAGE_MODEL === "string" ? env.GEMINI_IMAGE_MODEL.trim() : "";
   const defaults = GEMINI_IMAGE_MODELS_BY_TIER[tier] || GEMINI_IMAGE_MODELS_BY_TIER.lite;
@@ -2408,6 +2475,7 @@ async function executeGeminiImageGeneration({
   let lastStatus = 0;
   let lastErrorMsg = "";
 
+  /** @type {Array<{text: string} | {inlineData: {mimeType: string, data: string}}>} */
   const userParts = [{ text: buildImageGenerationInstruction(prompt) }];
   for (const att of attachments || []) {
     if (!att || !CHAT_IMAGE_TYPES.has(att.type) || typeof att.data !== "string") continue;
@@ -2481,9 +2549,9 @@ async function executeGeminiImageGeneration({
             imageDataUrl: imageData.dataUrl,
             imageMimeType: imageData.mimeType,
             caption: textSnippets.join(" ").trim(),
-            totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
-            promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
-            completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+            totalTokens: tokenCountOrNull(totalTokens),
+            promptTokens: tokenCountOrNull(promptTokens),
+            completionTokens: tokenCountOrNull(completionTokens, 0),
             thinkingTokens
           };
         }
@@ -2500,7 +2568,7 @@ async function executeGeminiImageGeneration({
       }
 
       lastStatus = response.status;
-      const errorMsg = String(data?.error?.message || response.statusText || "").slice(0, 300);
+      const errorMsg = providerFailureLabel(response.status);
       lastErrorMsg = errorMsg;
       console.error(`Gemini image ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
 
@@ -2511,6 +2579,7 @@ async function executeGeminiImageGeneration({
         ok: false,
         status: response.status,
         message: errorMsg ? `Gemini image error (${response.status}): ${errorMsg}` : `Gemini image error (${response.status})`,
+        zeroQuota: response.status === 429 && /\blimit\s*:\s*0\b/i.test(String(data?.error?.message || "")),
         isRateLimit: response.status === 429,
         isAuthError: response.status === 401 || response.status === 403
       };
@@ -2520,7 +2589,7 @@ async function executeGeminiImageGeneration({
         return { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
       }
       const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
-      lastErrorMsg = isTimeout ? "timeout" : err?.message || "network";
+      lastErrorMsg = isTimeout ? "timeout" : "network";
       console.error(`Gemini image ${model} error: ${lastErrorMsg} (${requestId})`);
       if (hasNext) continue;
       return {
@@ -2554,6 +2623,7 @@ async function executeOpenRouterImageGeneration({
   let lastStatus = 0;
   let lastErrorMsg = "";
 
+  /** @type {Array<{type: "text", text: string} | {type: "image_url", image_url: {url: string}} | {type: "file", file: {filename: string, file_data: string}}>} */
   const userContent = [{ type: "text", text: buildImageGenerationInstruction(prompt) }];
   for (const att of attachments || []) {
     if (!att || !CHAT_IMAGE_TYPES.has(att.type) || typeof att.data !== "string") continue;
@@ -2651,9 +2721,9 @@ async function executeOpenRouterImageGeneration({
             imageDataUrl: resolvedImage.dataUrl,
             imageMimeType: resolvedImage.mimeType,
             caption: textSnippets.join(" ").trim(),
-            totalTokens: Number.isInteger(totalTokens) && totalTokens > 0 ? totalTokens : null,
-            promptTokens: Number.isInteger(promptTokens) && promptTokens > 0 ? promptTokens : null,
-            completionTokens: Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null,
+            totalTokens: tokenCountOrNull(totalTokens),
+            promptTokens: tokenCountOrNull(promptTokens),
+            completionTokens: tokenCountOrNull(completionTokens, 0),
             thinkingTokens
           };
         }
@@ -2670,7 +2740,7 @@ async function executeOpenRouterImageGeneration({
       }
 
       lastStatus = response.status;
-      const errorMsg = String(data?.error?.message || response.statusText || "").slice(0, 300);
+      const errorMsg = providerFailureLabel(response.status);
       lastErrorMsg = errorMsg;
       console.error(`OpenRouter image ${currentModel} returned ${response.status}: ${errorMsg} (${requestId})`);
 
@@ -2690,7 +2760,7 @@ async function executeOpenRouterImageGeneration({
         return { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
       }
       const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
-      lastErrorMsg = isTimeout ? "timeout" : err?.message || "network";
+      lastErrorMsg = isTimeout ? "timeout" : "network";
       console.error(`OpenRouter image ${currentModel} error: ${lastErrorMsg} (${requestId})`);
       if (hasNext) continue;
       return {
@@ -2871,6 +2941,7 @@ function parseChatPayload(body, options = {}) {
   }
 
   const message = inputMessage || "Please review the attached file(s).";
+  /** @type {Array<{type: "text", text: string} | {type: "image_url", image_url: {url: string}} | {type: "file", file: {filename: string, file_data: string}}>} */
   const userContent = [{ type: "text", text: message }];
   for (const attachment of attachments) {
     if (CHAT_IMAGE_TYPES.has(attachment.type)) {
@@ -3285,7 +3356,8 @@ function parseOcrPayload(body) {
   const rawBytesOrChars = documentText.length || (fileData ? Math.ceil(fileData.length * 0.75) : 500);
   const baseTokens = Math.max(1000, Math.ceil(rawBytesOrChars / 4));
   const pageEstimate = Math.max(1, Math.ceil(fileSizeBytes / 150000));
-  const estimatedTokens = Math.min(10000, baseTokens);
+  const inputTokens = fileData ? Math.max(1200, pageEstimate * 600) : Math.ceil(rawBytesOrChars / 4);
+  const estimatedTokens = Math.min(10000, Math.max(3000, baseTokens, Math.ceil((1800 + inputTokens) * 1.25)));
 
   return {
     requestId: body.requestId,
@@ -3316,7 +3388,7 @@ function parseSocialPayload(body) {
   const cta = typeof body?.cta === "string" ? body.cta.trim().slice(0, 300) : "";
 
   const platformWeight = platform === "linkedin" ? 1.2 : (platform === "twitter" ? 0.9 : 1.0);
-  const estimatedTokens = Math.min(5000, Math.max(1000, Math.ceil((800 + Math.ceil(topic.length / 2)) * platformWeight)));
+  const estimatedTokens = Math.min(5000, Math.max(2000, Math.ceil((1600 + Math.ceil(topic.length / 2)) * platformWeight)));
 
   return {
     requestId: body.requestId,
@@ -3347,7 +3419,7 @@ function parseAnalyticsPayload(body) {
   const tfFactor = tf === "365d" ? 2.0 : tf === "180d" ? 1.75 : tf === "90d" ? 1.5 : tf === "60d" ? 1.25 : 1.0;
   const timeframeMultiplier = tfFactor;
   const rowTokens = Math.ceil((csvText?.length || 200) / 4);
-  const estimatedTokens = Math.min(12000, Math.max(1200, Math.ceil((1200 + rowTokens) * timeframeMultiplier)));
+  const estimatedTokens = Math.min(12000, Math.max(2000, Math.ceil((1800 + rowTokens) * timeframeMultiplier)));
 
   return {
     requestId: body.requestId,
@@ -3599,6 +3671,9 @@ async function handleCreditQuote(request, env) {
   const body = parsedBody.body;
   const parsed = parseChatPayload(body, { allowQuoteOnly: true });
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
+  if (!imageGenerationEnabled(env) && detectChatImageIntent(parsed.message, parsed.attachments).isImageRequest) {
+    return imageGenerationUnavailable();
+  }
 
   let cfg;
   try {
@@ -3751,9 +3826,7 @@ async function handleChat(request, env, ctx) {
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
   const imageIntent = detectChatImageIntent(parsed.message, parsed.attachments);
   if (imageIntent.isImageRequest) {
-    if (!geminiApiKey && !openRouterApiKey) {
-      return json({ error: "AI image generation is being configured. Please contact support." }, 503);
-    }
+    if (!imageGenerationEnabled(env)) return imageGenerationUnavailable();
     const safetyCheck = checkImagePromptSafety(imageIntent.prompt);
     if (!safetyCheck.safe) {
       return json({ error: safetyCheck.message, code: "safety_blocked" }, 400);
@@ -4057,10 +4130,11 @@ async function handleChat(request, env, ctx) {
   }
 
   const reservedCredits = reservation.reserved_credits;
-  const releaseWithError = async (message, status) => {
+  const releaseWithError = async (message, status, code = "") => {
     const released = await releaseReservationSafe();
     return json({
       error: released ? message : "The request failed and its credit reservation is being held for safe reconciliation.",
+      ...(released && code ? { code } : {}),
       requestId
     }, status);
   };
@@ -4093,6 +4167,7 @@ async function handleChat(request, env, ctx) {
   let tokenCountMeasured = false;
   let executionSuccess = false;
   let webSearchGrounded = false;
+  /** @type {{ok: boolean, aborted?: boolean, message?: string, timedOut?: boolean, status?: number, isRateLimit?: boolean, zeroQuota?: boolean, isAuthError?: boolean, networkError?: boolean} | null} */
   let lastProviderError = null;
   let activeProviderName = "AI";
   let generatedImageResult = null;
@@ -4180,7 +4255,7 @@ async function handleChat(request, env, ctx) {
       return "aborted";
     }
 
-    if (openRouterApiKey) {
+    if (openRouterApiKey && env.OPENROUTER_FREE_ONLY !== "true") {
       await onStatus?.({
         phase: geminiApiKey ? "image_failover" : "image_connecting",
         isImageGeneration: true,
@@ -4335,6 +4410,7 @@ async function handleChat(request, env, ctx) {
       : DEFAULT_OPENROUTER_MODELS.max;
 
     const orResult = await executeOpenRouterWithFallback({
+      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
       apiKey: openRouterApiKey,
       systemInstruction: tierSystemPrompt,
       messages: [
@@ -4607,6 +4683,9 @@ async function handleChat(request, env, ctx) {
           } else if (lastProviderError?.timedOut) {
             errMsg = "The AI request timed out. Reserved credits were released; please try again.";
             errStatus = 504;
+          } else if (imageIntent.isImageRequest && lastProviderError?.zeroQuota) {
+            errMsg = "Image generation has no available quota. Reserved credits were released. Text chat is still available.";
+            errStatus = 429;
           } else if (lastProviderError?.isRateLimit) {
             errMsg = "AI is busy right now. Reserved credits were released; please try again shortly.";
             errStatus = 429;
@@ -4615,6 +4694,7 @@ async function handleChat(request, env, ctx) {
           }
           await writeEvent("error", {
             error: released ? errMsg : "The request failed and its credit reservation is being held for safe reconciliation.",
+            ...(released && lastProviderError?.zeroQuota ? { code: "image_quota_unavailable" } : {}),
             status: errStatus,
             released,
             requestId
@@ -4628,13 +4708,15 @@ async function handleChat(request, env, ctx) {
           return;
         }
         await writeEvent("done", settled.payload);
-      } catch (err) {
-        console.error("Chat SSE stream failure:", err?.message || err, requestId);
-        await releaseReservationSafe();
+      } catch {
+        console.error("Chat SSE stream failure:", requestId);
+        const released = await releaseReservationSafe();
         await writeEvent("error", {
-          error: "Streaming interrupted. Reserved credits were released.",
+          error: released
+            ? "Streaming interrupted. Reserved credits were released."
+            : "Streaming interrupted. Credit release is unconfirmed. Check this request ID before retrying.",
           status: 502,
-          released: true,
+          released,
           requestId
         });
       } finally {
@@ -4654,7 +4736,7 @@ async function handleChat(request, env, ctx) {
     ? await runImageGenerationCascade()
     : await runProviderCascade({ stream: false });
   if (cascadeOutcome === "safety_blocked") {
-    return releaseWithError(lastProviderError.message, 400);
+    return releaseWithError(lastProviderError?.message || "Request blocked by the safety filter.", 400);
   }
   if (cascadeOutcome === "aborted") {
     return releaseWithError("Request aborted. Reserved credits were released.", 499);
@@ -4664,6 +4746,9 @@ async function handleChat(request, env, ctx) {
     if (imageIntent.isImageRequest) {
       if (lastProviderError?.timedOut) {
         return releaseWithError("Image generation timed out. Reserved credits were released; please try again.", 504);
+      }
+      if (lastProviderError?.zeroQuota) {
+        return releaseWithError("Image generation has no available quota. Reserved credits were released. Text chat is still available.", 429, "image_quota_unavailable");
       }
       if (lastProviderError?.isRateLimit) {
         return releaseWithError("Image generation is busy right now. Reserved credits were released; please try again shortly.", 429);
@@ -4850,6 +4935,7 @@ async function handleContent(request, env) {
   let completionTokens = null;
   let tokenCountMeasured = false;
   let executionSuccess = false;
+  /** @type {{ok: boolean, aborted?: boolean, message?: string, timedOut?: boolean, status?: number, isRateLimit?: boolean, isAuthError?: boolean, networkError?: boolean} | null} */
   let lastProviderError = null;
   let activeContentProvider = "Groq";
 
@@ -4932,6 +5018,7 @@ async function handleContent(request, env) {
   const executeOpenRouterContent = async () => {
     if (!openRouterApiKey) return false;
     const orResult = await executeOpenRouterWithFallback({
+      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
       apiKey: openRouterApiKey,
       systemInstruction: CONTENT_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -4963,14 +5050,14 @@ async function handleContent(request, env) {
   const primaryIsGeminiContent = env?.AI_PRIMARY_PROVIDER === "gemini";
   if (primaryIsGeminiContent) {
     const res = await executeGeminiContent();
-    if (res === "safety_blocked") return releaseWithError(lastProviderError.message, 400);
+    if (res === "safety_blocked") return releaseWithError(lastProviderError?.message || "Request blocked by the safety filter.", 400);
     if (!executionSuccess) await executeGroqContent();
     if (!executionSuccess) await executeOpenRouterContent();
   } else {
     await executeGroqContent();
     if (!executionSuccess) {
       const res = await executeGeminiContent();
-      if (res === "safety_blocked") return releaseWithError(lastProviderError.message, 400);
+      if (res === "safety_blocked") return releaseWithError(lastProviderError?.message || "Request blocked by the safety filter.", 400);
     }
     if (!executionSuccess) {
       await executeOpenRouterContent();
@@ -5020,10 +5107,7 @@ async function handleContent(request, env) {
 
   let settlementResponse;
   let settlement;
-  const maxAllowedTokens = reservation.reserved_credits
-    ? Math.max(1, Math.floor(reservation.reserved_credits * 1000 / 2))
-    : 50000;
-  const safeTotalTokens = Math.max(1, Math.min(maxAllowedTokens, 50000, Math.round(Number(totalTokens) || 1000)));
+  const safeTotalTokens = Math.max(1, Math.min(50000, Math.round(Number(totalTokens) || 1000)));
   try {
     settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", {
       p_user_id: user.id,
@@ -5200,6 +5284,9 @@ async function handleGuestChat(request, env) {
   });
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
   if (!parsed.message) return json({ error: "Please enter a message to try AI Chat." }, 400);
+  if (!imageGenerationEnabled(env) && detectChatImageIntent(parsed.message).isImageRequest) {
+    return imageGenerationUnavailable();
+  }
 
   const tryState = getGuestTryState(request, "chat");
   if (tryState.used >= GUEST_FREE_TRIES_LIMIT) {
@@ -5278,6 +5365,7 @@ async function handleGuestChat(request, env) {
   if (!reply && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
+        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
         apiKey: openRouterApiKey,
         systemInstruction,
         messages: groqMsgs,
@@ -5407,6 +5495,7 @@ async function handleGuestContent(request, env) {
   if (!content && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
+        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
         apiKey: openRouterApiKey,
         systemInstruction: CONTENT_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptUserContent }],
@@ -5647,6 +5736,7 @@ async function handleCrmScore(request, env) {
   const executeOpenRouter = async () => {
     if (!openRouterApiKey) return false;
     const res = await executeOpenRouterWithFallback({
+      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
       apiKey: openRouterApiKey,
       systemInstruction: CRM_SCORE_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -5719,7 +5809,6 @@ async function handleCrmScore(request, env) {
     user,
     requestId: parsed.requestId,
     reservation,
-    usageCredits: usage.credits,
     totalTokens: usage.totalTokens,
     defaultTokens: 1000
   });
@@ -5800,10 +5889,8 @@ async function handleCrmLeads(request, env) {
       if (res.ok && Array.isArray(leads)) {
         return json({ ok: true, leads });
       }
-      return json({ ok: true, leads: [] });
-    } catch (err) {
-      return json({ error: "Could not fetch leads: " + (err?.message || "error") }, 500);
-    }
+    } catch { /* Preserve the cached list on a read outage. */ }
+    return json({ error: "Could not load leads. Please try again." }, 503);
   }
 
   if (request.method === "POST") {
@@ -5889,8 +5976,8 @@ async function handleCrmLeads(request, env) {
         return json({ ok: true, lead }, 201);
       }
       return json({ error: "Could not create lead." }, 500);
-    } catch (err) {
-      return json({ error: "Database error: " + (err?.message || "error") }, 500);
+    } catch {
+      return json({ error: "Could not confirm the contact change. Refresh before retrying." }, 503);
     }
   }
 
@@ -5938,8 +6025,8 @@ async function handleCrmLeads(request, env) {
         return json({ ok: true, lead: patched[0] });
       }
       return json({ error: "Could not update lead." }, 500);
-    } catch (err) {
-      return json({ error: "Database error: " + (err?.message || "error") }, 500);
+    } catch {
+      return json({ error: "Could not confirm the contact change. Refresh before retrying." }, 503);
     }
   }
 
@@ -5998,10 +6085,8 @@ async function handleCrmContacts(request, env) {
       if (res.ok && Array.isArray(rows)) {
         return json({ ok: true, contacts: rows.map(serializeWorkspaceContact) });
       }
-      return json({ ok: true, contacts: [] });
-    } catch (err) {
-      return json({ error: "Could not fetch contacts: " + (err?.message || "error") }, 500);
-    }
+    } catch { /* Preserve the cached list on a read outage. */ }
+    return json({ error: "Could not load contacts. Please try again." }, 503);
   }
 
   if (request.method === "POST") {
@@ -6105,8 +6190,8 @@ async function handleCrmContacts(request, env) {
         return json({ ok: true, contacts: serialized }, 201);
       }
       return json({ error: "Could not save contact." }, 500);
-    } catch (err) {
-      return json({ error: "Database error: " + (err?.message || "error") }, 500);
+    } catch {
+      return json({ error: "Could not confirm the contact change. Refresh before retrying." }, 503);
     }
   }
 
@@ -6158,8 +6243,8 @@ async function handleCrmContacts(request, env) {
         return json({ ok: true, contact: serializeWorkspaceContact(patched[0]) });
       }
       return json({ error: "Could not update contact." }, 500);
-    } catch (err) {
-      return json({ error: "Database error: " + (err?.message || "error") }, 500);
+    } catch {
+      return json({ error: "Could not confirm the contact change. Refresh before retrying." }, 503);
     }
   }
 
@@ -6432,6 +6517,7 @@ async function handleOutreachGenerate(request, env) {
   const executeOpenRouter = async () => {
     if (!openRouterApiKey) return false;
     const res = await executeOpenRouterWithFallback({
+      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
       apiKey: openRouterApiKey,
       systemInstruction: OUTREACH_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -6529,7 +6615,6 @@ async function handleOutreachGenerate(request, env) {
     user,
     requestId: parsed.requestId,
     reservation,
-    usageCredits: usage.credits,
     totalTokens: usage.totalTokens,
     defaultTokens: 1500
   });
@@ -6729,6 +6814,7 @@ function deterministicCrmScore(lead = {}) {
   };
 }
 
+/** @param {{goal?: string, recipient_name?: string, company?: string, tone?: string, offer?: string}} [options] */
 function deterministicOutreachGenerate({ goal, recipient_name, company, tone, offer } = {}) {
   const name = recipient_name || "there";
   const comp = company || "your team";
@@ -7619,6 +7705,7 @@ async function handleOcrExtract(request, env) {
   if (!extractedResult && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
+        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
         apiKey: openRouterApiKey,
         systemInstruction: OCR_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -7661,7 +7748,6 @@ async function handleOcrExtract(request, env) {
     user,
     requestId: parsed.requestId,
     reservation,
-    usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
   if (settlement.errorResponse) return settlement.errorResponse;
@@ -7773,6 +7859,7 @@ async function handleSocialGenerate(request, env) {
   if (!socialResult && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
+        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
         apiKey: openRouterApiKey,
         systemInstruction: SOCIAL_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -7811,7 +7898,6 @@ async function handleSocialGenerate(request, env) {
     user,
     requestId: parsed.requestId,
     reservation,
-    usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
   if (settlement.errorResponse) return settlement.errorResponse;
@@ -7966,6 +8052,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
   if (finalReport === analyticsBase.report && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
+        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
         apiKey: openRouterApiKey,
         systemInstruction: ANALYTICS_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -8011,7 +8098,6 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
     user,
     requestId: parsed.requestId,
     reservation,
-    usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
   if (settlement.errorResponse) return settlement.errorResponse;
@@ -8096,9 +8182,7 @@ async function fetchPublicUrlCapped(initialUrl, { headers, signal, maxBytes }) {
   let current = new URL(initialUrl);
   for (let hop = 0; hop <= 3; hop++) {
     if (!/^https?:$/.test(current.protocol) || isBlockedSsrfHost(current)) {
-      const err = new Error("Blocked URL target.");
-      err.code = "blocked_target";
-      throw err;
+      throw Object.assign(new Error("Blocked URL target."), { code: "blocked_target" });
     }
     const res = await fetch(current.href, { headers, signal, redirect: "manual" });
     if ([301, 302, 303, 307, 308].includes(res.status) && res.headers.get("Location")) {
@@ -8116,9 +8200,7 @@ async function fetchPublicUrlCapped(initialUrl, { headers, signal, maxBytes }) {
         total += value.byteLength;
         if (total > maxBytes) {
           try { await reader.cancel(); } catch (_) {}
-          const err = new Error("Response is too large.");
-          err.code = "response_too_large";
-          throw err;
+          throw Object.assign(new Error("Response is too large."), { code: "response_too_large" });
         }
         chunks.push(value);
       }
@@ -8129,16 +8211,12 @@ async function fetchPublicUrlCapped(initialUrl, { headers, signal, maxBytes }) {
     } else {
       text = await res.text();
       if (text.length > maxBytes) {
-        const err = new Error("Response is too large.");
-        err.code = "response_too_large";
-        throw err;
+        throw Object.assign(new Error("Response is too large."), { code: "response_too_large" });
       }
     }
     return { res, text, finalUrl: current.href };
   }
-  const err = new Error("Too many redirects.");
-  err.code = "too_many_redirects";
-  throw err;
+  throw Object.assign(new Error("Too many redirects."), { code: "too_many_redirects" });
 }
 
 async function handleAnalyticsFetchUrl(request, env) {
@@ -8994,7 +9072,6 @@ async function handleWorkflowsRun(request, env) {
     user,
     requestId: parsed.requestId,
     reservation,
-    usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
   if (settlement.errorResponse) return settlement.errorResponse;
@@ -9080,7 +9157,6 @@ async function handleDataClean(request, env) {
     user,
     requestId: parsed.requestId,
     reservation,
-    usageCredits: usage.credits,
     totalTokens: usage.totalTokens
   });
   if (settlement.errorResponse) return settlement.errorResponse;
@@ -9207,8 +9283,8 @@ async function handleContact(request, env) {
         "Authorization": `Bearer ${env.RESEND_API_KEY}`
       },
       body: JSON.stringify({
-        from: env.CONTACT_FROM_EMAIL || "onboarding@resend.dev",
-        to: [env.CONTACT_TO_EMAIL || "maazofficial107@gmail.com"],
+        from: String(env.CONTACT_FROM_EMAIL || "").trim() || "onboarding@resend.dev",
+        to: [String(env.CONTACT_TO_EMAIL || "").trim() || "maazofficial107@gmail.com"],
         reply_to: email,
         subject: `New JEVEXA Inquiry — ${name}`,
         html: `
@@ -9230,20 +9306,22 @@ async function handleContact(request, env) {
       return json({ error: "Your inquiry could not be emailed. Please try again later." }, 502);
     }
 
-    try {
-      const cfg = getSupabaseConfig(env);
-      if (cfg) {
-        await sbRequest(cfg, "/rest/v1/Contacts", {
-          method: "POST",
-          body: JSON.stringify([{
-            Name: name,
-            Email: email,
-            Phone: phone || company || "",
-            Message: company ? `[${company}] ${message}` : message
-          }])
-        });
-      }
-    } catch (_) {}
+    if (!body.savedToContacts) {
+      try {
+        const cfg = getSupabaseConfig(env);
+        if (cfg) {
+          await sbRequest(cfg, "/rest/v1/Contacts", {
+            method: "POST",
+            body: JSON.stringify([{
+              name,
+              email,
+              phone: phone || company || "",
+              message: company ? `[${company}] ${message}` : message
+            }])
+          });
+        }
+      } catch (_) {}
+    }
 
     return json({
       success: true,
@@ -9326,8 +9404,8 @@ async function handleSupportTicket(request, env) {
             "Authorization": `Bearer ${resendApiKey}`
           },
           body: JSON.stringify({
-            from: env.CONTACT_FROM_EMAIL || "onboarding@resend.dev",
-            to: [env.CONTACT_TO_EMAIL || "maazofficial107@gmail.com"],
+            from: String(env.CONTACT_FROM_EMAIL || "").trim() || "onboarding@resend.dev",
+            to: [String(env.CONTACT_TO_EMAIL || "").trim() || "maazofficial107@gmail.com"],
             reply_to: email,
             subject: `JEVEXA support ticket ${ticketId}: ${subject}`,
             html: `<div style="font-family:Arial,sans-serif;line-height:1.7"><h2>New JEVEXA support ticket</h2><p><strong>Ticket:</strong> ${escapeHtml(ticketId)}</p><p><strong>Name:</strong> ${escapeHtml(name)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Subject:</strong> ${escapeHtml(subject)}</p><p><strong>Message:</strong></p><p>${escapeHtml(message).replace(/\r?\n/g, "<br>")}</p></div>`
@@ -9467,11 +9545,11 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/refund|cancel|money\s*back/i.test(q)) {
-    return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid charges are active yet.\n• Once paid plans are open, you can stop future renewals anytime before the next cycle by emailing support@jevexaai.com.\n• Eligible purchases are covered by a **7-day refund** if less than **10%** of credits have been used (/refund-policy).";
+    return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid charges are active yet.\n• Each package is prepaid. You pay once and choose when to buy again.\n• Eligible purchases are covered by a **7-day refund** if less than **10%** of credits have been used (/refund-policy).";
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **zero overall daily credit spend cap**\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Paid checkout is currently **Checkout Paused (Verifying)**. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** prepaid for the year, saving 20%):\n• **3,500 credits/month** with **zero overall daily credit spend cap**\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Paid checkout is currently **Checkout Paused (Verifying)**. Compare plans at /pricing.";
   }
 
   if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
@@ -9548,6 +9626,7 @@ async function handleSupportAi(request, env) {
 
   const detectedLang = detectScriptAndLanguage(message);
   const supportPrompt = `You are Jevexa Support AI for jevexaai.com — a warm, polite, expert Product Support Assistant.
+NEVER claim to be human or claim you can access a private account. Always offer 'Talk to Human' for issues requiring account access. Never ask for passwords, API keys or sign-in codes.
 RESPONSE STYLE:
 - Answer the user's EXACT question directly and helpfully in a friendly, clear, concise tone.
 - Structure multi-point answers with clean "• " bullets and **bold** only for key labels or numbers.
@@ -9626,6 +9705,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
 
   if (apiKey) {
     const orResult = await executeOpenRouterWithFallback({
+      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
       apiKey,
       systemInstruction: supportPrompt,
       messages: [...history, { role: "user", content: message }],
@@ -9732,7 +9812,7 @@ async function handleAuthTurnstile(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   const parsed = await readRequestJson(request, 8192);
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
-  const check = await verifyTurnstileGraceful(request, env, parsed.body?.token || "");
+  const check = await verifyTurnstileGraceful(request, env, parsed.body?.token || "", "auth");
   if (check.unavailable) return json({ error: "Security verification is temporarily unavailable. Please retry." }, 503);
   if (!check.ok) {
     return json({ ok: false, error: "Security verification failed. Please retry.", codes: check.codes || [] }, 403);
@@ -9861,6 +9941,19 @@ async function handleAuthBootstrap(request, env) {
   }
 }
 
+// A browser must never receive an elevated key, even if its binding was swapped.
+function isPublicProjectKey(key, host) {
+  if (!key || key.startsWith("sb_secret_")) return false;
+  if (!key.startsWith("eyJ")) return true;
+  try {
+    const payload = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(payload));
+    return claims.role === "anon" && claims.ref + ".supabase.co" === host;
+  } catch {
+    return false;
+  }
+}
+
 function getPublicSupabaseConfig(env) {
   const url = String(env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const anon = String(env.SUPABASE_ANON_KEY || "").trim();
@@ -9876,17 +9969,18 @@ function getPublicSupabaseConfig(env) {
     : environment === "production"
       ? PRODUCTION_SUPABASE_HOST
       : null;
-  if (parsedUrl.protocol !== "https:" || !expectedHost
-    || parsedUrl.hostname.toLowerCase() !== expectedHost || !anon) {
+  if (!expectedHost || parsedUrl.origin !== "https://" + expectedHost
+    || parsedUrl.username || parsedUrl.password || parsedUrl.pathname !== "/" || parsedUrl.search || parsedUrl.hash
+    || !isPublicProjectKey(anon, expectedHost)) {
     throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY are required");
   }
-  return { url, anon };
+  return { url: parsedUrl.origin, anon };
 }
 
 function getSupabaseConfig(env) {
   const publicConfig = getPublicSupabaseConfig(env);
   const service = String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (!service) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required");
+  if (!service || service.startsWith("sb_publishable_")) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required");
   return { ...publicConfig, service };
 }
 
@@ -9951,7 +10045,8 @@ function handleClientConfig(request, env) {
   const body = `window.JEVEXA_SUPABASE_CONFIG=${JSON.stringify({
     url: cfg.url,
     anonKey: cfg.anon,
-    turnstileSiteKey: String(env.TURNSTILE_SITE_KEY || "").trim() || null,
+    ...turnstileFlags(env),
+    imageGenerationEnabled: imageGenerationEnabled(env),
     paymentsPaused,
     safepaySandboxEnabled,
     safepayLiveEnabled,
@@ -9993,7 +10088,10 @@ async function sbRequest(cfg, path, options = {}, useService = true) {
   const key = useService ? cfg.service : cfg.anon;
   const headers = new Headers(options.headers || {});
   headers.set("apikey", key);
-  if (!headers.has("Authorization")) headers.set("Authorization", `Bearer ${key}`);
+  // Opaque project keys belong in apikey only. Preserve the user's own session JWT.
+  if (!headers.has("Authorization") && !/^sb_(?:publishable|secret)_/.test(key)) {
+    headers.set("Authorization", `Bearer ${key}`);
+  }
   if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 
   let timeoutId = null;
@@ -10004,7 +10102,7 @@ async function sbRequest(cfg, path, options = {}, useService = true) {
     signal = controller.signal;
   }
   try {
-    return await fetch(`${cfg.url}${path}`, { ...options, headers, signal });
+    return await fetch(`${cfg.url}${path}`, { ...options, headers, signal, redirect: "error" });
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }
@@ -10515,11 +10613,21 @@ async function handleCreditReconcile(request, env) {
   }
 
   try {
-    const res = await sbRequest(cfg, `/rest/v1/credit_reservations?select=status,charged_credits,reserved_credits&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
+    const res = await sbRequest(cfg, `/rest/v1/credit_reservations?select=status,charged_credits,provider_usage&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
     const rows = await readJsonResponse(res);
     if (res.ok && Array.isArray(rows)) {
-      const status = rows[0]?.status || "missing";
-      return json({ ok: true, requestId, status, released: status === "released", chargedCredits: rows[0]?.charged_credits });
+      if (rows.length === 0) return json({ ok: true, requestId, status: "missing", released: false });
+      const { status, charged_credits: base, provider_usage: usage } = rows[0];
+      if (status === "settled") {
+        // Match the ledger and duplicate settlement RPC. Only return the total.
+        const extra = usage?.extra_credits ?? 0;
+        if (Number.isSafeInteger(base) && base >= 0 && Number.isSafeInteger(extra)
+            && extra >= 0 && Number.isSafeInteger(base + extra)) {
+          return json({ ok: true, requestId, status, released: false, chargedCredits: base + extra });
+        }
+      } else if (status === "released" || status === "reserved") {
+        return json({ ok: true, requestId, status, released: status === "released", chargedCredits: null });
+      }
     }
   } catch { /* The reservation stays pending until the ledger can be read. */ }
   return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
@@ -10579,19 +10687,17 @@ async function handleMemories(request, env) {
         });
       }
     } catch (_) {}
-    return json({
-      ok: true,
-      plan: userPlan,
-      maxMemories: planLimits.maxMemories,
-      maxMemoryChars: planLimits.maxMemoryChars,
-      memories: []
-    });
+    return json({ error: "Cloud memories are temporarily unavailable." }, 503);
   }
 
   if (request.method === "POST") {
     const parsed = await readRequestJson(request, 16384);
     if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
     const content = typeof parsed.body?.content === "string" ? parsed.body.content.trim() : "";
+    const memoryId = parsed.body?.id;
+    if (memoryId !== undefined && (typeof memoryId !== "string" || !REQUEST_ID_PATTERN.test(memoryId))) {
+      return json({ error: "Invalid memory ID." }, 400);
+    }
     if (!content) return json({ error: "Memory content cannot be empty." }, 400);
     if (content.length > planLimits.maxMemoryChars) {
       return json({ error: `Memory content exceeds the ${userPlan.toUpperCase()} plan limit of ${planLimits.maxMemoryChars} characters.`, code: "memory_length_exceeded" }, 400);
@@ -10603,7 +10709,10 @@ async function handleMemories(request, env) {
         `/rest/v1/user_memories?select=id&user_id=eq.${encodeURIComponent(user.id)}`
       );
       const countRows = await readJsonResponse(countRes);
-      if (countRes.ok && Array.isArray(countRows) && countRows.length >= planLimits.maxMemories) {
+      if (!countRes.ok || !Array.isArray(countRows)) {
+        return json({ error: "Could not check saved memory capacity." }, 503);
+      }
+      if (countRows.length >= planLimits.maxMemories) {
         return json({
           error: `You have reached your limit of ${planLimits.maxMemories} memories on the ${userPlan.toUpperCase()} plan. Upgrade to increase capacity.`,
           code: "memory_limit_reached",
@@ -10616,6 +10725,7 @@ async function handleMemories(request, env) {
         method: "POST",
         headers: { "Prefer": "return=representation" },
         body: JSON.stringify({
+          ...(memoryId ? { id: memoryId } : {}),
           user_id: user.id,
           content,
           enabled: true
@@ -10624,10 +10734,10 @@ async function handleMemories(request, env) {
       const inserted = await readJsonResponse(insertRes);
       if (insertRes.ok) {
         const item = Array.isArray(inserted) ? inserted[0] : inserted;
-        return json({ ok: true, memory: item }, 201);
+        if (item?.id && (!memoryId || item.id === memoryId)) return json({ ok: true, memory: item }, 201);
       }
-    } catch (err) {
-      console.warn("Memory insert notice:", err?.message || err);
+    } catch {
+      console.warn("Memory insertion unavailable");
     }
     return json({ error: "Memory could not be saved. Please try again later." }, 502);
   }
@@ -10785,7 +10895,8 @@ async function handleChatSessions(request, env) {
     try {
       const upsertRes = await sbRequest(
         cfg,
-        `/rest/v1/chat_sessions?on_conflict=id`,
+        // Use the database primary key (user_id + id in production, id in staging).
+        "/rest/v1/chat_sessions",
         {
           method: "POST",
           headers: { Authorization: request.headers.get("Authorization"), Prefer: "resolution=merge-duplicates,return=minimal" },
@@ -11137,11 +11248,16 @@ function resolveToolSeoMeta(pathname) {
   return entry;
 }
 
+// These routes share the studio shell, but the homepage FAQ and offers are hidden.
+function withoutHomepageSchema(html) {
+  return html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/gi, "");
+}
+
 async function applyToolSeoMetadata(response, seoMeta) {
   if (!seoMeta || !response || !response.ok) return response;
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
   if (!response.body || (contentType && !contentType.includes("text/html"))) return response;
-  const html = await response.text();
+  const html = withoutHomepageSchema(await response.text());
   const fullCanonical = `${SITE_URL}${seoMeta.canonical}`;
   const bulletsHtml = Array.isArray(seoMeta.bullets) && seoMeta.bullets.length
     ? `<ul class="tool-ssr-bullets">${seoMeta.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
@@ -11182,7 +11298,21 @@ async function applyToolSeoMetadata(response, seoMeta) {
       { "@type": "ListItem", position: 2, name: seoMeta.title.split(" | ")[0], item: fullCanonical }
     ]
   };
-  updatedHtml = updatedHtml.replace("</head>", `<script type="application/ld+json">${JSON.stringify(breadcrumbs).replace(/</g, "\\u003c")}</script></head>`);
+  const toolPage = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": fullCanonical + "#webpage",
+    url: fullCanonical,
+    name: seoMeta.title,
+    description: seoMeta.description,
+    isPartOf: { "@id": SITE_URL + "/#website" },
+    about: { "@id": SITE_URL + "/#studio" },
+    publisher: { "@id": SITE_URL + "/#organization" }
+  };
+  const structured = [toolPage, breadcrumbs].map(node =>
+    `<script type="application/ld+json">${JSON.stringify(node).replace(/</g, "\\u003c")}</script>`
+  ).join("");
+  updatedHtml = updatedHtml.replace("</head>", () => structured + "</head>");
 
   // Prevent dedicated tool URLs from rendering full duplicate homepage marketing blocks on initial SSR
   updatedHtml = updatedHtml.replace(
@@ -11197,7 +11327,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
 
 async function applyAuthPageMetadata(response, routePath) {
   if (!response || !response.ok) return response;
-  const html = await response.text();
+  const html = withoutHomepageSchema(await response.text());
   const isSignup = routePath === "/signup";
   const isForgot = routePath === "/forgot-password";
   const isRecovery = routePath === "/reset-password";
@@ -11304,11 +11434,11 @@ export default {
     }
 
     if (url.pathname === "/api/guest/chat") {
-      return handleGuestChat(request, env, ctx);
+      return handleGuestChat(request, env);
     }
 
     if (url.pathname === "/api/guest/content") {
-      return handleGuestContent(request, env, ctx);
+      return handleGuestContent(request, env);
     }
 
     if (url.pathname === "/api/chat/sessions") {
@@ -11316,99 +11446,99 @@ export default {
     }
 
     if (url.pathname === "/api/credits/reconcile" || url.pathname === "/api/credits/release") {
-      return handleCreditReconcile(request, env, ctx);
+      return handleCreditReconcile(request, env);
     }
 
     if (url.pathname === "/api/content") {
-      return handleContent(request, env, ctx);
+      return handleContent(request, env);
     }
 
     if (url.pathname === "/api/crm/score") {
-      return handleCrmScore(request, env, ctx);
+      return handleCrmScore(request, env);
     }
 
     if (url.pathname === "/api/crm/contacts" || url.pathname.startsWith("/api/crm/contacts/")) {
-      return handleCrmContacts(request, env, ctx);
+      return handleCrmContacts(request, env);
     }
 
     if (url.pathname === "/api/crm/activities") {
-      return handleCrmActivities(request, env, ctx);
+      return handleCrmActivities(request, env);
     }
 
     if (url.pathname === "/api/crm/leads" || url.pathname.startsWith("/api/crm/leads/")) {
-      return handleCrmLeads(request, env, ctx);
+      return handleCrmLeads(request, env);
     }
 
     if (url.pathname === "/api/outreach/generate") {
-      return handleOutreachGenerate(request, env, ctx);
+      return handleOutreachGenerate(request, env);
     }
 
     if (url.pathname === "/api/outreach/sequences" || url.pathname.startsWith("/api/outreach/sequences/")) {
-      return handleOutreachSequences(request, env, ctx);
+      return handleOutreachSequences(request, env);
     }
 
     if (url.pathname === "/api/ocr/extract") {
-      return handleOcrExtract(request, env, ctx);
+      return handleOcrExtract(request, env);
     }
 
     if (url.pathname === "/api/social/generate") {
-      return handleSocialGenerate(request, env, ctx);
+      return handleSocialGenerate(request, env);
     }
 
     if (url.pathname === "/api/analytics/report" || url.pathname === "/api/analytics/forecast") {
-      return handleAnalyticsReport(request, env, ctx);
+      return handleAnalyticsReport(request, env);
     }
 
     if (url.pathname === "/api/analytics/fetch-url") {
-      return handleAnalyticsFetchUrl(request, env, ctx);
+      return handleAnalyticsFetchUrl(request, env);
     }
 
     if (url.pathname === "/api/team/members" || url.pathname.startsWith("/api/team/members/")) {
-      return handleTeamMembers(request, env, ctx);
+      return handleTeamMembers(request, env);
     }
 
     if (url.pathname === "/api/team/invite") {
-      return handleTeamInvite(request, env, ctx);
+      return handleTeamInvite(request, env);
     }
 
     if (url.pathname === "/api/team/audit") {
-      return handleTeamAudit(request, env, ctx);
+      return handleTeamAudit(request, env);
     }
 
     if (url.pathname === "/api/workflows/run") {
-      return handleWorkflowsRun(request, env, ctx);
+      return handleWorkflowsRun(request, env);
     }
 
     if (url.pathname === "/api/data/clean") {
-      return handleDataClean(request, env, ctx);
+      return handleDataClean(request, env);
     }
 
     if (url.pathname === "/api/credits/quote") {
-      return handleCreditQuote(request, env, ctx);
+      return handleCreditQuote(request, env);
     }
 
     if (url.pathname === "/api/memories") {
-      return handleMemories(request, env, ctx);
+      return handleMemories(request, env);
     }
 
     if (url.pathname === "/api/credits/pricing") {
-      return handleCreditPricing(request, env, ctx);
+      return handleCreditPricing(request, env);
     }
 
     if (url.pathname === "/api/newsletter") {
-      return handleNewsletter(request, env, ctx);
+      return handleNewsletter(request, env);
     }
 
     if (url.pathname === "/api/contact") {
-      return handleContact(request, env, ctx);
+      return handleContact(request, env);
     }
 
     if (url.pathname === "/api/support-ticket" || url.pathname === "/api/support/tickets") {
-      return handleSupportTicket(request, env, ctx);
+      return handleSupportTicket(request, env);
     }
 
     if (url.pathname === "/api/support" || url.pathname === "/api/support/ai") {
-      return handleSupportAi(request, env, ctx);
+      return handleSupportAi(request, env);
     }
 
     if (url.pathname === "/api/billing/checkout") {
@@ -11440,7 +11570,7 @@ export default {
     }
 
     if (url.pathname === "/api/admin/contacts") {
-      return handleAdminContacts(request, env, ctx);
+      return handleAdminContacts(request, env);
     }
     if (url.pathname === "/api/health") {
       if (request.method === "HEAD") {

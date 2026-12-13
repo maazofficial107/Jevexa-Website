@@ -146,12 +146,14 @@
                 const { data, error } = await window.supabaseClient
                     .from('crm_leads')
                     .select('id,name,company,email,role,website,notes,ai_summary')
+                    .eq('user_id', session.user.id)
                     .order('created_at', { ascending: false });
                 if (!error && Array.isArray(data)) {
                     list = data;
                 }
             }
 
+            if (workspaceOwner !== session.user.id) return;
             if (Array.isArray(list)) {
                 const combined = [...list];
                 if (state.linkedLead && !combined.some(l => l.id === state.linkedLead.id)) {

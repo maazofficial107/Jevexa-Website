@@ -63,6 +63,10 @@ const js = await probe("/assets/js/ocr.min.js");
 assert.equal(js.status, 200);
 assert.match(js.headers.get("content-type") || "", /javascript/);
 assert.ok((await js.text()).includes("JEVEXA_OCR"));
+const challenge = await probe("/assets/js/turnstile.min.js");
+assert.equal(challenge.status, 200);
+assert.match(challenge.headers.get("content-type") || "", /javascript/);
+assert.ok((await challenge.text()).includes("requestTurnstileToken"));
 assert.equal((await probe("/tools/unknown-test-tool")).status, 404);
-console.log("PASS health, 10 canonical tool pages, HEAD, alias, packaged module and 404 using " +
+console.log("PASS health, 10 canonical tool pages, HEAD, alias, OCR and Turnstile modules and 404 using " +
   (inProcess ? "Node with a local asset fixture." : "the loopback HTTP server."));

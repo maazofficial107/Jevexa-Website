@@ -49,6 +49,7 @@
 
     // State
     const state = {
+        currentUserId: null,
         contacts: [],
         activities: {}, // contactId -> array of activities
         activeView: 'kanban', // 'kanban' | 'table'
@@ -160,27 +161,17 @@
         }
     }
 
-    async function checkUserPlan() {
-        const session = await getSession();
-        if (!session?.user?.id) {
-            state.userPlan = 'free';
-            return 'free';
-        }
+    async function checkUserPlan(session) {
         try {
             const { data, error } = await window.supabaseClient
                 .from('user_credits')
                 .select('plan')
                 .eq('user_id', session.user.id)
                 .maybeSingle();
-            if (!error && data?.plan) {
-                state.userPlan = data.plan.toLowerCase();
-            } else {
-                state.userPlan = 'free';
-            }
+            return !error && data?.plan ? data.plan.toLowerCase() : 'free';
         } catch {
-            state.userPlan = 'free';
+            return 'free';
         }
-        return state.userPlan;
     }
 
     function isPaidPlan() {
@@ -215,11 +206,17 @@
         } catch (_) {}
     }
 
-    // Load contacts via Worker API
+    let contactsRevision = 0;
+    // An older fetch cannot write into a newer session or repopulate a cleared cache.
     async function fetchContacts() {
+        const revision = ++contactsRevision;
         const session = await getSession();
+        if (revision !== contactsRevision) return;
         if (!session?.user?.id) {
             state.contacts = [];
+            state.activities = {};
+            state.isLoadingContacts = false;
+            state.userPlan = 'free';
             state.currentUserId = null;
             try { sessionStorage.removeItem(CACHE_KEY); } catch (_) {}
             renderAll();
@@ -227,6 +224,7 @@
         }
         if (state.currentUserId !== session.user.id) {
             state.contacts = [];
+            state.activities = {};
             state.currentUserId = session.user.id;
         }
         if (state.contacts.length === 0) {
@@ -235,27 +233,30 @@
 
         state.isLoadingContacts = true;
         try {
-            await checkUserPlan();
+            const plan = await checkUserPlan(session);
+            if (revision !== contactsRevision) return;
+            state.userPlan = plan;
 
             const res = await fetch('/api/crm/contacts', {
                 headers: { 'Authorization': `Bearer ${session.access_token}` }
             });
-            if (res.ok) {
-                const data = await res.json();
-                const list = Array.isArray(data?.contacts) ? data.contacts : [];
-                state.contacts = list;
-                saveCachedContacts();
-            }
+            if (!res.ok) throw new Error('Contact list unavailable');
+            const data = await res.json();
+            if (revision !== contactsRevision) return;
+            if (!Array.isArray(data?.contacts)) throw new Error('Invalid contact list');
+            state.contacts = data.contacts;
+            saveCachedContacts();
         } catch (err) {
+            if (revision !== contactsRevision) return;
             console.error('Error fetching contacts:', err);
             if (typeof window.showToast === 'function') {
                 window.showToast('Could not load workspace contacts. Please try again.');
             }
         } finally {
-            state.isLoadingContacts = false;
-            renderAll();
-            if (typeof window.JEVEXA_SYNC_WORKSPACE_CREDITS === 'function') {
-                window.JEVEXA_SYNC_WORKSPACE_CREDITS();
+            if (revision === contactsRevision) {
+                state.isLoadingContacts = false;
+                renderAll();
+                window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
             }
         }
     }
@@ -272,6 +273,7 @@
             });
             if (res.ok) {
                 const data = await res.json();
+                if (state.currentUserId !== session.user?.id) return [];
                 if (Array.isArray(data?.activities)) {
                     state.activities[contactId] = data.activities;
                     return data.activities;
@@ -1462,7 +1464,7 @@
         });
     }
 
-    window.JEVEXA_CRM = {
+    const crmApi = window.JEVEXA_CRM = {
         fetchContacts,
         fetchLeads: fetchContacts,
         openContactDrawer,
@@ -1474,6 +1476,10 @@
         getContacts: () => state.contacts,
         getLeads: () => state.contacts,
         resetOnLogout: () => {
+            contactsRevision++;
+            state.currentUserId = null;
+            state.activities = {};
+            state.userPlan = 'free';
             state.contacts = [];
             state.selectedContactId = null;
             state.isLoadingContacts = false;
@@ -1485,6 +1491,14 @@
             renderAll();
         }
     };
+
+    window.addEventListener('jevexa:auth-changed', event => {
+        if (!(event instanceof CustomEvent)) return;
+        if ((event.detail?.user?.id || null) !== state.currentUserId) {
+            crmApi.resetOnLogout();
+            if (event.detail?.user?.id && workspace?.classList.contains('open')) void fetchContacts();
+        }
+    });
 
     function checkAutoMount() {
         loadCachedContacts();

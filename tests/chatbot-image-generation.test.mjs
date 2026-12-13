@@ -20,6 +20,7 @@ const samplePngB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42m
 const samplePngDataUrl = `data:image/png;base64,${samplePngB64}`;
 
 const baseEnv = {
+  IMAGE_GENERATION_ENABLED: "true",
   GEMINI_API_KEY: "unit-test-gemini",
   OPENROUTER_API_KEY: "unit-test-openrouter",
   GROQ_API_KEY: "unit-test-groq",
@@ -102,6 +103,34 @@ class SimpleCdp {
     this.ws?.close();
   }
 }
+
+test("Image creation is opt-in and unavailable requests never quote, reserve, or contact a provider", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("Unexpected network access"); };
+  try {
+    const disabled = { ...baseEnv };
+    delete disabled.IMAGE_GENERATION_ENABLED;
+    for (const options of [disabled, { ...baseEnv, IMAGE_GENERATION_ENABLED: "false" },
+      { ...baseEnv, GEMINI_API_KEY: "", OPENROUTER_API_KEY: "" }]) {
+      const config = await worker.fetch(new Request("https://jevexaai.com/config.js"), options);
+      assert.match(await config.text(), /"imageGenerationEnabled":false/);
+      for (const path of ["/api/chat", "/api/guest/chat", "/api/credits/quote"]) {
+        const body = { message: "/image evening sky", stream: true, imageGenerationEnabled: true };
+        const response = await worker.fetch(new Request("https://jevexaai.com" + path, makeChatReq(body)), options);
+        assert.equal(response.status, 503);
+        const result = await response.json();
+        assert.equal(result.code, "image_generation_unavailable");
+        assert.match(result.error, /temporarily unavailable.*no credits were used/i);
+      }
+    }
+    assert.equal(calls, 0);
+    const config = await worker.fetch(new Request("https://jevexaai.com/config.js"), baseEnv);
+    assert.match(await config.text(), /"imageGenerationEnabled":true/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("Image Intent Detection: English, Roman Urdu, Urdu script, slash commands & non-image exclusions", () => {
   const positiveCases = [
@@ -490,6 +519,7 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     ".webmanifest": "application/manifest+json"
   };
 
+  /** @type {boolean | "quota"} */
   let failNextChat = false;
   const mockSupabaseScript = `
     window.__jevexaMockSession = null;
@@ -525,7 +555,7 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
 
     if (pathname === "/config.js") {
       res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
-      res.end(`window.JEVEXA_SUPABASE_CONFIG = { url: "https://byopcuspgnhwsrmsxqvm.supabase.co", anonKey: "test-anon-key" };`);
+      res.end(`window.JEVEXA_SUPABASE_CONFIG = { url: "https://byopcuspgnhwsrmsxqvm.supabase.co", anonKey: "test-anon-key", imageGenerationEnabled: true };`);
       return;
     }
     if (pathname === "/mock-supabase.js") {
@@ -549,6 +579,11 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
       return;
     }
     if (pathname === "/api/chat" && req.method === "POST") {
+      if (failNextChat === "quota") {
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        res.end('event: error\ndata: {"status":429,"code":"image_quota_unavailable","released":true,"error":"Image generation has no available quota. Reserved credits were released."}\n\n');
+        return;
+      }
       if (failNextChat) {
         res.writeHead(502, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "Image generation failed. Reserved credits were released." }));
@@ -606,7 +641,6 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
   const chrome = spawn(browserBin, [
     "--headless=new",
     "--disable-gpu",
-    "--no-sandbox",
     "--remote-debugging-port=0",
     `--user-data-dir=${userDataDir}`,
     "about:blank"
@@ -738,6 +772,30 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     assert.equal(failState.sendDisabled, false);
     assert.equal(failState.isStopBtn, false);
     assert.equal(failState.creditsText, "97");
+
+    failNextChat = "quota";
+    await cdp.eval(`document.getElementById('chatInput').value = '/image blue sky';
+      document.getElementById('chatSend').click(); true`);
+    let quotaShown = false;
+    for (let attempt = 0; attempt < 30 && !quotaShown; attempt++) {
+      await new Promise(r => setTimeout(r, 100));
+      quotaShown = await cdp.eval(`document.getElementById('chatMessages').textContent.includes('no available quota')
+        && document.getElementById('chatInput').value === '/image blue sky'
+        && document.getElementById('creditsCount').textContent === '97'`);
+    }
+    assert.ok(quotaShown, "Show the permanent quota message, restore the prompt and preserve the balance");
+
+    const disabled = await cdp.eval(`(() => {
+      window.JEVEXA_SUPABASE_CONFIG.imageGenerationEnabled = false;
+      const draft = document.getElementById('chatInput');
+      draft.value = '/image sunrise';
+      document.getElementById('chatSend').click();
+      return document.getElementById('chatCreditStatus').textContent.includes('No credits were used')
+        && draft.value === '/image sunrise' && !draft.disabled
+        && !document.getElementById('imageProgressMsg')
+        && document.getElementById('creditsCount').textContent === '97';
+    })()`);
+    assert.ok(disabled, "Disabled creation keeps the draft and balance without starting a request");
 
     cdp.close();
   } finally {

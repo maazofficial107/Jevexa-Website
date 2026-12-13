@@ -25,6 +25,7 @@ async function loadEsbuild() {
 const JS_MODULES = [
   "script.js",
   "credits.js",
+  "turnstile.js",
   "content.js",
   "support.js",
   "crm.js",

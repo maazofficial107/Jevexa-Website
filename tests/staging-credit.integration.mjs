@@ -8,6 +8,7 @@ function readLocalVars(text) {
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!match) continue;
+    if (values.has(match[1])) throw new Error("Duplicate local binding. Stopped before network access.");
     const value = match[2].replace(/^(['"])(.*)\1$/, "$2");
     values.set(match[1], value);
   }
@@ -17,7 +18,7 @@ function readLocalVars(text) {
 function responseHeaders(key, bearer = key) {
   return {
     apikey: key,
-    Authorization: `Bearer ${bearer}`,
+    ...(/^sb_(?:publishable|secret)_/.test(bearer) ? {} : { Authorization: `Bearer ${bearer}` }),
     "Content-Type": "application/json"
   };
 }
@@ -36,8 +37,13 @@ async function readJson(response) {
   return response.json().catch(() => null);
 }
 
-if (process.argv.slice(2).some(arg => !["--config-only", "--preflight-only", "--legacy-read-check"].includes(arg))) {
-  throw new Error("Unknown staging check option. Stopped before network access.");
+const args = process.argv.slice(2);
+const publicRead = args.includes("--public-read-only");
+const writeFixtures = args.includes("--write-fixtures");
+const useOpenRouter = args.includes("--with-openrouter");
+if (!["--config-only","--public-read-only","--preflight-only","--legacy-read-check",
+  "--preflight-only --legacy-read-check","--write-fixtures","--write-fixtures --with-openrouter"].includes(args.join(" "))) {
+  throw new Error("Select a staging mode, e.g. --config-only. Stopped before network access.");
 }
 const lines = await readFile(".dev.vars", "utf8").catch(error => {
   if (error.code === "ENOENT") return "";
@@ -49,7 +55,10 @@ const anonKey = vars.get("SUPABASE_ANON_KEY");
 const serviceKey = vars.get("SUPABASE_SERVICE_ROLE_KEY");
 const openRouterApiKey = vars.get("OPENROUTER_API_KEY");
 const EXPECTED_STAGING_PROJECT_HOST = "qibnzlmgewlwzdrihcrs.supabase.co";
-const missing = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "JEVEXA_ENVIRONMENT"]
+const required = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "JEVEXA_ENVIRONMENT"];
+if (!publicRead) required.push("SUPABASE_SERVICE_ROLE_KEY");
+if (useOpenRouter) required.push("OPENROUTER_API_KEY");
+const missing = required
   .filter(name => !vars.get(name)?.trim());
 const confirmed = process.env.JEVEXA_STAGING_CONFIRM === "jevexa-staging";
 let validTarget = false;
@@ -64,7 +73,17 @@ if (supabaseUrl && !validTarget) console.error("Invalid staging target: SUPABASE
 if (vars.get("JEVEXA_ENVIRONMENT") && vars.get("JEVEXA_ENVIRONMENT") !== "staging") {
   console.error("Invalid staging mode: JEVEXA_ENVIRONMENT");
 }
-const configured = !missing.length && validTarget && vars.get("JEVEXA_ENVIRONMENT") === "staging";
+function matchesRole(value, role) {
+  if (!value) return false;
+  if (value.startsWith(role === "anon" ? "sb_publishable_" : "sb_secret_")) return true;
+  try {
+    const claims = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString("utf8"));
+    return claims.role === role && claims.ref + ".supabase.co" === EXPECTED_STAGING_PROJECT_HOST;
+  } catch { return false; }
+}
+const rolesValid = matchesRole(anonKey, "anon") && (publicRead || matchesRole(serviceKey, "service_role"));
+if (!missing.length && !rolesValid) console.error("Verify the public and private staging key types and project.");
+const configured = !missing.length && validTarget && rolesValid && vars.get("JEVEXA_ENVIRONMENT") === "staging";
 if (!confirmed) console.error("Network checks require process setting JEVEXA_STAGING_CONFIRM.");
 if (process.argv.includes("--config-only")) {
   console.log("Network requests: 0");
@@ -148,21 +167,86 @@ async function releaseOutstandingReservations() {
 try {
   const authSettings = await api("/auth/v1/settings", { key: anonKey });
   assert.ok(authSettings.ok, `Staging Auth configuration read failed (HTTP ${authSettings.status}).`);
+  if (publicRead) {
+    const settings = await readJson(authSettings);
+    assert.equal(settings?.external?.email, true);
+    passed("staging Auth responds and email sign-in is configured");
+    const relations = ["user_credits", "credit_reservations", "credit_transactions", "jevexa_service_pricing",
+      "chat_sessions", "user_memories", "team_members", "crm_leads", "crm_activities", "outreach_sequences", "support_tickets"];
+    let unavailable = 0;
+    for (const table of relations) {
+      const response = await api(`/rest/v1/${table}?select=*&limit=0`, { key: anonKey });
+      const result = await readJson(response);
+      if (response.ok && Array.isArray(result) && result.length === 0) {
+        console.log(`REVIEW ${table} accepts a zero-row anonymous query. Verify RLS separately.`);
+      } else if ([401, 403].includes(response.status) && result?.code === "42501") {
+        console.log(`DENIED anonymous SELECT on ${table}`);
+      } else {
+        unavailable++;
+        console.log(`UNVERIFIED ${table} HTTP ${response.status}${result?.code === "PGRST205" ? " PGRST205" : ""}`);
+      }
+    }
+    console.log("Read-only checks complete. No records requested or modified.");
+    process.exit(unavailable ? 1 : 0);
+  }
+  // Match the column lists from the metadata-only SQL, using only zero-row GETs.
+  const catalog = await readFile(new URL("../scripts/verify-staging-schema.sql", import.meta.url), "utf8");
+  const expected = [...catalog.split("), required_functions")[0].matchAll(/\('([a-z_]+)', '([a-z0-9_,]+)'\)/g)];
+  assert.equal(expected.length, 11, "Review catalog contract before any staging writes.");
+  let unavailable = 0;
+  for (const [, name, columns] of expected) {
+    const response = await api(`/rest/v1/${name}?select=${columns}&limit=0`, { key: serviceKey });
+    const rows = await readJson(response);
+    if (!response.ok || !Array.isArray(rows) || rows.length) {
+      const code = ["PGRST205","PGRST204","42703","42501"].includes(rows?.code) ? rows.code : "review";
+      console.error(`UNVERIFIED ${name} HTTP ${response.status} ${code}`);
+      unavailable++;
+    }
+  }
+  if (!unavailable) passed("server can query all required columns on 11 tables with limit=0");
+  // The old 3-parameter settlement RPC cannot record the surcharge or metadata.
+  // Check this independently so an unrelated missing table cannot mask API drift.
+  const schemaResponse = await api("/rest/v1/", { key: serviceKey, headers: { Accept: "application/openapi+json" } });
+  const schema = await readJson(schemaResponse);
+  const requiredRpcs = {
+    jevexa_credit_quote: "p_service,p_estimated_tokens",
+    jevexa_credit_reserve: "p_user_id,p_request_id,p_service,p_estimated_tokens",
+    jevexa_credit_release: "p_user_id,p_request_id",
+    jevexa_credit_settle: "p_user_id,p_request_id,p_usage_tokens,p_extra_credits,p_metadata",
+    jevexa_credit_adjust: "p_user_id,p_request_id,p_amount,p_type,p_description,p_service",
+    jevexa_mark_outreach_sent: "p_user_id,p_sequence_id,p_lead_id"
+  };
+  let rpcIssues = 0;
+  for (const [name, params] of Object.entries(requiredRpcs)) {
+    const spec = schema?.paths?.["/rpc/" + name]?.post?.parameters?.find(p => p.in === "body")?.schema;
+    const inputs = Object.keys(spec?.properties || {});
+    const fields = params.split(",");
+    if (!schemaResponse.ok || inputs.length !== fields.length || !fields.every(field => inputs.includes(field))) {
+      console.error("UNVERIFIED RPC", name, inputs.length ? "argument mismatch" : "not visible");
+      rpcIssues++;
+    }
+  }
   const pricingRows = await getRows(
     "/rest/v1/jevexa_service_pricing?select=service_key,integration_status,fixed_credits,credits_per_1000_tokens,enabled"
   );
   const pricing = new Map(pricingRows.map(row => [row.service_key, row]));
-  for (const key of ["ai_chat", "content_generation", "mini_crm", "email_outreach",
-    "document_ocr", "social_assistant", "business_analytics", "workflow_automation", "data_management"]) {
-    const row = pricing.get(key);
-    assert.ok(row?.enabled && ["available", "partial"].includes(row.integration_status), "Staging pricing missing for " + key);
+  let rateIssues = 0;
+  const expectedRates = { ai_chat: 1, ai_chat_pro: 3, ai_chat_max: 18, ai_chat_ultra: 18,
+    content_generation: null, mini_crm: null, email_outreach: null, document_ocr: null, social_assistant: null,
+    business_analytics: null, workflow_automation: null, data_management: null };
+  for (const [name, fixed] of Object.entries(expectedRates)) {
+    const row = pricing.get(name);
+    if (!row?.enabled || !["available", "partial"].includes(row.integration_status) ||
+        row.fixed_credits !== fixed || row.credits_per_1000_tokens !== (fixed === null ? 1 : null)) {
+      console.error("UNVERIFIED Unexpected usage rate for", name, !row ? "missing" : !row.enabled ? "disabled" : "mismatch");
+      rateIssues++;
+    }
   }
-  for (const [key, amount] of Object.entries({ ai_chat: 1, ai_chat_pro: 3, ai_chat_max: 18, ai_chat_ultra: 18 })) {
-    assert.equal(pricing.get(key)?.enabled, true, "Disabled staging tier: " + key);
-    assert.equal(pricing.get(key).fixed_credits, amount, "Unexpected fixed price for " + key);
+  if (unavailable || rpcIssues || rateIssues) {
+    console.error(`READ_ONLY_PREFLIGHT=blocked tables=${unavailable} functions=${rpcIssues} prices=${rateIssues}. No fixtures created.`);
+    process.exit(1);
   }
-  assert.equal(pricing.get("content_generation").credits_per_1000_tokens, 1);
-  passed("current metered services and fixed Lite chat pricing");
+  passed("six RPC argument sets, eight metered services and fixed pricing for all chat tiers");
   if (process.argv.includes("--legacy-read-check")) {
     const billingPermissionProbe = await api("/rest/v1/billing_orders?select=id&limit=0", {
       key: serviceKey
@@ -176,7 +260,7 @@ try {
       `READ_ONLY_SAFEPAY_BILLING_ORDER_SELECT=${billingPermissionProbe.ok}; http_status=${billingPermissionProbe.status}`
     );
   }
-  if (process.argv.includes("--preflight-only")) {
+  if (!writeFixtures) {
     console.log("READ_ONLY_PREFLIGHT=passed; no staging data was changed");
     process.exit(0);
   }
@@ -454,6 +538,26 @@ try {
 
   passed("settled usage is visible as one matching ledger row");
 
+  for (const { user, rid, expectedStatus } of [
+    { user: userA, rid: toSettle.requestId, expectedStatus: "settled" },
+    { user: userA, rid: toRelease.requestId, expectedStatus: "released" },
+    { user: userB, rid: toSettle.requestId, expectedStatus: "missing" }
+  ]) {
+    const response = await worker.fetch(new Request("https://jevexa-staging.test/api/credits/reconcile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${user.token}` },
+      body: JSON.stringify({ requestId: rid })
+    }), {
+      JEVEXA_ENVIRONMENT: "staging", SUPABASE_URL: supabaseUrl,
+      SUPABASE_ANON_KEY: anonKey, SUPABASE_SERVICE_ROLE_KEY: serviceKey
+    });
+    const result = await readJson(response);
+    assert.equal(response.status, 200);
+    assert.ok(result?.status === expectedStatus && result?.requestId === rid, "Reconciliation mismatch.");
+    if (expectedStatus === "settled") assert.equal(result.chargedCredits, 1);
+  }
+  passed("Worker reconciliation confirms settled, released and cross-account missing states");
+
   const [finalWalletA, finalWalletB] = await Promise.all([
     getRows(`/rest/v1/user_credits?select=balance&user_id=eq.${userA.id}`, userA.token, anonKey),
     getRows(`/rest/v1/user_credits?select=balance&user_id=eq.${userB.id}`, userB.token, anonKey)
@@ -496,7 +600,7 @@ try {
   ))[0].balance, 100);
   passed("concurrent duplicate refunds grant credits and write ledger exactly once");
 
-  if (openRouterApiKey) {
+  if (useOpenRouter) {
     const liveRequestId = randomUUID();
     const liveResponse = await worker.fetch(new Request("https://jevexa-staging.test/api/chat", {
       method: "POST",
@@ -520,6 +624,7 @@ try {
       `Live staging OpenRouter Worker request failed (HTTP ${liveResponse.status}).`
     );
     assert.equal(typeof livePayload?.reply, "string");
+    assert.ok(livePayload.providerUsed === "OpenRouter", "Provider mismatch.");
     assert.ok(livePayload.reply.trim().length > 0);
     assert.ok(Number.isInteger(livePayload.totalTokens) && livePayload.totalTokens > 0);
     assert.equal(livePayload.creditsCharged, 1);
@@ -535,7 +640,7 @@ try {
     assert.equal(liveLedger[0].metadata?.total_tokens, livePayload.totalTokens);
     passed("real OpenRouter Lite request recorded measured tokens and charged one fixed credit");
   } else {
-    console.log("SKIP real OpenRouter Worker request: OPENROUTER_API_KEY is not configured.");
+    console.log("SKIP real OpenRouter Worker request. No provider opt-in.");
   }
 } finally {
   await releaseOutstandingReservations();

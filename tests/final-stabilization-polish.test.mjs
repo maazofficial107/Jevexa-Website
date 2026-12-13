@@ -149,6 +149,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
   }
 
   let paymentsPausedFlag = true;
+  let providerReady = false;
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "jevexa-polish-e2e-"));
   const mimeTypes = {
     ".html": "text/html; charset=utf-8",
@@ -170,9 +171,9 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
         url: "http://127.0.0.1:" + server.address().port,
         anonKey: "test-anon",
         paymentsPaused: paymentsPausedFlag,
-        cardCheckoutAvailable: !paymentsPausedFlag,
+        cardCheckoutAvailable: !paymentsPausedFlag && providerReady,
         safepaySandboxEnabled: false,
-        safepayLiveEnabled: !paymentsPausedFlag,
+        safepayLiveEnabled: !paymentsPausedFlag && providerReady,
         payfastEnabled: false
       })};`);
       return;
@@ -332,6 +333,18 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
 
     // 4. Verify active payment mode (paymentsPaused = false) unlocks /pricing & /checkout triggers cleanly
     paymentsPausedFlag = false;
+    for (const [route, selector] of [
+      ['/', '[data-plan]'],
+      ['/pricing', '.js-plan-trigger[data-plan]'],
+      ['/checkout?plan=pro', '#checkoutProceedBtn']
+    ]) {
+      await goto(baseUrl + route);
+      const disabled = await cdp.eval(`Array.from(document.querySelectorAll('${selector}'), b =>
+        b.disabled && b.getAttribute('aria-disabled') === 'true' && /checkout unavailable/i.test(b.textContent))`);
+      assert.ok(disabled.length && disabled.every(Boolean), route);
+    }
+    assert.equal(await cdp.eval("document.getElementById('checkoutFreeCta').hidden"), false);
+    providerReady = true;
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await goto(`${baseUrl}/pricing`);
     const activePricing = await cdp.eval(`({

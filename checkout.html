@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Checkout &amp; Plan Summary | JEVEXA AI Automation Studio</title>
-    <meta name="description" content="Review JEVEXA plan details — Lite ($5/mo), Pro ($15/mo), Max ($29/mo), and Ultra ($49/mo). Online paid checkout is currently paused during payment gateway verification; start free with 100 welcome credits.">
-    <meta name="keywords" content="JEVEXA, checkout, AI subscription, Lite, Pro, Max, Ultra, digital SaaS checkout">
+    <meta name="description" content="Online paid checkout is currently paused during payment gateway verification; start free with 100 welcome credits across 10 AI tools.">
+    <meta name="keywords" content="JEVEXA, checkout, prepaid plans, Lite, Pro, Max, Ultra, digital SaaS checkout">
     <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
     <meta name="robots" content="noindex, follow">
     <meta name="theme-color" content="#0a0a1f">
@@ -43,7 +43,7 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/assets/bundle.min.css?v=r12-20261211">
+    <link rel="stylesheet" href="/assets/bundle.min.css?v=r20-20261213">
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -159,7 +159,7 @@
                 </div>
 
                 <!-- Right: Live Order Summary -->
-                <aside class="checkout-panel glass" aria-label="Subscription order summary">
+                <aside class="checkout-panel glass" aria-label="Prepaid order summary">
                     <div class="badge" style="margin-bottom:12px;"><i class="fas fa-receipt"></i> ORDER SUMMARY</div>
                     <h2 id="summaryPlanName" style="font-family:var(--font-display); font-size:1.45rem; margin-bottom:6px;">JEVEXA Pro Plan</h2>
                     <p id="summaryPlanTagline" style="font-size:0.9rem; color:var(--text-muted); margin-bottom:18px;">For creators &amp; builders with live web search</p>
@@ -199,7 +199,7 @@
 
                     <ul class="checkout-compliance-list">
                         <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> When paid checkout opens after verification, credits unlock automatically upon payment confirmation. No physical goods shipped.</span></li>
-                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancellations &amp; 7-Day Refund:</strong> Once billing is active, email <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a> before your next cycle to stop renewals. Eligible 7-day refunds (&lt;10% credits used) are reviewed within 24h (Mon–Sat).</span></li>
+                        <li><i class="fas fa-rotate-left"></i> <span><strong>One-time payment.</strong> Your purchase is prepaid. Eligible 7-day refunds (&lt;10% credits used) are reviewed within 24h (Mon–Sat).</span></li>
                         <li><i class="fas fa-headset"></i> <span><strong>Merchant Support:</strong> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></span></li>
                     </ul>
                 </aside>
@@ -319,7 +319,7 @@
                     monthlyPrice: 5,
                     annualPrice: 48,
                     monthlyCredits: '1,000 credits / month',
-                    annualCredits: '12,000 credits / year (1,000/mo)',
+                    annualCredits: '12,000 credits upfront',
                     engines: 'Core (1.0x) & Pro (3.0x)',
                     perks: 'PDF (25 pgs) & ZIP (15 MB) · 10 MB/file · 5 seats'
                 },
@@ -329,7 +329,7 @@
                     monthlyPrice: 15,
                     annualPrice: 144,
                     monthlyCredits: '3,500 credits / month',
-                    annualCredits: '42,000 credits / year (3,500/mo)',
+                    annualCredits: '42,000 credits upfront',
                     engines: 'Core (1.0x) & Pro (3.0x)',
                     perks: 'Low/Med Thinking · 15 searches/day · 15 seats'
                 },
@@ -339,7 +339,7 @@
                     monthlyPrice: 29,
                     annualPrice: 278.40,
                     monthlyCredits: '8,000 credits / month',
-                    annualCredits: '96,000 credits / year (8,000/mo)',
+                    annualCredits: '96,000 credits upfront',
                     engines: 'Core, Pro & Deep Reasoning (18.0x)',
                     perks: 'High Thinking · 50 searches/day · 50 seats'
                 },
@@ -349,7 +349,7 @@
                     monthlyPrice: 49,
                     annualPrice: 470.40,
                     monthlyCredits: '15,000 credits / month',
-                    annualCredits: '180,000 credits / year (15,000/mo)',
+                    annualCredits: '180,000 credits upfront',
                     engines: 'Ultra Deep Reasoning Priority (18.0x)',
                     perks: 'Max Thinking · 150 searches/day · 250 seats'
                 }
@@ -432,7 +432,10 @@
                     annualBtn.className = isAnnual ? 'btn btn-primary' : 'btn btn-outline';
                 }
 
-                if (pausedNotice && !paymentsPaused) {
+                if (pausedNotice && !paymentsPaused && !cardCheckoutAvailable) {
+                    pausedNotice.textContent = 'Checkout unavailable. You can still sign up for free.';
+                }
+                if (pausedNotice && cardCheckoutAvailable) {
                     pausedNotice.style.background = 'rgba(16,185,129,0.12)';
                     pausedNotice.style.borderColor = 'rgba(16,185,129,0.34)';
                     pausedNotice.style.color = '#a7f3d0';
@@ -440,7 +443,7 @@
                 }
                 if (proceedBtn && freeCta) {
                     const showPaidCheckout = !paymentsPaused && !isFree && cardCheckoutAvailable;
-                    proceedBtn.hidden = !paymentsPaused && !showPaidCheckout;
+                    proceedBtn.hidden = !paymentsPaused && isFree;
                     proceedBtn.disabled = !showPaidCheckout;
                     proceedBtn.setAttribute('aria-disabled', showPaidCheckout ? 'false' : 'true');
                     if (showPaidCheckout) {
@@ -456,7 +459,7 @@
                         proceedBtn.style.filter = 'grayscale(0.35)';
                         proceedBtn.innerHTML = isFree
                             ? '<i class="fas fa-check-circle"></i> <span>No Payment Required (Free)</span>'
-                            : '<i class="fas fa-clock"></i> <span>Checkout Paused (Verifying)</span>';
+                            : paymentsPaused ? '<i class="fas fa-clock"></i> <span>Checkout Paused (Verifying)</span>' : 'Checkout unavailable';
                     }
                     freeCta.hidden = showPaidCheckout;
                 }
@@ -465,36 +468,38 @@
                 if (totalLabelEl) {
                     totalLabelEl.textContent = isFree
                         ? 'Due Today'
-                        : (paymentsPaused ? 'Amount after verification' : 'Total Due Today');
+                        : (cardCheckoutAvailable ? 'Total Due Today' : 'Amount after verification');
                 }
                 document.getElementById('summaryPlanName').textContent = plan.name;
                 document.getElementById('summaryPlanTagline').textContent = plan.tagline;
                 document.getElementById('summaryCycle').textContent = isFree
                     ? 'Free Starter Plan'
+                    : !paymentsPaused && !cardCheckoutAvailable ? (isAnnual ? 'Annual' : 'Monthly')
                     : paymentsPaused
                         ? (isAnnual ? 'Annual (Save 20% · Paused — Verifying)' : 'Monthly (Paused — Verifying)')
-                        : (isAnnual ? 'Annual (Save 20% · Auto-renews)' : 'Monthly (Auto-renews)');
+                        : (isAnnual ? 'Annual (Save 20% · Prepaid)' : 'Monthly (Prepaid)');
                 document.getElementById('summaryCredits').textContent = isAnnual ? plan.annualCredits : plan.monthlyCredits;
                 document.getElementById('summaryEngines').textContent = plan.engines;
                 document.getElementById('summaryPerks').textContent = plan.perks;
                 document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}${!isFree && isAnnual ? '/yr' : (!isFree ? '/mo' : '')}`;
                 document.getElementById('summaryRenewalNote').textContent = isFree
                     ? 'No card required · 100 welcome credits'
+                    : !paymentsPaused && !cardCheckoutAvailable ? 'Checkout unavailable. No payment is due.'
                     : paymentsPaused
                         ? (isAnnual ? 'Annual rate ($' + price.toFixed(2) + '/yr) · Checkout paused during gateway verification' : 'Monthly rate ($' + price.toFixed(2) + '/mo) · Checkout paused during gateway verification')
-                        : (isAnnual ? 'Billed annually when active · Email support@jevexaai.com to cancel' : 'Billed monthly when active · Email support@jevexaai.com to cancel');
+                        : 'One payment only. We will not charge you again automatically.';
             }
 
             if (proceedBtn) {
                 proceedBtn.addEventListener('click', async () => {
-                    if (paymentsPaused || selectedPlan === 'free') return;
+                    if (!cardCheckoutAvailable || selectedPlan === 'free') return;
                     let accessToken = null;
                     if (supabaseClient?.auth?.getSession) {
                         const { data } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
                         accessToken = data?.session?.access_token || null;
                     }
                     if (!accessToken) {
-                        setCheckoutStatus('Please sign in first to complete your subscription checkout.', 'info');
+                        setCheckoutStatus('Please sign in first to complete your prepaid purchase.', 'info');
                         window.location.assign('/login');
                         return;
                     }

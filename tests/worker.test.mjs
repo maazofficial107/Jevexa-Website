@@ -42,6 +42,10 @@ const contentRequestBody = {
   requestId
 };
 
+/**
+ * @param {string} [path]
+ * @param {{body?: Record<string, unknown>, headers?: Record<string, string>}} [options]
+ */
 function makeRequest(path = "/api/chat", { body = { message: "Hello" }, headers = {} } = {}) {
   return new Request(`https://jevexa.test${path}`, {
     method: path.endsWith("/pricing") || path.endsWith("/config.js") || path.endsWith("/contacts") ? "GET" : "POST",
@@ -65,13 +69,16 @@ function makeContentRequest(body = contentRequestBody, headers = {}) {
 function mockFetch(handler, authHandler, accountPlan = "free", servicePricing = {}) {
   const originalFetch = globalThis.fetch;
   const calls = [];
-  globalThis.fetch = async (input, options = {}) => {
+  let failedAssertion;
+  const respond = async (input, options = {}) => {
     const url = new URL(input);
     calls.push({ url, options });
     if (url.pathname === "/auth/v1/user") {
       return authHandler ? authHandler(url, options, calls) : Response.json({ id: userId });
     }
-    if (url.pathname === "/rest/v1/user_credits") {
+    if ((options.method || "GET") === "GET" &&
+        (url.pathname === "/rest/v1/user_credits" ||
+          (url.pathname === "/rest/v1/profiles" && url.searchParams.get("select") === "plan"))) {
       return Response.json([{ plan: accountPlan }]);
     }
     if (url.pathname === "/rest/v1/jevexa_service_pricing"
@@ -95,10 +102,20 @@ function mockFetch(handler, authHandler, accountPlan = "free", servicePricing = 
     if (result) return result;
     assert.fail(`Unexpected request to ${url.pathname}`);
   };
+  // Production failover catches fetch errors. A fixture assertion must still fail the test.
+  globalThis.fetch = async (input, options) => {
+    try {
+      return await respond(input, options);
+    } catch (error) {
+      if (error?.code === "ERR_ASSERTION") failedAssertion ??= error;
+      throw error;
+    }
+  };
   return {
     calls,
     restore() {
       globalThis.fetch = originalFetch;
+      if (failedAssertion) throw failedAssertion;
     }
   };
 }
@@ -443,6 +460,59 @@ test("Worker refuses to mix production and staging Supabase configuration", asyn
   assert.equal(missingEnvironment.status, 503);
 });
 
+test("Supabase public config rejects elevated keys and ambiguous project URLs", async () => {
+  const claims = Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url");
+  for (const change of [
+    { SUPABASE_ANON_KEY: "sb_secret_fixture-only" },
+    { SUPABASE_ANON_KEY: "eyJ0eXAiOiJKV1QifQ." + claims + ".fixture" },
+    { SUPABASE_URL: env.SUPABASE_URL + "/private" },
+    { SUPABASE_URL: env.SUPABASE_URL + "?other=fixture" },
+    { SUPABASE_URL: env.SUPABASE_URL + ":8443" }
+  ]) {
+    const response = await worker.fetch(makeRequest("/config.js"), { ...env, ...change });
+    assert.equal(response.status, 503);
+    assert.doesNotMatch(await response.text(), /fixture|sb_secret/);
+  }
+});
+
+test("Supabase opaque project keys use apikey while the user's bearer session stays separate", async () => {
+  const mock = mockFetch(url => {
+    assert.equal(url.pathname, "/rest/v1/credit_reservations");
+    return Response.json([]);
+  });
+  try {
+    const settings = { ...env, SUPABASE_ANON_KEY: "sb_publishable_fixture", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_fixture" };
+    const response = await worker.fetch(makeRequest("/api/credits/reconcile", { body: { requestId } }), settings);
+    assert.equal(response.status, 200);
+    assert.equal(mock.calls.length, 2);
+    const [auth, db] = mock.calls.map(call => call.options);
+    assert.equal(auth.headers.get("apikey"), settings.SUPABASE_ANON_KEY);
+    assert.equal(auth.headers.get("Authorization"), "Bearer test-user-token");
+    assert.equal(db.headers.get("apikey"), settings.SUPABASE_SERVICE_ROLE_KEY);
+    assert.equal(db.headers.has("Authorization"), false);
+    assert.ok(mock.calls.every(call => call.options.redirect === "error"));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("provider errors cannot echo sensitive response text into logs or guest replies", async () => {
+  const mock = mockFetch(() => Response.json({error: {message: "sensitive-upstream-fixture"}}, {status: 401}));
+  const logs = [];
+  const original = console.error;
+  console.error = (...args) => logs.push(args.join(" "));
+  try {
+    const res = await worker.fetch(makeRequest("/api/guest/chat", {body:{message:"Hello"}}), env);
+    assert.equal(res.status, 503);
+    assert.ok(mock.calls.length > 0);
+    assert.doesNotMatch(await res.text(), /sensitive-upstream-fixture/);
+    assert.equal(logs.some(entry => entry.includes("sensitive-upstream-fixture")), false);
+  } finally {
+    console.error = original;
+    mock.restore();
+  }
+});
+
 test("Safepay sandbox configuration is restricted to the verified staging project", async () => {
   const stagingResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
@@ -777,6 +847,39 @@ test("contact mail uses configured addresses, escapes HTML and reports provider 
   }
 });
 
+test("contact persistence uses lowercase Contacts columns and skips duplicate insert when savedToContacts is set", async () => {
+  const dbRows = [];
+  const mock = mockFetch((url, options) => {
+    if (url.hostname === "api.resend.com") return Response.json({ id: "accepted" });
+    assert.equal(url.pathname, "/rest/v1/Contacts");
+    dbRows.push(JSON.parse(options.body));
+    return Response.json([], { status: 201 });
+  });
+  try {
+    const directRes = await worker.fetch(makeRequest("/api/contact", {
+      body: { name: "Sam Lee", email: "sam@example.test", company: "Acme", message: "Demo inquiry" },
+      headers: { "CF-Connecting-IP": "192.0.2.50" }
+    }), env);
+    assert.equal(directRes.status, 200);
+    assert.equal(dbRows.length, 1);
+    assert.deepEqual(dbRows[0], [{
+      name: "Sam Lee",
+      email: "sam@example.test",
+      phone: "Acme",
+      message: "[Acme] Demo inquiry"
+    }]);
+
+    const dedupRes = await worker.fetch(makeRequest("/api/contact", {
+      body: { name: "Sam Lee", email: "sam@example.test", company: "Acme", message: "Demo inquiry", savedToContacts: true },
+      headers: { "CF-Connecting-IP": "192.0.2.51" }
+    }), env);
+    assert.equal(dedupRes.status, 200);
+    assert.equal(dbRows.length, 1);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("public support ticket submission persists details and notifies the human agent", async () => {
   let notified = false;
   const mock = mockFetch((url, options) => {
@@ -824,7 +927,25 @@ test("support tickets reject invalid fields before database or email requests", 
   }
 });
 
-test("public support AI uses a guarded Jevexa support prompt and the free OpenRouter tier", async () => {
+test("OpenRouter free-only mode never retries with a billable model", async () => {
+  const models = [];
+  const mock = mockFetch((url, options) => {
+    models.push(JSON.parse(options.body).model);
+    return Response.json({ error: { message: "Unavailable" } }, { status: 503 });
+  });
+  try {
+    await worker.fetch(makeRequest("/api/support/ai", {
+      body: { message: "How can I start a chat?" },
+      headers: { "CF-Connecting-IP": "192.0.2.19" }
+    }), { ...env, OPENROUTER_FREE_ONLY: "true" });
+    assert.deepEqual(models, ["openrouter/free"]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("public support AI uses a guarded Jevexa support prompt and returns the OpenRouter Lite answer", async () => {
+  const answer = "The credit history shows usage. Talk to Human for account-specific help.";
   const mock = mockFetch((url, options) => {
     assert.equal(url.hostname, "openrouter.ai");
     const body = JSON.parse(options.body);
@@ -832,8 +953,8 @@ test("public support AI uses a guarded Jevexa support prompt and the free OpenRo
     assert.match(body.messages[0].content, /You are Jevexa Support AI/);
     assert.match(body.messages[0].content, /NEVER claim to be human/);
     assert.match(body.messages[0].content, /Always offer 'Talk to Human'/);
-    assert.equal(body.max_tokens, 350);
-    return Response.json({ choices: [{ message: { content: "Credits are used per AI message. Talk to Human if you need account-specific help." } }] });
+    assert.equal(body.max_tokens, 320);
+    return Response.json({ choices: [{ message: { content: answer } }] });
   });
   try {
     const response = await worker.fetch(makeRequest("/api/support/ai", {
@@ -842,7 +963,8 @@ test("public support AI uses a guarded Jevexa support prompt and the free OpenRo
     }), env);
     const payload = await response.json();
     assert.equal(response.status, 200);
-    assert.match(payload.reply, /credits/i);
+    assert.equal(payload.reply, answer);
+    assert.equal(mock.calls.length, 1);
   } finally {
     mock.restore();
   }
@@ -862,8 +984,8 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<pre id="contentOutput"/);
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
-  const creditsIdx = Math.max(html.indexOf('<script defer src="/assets/js/credits.min.js?v=r13-20261211"></script>'), html.indexOf('<script src="/credits.js"></script>'));
-  const contentIdx = Math.max(html.indexOf('<script defer src="/assets/js/content.min.js?v=r13-20261211"></script>'), html.indexOf('<script src="/content.js"></script>'));
+  const creditsIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/credits\.min\.js\?v=[\w-]+|credits\.js)"><\/script>/);
+  const contentIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/content\.min\.js\?v=[\w-]+|content\.js)"><\/script>/);
   assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
@@ -1038,6 +1160,123 @@ test("staging integration suite is pinned to the verified staging project", asyn
   assert.match(integration, /EXPECTED_STAGING_PROJECT_HOST = "qibnzlmgewlwzdrihcrs\.supabase\.co"/);
   assert.match(integration, /projectUrl\.origin === "https:\/\/" \+ EXPECTED_STAGING_PROJECT_HOST/);
   assert.match(integration, /JEVEXA_STAGING_CONFIRM === "jevexa-staging"/);
+});
+
+test("memory outages never masquerade as empty lists or permit an unchecked insert", async () => {
+  const mock = mockFetch(() => Response.json({ code: "PGRST205" }, { status: 404 }));
+  try {
+    const read = await worker.fetch(new Request("https://jevexa.test/api/memories", {
+      headers: { Authorization: "Bearer test-user-token" }
+    }), env);
+    const create = await worker.fetch(makeRequest("/api/memories", { body: { content: "a local note" } }), env);
+    assert.equal(read.status, 503);
+    assert.equal((await read.json()).memories, undefined);
+    assert.equal(create.status, 503);
+    assert.equal(mock.calls.some(call => call.options.method === "POST"), false);
+  } finally { mock.restore(); }
+});
+
+test("memory creation uses the device UUID and authenticated owner without upserting", async () => {
+  const mock = mockFetch((url, options) => {
+    assert.equal(url.pathname, "/rest/v1/user_memories");
+    if (options.method !== "POST") return Response.json([]);
+    const input = JSON.parse(options.body);
+    assert.equal(input.user_id, userId);
+    assert.equal(input.id, requestId);
+    assert.equal(url.searchParams.has("on_conflict"), false);
+    return Response.json([input], { status: 201 });
+  });
+  try {
+    const res = await worker.fetch(makeRequest("/api/memories", {
+      body: { id: requestId, content: "test only", user_id: "not-the-owner" }
+    }), env);
+    assert.equal(res.status, 201);
+    assert.equal((await res.json()).memory.id, requestId);
+    const bad = await worker.fetch(makeRequest("/api/memories", {
+      body: { id: "invalid", content: "test only" }
+    }), env);
+    assert.equal(bad.status, 400);
+  } finally { mock.restore(); }
+});
+
+test("a late memory read or queued write cannot cross an account switch", async () => {
+  const src = await readFile(new URL("../credits.js", import.meta.url), "utf8");
+  /** @type {(value: Response) => void} */
+  let resolve;
+  const promise = new Promise(complete => { resolve = complete; });
+  const requests = [];
+  const saved = new Map();
+  const session = { user: { id: "owner" }, access_token: "fixture" };
+  const context = {
+    window: { supabaseClient: { auth: { getSession: async () => ({ data: { session } }) } } },
+    localStorage: { getItem: key => saved.get(key), setItem: (k, v) => saved.set(k, v) },
+    fetch: (path, options) => { requests.push(options.method || "GET"); return promise; },
+    document: { getElementById: () => null },
+    historyUserId: "owner", userMemories: [], memoryRevision: 0, memoryWrites: new Map(),
+    memoriesKey: id => id, renderMemoriesUI() {}, setStatus() {}
+  };
+  runInNewContext(src.slice(src.indexOf("    function loadMemories("), src.indexOf("    function renderMemoriesUI("))
+    + src.slice(src.indexOf("    async function syncMemoryToServer("), src.indexOf("    function getActiveMemoriesList(")), context);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  context.loadMemories("owner");
+  await flush();
+  assert.deepEqual(requests, ["GET"]);
+  context.syncMemoryToServer("POST", { content: "original account" });
+  context.historyUserId = session.user.id = "second";
+  context.userMemories = [{ id: "local", content: "second account" }];
+  resolve(Response.json({ ok: true, memories: [{ id: requestId, content: "original account" }] }));
+  await flush();
+  assert.deepEqual(requests, ["GET"]);
+  assert.equal(context.userMemories.length, 1);
+  assert.equal(saved.size, 0);
+  await Promise.all(["POST", "PUT", "DELETE"].map(method => context.syncMemoryToServer(method, { id: requestId })));
+  assert.deepEqual(requests, ["GET", "POST", "PUT", "DELETE"]);
+  assert.equal(context.memoryWrites.size, 0);
+});
+
+test("zero image quota gives actionable JSON and stream errors with accurate release status", async () => {
+  let releases = 0;
+  const mock = mockFetch(url => {
+    if (url.pathname.endsWith("/jevexa_credit_reserve")) {
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+    }
+    if (url.pathname.endsWith("/jevexa_credit_release")) {
+      releases++;
+      return Response.json({ ok: releases < 3, balance: 100 });
+    }
+    if (url.hostname === "generativelanguage.googleapis.com") {
+      return Response.json({ error: { message: "Quota exceeded for metric: PRIVATE_DETAILS, limit: 0, model: fixture" } },
+        { status: 429 });
+    }
+    assert.fail("Unexpected path " + url.pathname);
+  });
+  try {
+    for (const stream of [false, true, true]) {
+      const res = await worker.fetch(makeRequest("/api/chat", { body: { message: "/image blue sky", stream } }),
+        { ...env, IMAGE_GENERATION_ENABLED: "true", GEMINI_API_KEY: "fixture", OPENROUTER_API_KEY: "" });
+      assert.equal(res.status, stream ? 200 : 429);
+      const text = await res.text();
+      assert.doesNotMatch(text, /PRIVATE_DETAILS|try again shortly/i);
+      assert.match(text, releases < 3 ? /image.*quota.*released/i : /reconciliation/i);
+      assert.equal(text.includes("image_quota_unavailable"), releases < 3);
+      if (stream) assert.match(text, releases < 3 ? /"released":true/ : /"released":false/);
+    }
+    assert.equal(releases, 3);
+  } finally { mock.restore(); }
+});
+
+test("CRM outages do not replace saved records with a successful empty list", async () => {
+  const mock = mockFetch(() => Response.json({code: "PGRST205"}, { status: 404 }));
+  try {
+    for (const resource of ["leads", "contacts"]) {
+      const request = new Request("https://jevexa.test/api/crm/" + resource, {
+        headers: {Authorization: "Bearer test-user-token"}
+      });
+      const response = await worker.fetch(request, env);
+      assert.equal(response.status, 503);
+      assert.equal((await response.json())[resource], undefined);
+    }
+  } finally { mock.restore(); }
 });
 
 test("admin contacts fail closed without server-side admin configuration", async () => {
@@ -1248,6 +1487,160 @@ test("chat releases a reservation whose amount differs from fixed tier pricing",
     assert.match(payload.error, /no charge was made/i);
     assert.equal(releaseCount, 1);
     assert.equal(mock.calls.some(call => call.url.hostname === "openrouter.ai"), false);
+  } finally {
+    mock.restore();
+  }
+});
+
+const challengeEnv = {
+  ...env,
+  JEVEXA_ENVIRONMENT: "staging",
+  SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
+  TURNSTILE_SITE_KEY: "fixture-public",
+  TURNSTILE_SECRET_KEY: "fixture-private",
+  TURNSTILE_ENABLED: "true"
+};
+
+test("Turnstile requires separate production opt-in and never exposes its secret", async () => {
+  async function config(settings) {
+    const response = await worker.fetch(makeRequest("/config.js"), settings);
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    assert.doesNotMatch(text, /fixture-private/);
+    return JSON.parse(text.split("=", 2)[1].replace(/;$/, ""));
+  }
+  for (const settings of [
+    { ...challengeEnv, TURNSTILE_ENABLED: "false" },
+    { ...challengeEnv, ...env, TURNSTILE_AUTH_ENABLED: "true" }
+  ]) {
+    const flags = await config(settings);
+    assert.equal(flags.turnstileEnabled, false);
+    assert.equal(flags.turnstileAuthEnabled, false);
+    assert.equal(flags.turnstileSiteKey, null);
+  }
+  const chat = await config(challengeEnv);
+  assert.equal(chat.turnstileEnabled, true);
+  assert.equal(chat.turnstileAuthEnabled, false);
+  assert.equal(chat.turnstileSiteKey, "fixture-public");
+  const auth = await config({ ...challengeEnv, TURNSTILE_ENABLED: "false", TURNSTILE_AUTH_ENABLED: "true" });
+  assert.equal(auth.turnstileAuthEnabled, true);
+  assert.equal(auth.turnstileEnabled, false);
+  const production = { ...challengeEnv, ...env, TURNSTILE_PRODUCTION_ENABLED: "true" };
+  const enabled = await config(production);
+  assert.equal(enabled.turnstileEnabled, true);
+  assert.equal(enabled.turnstileAuthEnabled, false);
+  const invalid = await worker.fetch(makeRequest("/api/auth/turnstile", { body: {} }), production);
+  assert.equal(invalid.status, 403);
+  const missing = await worker.fetch(makeRequest("/api/auth/turnstile", { body: {} }),
+    { ...production, TURNSTILE_SECRET_KEY: "" });
+  assert.equal(missing.status, 503);
+});
+
+test("Turnstile diagnostic distinguishes a skipped check from a valid staging auth action", async () => {
+  const mock = mockFetch((url, options) => {
+    assert.equal(url.hostname, "challenges.cloudflare.com");
+    return Response.json({ success: true, hostname: "jevexa.test", action: options.body.get("response") });
+  });
+  try {
+    const verify = async (settings, token) =>
+      worker.fetch(makeRequest("/api/auth/turnstile", { body: { token } }), settings);
+    assert.deepEqual(await (await verify(env, "auth")).json(), { ok: true, skipped: true });
+    assert.equal(mock.calls.length, 0);
+    assert.equal((await verify(challengeEnv, "chat")).status, 403);
+    assert.deepEqual(await (await verify(challengeEnv, "auth")).json(), { ok: true, skipped: false });
+    assert.equal(mock.calls.length, 2);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("Turnstile rejects invalid chat proofs and outages before any reservation or AI request", async () => {
+  const mock = mockFetch((url, options) => {
+    const proof = options.body.get("response");
+    if (proof === "down") return new Response(null, { status: 503 });
+    if (proof === "malformed") return Response.json({});
+    if (proof === "reused") return Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] });
+    return Response.json({ success: true, hostname: proof === "wrong-site" ? "other.test" : "jevexa.test",
+      action: proof === "wrong-action" ? "auth" : "chat" });
+  }, () => Response.json({ id: crypto.randomUUID() }));
+  try {
+    for (const [token, expected] of [["", 403], ["a".repeat(2049), 403], ["reused", 403],
+      ["wrong-site", 403], ["wrong-action", 403], ["down", 503], ["malformed", 503], ["missing-secret", 503]]) {
+      const response = await worker.fetch(makeRequest("/api/chat", {
+        body: { message: "Hello", turnstileToken: token }
+      }), token === "missing-secret" ? { ...challengeEnv, TURNSTILE_SECRET_KEY: "" } : challengeEnv);
+      assert.equal(response.status, expected);
+    }
+    const checks = mock.calls.filter(({url}) => url.pathname !== "/auth/v1/user");
+    assert.equal(checks.length, 5);
+    assert.ok(checks.every(({url}) => url.href === "https://challenges.cloudflare.com/turnstile/v0/siteverify"));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("Turnstile verifies one chat token before reserving credit and keeps it out of downstream requests", async () => {
+  const steps = [];
+  const mock = mockFetch((url, options) => {
+    if (url.hostname === "challenges.cloudflare.com") {
+      assert.equal(options.redirect, "error");
+      assert.equal(options.body.get("response"), "single-use-proof");
+      assert.equal(options.body.get("secret"), challengeEnv.TURNSTILE_SECRET_KEY);
+      steps.push("verify");
+      return Response.json({ success: true, hostname: "jevexa.test", action: "chat" });
+    }
+    if (url.pathname.endsWith("/jevexa_credit_reserve")) {
+      steps.push("reserve");
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+    }
+    if (url.hostname === "openrouter.ai") {
+      steps.push("generate");
+      return Response.json({ choices: [{ message: { content: "OK" } }], usage: { total_tokens: 20 } });
+    }
+    if (url.pathname.endsWith("/jevexa_credit_settle")) {
+      steps.push("settle");
+      return Response.json({ ok: true, charged_credits: 1, total_charged_credits: 1, balance: 99 });
+    }
+  }, () => Response.json({ id: crypto.randomUUID() }));
+  try {
+    const response = await worker.fetch(makeRequest("/api/chat", {
+      body: { message: "Hello", turnstileToken: "single-use-proof" }
+    }), challengeEnv);
+    assert.equal(response.status, 200);
+    assert.deepEqual(steps, ["verify", "reserve", "generate", "settle"]);
+    for (const call of mock.calls) {
+      if (call.url.hostname !== "challenges.cloudflare.com") {
+        assert.doesNotMatch(JSON.stringify(call), /single-use-proof|fixture-private/);
+      }
+    }
+  } finally {
+    mock.restore();
+  }
+});
+
+test("reconciliation reports the full debit to its owner and never leaks provider metadata", async () => {
+  const row = { status: "settled", charged_credits: 1, provider_usage: { extra_credits: 2, internal: "private" } };
+  let rows = [row];
+  const mock = mockFetch((url, options) => {
+    assert.equal(url.pathname, "/rest/v1/credit_reservations");
+    assert.equal(options.method || "GET", "GET");
+    assert.equal(url.searchParams.get("user_id"), "eq." + userId);
+    assert.equal(url.searchParams.get("request_id"), "eq." + requestId);
+    assert.equal(url.searchParams.get("select"), "status,charged_credits,provider_usage");
+    return Response.json(rows);
+  });
+  try {
+    const reconcile = () => worker.fetch(makeRequest("/api/credits/reconcile", { body: { requestId } }), env);
+    const result = await (await reconcile()).json();
+    assert.equal(result.chargedCredits, 3);
+    assert.equal(result.status, "settled");
+    assert.doesNotMatch(JSON.stringify(result), /provider_usage|private/);
+    row.provider_usage = null;
+    assert.equal((await (await reconcile()).json()).chargedCredits, 1);
+    row.provider_usage = { extra_credits: -1, internal: "private" };
+    assert.equal((await reconcile()).status, 503);
+    rows = [];
+    assert.equal((await (await reconcile()).json()).status, "missing");
   } finally {
     mock.restore();
   }
@@ -6386,11 +6779,40 @@ test("Token & Weight-Based Credit System: dynamic token calculations, workload m
   assert.match(workerJs, /async function settleServiceCredits\(/);
 });
 
+test("OCR reports the same weighted token count to the ledger and the user", async () => {
+  let recorded = 0;
+  const mock = mockFetch((url, options) => {
+    if (url.pathname.endsWith("/jevexa_credit_reserve")) {
+      return Response.json({ ok: true, status: "reserved", reserved_credits: 2, balance: 98 });
+    }
+    if (url.hostname === "openrouter.ai") {
+      return Response.json({ choices: [{message:{content: '{"total":25}'}}], usage:{total_tokens:1600} });
+    }
+    if (url.pathname.endsWith("/jevexa_credit_settle")) {
+      recorded = JSON.parse(options.body).p_usage_tokens;
+      return Response.json({ok: true, charged_credits: 2, balance: 98});
+    }
+  });
+  try {
+    const response = await worker.fetch(makeRequest("/api/ocr/extract", {
+      body: { requestId, documentType: "invoice", documentText: "Invoice 1234, total due USD 25.00", currency: "USD" }
+    }), env);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.tokensUsed, 2000); // 1,600 measured tokens at the OCR factor of 1.25
+    assert.equal(recorded, result.tokensUsed);
+  } finally { mock.restore(); }
+});
+
 test("End-to-End API Handlers: Unlocked tools enforce reservations, settle token-weighted credits, and return balance metadata", async () => {
   let settledUsageTokens = null;
   let settledRequestId = null;
 
   const mock = mockFetch(async (url, options) => {
+    if (url.hostname === "openrouter.ai" && url.pathname === "/api/v1/chat/completions") {
+      // Exercise these tools' deterministic fallback explicitly.
+      return Response.json({ error: { message: "Fixture provider unavailable" } }, { status: 503 });
+    }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const body = JSON.parse(options.body);
       return Response.json({
@@ -7506,4 +7928,109 @@ test("team directory outages keep legacy member records intact", async () => {
   } finally {
     mock.restore();
   }
+});
+
+test("OCR, Social and Analytics reserve sufficient headroom and retry capped settlement on strict reserve-exceeded errors", async () => {
+  const reservedEstimates = [];
+  const settleCalls = [];
+  const mock = mockFetch((url, options) => {
+    if (url.pathname.endsWith("/jevexa_credit_reserve")) {
+      const args = JSON.parse(options.body);
+      reservedEstimates.push({ service: args.p_service, tokens: args.p_estimated_tokens });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 2, balance: 98 });
+    }
+    if (url.hostname === "openrouter.ai") {
+      return Response.json({
+        choices: [{ message: { content: '{"vendor":"Lahore Mills","total":4800}' } }],
+        usage: { total_tokens: 2400 }
+      });
+    }
+    if (url.pathname.endsWith("/jevexa_credit_settle")) {
+      const args = JSON.parse(options.body);
+      settleCalls.push(args.p_usage_tokens);
+      if (settleCalls.length === 1) {
+        return Response.json({ code: "P0001", message: "Measured usage exceeds reserved credits" }, { status: 400 });
+      }
+      return Response.json({ ok: true, charged_credits: 2, balance: 98, status: "settled" });
+    }
+  });
+  try {
+    const ocrRes = await worker.fetch(makeRequest("/api/ocr/extract", {
+      body: { requestId, documentType: "invoice", documentText: "Invoice 100 Total 4800", currency: "PKR" }
+    }), env);
+    assert.equal(ocrRes.status, 200);
+    assert.deepEqual(settleCalls, [3000, 2000]);
+
+    const socialRes = await worker.fetch(makeRequest("/api/social/generate", {
+      body: { requestId, platform: "twitter", topic: "Launch fast." }
+    }), env);
+    assert.equal(socialRes.status, 200);
+
+    const analyticsRes = await worker.fetch(makeRequest("/api/analytics/report", {
+      body: { requestId, businessType: "saas", timeframe: "30d", metrics: { revenue: 1000, expenses: 400 } }
+    }), env);
+    assert.equal(analyticsRes.status, 200);
+
+    assert.ok(reservedEstimates.find(r => r.service === "document_ocr").tokens >= 3000);
+    assert.ok(reservedEstimates.find(r => r.service === "social_assistant").tokens >= 2000);
+    assert.ok(reservedEstimates.find(r => r.service === "business_analytics").tokens >= 2000);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("OpenRouter free-only mode retries once on empty 200 content without hitting billable models", async () => {
+  const models = [];
+  let calls = 0;
+  const mock = mockFetch((url, options) => {
+    models.push(JSON.parse(options.body).model);
+    calls += 1;
+    if (calls === 1) {
+      return Response.json({ choices: [{ message: { content: "" } }] });
+    }
+    return Response.json({
+      choices: [{ message: { content: "Recovered on free pool retry." } }],
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+    });
+  });
+  try {
+    const res = await worker.fetch(makeRequest("/api/support/ai", {
+      body: { message: "How do welcome credits work?" },
+      headers: { "CF-Connecting-IP": "192.0.2.88" }
+    }), { ...env, OPENROUTER_FREE_ONLY: "true" });
+    assert.equal(res.status, 200);
+    assert.deepEqual(models, ["openrouter/free", "openrouter/free"]);
+    const payload = await res.json();
+    assert.match(payload.reply, /Recovered on free pool retry/);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("flagship UI and performance fixes coalesce guest status fetches and enforce semantic landmarks", async () => {
+  const [scriptJs, creditsJs, contentJs, indexHtml, pricingHtml, adminHtml, checkoutHtml, stylesCss] = await Promise.all([
+    readFile(new URL("../script.js", import.meta.url), "utf8"),
+    readFile(new URL("../credits.js", import.meta.url), "utf8"),
+    readFile(new URL("../content.js", import.meta.url), "utf8"),
+    readFile(new URL("../index.html", import.meta.url), "utf8"),
+    readFile(new URL("../pricing.html", import.meta.url), "utf8"),
+    readFile(new URL("../admin.html", import.meta.url), "utf8"),
+    readFile(new URL("../checkout.html", import.meta.url), "utf8"),
+    readFile(new URL("../styles.css", import.meta.url), "utf8")
+  ]);
+  assert.match(scriptJs, /window\.JEVEXA_GET_GUEST_STATUS/);
+  assert.match(scriptJs, /window\.JEVEXA_SET_GUEST_TOOL_COUNT/);
+  assert.match(creditsJs, /window\.JEVEXA_GET_GUEST_STATUS/);
+  assert.match(contentJs, /window\.JEVEXA_GET_GUEST_STATUS/);
+  const homeDesc = indexHtml.match(/<meta name="description" content="([^"]*)">/)?.[1] || "";
+  assert.ok(scriptJs.includes(homeDesc), "script.js homepage meta description must match index.html");
+  const checkoutDesc = checkoutHtml.match(/<meta name="description" content="([^"]*)">/)?.[1] || "";
+  assert.ok(checkoutDesc.length <= 165, `checkout description too long (${checkoutDesc.length})`);
+  assert.match(indexHtml, /<h2 class="sr-only">Quick Workspace Launcher<\/h2>/);
+  assert.match(pricingHtml, /<h2 class="sr-only">Compare Plans/);
+  assert.match(adminHtml, /<main id="main">[\s\S]*<\/main>/);
+  assert.match(adminHtml, /<a class="skip-link" href="#main">/);
+  assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexaai\.com\/admin">/);
+  assert.match(stylesCss, /\.ocr-browse-text\s*\{[\s\S]*?min-height:\s*26px;/);
+  assert.match(stylesCss, /\.showcase-launch\s*\{[\s\S]*?min-height:\s*28px;/);
 });

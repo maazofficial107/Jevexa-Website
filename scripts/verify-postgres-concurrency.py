@@ -1,6 +1,7 @@
 """Run independent PostgreSQL sessions against a new, private local cluster."""
 
 import argparse
+import csv
 import json
 import os
 from pathlib import Path
@@ -40,12 +41,109 @@ def credit_fixture():
     parts.append("grant select on public.user_credits, public.credit_transactions, "
                  "public.credit_reservations to authenticated;")
     signup = (SQL / "complete_credit_and_saas_schema.sql").read_text(encoding="utf-8")
+    # Start with the legacy server grant observed in staging.
+    parts.append("grant select on public.jevexa_service_pricing to service_role;")
     start = signup.index("create or replace function public.handle_new_jevexa_user()")
     parts.append(signup[start:signup.index("-- Backfill", start)])
     return "\n".join(parts)
 
 
-def verify(bin_dir, root):
+def replay_inspection(sql, inspection, scaffold, catalog, grants, workspaces, rates):
+    # Input rows are only compared as data, never interpolated into SQL.
+    with inspection.open("r", encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.reader(file))
+    assert rows[0] == ["kind", "object_name", "result"]
+    expected = sorted("|".join(row) for row in rows[1:])
+    assert len(expected) == len({tuple(row[:2]) for row in rows[1:]}) == 33
+
+    def body(source):
+        assert source.count("begin;") == source.count("rollback;") == 1
+        assert "commit;" not in source.lower()
+        return source.split("begin;", 1)[1].split("rollback;", 1)[0]
+
+    # Exercise the exact three proposed repairs together. Simulate permissive
+    # defaults for NEW tables and require the plan to narrow them explicitly.
+    a, b, lead, sequence, usage = [str(uuid4()) for _ in range(5)]
+    snapshot = """
+        select jsonb_build_array(
+          (select jsonb_agg(to_jsonb(t) order by id) from auth.users t),
+          (select jsonb_agg(to_jsonb(t) order by user_id) from user_credits t),
+          (select jsonb_agg(to_jsonb(t) order by id) from credit_transactions t),
+          (select jsonb_agg(to_jsonb(t) order by id) from credit_reservations t));
+    """
+    before = scaffold + f"""
+        insert into auth.users values ('{a}','a@example.test','{{}}'),('{b}','b@example.test','{{}}');
+        do $$ begin
+          perform jevexa_credit_reserve('{a}','{usage}','ai_chat',1000);
+          perform jevexa_credit_release('{a}','{usage}');
+        end $$;
+        alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
+    """
+    # Chat upserts need the signed-in owner. Other writes are via the Worker.
+    fixtures = f"""
+        set local role service_role;
+        insert into user_memories(user_id,content) values ('{a}','private');
+        insert into support_tickets(user_id,subject,message) values ('{a}','probe','private');
+        insert into team_members(workspace_user_id,name,email) values ('{a}','test','m@example.test');
+        insert into crm_leads(id,user_id,name) values ('{lead}','{a}','test');
+        insert into outreach_sequences(id,user_id,lead_id) values ('{sequence}','{a}','{lead}');
+        select jevexa_mark_outreach_sent('{a}','{sequence}','{lead}');
+        select jevexa_mark_outreach_sent('{a}','{sequence}','{lead}');
+        select jevexa_mark_outreach_sent('{b}','{sequence}','{lead}');
+        set constraints all immediate;
+        do $$ begin
+          begin
+            insert into crm_activities(user_id,lead_id,description) values ('{b}','{lead}','probe');
+            raise exception 'Activity ownership check failed';
+          exception when foreign_key_violation then null; end;
+          begin
+            insert into outreach_sequences(user_id,lead_id) values ('{b}','{lead}');
+            raise exception 'Sequence ownership check failed';
+          exception when foreign_key_violation then null; end;
+        end $$;
+        reset role;
+        set local role authenticated;
+        set local request.jwt.claim.sub='{a}';
+        insert into chat_sessions(id,user_id) values ('private','{a}')
+          on conflict (id) do update set title=excluded.title;
+    """
+    tables = ["chat_sessions", "user_memories", "support_tickets", "team_members",
+              "crm_leads", "crm_activities", "outreach_sequences"]
+    visibility = "select current_user || ':' || " + "||','||".join(f"(select count(*) from {t})" for t in tables) + ";"
+    isolation = f"""
+        set local request.jwt.claim.sub='{b}';
+        do $$ begin
+          begin
+            insert into chat_sessions(id,user_id) values ('private','{b}')
+              on conflict (id) do update set user_id=excluded.user_id;
+            raise exception 'Chat takeover was allowed';
+          exception when insufficient_privilege then null; end;
+        end $$;
+    """
+    acl = """
+        select bool_and(
+          not has_table_privilege('anon', oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')
+          and not has_table_privilege('authenticated',oid,'TRUNCATE,REFERENCES,TRIGGER')
+          and not has_table_privilege('service_role',oid,'TRUNCATE,REFERENCES,TRIGGER')
+          and has_table_privilege('authenticated',oid,'INSERT')=(relname='chat_sessions')
+          and has_table_privilege('authenticated',oid,'UPDATE')=(relname='chat_sessions')
+          and has_table_privilege('authenticated',oid,'DELETE')=(relname='outreach_sequences'))
+        from pg_class where relnamespace='public'::regnamespace and relname in
+        ('chat_sessions','user_memories','support_tickets','team_members','crm_leads','crm_activities','outreach_sequences');
+    """
+    output = sql("\n".join([before, catalog, snapshot, body(grants), body(workspaces), body(rates),
+                             snapshot, catalog, acl, fixtures, visibility, isolation, visibility, "rollback;"])).splitlines()
+    assert sorted(output[:33]) == expected, "The input CSV no longer matches the modeled staging state"
+    assert output[33] == output[35] and output[34] == "t", "Credit access or snapshot mismatch"
+    assert sorted(output[36:69]) == sorted(row.rsplit("|", 1)[0] + "|ok" for row in expected)
+    assert output[69:] == ["t", "t", "t", "f", "authenticated:1,1,1,1,1,1,1",
+                          "authenticated:0,0,0,0,0,0,0"], output[69:]
+    assert sql("select count(*) from auth.users; select to_regclass('public.chat_sessions') is null;") == "0\nt"
+    print("PASS all 33 CSV entries reproduced, 33/33 repaired locally, unchanged fixture snapshots and rollback")
+    print("PASS seven owner-only reads, anonymous and client permissions, chat takeover denial, both FKs and RPC replay")
+
+
+def verify(bin_dir, root, inspection=None):
     def executable(name):
         return str(bin_dir / (name + ".exe" if os.name == "nt" else name))
 
@@ -124,10 +222,82 @@ def verify(bin_dir, root):
             "$$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;"
             "grant usage on schema auth to authenticated;")
         sql(credit_fixture())
+        # Model only the legacy argument count. The remote procedure body is unknown.
+        rates = Path(__file__).with_name("rehearse-staging-rates.sql").read_text(encoding="utf-8")
+        assert rates.strip().endswith("rollback;")
+        scaffold = """
+        begin;
+        alter function public.jevexa_credit_settle(uuid,uuid,integer,integer,jsonb)
+          rename to fixture_current_settle;
+        create function public.jevexa_credit_settle(p_user_id uuid, p_request_id uuid, p_usage_tokens integer)
+          returns jsonb language sql as $$select '{"legacy_signature":true}'::jsonb$$;
+        revoke all on function public.jevexa_credit_settle(uuid,uuid,integer) from public, anon, authenticated;
+        grant execute on function public.jevexa_credit_settle(uuid,uuid,integer) to service_role;
+        insert into public.jevexa_service_pricing(service_key,display_name,integration_status,credits_per_1000_tokens,enabled)
+          values ('ai_chat','Legacy','available',1,true);
+        """
+        fixture_id, usage_id = str(uuid4()), str(uuid4())
+        assertions = f"""
+        insert into auth.users values ('{fixture_id}','probe@example.test','{{}}');
+        select count(*) from jevexa_service_pricing where enabled;
+        select has_function_privilege('authenticated',
+          'public.jevexa_credit_settle(uuid,uuid,integer,integer,jsonb)', 'execute');
+        set local role service_role;
+        select jevexa_credit_settle('{fixture_id}','{usage_id}',1000)->>'legacy_signature';
+        select jevexa_credit_reserve('{fixture_id}','{usage_id}','ai_chat',50000)->>'reserved_credits';
+        select jevexa_credit_settle('{fixture_id}','{usage_id}',1000,2,'{{}}')->>'total_charged_credits';
+        select jevexa_credit_settle('{fixture_id}','{usage_id}',1000,2,'{{}}')->>'duplicate';
+        reset role;
+        select sum(amount) from credit_transactions where user_id='{fixture_id}';
+        rollback;
+        """
+        run_rates = rates.replace("begin;", scaffold, 1).replace("rollback;", assertions)
+        assert sql(run_rates).splitlines() == ["12", "f", "true", "1", "3", "true", "97"]
+        assert sql("select count(*) from jevexa_service_pricing; select count(*) from auth.users;") == "0\n0"
+        print("PASS 12 rates, distinct legacy and extended SQL calls, single surcharge, rollback with no data")
+        check = Path(__file__).with_name("verify-staging-schema.sql").read_text(encoding="utf-8")
+        missing_reads = [line for line in sql(check).splitlines() if line.endswith("|missing server access")]
+        assert len(missing_reads) == 3, missing_reads
+        grants = Path(__file__).with_name("rehearse-staging-credit-access.sql").read_text(encoding="utf-8")
+        assert grants.strip().endswith("rollback;") and sql(grants) == "t"
+        assert all(line in sql(check).splitlines() for line in missing_reads)
+        # Retain the grants only in this disposable local cluster for subsequent checks.
+        sql(grants.replace("rollback;", "commit;"))
+        print("PASS reproduced three server SELECT denials, proved scoped grants and verified rollback")
+        rehearsal = Path(__file__).with_name("rehearse-staging-workspaces.sql").read_text(encoding="utf-8")
+        assert rehearsal.strip().endswith("rollback;")
+        inspect = check.split("begin transaction read only;", 1)[1].split("commit;", 1)[0]
+        if inspection:
+            # Earlier tests retained server SELECT locally. Model the three absent
+            # grants inside the rolled-back fixture only.
+            baseline = scaffold + """
+            revoke select on user_credits,credit_transactions,credit_reservations from service_role;
+            """
+            replay_inspection(sql, inspection, baseline, inspect, grants, rehearsal, rates)
+        rows = sql(rehearsal.replace("rollback;", inspect + "\nrollback;")).splitlines()
+        assert len(rows) == 33 and all(row.endswith("|ok") for row in rows), rows
+        assert len([row for row in sql(check).splitlines() if row.startswith("table|") and row.endswith("|missing")]) == 7
         sql((SQL / "chat_sessions_migration.sql").read_text(encoding="utf-8"))
-        sql("grant select,insert,update on chat_sessions to authenticated;")
+        conflict = subprocess.run(cli, env=env, text=True, capture_output=True, timeout=20, input=rehearsal)
+        assert conflict.returncode and "Existing workspace object" in conflict.stderr
+        print("PASS seven-workspace rehearsal, 33 catalog results, rollback and refusal on existing table")
+        for schema in ("user_memories_migration.sql", "support_tickets_migration.sql"):
+            sql((SQL / schema).read_text(encoding="utf-8"))
+        before = sql(check).splitlines()
+        assert "access|chat_sessions|missing client read" in before
+        assert "access|user_memories|missing server access" in before
+        assert "table|team_members|missing" in before
+        print("PASS catalog detects missing tables and default-dependent chat and memory grants")
         for schema in ("crm_and_outreach.sql", "team_management.sql", "workspace_integrity.sql"):
             sql((SQL / "migrations" / schema).read_text(encoding="utf-8"))
+        access = (SQL / "migrations" / "workspace_access.sql").read_text(encoding="utf-8")
+        sql(access)
+        sql(access)
+        catalog = sql(check).splitlines()
+        assert len(catalog) == 33
+        for row in catalog:
+            assert row.endswith("|ok") or (row.startswith("foreign key|") and row.endswith("|new writes only")), row
+        print("PASS read-only catalog for 11 tables, 11 access checks, 6 function grants, 3 triggers and 2 owner constraints")
         owner, lead, seq = [str(uuid4()) for _ in range(3)]
         sql(f"insert into auth.users values ('{owner}','owner@example.test','{{}}');"
             "insert into jevexa_service_pricing(service_key,display_name,integration_status,credits_per_1000_tokens,enabled)"
@@ -217,6 +387,22 @@ def verify(bin_dir, root):
             assert result.returncode and reason in result.stderr, (reason, result.stderr)
 
         as_second = f"set local role authenticated; set local request.jwt.claim.sub='{second}';"
+        sql(f"insert into user_memories(user_id,content) values ('{owner}','Private test note');"
+            f"insert into support_tickets(user_id,subject,message) values ('{owner}','Fixture','Local test only');")
+        for identity, count in ((owner, "1"), (second, "0")):
+            assert sql(f"begin; set local role authenticated; set local request.jwt.claim.sub='{identity}';"
+                       "select count(*) from user_memories; select count(*) from support_tickets;"
+                       "rollback;").splitlines() == [count, count]
+        denied(as_second + f"insert into user_memories(user_id, content) values ('{owner}','test')", "permission denied")
+        denied(as_second + f"insert into user_memories(user_id, content) values ('{second}','test')", "permission denied")
+        denied(as_second + f"insert into team_members(workspace_user_id,name,email) values ('{second}','Test','t@example.test')", "permission denied")
+        assert sql(f"begin; {as_second} insert into chat_sessions(id,user_id,title) values ('chat-b','{second}','Updated') "
+                   "on conflict(id) do update set title=excluded.title returning title; rollback;") == "Updated"
+        assert sql(f"begin; set local role service_role; insert into user_memories(user_id,content) "
+                   f"values ('{second}','probe') returning content; rollback;") == "probe"
+        print("PASS signed-in chat upsert, server memory creation and denied client memory and roster writes")
+        denied(as_second + "insert into support_tickets(subject,message) values ('Fixture','test')", "permission denied")
+        print("PASS private memory and support-ticket visibility, cross-owner and direct ticket writes denied")
         assert sql(f"begin; {as_second} select user_id from user_credits; "
                    "select user_id from credit_transactions; select count(*) from credit_reservations; "
                    "rollback;").splitlines() == [second, second, "0"]
@@ -233,6 +419,86 @@ def verify(bin_dir, root):
         assert visible(owner) == ["chat-a", "1", "1"]
         assert visible(second) == ["chat-b", "0", "0"]
         print("PASS denied chat takeover, client outreach RPC and both cross-owner lead links")
+
+        # Settlement stores the base and the applied surcharge separately. Verify the
+        # total against the ledger even when three clients retry the same settlement.
+        surcharge_id = str(uuid4())
+        assert json.loads(sql(reserve(surcharge_id)))["ok"]
+        charge = f"select jevexa_credit_settle('{owner}','{surcharge_id}',1000,2,'{{}}'::jsonb)"
+        settled = rpc_race([charge] * 3)
+        assert sum(r["duplicate"] for r in settled) == 2
+        assert all(r["total_charged_credits"] == 3 for r in settled)
+        assert sql("select charged_credits + (provider_usage->>'extra_credits')::int "
+                   f"from credit_reservations where user_id='{owner}' and request_id='{surcharge_id}';") == "3"
+        assert sql(f"select amount from credit_transactions where user_id='{owner}' "
+                   f"and request_id='{surcharge_id}';") == "-3"
+        # Request IDs are scoped to the authenticated owner, even across replays.
+        assert json.loads(sql(f"select jevexa_credit_reserve('{second}','{surcharge_id}',"
+                              "'content_generation',1000);"))["duplicate"] is False
+        assert json.loads(sql(f"select jevexa_credit_release('{second}','{surcharge_id}');"))["ok"]
+        assert sql(f"select balance from user_credits where user_id='{second}';") == "100"
+        assert sql(f"select balance from user_credits where user_id='{owner}';") == "97"
+        print("PASS surcharge replay, owner-scoped request IDs and independent balances")
+
+        contested = str(uuid4())
+        assert json.loads(sql(reserve(contested)))["ok"]
+        outcomes = race(wallet, [
+            f"select jevexa_credit_settle('{owner}','{contested}',1000)",
+            f"select jevexa_credit_release('{owner}','{contested}')"
+        ])
+        status = sql(f"select status from credit_reservations where request_id='{contested}';")
+        assert status in ("settled", "released")
+        winner = 0 if status == "settled" else 1
+        assert outcomes[winner][0] == 0 and json.loads(outcomes[winner][1])["ok"]
+        loser = outcomes[1 - winner]
+        reason = "Settled usage cannot be released" if winner == 0 else "reservation is no longer active"
+        assert loser[0] != 0 and reason in loser[2], outcomes
+        expected = "96" if winner == 0 else "97"
+        assert sql(f"select balance from user_credits where user_id='{owner}';") == expected
+        assert sql(f"select sum(amount) from credit_transactions where user_id='{owner}';") == expected
+        assert sql("select count(*) from credit_reservations where status='reserved';") == "0"
+        print("PASS racing settlement and release have one final outcome, matching ledger and no holds")
+
+        # A 1.25 OCR workload factor turns 1,600 provider tokens into 2,000 billed units.
+        sql("insert into jevexa_service_pricing(service_key,display_name,integration_status,credits_per_1000_tokens,enabled)"
+            " values ('document_ocr','OCR','available',1,true);")
+        for estimated, debit in ((2000, 2), (1000, 1)):
+            rid = str(uuid4())
+            hold = json.loads(sql(f"select jevexa_credit_reserve('{second}','{rid}','document_ocr',{estimated});"))
+            assert hold["reserved_credits"] == debit
+            result = json.loads(sql(f"select jevexa_credit_settle('{second}','{rid}',2000);"))
+            assert result["charged_credits"] == debit
+            assert sql("select metadata->>'total_tokens' from credit_transactions "
+                       f"where user_id='{second}' and request_id='{rid}';") == "2000"
+        assert sql(f"select balance from user_credits where user_id='{second}';") == "97"
+        assert sql(f"select sum(amount) from credit_transactions where user_id='{second}';") == "97"
+        print("PASS full OCR usage recorded at both reservation sizes, charges capped by ledger")
+
+        # Only the current pricing seed, never the cleanup or other setup statements.
+        source = (SQL / "complete_credit_and_saas_schema.sql").read_text(encoding="utf-8")
+        start = source.index("insert into public.jevexa_service_pricing\n")
+        sql(source[start:source.index(";", start) + 1])
+        metered = ["content_generation", "mini_crm", "email_outreach", "document_ocr",
+                   "social_assistant", "business_analytics", "workflow_automation", "data_management"]
+        for charges in (dict.fromkeys(metered, 2), {"ai_chat": 1, "ai_chat_pro": 3, "ai_chat_max": 18, "ai_chat_ultra": 18}):
+            uid = str(uuid4())
+            sql(f"insert into auth.users values ('{uid}','{uid}@example.test','{{}}');")
+            balance = 100
+            for service, amount in charges.items():
+                rid = str(uuid4())
+                result = json.loads(sql(f"set role service_role; select jevexa_credit_reserve('{uid}','{rid}','{service}',2000);"))
+                assert result["reserved_credits"] == amount, service
+                settle_sql = f"set role service_role; select jevexa_credit_settle('{uid}','{rid}',1500);"
+                balance -= amount
+                for duplicate in (False, True):
+                    result = json.loads(sql(settle_sql))
+                    assert result["duplicate"] is duplicate and result["total_charged_credits"] == amount, service
+                    assert result["balance"] == balance
+                assert sql(f"select count(*)||','||sum(amount) from credit_transactions where user_id='{uid}' "
+                           f"and request_id='{rid}' and service='{service}';") == f"1,{-amount}"
+            assert sql(f"select sum(amount) from credit_transactions where user_id='{uid}';") == str(balance)
+            assert sql(f"select count(*) from credit_reservations where user_id='{uid}' and status!='settled';") == "0"
+        print("PASS eight metered workspaces and four chat tiers, single debits on replay, ledger totals and no holds")
     finally:
         subprocess.run([*control, "-m", "fast", "stop"], env=env, stdout=subprocess.DEVNULL, check=True)
 
@@ -240,8 +506,9 @@ def verify(bin_dir, root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pg-bin", type=Path, required=True, help="Directory containing initdb, pg_ctl and psql")
+    parser.add_argument("--inspection-csv", type=Path, help="Compare the 33 catalog results with an offline fixture")
     arguments = parser.parse_args()
     if not __debug__:
         raise SystemExit("Run with assertions enabled.")
     with tempfile.TemporaryDirectory(prefix="jevexa-concurrency-") as temporary:
-        verify(arguments.pg_bin.resolve(), Path(temporary))
+        verify(arguments.pg_bin.resolve(), Path(temporary), arguments.inspection_csv)

@@ -6,11 +6,49 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import http from "node:http";
 import os from "node:os";
+import vm from "node:vm";
 import { spawn } from "node:child_process";
 import worker from "../worker.js";
 
 const rootDir = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const readProjectFile = (rel) => fs.readFileSync(path.join(rootDir, rel), "utf8");
+
+test("Reset cooldown coalesces requests and respects Retry-After across reloads", async () => {
+  const src = readProjectFile("script.js");
+  const snippet = src.slice(src.indexOf("class ResetWaitError"), src.indexOf("let supabaseClient = null;"));
+  const saved = new Map();
+  let now = 1000000;
+  let sent = 0;
+  function load() {
+    return vm.runInNewContext(snippet + "\nsupabaseClient.auth.send = authFetch; requestPasswordReset", {
+      crypto: globalThis.crypto, TextEncoder, URL, location: { origin: "https://example.invalid" },
+      Date: class extends Date { static now() { return now; } },
+      localStorage: { getItem: k => saved.get(k), setItem: (k, v) => saved.set(k, v) },
+      getCanonicalAuthRedirectUrl: () => "https://example.invalid",
+      authCaptchaOptions: async () => ({}), withTimeout: p => p,
+      fetch: async () => ({ status: 429, url: "https://example.invalid/auth/v1/recover",
+        headers: new Headers({ "Retry-After": "125" }) }),
+      supabaseClient: { auth: { async resetPasswordForEmail() {
+        sent++;
+        if (sent > 1) return { error: null };
+        return { error: await this.send() };
+      } } }
+    });
+  }
+  const reset = load();
+  const email = "example@example.invalid";
+  const first = reset(email);
+  await assert.rejects(reset(email), /already in progress/);
+  await assert.rejects(first, /125 seconds/);
+  now += 61000;
+  await assert.rejects(load()(email.toUpperCase()), /64 seconds/);
+  assert.equal(sent, 1);
+  now += 64000;
+  await load()(email);
+  await assert.rejects(load()(email), /60 seconds/);
+  assert.equal(sent, 2);
+  assert.ok(!JSON.stringify([...saved]).includes(email));
+});
 
 function findBrowserExecutable() {
   const candidates = [
@@ -268,6 +306,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
             createClient(url) {
               return {
                 auth: {
+                  storageKey: STORAGE_KEY,
                   async getSession() {
                     return { data: { session: readStored() }, error: null };
                   },
@@ -279,7 +318,8 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
                     listeners.add(cb);
                     return { data: { subscription: { unsubscribe() { listeners.delete(cb); } } } };
                   },
-                  async signInWithPassword({ email, password }) {
+                  async signInWithPassword({ email, password, options }) {
+                    window.__captchaReceived = options?.captchaToken;
                     const r = await fetch(url + '/mock-auth/login', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
@@ -292,6 +332,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
                     return { data: { user: payload.session.user, session: payload.session }, error: null };
                   },
                   async signUp({ email, password, options }) {
+                    window.__captchaReceived = options?.captchaToken;
                     const r = await fetch(url + '/mock-auth/signup', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
@@ -306,6 +347,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
                     return { data: { user: payload.user, session: payload.session || null }, error: null };
                   },
                   async resetPasswordForEmail(email, options) {
+                    window.__captchaReceived = options?.captchaToken;
                     const r = await fetch(url + '/mock-auth/recover', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
@@ -326,7 +368,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
                     return { data: { user: payload.user }, error: null };
                   },
                   async signOut() {
-                    await fetch(url + '/mock-auth/logout', { method: 'POST' });
+                    if (readStored()?.access_token) await fetch(url + '/mock-auth/logout', { method: 'POST' });
                     writeStored(null);
                     emit('SIGNED_OUT', null);
                     return { error: null };
@@ -457,6 +499,11 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     }
 
     if ((p === "/mock-auth/logout" || p === "/auth/v1/logout") && req.method === "POST") {
+      if (p === "/auth/v1/logout" && !req.headers.authorization?.startsWith("Bearer ")) {
+        res.writeHead(401);
+        res.end();
+        return;
+      }
       authCalls.logout += 1;
       setTimeout(() => {
         res.writeHead(204);
@@ -504,8 +551,8 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       return;
     }
 
-    if (p === "/" || p === "/index.html" || p === "/login" || p === "/signup") {
-      let html = readProjectFile("index.html");
+    if (p === "/" || p === "/index.html" || p === "/login" || p === "/signup" || p === "/admin") {
+      let html = readProjectFile(p === "/admin" ? "admin.html" : "index.html");
       html = html
         .replace(/<script[^>]*@supabase\/supabase-js[^>]*><\/script>/i, '<script src="/mock-supabase.js"></script>')
         .replace(/<script[^>]*unpkg\.com\/aos[^>]*><\/script>/i, "");
@@ -621,6 +668,28 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     // Delayed valid login: check loading/disabled state & double-submit race protection
     serverDelayMs = 220;
     const callsBeforeLogin = authCalls.login;
+    const enableChallenge = () => cdp.eval(`
+      Object.assign(window.JEVEXA_SUPABASE_CONFIG, { turnstileAuthEnabled: true, turnstileSiteKey: 'fixture-public' });
+      window.__captchaReceived = null;
+      window.__authChecks = [];
+      window.turnstile = {
+        render(mount, opts) {
+          window.__authChecks.push(opts.action);
+          opts.callback('auth-proof');
+          return 'fixture-id';
+        },
+        remove() { window.__authChecks.push('removed'); }
+      };
+      void 0;
+    `);
+    const assertChallenge = async () => {
+      assert.deepEqual(await cdp.eval(`(() => {
+        window.JEVEXA_SUPABASE_CONFIG.turnstileAuthEnabled = false;
+        delete window.turnstile;
+        return [window.__captchaReceived, ...window.__authChecks, Boolean(document.getElementById('securityCheckDialog'))];
+      })()`), ["auth-proof", "auth", "removed", false]);
+    };
+    await enableChallenge();
     await cdp.eval(`
       document.getElementById('loginEmail').value = 'user@jevexaai.com';
       document.getElementById('loginPassword').value = 'Secret123!';
@@ -647,6 +716,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     })`);
     serverDelayMs = 0;
     assert.equal(authCalls.login - callsBeforeLogin, 1, "Double-submit must not trigger duplicate login API calls");
+    await assertChallenge();
 
     const postLoginUi = await cdp.eval(`({
       hasAccountUi: Boolean(document.getElementById('jevexaAccountUI')),
@@ -756,6 +826,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
 
     // Immediate session signup -> provisions 100 credits via /api/auth/bootstrap & logs in
     const bootstrapBefore = authCalls.bootstrap;
+    await enableChallenge();
     await cdp.eval(`
       document.getElementById('loginEmail').value = 'brandnew@jevexaai.com';
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
@@ -776,6 +847,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     assert.equal(afterSignupUi.credits, "100", "New signup must initialize 100 welcome credits");
     assert.equal(afterSignupUi.accountName, "Fresh User");
     assert.ok(authCalls.bootstrap > bootstrapBefore, "Signup must invoke /api/auth/bootstrap when credits row is missing");
+    await assertChallenge();
 
     // Sign back out cleanly
     await cdp.eval(`window.logoutUser()`);
@@ -806,6 +878,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     assert.match(rateErr, /Too many attempts/i);
 
     // Valid forgot password request
+    await enableChallenge();
     await cdp.eval(`
       document.getElementById('forgotResetEmail').value = 'user@jevexaai.com';
       document.getElementById('forgotPasswordForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
@@ -816,6 +889,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       text: document.getElementById('forgotResetStatus')?.textContent
     })`);
     assert.equal(resetSentMsg.state, "success");
+    await assertChallenge();
     assert.match(resetSentMsg.text, /Reset link sent to user@jevexaai\.com/i);
 
     // Password recovery form validation & submission
@@ -1010,6 +1084,20 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     assert.equal(modal320.boxFits, true, "Auth modal card must fit within 320px viewport");
     assert.equal(modal320.closeReachable, true, "Auth modal close button must be reachable at 320px");
 
+    // Admin uses its own form but the same staging Supabase CAPTCHA policy.
+    await goto(`${baseUrl}/admin`, "Boolean(document.getElementById('loginForm'))");
+    await enableChallenge();
+    const adminCalls = authCalls.login;
+    await cdp.eval(`(async () => {
+      document.getElementById('email').value = 'invalid@example.test';
+      document.getElementById('password').value = 'fixture-only';
+      const form = document.getElementById('loginForm');
+      for (let i = 0; i < 2; i++) form.dispatchEvent(new Event('submit', { cancelable: true }));
+      for (let i = 0; i < 100 && !document.getElementById('loginError').textContent; i++)
+        await new Promise(r => setTimeout(r, 25));
+    })()`);
+    assert.equal(authCalls.login - adminCalls, 1);
+    await assertChallenge();
     assert.deepEqual(pageErrors, [], `Expected zero uncaught runtime exceptions, got: ${pageErrors.join("; ")}`);
   } finally {
     cdp.close();

@@ -257,12 +257,14 @@
         // Server cookie is authoritative; localStorage can desync when
         // one store is cleared or expires before the other.
         try {
-            const statusRes = await fetch('/api/guest/status', { headers: { 'Accept': 'application/json' } });
-            if (statusRes.ok) {
-                const statusPayload = await statusRes.json().catch(() => null);
-                const serverUsed = statusPayload?.content?.triesUsed;
-                if (Number.isFinite(serverUsed)) setGuestContentTriesUsed(serverUsed);
-            }
+            const statusPayload = typeof window.JEVEXA_GET_GUEST_STATUS === 'function'
+                ? await window.JEVEXA_GET_GUEST_STATUS()
+                : await (async () => {
+                    const statusRes = await fetch('/api/guest/status', { headers: { 'Accept': 'application/json' } });
+                    return statusRes.ok ? await statusRes.json().catch(() => null) : null;
+                })();
+            const serverUsed = statusPayload?.content?.triesUsed;
+            if (Number.isFinite(serverUsed)) setGuestContentTriesUsed(serverUsed);
         } catch (_) { /* offline: fall back to local counter */ }
         const used = getGuestContentTriesUsed();
         const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - used);
@@ -356,6 +358,7 @@
                 if (!res.ok) {
                     if (payload?.code === 'guest_limit_reached') {
                         setGuestContentTriesUsed(GUEST_CONTENT_MAX_TRIES);
+                        window.JEVEXA_SET_GUEST_TOOL_COUNT?.('content', GUEST_CONTENT_MAX_TRIES);
                         void syncGuestContentBanner();
                         if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('content');
                         setStatus(payload.error || 'Free guest tries used! Sign up free for 100 credits.', 'info');
@@ -368,6 +371,7 @@
                     throw new Error('Guest content preview returned an empty response. Please try again.');
                 }
                 const nextUsed = setGuestContentTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
+                window.JEVEXA_SET_GUEST_TOOL_COUNT?.('content', nextUsed);
                 const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - nextUsed);
                 void syncGuestContentBanner();
                 output.textContent = cleanGeneratedContent(payload.content || '');

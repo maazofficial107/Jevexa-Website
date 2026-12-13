@@ -21,7 +21,7 @@ test("Round8 brand: Organization/WebSite alternateName for exact name JEVEXA", a
   assert.equal(org.sameAs, undefined);
   const site = graph.find((n) => n["@type"] === "WebSite");
   assert.equal(site.name, "JEVEXA");
-  assert.deepEqual(site.alternateName, ["Jevexa", "JEVEXA AI Automation Studio"]);
+  assert.deepEqual(site.alternateName, ["Jevexa", "JEVEXA AI Automation Studio", "JEVEXA AI"]);
 });
 
 test("Round8 brand: og:site_name and application-name are JEVEXA on public pages", async () => {

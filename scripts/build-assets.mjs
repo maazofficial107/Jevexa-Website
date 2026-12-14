@@ -63,7 +63,22 @@ function stagePublicSite() {
   for (const file of files) {
     const target = path.join(output, file);
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.copyFileSync(path.join(rootDir, file), target);
+    if (file.endsWith(".html")) {
+      const rawHtml = fs.readFileSync(path.join(rootDir, file), "utf8");
+      const preserved = [];
+      let compact = rawHtml.replace(/<(pre|textarea|script|style|code)\b[^>]*>[\s\S]*?<\/\1>/gi, match => {
+        const idx = preserved.push(match) - 1;
+        return `__JEVEXA_HTML_KEEP_${idx}__`;
+      });
+      compact = compact
+        .replace(/\r?\n[ \t]+/g, "\n")
+        .replace(/\n{2,}/g, "\n")
+        .replace(/>\s{2,}</g, "> <")
+        .replace(/__JEVEXA_HTML_KEEP_(\d+)__/g, (_, i) => preserved[Number(i)]);
+      fs.writeFileSync(target, compact, "utf8");
+    } else {
+      fs.copyFileSync(path.join(rootDir, file), target);
+    }
   }
   console.log(`Staged ${files.length} public files in dist/.`);
 }

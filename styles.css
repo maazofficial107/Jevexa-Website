@@ -14461,3 +14461,17 @@ body[data-tool-page="true"] #trust {
 /* Round11: OCR meta labels must never clip (INVOICE NUMBER) */
 .ocr-meta-grid > div { min-width: 0; overflow: visible; }
 .ocr-meta-label { white-space: normal; overflow: visible; text-overflow: clip; word-break: break-word; }
+
+/* Phase 2 Mobile LCP: skip offscreen section layout/paint & use zero-blur gradients on mobile */
+#features:not([hidden]), #how:not([hidden]), #showcase:not([hidden]),
+#trust:not([hidden]), #guides:not([hidden]), #faq:not([hidden]), #contact:not([hidden]) {
+    content-visibility: auto;
+    contain-intrinsic-size: 1px 700px;
+}
+@media (max-width: 768px) {
+    .mesh-blob { filter: none; }
+    .blob-1 { background: radial-gradient(circle, rgba(139,92,246,0.8) 0%, transparent 70%); }
+    .blob-2 { background: radial-gradient(circle, rgba(34,211,238,0.8) 0%, transparent 70%); }
+    .blob-3 { background: radial-gradient(circle, rgba(232,121,249,0.8) 0%, transparent 70%); }
+    .navbar.scrolled { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+}

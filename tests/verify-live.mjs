@@ -233,11 +233,14 @@ async function verifyLive() {
     console.log(`${pass ? '✅' : '❌'} ${r.status} ${w.url} -> ${r.location}`);
   }
 
-  for (const htmlUrl of ['https://jevexaai.com/index.html', 'https://jevexaai.com/pricing.html']) {
+  for (const { htmlUrl, expectedLocation } of [
+    { htmlUrl: 'https://jevexaai.com/index.html', expectedLocation: 'https://jevexaai.com/' },
+    { htmlUrl: 'https://jevexaai.com/pricing.html', expectedLocation: 'https://jevexaai.com/pricing' }
+  ]) {
     const r = await checkUrlRaw(htmlUrl);
-    const pass = r.status === 200;
+    const pass = r.status === 301 && r.location === expectedLocation;
     if (!pass) allOk = false;
-    console.log(`${pass ? '✅' : '❌'} RAW ${r.status} ${htmlUrl} (no 307)`);
+    console.log(`${pass ? '✅' : '❌'} RAW ${r.status} ${htmlUrl} -> ${r.location}`);
   }
 
   const notFoundRes = await checkUrlRaw('https://jevexaai.com/404.html');

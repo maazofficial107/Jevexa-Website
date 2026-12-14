@@ -2,6 +2,7 @@ const SITE_URL = "https://jevexaai.com";
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex, nofollow",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
@@ -11120,6 +11121,112 @@ function buildContentSecurityPolicy({ upgradeInsecure = true } = {}) {
   return directives.join("; ");
 }
 
+const CANONICAL_PATH_ALIASES = Object.freeze({
+  "/index": "/",
+  "/privacy": "/privacy-policy",
+  "/terms-of-service": "/terms",
+  "/refund": "/refund-policy",
+  "/service-delivery": "/service-delivery-policy",
+  "/shipping-policy": "/service-delivery-policy",
+  "/about-us": "/about",
+  "/contact-us": "/contact",
+  "/tools": "/tools/ai-chatbot"
+});
+
+const CANONICAL_HTML_PAGES = new Set([
+  "/",
+  "/pricing",
+  "/about",
+  "/security",
+  "/contact",
+  "/privacy-policy",
+  "/terms",
+  "/refund-policy",
+  "/service-delivery-policy",
+  "/blog",
+  "/checkout",
+  "/blog/invoice-ocr-without-invented-totals",
+  "/blog/small-business-social-content-workflow",
+  "/blog/loss-aware-kpi-analytics-csv",
+  "/blog/pakistan-csv-data-cleanup-phone-dates",
+  "/blog/understanding-jevexa-credits",
+  "/blog/fact-preserving-content-generation-workflow",
+  "/blog/ai-automation-tools-small-businesses-pakistan",
+  "/blog/ai-workflow-automation-practical-guide-small-teams"
+]);
+
+const CANONICAL_KNOWN_PATHS = new Set([
+  ...CANONICAL_HTML_PAGES,
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/tools/ai-chatbot",
+  "/tools/content-generator",
+  "/tools/ocr-extractor",
+  "/tools/social-media-assistant",
+  "/tools/business-analytics",
+  "/tools/team-admin",
+  "/tools/workflow-automation",
+  "/tools/data-management",
+  "/tools/mini-crm",
+  "/tools/outreach-generator"
+]);
+
+function resolveCanonicalPathTarget(url) {
+  const pathname = url.pathname || "/";
+  if (pathname === "/" || pathname.startsWith("/api/") || pathname === "/config.js") return null;
+  const isStaticAsset = /\.(?:css|js|mjs|png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf|map|xml|txt|webmanifest|json)$/i.test(pathname) || pathname.includes("/assets/");
+  if (isStaticAsset && !/\.html\/?$/i.test(pathname)) return null;
+  if (/^\/(?:404|admin)(?:\.html|\/)?$/i.test(pathname)) return null;
+
+  let candidate = pathname.toLowerCase();
+  if (candidate.length > 1) {
+    candidate = candidate.replace(/\/+$/, "") || "/";
+  }
+
+  let target = null;
+  if (candidate.endsWith(".html")) {
+    const withoutHtml = candidate.slice(0, -5) || "/";
+    if (withoutHtml === "/index") {
+      target = "/";
+    } else if (CANONICAL_PATH_ALIASES[withoutHtml]) {
+      target = CANONICAL_PATH_ALIASES[withoutHtml];
+    } else if (CANONICAL_HTML_PAGES.has(withoutHtml)) {
+      target = withoutHtml;
+    }
+  } else if (CANONICAL_PATH_ALIASES[candidate]) {
+    target = CANONICAL_PATH_ALIASES[candidate];
+  } else {
+    const toolMeta = resolveToolSeoMeta(candidate);
+    if (toolMeta?.aliasRedirect) {
+      target = toolMeta.aliasRedirect;
+    } else if (CANONICAL_KNOWN_PATHS.has(candidate)) {
+      target = candidate;
+    }
+  }
+
+  return target && target !== pathname ? target : null;
+}
+
+function buildCanonicalPathRedirect(request, url) {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const targetPath = resolveCanonicalPathTarget(url);
+  if (!targetPath) return null;
+  const targetUrl = new URL(`${targetPath}${url.search}`, request.url).toString();
+  return new Response(null, {
+    status: 301,
+    headers: {
+      "Location": targetUrl,
+      "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "SAMEORIGIN",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Cache-Control": "public, max-age=3600"
+    }
+  });
+}
+
 function buildCanonicalHttpsRedirect(request, url) {
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   const hostname = String(url.hostname || "").toLowerCase();
@@ -11140,13 +11247,15 @@ function buildCanonicalHttpsRedirect(request, url) {
 
   if (isWwwCustomDomain || isInsecureProtocol) {
     const targetHost = isWwwCustomDomain ? "jevexaai.com" : url.host;
-    const targetUrl = `https://${targetHost}${url.pathname}${url.search}`;
+    const canonicalPath = resolveCanonicalPathTarget(url) || url.pathname;
+    const targetUrl = `https://${targetHost}${canonicalPath}${url.search}`;
     return new Response(null, {
       status: 301,
       headers: {
         "Location": targetUrl,
         "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
         "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "Cache-Control": "public, max-age=300"
       }
@@ -11180,6 +11289,9 @@ function secureAssetResponse(assetResponse, options = {}) {
   }
   secured.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   secured.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  if (options.xRobotsTag) {
+    secured.headers.set("X-Robots-Tag", options.xRobotsTag);
+  }
 
   if (assetResponse.status === 304) {
     secured.headers.delete("content-type");
@@ -11242,7 +11354,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
       "Includes local fallback drafting when offline and server credit tracking when signed in."
     ],
     accessNote: "Try free — no sign-in; sign in with your free 100-credit account for saved history and higher limits.",
-    guideHref: "/blog/small-business-social-content-workflow",
+    guideHref: "/blog/fact-preserving-content-generation-workflow",
     guideTitle: "Guide: Fact-Preserving Copy Workflow"
   },
   "/tools/content": { alias: "/tools/content-generator" },
@@ -11320,7 +11432,9 @@ const TOOL_SEO_ROUTES = Object.freeze({
       "Save workflow templates to your account and inspect timestamped execution logs.",
       "Transparent scope (external Slack/Discord webhooks are not yet connected)."
     ],
-    accessNote: "Free sign-in required (100 welcome credits included) to run cloud workflows and save routines."
+    accessNote: "Free sign-in required (100 welcome credits included) to run cloud workflows and save routines.",
+    guideHref: "/blog/ai-workflow-automation-practical-guide-small-teams",
+    guideTitle: "Guide: Practical AI Workflow Automation"
   },
   "/tools/workflows": { alias: "/tools/workflow-automation" },
   "/tools/data-management": {
@@ -11335,7 +11449,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
       "Download normalized CSV or JSON files in one click."
     ],
     accessNote: "Try free — no sign-in for local CSV/JSON cleaning; sign in for AI-assisted cloud classification.",
-    guideHref: "/blog/loss-aware-kpi-analytics-csv",
+    guideHref: "/blog/pakistan-csv-data-cleanup-phone-dates",
     guideTitle: "Guide: PK Phone & Date CSV Cleanup"
   },
   "/tools/data": { alias: "/tools/data-management" },
@@ -11430,6 +11544,21 @@ async function applyToolSeoMetadata(response, seoMeta) {
       { "@type": "ListItem", position: 2, name: seoMeta.title.split(" | ")[0], item: fullCanonical }
     ]
   };
+  const toolOrg = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": SITE_URL + "/#organization",
+    name: "JEVEXA AI Automation Studio",
+    url: SITE_URL + "/"
+  };
+  const toolSite = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": SITE_URL + "/#website",
+    url: SITE_URL + "/",
+    name: "JEVEXA",
+    publisher: { "@id": SITE_URL + "/#organization" }
+  };
   const toolPage = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -11438,10 +11567,9 @@ async function applyToolSeoMetadata(response, seoMeta) {
     name: seoMeta.title,
     description: seoMeta.description,
     isPartOf: { "@id": SITE_URL + "/#website" },
-    about: { "@id": SITE_URL + "/#studio" },
     publisher: { "@id": SITE_URL + "/#organization" }
   };
-  const structured = [toolPage, breadcrumbs].map(node =>
+  const structured = [toolOrg, toolSite, toolPage, breadcrumbs].map(node =>
     `<script type="application/ld+json">${JSON.stringify(node).replace(/</g, "\\u003c")}</script>`
   ).join("");
   updatedHtml = updatedHtml.replace("</head>", () => structured + "</head>");
@@ -11526,6 +11654,7 @@ async function serveBranded404(request, env, isLocalhost) {
     isHtml: true,
     isHead: request.method === "HEAD",
     isLocalhost,
+    xRobotsTag: "noindex, nofollow",
     cacheControl: "no-store"
   });
 }
@@ -11756,33 +11885,25 @@ export default {
     }
 
     if (env.ASSETS) {
+      const pathRedirect = buildCanonicalPathRedirect(request, url);
+      if (pathRedirect) {
+        return pathRedirect;
+      }
+
       const normalizedPath = url.pathname.length > 1 && url.pathname.endsWith("/")
         ? url.pathname.slice(0, -1)
         : url.pathname;
 
       const publicRoutes = {
         "/privacy-policy": "/privacy-policy.html",
-        "/privacy": "/privacy-policy.html",
         "/terms": "/terms.html",
-        "/terms-of-service": "/terms.html",
         "/refund-policy": "/refund-policy.html",
-        "/refund-policy/": "/refund-policy.html",
-        "/refund": "/refund-policy.html",
         "/service-delivery-policy": "/service-delivery-policy.html",
-        "/service-delivery-policy/": "/service-delivery-policy.html",
-        "/service-delivery": "/service-delivery-policy.html",
-        "/shipping-policy": "/service-delivery-policy.html",
         "/checkout": "/checkout.html",
-        "/checkout/": "/checkout.html",
-        "/checkout.html": "/checkout.html",
         "/about": "/about.html",
-        "/about-us": "/about.html",
         "/security": "/security.html",
-        "/security/": "/security.html",
         "/contact": "/contact.html",
-        "/contact-us": "/contact.html",
         "/pricing": "/pricing.html",
-        "/pricing/": "/pricing.html",
         "/blog": "/blog.html",
         "/blog/invoice-ocr-without-invented-totals": "/blog/invoice-ocr-without-invented-totals.html",
         "/blog/small-business-social-content-workflow": "/blog/small-business-social-content-workflow.html",
@@ -11808,6 +11929,13 @@ export default {
       if (publicRoutes[normalizedPath]) {
         const targetPath = publicRoutes[normalizedPath];
         const isAuthPage = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(normalizedPath);
+        const isAdminPage = normalizedPath === "/admin" || normalizedPath === "/admin.html";
+        const isCheckoutPage = normalizedPath === "/checkout";
+        const xRobotsTag = isAdminPage
+          ? "noindex, nofollow"
+          : (isAuthPage || isCheckoutPage)
+            ? "noindex, follow"
+            : undefined;
         let assetResponse = await fetchHtmlAsset(request, env, targetPath, isAuthPage);
         if (assetResponse.status === 404 && (targetPath === "/" || targetPath === "")) {
           assetResponse = await fetchHtmlAsset(request, env, "/index.html", isAuthPage);
@@ -11815,7 +11943,7 @@ export default {
         if (isAuthPage && request.method !== "HEAD") {
           assetResponse = await applyAuthPageMetadata(assetResponse, normalizedPath);
         }
-        return secureAssetResponse(assetResponse, { isHtml: true, transformed: isAuthPage, isHead: request.method === "HEAD", isLocalhost, cacheControl: "public, max-age=0, must-revalidate" });
+        return secureAssetResponse(assetResponse, { isHtml: true, mime: "text/html; charset=utf-8", transformed: isAuthPage, isHead: request.method === "HEAD", isLocalhost, xRobotsTag, cacheControl: "public, max-age=0, must-revalidate" });
       }
 
       if (url.pathname.startsWith("/tools/") || url.pathname === "/tools") {
@@ -11825,8 +11953,10 @@ export default {
             return new Response(null, {
               status: 301,
               headers: {
-                "Location": new URL("/tools/ai-chatbot", request.url).toString(),
-                "X-Content-Type-Options": "nosniff"
+                "Location": new URL(`/tools/ai-chatbot${url.search}`, request.url).toString(),
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "SAMEORIGIN",
+                "Cache-Control": "public, max-age=3600"
               }
             });
           }
@@ -11840,6 +11970,7 @@ export default {
               headers: {
                 "Location": new URL(`${toolSeo.aliasRedirect}${url.search}`, request.url).toString(),
                 "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "SAMEORIGIN",
                 "Cache-Control": "public, max-age=3600"
               }
             });
@@ -11914,6 +12045,7 @@ export default {
         isLocalhost,
         mime,
         isHtml,
+        xRobotsTag: assetResponse.status === 404 ? "noindex, nofollow" : undefined,
         cacheControl
       });
     }

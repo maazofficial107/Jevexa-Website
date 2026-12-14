@@ -4542,21 +4542,16 @@ test("upgrade 3: unauthenticated API calls to /api/chat and /api/content return 
 // PUBLIC PAGES, SEO, MONETIZATION & SAFE MODAL AUDIT TESTS
 // ============================================================================
 
-test("Worker serves public pages (/privacy-policy, /terms, /about, /contact) with security headers", async () => {
-  const routes = [
+test("Worker serves canonical public pages with 200 and redirects duplicate aliases with 301 + security headers", async () => {
+  const canonicalRoutes = [
     { path: "/privacy-policy", expectedAsset: "/privacy-policy.html" },
-    { path: "/privacy", expectedAsset: "/privacy-policy.html" },
     { path: "/terms", expectedAsset: "/terms.html" },
-    { path: "/terms-of-service", expectedAsset: "/terms.html" },
     { path: "/about", expectedAsset: "/about.html" },
-    { path: "/about-us", expectedAsset: "/about.html" },
     { path: "/contact", expectedAsset: "/contact.html" },
-    { path: "/contact-us", expectedAsset: "/contact.html" },
-    { path: "/security", expectedAsset: "/security.html" },
-    { path: "/security/", expectedAsset: "/security.html" }
+    { path: "/security", expectedAsset: "/security.html" }
   ];
 
-  for (const { path, expectedAsset } of routes) {
+  for (const { path, expectedAsset } of canonicalRoutes) {
     let requestedUrl = null;
     const mockEnv = {
       ASSETS: {
@@ -4574,6 +4569,33 @@ test("Worker serves public pages (/privacy-policy, /terms, /about, /contact) wit
     assert.equal(new URL(requestedUrl).pathname, expectedAsset, `${path} should map to ${expectedAsset}`);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
     assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");
+    assert.equal(res.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
+  }
+
+  const redirectRoutes = [
+    { path: "/privacy", location: "https://jevexaai.com/privacy-policy" },
+    { path: "/terms-of-service", location: "https://jevexaai.com/terms" },
+    { path: "/about-us", location: "https://jevexaai.com/about" },
+    { path: "/contact-us", location: "https://jevexaai.com/contact" },
+    { path: "/security/", location: "https://jevexaai.com/security" }
+  ];
+
+  for (const { path, location } of redirectRoutes) {
+    let assetCalled = false;
+    const mockEnv = {
+      ASSETS: {
+        fetch: async () => {
+          assetCalled = true;
+          return new Response("unexpected");
+        }
+      }
+    };
+
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
+    assert.equal(res.status, 301, `${path} should 301 redirect to canonical`);
+    assert.equal(res.headers.get("Location"), location);
+    assert.equal(assetCalled, false, `${path} redirect should not fetch ASSETS`);
+    assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
     assert.equal(res.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
   }
 });
@@ -4675,30 +4697,24 @@ test("Worker rewrites /tools/* static asset requests to root asset URLs cleanly"
   }
 });
 
-test("Worker normalizes trailing slashes for public pages (/privacy-policy/, /about/, /terms/, /contact/)", async () => {
+test("Worker normalizes trailing slashes via 301 redirect for public pages (/privacy-policy/, /about/, /terms/, /contact/)", async () => {
   const trailingSlashRoutes = [
-    { path: "/about/", expectedAsset: "/about.html" },
-    { path: "/contact/", expectedAsset: "/contact.html" },
-    { path: "/privacy-policy/", expectedAsset: "/privacy-policy.html" },
-    { path: "/terms/", expectedAsset: "/terms.html" }
+    { path: "/about/", location: "https://jevexaai.com/about" },
+    { path: "/contact/", location: "https://jevexaai.com/contact" },
+    { path: "/privacy-policy/", location: "https://jevexaai.com/privacy-policy" },
+    { path: "/terms/", location: "https://jevexaai.com/terms" }
   ];
 
-  for (const { path, expectedAsset } of trailingSlashRoutes) {
-    let requestedUrl = null;
+  for (const { path, location } of trailingSlashRoutes) {
     const mockEnv = {
       ASSETS: {
-        fetch: async (req) => {
-          requestedUrl = req.url;
-          return new Response(`<html><body>${expectedAsset}</body></html>`, {
-            headers: { "Content-Type": "text/html; charset=utf-8" }
-          });
-        }
+        fetch: async () => new Response("unexpected", { status: 200 })
       }
     };
 
     const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
-    assert.equal(res.status, 200, `${path} should return 200`);
-    assert.equal(new URL(requestedUrl).pathname, expectedAsset, `${path} should map to ${expectedAsset}`);
+    assert.equal(res.status, 301, `${path} should 301 redirect to ${location}`);
+    assert.equal(res.headers.get("Location"), location);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
     assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");
   }
@@ -5381,8 +5397,6 @@ test("Edge Hardening: Nested subroute asset resolution under /tools/* without de
     { requestPath: "/tools/content-generator/script.js", expectedAsset: "/script.js" },
     { requestPath: "/tools/ai-chatbot/assets/logo.svg", expectedAsset: "/assets/logo.svg" },
     { requestPath: "/tools/content-generator/assets/image.png", expectedAsset: "/assets/image.png" },
-    { requestPath: "/tools/ai-chatbot/", expectedAsset: "/" },
-    { requestPath: "/tools/content-generator/", expectedAsset: "/" },
     { requestPath: "/tools/ai-chatbot", expectedAsset: "/" }
   ];
 
@@ -5404,19 +5418,28 @@ test("Edge Hardening: Nested subroute asset resolution under /tools/* without de
     assert.equal(new URL(requestedAssetUrl).pathname, expectedAsset, `${requestPath} should resolve to ${expectedAsset}`);
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
   }
+
+  for (const { requestPath, location } of [
+    { requestPath: "/tools/ai-chatbot/", location: "https://jevexaai.com/tools/ai-chatbot" },
+    { requestPath: "/tools/content-generator/", location: "https://jevexaai.com/tools/content-generator" }
+  ]) {
+    const res = await worker.fetch(new Request(`https://jevexaai.com${requestPath}`), {
+      ASSETS: { fetch: async () => new Response("unexpected") }
+    });
+    assert.equal(res.status, 301);
+    assert.equal(res.headers.get("Location"), location);
+    assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+  }
 });
 
-test("Edge Hardening: Route normalization for /admin, /pricing, and trailing slashes", async () => {
+test("Edge Hardening: Route normalization for /admin, /pricing, and 301 trailing slash redirects", async () => {
   const routeTests = [
     { path: "/admin", expectedAsset: "/admin.html" },
     { path: "/admin/", expectedAsset: "/admin.html" },
     { path: "/pricing", expectedAsset: "/pricing.html" },
-    { path: "/pricing/", expectedAsset: "/pricing.html" },
     { path: "/refund-policy", expectedAsset: "/refund-policy.html" },
     { path: "/service-delivery-policy", expectedAsset: "/service-delivery-policy.html" },
-    { path: "/service-delivery-policy/", expectedAsset: "/service-delivery-policy.html" },
-    { path: "/checkout", expectedAsset: "/checkout.html" },
-    { path: "/checkout/", expectedAsset: "/checkout.html" }
+    { path: "/checkout", expectedAsset: "/checkout.html" }
   ];
 
   for (const { path, expectedAsset } of routeTests) {
@@ -5439,6 +5462,23 @@ test("Edge Hardening: Route normalization for /admin, /pricing, and trailing sla
     assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
   }
 
+  for (const { path, location } of [
+    { path: "/pricing/", location: "https://jevexaai.com/pricing" },
+    { path: "/service-delivery-policy/", location: "https://jevexaai.com/service-delivery-policy" },
+    { path: "/checkout/", location: "https://jevexaai.com/checkout" }
+  ]) {
+    const mockEnv = {
+      ASSETS: {
+        fetch: async () => new Response("unexpected", { status: 200 })
+      }
+    };
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), mockEnv);
+    assert.equal(res.status, 301, `${path} should 301 redirect`);
+    assert.equal(res.headers.get("Location"), location);
+    assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");
+    assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+  }
+
   // Unknown API route returns clean 404 JSON
   const unknownApiRes = await worker.fetch(new Request("https://jevexaai.com/api/nonexistent-route"), env);
   assert.equal(unknownApiRes.status, 404);
@@ -5451,7 +5491,7 @@ test("Edge Hardening: Response headers enforce MIME types, Cache-Control, and no
     { path: "/styles.css", expectedMime: "text/css; charset=utf-8", expectedCache: "must-revalidate" },
     { path: "/script.js", expectedMime: "application/javascript; charset=utf-8", expectedCache: "must-revalidate" },
     { path: "/site.webmanifest", expectedMime: "application/manifest+json; charset=utf-8", expectedCache: "max-age=86400" },
-    { path: "/about.html", expectedMime: "text/html; charset=utf-8", expectedCache: "must-revalidate" }
+    { path: "/admin.html", expectedMime: "text/html; charset=utf-8", expectedCache: "must-revalidate" }
   ];
 
   for (const { path, expectedMime, expectedCache } of testAssets) {
@@ -7759,9 +7799,19 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
       }
     }
   };
-  for (const cleanRoute of ["/about", "/pricing", "/contact", "/checkout", "/privacy-policy", "/terms", "/security", "/index.html", "/pricing.html", "/about.html", "/contact.html"]) {
+  for (const cleanRoute of ["/about", "/pricing", "/contact", "/checkout", "/privacy-policy", "/terms", "/security", "/admin.html"]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com${cleanRoute}`), cfAutoTrailingAssetsEnv);
     assert.equal(res.status, 200, `${cleanRoute} must resolve internally to 200 instead of returning 307 self-redirect`);
+  }
+  for (const { path, location } of [
+    { path: "/index.html", location: "https://jevexaai.com/" },
+    { path: "/pricing.html", location: "https://jevexaai.com/pricing" },
+    { path: "/about.html", location: "https://jevexaai.com/about" },
+    { path: "/contact.html", location: "https://jevexaai.com/contact" }
+  ]) {
+    const res = await worker.fetch(new Request(`https://jevexaai.com${path}`), cfAutoTrailingAssetsEnv);
+    assert.equal(res.status, 301, `${path} must return 301 canonical redirect instead of 307 or 200`);
+    assert.equal(res.headers.get("Location"), location);
   }
 
   // 2e. 304 Not Modified asset responses are preserved without redirect loops
@@ -8059,7 +8109,8 @@ test("flagship UI and performance fixes coalesce guest status fetches and enforc
   assert.match(pricingHtml, /<h2 class="sr-only">Compare Plans/);
   assert.match(adminHtml, /<main id="main">[\s\S]*<\/main>/);
   assert.match(adminHtml, /<a class="skip-link" href="#main">/);
-  assert.match(adminHtml, /<link rel="canonical" href="https:\/\/jevexaai\.com\/admin">/);
+  assert.match(adminHtml, /<meta name="robots" content="noindex, nofollow">/);
+  assert.doesNotMatch(adminHtml, /<link rel="canonical"/i);
   assert.match(stylesCss, /\.ocr-browse-text\s*\{[\s\S]*?min-height:\s*26px;/);
   assert.match(stylesCss, /\.showcase-launch\s*\{[\s\S]*?min-height:\s*28px;/);
 });

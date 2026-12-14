@@ -215,9 +215,11 @@ test("A-to-Z 2: Pricing page navigation, plan query highlighting, Support & Auth
   assert.match(scriptJs, /window\.JEVEXA_GET_CREDITS_BALANCE\s*=/);
   assert.match(scriptJs, /window\.JEVEXA_RENDER_USED_CREDITS_FOOTER\s*=/);
   assert.match(scriptJs, /window\.JEVEXA_CLEAR_USED_CREDITS_FOOTER\s*=/);
-  assert.match(scriptJs, /'\/tools\/admin':\s*\{/);
+  assert.match(scriptJs, /'\/tools\/team-admin':\s*\{/);
+  assert.match(scriptJs, /'\/tools\/admin':\s*'\/tools\/team-admin'/);
   assert.match(scriptJs, /'\/tools\/mini-crm':\s*\{/);
-  assert.match(scriptJs, /'\/tools\/email-outreach':\s*\{/);
+  assert.match(scriptJs, /'\/tools\/outreach-generator':\s*\{/);
+  assert.match(scriptJs, /'\/tools\/email-outreach':\s*'\/tools\/outreach-generator'/);
   assert.doesNotMatch(scriptJs, /hello@jevexa\.ai/);
 });
 

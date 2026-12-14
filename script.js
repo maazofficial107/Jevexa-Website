@@ -1796,7 +1796,7 @@ function syncAuthModeUI() {
         if (footerText) footerText.textContent = 'Already have an account?';
         if (modeToggle) modeToggle.textContent = 'Login →';
         if (welcomeText) welcomeText.textContent = 'Create your JEVEXA account to get started with 100 free credits.';
-        setAuthDocumentTitle('Create Free Account — 100 Credits | JEVEXA');
+        setAuthDocumentTitle('Create Free Account | JEVEXA');
     } else {
         if (loginBadge) loginBadge.textContent = '✨ Welcome Back';
         if (dialogTitle) dialogTitle.innerHTML = 'Login to <span>JEVEXA</span>';
@@ -5375,43 +5375,75 @@ const JEVEXA_PLANS = {
     }
     window.JEVEXA_UPDATE_CREDIT_BALANCE = updateCreditBalanceGlobal;
 
-    const ROUTE_SEO_META = {
-        '/tools/ai-chatbot': { title: 'AI Chat & Multi-Engine Assistant | JEVEXA AI Studio', desc: 'Run Jevexa AI Chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning (18.0x) with optional web search and file uploads.' },
-        '/tools/chatbot': { title: 'AI Chat & Multi-Engine Assistant | JEVEXA AI Studio', desc: 'Run Jevexa AI Chat across Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning (18.0x) with optional web search and file uploads.' },
-        '/tools/content-generator': { title: 'Content Generation | JEVEXA AI Studio', desc: 'Draft articles, workspace memos, and product copy preserving your exact facts.' },
-        '/tools/content': { title: 'Content Generation | JEVEXA AI Studio', desc: 'Draft articles, workspace memos, and product copy preserving your exact facts.' },
-        '/tools/ocr-extractor': { title: 'Document OCR Extractor | JEVEXA AI Studio', desc: 'Extract structured line items, totals, and JSON/CSV from invoices and PDFs without fabricated values.' },
-        '/tools/ocr': { title: 'Document OCR Extractor | JEVEXA AI Studio', desc: 'Extract structured line items, totals, and JSON/CSV from invoices and PDFs without fabricated values.' },
-        '/tools/social-media-assistant': { title: 'Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, hooks, and content calendars preserving your exact offer and schedule.' },
-        '/tools/social': { title: 'Social Media Assistant | JEVEXA AI Studio', desc: 'Draft multi-platform posts, hooks, and content calendars preserving your exact offer and schedule.' },
-        '/tools/business-analytics': { title: 'Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, net margin, unit economics, and formula-backed forecasts from CSV or metrics.' },
-        '/tools/analytics': { title: 'Business Analytics & Forecasting | JEVEXA AI Studio', desc: 'Analyze MRR, net margin, unit economics, and formula-backed forecasts from CSV or metrics.' },
-        '/tools/team-admin': { title: 'Team Directory & Roles | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
-        '/tools/admin': { title: 'Team Directory & Roles | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
-        '/tools/team': { title: 'Team Directory & Roles | JEVEXA AI Studio', desc: 'Manage workspace seats, roles, and CSV audit exports for your team.' },
-        '/tools/workflow-automation': { title: 'Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step internal routines and workspace action sequences.' },
-        '/tools/workflows': { title: 'Workflow Automation Builder | JEVEXA AI Studio', desc: 'Organize multi-step internal routines and workspace action sequences.' },
-        '/tools/data-management': { title: 'Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate CSV/JSON datasets, format +92 3xx phones, normalize DD/MM/YYYY dates, and flag anomalies.' },
-        '/tools/data': { title: 'Data Management & CSV Cleanup | JEVEXA AI Studio', desc: 'Deduplicate CSV/JSON datasets, format +92 3xx phones, normalize DD/MM/YYYY dates, and flag anomalies.' },
-        '/tools/mini-crm': { title: 'Mini CRM & Client Notes Workspace | JEVEXA AI Studio', desc: 'Organize client notes, track project milestones, and generate AI workspace summaries.' },
-        '/tools/crm': { title: 'Mini CRM & Client Notes Workspace | JEVEXA AI Studio', desc: 'Organize client notes, track project milestones, and generate AI workspace summaries.' },
-        '/tools/outreach-generator': { title: 'Email & Outreach AI | JEVEXA AI Studio', desc: 'Craft personalized 3-step B2B outreach email sequences and follow-ups.' },
-        '/tools/outreach': { title: 'Email & Outreach AI | JEVEXA AI Studio', desc: 'Craft personalized 3-step B2B outreach email sequences and follow-ups.' },
-        '/tools/email-outreach': { title: 'Email & Outreach AI | JEVEXA AI Studio', desc: 'Craft personalized 3-step B2B outreach email sequences and follow-ups.' },
-        '/login': { title: 'Sign In | JEVEXA AI Studio', desc: 'Sign in to access all 10 JEVEXA AI tools and your credit wallet.' },
-        '/signup': { title: 'Create Account — 100 Free Credits | JEVEXA AI Studio', desc: 'Create your free JEVEXA account and start with 100 welcome credits.' }
+    const ROUTE_CANONICAL_ALIASES = {
+        '/tools/chatbot': '/tools/ai-chatbot',
+        '/tools/content': '/tools/content-generator',
+        '/tools/ocr': '/tools/ocr-extractor',
+        '/tools/social': '/tools/social-media-assistant',
+        '/tools/analytics': '/tools/business-analytics',
+        '/tools/admin': '/tools/team-admin',
+        '/tools/team': '/tools/team-admin',
+        '/tools/workflows': '/tools/workflow-automation',
+        '/tools/data': '/tools/data-management',
+        '/tools/crm': '/tools/mini-crm',
+        '/tools/outreach': '/tools/outreach-generator',
+        '/tools/email-outreach': '/tools/outreach-generator'
     };
 
+    const ROUTE_SEO_META = {
+        '/tools/ai-chatbot': { title: 'AI Chatbot & AI Assistant | JEVEXA', desc: 'JEVEXA AI chatbot with Core, Pro and Deep Reasoning engines, memory, PDF/ZIP analysis and live web search. Try 3 guest replies free.' },
+        '/tools/content-generator': { title: 'AI Content Generator | JEVEXA', desc: 'AI content generator for articles, product copy and memos that preserves your exact facts, dates and offers. Try free, no sign-in.' },
+        '/tools/ocr-extractor': { title: 'Invoice OCR Extractor | JEVEXA', desc: 'Invoice OCR that extracts line items, totals and JSON/CSV from invoices and receipts without inventing missing tax or subtotal fields.' },
+        '/tools/social-media-assistant': { title: 'Social Media Caption Generator | JEVEXA', desc: 'Social media caption generator for LinkedIn, X, Instagram, Threads and Facebook with hooks, hashtags and a draft calendar. Try free.' },
+        '/tools/business-analytics': { title: 'Business Analytics Dashboard | JEVEXA', desc: 'Business analytics dashboard for MRR, expenses, net margin and unit economics from CSV or manual inputs, with visible formulas.' },
+        '/tools/team-admin': { title: 'Team Directory & Roles | JEVEXA', desc: 'Manage seat limits, pending members, directory roles and the activity history for your workspace.' },
+        '/tools/workflow-automation': { title: 'AI Workflow Automation | JEVEXA', desc: 'AI workflow automation for small teams: chain triggers, AI summaries and analytics logging into repeatable multi-step routines.' },
+        '/tools/data-management': { title: 'CSV Data Cleanup for Pakistan | JEVEXA', desc: 'Deduplicate CSV/JSON records, format +92 3xx mobile numbers, normalize DD/MM/YYYY dates, and inspect clear anomaly reasons.' },
+        '/tools/mini-crm': { title: 'Mini CRM for Small Business | JEVEXA', desc: 'Organize client accounts, summarize workspace notes with AI, track pipeline stages, and keep follow-up check-ins.' },
+        '/tools/outreach-generator': { title: 'AI Email Outreach Generator | JEVEXA', desc: 'AI email outreach generator for personalised multi-touch sequences, subject variants and follow-ups, ready for manual review.' },
+        '/login': { title: 'Sign In | JEVEXA', desc: 'Sign in to access your JEVEXA AI Studio tools and credit wallet.', robots: 'noindex, follow' },
+        '/signup': { title: 'Create Free Account | JEVEXA', desc: 'Create your free JEVEXA account and receive 100 welcome credits for 10 AI business workspaces.', robots: 'noindex, follow' },
+        '/forgot-password': { title: 'Forgot Password | JEVEXA', desc: 'Recover or update your JEVEXA AI Studio account password securely.', robots: 'noindex, follow' },
+        '/reset-password': { title: 'Reset Password | JEVEXA', desc: 'Recover or update your JEVEXA AI Studio account password securely.', robots: 'noindex, follow' }
+    };
+    Object.keys(ROUTE_CANONICAL_ALIASES).forEach((alias) => {
+        ROUTE_SEO_META[alias] = ROUTE_SEO_META[ROUTE_CANONICAL_ALIASES[alias]];
+    });
+
+    function setMetaContent(selector, value) {
+        const el = document.querySelector(selector);
+        if (el) el.setAttribute('content', value);
+    }
+
     function updateClientSeoForRoute(route) {
-        const meta = ROUTE_SEO_META[route];
+        const normalizedRoute = route ? (ROUTE_CANONICAL_ALIASES[route] || route) : '/';
+        const meta = ROUTE_SEO_META[normalizedRoute];
         if (meta) {
+            const canonicalUrl = `https://jevexaai.com${normalizedRoute}`;
             document.title = meta.title;
-            const descTag = document.querySelector('meta[name="description"]');
-            if (descTag) descTag.setAttribute('content', meta.desc);
-        } else if (route === '/' || !route) {
+            setMetaContent('meta[name="description"]', meta.desc);
+            setMetaContent('meta[property="og:title"]', meta.title);
+            setMetaContent('meta[property="og:description"]', meta.desc);
+            setMetaContent('meta[property="og:url"]', canonicalUrl);
+            setMetaContent('meta[name="twitter:title"]', meta.title);
+            setMetaContent('meta[name="twitter:description"]', meta.desc);
+            setMetaContent('meta[name="robots"]', meta.robots || 'index, follow');
+            const canonicalTag = document.querySelector('link[rel="canonical"]');
+            if (canonicalTag) canonicalTag.setAttribute('href', canonicalUrl);
+        } else if (normalizedRoute === '/' || !normalizedRoute) {
+            const rootTitle = 'JEVEXA | AI Automation Tools & Workflow Studio';
+            const rootDesc = 'JEVEXA AI gives businesses and teams 10 AI automation tools — chat, content, OCR, social, analytics and workflows. Try 6 free.';
+            const rootUrl = 'https://jevexaai.com/';
             document.title = 'JEVEXA | AI Automation Tools & Workflow Studio';
-            const descTag = document.querySelector('meta[name="description"]');
-            if (descTag) descTag.setAttribute('content', 'JEVEXA AI gives businesses and teams 10 AI automation tools — chat, content, OCR, social, analytics and workflows. Try 6 free.');
+            setMetaContent('meta[name="description"]', rootDesc);
+            setMetaContent('meta[property="og:title"]', rootTitle);
+            setMetaContent('meta[property="og:description"]', rootDesc);
+            setMetaContent('meta[property="og:url"]', rootUrl);
+            setMetaContent('meta[name="twitter:title"]', rootTitle);
+            setMetaContent('meta[name="twitter:description"]', rootDesc);
+            setMetaContent('meta[name="robots"]', 'index, follow');
+            const canonicalTag = document.querySelector('link[rel="canonical"]');
+            if (canonicalTag) canonicalTag.setAttribute('href', rootUrl);
         }
     }
     window.updateClientSeoForRoute = updateClientSeoForRoute;

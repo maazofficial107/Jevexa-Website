@@ -379,6 +379,19 @@
         const expected = Math.round(revenue * 1.15);
         const aggressive = Math.round(revenue * 1.25);
 
+    function getForecastHorizonLabel(timeframe) {
+        if (timeframe === '7d') return 'Next 7-Day Projected Revenue';
+        if (timeframe === '30d') return 'Next 30-Day Projected Revenue';
+        if (timeframe === '1y') return 'Next 12-Month Projected Revenue';
+        return '30 / 60 / 90-Day Projected Revenue';
+    }
+
+        const totalChannelOrders = Array.isArray(preset.channels)
+            ? preset.channels.reduce((acc, ch) => acc + (Number(ch.orders) || 0), 0)
+            : 0;
+        const computedArpu = (b.customers || 0) > 0 ? Math.round((mrr / b.customers) * 100) / 100 : 0;
+        const computedAov = totalChannelOrders > 0 ? Math.round(mrr / totalChannelOrders) : (b.aov || Math.round(computedArpu));
+
         const kpis = {
             mrr,
             arr,
@@ -395,11 +408,13 @@
             churn_rate: b.churn,
             mom_growth: b.growth,
             mom_growth_is_sample: true,
-            aov: b.aov || Math.round(revenue / (b.customers || 1)),
+            arpu: computedArpu,
+            aov: b.aov || computedAov,
+            total_orders: totalChannelOrders || b.customers,
             timeframe: tfLabel,
             currency: state.activeCurrency,
             formulas: {
-                mrr: `Demo preset baseline (${preset.name}); MoM growth = ${b.growth}%`,
+                mrr: `Demo preset baseline (${preset.name}); ARPU = ${formatCurrency(computedArpu, state.activeCurrency)}/customer; AOV = ${formatCurrency(b.aov || computedAov, state.activeCurrency)}/order (${totalChannelOrders || b.customers} orders); MoM growth = ${b.growth}%`,
                 arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
                 revenue: `MRR × ${multiplier} (${tfLabel})`,
                 net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)} - Growth ${formatCurrency(growthSpend, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
@@ -408,23 +423,23 @@
                 ltv_cac_ratio: `LTV (${formatCurrency(b.ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(b.cac, state.activeCurrency)})`,
                 churn_rate: `Preset monthly logo churn (${b.churn}%)`,
                 health_score: `Score from LTV/CAC (${ltvCac}x) & Net Margin (${netMargin}%)`,
-                forecast_conservative: `Revenue × 1.06 (+6%)`,
-                forecast_expected: `Revenue × 1.15 (+15%)`,
-                forecast_aggressive: `Revenue × 1.25 (+25%)`
+                forecast_conservative: `Period Revenue × 1.06 (+6%)`,
+                forecast_expected: `Period Revenue × 1.15 (+15%)`,
+                forecast_aggressive: `Period Revenue × 1.25 (+25%)`
             },
             isLoss: netProfit < 0 || netMargin < 0
         };
 
         const report = {
             health_score: ltvCac >= 5 ? 92 : (ltvCac >= 3 ? 87 : (netMargin >= 20 ? 82 : 74)),
-            executive_summary: `Your ${preset.businessType.toUpperCase()} operation demonstrates solid unit economics with an LTV/CAC ratio of ${ltvCac}x and a ${netMargin}% net profit margin over ${tfLabel.toLowerCase()}. Revenue momentum is positive with MoM growth tracking at ${b.growth}%.`,
+            executive_summary: `Sample preset (${preset.businessType.toUpperCase()}) shows LTV/CAC of ${ltvCac}x, AOV of ${formatCurrency(b.aov || computedAov, state.activeCurrency)} (${totalChannelOrders || b.customers} orders) vs ARPU of ${formatCurrency(computedArpu, state.activeCurrency)}/buyer, and a ${netMargin}% net profit margin over ${tfLabel.toLowerCase()}.`,
             top_strengths: preset.strengths,
             top_risks: preset.risks,
             forecast: {
                 conservative,
                 expected,
                 aggressive,
-                time_horizon: `30/60/90-Day Projected Revenue`
+                time_horizon: getForecastHorizonLabel(timeframe)
             },
             strategic_actions: preset.actions
         };
@@ -572,7 +587,7 @@
                 conservative,
                 expected,
                 aggressive,
-                time_horizon: `30/60/90-Day Projected Revenue`
+                time_horizon: getForecastHorizonLabel(timeframe)
             },
             strategic_actions: strategicActions
         };
@@ -712,7 +727,7 @@
                 conservative,
                 expected,
                 aggressive,
-                time_horizon: `30/60/90-Day Projected Revenue`
+                time_horizon: getForecastHorizonLabel(timeframe)
             },
             strategic_actions: isLoss
                 ? [
@@ -1274,7 +1289,7 @@
                         expenses: g.expenses,
                         profit,
                         margin,
-                        growth: 8.5
+                        growth: null
                     };
                 });
             } else if (state.tableGroupBy === 'monthly' || state.tableGroupBy === 'weekly' || (state.tableGroupBy === 'auto' && records.length > 40)) {
@@ -1290,8 +1305,8 @@
                 rows = Object.values(groupMap).map((g, idx, arr) => {
                     const profit = g.revenue - g.expenses;
                     const margin = g.revenue > 0 ? Math.round((profit / g.revenue) * 1000) / 10 : 0;
-                    const prevRev = idx > 0 ? arr[idx - 1].revenue : g.revenue * 0.9;
-                    const growth = prevRev > 0 ? Math.round(((g.revenue - prevRev) / prevRev) * 1000) / 10 : 0;
+                    const prevRev = idx > 0 ? arr[idx - 1].revenue : null;
+                    const growth = (prevRev && prevRev > 0) ? Math.round(((g.revenue - prevRev) / prevRev) * 1000) / 10 : null;
                     return {
                         period: g.period,
                         orders: g.orders,
@@ -1303,12 +1318,14 @@
                     };
                 });
             } else {
-                rows = records.map((r, i) => {
+                rows = records.map((r, i, arr) => {
                     const rev = cols.revenue ? parseNum(r[cols.revenue]) : 0;
-                    const exp = cols.expenses ? parseNum(r[cols.expenses]) : Math.round(rev * 0.45);
+                    const exp = cols.expenses ? parseNum(r[cols.expenses]) : 0;
                     const ord = cols.orders ? parseNum(r[cols.orders]) : 1;
                     const profit = rev - exp;
                     const margin = rev > 0 ? Math.round((profit / rev) * 1000) / 10 : 0;
+                    const prevRev = i > 0 && cols.revenue ? parseNum(arr[i - 1][cols.revenue]) : null;
+                    const growth = (prevRev && prevRev > 0) ? Math.round(((rev - prevRev) / prevRev) * 1000) / 10 : null;
                     const period = cols.date ? String(r[cols.date]).slice(0, 10) : (cols.channel ? String(r[cols.channel]) : `Item #${i + 1}`);
                     return {
                         period,
@@ -1317,7 +1334,7 @@
                         expenses: exp,
                         profit,
                         margin,
-                        growth: 5.0
+                        growth
                     };
                 });
             }
@@ -1495,6 +1512,10 @@
         }
 
         if (report.forecast) {
+            const forecastHeading = document.querySelector('.forecast-scenarios-box h4');
+            if (forecastHeading && report.forecast.time_horizon) {
+                forecastHeading.innerHTML = `<i class="fas fa-calculator"></i> ${escapeHtml(report.forecast.time_horizon)}`;
+            }
             const isDeficit = Boolean(state.kpis && (Number(state.kpis.net_profit) < 0 || Number(state.kpis.net_margin) < 0));
             const f = state.kpis?.formulas || {};
             if (el.forecastConservative) {

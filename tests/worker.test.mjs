@@ -675,11 +675,15 @@ test("optional AOS resources do not block page parsing or hide content on failur
   assert.doesNotMatch(script, /querySelectorAll\('\[data-aos\]'\)\.forEach\(el => el\.removeAttribute/);
 });
 
-test("contact form public Supabase variables come from Worker browser configuration", async () => {
+test("contact form submits cleanly via server-side /api/contact endpoint without exposing admin keys", async () => {
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
+  const contactHtml = await readFile(new URL("../contact.html", import.meta.url), "utf8");
+  const workerSrc = await readFile(new URL("../worker.js", import.meta.url), "utf8");
   assert.match(script, /const SUPABASE_URL = supabaseConfig\?\.url/);
   assert.match(script, /const SUPABASE_KEY = supabaseConfig\?\.anonKey/);
-  assert.match(script, /`\$\{SUPABASE_URL\}\/rest\/v1\/Contacts`/);
+  assert.match(script, /fetch\(['"]\/api\/contact['"]/);
+  assert.match(contactHtml, /fetch\(['"]\/api\/contact['"]/);
+  assert.match(workerSrc, /await sbRequest\(cfg, "\/rest\/v1\/Contacts"/);
 });
 
 test("signup does not log Supabase user response data", async () => {
@@ -1380,9 +1384,9 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(workerSource, /JEVEXA features 10 live AI tools for businesses/);
   assert.doesNotMatch(workerSource, /Release [123]/);
   assert.doesNotMatch(html, /class="stars"/);
-  assert.equal((html.match(/class="feature-card glass tilt-card"/g) || []).length, 10);
-  assert.equal((html.match(/class="service-chip live"/g) || []).length, 6);
-  assert.equal((html.match(/class="service-chip auth-required"/g) || []).length, 4);
+  assert.equal((html.match(/class="feature-card glass tilt-card tool-launcher-card\b/g) || []).length, 10);
+  assert.equal((html.match(/data-guest-access="true"/g) || []).length, 6);
+  assert.equal((html.match(/data-guest-access="false"/g) || []).length, 4);
   assert.equal((html.match(/class="service-chip soon"/g) || []).length, 0);
   assert.equal((html.match(/class="feature-stage-heading"/g) || []).length, 0);
   for (const tool of [
@@ -2555,9 +2559,9 @@ test("hero tools launcher grid renders 10 live tools cleanly without Coming Soon
   assert.match(html, /data-tool-filter="all"/);
   assert.match(html, /data-tool-filter="live"/);
 
-  // 6 open guest cards + 4 sign-in required cards
-  const liveCards = html.match(/class="tool-launcher-card\s+tool-live"/g) || [];
-  const lockedCards = html.match(/class="tool-launcher-card\s+tool-locked"/g) || [];
+  // 6 open guest cards + 4 sign-in required cards (unified single directory)
+  const liveCards = html.match(/class="[^"]*tool-launcher-card\s+tool-live"/g) || [];
+  const lockedCards = html.match(/class="[^"]*tool-launcher-card\s+tool-locked"/g) || [];
   assert.equal(liveCards.length, 6, "Launcher grid must contain 6 guest-accessible tools");
   assert.equal(lockedCards.length, 4, "Launcher grid must contain 4 sign-in required tools");
 
@@ -6804,13 +6808,14 @@ test("OCR reports the same weighted token count to the ledger and the user", asy
   } finally { mock.restore(); }
 });
 
-test("End-to-End API Handlers: Unlocked tools enforce reservations, settle token-weighted credits, and return balance metadata", async () => {
+test("End-to-End API Handlers: Unlocked tools enforce reservations, release social credits on AI failure, and settle token-weighted credits", async () => {
   let settledUsageTokens = null;
   let settledRequestId = null;
+  let releasedSocialRequestId = null;
 
   const mock = mockFetch(async (url, options) => {
     if (url.hostname === "openrouter.ai" && url.pathname === "/api/v1/chat/completions") {
-      // Exercise these tools' deterministic fallback explicitly.
+      // Exercise deterministic engines (OCR/Analytics/Workflow/Data) and honest 503 release on Social.
       return Response.json({ error: { message: "Fixture provider unavailable" } }, { status: 503 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
@@ -6823,6 +6828,11 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, settle token
         balance: 495,
         account_tier: "pro"
       });
+    }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
+      const body = JSON.parse(options.body);
+      releasedSocialRequestId = body.p_request_id;
+      return Response.json({ ok: true, released: true, balance: 500 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       const body = JSON.parse(options.body);
@@ -6860,7 +6870,7 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, settle token
     assert.ok(settledUsageTokens > 0);
     assert.equal(settledRequestId, "00000000-0000-4000-8000-000000000101");
 
-    // 2. Social Media Assistant
+    // 2. Social Media Assistant (configured provider failing -> 503 retryable, releases credits without fallback filler)
     const socialReq = makeRequest("/api/social/generate", {
       body: {
         requestId: "00000000-0000-4000-8000-000000000102",
@@ -6872,11 +6882,30 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, settle token
       }
     });
     const socialRes = await worker.fetch(socialReq, env);
-    assert.equal(socialRes.status, 200);
-    const socialData = await socialRes.json();
-    assert.equal(socialData.ok, true);
-    assert.ok(Array.isArray(socialData.data.hooks));
-    assert.ok(socialData.data.post_body);
+    assert.equal(socialRes.status, 503);
+    const socialErr = await socialRes.json();
+    assert.equal(socialErr.ok, false);
+    assert.equal(socialErr.retryable, true);
+    assert.equal(socialErr.creditsDeducted, 0);
+    assert.equal(releasedSocialRequestId, "00000000-0000-4000-8000-000000000102");
+
+    // Key-less deterministic Social path still produces structured hooks & post_body cleanly
+    const localSocialEnv = { ...env, OPENROUTER_API_KEY: "", GEMINI_API_KEY: "", GROQ_API_KEY: "" };
+    const localSocialRes = await worker.fetch(makeRequest("/api/social/generate", {
+      body: {
+        requestId: "00000000-0000-4000-8000-000000000112",
+        topic: "Launching autonomous workflows for high-growth SaaS businesses",
+        platform: "linkedin",
+        tone: "thought_leader",
+        goal: "conversion",
+        cta: "Sign up today at jevexaai.com"
+      }
+    }), localSocialEnv);
+    assert.equal(localSocialRes.status, 200);
+    const localSocialData = await localSocialRes.json();
+    assert.equal(localSocialData.ok, true);
+    assert.ok(Array.isArray(localSocialData.data.hooks));
+    assert.ok(localSocialData.data.post_body);
 
     // 3. Business Analytics
     const analyticsReq = makeRequest("/api/analytics/report", {
@@ -7027,7 +7056,7 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   assert.doesNotMatch(html, /<span class="stat-label">AI Tools<\/span>/);
 
   // 2. Try link on 01 AI Chat and continuous color-changing animation
-  assert.match(html, /class="chat-tool-link feature-try-link"[^>]*id="tryChatLink"[^>]*>Try free — no sign-in/);
+  assert.match(html, /class="chat-tool-link feature-try-link[^"]*"[^>]*id="tryChatLink"[^>]*>Try free — no sign-in/);
   assert.match(scriptJs, /document\.querySelectorAll\('\.chat-tool-link'\)\.forEach/);
   assert.match(scriptJs, /openChatWorkspace\(true\)/);
   assert.match(styles, /@keyframes tryLinkColorCycle\s*\{/);
@@ -7393,11 +7422,11 @@ test("Global Suite Dedicated: Auth, clean logout, language persistence, billing 
   assert.match(styles, /\.tools-launcher-grid\s*\{[\s\S]*?max-height:\s*none/);
   assert.match(styles, /\.tools-launcher-grid\s*\{[\s\S]*?grid-template-columns:\s*1fr;/);
 
-  // Exact 01 through 10 numbering in hub and feature cards
+  // Exact 01 through 10 numbering in unified single directory (zero duplicate homepage grids)
+  assert.equal((html.match(/class="feature-card\b/g) || []).length, 10);
   for (let i = 1; i <= 10; i++) {
     const num = String(i).padStart(2, "0");
     assert.match(html, new RegExp(`<span class="tool-card-num">${num}</span>`));
-    assert.match(html, new RegExp(`<span class="feature-number">${num}</span>`));
   }
 });
 
@@ -7836,7 +7865,7 @@ test("Universal Payment Gateway Compliance: entity identity, legal policy suite,
   for (const rel of publicHtmlFiles) {
     const html = await readFile(new URL(rel, import.meta.url), "utf8");
     assert.doesNotMatch(html, /Jevexa Operations LLC/i, `${rel} must not contain unverified LLC name`);
-    assert.doesNotMatch(html, /never recurring subscriptions|no recurring subscriptions|one-time credit packages|paid once/i, `${rel} must not contain conflicting non-subscription claims`);
+    assert.doesNotMatch(html, /auto-renewing subscription|billed automatically every month|recurring subscription lock-in/i, `${rel} must not contain misleading auto-renewal claims`);
     assert.match(html, /JEVEXA \(Individual \/ Sole Proprietorship\)/, `${rel} must display standardized entity branding`);
     assert.match(html, /Yazman, Punjab, Pakistan/, `${rel} must display standardized location`);
     assert.match(html, /href="tel:\+923237776107"/, `${rel} must display clickable phone link`);

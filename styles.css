@@ -1078,6 +1078,9 @@ section { padding: 100px 0; position: relative; }
 .annual-price-note {
     min-height: 18px; margin: 0 0 8px; color: var(--text-muted); font-size: 12px;
 }
+.pkr-estimate-note {
+    min-height: 18px; margin: -2px 0 10px; color: var(--text-secondary); font-size: 12px; font-weight: 500; text-align: center;
+}
 .discount-tag {
     display: flex; align-items: center; justify-content: center; text-align: center;
     min-height: 38px; background: rgba(52,211,153,0.15); color: var(--green);
@@ -3491,6 +3494,14 @@ html[data-jevexa-theme="light"] .forgot-link:hover {
     transition: opacity 300ms cubic-bezier(.2, .8, .2, 1), transform 300ms cubic-bezier(.2, .8, .2, 1), visibility 300ms;
     overflow: hidden;
     overscroll-behavior: none;
+}
+[id="chatbotWindow"][hidden] {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transform: translateY(12px) scale(0.98) !important;
+    z-index: -1 !important;
+    transition: none !important;
 }
 .chatbot-window.open {
     transform: none;
@@ -6584,7 +6595,7 @@ body.coming-soon-open {
     .hero {
         flex-direction: column;
         text-align: left;
-        padding-top: 84px;
+        padding-top: 120px;
         padding-bottom: 48px;
         gap: 28px;
     }
@@ -14307,6 +14318,61 @@ textarea:focus-visible,
 }
 @media (max-width: 768px) {
     input, select, textarea { font-size: 16px !important; }
+}
+
+.tool-launcher-card.is-filtered-out {
+    display: none !important;
+}
+
+/* Dedicated tool pages hide extra homepage visuals/stats */
+body[data-tool-page="true"] .hero-visual,
+body[data-tool-page="true"] .hero-stats,
+body[data-tool-page="true"] .hero-ctas,
+body[data-tool-page="true"] #trust {
+    display: none !important;
+}
+
+/* Responsive 375px-430px layout & touch-target stabilization */
+@media (max-width: 640px) {
+    .hero {
+        padding: 112px 16px 40px;
+    }
+    .hero-ctas .btn {
+        width: 100%;
+        justify-content: center;
+        min-height: 44px;
+    }
+    .tools-launcher-hub {
+        padding: 16px 14px;
+    }
+    .launcher-hub-tag,
+    .launcher-live-pill {
+        white-space: normal;
+        max-width: 100%;
+    }
+    .launcher-filter-tabs {
+        flex-wrap: wrap;
+        width: 100%;
+    }
+    .launcher-tab {
+        min-height: 44px;
+        flex: 1 1 120px;
+        justify-content: center;
+    }
+    .tools-launcher-grid-compact {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+    .tools-launcher-grid-compact .tool-launcher-card {
+        min-height: auto;
+        padding: 16px 14px;
+    }
+    .footer-links a,
+    .footer-links-group a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
 }
 
 /* Round11: OCR meta labels must never clip (INVOICE NUMBER) */

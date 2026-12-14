@@ -43,7 +43,7 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/assets/bundle.min.css?v=r21-20261214">
+    <link rel="stylesheet" href="/assets/bundle.min.css?v=r22-20261214">
 </head>
 <body>
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -269,15 +269,6 @@
                         <a href="/contact">Contact</a>
                     </div>
                     <div>
-                        <h2>AI Tools</h2>
-                        <a href="/tools/ai-chatbot">AI Chatbot</a>
-                        <a href="/tools/content-generator">Content Generator</a>
-                        <a href="/tools/ocr-extractor">Document OCR</a>
-                        <a href="/tools/business-analytics">Business Analytics</a>
-                        <a href="/tools/mini-crm">Mini CRM</a>
-                        <a href="/#features">All 10 Tools</a>
-                    </div>
-                    <div>
                         <h2>Legal</h2>
                         <a href="/terms">Terms of Service</a>
                         <a href="/privacy-policy">Privacy Policy</a>
@@ -289,6 +280,7 @@
             <div class="footer-bottom">
                 <p>© <span id="year">2026</span> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan. All rights reserved. · Email Support: Response within 24 hours (Mon–Sat)</p>
                 <div class="socials">
+                    <a href="https://wa.me/923237776107" target="_blank" rel="noopener noreferrer" class="social" aria-label="WhatsApp JEVEXA Support"><i class="fab fa-whatsapp"></i></a>
                     <a href="mailto:support@jevexaai.com" class="social" aria-label="Email JEVEXA Support"><i class="fas fa-envelope"></i></a>
                     <a href="/pricing" class="social" aria-label="Pricing and Plans"><i class="fas fa-tags"></i></a>
                     <a href="/contact" class="social" aria-label="Contact JEVEXA"><i class="fas fa-headset"></i></a>
@@ -481,7 +473,8 @@
                 document.getElementById('summaryCredits').textContent = isAnnual ? plan.annualCredits : plan.monthlyCredits;
                 document.getElementById('summaryEngines').textContent = plan.engines;
                 document.getElementById('summaryPerks').textContent = plan.perks;
-                document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}${!isFree && isAnnual ? '/yr' : (!isFree ? '/mo' : '')}`;
+                const pkrEst = !isFree ? ` (~PKR ${Math.round(price * 280).toLocaleString('en-US')} est.)` : '';
+                document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}${!isFree && isAnnual ? '/yr' : (!isFree ? '/mo' : '')}${pkrEst}`;
                 document.getElementById('summaryRenewalNote').textContent = isFree
                     ? 'No card required · 100 welcome credits'
                     : !paymentsPaused && !cardCheckoutAvailable ? 'Checkout unavailable. No payment is due.'

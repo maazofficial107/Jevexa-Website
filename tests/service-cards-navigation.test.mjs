@@ -21,13 +21,11 @@ const EXPECTED_SERVICES = [
 ];
 
 test('1. Exact 1-to-1 Service Card Declarations in index.html for all 10 Services (01 to 10)', () => {
-  // Extract all 10 feature cards
-  const cardRegex = /<div class="feature-card glass tilt-card"[^>]*>([\s\S]*?)<\/div>\s*(?=<div class="feature-card|<\/div>\s*<\/div>\s*<\/section>)/g;
-  const cards = [];
-  let match;
-  while ((match = cardRegex.exec(html)) !== null) {
-    cards.push(match[1]);
-  }
+  // Verify unified single 10-card launcher directory (zero duplicate homepage tool grid)
+  assert.equal((html.match(/class="feature-card\b/g) || []).length, 10, 'Homepage must render exactly 10 unified feature/launcher cards without duplication');
+  const gridMatch = html.match(/<div[^>]*id="toolsLauncherGrid"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>\s*<\/section>/);
+  assert.ok(gridMatch, 'Unified #toolsLauncherGrid must exist inside #features');
+  const cards = gridMatch[1].split(/<div class="feature-card glass tilt-card tool-launcher-card /).slice(1);
 
   assert.equal(cards.length, 10, 'Must have exactly 10 feature cards in the features grid');
 
@@ -35,8 +33,8 @@ test('1. Exact 1-to-1 Service Card Declarations in index.html for all 10 Service
     const cardContent = cards[index];
     assert.ok(cardContent, `Card ${expected.num} must exist`);
 
-    // Verify feature number
-    const numMatch = cardContent.match(/<span class="feature-number">([^<]+)<\/span>/);
+    // Verify tool card number
+    const numMatch = cardContent.match(/<span class="tool-card-num">([^<]+)<\/span>/);
     assert.equal(numMatch ? numMatch[1].trim() : '', expected.num, `Card index ${index} must be service ${expected.num}`);
 
     // Verify try link presence, classes, and attributes

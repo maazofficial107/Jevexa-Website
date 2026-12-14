@@ -229,8 +229,39 @@
         }
     };
 
+    const BANNED_META_HASHTAGS = new Set([
+        'price', 'prices', 'pricing', 'preserve', 'preserving', 'preserved', 'exact', 'exactly',
+        'write', 'writing', 'draft', 'drafting', 'create', 'creating', 'compose', 'composing',
+        'generate', 'generating', 'post', 'posts', 'posting', 'caption', 'captions', 'announcement',
+        'announce', 'announcing', 'include', 'including', 'mention', 'mentioning', 'details', 'detail',
+        'fact', 'facts', 'factual', 'invent', 'invented', 'inventing', 'fake', 'fabricate', 'fabricating',
+        'rule', 'rules', 'instruction', 'instructions', 'prompt', 'prompts', 'tone', 'goal', 'goals',
+        'hashtag', 'hashtags', 'avoid', 'never', 'without', 'keep', 'keeping', 'maintain', 'maintaining',
+        'short', 'concise', 'brief', 'engaging', 'social', 'media', 'instagram', 'linkedin', 'facebook',
+        'twitter', 'threads', 'please', 'note', 'notes', 'copy', 'text', 'audience', 'cta', 'hook', 'hooks'
+    ]);
+
+    function stripPromptInstructions(rawTopic = '') {
+        let s = String(rawTopic || '').replace(/\s+/g, ' ').trim();
+        if (!s) return '';
+        s = s.replace(
+            /^(?:please\s+)?(?:help\s+me\s+)?(?:write|create|draft|compose|generate|make|prepare|craft)\s+(?:a|an|some|the)?\s*(?:short|concise|brief|engaging|viral|professional|friendly|bold|luxury|storytelling|social(?:\s+media)?|linkedin|instagram|facebook|twitter|x|threads)?\s*(?:post|caption|thread|announcement|update|copy)\s*(?:about|for|on|:|-)?\s*/i,
+            ''
+        );
+        s = s.replace(
+            /\b(?:please\s+)?(?:preserve|preserving|keep|keeping|maintain|maintaining|include|including|mention|mentioning)\s+(?:the\s+|our\s+|all\s+)?(?:exact\s+)?(?:price|pricing|rate|cost|date|time|schedule|offer|location|city|facts?|details?|numbers?)(?:\s+(?:and|&)\s+(?:price|pricing|rate|cost|date|time|schedule|offer|location|city|facts?|details?|numbers?))*\s*(?:of\s+|as\s+is\s*|:|-)?/gi,
+            ' '
+        );
+        s = s.replace(
+            /\b(?:do\s+not|don't|never|without)\s+(?:invent|inventing|fabricat(?:e|ing)|exaggerat(?:e|ing)|mak(?:e|ing)\s+up|add(?:ing)?\s+(?:fake|unverified|extra)|hallucinat(?:e|ing)|dump(?:ing)?|alter(?:ing)?)\b[^.;!?]*[.;!?]?/gi,
+            ' '
+        );
+        s = s.replace(/\s+/g, ' ').replace(/^[\s,.;:\-]+|[\s,;:\-]+$/g, '').trim();
+        return s || String(rawTopic || '').replace(/\s+/g, ' ').trim();
+    }
+
     function extractSocialCues(topic = '') {
-        const clean = String(topic || '').replace(/\s+/g, ' ').trim();
+        const clean = stripPromptInstructions(topic);
         const dayMatch = clean.match(/\b(?:on\s+|every\s+)?(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(s?)\b/i);
         const dayPhrase = dayMatch
             ? `${dayMatch[1].charAt(0).toUpperCase() + dayMatch[1].slice(1).toLowerCase()}${dayMatch[2] ? 's' : ''}`
@@ -252,7 +283,8 @@
             'september', 'october', 'november', 'december',
             'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
             'opens', 'open', 'opening', 'closes', 'closing', 'starts', 'starting', 'ends',
-            'rs', 'pkr', 'usd', 'am', 'pm', 'per', 'each', 'only', 'just'
+            'rs', 'pkr', 'usd', 'am', 'pm', 'per', 'each', 'only', 'just',
+            ...BANNED_META_HASHTAGS
         ]);
         const words = clean.replace(/[^a-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
         const tags = [];
@@ -261,21 +293,20 @@
             const cleaned = String(rawWord || '').replace(/[^a-zA-Z0-9]/g, '');
             if (!cleaned || cleaned.length < 3) return;
             const lower = cleaned.toLowerCase();
-            if (seen.has(lower)) return;
+            if (seen.has(lower) || BANNED_META_HASHTAGS.has(lower)) return;
             seen.add(lower);
             tags.push('#' + cleaned.charAt(0).toUpperCase() + cleaned.slice(1));
         };
         const meaningful = (w) => w && w.length >= 3 && /^[a-zA-Z]+$/.test(w) && !stopWords.has(w.toLowerCase())
             && !/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?$/i.test(w);
         if (location) pushTag(location.replace(/\s+/g, ''));
-        // Single meaningful nouns first so the actual product/topic word
-        // (e.g. #Sourdough) is never crowded out by invented pairs.
+        // Single meaningful nouns first
         for (const w of words) {
             if (tags.length >= 5) break;
             if (meaningful(w)) pushTag(w);
         }
-        if (audience && tags.length < 5) pushTag(audience.replace(/\s+/g, ''));
-        // Adjacent meaningful pairs only fill remaining slots.
+        if (audience && tags.length < 5 && meaningful(audience.replace(/\s+/g, ''))) pushTag(audience.replace(/\s+/g, ''));
+        // Adjacent meaningful pairs only
         for (let i = 0; i + 1 < words.length && tags.length < 5; i++) {
             if (meaningful(words[i]) && meaningful(words[i + 1])
                 && !(seen.has(words[i].toLowerCase()) && seen.has(words[i + 1].toLowerCase()))
@@ -646,6 +677,7 @@
                 throw err;
             }
 
+            document.getElementById('socialRetryAction')?.remove();
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderPostPreview(result.data);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
@@ -673,28 +705,30 @@
             }
             window.showToast?.('Social post generated!');
         } catch (err) {
-            if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
-                window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(previewContainer, 'socialCreditReceipt');
-                if (statusEl) {
-                    statusEl.textContent = err.message || 'Could not generate social post.';
-                    statusEl.className = 'social-status-msg error';
-                }
-                window.showToast?.(err.message || 'Could not generate social post.');
-                return;
-            }
-            console.warn('Social Cloud API notice, activating deterministic fallback:', err);
-            const fallbackPost = deterministicClientSocial(topic, platform, tone, goal, cta);
-            renderPostPreview(fallbackPost);
-            window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
-                id: 'socialCreditReceipt',
-                allowZero: true,
-                note: 'Local fallback engine'
-            });
+            window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(previewContainer, 'socialCreditReceipt');
+            const isTimeout = err?.name === 'AbortError';
+            const errMsg = isTimeout
+                ? 'Social Media AI timed out — no credits were deducted. Please retry.'
+                : (err?.message || 'Social Media AI could not complete this request. No credits were deducted — please retry.');
             if (statusEl) {
-                statusEl.textContent = 'Cloud AI unavailable — generated locally via deterministic engine (local fallback).';
-                statusEl.className = 'social-status-msg info';
+                statusEl.textContent = errMsg;
+                statusEl.className = 'social-status-msg error';
             }
-            window.showToast?.('Social post drafted locally (local fallback).');
+            if (statusEl?.parentNode) {
+                let retryWrap = document.getElementById('socialRetryAction');
+                if (!retryWrap) {
+                    retryWrap = document.createElement('div');
+                    retryWrap.id = 'socialRetryAction';
+                    retryWrap.className = 'content-retry-action';
+                    retryWrap.innerHTML = '<button type="button" class="btn btn-secondary retry-btn"><i class="fas fa-rotate-right"></i> Retry Generation</button>';
+                    statusEl.parentNode.insertBefore(retryWrap, statusEl.nextSibling);
+                    bindSafe(retryWrap.querySelector('button'), 'click', () => {
+                        retryWrap.remove();
+                        generateSocialPost();
+                    });
+                }
+            }
+            window.showToast?.(errMsg);
         } finally {
             clearTimeout(socialTimeoutId);
             state.isGenerating = false;

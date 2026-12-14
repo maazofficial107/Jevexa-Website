@@ -1071,6 +1071,8 @@ function closeLogin(clearPending = false) {
         if (pw) pw.value = '';
         const email = document.getElementById('loginEmail');
         if (email) email.value = '';
+        const confirmPw = document.getElementById('signupConfirmPassword');
+        if (confirmPw) confirmPw.value = '';
         const name = document.getElementById('signupName');
         if (name) name.value = '';
         const resetEmail = document.getElementById('forgotResetEmail');
@@ -1089,6 +1091,12 @@ function closeLogin(clearPending = false) {
         clearAuthMessage();
         authViewMode = isSignupMode ? 'signup' : 'login';
         syncAuthModeUI();
+        if (typeof window.__jevexaAuthBaseTitle === 'string' && window.__jevexaAuthBaseTitle) {
+            document.title = window.__jevexaAuthBaseTitle;
+            window.__jevexaAuthBaseTitle = null;
+        } else if (typeof window.updateClientSeoForRoute === 'function') {
+            window.updateClientSeoForRoute(window.location.pathname);
+        }
         modal.querySelectorAll('.login-submit').forEach(btn => {
             btn.disabled = false;
             btn.classList.remove('loading');
@@ -1342,6 +1350,18 @@ function validateAuthField(fieldId) {
         if (isSignupMode && val.length < 8) { setFieldError('loginPassword', 'loginPasswordError', 'Password must be at least 8 characters.'); return false; }
         if (isSignupMode && !val.trim()) { setFieldError('loginPassword', 'loginPasswordError', 'Password cannot be only spaces.'); return false; }
         setFieldError('loginPassword', 'loginPasswordError', '');
+        if (isSignupMode) {
+            const confirmVal = document.getElementById('signupConfirmPassword')?.value || '';
+            if (confirmVal) validateAuthField('signupConfirmPassword');
+        }
+        return true;
+    }
+    if (fieldId === 'signupConfirmPassword') {
+        if (!isSignupMode) { setFieldError('signupConfirmPassword', 'signupConfirmPasswordError', ''); return true; }
+        const passVal = document.getElementById('loginPassword')?.value || '';
+        if (!val) { setFieldError('signupConfirmPassword', 'signupConfirmPasswordError', 'Please confirm your password.'); return false; }
+        if (val !== passVal) { setFieldError('signupConfirmPassword', 'signupConfirmPasswordError', 'Passwords do not match.'); return false; }
+        setFieldError('signupConfirmPassword', 'signupConfirmPasswordError', '');
         return true;
     }
     if (fieldId === 'signupTermsConsent') {
@@ -1362,15 +1382,28 @@ document.addEventListener('change', event => {
     }
 });
 
+document.addEventListener('click', event => {
+    const toggleBtn = event.target?.closest?.('#confirmPasswordToggle');
+    if (!toggleBtn) return;
+    const confirmInput = document.getElementById('signupConfirmPassword');
+    if (!confirmInput) return;
+    const show = confirmInput.type === 'password';
+    confirmInput.type = show ? 'text' : 'password';
+    toggleBtn.setAttribute('aria-pressed', String(show));
+    toggleBtn.setAttribute('aria-label', show ? 'Hide confirm password' : 'Show confirm password');
+    const icon = toggleBtn.querySelector('i');
+    if (icon) icon.className = show ? 'fas fa-eye-slash' : 'fas fa-eye';
+});
+
 document.addEventListener('focusout', event => {
     const id = event.target?.id;
-    if (id === 'signupName' || id === 'loginEmail' || id === 'loginPassword') {
+    if (id === 'signupName' || id === 'loginEmail' || id === 'loginPassword' || id === 'signupConfirmPassword') {
         validateAuthField(id);
     }
 });
 document.addEventListener('input', event => {
     const id = event.target?.id;
-    if (id === 'signupName' || id === 'loginEmail' || id === 'loginPassword') {
+    if (id === 'signupName' || id === 'loginEmail' || id === 'loginPassword' || id === 'signupConfirmPassword') {
         const errEl = document.getElementById(`${id}Error`);
         if (errEl && !errEl.hidden) validateAuthField(id);
     }
@@ -1566,6 +1599,8 @@ async function createAccountWithEmail() {
     const nameOk = validateAuthField('signupName');
     const emailOk = validateAuthField('loginEmail');
     const passOk = validateAuthField('loginPassword');
+    const confirmEl = document.getElementById('signupConfirmPassword');
+    const confirmOk = !confirmEl || validateAuthField('signupConfirmPassword');
     const consentEl = document.getElementById('signupTermsConsent');
     const consentOk = !consentEl || validateAuthField('signupTermsConsent');
 
@@ -1579,6 +1614,10 @@ async function createAccountWithEmail() {
     }
     if (!passOk) {
         document.getElementById('loginPassword')?.focus();
+        return;
+    }
+    if (!confirmOk) {
+        confirmEl?.focus();
         return;
     }
     if (!consentOk) {
@@ -1681,6 +1720,9 @@ function syncAuthModeUI() {
     const loginBadge = document.getElementById('loginBadge') || document.querySelector('.login-badge');
     const loginOptions = document.getElementById('loginOptions');
     const passwordInput = document.getElementById('loginPassword');
+    const confirmWrapper = document.getElementById('signupConfirmPasswordWrapper');
+    const confirmInput = document.getElementById('signupConfirmPassword');
+    const confirmError = document.getElementById('signupConfirmPasswordError');
     const tabLogin = document.getElementById('authTabLogin');
     const tabSignup = document.getElementById('authTabSignup');
     const authTabs = document.querySelector('.auth-mode-tabs');
@@ -1702,10 +1744,22 @@ function syncAuthModeUI() {
     if (forgotForm) forgotForm.hidden = authViewMode !== 'forgot';
     if (recoveryForm) recoveryForm.hidden = authViewMode !== 'recovery';
 
+    const authModalOpen = Boolean(document.getElementById('loginModal')?.classList.contains('open'))
+        || /^\/(?:login|signup|forgot-password|reset-password)\/?$/i.test(window.location.pathname || '');
+    const setAuthDocumentTitle = (titleStr) => {
+        if (authModalOpen || window.location.pathname === '/login' || window.location.pathname === '/signup' || window.location.pathname === '/forgot-password' || window.location.pathname === '/reset-password') {
+            if (!window.__jevexaAuthBaseTitle && !/^\/(?:login|signup|forgot-password|reset-password)\/?$/i.test(window.location.pathname || '')) {
+                window.__jevexaAuthBaseTitle = document.title;
+            }
+            document.title = titleStr;
+        }
+    };
+
     if (authViewMode === 'forgot') {
         if (loginBadge) loginBadge.textContent = '🔑 Password Reset';
         if (dialogTitle) dialogTitle.innerHTML = 'Reset Your <span>Password</span>';
         if (welcomeText) welcomeText.textContent = 'Enter your account email and we will send a secure password recovery link.';
+        setAuthDocumentTitle('Forgot Password | JEVEXA');
         return;
     }
 
@@ -1713,6 +1767,7 @@ function syncAuthModeUI() {
         if (loginBadge) loginBadge.textContent = '🔐 Set New Password';
         if (dialogTitle) dialogTitle.innerHTML = 'Choose a <span>New Password</span>';
         if (welcomeText) welcomeText.textContent = 'Enter your new password below to regain instant access to your workspace.';
+        setAuthDocumentTitle('Reset Password | JEVEXA');
         return;
     }
 
@@ -1730,6 +1785,8 @@ function syncAuthModeUI() {
         if (dialogTitle) dialogTitle.innerHTML = 'Create Your <span>Account</span>';
         if (nameWrapper) nameWrapper.style.setProperty('display', 'block', 'important');
         if (nameInput) nameInput.required = true;
+        if (confirmWrapper) confirmWrapper.style.setProperty('display', 'block', 'important');
+        if (confirmInput) confirmInput.required = true;
         if (passwordRules) passwordRules.hidden = false;
         if (termsConsentWrap) termsConsentWrap.hidden = false;
         if (termsConsentInput) termsConsentInput.required = true;
@@ -1739,11 +1796,15 @@ function syncAuthModeUI() {
         if (footerText) footerText.textContent = 'Already have an account?';
         if (modeToggle) modeToggle.textContent = 'Login →';
         if (welcomeText) welcomeText.textContent = 'Create your JEVEXA account to get started with 100 free credits.';
+        setAuthDocumentTitle('Create Free Account — 100 Credits | JEVEXA');
     } else {
         if (loginBadge) loginBadge.textContent = '✨ Welcome Back';
         if (dialogTitle) dialogTitle.innerHTML = 'Login to <span>JEVEXA</span>';
         if (nameWrapper) nameWrapper.style.setProperty('display', 'none', 'important');
         if (nameInput) nameInput.required = false;
+        if (confirmWrapper) confirmWrapper.style.setProperty('display', 'none', 'important');
+        if (confirmInput) { confirmInput.required = false; confirmInput.value = ''; }
+        if (confirmError) { confirmError.textContent = ''; confirmError.hidden = true; }
         if (passwordRules) passwordRules.hidden = true;
         if (termsConsentWrap) termsConsentWrap.hidden = true;
         if (termsConsentInput) termsConsentInput.required = false;
@@ -1754,6 +1815,7 @@ function syncAuthModeUI() {
         if (footerText) footerText.textContent = "Don't have an account?";
         if (modeToggle) modeToggle.textContent = 'Create Account →';
         if (welcomeText) welcomeText.textContent = 'Sign in to access your AI workspace and credit wallet.';
+        setAuthDocumentTitle('Sign In | JEVEXA');
     }
 }
 
@@ -2067,8 +2129,8 @@ function openAuthModal(mode = 'login') {
     isSignupMode = targetMode;
     authViewMode = mode === 'forgot' ? 'forgot' : (mode === 'recovery' ? 'recovery' : (targetMode ? 'signup' : 'login'));
     clearAuthMessage();
-    syncAuthModeUI();
     showLoginModal();
+    syncAuthModeUI();
 }
 
 function openSignup() {
@@ -3795,6 +3857,13 @@ const formatPackagePrice = (value, showCents = false) => {
     return packagePriceFormatters[1].format(num);
 };
 
+const PKR_REFERENCE_RATE = 280;
+
+function formatPkrEstimate(usdAmount) {
+    const val = Math.round(Number(usdAmount || 0) * PKR_REFERENCE_RATE);
+    return `~PKR ${val.toLocaleString('en-US')} est.`;
+}
+
 function initializePackagePricing() {
     Object.entries(PRICING_CONFIG.plans).forEach(([planName, plan]) => {
         const card = document.querySelector(`.price-card[data-pricing-plan="${planName}"]`);
@@ -3802,18 +3871,25 @@ function initializePackagePricing() {
         const period = card?.querySelector('[data-plan-period]');
         const original = card?.querySelector('[data-original-monthly]');
         const annualNote = card?.querySelector('[data-annual-price]');
+        const pkrNote = card?.querySelector('[data-pkr-estimate]');
         if (!card || !amount || !period) {
             console.error(`Pricing card markup is incomplete for "${planName}".`);
             return;
         }
 
         const annualEquivalent = plan.monthlyPrice * (1 - PRICING_CONFIG.annualDiscountRate);
+        const annualTotal = annualEquivalent * 12;
         amount.dataset.monthly = String(plan.monthlyPrice);
         amount.dataset.yearly = String(plan.annualEligible ? annualEquivalent : plan.monthlyPrice);
         amount.dataset.annualEligible = String(plan.annualEligible);
         amount.textContent = formatPackagePrice(plan.monthlyPrice);
         period.dataset.monthlyLabel = plan.annualEligible ? 'per month' : 'per plan';
-        period.dataset.yearlyLabel = plan.annualEligible ? 'per month (prepaid for the year)' : 'per plan';
+        period.dataset.yearlyLabel = plan.annualEligible ? 'per mo equiv. (prepaid yr)' : 'per plan';
+        if (pkrNote && plan.monthlyPrice > 0) {
+            pkrNote.dataset.monthlyPkr = `${formatPkrEstimate(plan.monthlyPrice)}/mo (~280 PKR/USD)`;
+            pkrNote.dataset.yearlyPkr = `${formatPkrEstimate(annualTotal)} prepaid once/yr (~280 PKR/USD)`;
+            pkrNote.textContent = pkrNote.dataset.monthlyPkr;
+        }
         if (!plan.annualEligible) return;
         if (!original || !annualNote) {
             console.error(`Annual pricing markup is incomplete for "${planName}".`);
@@ -3821,14 +3897,13 @@ function initializePackagePricing() {
         }
         original.textContent = `$${formatPackagePrice(plan.monthlyPrice)} / mo`;
         original.hidden = true;
-        const annualTotal = annualEquivalent * 12;
-        annualNote.textContent = `$${formatPackagePrice(annualTotal, true)} paid upfront for the year`;
+        annualNote.textContent = `$${formatPackagePrice(annualTotal, true)} paid upfront for the year (${formatPkrEstimate(annualTotal)})`;
         annualNote.hidden = true;
         const badge20 = card.querySelector('[data-badge-20-off]');
         if (badge20) badge20.hidden = true;
         const discountTag = card.querySelector('[data-annual-discount]');
         if (discountTag) {
-            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr)`;
+            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr upfront)`;
         }
     });
 }
@@ -3885,6 +3960,10 @@ function syncPricingDisplay() {
         const original = card.querySelector('[data-original-monthly]');
         const annualNote = card.querySelector('[data-annual-price]');
         const badge20 = card.querySelector('[data-badge-20-off]');
+        const pkrNote = card.querySelector('[data-pkr-estimate]');
+        if (pkrNote) {
+            pkrNote.textContent = yearly ? (pkrNote.dataset.yearlyPkr || '') : (pkrNote.dataset.monthlyPkr || '');
+        }
         if (!plan || !original || !annualNote) return;
         const showAnnual = yearly && Boolean(plan.annualEligible);
         original.hidden = !showAnnual;
@@ -4057,145 +4136,47 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
     }
 
-    const finalMessage =
-
-        `Company: ${company || 'N/A'}\n\n` +
-
-        `Automation request:\n${message}`;
-
     const contactController = new AbortController();
     const contactTimeoutId = setTimeout(() => contactController.abort(), 12000);
 
     try {
+        const contactRes = await fetch('/api/contact', {
+            method: 'POST',
+            signal: contactController.signal,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                name: name,
+                email: email,
+                company: company,
+                message: message
+            })
+        });
 
-        // 1. Save contact inquiry to Supabase
-
-        const response = await fetch(
-
-            `${SUPABASE_URL}/rest/v1/Contacts`,
-
-            {
-
-                method: 'POST',
-                signal: contactController.signal,
-
-                headers: {
-
-                    'Content-Type': 'application/json',
-
-                    'apikey': SUPABASE_KEY,
-
-                    'Authorization': `Bearer ${SUPABASE_KEY}`,
-
-                    'Prefer': 'return=minimal'
-
-                },
-
-                body: JSON.stringify({
-
-                    name: name,
-
-                    email: email,
-
-                    message: finalMessage
-
-                })
-
-            }
-
-        );
-
-        if (!response.ok) {
-
-            const errorText = await response.text();
-
-            console.error('Supabase error:', errorText);
-
-            throw new Error('Submission failed');
-
-        }
-
-        // 2. Send email notification through Cloudflare Worker + Resend
-
-        try {
-
-            const emailResponse = await fetch('/api/contact', {
-
-                method: 'POST',
-                signal: contactController.signal,
-
-                headers: {
-
-                    'Content-Type': 'application/json'
-
-                },
-
-                body: JSON.stringify({
-
-                    name: name,
-
-                    email: email,
-
-                    company: company,
-
-                    message: message,
-
-                    savedToContacts: true
-
-                })
-
-            });
-
-            if (!emailResponse.ok) {
-
-                const emailError = await emailResponse.text();
-
-                console.error('Resend notification error:', emailError);
-                showToast('✓ Message saved to our database, though email relay failed. For urgent inquiries, email support@jevexaai.com.');
-                form.reset();
-                return;
-
-            }
-
-        } catch (emailError) {
-
-            console.error('Email notification failed:', emailError);
-            showToast('✓ Message saved to our database, though email relay could not be reached. Please email support@jevexaai.com if urgent.');
-            form.reset();
-            return;
-
+        const contactData = await contactRes.json().catch(() => ({}));
+        if (!contactRes.ok || contactData.success === false) {
+            throw new Error(contactData.error || 'Submission failed');
         }
 
         showToast('✓ Your inquiry has been submitted successfully!');
-
         form.reset();
 
     } catch (error) {
-
         console.error('Contact form error:', error);
-
         if (error?.name === 'AbortError') {
             showToast('Request timed out. Please check your connection and try again.');
         } else {
-            showToast('✕ Something went wrong. Please try again.');
+            showToast(error?.message || '✕ Something went wrong. Please email support@jevexaai.com.');
         }
-
     } finally {
-
         clearTimeout(contactTimeoutId);
-
         if (submitButton) {
-
             submitButton.disabled = false;
-
             if (originalButtonText) {
-
                 submitButton.innerHTML = originalButtonText;
-
             }
-
         }
-
     }
 
 });
@@ -4377,12 +4358,17 @@ function closeChatbot() {
     window.abortChatRequest?.();
     window.removeChatTyping?.();
     window.JEVEXA_CLOSE_SELECTORS?.();
+    window.closeChatCustomizationModal?.();
     window.closeChatMenu?.();
     window.closeChatConfirmModal?.();
     window.JEVEXA_RESET_TURNSTILE?.({ remove: false });
+    document.querySelectorAll('.chat-history-dropdown-menu, .chat-select-menu').forEach(el => el.remove());
     clearLastWorkspaceState();
-    chatbotWindow?.classList.remove('open', 'chat-history-open');
-    chatbotWindow?.setAttribute('aria-hidden', 'true');
+    if (chatbotWindow) {
+        chatbotWindow.classList.remove('open', 'chat-history-open');
+        chatbotWindow.setAttribute('aria-hidden', 'true');
+        chatbotWindow.hidden = true;
+    }
     setChatbotToggleHidden(false);
     chatbotToggle?.setAttribute('aria-expanded', 'false');
     chatbotToggle?.setAttribute('aria-label', 'Open Jevexa AI');
@@ -4392,10 +4378,20 @@ function closeChatbot() {
 
 window.JEVEXA_SAFE_INTERACTION.bind(chatbotToggle, 'click', () => {
     const isOpen = chatbotWindow?.classList.toggle('open') || false;
+    if (chatbotWindow) {
+        if (isOpen) {
+            chatbotWindow.removeAttribute('hidden');
+            chatbotWindow.hidden = false;
+        } else {
+            chatbotWindow.classList.remove('chat-history-open');
+            chatbotWindow.hidden = true;
+            document.querySelectorAll('.chat-history-dropdown-menu, .chat-select-menu').forEach(el => el.remove());
+        }
+        chatbotWindow.setAttribute('aria-hidden', String(!isOpen));
+    }
     setChatbotToggleHidden(isOpen);
     chatbotToggle.setAttribute('aria-expanded', String(isOpen));
     chatbotToggle.setAttribute('aria-label', isOpen ? 'Close Jevexa AI' : 'Open Jevexa AI');
-    chatbotWindow?.setAttribute('aria-hidden', String(!isOpen));
     document.body.classList.toggle('chat-modal-open', isOpen);
 
     const badge = chatbotToggle.querySelector(
@@ -5263,12 +5259,12 @@ const JEVEXA_PLANS = {
     const WORKSPACE_MODULE_MAP = {
         crm: { src: '/assets/js/crm.min.js?v=r14-20261212', globalCheck: () => Boolean(window.JEVEXA_CRM) },
         outreach: { src: '/assets/js/outreach.min.js?v=r14-20261212', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r22-20261214', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r22-20261214', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r22-20261214', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
         admin: { src: '/assets/js/team.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
         workflows: { src: '/assets/js/workflows.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r13-20261211', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        data: { src: '/assets/js/data-mgmt.min.js?v=r22-20261214', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -5418,6 +5414,7 @@ const JEVEXA_PLANS = {
             if (descTag) descTag.setAttribute('content', 'JEVEXA AI gives businesses and teams 10 AI automation tools — chat, content, OCR, social, analytics and workflows. Try 6 free.');
         }
     }
+    window.updateClientSeoForRoute = updateClientSeoForRoute;
 
     // Workspaces Control
     function closeAllWorkspaces(except = null) {
@@ -5480,10 +5477,12 @@ const JEVEXA_PLANS = {
         window.closeChatMenu?.();
         window.closeChatConfirmModal?.();
         window.JEVEXA_RESET_TURNSTILE?.({ remove: false });
+        document.querySelectorAll('.chat-history-dropdown-menu, .chat-select-menu').forEach(el => el.remove());
         clearLastWorkspaceState();
         if (chatbotWindow) {
             chatbotWindow.classList.remove('open', 'chat-history-open');
             chatbotWindow.setAttribute('aria-hidden', 'true');
+            chatbotWindow.hidden = true;
             document.body.classList.remove('chat-modal-open');
             if (typeof setChatbotToggleHidden === 'function') setChatbotToggleHidden(false);
         }
@@ -5833,7 +5832,8 @@ const JEVEXA_PLANS = {
 
         closeAllWorkspaces();
         clearLastWorkspaceState();
-        ['features', 'how', 'pricing', 'showcase', 'faq', 'contact'].forEach(secId => {
+        document.body.removeAttribute('data-tool-page');
+        ['features', 'how', 'pricing', 'showcase', 'trust', 'reviews', 'faq', 'contact'].forEach(secId => {
             const sec = document.getElementById(secId);
             if (sec) {
                 sec.hidden = false;
@@ -5846,12 +5846,12 @@ const JEVEXA_PLANS = {
         // restore the homepage hero when returning to the studio so a stale
         // tool headline (e.g. "Data Management & Cleanup") does not persist.
         const heroTitle = document.querySelector('.hero-title');
-        if (heroTitle && !heroTitle.textContent.includes('Automate Your')) {
-            heroTitle.innerHTML = 'Automate Your <span class="gradient-text">Future</span><br> with <span class="gradient-text">JEVEXA</span>';
+        if (heroTitle && !heroTitle.textContent.includes('Workflow Studio')) {
+            heroTitle.innerHTML = 'JEVEXA AI Automation<br>&amp; <span class="gradient-text">Workflow Studio</span>';
         }
         const heroSubtitle = document.querySelector('.hero-subtitle');
-        if (heroSubtitle && !heroSubtitle.textContent.includes('Explore AI-powered automation')) {
-            heroSubtitle.innerHTML = 'Explore AI-powered automation <span class="hero-sub-static">— Try guest previews in Chat &amp; Content, or sign in free with 100 welcome credits for all 10 workspaces.</span>';
+        if (heroSubtitle && !heroSubtitle.textContent.includes('AI content, social, and data tools')) {
+            heroSubtitle.innerHTML = 'AI content, social, and data tools for businesses, teams and creators. <span class="hero-sub-static">Try 6 tools right away with zero sign-in, or sign in free with 100 welcome credits.</span>';
         }
         updateClientSeoForRoute('/');
         if (!document.getElementById('loginModal')?.classList.contains('open')) {
@@ -5867,15 +5867,10 @@ const JEVEXA_PLANS = {
             }
         }
         updateClientSeoForRoute('/');
-        ['features', 'how', 'pricing', 'showcase', 'reviews', 'faq', 'contact'].forEach(secId => {
-            const sec = document.getElementById(secId);
-            if (sec) {
-                sec.hidden = false;
-                sec.removeAttribute('hidden');
-            }
-        });
         document.body.classList.remove('workspace-open', 'chat-modal-open', 'modal-open', 'drawer-open');
         document.body.style.removeProperty('top');
+        document.body.style.removeProperty('overflow');
+        document.documentElement.style.removeProperty('overflow');
 
         if (typeof window.__jevexaSavedStudioScrollY === 'number') {
             const restoreY = window.__jevexaSavedStudioScrollY;
@@ -5895,11 +5890,11 @@ const JEVEXA_PLANS = {
         }
 
         if (scrollToFeatures) {
-            const featuresSec = document.getElementById('features') || document.querySelector('.hero-tools-launcher');
+            const featuresSec = document.getElementById('features') || document.querySelector('.hero');
             if (featuresSec) {
                 try {
-                    const targetTop = Math.max(0, Math.round(featuresSec.getBoundingClientRect().top + window.scrollY - 88));
-                    window.scrollTo({ top: targetTop, left: 0, behavior: 'smooth' });
+                    const targetTop = Math.max(0, Math.round(featuresSec.getBoundingClientRect().top + window.scrollY - 96));
+                    window.scrollTo({ top: targetTop, left: 0, behavior: 'auto' });
                 } catch (_) {}
             }
         }
@@ -6271,9 +6266,8 @@ const JEVEXA_PLANS = {
 
     // Card Interactivity in AI Tools Launcher
     document.querySelectorAll('.tool-launcher-card').forEach(card => {
+        if (card.classList.contains('feature-card')) return;
         const toolId = card.dataset.toolId;
-        const status = card.dataset.status;
-        const tool = toolsConfig.find(t => t.id === toolId);
 
         const handleCardAction = () => {
             openExactServiceWorkspace(toolId, true);

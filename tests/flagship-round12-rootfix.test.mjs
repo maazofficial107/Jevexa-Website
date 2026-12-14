@@ -29,8 +29,8 @@ async function supportAsk(message, ip) {
 
 test("Round12 root cause: lazy workspace loader uses current asset version, no stale r7/r11", async () => {
   const script = await read("script.js");
-  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r13-20261211'/);
-  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r13-20261211'/);
+  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r22-20261214'/);
+  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r22-20261214'/);
   for (const f of ["script.js", "index.html", "ocr.js", "social.js", "support.js", "worker.js"]) {
     assert.doesNotMatch(await read(f), /v=r(?:7|11)-20261211/, f);
   }

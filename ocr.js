@@ -694,6 +694,14 @@ Due Date: Upon completion`
         };
     }
 
+    function syncOcrDemoBanner(isSampleDoc) {
+        const demoBanner = document.getElementById('ocrDemoBanner');
+        if (!demoBanner) return;
+        const show = Boolean(isSampleDoc);
+        demoBanner.hidden = !show;
+        demoBanner.style.display = show ? '' : 'none';
+    }
+
     function renderExtraction(data, rawText) {
         // An upstream result must not echo the whole input (or an invoice
         // code / total line) as the vendor heading.
@@ -707,9 +715,18 @@ Due Date: Upon completion`
                 data = { ...data, vendor_name: 'Not found' };
             }
         }
+        const manualCurrency = state.manualCurrencyOverride;
         data = mergeAuthoritativeOcr(data, rawText);
+        if (manualCurrency) {
+            data = { ...data, currency: manualCurrency };
+        }
         const verified = data ? { ...data, ...computeOcrVerification(data, rawText) } : data;
         state.currentResult = verified;
+        syncOcrDemoBanner(Boolean(verified?.is_sample));
+        if (currencySelect && verified?.currency) {
+            const hasOption = Array.from(currencySelect.options || []).some(opt => opt.value === verified.currency);
+            if (hasOption) currencySelect.value = verified.currency;
+        }
         if (!resultCard) return;
 
         resultCard.hidden = false;
@@ -816,6 +833,8 @@ Due Date: Upon completion`
         if (code === 'EUR') return '€';
         if (code === 'GBP') return '£';
         if (code === 'PKR') return 'PKR ';
+        if (code === 'AED') return 'AED ';
+        if (code === 'SAR') return 'SAR ';
         if (code === 'CAD') return 'CA$';
         return '$';
     }
@@ -837,6 +856,10 @@ Due Date: Upon completion`
         }
 
         state.isProcessing = true;
+        state.manualCurrencyOverride = null;
+        if (!state.textIsAutoLoaded) {
+            syncOcrDemoBanner(false);
+        }
         if (extractBtn) {
             extractBtn.disabled = true;
             extractBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Extracting Data...';
@@ -1155,6 +1178,7 @@ Due Date: Upon completion`
                 state.uploadedFileName = null;
                 state.uploadedFileSize = null;
                 state.uploadedFileType = null;
+                state.manualCurrencyOverride = null;
                 updateFileBadge();
                 if (SAMPLE_DOCS[val] && textInput) {
                     textInput.value = SAMPLE_DOCS[val];
@@ -1166,6 +1190,8 @@ Due Date: Upon completion`
                         statusEl.textContent = `Loaded sample ${val.replace(/_/g, ' ')}. Extracted views updated.`;
                         statusEl.className = 'ocr-status-msg info';
                     }
+                } else {
+                    syncOcrDemoBanner(false);
                 }
             });
             if (sampleSelect.value && SAMPLE_DOCS[sampleSelect.value]) {
@@ -1176,9 +1202,25 @@ Due Date: Upon completion`
             }
         }
 
+        if (currencySelect) {
+            bindSafe(currencySelect, 'change', () => {
+                const nextCurr = currencySelect.value || 'USD';
+                state.manualCurrencyOverride = nextCurr;
+                if (state.currentResult) {
+                    const updated = { ...state.currentResult, currency: nextCurr };
+                    renderExtraction(updated, textInput ? textInput.value : '');
+                }
+            });
+        }
+
         if (textInput) {
             textInput.addEventListener('input', () => {
                 state.textIsAutoLoaded = false;
+                state.manualCurrencyOverride = null;
+                if (sampleSelect && sampleSelect.value) {
+                    sampleSelect.value = '';
+                }
+                syncOcrDemoBanner(false);
             });
         }
 

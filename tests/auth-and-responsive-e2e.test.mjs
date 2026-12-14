@@ -803,11 +803,25 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     const signupNameErr = await cdp.eval(`document.getElementById('signupNameError')?.textContent`);
     assert.match(signupNameErr, /at least 2 characters/i);
 
+    // Password mismatch validation on signup
+    await cdp.eval(`
+      document.getElementById('signupName').value = 'Fresh User';
+      document.getElementById('loginEmail').value = 'duplicate@jevexaai.com';
+      document.getElementById('loginPassword').value = 'StrongPass1!';
+      document.getElementById('signupConfirmPassword').value = 'MismatchPass1!';
+      document.getElementById('signupTermsConsent').checked = true;
+      document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    `);
+    await cdp.eval(`new Promise(r => setTimeout(r, 40))`);
+    const confirmMismatchErr = await cdp.eval(`document.getElementById('signupConfirmPasswordError')?.textContent`);
+    assert.match(confirmMismatchErr, /do not match/i);
+
     // Duplicate email anti-enumeration handling
     await cdp.eval(`
       document.getElementById('signupName').value = 'Fresh User';
       document.getElementById('loginEmail').value = 'duplicate@jevexaai.com';
       document.getElementById('loginPassword').value = 'StrongPass1!';
+      document.getElementById('signupConfirmPassword').value = 'StrongPass1!';
       document.getElementById('signupTermsConsent').checked = true;
       document.getElementById('authForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     `);

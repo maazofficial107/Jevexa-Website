@@ -41,7 +41,7 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/assets/bundle.min.css?v=r21-20261214">
+    <link rel="stylesheet" href="/assets/bundle.min.css?v=r22-20261214">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://jevexaai.com/"},{"@type":"ListItem","position":2,"name":"Security","item":"https://jevexaai.com/security"}]}</script>
 </head>
 <body>
@@ -97,36 +97,56 @@
 
             <article class="legal-wrapper glass">
                 <section class="legal-section">
-                    <h2><i class="fas fa-database"></i> 1. Row-Level Data Isolation (Supabase RLS)</h2>
-                    <p>Authenticated sessions use Supabase Auth JWTs. Supabase PostgreSQL user tables (credits ledger, chat sessions, workspace memories, CRM contacts, outreach sequences, and support tickets) are configured with per-user ownership and <strong>Row Level Security (RLS)</strong> policies scoped to <code>auth.uid()</code> for authenticated queries.</p>
+                    <h2><i class="fas fa-database"></i> 1. Private, Account-Isolated Data</h2>
+                    <p>When you sign in to JEVEXA, your workspace records — credit balance, saved chats, CRM contacts, and outreach drafts — are kept private to your account. One user account cannot read or modify another user's stored records.</p>
+                    <details class="security-tech-details" style="margin-top:10px; font-size:0.9rem; color:var(--text-secondary);">
+                        <summary style="cursor:pointer; color:var(--cyan); font-weight:600;">Technical details (Authentication &amp; Database Isolation)</summary>
+                        <p style="margin-top:8px;">Authenticated sessions use Supabase Auth JWTs. Supabase PostgreSQL user tables (credits ledger, chat sessions, workspace memories, CRM contacts, outreach sequences, and support tickets) enforce per-user ownership with <strong>Row Level Security (RLS)</strong> policies scoped to <code>auth.uid()</code>.</p>
+                    </details>
                 </section>
 
                 <section class="legal-section">
-                    <h2><i class="fas fa-shield"></i> 2. Edge Security, Transport &amp; SSRF Protection</h2>
+                    <h2><i class="fas fa-shield"></i> 2. Encrypted Connection &amp; Safe File Checks</h2>
                     <ul>
-                        <li><strong>HTTPS &amp; HSTS:</strong> Traffic to <code>jevexaai.com</code> enforces HTTPS with HSTS (<code>max-age=31536000; includeSubDomains</code>) and Cloudflare TLS transport encryption.</li>
-                        <li><strong>Security Headers:</strong> Pages return strict Content Security Policy (CSP), <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, and <code>Referrer-Policy</code> headers.</li>
-                        <li><strong>SSRF &amp; Upload Guards:</strong> URL ingestion endpoints block loopback, private RFC1918, and cloud metadata IPs; file uploads check MIME/signature bounds and ZIP/PDF size limits.</li>
+                        <li><strong>Encrypted Traffic:</strong> Your browser communicates with <code>jevexaai.com</code> exclusively over encrypted HTTPS so prompts, uploads, and account logins cannot be read in plain text on public networks.</li>
+                        <li><strong>Safe Uploads &amp; Links:</strong> Uploaded PDFs, images, and spreadsheets are size- and format-checked before processing, and web URLs entered into Business Analytics are validated so internal/private servers cannot be probed.</li>
+                        <li><strong>Browser Protections:</strong> Pages are served with strict browser security protections against malicious embeds and scripts.</li>
                     </ul>
+                    <details class="security-tech-details" style="margin-top:10px; font-size:0.9rem; color:var(--text-secondary);">
+                        <summary style="cursor:pointer; color:var(--cyan); font-weight:600;">Technical details (Headers, TLS &amp; SSRF Protections)</summary>
+                        <ul style="margin-top:8px;">
+                            <li><strong>HTTPS &amp; HSTS:</strong> Enforces HTTPS with HSTS (<code>max-age=31536000; includeSubDomains</code>) and Cloudflare TLS transport encryption.</li>
+                            <li><strong>Security Headers:</strong> Responses return Content Security Policy (CSP), <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, and <code>Referrer-Policy</code> headers.</li>
+                            <li><strong>SSRF &amp; Upload Guards:</strong> URL ingestion endpoints block loopback, private RFC1918, IPv6 unique-local/link-local, and cloud metadata IPs; uploads validate MIME/signatures and ZIP/PDF limits.</li>
+                        </ul>
+                    </details>
                 </section>
 
                 <section class="legal-section">
-                    <h2><i class="fas fa-coins"></i> 3. Atomic Two-Phase Credit Integrity</h2>
-                    <p>Cloud AI operations reserve credits before execution using idempotency keys and release confirmed failed holds back to your wallet. There is <strong>zero overall daily credit spend cap</strong> on your available balance, while separate per-feature daily quotas (such as Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra) apply where listed.</p>
+                    <h2><i class="fas fa-coins"></i> 3. Fair Credit Protection</h2>
+                    <p>Before a cloud AI task runs, JEVEXA checks that you have enough credits. If the AI provider fails, times out, or returns an error before delivering a response, <strong>no credits are kept from your balance</strong>. You can use available credits freely across the day (zero overall daily spend cap), while specific external search features list their own daily quotas.</p>
+                    <details class="security-tech-details" style="margin-top:10px; font-size:0.9rem; color:var(--text-secondary);">
+                        <summary style="cursor:pointer; color:var(--cyan); font-weight:600;">Technical details (Two-Phase Reservation &amp; Quotas)</summary>
+                        <p style="margin-top:8px;">Cloud AI endpoints use atomic two-phase credit holds (`jevexa_credit_reserve` / `jevexa_credit_settle` / `jevexa_credit_release`) keyed by idempotency UUID. Daily Web Search quotas: 15/day (Pro), 50/day (Max), 150/day (Ultra).</p>
+                    </details>
                 </section>
 
                 <section class="legal-section">
-                    <h2><i class="fas fa-credit-card"></i> 4. Zero Card Storage &amp; Payment Verification Status</h2>
-                    <p>JEVEXA servers never collect, process, or store raw credit card numbers or CVVs. Online paid checkout is currently paused while third-party payment gateway verification is pending. When checkout activates, payments will be handled by an authorized third-party payment gateway and wallet credits will only be applied after server-side signature verification.</p>
+                    <h2><i class="fas fa-credit-card"></i> 4. No Card Storage &amp; Checkout Status</h2>
+                    <p>JEVEXA never collects, processes, or stores raw credit card numbers or CVVs on its own servers. Paid online checkout is currently paused while payment gateway verification is completed; free 100-credit accounts remain active. When paid packages launch, payments will go directly through an authorized payment processor.</p>
+                    <details class="security-tech-details" style="margin-top:10px; font-size:0.9rem; color:var(--text-secondary);">
+                        <summary style="cursor:pointer; color:var(--cyan); font-weight:600;">Technical details (Payment Webhook Integrity)</summary>
+                        <p style="margin-top:8px;">Paid credit grants are authorized solely after server-side cryptographic webhook HMAC signature verification against billing orders — browser redirect return pages are strictly informational.</p>
+                    </details>
                 </section>
 
                 <section class="legal-section">
                     <h2><i class="fas fa-envelope-open-text"></i> 5. Responsible Disclosure &amp; Security Contact</h2>
-                    <p>If you discover a potential vulnerability or have a security inquiry, please contact <strong>JEVEXA (Individual / Sole Proprietorship)</strong> immediately:</p>
+                    <p>If you notice a potential security issue or have a privacy question, please contact <strong>Muhammad Maaz (Sole Proprietor, JEVEXA)</strong> directly:</p>
                     <ul>
                         <li><strong>Security, Support &amp; Billing Email:</strong> <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a></li>
                         <li><strong>Phone / WhatsApp:</strong> <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></li>
-                        <li><strong>Location:</strong> Yazman, Punjab, Pakistan</li>
+                        <li><strong>Location:</strong> Yazman / Bahawalpur, Punjab, Pakistan</li>
                         <li><strong>Related Policy:</strong> <a href="/privacy-policy#security" style="color:var(--cyan);">Privacy Policy — Data Security Section</a></li>
                     </ul>
                 </section>
@@ -195,15 +215,6 @@
                         <a href="/contact">Contact</a>
                     </div>
                     <div>
-                        <h2>AI Tools</h2>
-                        <a href="/tools/ai-chatbot">AI Chatbot</a>
-                        <a href="/tools/content-generator">Content Generator</a>
-                        <a href="/tools/ocr-extractor">Document OCR</a>
-                        <a href="/tools/business-analytics">Business Analytics</a>
-                        <a href="/tools/mini-crm">Mini CRM</a>
-                        <a href="/#features">All 10 Tools</a>
-                    </div>
-                    <div>
                         <h2>Legal</h2>
                         <a href="/terms">Terms of Service</a>
                         <a href="/privacy-policy">Privacy Policy</a>
@@ -215,6 +226,7 @@
             <div class="footer-bottom">
                 <p>© <span id="year">2026</span> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan. All rights reserved. · Email Support: Response within 24 hours (Mon–Sat)</p>
                 <div class="socials">
+                    <a href="https://wa.me/923237776107" target="_blank" rel="noopener noreferrer" class="social" aria-label="WhatsApp JEVEXA Support"><i class="fab fa-whatsapp"></i></a>
                     <a href="mailto:support@jevexaai.com" class="social" aria-label="Email JEVEXA Support"><i class="fas fa-envelope"></i></a>
                     <a href="/pricing" class="social" aria-label="Pricing and Plans"><i class="fas fa-tags"></i></a>
                     <a href="/contact" class="social" aria-label="Contact JEVEXA"><i class="fas fa-headset"></i></a>

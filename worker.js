@@ -3207,7 +3207,11 @@ JSON Schema:
 }`;
 
 const SOCIAL_SYSTEM_PROMPT = `You are JEVEXA Social Media Assistant.
-Generate platform-optimized social media content drafts based on the user's topic, platform, tone, and drafting goal. Use general local audience time windows (never invent fixed EST/timezone claims unless specified by the user).
+Generate platform-optimized social media content drafts based on the user's topic, platform, tone, and drafting goal.
+STRICT RULES:
+- Never copy or echo raw prompt instructions (such as "Write a post", "preserve exact price", "keep details exact", "output format", or formatting directives) into the caption or hooks.
+- Hashtags MUST be relevant topic/industry tags (never meta-instruction words like #Price, #Preserve, #Prompt, #Write, or #Caption).
+- Use general local audience time windows (never invent fixed EST/timezone claims unless specified by the user).
 Return STRICTLY a valid, raw JSON object (without markdown code blocks, backticks, or commentary).
 JSON Schema:
 {
@@ -7208,8 +7212,56 @@ function formatSocialTopicSnippet(topic = "", maxLen = 48) {
   return sliced;
 }
 
+const BANNED_SOCIAL_META_TAGS = new Set([
+  "price", "prices", "pricing", "preserve", "preserving", "preserved", "exact", "exactly",
+  "write", "writing", "draft", "drafting", "create", "creating", "compose", "composing",
+  "generate", "generating", "post", "posts", "posting", "caption", "captions", "announcement",
+  "announce", "announcing", "include", "including", "mention", "mentioning", "details", "detail",
+  "fact", "facts", "factual", "invent", "invented", "inventing", "fake", "fabricate", "fabricating",
+  "rule", "rules", "instruction", "instructions", "prompt", "prompts", "tone", "goal", "goals",
+  "hashtag", "hashtags", "avoid", "never", "without", "keep", "keeping", "maintain", "maintaining",
+  "short", "concise", "brief", "engaging", "social", "media", "instagram", "linkedin", "facebook",
+  "twitter", "threads", "please", "note", "notes", "copy", "text", "audience", "cta", "hook", "hooks"
+]);
+
+function stripSocialMetaInstructions(rawTopic = "") {
+  let s = String(rawTopic || "").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  s = s.replace(
+    /^(?:please\s+)?(?:help\s+me\s+)?(?:write|create|draft|compose|generate|make|prepare|craft)\s+(?:a|an|some|the)?\s*(?:short|concise|brief|engaging|viral|professional|friendly|bold|luxury|storytelling|social(?:\s+media)?|linkedin|instagram|facebook|twitter|x|threads)?\s*(?:post|caption|thread|announcement|update|copy)\s*(?:about|for|on|:|-)?\s*/i,
+    ""
+  );
+  s = s.replace(
+    /\b(?:please\s+)?(?:preserve|preserving|keep|keeping|maintain|maintaining|include|including|mention|mentioning)\s+(?:the\s+|our\s+|all\s+)?(?:exact\s+)?(?:price|pricing|rate|cost|date|time|schedule|offer|location|city|facts?|details?|numbers?)(?:\s+(?:and|&)\s+(?:price|pricing|rate|cost|date|time|schedule|offer|location|city|facts?|details?|numbers?))*\s*(?:of\s+|as\s+is\s*|:|-)?/gi,
+    " "
+  );
+  s = s.replace(
+    /\b(?:do\s+not|don't|never|without)\s+(?:invent|inventing|fabricat(?:e|ing)|exaggerat(?:e|ing)|mak(?:e|ing)\s+up|add(?:ing)?\s+(?:fake|unverified|extra)|hallucinat(?:e|ing)|dump(?:ing)?|alter(?:ing)?)\b[^.;!?]*[.;!?]?/gi,
+    " "
+  );
+  s = s.replace(/\s+/g, " ").replace(/^[\s,.;:\-]+|[\s,;:\-]+$/g, "").trim();
+  return s || String(rawTopic || "").replace(/\s+/g, " ").trim();
+}
+
+function sanitizeSocialHashtags(rawTags = [], fallbackTags = []) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of (Array.isArray(rawTags) ? rawTags : [])) {
+    const token = String(raw || "").trim().replace(/^#+/, "").replace(/[^a-zA-Z0-9]/g, "");
+    if (!token || token.length < 3 || BANNED_SOCIAL_META_TAGS.has(token.toLowerCase())) continue;
+    const lower = token.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    out.push("#" + token.charAt(0).toUpperCase() + token.slice(1));
+  }
+  if (!out.length && Array.isArray(fallbackTags)) {
+    return fallbackTags.slice(0, 5);
+  }
+  return out.slice(0, 5);
+}
+
 function extractSocialTopicCues(topic = "") {
-  const clean = String(topic || "").replace(/\s+/g, " ").trim();
+  const clean = stripSocialMetaInstructions(topic);
   const dayMatch = clean.match(/\b(?:on\s+|every\s+)?(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(s?)\b/i);
   const dayPhrase = dayMatch
     ? `${dayMatch[1].charAt(0).toUpperCase() + dayMatch[1].slice(1).toLowerCase()}${dayMatch[2] ? "s" : ""}`
@@ -7228,7 +7280,8 @@ function extractSocialTopicCues(topic = "") {
     "opening", "closes", "closing", "starts", "starting", "rs", "pkr", "usd", "am", "pm",
     "january", "february", "march", "april", "may", "june", "july", "august", "september",
     "october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug",
-    "sep", "sept", "oct", "nov", "dec", "every", "now", "today", "introducing", "announcing"
+    "sep", "sept", "oct", "nov", "dec", "every", "now", "today", "introducing", "announcing",
+    ...BANNED_SOCIAL_META_TAGS
   ]);
   const words = clean.replace(/[^a-zA-Z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
   const tags = [];
@@ -7237,14 +7290,14 @@ function extractSocialTopicCues(topic = "") {
     const cleaned = rawWord.replace(/[^a-zA-Z0-9]/g, "");
     if (!cleaned || cleaned.length < 3) return;
     const lower = cleaned.toLowerCase();
-    if (seen.has(lower)) return;
+    if (seen.has(lower) || BANNED_SOCIAL_META_TAGS.has(lower)) return;
     seen.add(lower);
     tags.push("#" + cleaned.charAt(0).toUpperCase() + cleaned.slice(1));
   };
   if (location) pushTag(location.replace(/\s+/g, ""));
   for (const w of words) {
     if (tags.length >= 5) break;
-    if (!stopWords.has(w.toLowerCase())) pushTag(w);
+    if (!stopWords.has(w.toLowerCase()) && /^[a-zA-Z]+$/.test(w)) pushTag(w);
   }
   if (dayPhrase && tags.length < 5) pushTag(dayPhrase);
   if (!tags.length) tags.push("#SmallBusiness", "#Updates", "#Community");
@@ -7465,6 +7518,13 @@ function deterministicWorkflowRun(steps, inputData) {
   };
 }
 
+function isValidCalendarDate(year, month, day) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
+}
+
 function deterministicDataClean(records, operations = {}, dedupKey) {
   const originalCount = records.length;
   let duplicatesRemoved = 0;
@@ -7508,7 +7568,7 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
           }
         }
 
-        // Phone normalization (PK +92 3xx xxxxxxx, E.164 US fallback) & invalid/incomplete phone cleanup
+        // Phone normalization (PK +92 3xx xxxxxxx, E.164 US fallback) — preserve invalid/incomplete input with anomaly flag
         if ((operations.formatPhones || operations.normalizePhones) && (col.toLowerCase().includes("phone") || col.toLowerCase().includes("mobile") || col.toLowerCase().includes("tel"))) {
           const digits = str.replace(/\D/g, "");
           if (/^03\d{9}$/.test(digits)) {
@@ -7523,44 +7583,46 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
             str = `+${digits}`;
           } else if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith("0")) {
             str = `+${digits}`;
-          } else if (digits.length > 0) {
-            const phoneReason = digits.length < 10
-              ? "Incomplete phone number (<10 digits) cleared"
-              : "Invalid leading-zero phone format cleared (expected 03xx mobile or country code)";
+          } else if (str.length > 0) {
+            const phoneReason = digits.length === 0
+              ? "Invalid phone number (no digits) — kept original for review"
+              : (digits.length < 10
+                ? "Incomplete phone number (<10 digits) — kept original for review"
+                : "Invalid leading-zero phone format — kept original for review (expected 03xx mobile or country code)");
             anomaliesDetected++;
             anomalies.push({ row: i + 1, column: col, value: str, reason: phoneReason });
-            str = "";
           }
         }
 
-        // Date normalization (Pakistan DD/MM/YYYY standard; accepts ISO YYYY-MM-DD and swaps unambiguous MM/DD/YYYY)
+        // Date normalization (Pakistan DD/MM/YYYY standard; strict calendar validation prevents impossible dates like 31/02/2026)
         if ((operations.normalizeDates || operations.standardizeDates) && str && (col.toLowerCase().includes("date") || /^\d{1,4}[/-]\d{1,2}[/-]\d{1,4}$/.test(str))) {
           const isoMatch = str.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
           const slashMatch = !isoMatch && str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
           if (isoMatch) {
-            const year = isoMatch[1];
+            const yrNum = parseInt(isoMatch[1], 10);
             const monthNum = parseInt(isoMatch[2], 10);
             const dayNum = parseInt(isoMatch[3], 10);
-            if (monthNum >= 1 && monthNum <= 12 && dayNum >= 1 && dayNum <= 31) {
-              const formatted = `${String(dayNum).padStart(2, "0")}/${String(monthNum).padStart(2, "0")}/${year}`;
+            if (isValidCalendarDate(yrNum, monthNum, dayNum)) {
+              const formatted = `${String(dayNum).padStart(2, "0")}/${String(monthNum).padStart(2, "0")}/${String(yrNum)}`;
               if (formatted !== str) {
                 datesFixed++;
                 str = formatted;
               }
             } else {
               anomaliesDetected++;
-              anomalies.push({ row: i + 1, column: col, value: str, reason: "Invalid calendar date (expected DD/MM/YYYY or YYYY-MM-DD)" });
+              anomalies.push({ row: i + 1, column: col, value: str, reason: `Impossible or invalid calendar date (${str}) — kept original for review` });
             }
           } else if (slashMatch) {
             let dayNum = parseInt(slashMatch[1], 10);
             let monthNum = parseInt(slashMatch[2], 10);
             const year = slashMatch[3].length === 2 ? "20" + slashMatch[3] : slashMatch[3];
+            const yrNum = parseInt(year, 10);
             if (monthNum > 12 && dayNum >= 1 && dayNum <= 12) {
               const tmp = dayNum;
               dayNum = monthNum;
               monthNum = tmp;
             }
-            if (monthNum >= 1 && monthNum <= 12 && dayNum >= 1 && dayNum <= 31) {
+            if (isValidCalendarDate(yrNum, monthNum, dayNum)) {
               const formatted = `${String(dayNum).padStart(2, "0")}/${String(monthNum).padStart(2, "0")}/${year}`;
               if (formatted !== str) {
                 datesFixed++;
@@ -7568,12 +7630,15 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
               }
             } else {
               anomaliesDetected++;
-              anomalies.push({ row: i + 1, column: col, value: str, reason: "Invalid calendar date (expected DD/MM/YYYY)" });
+              anomalies.push({ row: i + 1, column: col, value: str, reason: `Impossible or invalid calendar date (${str}) — kept original for review` });
             }
+          } else if (col.toLowerCase().includes("date")) {
+            anomaliesDetected++;
+            anomalies.push({ row: i + 1, column: col, value: str, reason: `Unrecognized or invalid date format (${str}) — kept original for review` });
           }
         }
 
-        // Monetary & Budget Anomaly Detection + Cleanup
+        // Monetary & Budget Anomaly Detection (preserve negative/unusual values for review)
         if (operations.detectAnomalies || operations.flagAnomalies) {
           const lowerCol = col.toLowerCase();
           if (lowerCol.includes("deal") || lowerCol.includes("amount") || lowerCol.includes("value") || lowerCol.includes("price") || lowerCol.includes("budget") || lowerCol.includes("revenue") || lowerCol.includes("cost") || lowerCol.includes("total")) {
@@ -7581,8 +7646,7 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
             const num = parseFloat(cleanedCurrency);
             if (!isNaN(num) && num < 0) {
               anomaliesDetected++;
-              anomalies.push({ row: i + 1, column: col, value: str, reason: "Negative monetary value cleared" });
-              str = "";
+              anomalies.push({ row: i + 1, column: col, value: str, reason: "Negative monetary value (kept for review)" });
             } else if (str && isNaN(num)) {
               anomaliesDetected++;
               anomalies.push({ row: i + 1, column: col, value: str, reason: "Non-numeric monetary value flagged for review" });
@@ -7909,8 +7973,41 @@ async function handleSocialGenerate(request, env) {
     } catch (_) {}
   }
 
+  const hasAiProvider = Boolean(groqApiKey || geminiApiKey || openRouterApiKey);
+
   if (!socialResult) {
+    if (hasAiProvider) {
+      try {
+        await callCreditRpc(cfg, "jevexa_credit_release", {
+          p_user_id: user.id,
+          p_request_id: parsed.requestId
+        });
+      } catch (releaseErr) {
+        console.error("Social credit release notice:", releaseErr?.message || releaseErr, parsed.requestId);
+      }
+      return json({
+        ok: false,
+        retryable: true,
+        code: "social_ai_unavailable",
+        creditsDeducted: 0,
+        credits_used: 0,
+        charged_credits: 0,
+        requestId: parsed.requestId,
+        error: "Social Media AI generation failed or timed out — no credits were deducted. Please try again."
+      }, 503);
+    }
     socialResult = deterministicSocialGenerate(parsed.topic, parsed.platform, parsed.tone, parsed.goal, parsed.cta);
+  } else {
+    const cleanFallbackCues = extractSocialTopicCues(parsed.topic);
+    if (Array.isArray(socialResult.hashtags)) {
+      socialResult.hashtags = sanitizeSocialHashtags(socialResult.hashtags, cleanFallbackCues.hashtags);
+    }
+    if (typeof socialResult.post_body === "string") {
+      socialResult.post_body = socialResult.post_body
+        .replace(/#(?:Price|Prices|Pricing|Preserve|Preserving|Exact|Write|Draft|Create|Include)\b/gi, "")
+        .replace(/[ \t]{2,}/g, " ")
+        .trim();
+    }
   }
 
   const usage = calculateUsageCredits({
@@ -9222,7 +9319,7 @@ async function handleNewsletter(request, env) {
   }
   const body = parsedBody.body;
 
-  const email = typeof body?.email === "string" ? body.email.trim() : "";
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json({ error: "Please enter a valid email address." }, 400);
   }
@@ -9241,12 +9338,17 @@ async function handleNewsletter(request, env) {
   try {
     const sbRes = await sbRequest(cfg, "/rest/v1/newsletter_subscribers", {
       method: "POST",
+      headers: { Prefer: "return=minimal" },
       body: JSON.stringify({ email, created_at: new Date().toISOString() })
     });
     if (sbRes.status === 409) {
       return json({ success: true, alreadySubscribed: true, message: "You are already subscribed to Jevexa updates!" }, 200);
     }
     if (!sbRes.ok) {
+      const errBody = await sbRes.text().catch(() => "");
+      if (/23505|duplicate key|already exists/i.test(errBody)) {
+        return json({ success: true, alreadySubscribed: true, message: "You are already subscribed to Jevexa updates!" }, 200);
+      }
       return json({ error: "Could not save your subscription right now. Please try again later." }, 502);
     }
   } catch {
@@ -9595,7 +9697,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/contact|phone|whatsapp|e-?mail|rabta|call/i.test(q)) {
-    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
+    return "JEVEXA Support (operated by Muhammad Maaz) is ready to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
   }
 
   if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|data|outreach|guest)\b/i.test(q)) {
@@ -9607,7 +9709,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
-    return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
+    return "JEVEXA Support (operated by Muhammad Maaz) is ready to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
   }
 
   if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {
@@ -11344,9 +11446,11 @@ async function applyToolSeoMetadata(response, seoMeta) {
   ).join("");
   updatedHtml = updatedHtml.replace("</head>", () => structured + "</head>");
 
+  updatedHtml = updatedHtml.replace(/<body([^>]*)>/i, '<body$1 data-tool-page="true">');
+
   // Prevent dedicated tool URLs from rendering full duplicate homepage marketing blocks on initial SSR
   updatedHtml = updatedHtml.replace(
-    /<section id="(features|how|pricing|showcase|faq|contact)" class="/gi,
+    /<section id="(features|how|pricing|showcase|trust|faq|contact)" class="/gi,
     '<section hidden id="$1" class="'
   );
 

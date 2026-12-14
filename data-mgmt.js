@@ -177,7 +177,14 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     }
                 }
 
-                // Phone formatting (PK +92 3xx xxxxxxx, E.164 US fallback) & invalid/incomplete phone cleanup
+                const isValidCalendarDate = (yr, m, d) => {
+                    if (!Number.isInteger(yr) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+                    if (yr < 1900 || yr > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+                    const dt = new Date(Date.UTC(yr, m - 1, d));
+                    return dt.getUTCFullYear() === yr && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+                };
+
+                // Phone formatting (PK +92 3xx xxxxxxx, E.164 US fallback) — always preserve invalid/incomplete input with anomaly flag
                 if (operations.formatPhones !== false && /phone|mobile|tel/i.test(h)) {
                     const digits = val.replace(/\D/g, '');
                     if (/^03\d{9}$/.test(digits)) {
@@ -192,31 +199,32 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                         val = `+${digits}`;
                     } else if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith('0')) {
                         val = `+${digits}`;
-                    } else if (digits.length > 0) {
-                        const phoneReason = digits.length < 10
-                            ? 'Incomplete phone number (<10 digits) cleared'
-                            : 'Invalid leading-zero phone format cleared (expected 03xx mobile or country code)';
+                    } else if (val.length > 0) {
+                        const phoneReason = digits.length === 0
+                            ? 'Invalid phone number (no digits) — kept original for review'
+                            : (digits.length < 10
+                                ? 'Incomplete phone number (<10 digits) — kept original for review'
+                                : 'Invalid leading-zero phone format — kept original for review (expected 03xx mobile or country code)');
                         anomalies.push({ row: rowNumber, column: h, value: val, reason: phoneReason });
                         anomaliesDetected++;
-                        val = '';
                         isAnomaly = true;
                     }
                 }
 
-                // Date normalization (Pakistan DD/MM/YYYY standard; accepts ISO YYYY-MM-DD and swaps obvious MM/DD/YYYY)
+                // Date normalization (Pakistan DD/MM/YYYY standard; strict calendar validation rejects impossible dates like 31/02/2026)
                 if (operations.normalizeDates !== false && /date/i.test(h) && val) {
                     const isoMatch = val.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
                     const slashMatch = !isoMatch && val.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
                     if (isoMatch) {
-                        const yr = isoMatch[1];
+                        const yrNum = parseInt(isoMatch[1], 10);
                         const mNum = parseInt(isoMatch[2], 10);
                         const dNum = parseInt(isoMatch[3], 10);
-                        if (mNum >= 1 && mNum <= 12 && dNum >= 1 && dNum <= 31) {
-                            const formatted = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}/${yr}`;
+                        if (isValidCalendarDate(yrNum, mNum, dNum)) {
+                            const formatted = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}/${String(yrNum)}`;
                             if (formatted !== val) datesFixed++;
                             val = formatted;
                         } else {
-                            anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Invalid calendar date (expected DD/MM/YYYY or YYYY-MM-DD)' });
+                            anomalies.push({ row: rowNumber, column: h, value: val, reason: `Impossible or invalid calendar date (${val}) — kept original for review` });
                             anomaliesDetected++;
                             isAnomaly = true;
                         }
@@ -224,21 +232,26 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                         let dNum = parseInt(slashMatch[1], 10);
                         let mNum = parseInt(slashMatch[2], 10);
                         const yr = slashMatch[3].length === 2 ? `20${slashMatch[3]}` : slashMatch[3];
+                        const yrNum = parseInt(yr, 10);
                         // Swap only when second segment exceeds 12 (unambiguous MM/DD/YYYY input)
                         if (mNum > 12 && dNum >= 1 && dNum <= 12) {
                             const tmp = dNum;
                             dNum = mNum;
                             mNum = tmp;
                         }
-                        if (mNum >= 1 && mNum <= 12 && dNum >= 1 && dNum <= 31) {
+                        if (isValidCalendarDate(yrNum, mNum, dNum)) {
                             const formatted = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}/${yr}`;
                             if (formatted !== val) datesFixed++;
                             val = formatted;
                         } else {
-                            anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Invalid calendar date (expected DD/MM/YYYY)' });
+                            anomalies.push({ row: rowNumber, column: h, value: val, reason: `Impossible or invalid calendar date (${val}) — kept original for review` });
                             anomaliesDetected++;
                             isAnomaly = true;
                         }
+                    } else {
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: `Unrecognized or invalid date format (${val}) — kept original for review` });
+                        anomaliesDetected++;
+                        isAnomaly = true;
                     }
                 }
 

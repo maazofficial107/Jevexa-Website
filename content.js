@@ -374,10 +374,23 @@
                 window.JEVEXA_SET_GUEST_TOOL_COUNT?.('content', nextUsed);
                 const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - nextUsed);
                 void syncGuestContentBanner();
-                output.textContent = cleanGeneratedContent(payload.content || '');
+                const guestCleanContent = cleanGeneratedContent(payload.content || '');
+                output.textContent = guestCleanContent;
                 copyButton.disabled = false;
                 downloadButton.disabled = false;
                 if (downloadMdButton) downloadMdButton.disabled = false;
+                saveContentHistoryItem({
+                    id: `guest_${Date.now()}`,
+                    topic: topic,
+                    type: type,
+                    tone: tone,
+                    length: length,
+                    content: guestCleanContent,
+                    creditsUsed: 0,
+                    remainingCredits: null,
+                    isGuest: true,
+                    timestamp: Date.now()
+                });
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(output.parentNode, 0, {
                     id: 'contentCreditReceipt',
                     allowZero: true,

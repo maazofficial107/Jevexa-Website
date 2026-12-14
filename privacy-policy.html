@@ -45,7 +45,7 @@
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"></noscript>
-    <link rel="stylesheet" href="/assets/bundle.min.css?v=r21-20261214">
+    <link rel="stylesheet" href="/assets/bundle.min.css?v=r22-20261214">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://jevexaai.com/"},{"@type":"ListItem","position":2,"name":"Privacy Policy","item":"https://jevexaai.com/privacy-policy"}]}</script>
 </head>
 <body>
@@ -113,7 +113,7 @@
                     <p>We follow data minimization principles and collect only information needed to authenticate your account, manage your credit balance, and run requested workflows:</p>
                     <ul>
                         <li><strong>Account &amp; Authentication Credentials:</strong> When you register or authenticate via Supabase Auth (email/password or configured OAuth providers), we store your email address, display name, unique user UUID, and account metadata.</li>
-                        <li><strong>Credit Balance &amp; Ledger Records:</strong> We maintain records of your active tier, welcome credit grant (100 free credits upon registration), credit reservations/settlements, and idempotency logs. Paid subscriptions are currently paused pending gateway verification.</li>
+                        <li><strong>Credit Balance &amp; Ledger Records:</strong> We maintain records of your active tier, welcome credit grant (100 free credits upon registration), credit reservations/settlements, and idempotency logs. Paid credit packages are currently paused pending gateway verification.</li>
                         <li><strong>AI Prompts, Sequences &amp; Uploaded Assets:</strong> When using signed-in cloud AI tools (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, Data Management, Mini CRM, Email &amp; Outreach AI), your inputs are sent over HTTPS/TLS through Cloudflare Workers to configured AI inference providers. Saved threads, memories, CRM notes, sequences, and support tickets remain stored in your Supabase PostgreSQL account until you delete them. Guest/offline previews (including local client runs of Document OCR, Social, Analytics, and Data Management) run locally or via stateless guest endpoints without saving prompt archives to a personal profile.</li>
                         <li><strong>Technical &amp; Telemetry Data:</strong> IP address, browser headers, and request diagnostics are processed transiently for rate limiting, Cloudflare Turnstile abuse protection, DDoS mitigation, and session integrity.</li>
                     </ul>
@@ -145,7 +145,7 @@
                     <ul>
                         <li><strong>Automatic Hold Release:</strong> If an upstream AI provider times out or errors before returning output, held credits are released back to your wallet automatically.</li>
                         <li><strong>Zero Overall Daily Spend Cap vs. Feature Quotas:</strong> You can spend freely from your available balance with zero overall daily spend cap, while specific rate-guarded features (such as Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra) carry separate daily limits.</li>
-                        <li><strong>Paid Plans Status:</strong> Paid tiers (Lite $5/mo, Pro $15/mo, Max $29/mo, Ultra $49/mo; 20% off annually) will open only after third-party payment gateway verification finishes. When active, cancellations can be requested anytime by emailing <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a>.</li>
+                        <li><strong>Paid Plans Status:</strong> Prepaid paid tiers (Lite $5/mo, Pro $15/mo, Max $29/mo, Ultra $49/mo; 20% off annually) will open only after third-party payment gateway verification finishes. All paid tiers are one-time prepaid purchases without auto-renewal lock-in; billing or 7-day refund inquiries (&lt;10% credits used) can be requested anytime by emailing <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a>.</li>
                     </ul>
                 </section>
 
@@ -236,15 +236,6 @@
                         <a href="/contact">Contact</a>
                     </div>
                     <div>
-                        <h2>AI Tools</h2>
-                        <a href="/tools/ai-chatbot">AI Chatbot</a>
-                        <a href="/tools/content-generator">Content Generator</a>
-                        <a href="/tools/ocr-extractor">Document OCR</a>
-                        <a href="/tools/business-analytics">Business Analytics</a>
-                        <a href="/tools/mini-crm">Mini CRM</a>
-                        <a href="/#features">All 10 Tools</a>
-                    </div>
-                    <div>
                         <h2>Legal</h2>
                         <a href="/terms">Terms of Service</a>
                         <a href="/privacy-policy">Privacy Policy</a>
@@ -256,6 +247,7 @@
             <div class="footer-bottom">
                 <p>© <span id="year">2026</span> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan. All rights reserved. · Email Support: Response within 24 hours (Mon–Sat)</p>
                 <div class="socials">
+                    <a href="https://wa.me/923237776107" target="_blank" rel="noopener noreferrer" class="social" aria-label="WhatsApp JEVEXA Support"><i class="fab fa-whatsapp"></i></a>
                     <a href="mailto:support@jevexaai.com" class="social" aria-label="Email JEVEXA Support"><i class="fas fa-envelope"></i></a>
                     <a href="/pricing" class="social" aria-label="Pricing and Plans"><i class="fas fa-tags"></i></a>
                     <a href="/contact" class="social" aria-label="Contact JEVEXA"><i class="fas fa-headset"></i></a>

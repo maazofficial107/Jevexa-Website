@@ -886,7 +886,7 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
   assert.match(premiumCss, /@keyframes toolCardBeaconPulse/);
   assert.match(indexHtml, /class="hero-badge"[\s\S]*?10 AI Tools[\s\S]*?6 Guest Open \+ 4 Free Sign-In/);
   assert.equal((indexHtml.match(/class="tool-card-sheen"/g) || []).length, 10);
-  assert.equal((indexHtml.match(/class="tool-card-cta locked"/g) || []).length, 4);
+  assert.equal((indexHtml.match(/class="[^"]*tool-card-cta[^"]*locked"/g) || []).length, 4);
   assert.equal((indexHtml.match(/tool-cta-arrow/g) || []).length, 4);
 
   const chromeBin = [

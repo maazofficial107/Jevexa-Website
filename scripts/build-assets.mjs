@@ -51,7 +51,7 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "logo.svg", "og-image.png", "bundle.min.css"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css"].map(name => `assets/${name}`),
     ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
   ];
   // Wrangler also checks this exact allowlist on reused build directories.
@@ -72,15 +72,19 @@ async function buildAssets() {
   const esbuild = await loadEsbuild();
   fs.mkdirSync(assetsJsDir, { recursive: true });
 
-  // Bundle styles.css + premium.css into assets/bundle.min.css
+  // Bundle styles.css + premium.css + icons.css into assets/bundle.min.css
   const stylesEntryPath = path.join(assetsDir, ".bundle-entry.css");
   const stylesCss = fs.readFileSync(path.join(rootDir, "styles.css"), "utf8");
   const premiumCssPath = path.join(rootDir, "premium.css");
   const premiumCss = fs.existsSync(premiumCssPath)
     ? fs.readFileSync(premiumCssPath, "utf8")
     : "";
+  const iconsCssPath = path.join(rootDir, "icons.css");
+  const iconsCss = fs.existsSync(iconsCssPath)
+    ? fs.readFileSync(iconsCssPath, "utf8")
+    : "";
 
-  fs.writeFileSync(stylesEntryPath, `${stylesCss}\n${premiumCss}\n`, "utf8");
+  fs.writeFileSync(stylesEntryPath, `${stylesCss}\n${premiumCss}\n${iconsCss}\n`, "utf8");
   try {
     await esbuild.build({
       entryPoints: [stylesEntryPath],

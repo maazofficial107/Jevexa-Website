@@ -226,3 +226,61 @@ test("Phase 1 SEO: X-Robots-Tag, OAuth/checkout/admin/404 preservation, and SSR/
   assert.ok(robotsTxt.includes("Disallow: /admin"));
   assert.ok(robotsTxt.includes("Disallow: /api/"));
 });
+
+test("Phase 2 CWV & SEO: inline critical CSS, slim tool shell, self-hosted SVG icons, and strict metadata/schema", async () => {
+  const decodeHtml = value => value
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+
+  const xml = (await page("/sitemap.xml")).html;
+  const routes = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), m => new URL(m[1]).pathname);
+  assert.equal(routes.length, 28, "sitemap must contain 28 canonical routes");
+
+  for (const route of routes) {
+    const { html } = await page(route);
+    assert.match(html, /<style id="critical-css">/, `${route} missing inline critical CSS`);
+    assert.doesNotMatch(html, /cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome/i, `${route} must not link external Font Awesome CSS`);
+    assert.doesNotMatch(html, /unpkg\.com\/aos/i, `${route} must not link external AOS JS/CSS`);
+    assert.match(html, /<main\b[^>]*id="main"/i, `${route} missing <main id="main"> landmark`);
+    assert.equal((html.match(/<h1\b/gi) || []).length, 1, `${route} must have exactly one <h1>`);
+
+    const rawTitle = html.match(/<title>([^<]+)<\/title>/i)?.[1] || "";
+    const rawDesc = html.match(/<meta name="description" content="([^"]+)"/i)?.[1] || "";
+    assert.ok(rawTitle.length > 0 && rawTitle.length <= 60, `${route} raw <title> > 60 chars (${rawTitle.length})`);
+    assert.ok(rawDesc.length > 0 && rawDesc.length <= 155, `${route} raw meta description > 155 chars (${rawDesc.length})`);
+    assert.ok(decodeHtml(rawDesc).length <= 155, `${route} decoded description > 155 chars`);
+    assert.ok(html.includes('property="og:image" content="https://jevexaai.com/assets/og-image.png"'), `${route} missing canonical og:image`);
+
+    if (route.startsWith("/tools/")) {
+      assert.match(html, /data-ssr-slim="true"/, `${route} must use slimmed SSR tool shell`);
+      assert.ok(html.length < 180000, `${route} slimmed SSR shell too large (${html.length} chars)`);
+      const nodes = graph(html);
+      const webPage = nodes.find(n => n["@type"] === "WebPage");
+      assert.equal(webPage?.primaryImageOfPage?.url, `${SITE_URL}/assets/og-image.png`, `${route} WebPage schema missing primaryImageOfPage`);
+    }
+
+    if (route.startsWith("/blog/")) {
+      const nodes = graph(html);
+      const article = nodes.find(n => n["@type"] === "Article");
+      assert.equal(article?.image?.url, `${SITE_URL}/assets/og-image.png`, `${route} Article schema missing ImageObject`);
+    }
+  }
+
+  for (const gatedTool of ["/tools/team-admin", "/tools/workflow-automation", "/tools/mini-crm", "/tools/outreach-generator"]) {
+    const { html } = await page(gatedTool);
+    assert.match(html, /class="tool-ssr-steps"/, `${gatedTool} missing visible workflow steps`);
+    assert.match(html, /class="tool-ssr-faq"/, `${gatedTool} missing visible FAQ section`);
+  }
+
+  const bundleCss = await readFile(new URL("../dist/assets/bundle.min.css", import.meta.url), "utf8");
+  assert.ok(bundleCss.includes("--fa-svg:"), "bundle.min.css must embed self-hosted SVG icons");
+  assert.ok(Buffer.byteLength(bundleCss) < 460000, `bundle.min.css exceeded size budget (${Buffer.byteLength(bundleCss)} bytes)`);
+
+  for (const rel of ["assets/icon-512.png", "assets/og-image.png", "assets/icon-512.webp", "assets/og-image.webp"]) {
+    const buf = await readFile(new URL("../dist/" + rel, import.meta.url));
+    assert.ok(buf.byteLength > 0 && buf.byteLength < 100000, `${rel} must be present and compressed (${buf.byteLength} bytes)`);
+  }
+});

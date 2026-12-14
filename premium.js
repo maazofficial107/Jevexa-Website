@@ -47,6 +47,7 @@
         document.addEventListener('mouseleave', () => glow.classList.remove('visible'));
     }
 
+    const scheduleUiEnhancements = () => {
     // Interactive Cursor Spotlight (--mouse-x, --mouse-y) on Launcher, Feature, Pricing & Showcase Cards
     if (finePointer) {
         const spotlightCards = $$('.tool-launcher-card, .feature-card, .price-card, .showcase-card');
@@ -182,6 +183,8 @@
             }, { passive: true });
         });
     }
+    };
+    window.setTimeout(scheduleUiEnhancements, 0);
 
     bindSafe(document, 'click', (e) => {
         const btn = e.target.closest('.btn');

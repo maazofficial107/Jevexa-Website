@@ -3588,27 +3588,9 @@ function initHeroFeatureOrbit() {
 
 initHeroFeatureOrbit();
 
-// Optional animations are initialized only after the library loads successfully.
+// Lightweight reveal fallback: avoid external unpkg AOS stylesheet/script blocking or hiding Hero LCP
 function initializeJevexaAnimations() {
-    if (typeof window.AOS?.init !== 'function') return;
-
-    if (!document.getElementById('jevexa-aos-styles')) {
-        const stylesheet = document.createElement('link');
-        stylesheet.id = 'jevexa-aos-styles';
-        stylesheet.rel = 'stylesheet';
-        stylesheet.href = 'https://unpkg.com/aos@2.3.1/dist/aos.css';
-        stylesheet.media = 'print';
-        stylesheet.addEventListener('load', () => { stylesheet.media = 'all'; }, { once: true });
-        document.head.appendChild(stylesheet);
-    }
-
-    window.AOS.init({
-        duration: 700,
-        once: true,
-        offset: 50,
-        easing: 'ease-out-cubic',
-        disable: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    });
+    document.documentElement.classList.add('aos-fallback');
 }
 window.JEVEXA_INIT_AOS = initializeJevexaAnimations;
 initializeJevexaAnimations();
@@ -4402,7 +4384,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(chatbotToggle, 'click', () => {
     if (isOpen) {
         window.JEVEXA_RESUME_CHAT?.();
         window.JEVEXA_UPDATE_VIEWPORT?.();
-        document.getElementById('chatInput')?.focus();
+        document.getElementById('chatInput')?.focus({ preventScroll: true });
     } else {
         chatbotToggle.focus({ preventScroll: true });
     }
@@ -4688,7 +4670,12 @@ if (
     particleMotionPreference.addEventListener?.('change', updateParticleLoop);
     window.addEventListener('jevexa-motion-change', updateParticleLoop);
     window.addEventListener('resize', updateParticleLoop, { passive: true });
-    updateParticleLoop();
+    const startParticles = () => updateParticleLoop();
+    if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(startParticles, { timeout: 600 });
+    } else {
+        window.setTimeout(startParticles, 250);
+    }
 
 }
 
@@ -5494,7 +5481,7 @@ const JEVEXA_PLANS = {
             syncWorkspaceCredits();
             window.JEVEXA_UPDATE_VIEWPORT?.();
             window.JEVEXA_RESUME_CHAT?.();
-            document.getElementById('chatInput')?.focus();
+            document.getElementById('chatInput')?.focus({ preventScroll: true });
         }
         if (pushState) {
             navigateToRoute('/tools/ai-chatbot');
@@ -5523,7 +5510,17 @@ const JEVEXA_PLANS = {
         }
     }
 
+    function ensureSsrWorkspaceDom(workspaceEl, canonicalRoute) {
+        if (document.body.dataset.ssrSlim !== 'true') return false;
+        if (!workspaceEl || !workspaceEl.querySelector('section')) {
+            window.location.assign(canonicalRoute);
+            return true;
+        }
+        return false;
+    }
+
     function openContentWorkspace(pushState = true) {
+        if (ensureSsrWorkspaceDom(contentWorkspace, '/tools/content-generator')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('content');
@@ -5537,7 +5534,7 @@ const JEVEXA_PLANS = {
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
             syncWorkspaceCredits();
-            topicTextarea?.focus();
+            topicTextarea?.focus({ preventScroll: true });
         }
         if (pushState) {
             navigateToRoute('/tools/content-generator');
@@ -5559,6 +5556,7 @@ const JEVEXA_PLANS = {
     }
 
     function openCrmWorkspace(pushState = true) {
+        if (ensureSsrWorkspaceDom(crmWorkspace, '/tools/mini-crm')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('crm');
@@ -5601,6 +5599,7 @@ const JEVEXA_PLANS = {
     }
 
     function openOutreachWorkspace(pushState = true, lead = null) {
+        if (ensureSsrWorkspaceDom(outreachWorkspace, '/tools/outreach-generator')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('outreach');
@@ -5652,6 +5651,7 @@ const JEVEXA_PLANS = {
     }
 
     function openOcrWorkspace(pushState = true) {
+        if (ensureSsrWorkspaceDom(ocrWorkspace, '/tools/ocr-extractor')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('ocr');
@@ -5685,6 +5685,7 @@ const JEVEXA_PLANS = {
     }
 
     function openSocialWorkspace(pushState = true) {
+        if (ensureSsrWorkspaceDom(socialWorkspace, '/tools/social-media-assistant')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('social');
@@ -5718,6 +5719,7 @@ const JEVEXA_PLANS = {
     }
 
     function openAnalyticsWorkspace(pushState = true) {
+        if (ensureSsrWorkspaceDom(analyticsWorkspace, '/tools/business-analytics')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('analytics');
@@ -5751,6 +5753,7 @@ const JEVEXA_PLANS = {
     }
 
     function openTeamAdminWorkspace(pushState = true) {
+        if (ensureSsrWorkspaceDom(teamAdminWorkspace, '/tools/team-admin')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('admin');
@@ -5785,6 +5788,7 @@ const JEVEXA_PLANS = {
     }
 
     function openWorkflowsWorkspace(pushState = true) {
+        if (ensureSsrWorkspaceDom(workflowsWorkspace, '/tools/workflow-automation')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('workflows');
@@ -5820,6 +5824,7 @@ const JEVEXA_PLANS = {
     }
 
     function openDataWorkspace(pushState = true) {
+        if (ensureSsrWorkspaceDom(dataWorkspace, '/tools/data-management')) return;
         captureStudioScroll(pushState);
         finishLoading();
         closeAllWorkspaces('data');
@@ -5861,6 +5866,12 @@ const JEVEXA_PLANS = {
             return;
         }
         lastReturnHandledAt = now;
+
+        if (document.body.dataset.ssrSlim === 'true') {
+            clearLastWorkspaceState();
+            window.location.assign(scrollToFeatures ? '/#features' : '/');
+            return;
+        }
 
         closeAllWorkspaces();
         clearLastWorkspaceState();

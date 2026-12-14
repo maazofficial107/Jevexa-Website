@@ -11328,6 +11328,7 @@ function secureAssetResponse(assetResponse, options = {}) {
 const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/ai-chatbot": {
     canonical: "/tools/ai-chatbot",
+    workspaceSectionId: null,
     title: "AI Chatbot & AI Assistant | JEVEXA",
     description: "JEVEXA AI chatbot with Core, Pro and Deep Reasoning engines, memory, PDF/ZIP analysis and live web search. Try 3 guest replies free.",
     h1: "AI Chatbot &amp; <span class=\"text-gradient\">AI Assistant</span>",
@@ -11338,12 +11339,13 @@ const TOOL_SEO_ROUTES = Object.freeze({
       "Inspect exact credit usage and remaining balance beneath every reply."
     ],
     accessNote: "Try free — no sign-in (3 guest replies); sign in free with 100 welcome credits for cloud tools and saved threads.",
-    guideHref: "/blog",
-    guideTitle: "Studio Guides & Workflows"
+    guideHref: "/blog/understanding-jevexa-credits",
+    guideTitle: "Guide: Understanding JEVEXA Plans & Credits"
   },
   "/tools/chatbot": { alias: "/tools/ai-chatbot" },
   "/tools/content-generator": {
     canonical: "/tools/content-generator",
+    workspaceSectionId: "contentTool",
     title: "AI Content Generator | JEVEXA",
     description: "AI content generator for articles, product copy and memos that preserves your exact facts, dates and offers. Try free, no sign-in.",
     h1: "AI Content <span class=\"text-gradient\">Generator</span>",
@@ -11360,6 +11362,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/content": { alias: "/tools/content-generator" },
   "/tools/ocr-extractor": {
     canonical: "/tools/ocr-extractor",
+    workspaceSectionId: "ocrTool",
     title: "Invoice OCR Extractor | JEVEXA",
     description: "Invoice OCR that extracts line items, totals and JSON/CSV from invoices and receipts without inventing missing tax or subtotal fields.",
     h1: "Invoice <span class=\"text-gradient\">OCR Extractor</span>",
@@ -11376,6 +11379,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/ocr": { alias: "/tools/ocr-extractor" },
   "/tools/social-media-assistant": {
     canonical: "/tools/social-media-assistant",
+    workspaceSectionId: "socialTool",
     title: "Social Media Caption Generator | JEVEXA",
     description: "Social media caption generator for LinkedIn, X, Instagram, Threads and Facebook with hooks, hashtags and a draft calendar. Try free.",
     h1: "Social Media <span class=\"text-gradient\">Caption Generator</span>",
@@ -11392,6 +11396,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/social": { alias: "/tools/social-media-assistant" },
   "/tools/business-analytics": {
     canonical: "/tools/business-analytics",
+    workspaceSectionId: "analyticsTool",
     title: "Business Analytics Dashboard | JEVEXA",
     description: "Business analytics dashboard for MRR, expenses, net margin and unit economics from CSV or manual inputs, with visible formulas.",
     h1: "Business Analytics <span class=\"text-gradient\">Dashboard</span>",
@@ -11408,29 +11413,71 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/analytics": { alias: "/tools/business-analytics" },
   "/tools/team-admin": {
     canonical: "/tools/team-admin",
+    workspaceSectionId: "teamTool",
     title: "Team Directory & Roles | JEVEXA",
     description: "Manage seat limits, pending members, directory roles and the activity history for your workspace.",
     h1: "Team Admin &amp; <span class=\"text-gradient\">Directory Roles</span>",
-    summary: "Organize your team directory, track seats against your plan limit and export activity as CSV.",
+    summary: "Organize your workspace team directory with role permissions, enforce tier seat allowances, inspect member status, and download CSV audit logs.",
     bullets: [
       "Enforced seat caps per tier (Free: 3, Lite: 5, Pro: 15, Max: 50, Ultra: 250).",
-      "The signed-in owner manages the directory. Each account keeps its own private data.",
-      "Filter and download CSV workspace audit logs."
+      "Assign Admin, Member, or Viewer roles from the signed-in owner workspace.",
+      "Filter workspace events and export timestamped CSV activity logs."
     ],
-    accessNote: "Free sign-in required (100 welcome credits included) to manage team rosters and audit records."
+    workflowSteps: [
+      "Sign in with your free JEVEXA account (100 welcome credits included) to unlock your private workspace directory.",
+      "Invite or update team members, select role permissions, and track active vs. pending status against your plan seat allowance.",
+      "Export filtered workspace activity history as CSV whenever you review access or billing compliance."
+    ],
+    faqs: [
+      {
+        q: "How many seats are included on each JEVEXA plan?",
+        a: "Workspace seat caps scale by plan: Free includes 3 seats, Lite 5 seats, Pro 15 seats, Max 50 seats, and Ultra 250 seats."
+      },
+      {
+        q: "Can I preview the Team Directory before signing in?",
+        a: "Yes. While signed out, the workspace shows sample preview entries (Demo Owner and Demo Collaborator) so you can inspect the layout before creating a free account."
+      },
+      {
+        q: "Who can view or edit my team directory records?",
+        a: "Each authenticated JEVEXA account keeps its own private workspace directory and audit records scoped to that signed-in owner."
+      }
+    ],
+    accessNote: "Free sign-in required (100 welcome credits included) to manage team rosters and audit records.",
+    guideHref: "/blog/understanding-jevexa-credits",
+    guideTitle: "Guide: Understanding JEVEXA Plans & Credits"
   },
   "/tools/team": { alias: "/tools/team-admin" },
   "/tools/admin": { alias: "/tools/team-admin" },
   "/tools/workflow-automation": {
     canonical: "/tools/workflow-automation",
+    workspaceSectionId: "workflowsTool",
     title: "AI Workflow Automation | JEVEXA",
     description: "AI workflow automation for small teams: chain triggers, AI summaries and analytics logging into repeatable multi-step routines.",
     h1: "AI Workflow <span class=\"text-gradient\">Automation</span>",
-    summary: "Design multi-step internal routines combining record summaries, content/social drafts, analytics logging, and run-history digests inside JEVEXA.",
+    summary: "Build repeatable multi-step routines inside JEVEXA using built-in templates, sequential AI step chaining, timestamped execution logs, and JSON/CSV exports.",
     bullets: [
-      "Add, reorder, edit, and run sequential steps inside your workspace.",
-      "Save workflow templates to your account and inspect timestamped execution logs.",
-      "Transparent scope (external Slack/Discord webhooks are not yet connected)."
+      "Start quickly from ready templates (Client Note & Brief Summary, Content Repurposing Engine, Expense & Receipt Auditor).",
+      "Add, reorder, edit, and run sequential AI steps with visible duration and completion status.",
+      "Export workflow definitions as JSON and execution histories as CSV — honest scope without external Slack or Discord webhook claims."
+    ],
+    workflowSteps: [
+      "Load an existing workflow template or add custom steps for summarization, drafting, data cleanup, or analytics logging.",
+      "Provide workspace input text and run the multi-step sequence inside your signed-in session.",
+      "Inspect step-by-step execution logs and export run results to CSV or save routines for reuse."
+    ],
+    faqs: [
+      {
+        q: "What starter templates are available in Workflow Automation?",
+        a: "Built-in templates include Client Note & Brief Summary, Content Repurposing Engine, and Expense & Receipt Auditor, each editable before running."
+      },
+      {
+        q: "Does JEVEXA Workflow Automation connect to external Slack or Zapier webhooks?",
+        a: "Not today. JEVEXA workflows execute internal studio routines cleanly inside your workspace and export JSON/CSV without external webhook integrations."
+      },
+      {
+        q: "How are AI workflow runs metered?",
+        a: "Your signed-in account starts with 100 free welcome credits with zero daily spend cap, and executed steps display credit usage transparently."
+      }
     ],
     accessNote: "Free sign-in required (100 welcome credits included) to run cloud workflows and save routines.",
     guideHref: "/blog/ai-workflow-automation-practical-guide-small-teams",
@@ -11439,6 +11486,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/workflows": { alias: "/tools/workflow-automation" },
   "/tools/data-management": {
     canonical: "/tools/data-management",
+    workspaceSectionId: "dataTool",
     title: "CSV Data Cleanup for Pakistan | JEVEXA",
     description: "Deduplicate CSV/JSON records, format +92 3xx mobile numbers, normalize DD/MM/YYYY dates, and inspect clear anomaly reasons.",
     h1: "CSV Data <span class=\"text-gradient\">Cleanup</span>",
@@ -11455,30 +11503,74 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/data": { alias: "/tools/data-management" },
   "/tools/mini-crm": {
     canonical: "/tools/mini-crm",
+    workspaceSectionId: "crmTool",
     title: "Mini CRM for Small Business | JEVEXA",
     description: "Organize client accounts, summarize workspace notes with AI, track pipeline stages, and keep follow-up check-ins.",
     h1: "Mini CRM &amp; <span class=\"text-gradient\">Client Notes</span>",
-    summary: "Store client contacts, pipeline stages, budgets, and interaction notes per account, with AI note summarization and direct handoff to Email & Outreach AI.",
+    summary: "Manage client contacts, project budgets, priority tags, Kanban/Table pipeline stages, CSV import/export, and AI note summaries inside your private workspace.",
     bullets: [
-      "Account-scoped contacts saved to your authenticated JEVEXA workspace.",
-      "Summarize contact notes and draft next-step angles using Cloud AI.",
-      "No invented scores or unverified tracking telemetry."
+      "Organize deals across Kanban and Table views (Inbox, Active, In Review, Priority, Completed, Archived).",
+      "Tier contact capacities: Free (50), Lite (250), Pro (1,000), Max (5,000), Ultra (25,000).",
+      "Generate AI client summaries and launch Email & Outreach AI pre-filled with the selected contact."
     ],
-    accessNote: "Free sign-in required (100 welcome credits included) to store and manage client records."
+    workflowSteps: [
+      "Sign in free with 100 welcome credits and add prospects manually or via CSV import into Kanban or Table view.",
+      "Track deal stages, budgets, and interaction notes, and run AI workspace summaries when preparing follow-ups.",
+      "Export contacts as CSV anytime or hand off a contact directly to Email & Outreach AI for a drafted reply."
+    ],
+    faqs: [
+      {
+        q: "How many contacts can I store in Mini CRM?",
+        a: "Contact limits scale per plan tier: 50 contacts on Free, 250 on Lite, 1,000 on Pro, 5,000 on Max, and 25,000 on Ultra."
+      },
+      {
+        q: "Does Mini CRM include Kanban stages and CSV import/export?",
+        a: "Yes. You can switch between Kanban cards and Table view across Inbox, Active, In Review, Priority, Completed, and Archived stages, plus import or export CSV."
+      },
+      {
+        q: "Are lead scores or email open rates invented automatically?",
+        a: "No. JEVEXA Mini CRM stores your factual contact fields, budgets, and priorities without fabricating open tracking or artificial engagement scores."
+      }
+    ],
+    accessNote: "Free sign-in required (100 welcome credits included) to store and manage client records.",
+    guideHref: "/blog/ai-automation-tools-small-businesses-pakistan",
+    guideTitle: "Guide: Small Business Automation Workflows"
   },
   "/tools/crm": { alias: "/tools/mini-crm" },
   "/tools/outreach-generator": {
     canonical: "/tools/outreach-generator",
+    workspaceSectionId: "outreachTool",
     title: "AI Email Outreach Generator | JEVEXA",
     description: "AI email outreach generator for personalised multi-touch sequences, subject variants and follow-ups, ready for manual review.",
     h1: "Email &amp; <span class=\"text-gradient\">Outreach AI</span>",
-    summary: "Generate a 3-step B2B email outreach sequence (Initial + A/B subject line, Day 3 follow-up, and Day 7 closing check-in) tailored to your prospect and offer.",
+    summary: "Draft personalized 3-step B2B outreach sequences (Initial + A/B subject variants, Day 3 follow-up, Day 7 check-in) linked with Mini CRM and reviewed manually before sending.",
     bullets: [
-      "Link prospect details directly from Mini CRM or enter custom company context.",
-      "Edit all three sequence steps and copy text cleanly with one click.",
-      "Opens a pre-filled draft in Gmail Web or mailto: for manual review (no bulk auto-sending)."
+      "Pull prospect context directly from Mini CRM or enter custom company and offer details.",
+      "Generates an Initial outreach draft with A/B subject lines plus Day 3 and Day 7 follow-ups.",
+      "Edit inline, copy cleanly, or open directly in Gmail Web / mailto: for manual review (never auto-sent)."
     ],
-    accessNote: "Free sign-in required (100 welcome credits included) to generate sequences and load CRM contacts."
+    workflowSteps: [
+      "Select an existing Mini CRM contact or enter the recipient's name, role, company, and exact offer details.",
+      "Generate a 3-step sequence metered transparently by tokens and inspect A/B subject line options.",
+      "Review and edit every line, confirm compliance, and copy or launch in Gmail Web / mailto: yourself."
+    ],
+    faqs: [
+      {
+        q: "Does AI Email Outreach send bulk emails automatically?",
+        a: "No. JEVEXA never sends unsolicited bulk email automatically; you review, edit, and manually open drafts in Gmail Web or your mail client."
+      },
+      {
+        q: "Can I use Mini CRM contacts inside the Outreach Generator?",
+        a: "Yes. The Outreach workspace connects with your saved Mini CRM records so you can pre-fill recipient context without re-typing."
+      },
+      {
+        q: "What is included in each generated sequence?",
+        a: "Each sequence includes an Initial outreach email with A/B subject line variants, a Day 3 follow-up draft, and a Day 7 closing check-in."
+      }
+    ],
+    accessNote: "Free sign-in required (100 welcome credits included) to generate sequences and load CRM contacts.",
+    guideHref: "/blog/ai-automation-tools-small-businesses-pakistan",
+    guideTitle: "Guide: Business Outreach & Follow-Up Workflows"
   },
   "/tools/outreach": { alias: "/tools/outreach-generator" },
   "/tools/email-outreach": { alias: "/tools/outreach-generator" }
@@ -11508,6 +11600,12 @@ async function applyToolSeoMetadata(response, seoMeta) {
   const bulletsHtml = Array.isArray(seoMeta.bullets) && seoMeta.bullets.length
     ? `<ul class="tool-ssr-bullets">${seoMeta.bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
     : "";
+  const stepsHtml = Array.isArray(seoMeta.workflowSteps) && seoMeta.workflowSteps.length
+    ? `<div class="tool-ssr-steps"><h3>How This Workspace Works</h3><ol class="tool-ssr-bullets">${seoMeta.workflowSteps.map(s => `<li>${escapeHtml(s)}</li>`).join("")}</ol></div>`
+    : "";
+  const faqsHtml = Array.isArray(seoMeta.faqs) && seoMeta.faqs.length
+    ? `<div class="tool-ssr-faq"><h3>Frequently Asked Questions</h3>${seoMeta.faqs.map(item => `<div class="tool-ssr-faq-item"><h4>${escapeHtml(item.q)}</h4><p>${escapeHtml(item.a)}</p></div>`).join("")}</div>`
+    : "";
   const guideLinkHtml = seoMeta.guideHref
     ? `<a href="${escapeHtml(seoMeta.guideHref)}" class="btn btn-ghost btn-sm">${escapeHtml(seoMeta.guideTitle || "Related Guide")}</a>`
     : `<a href="/blog" class="btn btn-ghost btn-sm">Studio Blog Guides</a>`;
@@ -11515,6 +11613,8 @@ async function applyToolSeoMetadata(response, seoMeta) {
     <h2>Tool Overview &amp; Capabilities</h2>
     <p>${escapeHtml(seoMeta.summary || seoMeta.description)}</p>
     ${bulletsHtml}
+    ${stepsHtml}
+    ${faqsHtml}
     <div class="tool-ssr-meta">
       <span><i class="fas fa-shield-halved" aria-hidden="true"></i> ${escapeHtml(seoMeta.accessNote || "Sign in with your free 100-credit account.")}</span>
     </div>
@@ -11566,6 +11666,12 @@ async function applyToolSeoMetadata(response, seoMeta) {
     url: fullCanonical,
     name: seoMeta.title,
     description: seoMeta.description,
+    primaryImageOfPage: {
+      "@type": "ImageObject",
+      url: SITE_URL + "/assets/og-image.png",
+      width: 1200,
+      height: 630
+    },
     isPartOf: { "@id": SITE_URL + "/#website" },
     publisher: { "@id": SITE_URL + "/#organization" }
   };
@@ -11574,13 +11680,19 @@ async function applyToolSeoMetadata(response, seoMeta) {
   ).join("");
   updatedHtml = updatedHtml.replace("</head>", () => structured + "</head>");
 
-  updatedHtml = updatedHtml.replace(/<body([^>]*)>/i, '<body$1 data-tool-page="true">');
+  updatedHtml = updatedHtml.replace(/<body([^>]*)>/i, '<body$1 data-tool-page="true" data-ssr-slim="true">');
 
-  // Prevent dedicated tool URLs from rendering full duplicate homepage marketing blocks on initial SSR
-  updatedHtml = updatedHtml.replace(
-    /<section id="(features|how|pricing|showcase|trust|faq|contact)" class="/gi,
-    '<section hidden id="$1" class="'
-  );
+  // Reduce SSR HTML shell size on tool routes while keeping hidden section stubs for route/test contracts
+  for (const secId of ["features", "how", "pricing", "showcase", "trust", "guides", "faq", "contact"]) {
+    const secRe = new RegExp(`<section\\b[^>]*id="${secId}"[^>]*>[\\s\\S]*?<\\/section>`, "i");
+    updatedHtml = updatedHtml.replace(secRe, `<section hidden id="${secId}"></section>`);
+  }
+  const keepWorkspaceSection = seoMeta.workspaceSectionId || null;
+  for (const toolSecId of ["contentTool", "crmTool", "outreachTool", "ocrTool", "socialTool", "analyticsTool", "teamTool", "workflowsTool", "dataTool"]) {
+    if (toolSecId === keepWorkspaceSection) continue;
+    const toolRe = new RegExp(`<section\\b[^>]*id="${toolSecId}"[^>]*>[\\s\\S]*?<\\/section>`, "i");
+    updatedHtml = updatedHtml.replace(toolRe, "");
+  }
 
   const headers = new Headers(response.headers);
   headers.delete("content-length");

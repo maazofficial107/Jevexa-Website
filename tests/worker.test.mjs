@@ -665,13 +665,12 @@ test("missing Supabase setup is reported without aborting page initialization", 
   assert.doesNotMatch(script, /throw new Error\('Supabase configuration is unavailable/);
 });
 
-test("optional AOS resources do not block page parsing or hide content on failure", async () => {
+test("self-hosted reveal CSS avoids external AOS blocking or hiding content on failure", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
-  assert.match(html, /<script defer src="https:\/\/unpkg\.com\/aos@2\.3\.1\/dist\/aos\.js"/);
-  assert.doesNotMatch(html, /unpkg\.com\/aos@2\.3\.1\/dist\/aos\.css/);
-  assert.match(script, /stylesheet\.media = 'print'/);
-  assert.match(script, /stylesheet\.addEventListener\('load'/);
+  assert.doesNotMatch(html, /unpkg\.com\/aos/i);
+  assert.doesNotMatch(script, /unpkg\.com\/aos/i);
+  assert.match(script, /aos-fallback/);
   assert.doesNotMatch(script, /querySelectorAll\('\[data-aos\]'\)\.forEach\(el => el\.removeAttribute/);
 });
 
@@ -1348,8 +1347,8 @@ test("homepage external asset URLs and contact addresses are not escape-corrupte
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
   assert.match(html, /fonts\.googleapis\.com\/css2\?family=Orbitron:wght@/);
-  assert.match(script, /https:\/\/unpkg\.com\/aos@2\.3\.1\/dist\/aos\.css/);
-  assert.match(html, /unpkg\.com\/aos@2\.3\.1\/dist\/aos\.js/);
+  assert.doesNotMatch(script, /unpkg\.com\/aos/i);
+  assert.doesNotMatch(html, /unpkg\.com\/aos/i);
   assert.match(html, /placeholder="john@company\.com"/);
   assert.doesNotMatch(html, /\\@/);
 });

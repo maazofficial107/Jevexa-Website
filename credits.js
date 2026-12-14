@@ -1407,7 +1407,7 @@
         renderChatHistory();
         updateChatHeaderTitle('Jevexa AI');
         setStatus(formatMinimalStatus());
-        document.getElementById('chatInput')?.focus();
+        document.getElementById('chatInput')?.focus({ preventScroll: true });
     }
 
     function selectChatSession(sessionId) {
@@ -2149,9 +2149,12 @@
                 }
             }
             if (chatInput && typeof chatInput.scrollIntoView === 'function') {
-                try {
-                    chatInput.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
-                } catch (_) {}
+                const isFixedOpen = chatbotWin && chatbotWin.classList.contains('open') && window.getComputedStyle(chatbotWin).position === 'fixed';
+                if (isFixedOpen) {
+                    try {
+                        chatInput.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+                    } catch (_) {}
+                }
             }
         }
         if (typeof window !== 'undefined') {
@@ -5110,7 +5113,20 @@
         }
     });
 
+    let heavyChatInitDone = false;
+    function ensureHeavyChatInit() {
+        if (heavyChatInitDone) return;
+        heavyChatInitDone = true;
+        initChatSidebarDrawer();
+        initChatSidebarResizer();
+        initChatCustomizationSuite();
+        initVirtualViewportTracking();
+        loadCustomSettings(null);
+        loadMemories(null);
+    }
+
     bindSafe(document.getElementById('chatbotToggle'), 'click', () => {
+        ensureHeavyChatInit();
         updateChatWelcome();
         resumeChatSession(false);
         void initializeChatSession();
@@ -5121,7 +5137,7 @@
         });
     }
     if (typeof supabaseClient !== 'undefined' && supabaseClient?.auth?.getSession) {
-        void initializeChatSession();
+        window.setTimeout(() => void initializeChatSession(), 0);
     }
     fileInput?.addEventListener('change', async () => {
         try {
@@ -5177,12 +5193,14 @@
         renderChatHistory();
         searchInput?.focus();
     });
-    initChatSidebarDrawer();
-    initChatSidebarResizer();
-    initChatCustomizationSuite();
-    initVirtualViewportTracking();
-    loadCustomSettings(null);
-    loadMemories(null);
+    const isChatPath = typeof location !== 'undefined' && /^\/tools\/(?:ai-)?chatbot\/?$/i.test(location.pathname || '');
+    if (isChatPath || document.getElementById('chatbotWindow')?.classList.contains('open')) {
+        ensureHeavyChatInit();
+    } else if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(ensureHeavyChatInit, { timeout: 600 });
+    } else {
+        window.setTimeout(ensureHeavyChatInit, 80);
+    }
     document.getElementById('chatDensity')?.addEventListener('change', event => {
         document.getElementById('chatbotWindow')?.setAttribute('data-chat-density', event.target.value);
         chatCustomSettings.density = event.target.value;

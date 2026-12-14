@@ -71,6 +71,7 @@ function stagePublicSite() {
         return `__JEVEXA_HTML_KEEP_${idx}__`;
       });
       compact = compact
+        .replace(/<!--[\s\S]*?-->/g, "")
         .replace(/\r?\n[ \t]+/g, "\n")
         .replace(/\n{2,}/g, "\n")
         .replace(/>\s{2,}</g, "> <")

@@ -24,6 +24,13 @@
         scrollTicking = true;
         requestAnimationFrame(() => {
             const y = window.scrollY;
+            if (y <= 0) {
+                if (progress) progress.style.width = '0%';
+                if (backTop) backTop.classList.remove('visible');
+                if (orb && motionOK()) orb.style.transform = '';
+                scrollTicking = false;
+                return;
+            }
             const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
             if (progress) progress.style.width = (Math.min(1, y / max) * 100).toFixed(2) + '%';
             if (backTop) backTop.classList.toggle('visible', y > 600);
@@ -32,7 +39,8 @@
         });
     }
     window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
+    if (window.scrollY > 0) onScroll();
+    else if (progress) progress.style.width = '0%';
     bindSafe(backTop, 'click', () => window.scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' }));
 
     const glow = $('#cursorGlow');
@@ -47,6 +55,74 @@
         document.addEventListener('mouseleave', () => glow.classList.remove('visible'));
     }
 
+    const scheduleScrollReveal = () => {
+        if (!motionOK() || !('IntersectionObserver' in window)) return;
+        const initReveal = () => {
+            const revealTargets = $$(
+                '.features .section-header, .features .feature-card, ' +
+                '.how-it-works .section-header, .how-it-works .step, ' +
+                '.pricing .section-header, .pricing .price-card, ' +
+                '.reviews .section-header, .reviews .showcase-card, ' +
+                '.faq .section-header, .faq .faq-item, ' +
+                '.contact .section-header, .contact .contact-wrapper'
+            );
+            if (!revealTargets.length) return;
+            const foldCutoff = window.innerHeight * 0.96;
+            const pending = [];
+            revealTargets.forEach((el, idx) => {
+                const rect = el.getBoundingClientRect();
+                if (rect.top > foldCutoff) {
+                    el.classList.add('px-reveal-pending', 'px-reveal-ready');
+                    el.style.transitionDelay = `${(idx % 4) * 55}ms`;
+                    pending.push(el);
+                }
+            });
+            if (pending.length > 0) {
+                const revealEl = (el) => {
+                    el.classList.remove('px-reveal-pending');
+                    el.classList.add('px-reveal-visible');
+                    window.setTimeout(() => {
+                        el.classList.remove('px-reveal-ready');
+                        el.style.transitionDelay = '';
+                    }, 750);
+                };
+                const io = new IntersectionObserver((entries) => {
+                    entries.forEach((entry) => {
+                        if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {
+                            revealEl(entry.target);
+                            io.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.06, rootMargin: '0px 0px -32px 0px' });
+                pending.forEach((el) => io.observe(el));
+                window.setTimeout(() => {
+                    pending.forEach((el) => {
+                        if (el.classList.contains('px-reveal-pending')) {
+                            const rect = el.getBoundingClientRect();
+                            if (rect.top < window.innerHeight + 120) {
+                                revealEl(el);
+                                io.unobserve(el);
+                            }
+                        }
+                    });
+                }, 1800);
+            }
+        };
+        // Avoid forcing synchronous layout across content-visibility:auto sections during initial homepage load
+        if (document.getElementById('home') && window.scrollY < 40) {
+            window.addEventListener('scroll', initReveal, { once: true, passive: true });
+        } else {
+            initReveal();
+        }
+    };
+
+    let enhancementsScheduled = false;
+    const triggerUiEnhancements = () => {
+        if (enhancementsScheduled) return;
+        enhancementsScheduled = true;
+        scheduleUiEnhancements();
+        scheduleScrollReveal();
+    };
     const scheduleUiEnhancements = () => {
     // Interactive Cursor Spotlight (--mouse-x, --mouse-y) on Launcher, Feature, Pricing & Showcase Cards
     if (finePointer) {
@@ -82,59 +158,6 @@
                 if (spotRaf) { cancelAnimationFrame(spotRaf); spotRaf = null; }
             }, { passive: true });
         });
-    }
-
-    // Smooth Scroll-Reveal Choreography (IntersectionObserver, fail-open so elements never remain hidden)
-    if (motionOK() && 'IntersectionObserver' in window) {
-        const revealTargets = $$(
-            '.features .section-header, .features .feature-card, ' +
-            '.how-it-works .section-header, .how-it-works .step, ' +
-            '.pricing .section-header, .pricing .price-card, ' +
-            '.reviews .section-header, .reviews .showcase-card, ' +
-            '.faq .section-header, .faq .faq-item, ' +
-            '.contact .section-header, .contact .contact-wrapper'
-        );
-        const foldCutoff = window.innerHeight * 0.96;
-        const pending = [];
-        revealTargets.forEach((el, idx) => {
-            const rect = el.getBoundingClientRect();
-            if (rect.top > foldCutoff) {
-                el.classList.add('px-reveal-pending', 'px-reveal-ready');
-                el.style.transitionDelay = `${(idx % 4) * 55}ms`;
-                pending.push(el);
-            }
-        });
-        if (pending.length > 0) {
-            const revealEl = (el) => {
-                el.classList.remove('px-reveal-pending');
-                el.classList.add('px-reveal-visible');
-                window.setTimeout(() => {
-                    el.classList.remove('px-reveal-ready');
-                    el.style.transitionDelay = '';
-                }, 750);
-            };
-            const io = new IntersectionObserver((entries) => {
-                entries.forEach((entry) => {
-                    if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {
-                        revealEl(entry.target);
-                        io.unobserve(entry.target);
-                    }
-                });
-            }, { threshold: 0.06, rootMargin: '0px 0px -32px 0px' });
-            pending.forEach((el) => io.observe(el));
-            // Failsafe: ensure scrolled/delayed elements never remain invisible
-            window.setTimeout(() => {
-                pending.forEach((el) => {
-                    if (el.classList.contains('px-reveal-pending')) {
-                        const rect = el.getBoundingClientRect();
-                        if (rect.top < window.innerHeight + 120) {
-                            revealEl(el);
-                            io.unobserve(el);
-                        }
-                    }
-                });
-            }, 1800);
-        }
     }
 
     if (finePointer && motionOK()) {
@@ -184,7 +207,7 @@
         });
     }
     };
-    window.setTimeout(scheduleUiEnhancements, 0);
+    window.setTimeout(triggerUiEnhancements, 0);
 
     bindSafe(document, 'click', (e) => {
         const btn = e.target.closest('.btn');

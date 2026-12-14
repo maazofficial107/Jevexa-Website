@@ -43,7 +43,7 @@ a{text-decoration:none;color:inherit}ul{list-style:none}img{max-width:100%}butto
 .nav-link-mobile,.mobile-toggle{display:none}
 .chatbot-window{position:fixed;inset:0;width:100%;height:var(--vvh,100dvh);z-index:99999}
 .tool-workspace:not(.open),.login-modal:not(.open),.upgrade-modal:not(.open),.chatbot-toggle{display:none!important}
-.chatbot-window:not(.open){visibility:hidden;opacity:0;pointer-events:none}
+.chatbot-window:not(.open){visibility:hidden;opacity:0;pointer-events:none;content-visibility:hidden}
 .back-to-top:not(.visible){opacity:0;visibility:hidden;pointer-events:none}
 body[data-tool-page="true"] .hero-visual,body[data-tool-page="true"] .hero-stats,body[data-tool-page="true"] .hero-ctas,body[data-tool-page="true"] #trust{display:none!important}
 .hero{min-height:100vh;display:flex;align-items:center;position:relative;padding:120px 24px 80px;max-width:1200px;margin:0 auto;overflow-x:clip}
@@ -88,7 +88,7 @@ body[data-tool-page="true"] .hero-visual,body[data-tool-page="true"] .hero-stats
 .tool-ssr-overview p{margin:0 0 12px;font-size:14px;line-height:1.6;color:#cbd5e1}
 .tool-ssr-bullets{margin:0 0 14px;padding-left:18px;color:#e2e8f0;font-size:13.5px;line-height:1.55}
 .tool-ssr-links{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px}
-#features:not([hidden]),#how:not([hidden]),#showcase:not([hidden]),#trust:not([hidden]),#guides:not([hidden]),#faq:not([hidden]),#contact:not([hidden]),#home~#pricing:not([hidden]){content-visibility:auto;contain-intrinsic-size:1px 750px}
+#features:not([hidden]),#how:not([hidden]),#showcase:not([hidden]),#trust:not([hidden]),#guides:not([hidden]),#faq:not([hidden]),#contact:not([hidden]),#home~#pricing:not([hidden]),body[data-page="home"] .footer{content-visibility:auto;contain-intrinsic-size:1px 750px}
 @media(min-width:1025px){.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);column-gap:40px;row-gap:0;max-width:1360px;align-items:start;padding-top:90px;padding-bottom:52px}.hero-content{flex:initial;width:100%;max-width:700px}.hero-visual{flex:initial;width:100%;position:sticky;top:84px;min-height:440px}.scroll-indicator{grid-column:1 / -1;justify-self:center;margin:72px auto 0}}
 @media(min-width:1280px){.pricing-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}.pricing-card .pricing-price .amount{font-size:clamp(1.85rem,2.5vw,2.45rem)}}
 @media(max-width:1279px){.pricing-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

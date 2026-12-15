@@ -9870,6 +9870,27 @@ function paymentsPausedResponse() {
   }, 503);
 }
 
+function handleRapidGatewayStatus(request) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ error: "Method not allowed." }, 405);
+  }
+  const body = JSON.stringify({
+    provider: "RapidGateway",
+    integrationStatus: "pending_provider_documentation",
+    checkoutEnabled: false
+  });
+  return new Response(request.method === "HEAD" ? null : body, { headers: JSON_HEADERS });
+}
+
+function handleRapidGatewayCheckout(request) {
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  return json({
+    provider: "RapidGateway",
+    code: "provider_setup_incomplete",
+    error: "RapidGateway checkout is unavailable until its official API documentation and merchant configuration are verified."
+  }, 503);
+}
+
 // ---- Safepay sandbox checkout, manual activation fallback, and signed webhook ----
 const ANNUAL_PACKAGE_DISCOUNT = 0.2;
 const BILLING_PLANS = Object.freeze({
@@ -11914,6 +11935,14 @@ export default {
 
     if (url.pathname === "/api/support" || url.pathname === "/api/support/ai") {
       return handleSupportAi(request, env);
+    }
+
+    if (url.pathname === "/api/rapidgateway/status") {
+      return handleRapidGatewayStatus(request);
+    }
+
+    if (url.pathname === "/api/rapidgateway/checkout") {
+      return handleRapidGatewayCheckout(request);
     }
 
     if (url.pathname === "/api/billing/checkout") {

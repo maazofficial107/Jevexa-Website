@@ -4,6 +4,8 @@ A 10-tool AI platform for businesses, with AI Chat, Content Generation, Email & 
 
 Deployment instructions, verification results, and staging requirements are in the [release readiness report](./RELEASE_READINESS.md).
 
+RapidGateway's current fail-closed onboarding status and outstanding provider documentation requirements are in [RAPIDGATEWAY_SETUP.md](./RAPIDGATEWAY_SETUP.md).
+
 ## What's Included
 
 ### Performance & Smoothness

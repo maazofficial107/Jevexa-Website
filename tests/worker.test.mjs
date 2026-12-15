@@ -440,6 +440,45 @@ test("browser Supabase configuration needs only public environment values", asyn
   assert.match(script, /"safepaySandboxEnabled":false/);
 });
 
+test("RapidGateway status and checkout remain fail-closed without exposing configuration", async () => {
+  const gatewayEnv = {
+    RAPIDGATEWAY_ENDPOINT_URL: "https://gateway.invalid/private",
+    RAPIDGATEWAY_PRIVATE_CREDENTIALS: "test-private-credential"
+  };
+  const statusResponse = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), gatewayEnv);
+  const status = await statusResponse.json();
+  assert.equal(statusResponse.status, 200);
+  assert.deepEqual(status, {
+    provider: "RapidGateway",
+    integrationStatus: "pending_provider_documentation",
+    checkoutEnabled: false
+  });
+  assert.doesNotMatch(JSON.stringify(status), /gateway\.invalid|test-private-credential/);
+
+  const checkoutResponse = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan: "pro", cycle: "monthly" })
+  }), gatewayEnv);
+  const checkout = await checkoutResponse.json();
+  assert.equal(checkoutResponse.status, 503);
+  assert.equal(checkout.code, "provider_setup_incomplete");
+  assert.doesNotMatch(JSON.stringify(checkout), /gateway\.invalid|test-private-credential/);
+
+  const methodResponse = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/checkout"));
+  assert.equal(methodResponse.status, 405);
+});
+
+test("RapidGateway onboarding status is visible on pricing and checkout", async () => {
+  const checkoutHtml = await readFile(new URL("../checkout.html", import.meta.url), "utf8");
+  const pricingHtml = await readFile(new URL("../pricing.html", import.meta.url), "utf8");
+  assert.match(checkoutHtml, /id="rapidGatewayTitle">RapidGateway<\/strong>/);
+  assert.match(checkoutHtml, /Integration in progress/);
+  assert.match(checkoutHtml, /no payment will be initiated and credits will not be issued/);
+  assert.match(pricingHtml, /<strong>RapidGateway<\/strong>/);
+  assert.match(pricingHtml, /Transactions remain disabled/);
+});
+
 test("Worker refuses to mix production and staging Supabase configuration", async () => {
   const stagingUrlInProduction = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",

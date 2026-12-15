@@ -13449,6 +13449,51 @@ html.jevexa-reduce-motion *::after {
     gap: 8px;
     margin-bottom: 20px;
 }
+.rapidgateway-status-card {
+    margin: 0 0 18px;
+    padding: 16px;
+    border: 1px solid rgba(34, 211, 238, 0.3);
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(34, 211, 238, 0.09), rgba(139, 92, 246, 0.1));
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.55;
+}
+.rapidgateway-status-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+.rapidgateway-status-heading > strong {
+    color: var(--text);
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+}
+.rapidgateway-status-badge {
+    padding: 4px 10px;
+    border: 1px solid rgba(251, 191, 36, 0.38);
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.12);
+    color: #fde68a;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+.rapidgateway-status-card p {
+    margin: 0;
+}
+.rapidgateway-status-detail {
+    margin-top: 8px !important;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+.rapidgateway-pricing-status {
+    max-width: 740px;
+    margin: 12px auto 0;
+    text-align: left;
+}
 @media (max-width: 640px) {
     .checkout-plan-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

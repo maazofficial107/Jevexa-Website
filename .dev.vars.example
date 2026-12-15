@@ -34,3 +34,8 @@ PAYFAST_MERCHANT_ID=
 PAYFAST_MERCHANT_KEY=
 PAYFAST_PASSPHRASE=
 PAYFAST_ENV=sandbox
+
+# Internal placeholders only; these names and formats are not RapidGateway API requirements.
+# Leave blank until official provider documentation confirms the endpoint and credential format.
+RAPIDGATEWAY_ENDPOINT_URL=
+RAPIDGATEWAY_PRIVATE_CREDENTIALS=

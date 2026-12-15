@@ -9870,25 +9870,184 @@ function paymentsPausedResponse() {
   }, 503);
 }
 
-function handleRapidGatewayStatus(request) {
+function getRapidGatewayConfig(env) {
+  const endpointRaw = String(env?.RAPIDGATEWAY_ENDPOINT_URL || "").trim();
+  const privateCredentials = String(env?.RAPIDGATEWAY_PRIVATE_CREDENTIALS || "").trim();
+  const webhookSecret = String(env?.RAPIDGATEWAY_WEBHOOK_SECRET || "").trim();
+  const explicitEnabled = String(env?.RAPIDGATEWAY_ENABLED || "").trim().toLowerCase() === "true";
+  let endpointUrl = "";
+  if (endpointRaw) {
+    try {
+      const parsed = new URL(endpointRaw);
+      if (parsed.protocol === "https:") {
+        endpointUrl = parsed.toString();
+      }
+    } catch {
+      endpointUrl = "";
+    }
+  }
+  return {
+    explicitEnabled,
+    endpointUrl,
+    privateCredentials,
+    webhookSecret,
+    configured: Boolean(explicitEnabled && endpointUrl && privateCredentials)
+  };
+}
+
+function isRapidGatewayEnabled(env) {
+  if (isPaymentsPaused(env)) return false;
+  return getRapidGatewayConfig(env).configured;
+}
+
+function handleRapidGatewayStatus(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json({ error: "Method not allowed." }, 405);
   }
+  const checkoutEnabled = isRapidGatewayEnabled(env);
   const body = JSON.stringify({
     provider: "RapidGateway",
-    integrationStatus: "pending_provider_documentation",
-    checkoutEnabled: false
+    integrationStatus: checkoutEnabled ? "active" : "pending_provider_documentation",
+    checkoutEnabled
   });
   return new Response(request.method === "HEAD" ? null : body, { headers: JSON_HEADERS });
 }
 
-function handleRapidGatewayCheckout(request) {
+async function handleRapidGatewayCheckout(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: JSON_HEADERS });
+  }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  return json({
-    provider: "RapidGateway",
-    code: "provider_setup_incomplete",
-    error: "RapidGateway checkout is unavailable until its official API documentation and merchant configuration are verified."
-  }, 503);
+  if (!isRapidGatewayEnabled(env)) {
+    return json({
+      provider: "RapidGateway",
+      code: "provider_setup_incomplete",
+      error: "RapidGateway checkout is unavailable until its official API documentation and merchant configuration are verified."
+    }, 503);
+  }
+
+  let cfg;
+  try { cfg = getSupabaseConfig(env); }
+  catch { return json({ error: "Billing backend is not configured. Add the required Worker secrets." }, 503); }
+
+  const user = await getAuthenticatedUser(request, cfg);
+  if (!user) return json({ error: "Please sign in again before checkout." }, 401);
+
+  const body = await request.json().catch(() => null);
+  const rawPlanKey = typeof body?.plan === "string" ? body.plan.toLowerCase().trim() : "";
+  const rawCycle = typeof body?.cycle === "string" ? body.cycle.toLowerCase().trim() : "";
+  const cycle = (rawCycle === "annual" || rawCycle === "yearly") ? "yearly" : rawCycle;
+  const planKey = rawPlanKey === "lite" ? "starter" : (rawPlanKey === "max" ? "business" : rawPlanKey);
+  const plan = BILLING_PLANS[planKey];
+  if (!plan || !["monthly", "yearly"].includes(cycle)) {
+    return json({ error: "Invalid plan or billing cycle." }, 400);
+  }
+
+  // Prices and credits remain server-owned; never accept client-submitted amounts.
+  const price = cycle === "yearly" ? getAnnualPackagePrice(plan) : plan.monthlyPrice;
+  const credits = plan.monthlyCredits * (cycle === "yearly" ? 12 : 1);
+  const rawReqUrl = new URL(request.url);
+  const origin = rawReqUrl.hostname.toLowerCase() === "www.jevexaai.com" ? "https://jevexaai.com" : rawReqUrl.origin;
+
+  let orderId;
+  try {
+    const orderResponse = await sbRequest(cfg, "/rest/v1/billing_orders", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        user_id: user.id,
+        plan: planKey,
+        billing_cycle: cycle,
+        amount: price,
+        currency: "USD",
+        credits,
+        provider: "rapidgateway",
+        status: "pending"
+      })
+    });
+    const orderRows = await orderResponse.json().catch(() => []);
+    if (!orderResponse.ok || !Array.isArray(orderRows) || !orderRows[0]?.id) {
+      return json({ error: "Could not create RapidGateway billing order." }, 502);
+    }
+    orderId = orderRows[0].id;
+  } catch (err) {
+    console.error("RapidGateway order creation error:", err?.message || err);
+    return json({ error: "Could not initialize RapidGateway billing order." }, 502);
+  }
+
+  const rgCfg = getRapidGatewayConfig(env);
+  try {
+    const gatewayRes = await fetch(rgCfg.endpointUrl, {
+      method: "POST",
+      signal: AbortSignal.timeout(12000),
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${rgCfg.privateCredentials}`
+      },
+      body: JSON.stringify({
+        orderId,
+        plan: planKey,
+        cycle,
+        amount: price,
+        currency: "USD",
+        credits,
+        customerEmail: user.email || undefined,
+        returnUrl: `${origin}/checkout?payment=return&provider=rapidgateway&tracker=${encodeURIComponent(String(orderId))}`,
+        cancelUrl: `${origin}/checkout?payment=cancelled&provider=rapidgateway`,
+        callbackUrl: `${origin}/api/rapidgateway/webhook`
+      })
+    });
+    const gatewayData = await gatewayRes.json().catch(() => ({}));
+    const checkoutUrl = typeof gatewayData?.checkoutUrl === "string"
+      ? gatewayData.checkoutUrl
+      : (typeof gatewayData?.paymentUrl === "string" ? gatewayData.paymentUrl : "");
+    if (!gatewayRes.ok || !checkoutUrl || !checkoutUrl.startsWith("https://")) {
+      return json({ error: "RapidGateway session creation failed. Please try again shortly." }, 502);
+    }
+    return json({ ok: true, provider: "RapidGateway", orderId, checkoutUrl });
+  } catch (err) {
+    console.error("RapidGateway upstream error:", err?.message || err);
+    return json({ error: "RapidGateway service is temporarily unreachable." }, 502);
+  }
+}
+
+function constantTimeStringEqual(a, b) {
+  const enc = new TextEncoder();
+  const bufA = enc.encode(String(a || ""));
+  const bufB = enc.encode(String(b || ""));
+  const maxLen = Math.max(bufA.length, bufB.length);
+  let diff = bufA.length ^ bufB.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (bufA[i] || 0) ^ (bufB[i] || 0);
+  }
+  return diff === 0;
+}
+
+async function handleRapidGatewayWebhook(request, env) {
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!isRapidGatewayEnabled(env)) {
+    return json({
+      provider: "RapidGateway",
+      code: "provider_setup_incomplete",
+      error: "RapidGateway webhook is unavailable until provider verification is complete."
+    }, 503);
+  }
+  const rgCfg = getRapidGatewayConfig(env);
+  const expectedSecret = rgCfg.webhookSecret || rgCfg.privateCredentials;
+  const authHeader = String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const sigHeader = String(request.headers.get("x-rapidgateway-signature") || "").trim();
+  if (!expectedSecret || (!constantTimeStringEqual(authHeader, expectedSecret) && !constantTimeStringEqual(sigHeader, expectedSecret))) {
+    return json({ error: "Unauthorized RapidGateway webhook." }, 401);
+  }
+  const payload = await request.json().catch(() => null);
+  if (!payload || typeof payload !== "object") {
+    return json({ error: "Invalid webhook payload." }, 400);
+  }
+  return json({ ok: true, received: true, provider: "RapidGateway" });
 }
 
 // ---- Safepay sandbox checkout, manual activation fallback, and signed webhook ----
@@ -10195,6 +10354,7 @@ function handleClientConfig(request, env) {
   const safepaySandboxEnabled = !paymentsPaused && isStagingSandboxEnabled(env, cfg) && safepayKeysReady;
   const safepayLiveEnabled = !paymentsPaused && isSafepayLiveEnabled(env);
   const payfastEnabled = !paymentsPaused && isPayfastEnabled(env);
+  const rapidgatewayEnabled = isRapidGatewayEnabled(env);
 
   const body = `window.JEVEXA_SUPABASE_CONFIG=${JSON.stringify({
     url: cfg.url,
@@ -10205,10 +10365,12 @@ function handleClientConfig(request, env) {
     safepaySandboxEnabled,
     safepayLiveEnabled,
     payfastEnabled,
-    cardCheckoutAvailable: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled),
+    rapidgatewayEnabled,
+    cardCheckoutAvailable: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled || rapidgatewayEnabled),
     paymentProviders: {
       safepay: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled),
-      payfast: !paymentsPaused && payfastEnabled
+      payfast: !paymentsPaused && payfastEnabled,
+      rapidgateway: rapidgatewayEnabled
     }
   })};`;
 
@@ -11938,11 +12100,15 @@ export default {
     }
 
     if (url.pathname === "/api/rapidgateway/status") {
-      return handleRapidGatewayStatus(request);
+      return handleRapidGatewayStatus(request, env);
     }
 
     if (url.pathname === "/api/rapidgateway/checkout") {
-      return handleRapidGatewayCheckout(request);
+      return handleRapidGatewayCheckout(request, env);
+    }
+
+    if (url.pathname === "/api/rapidgateway/webhook") {
+      return handleRapidGatewayWebhook(request, env);
     }
 
     if (url.pathname === "/api/billing/checkout") {

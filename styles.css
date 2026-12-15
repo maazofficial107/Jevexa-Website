@@ -13494,6 +13494,44 @@ html.jevexa-reduce-motion *::after {
     margin: 12px auto 0;
     text-align: left;
 }
+.rapidgateway-status-badge.is-active {
+    border-color: rgba(52, 211, 153, 0.45);
+    background: rgba(16, 185, 129, 0.16);
+    color: #a7f3d0;
+}
+.rapidgateway-plan-preview {
+    margin-top: 10px !important;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.rapidgateway-action-row {
+    margin-top: 12px;
+}
+.rapidgateway-checkout-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 11px 16px;
+    font-size: 0.88rem;
+}
+.rapidgateway-checkout-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+.rapidgateway-pricing-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    color: var(--cyan);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.rapidgateway-pricing-link:hover {
+    text-decoration: underline;
+}
 @media (max-width: 640px) {
     .checkout-plan-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

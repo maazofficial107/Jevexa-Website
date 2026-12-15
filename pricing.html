@@ -186,9 +186,10 @@
                 <div class="rapidgateway-status-card rapidgateway-pricing-status" role="status">
                     <div class="rapidgateway-status-heading">
                         <strong>RapidGateway</strong>
-                        <span class="rapidgateway-status-badge">Integration in progress</span>
+                        <span id="rapidGatewayPricingBadge" class="rapidgateway-status-badge">Integration in progress</span>
                     </div>
                     <p>RapidGateway is being prepared as a payment option. Transactions remain disabled until the official integration details and merchant configuration are verified.</p>
+                    <a href="/checkout?plan=pro&cycle=monthly" id="rapidGatewayPricingLink" class="rapidgateway-pricing-link">View RapidGateway on Checkout &rarr;</a>
                 </div>
             </div>
         </section>
@@ -539,6 +540,27 @@
                     }
                 }
             } catch (_) {}
+
+            const rgBadge = document.getElementById('rapidGatewayPricingBadge');
+            const rgLink = document.getElementById('rapidGatewayPricingLink');
+            const syncRapidGatewayPricingLink = () => {
+                if (!rgLink) return;
+                const activeCycle = document.querySelector('.billing-btn.active')?.getAttribute('data-billing') === 'annual' ? 'annual' : 'monthly';
+                rgLink.href = `/checkout?plan=pro&cycle=${activeCycle}`;
+            };
+            document.querySelectorAll('.billing-btn').forEach(btn => {
+                btn.addEventListener('click', () => setTimeout(syncRapidGatewayPricingLink, 0));
+            });
+            syncRapidGatewayPricingLink();
+            fetch('/api/rapidgateway/status', { headers: { Accept: 'application/json' } })
+                .then(res => res.ok ? res.json() : null)
+                .then(status => {
+                    if (rgBadge && status && status.checkoutEnabled === true) {
+                        rgBadge.textContent = 'Active';
+                        rgBadge.classList.add('is-active');
+                    }
+                })
+                .catch(() => {});
         });
     </script>
 </body>

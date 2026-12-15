@@ -477,6 +477,48 @@ test("RapidGateway onboarding status is visible on pricing and checkout", async 
   assert.match(checkoutHtml, /no payment will be initiated and credits will not be issued/);
   assert.match(pricingHtml, /<strong>RapidGateway<\/strong>/);
   assert.match(pricingHtml, /Transactions remain disabled/);
+  assert.match(checkoutHtml, /id="rapidGatewayCheckoutBtn"/);
+  assert.match(checkoutHtml, /id="rapidGatewayPlanPreview"/);
+  assert.match(pricingHtml, /id="rapidGatewayPricingLink"/);
+});
+
+test("RapidGateway activates only when payments are unpaused and provider credentials are configured", async () => {
+  const pausedWithFlag = {
+    RAPIDGATEWAY_ENABLED: "true",
+    RAPIDGATEWAY_ENDPOINT_URL: "https://gateway.example.com/checkout",
+    RAPIDGATEWAY_PRIVATE_CREDENTIALS: "test-secret"
+  };
+  const pausedStatus = await (await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), pausedWithFlag)).json();
+  assert.equal(pausedStatus.checkoutEnabled, false);
+
+  const activeEnv = {
+    ...pausedWithFlag,
+    JEVEXA_PAYMENTS_ACTIVE: "true",
+    JEVEXA_ENVIRONMENT: "production",
+    SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+    SUPABASE_ANON_KEY: "publishable-key",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_fixture"
+  };
+  const activeStatus = await (await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), activeEnv)).json();
+  assert.deepEqual(activeStatus, {
+    provider: "RapidGateway",
+    integrationStatus: "active",
+    checkoutEnabled: true
+  });
+
+  const unauthCheckout = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan: "pro", cycle: "monthly" })
+  }), activeEnv);
+  assert.equal(unauthCheckout.status, 401);
+
+  const unauthWebhook = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ event: "payment.succeeded" })
+  }), activeEnv);
+  assert.equal(unauthWebhook.status, 401);
 });
 
 test("Worker refuses to mix production and staging Supabase configuration", async () => {

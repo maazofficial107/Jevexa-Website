@@ -137,10 +137,17 @@
                     <section class="rapidgateway-status-card" aria-labelledby="rapidGatewayTitle">
                         <div class="rapidgateway-status-heading">
                             <strong id="rapidGatewayTitle">RapidGateway</strong>
-                            <span class="rapidgateway-status-badge">Integration in progress</span>
+                            <span id="rapidGatewayBadge" class="rapidgateway-status-badge">Integration in progress</span>
                         </div>
-                        <p>RapidGateway is the payment option being prepared for JEVEXA.</p>
-                        <p class="rapidgateway-status-detail">Checkout is not enabled yet. We are awaiting the official integration details and merchant configuration; no payment will be initiated and credits will not be issued through this option.</p>
+                        <p id="rapidGatewaySummaryText">RapidGateway is the payment option being prepared for JEVEXA.</p>
+                        <p id="rapidGatewayDetailText" class="rapidgateway-status-detail">Checkout is not enabled yet. We are awaiting the official integration details and merchant configuration; no payment will be initiated and credits will not be issued through this option.</p>
+                        <p id="rapidGatewayPlanPreview" class="rapidgateway-plan-preview">Selected plan: JEVEXA Pro Plan ($15.00/mo · 3,500 credits/mo)</p>
+                        <div class="rapidgateway-action-row">
+                            <button type="button" id="rapidGatewayCheckoutBtn" class="btn btn-outline rapidgateway-checkout-btn" disabled aria-disabled="true">
+                                <i class="fas fa-shield-alt" aria-hidden="true"></i>
+                                <span>RapidGateway Checkout (Pending Verification)</span>
+                            </button>
+                        </div>
                     </section>
                     <div id="checkoutActionStatus" role="status" aria-live="polite" hidden style="padding:12px 14px; border-radius:10px; font-size:0.9rem; margin-bottom:14px;"></div>
 
@@ -359,6 +366,51 @@
             const cfg = window.JEVEXA_SUPABASE_CONFIG || {};
             const paymentsPaused = cfg.paymentsPaused !== false;
             const cardCheckoutAvailable = !paymentsPaused && (cfg.cardCheckoutAvailable === true || cfg.safepaySandboxEnabled === true);
+            const rapidGatewayBadge = document.getElementById('rapidGatewayBadge');
+            const rapidGatewaySummaryText = document.getElementById('rapidGatewaySummaryText');
+            const rapidGatewayDetailText = document.getElementById('rapidGatewayDetailText');
+            const rapidGatewayPlanPreview = document.getElementById('rapidGatewayPlanPreview');
+            const rapidGatewayCheckoutBtn = document.getElementById('rapidGatewayCheckoutBtn');
+            let rapidGatewayCheckoutEnabled = !paymentsPaused && cfg.rapidgatewayEnabled === true;
+
+            function syncRapidGatewayUi() {
+                const plan = PLANS[selectedPlan] || PLANS.pro;
+                const isFree = selectedPlan === 'free';
+                const isAnnual = selectedCycle === 'annual';
+                const price = isFree ? 0 : (isAnnual ? plan.annualPrice : plan.monthlyPrice);
+                const creditsText = isAnnual ? plan.annualCredits : plan.monthlyCredits;
+                if (rapidGatewayPlanPreview) {
+                    rapidGatewayPlanPreview.textContent = isFree
+                        ? `Selected plan: ${plan.name} ($0.00 · 100 welcome credits)`
+                        : `Selected plan: ${plan.name} ($${price.toFixed(2)}${isAnnual ? '/yr' : '/mo'} · ${creditsText})`;
+                }
+                if (rapidGatewayBadge) {
+                    rapidGatewayBadge.textContent = rapidGatewayCheckoutEnabled ? 'Active' : 'Integration in progress';
+                    rapidGatewayBadge.classList.toggle('is-active', rapidGatewayCheckoutEnabled);
+                }
+                if (rapidGatewaySummaryText && rapidGatewayDetailText) {
+                    if (rapidGatewayCheckoutEnabled) {
+                        rapidGatewaySummaryText.textContent = 'RapidGateway checkout is active for JEVEXA prepaid plans.';
+                        rapidGatewayDetailText.textContent = 'Select a paid plan and click below to continue to the hosted RapidGateway payment session.';
+                    } else {
+                        rapidGatewaySummaryText.textContent = 'RapidGateway is the payment option being prepared for JEVEXA.';
+                        rapidGatewayDetailText.textContent = 'Checkout is not enabled yet. We are awaiting the official integration details and merchant configuration; no payment will be initiated and credits will not be issued through this option.';
+                    }
+                }
+                if (rapidGatewayCheckoutBtn) {
+                    const canStartRapidGateway = rapidGatewayCheckoutEnabled && !isFree;
+                    rapidGatewayCheckoutBtn.disabled = !canStartRapidGateway;
+                    rapidGatewayCheckoutBtn.setAttribute('aria-disabled', canStartRapidGateway ? 'false' : 'true');
+                    rapidGatewayCheckoutBtn.className = canStartRapidGateway
+                        ? 'btn btn-primary rapidgateway-checkout-btn'
+                        : 'btn btn-outline rapidgateway-checkout-btn';
+                    rapidGatewayCheckoutBtn.innerHTML = canStartRapidGateway
+                        ? '<i class="fas fa-bolt" aria-hidden="true"></i> <span>Pay with RapidGateway</span>'
+                        : (isFree
+                            ? '<i class="fas fa-check-circle" aria-hidden="true"></i> <span>Free Plan (No Gateway Needed)</span>'
+                            : '<i class="fas fa-shield-alt" aria-hidden="true"></i> <span>RapidGateway Checkout (Pending Verification)</span>');
+                }
+            }
             let supabaseClient = null;
             if (cfg.url && cfg.anonKey && typeof window.supabase?.createClient === 'function') {
                 try { supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey); } catch (_) {}
@@ -490,6 +542,55 @@
                     : paymentsPaused
                         ? (isAnnual ? 'Annual rate ($' + price.toFixed(2) + '/yr) · Checkout paused during gateway verification' : 'Monthly rate ($' + price.toFixed(2) + '/mo) · Checkout paused during gateway verification')
                         : 'One payment only. We will not charge you again automatically.';
+                syncRapidGatewayUi();
+            }
+
+            fetch('/api/rapidgateway/status', { headers: { Accept: 'application/json' } })
+                .then(res => res.ok ? res.json() : null)
+                .then(status => {
+                    if (status && typeof status.checkoutEnabled === 'boolean') {
+                        rapidGatewayCheckoutEnabled = !paymentsPaused && status.checkoutEnabled === true;
+                        syncRapidGatewayUi();
+                    }
+                })
+                .catch(() => {});
+
+            if (rapidGatewayCheckoutBtn) {
+                rapidGatewayCheckoutBtn.addEventListener('click', async () => {
+                    if (!rapidGatewayCheckoutEnabled || selectedPlan === 'free') return;
+                    let accessToken = null;
+                    if (supabaseClient?.auth?.getSession) {
+                        const { data } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
+                        accessToken = data?.session?.access_token || null;
+                    }
+                    if (!accessToken) {
+                        setCheckoutStatus('Please sign in first to start RapidGateway checkout.', 'info');
+                        window.location.assign('/login');
+                        return;
+                    }
+                    const apiPlan = selectedPlan === 'lite' ? 'starter' : (selectedPlan === 'max' ? 'business' : selectedPlan);
+                    const apiCycle = selectedCycle === 'annual' ? 'yearly' : 'monthly';
+                    rapidGatewayCheckoutBtn.disabled = true;
+                    rapidGatewayCheckoutBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> <span>Connecting to RapidGateway…</span>';
+                    try {
+                        const res = await fetch('/api/rapidgateway/checkout', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Authorization: `Bearer ${accessToken}`
+                            },
+                            body: JSON.stringify({ plan: apiPlan, cycle: apiCycle })
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok || !data.checkoutUrl) {
+                            throw new Error(data.error || 'RapidGateway checkout is currently unavailable.');
+                        }
+                        window.location.assign(data.checkoutUrl);
+                    } catch (err) {
+                        setCheckoutStatus(err?.message || 'RapidGateway checkout is currently unavailable.', 'error');
+                        syncRapidGatewayUi();
+                    }
+                });
             }
 
             if (proceedBtn) {

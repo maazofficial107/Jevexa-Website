@@ -133,8 +133,13 @@
         if (navbar && navbar.dataset.navScrollInit !== 'true') {
             navbar.dataset.navScrollInit = 'true';
             const initiallyScrolled = navbar.classList.contains('scrolled');
+            let scrollFrame = 0;
             const syncScroll = () => {
-                navbar.classList.toggle('scrolled', initiallyScrolled || window.scrollY > 24);
+                if (scrollFrame) return;
+                scrollFrame = window.requestAnimationFrame(() => {
+                    scrollFrame = 0;
+                    navbar.classList.toggle('scrolled', initiallyScrolled || window.scrollY > 24);
+                });
             };
             syncScroll();
             window.addEventListener('scroll', syncScroll, { passive: true });
@@ -165,10 +170,15 @@
             }
         });
 
+        let resizeFrame = 0;
         window.addEventListener('resize', () => {
-            if (window.innerWidth > 1024 && navLinks.classList.contains('open')) {
-                closeMobileNavDrawer();
-            }
+            if (resizeFrame) return;
+            resizeFrame = window.requestAnimationFrame(() => {
+                resizeFrame = 0;
+                if (window.innerWidth > 1024 && navLinks.classList.contains('open')) {
+                    closeMobileNavDrawer();
+                }
+            });
         }, { passive: true });
 
         navLinks.querySelectorAll('a').forEach(link => {

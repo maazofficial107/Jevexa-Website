@@ -512,7 +512,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         thinkHeight: thinkTrigger?.height || 0
       };
     })()`);
-    assert.ok(mobileCheck.headerHeight <= 40, `Mobile header must be <= 40px (got ${mobileCheck.headerHeight})`);
+    assert.ok(mobileCheck.headerHeight <= 112, `Mobile header must fit its separated title and action rows (got ${mobileCheck.headerHeight})`);
     assert.equal(mobileCheck.headerLeftCenterOverlap, false, "Mobile header left controls must not overlap center badge");
     assert.equal(mobileCheck.headerCenterRightOverlap, false, "Mobile header center badge must not overlap right controls");
     assert.equal(mobileCheck.titleClipped, false, "Mobile 'Jevexa AI' badge title must fit without ellipsis truncation");

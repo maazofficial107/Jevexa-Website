@@ -75,6 +75,7 @@ test("Overhaul 2: Branded 404, canonical 301 tool redirects, unique SSR tool pag
 
   // Canonical 301 redirects for duplicate tool paths
   for (const [alias, target] of [
+    ["/tools/ai-chat", "/tools/ai-chatbot"],
     ["/tools/chatbot", "/tools/ai-chatbot"],
     ["/tools/content", "/tools/content-generator"],
     ["/tools/ocr", "/tools/ocr-extractor"],

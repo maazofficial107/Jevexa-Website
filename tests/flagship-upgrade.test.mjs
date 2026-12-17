@@ -85,7 +85,7 @@ test("Phase 1 & 2: Worker canonicalizes www/HTTP redirects and enforces optimal 
   // 1. www.jevexaai.com -> 301 https://jevexaai.com (single-hop canonicalization)
   const wwwRes = await worker.fetch(new Request("https://www.jevexaai.com/tools/chatbot?ref=test", { method: "GET" }), baseEnv);
   assert.equal(wwwRes.status, 301);
-  assert.equal(wwwRes.headers.get("Location"), "https://jevexaai.com/tools/ai-chatbot?ref=test");
+  assert.equal(wwwRes.headers.get("Location"), "https://jevexaai.com/tools/chatbot?ref=test");
 
   // 2. http://jevexaai.com -> 301 https://jevexaai.com
   const httpRes = await worker.fetch(new Request("http://jevexaai.com/", { method: "HEAD" }), baseEnv);

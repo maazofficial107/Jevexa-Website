@@ -533,10 +533,18 @@
             }
         });
     };
-    window.addEventListener('resize', repositionOpenSelectors, { passive: true });
+    let selectorPositionFrame = 0;
+    const scheduleSelectorReposition = () => {
+        if (selectorPositionFrame) return;
+        selectorPositionFrame = window.requestAnimationFrame(() => {
+            selectorPositionFrame = 0;
+            repositionOpenSelectors();
+        });
+    };
+    window.addEventListener('resize', scheduleSelectorReposition, { passive: true });
     if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', repositionOpenSelectors, { passive: true });
-        window.visualViewport.addEventListener('scroll', repositionOpenSelectors, { passive: true });
+        window.visualViewport.addEventListener('resize', scheduleSelectorReposition, { passive: true });
+        window.visualViewport.addEventListener('scroll', scheduleSelectorReposition, { passive: true });
     }
     messages?.addEventListener('scroll', () => {
         Object.keys(selectorControls).forEach(name => closeSelector(name));
@@ -2161,14 +2169,17 @@
             window.JEVEXA_SCROLL_TO_BOTTOM = scrollToBottom;
         }
 
+        let viewportUpdateFrame = 0;
+        let maxViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
         function updateViewport() {
             if (!chatbotWin) return;
+            let keyboardInset = 0;
             if (typeof window !== 'undefined' && window.visualViewport) {
                 const vv = window.visualViewport;
                 const height = Math.round(vv.height);
                 const offsetTop = Math.round(vv.offsetTop || 0);
                 const winH = window.innerHeight;
-                const keyboardInset = Math.max(0, winH - height - offsetTop);
+                keyboardInset = Math.max(0, winH - height - offsetTop);
 
                 document.documentElement.style.setProperty('--vvh', `${height}px`);
                 document.documentElement.style.setProperty('--vvh-top', `${offsetTop}px`);
@@ -2191,7 +2202,24 @@
                     chatbotWin.style.top = '0px';
                 }
             }
+            const viewportHeight = window.visualViewport?.height || window.innerHeight;
+            maxViewportHeight = Math.max(maxViewportHeight, window.innerHeight, viewportHeight);
+            const inputFocused = document.activeElement === chatInput;
+            const keyboardOpen = inputFocused
+                && (keyboardInset > 80 || maxViewportHeight - viewportHeight > 80);
+            chatbotWin.classList.toggle(
+                'chat-keyboard-open',
+                keyboardOpen
+            );
             repositionOpenSelectors();
+        }
+
+        function scheduleViewportUpdate() {
+            if (viewportUpdateFrame) return;
+            viewportUpdateFrame = window.requestAnimationFrame(() => {
+                viewportUpdateFrame = 0;
+                updateViewport();
+            });
         }
 
         if (typeof window !== 'undefined') {
@@ -2199,22 +2227,23 @@
 
             if (window.visualViewport) {
                 window.visualViewport.addEventListener('resize', () => {
-                    updateViewport();
+                    scheduleViewportUpdate();
                     if (document.activeElement === chatInput) {
                         scrollToBottom(false);
                     }
-                });
-                window.visualViewport.addEventListener('scroll', updateViewport);
+                }, { passive: true });
+                window.visualViewport.addEventListener('scroll', scheduleViewportUpdate, { passive: true });
             }
 
-            window.addEventListener('resize', updateViewport);
+            window.addEventListener('resize', scheduleViewportUpdate, { passive: true });
             window.addEventListener('orientationchange', () => {
-                setTimeout(updateViewport, 120);
+                setTimeout(scheduleViewportUpdate, 120);
             });
         }
 
         if (chatInput) {
             chatInput.addEventListener('focus', () => {
+                maxViewportHeight = Math.max(maxViewportHeight, window.visualViewport?.height || window.innerHeight);
                 updateViewport();
                 setTimeout(() => {
                     updateViewport();
@@ -2265,12 +2294,17 @@
 
         bindSafe(toggleBtn, 'click', toggleSidebar);
         bindSafe(closeBtn, 'click', closeSidebar);
+        let resizeFrame = 0;
         window.addEventListener('resize', () => {
-            if (window.innerWidth > 767) {
-                sidebar?.classList.remove('open');
-                chatbotWin?.classList.remove('chat-history-open');
-            }
-        });
+            if (resizeFrame) return;
+            resizeFrame = window.requestAnimationFrame(() => {
+                resizeFrame = 0;
+                if (window.innerWidth > 767) {
+                    sidebar?.classList.remove('open');
+                    chatbotWin?.classList.remove('chat-history-open');
+                }
+            });
+        }, { passive: true });
 
         bindSafe(chatbotWin, 'click', (e) => {
             if (window.innerWidth <= 767 && chatbotWin?.classList.contains('chat-history-open')) {

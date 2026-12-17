@@ -897,7 +897,16 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       document.getElementById('forgotResetEmail').value = 'user@jevexaai.com';
       document.getElementById('forgotPasswordForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     `);
-    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    await cdp.eval(`new Promise((resolve, reject) => {
+      const button = document.getElementById('forgotResetSubmit');
+      const deadline = Date.now() + 5000;
+      const check = () => {
+        if (!button?.disabled) return resolve();
+        if (Date.now() >= deadline) return reject(new Error('Password reset submission did not finish'));
+        setTimeout(check, 25);
+      };
+      check();
+    })`);
     const resetSentMsg = await cdp.eval(`({
       state: document.getElementById('forgotResetStatus')?.dataset.state,
       text: document.getElementById('forgotResetStatus')?.textContent

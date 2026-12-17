@@ -454,3 +454,22 @@ test("Phase 5 functional: renderMarkdown renders tables, strikethrough, grouped 
   assert.doesNotMatch(html, /<img src=x/);
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
 });
+
+test("Chat mobile layout keeps the header, keyboard viewport, and composer controls usable", async () => {
+  const [stylesCss, creditsJs, premiumJs, indexHtml] = await Promise.all([
+    readAsset("styles.css"),
+    readAsset("credits.js"),
+    readAsset("premium.js"),
+    readAsset("index.html")
+  ]);
+  assert.match(stylesCss, /grid-template-areas:\s*"center center"\s*"left right"/);
+  assert.match(stylesCss, /min-height:\s*44px\s*!important/);
+  assert.match(stylesCss, /env\(safe-area-inset-bottom\)/);
+  assert.match(stylesCss, /chat-keyboard-open\s+\.chat-signin-prompt/);
+  assert.match(creditsJs, /function scheduleViewportUpdate\(\)/);
+  assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
+  assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
+  assert.match(creditsJs, /'chat-keyboard-open'/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r26-20261217/);
+  assert.match(indexHtml, /credits\.min\.js\?v=r26-20261217/);
+});

@@ -3614,22 +3614,18 @@ window.addEventListener('scroll', () => {
     if (!ticking) {
         ticking = true;
         requestAnimationFrame(() => {
-            if (navbar) {
-                if (window.scrollY > 50) navbar.classList.add('scrolled');
-                else navbar.classList.remove('scrolled');
-            }
-            let current = '';
             const scrollY = window.scrollY;
+            let current = '';
             scrollSections.forEach(section => {
                 if (scrollY >= section.offsetTop - 120) {
                     current = section.getAttribute('id');
                 }
             });
+            if (navbar) {
+                navbar.classList.toggle('scrolled', scrollY > 50);
+            }
             navLinks.forEach(link => {
-                link.classList.remove('active');
-                if (link.getAttribute('href') === `#${current}`) {
-                    link.classList.add('active');
-                }
+                link.classList.toggle('active', link.getAttribute('href') === `#${current}`);
             });
             ticking = false;
         });

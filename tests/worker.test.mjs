@@ -8189,3 +8189,32 @@ test("flagship UI and performance fixes coalesce guest status fetches and enforc
   assert.match(stylesCss, /\.ocr-browse-text\s*\{[\s\S]*?min-height:\s*26px;/);
   assert.match(stylesCss, /\.showcase-launch\s*\{[\s\S]*?min-height:\s*28px;/);
 });
+
+test("legacy and www domains redirect directly to the primary origin without changing path or query", async () => {
+  const cases = [
+    "http://jevexa.net/tools/ai-chat?draft=a%2Fb&mode=guest",
+    "https://www.jevexa.net/a%2Fb/?next=%2Fpricing",
+    "http://www.jevexaai.com/terms.html?from=old-domain",
+    "https://www.jevexaai.com/api/health?probe=1"
+  ];
+  for (const input of cases) {
+    const requestUrl = new URL(input);
+    const response = await worker.fetch(new Request(input), {
+      ASSETS: { fetch: async () => new Response("fallback") }
+    });
+    assert.equal(response.status, 301, `${input} must redirect in one edge response`);
+    assert.equal(
+      response.headers.get("Location"),
+      `https://jevexaai.com${requestUrl.pathname}${requestUrl.search}`
+    );
+    assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
+  }
+
+  const legacyPost = await worker.fetch(new Request("https://jevexa.net/api/billing/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan: "pro" })
+  }), {});
+  assert.equal(legacyPost.status, 301);
+  assert.equal(legacyPost.headers.get("Location"), "https://jevexaai.com/api/billing/checkout");
+});

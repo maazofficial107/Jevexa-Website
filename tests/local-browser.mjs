@@ -21,7 +21,15 @@ export async function navigateLocal(cdp, url, ready = "true") {
     const deadline = Date.now() + 12000;
     while (Date.now() < deadline) {
       // Hash-only navigation keeps the current document and has no loader ID.
-      if ((!loaderId || loaded.has(loaderId)) && await cdp.eval(`Boolean(${ready})`)) return;
+      const pageReady = await cdp.eval(`Boolean(${ready})`);
+      if ((!loaderId || loaded.has(loaderId)) && pageReady) return;
+      if (loaderId && pageReady) {
+        const [frameState, documentComplete] = await Promise.all([
+          cdp.send("Page.getFrameTree"),
+          cdp.eval("document.readyState === 'complete'")
+        ]);
+        if (frameState.frameTree.frame.loaderId === loaderId && documentComplete) return;
+      }
       await new Promise(resolve => setTimeout(resolve, 35));
     }
     throw new Error(`Timed out at ${url} waiting for ${loaded.has(loaderId) ? ready : "document load"}`);

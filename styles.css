@@ -14454,6 +14454,139 @@ h3[id],
     overflow-wrap: anywhere;
 }
 
+/* Give the full-screen chat a calmer reading rhythm and keep mobile controls
+   separate from the title when the visual viewport shrinks for the keyboard. */
+.chatbot-window.open .chat-messages {
+    padding-top: 20px;
+    padding-bottom: 20px;
+    gap: 20px;
+}
+.chatbot-window.open .chat-composer-dock {
+    margin-top: 8px;
+}
+.chatbot-window.open .chat-credit-notice {
+    min-height: 30px;
+    padding-top: 5px;
+}
+
+@media (max-width: 767px) {
+    .chatbot-window .chatbot-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas: "center center" "left right";
+        align-items: center;
+        justify-content: initial;
+        gap: 6px 8px;
+        height: auto !important;
+        min-height: 82px !important;
+        padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    }
+    .chatbot-window .chatbot-header-center {
+        grid-area: center;
+        justify-content: flex-start;
+        overflow: visible;
+    }
+    .chatbot-window .chatbot-header-left {
+        grid-area: left;
+        justify-content: flex-start;
+        gap: 8px !important;
+        min-width: 0;
+    }
+    .chatbot-window .chatbot-header-right {
+        grid-area: right;
+        justify-content: flex-end;
+        gap: 6px !important;
+        min-width: 0;
+    }
+    .chatbot-window .chatbot-info {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        width: 100%;
+    }
+    .chatbot-window .chat-header-brand-badge {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .chatbot-window .chat-header-title-text {
+        max-width: min(76vw, 360px);
+    }
+    .chatbot-window .workspace-back-btn,
+    .chatbot-window .chat-sidebar-drawer-btn,
+    .chatbot-window .chatbot-header-settings-btn,
+    .chatbot-window .chatbot-close {
+        width: 44px !important;
+        min-width: 44px !important;
+        height: 44px !important;
+        min-height: 44px !important;
+        padding: 0 !important;
+        border-radius: 12px;
+    }
+    .chatbot-window .workspace-credits-badge {
+        min-height: 36px;
+        height: 36px;
+        padding: 0 8px;
+    }
+    .chatbot-window .chatbot-info .status {
+        display: block;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .chatbot-window .chat-select-label {
+        display: none;
+    }
+    .chatbot-window .chat-select {
+        min-width: 0;
+    }
+    .chatbot-window .chat-tier-controls {
+        row-gap: 6px;
+    }
+    .chatbot-window.chat-keyboard-open .chat-signin-prompt {
+        display: none;
+    }
+    .chatbot-window.chat-keyboard-open .chatbot-header {
+        min-height: 0 !important;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        row-gap: 4px;
+    }
+    .chatbot-window.chat-keyboard-open .chatbot-info .status {
+        display: none;
+    }
+    .chatbot-window.chat-keyboard-open .chat-composer-dock {
+        margin-top: 4px;
+    }
+    .chatbot-window.chat-keyboard-open .chat-tier-controls {
+        padding-top: 3px;
+        padding-bottom: 4px;
+        row-gap: 4px;
+    }
+}
+@media (max-width: 767px) and (max-height: 500px) {
+    .chatbot-window:has(.chat-input-area:focus-within) .chat-signin-prompt {
+        display: none;
+    }
+    .chatbot-window .chatbot-header {
+        min-height: 0 !important;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        row-gap: 4px;
+    }
+    .chatbot-window .chatbot-info .status {
+        display: none;
+    }
+    .chatbot-window .chat-composer-dock {
+        margin-top: 4px;
+    }
+    .chatbot-window .chat-tier-controls {
+        padding-top: 3px;
+        padding-bottom: 4px;
+        row-gap: 4px;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .gated-tool-prompt-cta,
     .gated-tool-prompt-dismiss {

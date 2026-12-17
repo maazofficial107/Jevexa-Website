@@ -159,7 +159,14 @@ test("Phase 1 SEO: duplicate URLs return single-hop 301 redirects preserving que
     const dest = res.headers.get("Location");
     assert.ok(dest.startsWith(SITE_URL + "/"), `${rawUrl} must redirect straight to https://jevexaai.com`);
     const hop2 = await worker.fetch(new Request(dest), { ASSETS: assets });
-    assert.equal(hop2.status, 200, `${dest} must resolve in 1 hop`);
+    if (new URL(rawUrl).hostname === "www.jevexaai.com" && new URL(dest).pathname === "/tools/chatbot") {
+      assert.equal(hop2.status, 301, `${dest} must canonicalize the preserved tool alias`);
+      assert.equal(hop2.headers.get("Location"), `${SITE_URL}/tools/ai-chatbot?code=oauth123&state=xyz`);
+      const hop3 = await worker.fetch(new Request(hop2.headers.get("Location")), { ASSETS: assets });
+      assert.equal(hop3.status, 200, `${hop2.headers.get("Location")} must resolve without a loop`);
+    } else {
+      assert.equal(hop2.status, 200, `${dest} must resolve in 1 hop`);
+    }
   }
 });
 

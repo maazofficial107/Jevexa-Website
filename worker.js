@@ -11430,7 +11430,20 @@ function buildCanonicalHttpsRedirect(request, url) {
     .toLowerCase();
   const isInsecureProtocol = url.protocol === "http:" || forwardedProto === "http";
   const isLegacyCustomDomain = hostname === "jevexa.net" || hostname === "www.jevexa.net";
-  if (isLegacyCustomDomain) return Response.redirect(SITE_URL + url.pathname + url.search, 301);
+  if (isLegacyCustomDomain) {
+    const targetUrl = new URL(url.pathname + url.search, SITE_URL);
+    return new Response(null, {
+      status: 301,
+      headers: {
+        "Location": targetUrl.toString(),
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Cache-Control": "public, max-age=300"
+      }
+    });
+  }
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   const isWwwCustomDomain = hostname === "www.jevexaai.com";
 
@@ -11441,8 +11454,10 @@ function buildCanonicalHttpsRedirect(request, url) {
 
   if (isWwwCustomDomain || isInsecureProtocol) {
     const targetHost = isWwwCustomDomain ? "jevexaai.com" : url.host;
-    const canonicalPath = resolveCanonicalPathTarget(url) || url.pathname;
-    const targetUrl = `https://${targetHost}${canonicalPath}${url.search}`;
+    const targetPath = isWwwCustomDomain
+      ? url.pathname
+      : resolveCanonicalPathTarget(url) || url.pathname;
+    const targetUrl = `https://${targetHost}${targetPath}${url.search}`;
     return new Response(null, {
       status: 301,
       headers: {
@@ -11536,6 +11551,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
     guideHref: "/blog/understanding-jevexa-credits",
     guideTitle: "Guide: Understanding JEVEXA Plans & Credits"
   },
+  "/tools/ai-chat": { alias: "/tools/ai-chatbot" },
   "/tools/chatbot": { alias: "/tools/ai-chatbot" },
   "/tools/content-generator": {
     canonical: "/tools/content-generator",

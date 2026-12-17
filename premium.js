@@ -128,8 +128,13 @@
     if (finePointer) {
         const spotlightCards = $$('.tool-launcher-card, .feature-card, .price-card, .showcase-card');
         const rectClearers = [];
+        let rectClearFrame = 0;
         window.addEventListener('scroll', () => {
-            for (const clearRect of rectClearers) clearRect();
+            if (rectClearFrame) return;
+            rectClearFrame = requestAnimationFrame(() => {
+                rectClearFrame = 0;
+                for (const clearRect of rectClearers) clearRect();
+            });
         }, { passive: true });
         spotlightCards.forEach((card) => {
             let spotRaf = null;

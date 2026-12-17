@@ -3617,7 +3617,7 @@ window.addEventListener('scroll', () => {
             const scrollY = window.scrollY;
             let current = '';
             scrollSections.forEach(section => {
-                if (scrollY >= section.offsetTop - 120) {
+                if (section.getClientRects().length && section.getBoundingClientRect().top <= 120) {
                     current = section.getAttribute('id');
                 }
             });
@@ -3625,7 +3625,11 @@ window.addEventListener('scroll', () => {
                 navbar.classList.toggle('scrolled', scrollY > 50);
             }
             navLinks.forEach(link => {
-                link.classList.toggle('active', link.getAttribute('href') === `#${current}`);
+                const href = link.getAttribute('href');
+                const active = href === `#${current}` || (['pricing', 'contact'].includes(current) && href === `/${current}`);
+                link.classList.toggle('active', active);
+                if (active) link.setAttribute('aria-current', current === 'home' ? 'page' : 'location');
+                else link.removeAttribute('aria-current');
             });
             ticking = false;
         });
@@ -3652,6 +3656,9 @@ window.JEVEXA_SAFE_INTERACTION.bind(mobileToggle, 'click', (event) => {
     const isOpen = navLinksEl?.classList.toggle('open') ?? false;
     mobileToggle.classList.toggle('active', isOpen);
     mobileToggle.setAttribute('aria-expanded', String(isOpen));
+    if (isOpen) requestAnimationFrame(() => {
+        if (navLinksEl.classList.contains('open')) navLinksEl.querySelector('a')?.focus({ preventScroll: true });
+    });
     mobileToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
 }, { debounceMs: 0 });
 
@@ -6105,7 +6112,7 @@ const JEVEXA_PLANS = {
         // Section anchor (e.g. #how, #contact, #pricing, #features, #faq, #showcase, #home)
         if (hash && hash !== '#' && !hash.startsWith('#/tools')) {
             const rawTargetId = hash.replace(/^#/, '');
-            const targetId = rawTargetId === 'reviews' ? 'showcase' : rawTargetId;
+            const targetId = rawTargetId === 'process' ? 'how' : rawTargetId;
             const workspaceIds = ['chatbotWindow', 'contentWorkspace', 'ocrWorkspace', 'socialWorkspace', 'analyticsWorkspace', 'teamAdminWorkspace', 'workflowsWorkspace', 'dataWorkspace', 'crmWorkspace', 'outreachWorkspace', 'chatTool', 'contentTool', 'ocrTool', 'socialTool', 'analyticsTool', 'teamTool', 'workflowsTool', 'dataTool', 'crmTool', 'outreachTool'];
             if (workspaceIds.includes(targetId)) {
                 return;
@@ -6120,7 +6127,7 @@ const JEVEXA_PLANS = {
                     } catch (_) {}
                 }
                 setTimeout(() => {
-                    targetEl.scrollIntoView({ behavior: 'smooth' });
+                    targetEl.scrollIntoView({ behavior: 'auto' });
                 }, 50);
                 return;
             }
@@ -6314,32 +6321,13 @@ const JEVEXA_PLANS = {
         return null;
     }
 
-    // Card Interactivity in AI Tools Launcher
-    document.querySelectorAll('.tool-launcher-card').forEach(card => {
-        if (card.classList.contains('feature-card')) return;
-        const toolId = card.dataset.toolId;
-
-        const handleCardAction = () => {
-            openExactServiceWorkspace(toolId, true);
-        };
-
-        bindAction(card, 'click', handleCardAction);
-
-        card.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                handleCardAction();
-            }
-        });
-    });
-
     // Launcher Filter Tabs
     document.querySelectorAll('.launcher-tab').forEach(tab => {
         bindAction(tab, 'click', () => {
             const filter = tab.dataset.toolFilter;
             document.querySelectorAll('.launcher-tab').forEach(t => {
                 t.classList.toggle('active', t === tab);
-                t.setAttribute('aria-selected', String(t === tab));
+                t.setAttribute('aria-pressed', String(t === tab));
             });
 
             document.querySelectorAll('.tool-launcher-card').forEach(card => {
@@ -6411,6 +6399,11 @@ const JEVEXA_PLANS = {
     document.querySelectorAll('.feature-try-link').forEach(link => {
         const serviceId = getServiceIdFromElement(link) || getServiceIdFromElement(link.closest('.feature-card'));
 
+        link.addEventListener('keydown', event => {
+            if (event.key !== ' ') return;
+            event.preventDefault();
+            if (!event.repeat) link.click();
+        });
         bindAction(link, 'click', (event) => {
             triggerServiceWorkspace(event, serviceId);
         });

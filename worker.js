@@ -11836,6 +11836,8 @@ async function applyToolSeoMetadata(response, seoMeta) {
   </section>`;
 
   let updatedHtml = html
+    .replace(/href="#(home|features|how|faq)"/g, 'href="/#$1"')
+    .replace('class="nav-link active" aria-current="page"', 'class="nav-link"')
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(seoMeta.title)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(seoMeta.description)}">`)
     .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${fullCanonical}">`)
@@ -11929,6 +11931,8 @@ async function applyAuthPageMetadata(response, routePath) {
       : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
   const canonicalUrl = `${SITE_URL}${routePath}`;
   let updatedHtml = html
+    .replace(/href="#(home|features|how|faq)"/g, 'href="/#$1"')
+    .replace('class="nav-link active" aria-current="page"', 'class="nav-link"')
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(pageDesc)}">`)
     .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${canonicalUrl}">`)
@@ -11967,7 +11971,7 @@ async function fetchHtmlAsset(request, env, targetPath, isTemplate = false) {
 
 async function serveBranded404(request, env, isLocalhost) {
   const notFoundAsset = await fetchHtmlAsset(request, env, "/404.html");
-  const body = request.method === "HEAD" ? null : (notFoundAsset.ok ? await notFoundAsset.text() : "<!DOCTYPE html><html><head><title>404 Not Found | JEVEXA</title><meta name=\"robots\" content=\"noindex, follow\"></head><body><h1>404 - Page Not Found</h1><p><a href=\"/\">Return to JEVEXA</a></p></body></html>");
+  const body = request.method === "HEAD" ? null : (notFoundAsset.ok ? await notFoundAsset.text() : "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"description\" content=\"This JEVEXA page could not be found.\"><title>404 Not Found | JEVEXA</title><meta name=\"robots\" content=\"noindex, follow\"></head><body><h1>404 - Page Not Found</h1><p><a href=\"/\">Return to JEVEXA</a></p></body></html>");
   const resp = new Response(body, {
     status: 404,
     headers: { "Content-Type": "text/html; charset=utf-8" }

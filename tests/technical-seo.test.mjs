@@ -291,3 +291,24 @@ test("Phase 2 CWV & SEO: inline critical CSS, slim tool shell, self-hosted SVG i
     assert.ok(buf.byteLength > 0 && buf.byteLength < 100000, `${rel} must be present and compressed (${buf.byteLength} bytes)`);
   }
 });
+
+test("public navigation consistently targets visible destinations across shared Worker templates", async () => {
+  const home = (await page("/")).html;
+  const xml = (await page("/sitemap.xml")).html;
+  const paths = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), m => new URL(m[1]).pathname);
+  for (const path of [...paths, "/login", "/signup", "/checkout"]) {
+    const { html } = await page(path);
+    assert.match(html, /name="viewport" content="width=device-width, initial-scale=1/, path);
+    const nav = html.match(/<ul class="nav-links"[^>]*>(.*?)<\/ul>/s)?.[1] || "";
+    const links = Array.from(nav.matchAll(/href="([^"]+)" class="nav-link(?: active)?"/g),
+      m => new URL(m[1], SITE_URL + path));
+    assert.deepEqual(links.map(url => url.pathname + url.hash.replace(/^#home$/, "")),
+      ["/", "/#features", "/#how", "/pricing", "/blog", "/#faq", "/about", "/contact"], path);
+    for (const url of links.filter(link => link.hash)) {
+      assert.ok(home.includes('id="' + url.hash.slice(1) + '"'), url.href);
+    }
+    for (const [img] of html.matchAll(/<img\b[^>]*>/gi)) assert.match(img, /\balt="[^"]+"/, path);
+  }
+  assert.doesNotMatch(home, /data-service-target="[^"]+" role="button"/);
+  assert.equal(home.match(/aria-controls="toolsLauncherGrid" aria-pressed=/g)?.length, 2);
+});

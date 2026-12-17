@@ -125,13 +125,13 @@
 
                 <li><a href="/pricing" class="nav-link">Pricing</a></li>
 
-                <li><a href="#showcase" class="nav-link">Showcase</a></li>
+                <li><a href="/blog" class="nav-link">Blog</a></li>
 
                 <li><a href="#faq" class="nav-link">FAQ</a></li>
 
                 <li><a href="/about" class="nav-link">About</a></li>
 
-                <li><a href="#contact" class="nav-link">Contact</a></li>
+                <li><a href="/contact" class="nav-link">Contact</a></li>
 
                 <li class="nav-link-mobile" data-auth-state-item="logged-out"><a href="/login" class="nav-link nav-link-cta" data-auth-action="login">Login</a></li>
 
@@ -341,33 +341,7 @@
     
 </section>
 
-    <div id="preloader">
-
-        <div class="loader">
-
-            <div class="loader-core">
-
-                <div class="loader-ring r1"></div>
-
-                <div class="loader-ring r2"></div>
-
-                <div class="loader-ring r3"></div>
-
-                <div class="loader-logo">J</div>
-
-            </div>
-
-            <div class="loader-text">
-
-                <span>J</span><span>E</span><span>V</span><span>E</span><span>X</span><span>A</span>
-
-            </div>
-
-            <div class="loader-bar"><div class="loader-progress"></div></div>
-
-        </div>
-
-    </div>
+    <div id="preloader" aria-hidden="true"></div>
 
     <script id="preloader-fallback">
         (() => {
@@ -409,14 +383,14 @@
                         <span class="launcher-hub-tag"><i class="fas fa-shapes"></i> WORKSPACE LAUNCHER</span>
                         <span class="launcher-live-pill">10 AI TOOLS • 6 GUEST OPEN + 4 FREE SIGN-IN</span>
                     </div>
-                    <div class="launcher-filter-tabs" role="tablist" aria-label="Filter AI tools">
-                        <button type="button" class="launcher-tab active" data-tool-filter="all" role="tab" aria-selected="true">All (10)</button>
-                        <button type="button" class="launcher-tab" data-tool-filter="live" role="tab" aria-selected="false"><span class="tab-dot live"></span> Guest Open (6)</button>
+                    <div class="launcher-filter-tabs" role="group" aria-label="Filter AI tools">
+                        <button type="button" class="launcher-tab active" data-tool-filter="all" aria-controls="toolsLauncherGrid" aria-pressed="true">All (10)</button>
+                        <button type="button" class="launcher-tab" data-tool-filter="live" aria-controls="toolsLauncherGrid" aria-pressed="false"><span class="tab-dot live"></span> Guest Open (6)</button>
                     </div>
                 </div>
 
                 <div class="features-grid tools-launcher-grid tools-launcher-grid-compact" id="toolsLauncherGrid" role="region" aria-label="AI Tools Directory">
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="01" data-service-id="chatbot" data-tool-id="chatbot" data-status="live" data-guest-access="true" data-service-target="#chatbotWindow" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="01" data-service-id="chatbot" data-tool-id="chatbot" data-status="live" data-guest-access="true" data-service-target="#chatbotWindow">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">01</span>
@@ -433,11 +407,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="chat-tool-link feature-try-link tool-card-cta live-cta" href="#chatbotWindow" id="tryChatLink" data-service-id="chatbot" data-service-number="01" role="button">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                            <a class="chat-tool-link feature-try-link tool-card-cta live-cta" href="#chatbotWindow" id="tryChatLink" data-service-id="chatbot" data-service-number="01" role="button" aria-label="Try free — no sign-in - AI Chat">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="02" data-service-id="content" data-tool-id="content-generator" data-status="live" data-guest-access="true" data-service-target="#contentWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="02" data-service-id="content" data-tool-id="content-generator" data-status="live" data-guest-access="true" data-service-target="#contentWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">02</span>
@@ -454,11 +428,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="content-tool-link feature-try-link tool-card-cta live-cta" href="#contentWorkspace" data-service-id="content" data-service-number="02" role="button">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                            <a class="content-tool-link feature-try-link tool-card-cta live-cta" href="#contentWorkspace" data-service-id="content" data-service-number="02" role="button" aria-label="Try free — no sign-in - Content Generation">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="03" data-service-id="ocr" data-tool-id="ocr" data-status="live" data-guest-access="true" data-service-target="#ocrWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="03" data-service-id="ocr" data-tool-id="ocr" data-status="live" data-guest-access="true" data-service-target="#ocrWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">03</span>
@@ -475,11 +449,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="ocr-tool-link feature-try-link tool-card-cta live-cta" href="#ocrWorkspace" data-service-id="ocr" data-service-number="03" role="button">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                            <a class="ocr-tool-link feature-try-link tool-card-cta live-cta" href="#ocrWorkspace" data-service-id="ocr" data-service-number="03" role="button" aria-label="Try free — no sign-in - Document OCR">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="04" data-service-id="social" data-tool-id="social" data-status="live" data-guest-access="true" data-service-target="#socialWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="04" data-service-id="social" data-tool-id="social" data-status="live" data-guest-access="true" data-service-target="#socialWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">04</span>
@@ -496,11 +470,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="social-tool-link feature-try-link tool-card-cta live-cta" href="#socialWorkspace" data-service-id="social" data-service-number="04" role="button">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                            <a class="social-tool-link feature-try-link tool-card-cta live-cta" href="#socialWorkspace" data-service-id="social" data-service-number="04" role="button" aria-label="Try free — no sign-in - Social Media Assistant">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="05" data-service-id="analytics" data-tool-id="analytics" data-status="live" data-guest-access="true" data-service-target="#analyticsWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="05" data-service-id="analytics" data-tool-id="analytics" data-status="live" data-guest-access="true" data-service-target="#analyticsWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">05</span>
@@ -517,11 +491,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="analytics-tool-link feature-try-link tool-card-cta live-cta" href="#analyticsWorkspace" data-service-id="analytics" data-service-number="05" role="button">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                            <a class="analytics-tool-link feature-try-link tool-card-cta live-cta" href="#analyticsWorkspace" data-service-id="analytics" data-service-number="05" role="button" aria-label="Try free — no sign-in - Business Analytics">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="06" data-service-id="admin" data-tool-id="admin" data-status="live" data-guest-access="false" data-service-target="#teamAdminWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="06" data-service-id="admin" data-tool-id="admin" data-status="live" data-guest-access="false" data-service-target="#teamAdminWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">06</span>
@@ -538,11 +512,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="team-tool-link feature-try-link tool-card-cta locked" href="#teamAdminWorkspace" data-service-id="admin" data-service-number="06" role="button">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
+                            <a class="team-tool-link feature-try-link tool-card-cta locked" href="#teamAdminWorkspace" data-service-id="admin" data-service-number="06" role="button" aria-label="Free sign-in required - Team Admin">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="07" data-service-id="workflows" data-tool-id="workflows" data-status="live" data-guest-access="false" data-service-target="#workflowsWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="07" data-service-id="workflows" data-tool-id="workflows" data-status="live" data-guest-access="false" data-service-target="#workflowsWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">07</span>
@@ -559,11 +533,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="workflows-tool-link feature-try-link tool-card-cta locked" href="#workflowsWorkspace" data-service-id="workflows" data-service-number="07" role="button">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
+                            <a class="workflows-tool-link feature-try-link tool-card-cta locked" href="#workflowsWorkspace" data-service-id="workflows" data-service-number="07" role="button" aria-label="Free sign-in required - Workflow Automation">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="08" data-service-id="data" data-tool-id="data" data-status="live" data-guest-access="true" data-service-target="#dataWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="08" data-service-id="data" data-tool-id="data" data-status="live" data-guest-access="true" data-service-target="#dataWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">08</span>
@@ -580,11 +554,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="data-tool-link feature-try-link tool-card-cta live-cta" href="#dataWorkspace" data-service-id="data" data-service-number="08" role="button">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                            <a class="data-tool-link feature-try-link tool-card-cta live-cta" href="#dataWorkspace" data-service-id="data" data-service-number="08" role="button" aria-label="Try free — no sign-in - Data Management">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="09" data-service-id="crm" data-tool-id="crm" data-status="live" data-guest-access="false" data-service-target="#crmWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="09" data-service-id="crm" data-tool-id="crm" data-status="live" data-guest-access="false" data-service-target="#crmWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">09</span>
@@ -601,11 +575,11 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="crm-tool-link feature-try-link tool-card-cta locked" href="#crmWorkspace" data-service-id="crm" data-service-number="09" role="button">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
+                            <a class="crm-tool-link feature-try-link tool-card-cta locked" href="#crmWorkspace" data-service-id="crm" data-service-number="09" role="button" aria-label="Free sign-in required - Mini CRM">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
                         </div>
                     </div>
 
-                    <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="10" data-service-id="outreach" data-tool-id="email-outreach" data-status="live" data-guest-access="false" data-service-target="#outreachWorkspace" role="button" tabindex="0">
+                    <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="10" data-service-id="outreach" data-tool-id="email-outreach" data-status="live" data-guest-access="false" data-service-target="#outreachWorkspace">
                         <span class="tool-card-sheen" aria-hidden="true"></span>
                         <div class="tool-card-top">
                             <span class="tool-card-num">10</span>
@@ -622,7 +596,7 @@
                             </ul>
                         </div>
                         <div class="tool-card-footer">
-                            <a class="outreach-tool-link feature-try-link tool-card-cta locked" href="#outreachWorkspace" data-service-id="outreach" data-service-number="10" role="button">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
+                            <a class="outreach-tool-link feature-try-link tool-card-cta locked" href="#outreachWorkspace" data-service-id="outreach" data-service-number="10" role="button" aria-label="Free sign-in required - Email &amp; Outreach AI">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
                         </div>
                     </div>
                 </div>
@@ -3130,7 +3104,7 @@
 
                             <label for="contactName">Full Name</label>
 
-                            <input id="contactName" type="text" name="name" required autocomplete="name" placeholder="John Doe">
+                            <input id="contactName" maxlength="120" type="text" name="name" required autocomplete="name" placeholder="John Doe">
 
                         </div>
 
@@ -3138,7 +3112,7 @@
 
                             <label for="contactEmail">Work Email</label>
 
-                            <input id="contactEmail" type="email" name="email" required autocomplete="email" placeholder="john@company.com">
+                            <input id="contactEmail" maxlength="254" type="email" name="email" required autocomplete="email" placeholder="john@company.com">
 
                         </div>
 
@@ -3148,7 +3122,7 @@
 
                         <label for="contactCompany">Company</label>
 
-                        <input id="contactCompany" type="text" name="company" autocomplete="organization" placeholder="Your Company">
+                        <input id="contactCompany" maxlength="160" type="text" name="company" autocomplete="organization" placeholder="Your Company">
 
                     </div>
 
@@ -3156,7 +3130,7 @@
 
                         <label for="contactMessage">What do you want to automate?</label>
 
-                        <textarea id="contactMessage" name="message" rows="4" required placeholder="Tell us about your use case..."></textarea>
+                        <textarea id="contactMessage" maxlength="5000" name="message" rows="4" required placeholder="Tell us about your use case..."></textarea>
 
                     </div>
 
@@ -3761,8 +3735,8 @@
 
     </div>
 <style id="critical-upgrade-modal-state">#upgradeModal.is-open{display:grid!important}</style>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r27-20261217" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r27-20261217"></noscript>
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r28-20261217" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r28-20261217"></noscript>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet" media="print" fetchpriority="low" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet"></noscript>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
@@ -3776,7 +3750,7 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/script.min.js?v=r27-20261217"></script>
+ <script defer src="/assets/js/script.min.js?v=r28-20261217"></script>
  <script defer src="/assets/js/credits.min.js?v=r27-20261217"></script>
  <script defer src="/assets/js/content.min.js?v=r27-20261217"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>

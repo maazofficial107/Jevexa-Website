@@ -154,6 +154,9 @@
             const isOpen = navLinks.classList.toggle('open');
             toggle.classList.toggle('active', isOpen);
             toggle.setAttribute('aria-expanded', String(isOpen));
+            if (isOpen) requestAnimationFrame(() => {
+                if (navLinks.classList.contains('open')) navLinks.querySelector('a')?.focus({ preventScroll: true });
+            });
             toggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
         });
 
@@ -559,6 +562,11 @@
 
     function init() {
         initMobileNav();
+        document.querySelectorAll('.footer a[href]').forEach(link => {
+            if (link.origin === location.origin && link.pathname === location.pathname && !link.hash) {
+                link.setAttribute('aria-current', 'page');
+            }
+        });
         initNewsletter();
         const sessionInfo = readAuthSessionFromStorage();
         renderStandaloneNavAuth(sessionInfo);

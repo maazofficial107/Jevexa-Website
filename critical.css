@@ -43,6 +43,7 @@ a{text-decoration:none;color:inherit}ul{list-style:none}img{max-width:100%}butto
 .nav-link-mobile,.mobile-toggle{display:none}
 .chatbot-window{position:fixed;inset:0;width:100%;height:var(--vvh,100dvh);z-index:99999}
 .tool-workspace:not(.open),.login-modal:not(.open),.upgrade-modal:not(.open),.chatbot-toggle{display:none!important}
+#upgradeModal.is-open{display:grid!important}
 .chatbot-window:not(.open){visibility:hidden;opacity:0;pointer-events:none;content-visibility:hidden}
 .back-to-top:not(.visible){opacity:0;visibility:hidden;pointer-events:none}
 body[data-tool-page="true"] .hero-visual,body[data-tool-page="true"] .hero-stats,body[data-tool-page="true"] .hero-ctas,body[data-tool-page="true"] #trust{display:none!important}

@@ -470,6 +470,26 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r26-20261217/);
-  assert.match(indexHtml, /credits\.min\.js\?v=r26-20261217/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r27-20261217/);
+  assert.match(indexHtml, /credits\.min\.js\?v=r27-20261217/);
+});
+
+test("Chat controls expose visible upgrade recovery, desktop tap targets, and retryable guest failures", async () => {
+  const [stylesCss, criticalCss, indexHtml, creditsJs, scriptJs] = await Promise.all([
+    readAsset("styles.css"),
+    readAsset("critical.css"),
+    readAsset("index.html"),
+    readAsset("credits.js"),
+    readAsset("script.js")
+  ]);
+  assert.match(stylesCss, /\.chat-select-trigger\s*\{\s*min-height:\s*44px;\s*height:\s*44px;/);
+  assert.match(stylesCss, /\.chat-tier-controls \.chat-web-search-btn\s*\{\s*min-height:\s*44px;\s*height:\s*44px;/);
+  assert.match(stylesCss, /#upgradeModal\.is-open\s*\{\s*display:\s*grid\s*!important;\s*\}/);
+  assert.match(criticalCss, /#upgradeModal\.is-open\{display:grid!important\}/);
+  assert.match(indexHtml, /id="critical-upgrade-modal-state">#upgradeModal\.is-open\{display:grid!important\}<\/style>/);
+  assert.match(creditsJs, /function getChatRecoveryMessage\(error, fallback\)/);
+  assert.match(creditsJs, /Could not connect to Jevexa AI\. Your message is back in the composer/);
+  assert.match(creditsJs, /conversation\.splice\(guestUserIndex, 1\)/);
+  assert.match(creditsJs, /else if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
+  assert.match(scriptJs, /if \(!card\) return;/);
 });

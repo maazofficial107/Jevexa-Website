@@ -5069,8 +5069,8 @@ body.chat-is-resizing {
 .chat-select-label { color: #94a3b8; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; }
 .chat-select-trigger { width: auto; min-width: 112px; min-height: 44px; height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 0 11px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 999px; background: rgba(255, 255, 255, 0.04); color: #f1f5f9; font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease; }
 @media (min-width: 768px) and (pointer: fine) {
-    .chat-select-trigger { min-height: 34px; height: 34px; }
-    .chat-tier-controls .chat-web-search-btn { min-height: 34px; height: 34px; padding: 0 11px; font-size: 12px; border-radius: 999px; }
+    .chat-select-trigger { min-height: 44px; height: 44px; }
+    .chat-tier-controls .chat-web-search-btn { min-height: 44px; height: 44px; padding: 0 11px; font-size: 12px; border-radius: 999px; }
     .chatbot-window .chat-attach,
     .chatbot-window .chat-send { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-radius: 999px; }
     .chat-tier-controls { min-height: 44px; padding: 5px 10px 7px; }
@@ -5194,6 +5194,7 @@ body.chat-is-resizing {
 .support-modal-card [hidden] { display: none !important; }
 
 .upgrade-modal[hidden] { display: none !important; }
+#upgradeModal.is-open { display: grid !important; }
 .upgrade-modal {
     position: fixed;
     z-index: 100003;

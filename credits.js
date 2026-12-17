@@ -45,6 +45,15 @@
     const attachButton = document.getElementById('chatAttachButton');
     const attachmentList = document.getElementById('chatAttachmentList');
     const warmingMessage = 'AI assistant is warming up — please try again shortly.';
+    function getChatRecoveryMessage(error, fallback) {
+        if (error?.name === 'AbortError') return 'The request timed out. Your message is back in the composer; please try again.';
+        const detail = String(error?.message || '');
+        if (/failed to fetch|network error|load failed/i.test(detail)
+            || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+            return 'Could not connect to Jevexa AI. Your message is back in the composer; check your connection and try again.';
+        }
+        return detail || fallback;
+    }
     const maxRenderedMessages = 32;
     let sending = false;
     let ambiguousRequestId = null;
@@ -496,6 +505,7 @@
             else if (event.key === 'End') nextIndex = options.length - 1;
             else if (event.key === 'Escape') {
                 event.preventDefault();
+                event.stopPropagation();
                 closeSelector(name, true);
                 return;
             } else if (event.key === 'Enter' || event.key === ' ') {
@@ -4127,7 +4137,8 @@
             const guestHistory = conversation.slice(-4).map(m => ({ role: m.role, text: m.text }));
             conversation.push({ role: 'user', text });
             trimConversationToMax(100);
-            appendMessage(text, true, conversation.length - 1);
+            const guestUserIndex = conversation.length - 1;
+            appendMessage(text, true, guestUserIndex);
             if (input) { input.value = ''; input.style.height = 'auto'; }
 
             sending = true;
@@ -4172,7 +4183,16 @@
                 setStatus(guestNote);
             } catch (err) {
                 removeTyping();
-                setStatus(err?.name === 'AbortError' ? 'Guest request timed out. Please try again.' : (err?.message || 'Guest preview unavailable.'), true);
+                conversation.splice(guestUserIndex, 1);
+                messages?.querySelector(`.message[data-message-index="${guestUserIndex}"]`)?.remove();
+                if (input) {
+                    input.value = text;
+                    input.style.height = 'auto';
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                const recoveryMessage = getChatRecoveryMessage(err, 'Guest preview unavailable. Please try again.');
+                setStatus(recoveryMessage, true);
+                window.showToast?.(recoveryMessage);
             } finally {
                 clearTimeout(guestTimer);
                 sending = false;

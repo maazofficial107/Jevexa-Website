@@ -3851,12 +3851,13 @@ function formatPkrEstimate(usdAmount) {
 function initializePackagePricing() {
     Object.entries(PRICING_CONFIG.plans).forEach(([planName, plan]) => {
         const card = document.querySelector(`.price-card[data-pricing-plan="${planName}"]`);
+        if (!card) return;
         const amount = card?.querySelector('[data-plan-amount]');
         const period = card?.querySelector('[data-plan-period]');
         const original = card?.querySelector('[data-original-monthly]');
         const annualNote = card?.querySelector('[data-annual-price]');
         const pkrNote = card?.querySelector('[data-pkr-estimate]');
-        if (!card || !amount || !period) {
+        if (!amount || !period) {
             console.error(`Pricing card markup is incomplete for "${planName}".`);
             return;
         }

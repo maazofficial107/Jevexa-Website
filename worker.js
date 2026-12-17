@@ -10968,7 +10968,11 @@ function secureAssetResponse(assetResponse, options = {}) {
   } else {
     secured.headers.set("Accept-Ranges", "bytes");
 
-    if (options.mime) {
+    // Workers Assets can supply a bare text/html type. The response header
+    // takes precedence over the document's UTF-8 declaration.
+    if (options.isHtml && /^text\/html\b/i.test(secured.headers.get("Content-Type") || "")) {
+      secured.headers.set("Content-Type", "text/html; charset=utf-8");
+    } else if (options.mime) {
       const currentType = secured.headers.get("Content-Type") || "";
       if (!currentType || currentType === "application/octet-stream" || currentType.startsWith("text/plain")) {
         secured.headers.set("Content-Type", options.mime);

@@ -55,6 +55,7 @@ test("built tool pages have one active workspace, a disclaimer and no obsolete p
     const res = await worker.fetch(new Request("https://jevexaai.com" + route), {ASSETS:{fetch:asset}});
     const page = await res.text();
     assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Content-Type"), "text/html; charset=utf-8");
     assert.equal(page.match(/class="tool-workspace"|id="chatbotWindow"/g)?.length, 1, route);
     assert.ok(page.includes("Jevexa AI is artificial intelligence and can make mistakes. Please verify important outputs."), route);
     assert.doesNotMatch(page, /\bcr\b|18\.0x|\bmin\s+4\b|(?<![\d,])500\s+tokens/i);

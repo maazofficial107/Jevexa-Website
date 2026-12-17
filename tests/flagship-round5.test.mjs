@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -18,33 +19,25 @@ const baseEnv = {
 
 const guestCookie = (obj) => `jevexa_guest_tries=${encodeURIComponent(JSON.stringify(obj))}`;
 
-test("Round5 guest status: server cookie is authoritative for banner sync", async () => {
-  // Fresh visitor: full allowance.
-  let res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status"), baseEnv);
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get("Cache-Control"), "no-store");
-  let body = await res.json();
-  assert.equal(body.chat.remainingTries, 3);
-  assert.equal(body.content.remainingTries, 3);
-
-  // Exhausted cookie (the audit desync case): status must say 0 left so
-  // the client banner never promises tries the server will reject.
-  res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
-    headers: { Cookie: guestCookie({ chat: 3, content: 3, startedAt: Date.now() }) }
-  }), baseEnv);
-  body = await res.json();
-  assert.equal(body.chat.triesUsed, 3);
-  assert.equal(body.chat.remainingTries, 0);
-  assert.equal(body.content.remainingTries, 0);
-
-  // Expired window: fresh allowance again.
-  res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
-    headers: { Cookie: guestCookie({ chat: 3, content: 2, startedAt: Date.now() - 25 * 60 * 60 * 1000 }) }
-  }), baseEnv);
-  body = await res.json();
-  assert.equal(body.chat.remainingTries, 3);
-  assert.equal(body.content.remainingTries, 3);
-
+test("Guest status uses the server allowance even with a forged cookie", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  for (const used of [0, 2, 3]) {
+    globalThis.fetch = async (url, options) => {
+      assert.match(String(url), /jevexa_guest_limit$/);
+      assert.equal(JSON.parse(options.body).p_tool, "status");
+      return Response.json({chat: used, content: 0, startedAt: used ? Date.now() : 0});
+    };
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
+      headers: {"CF-Connecting-IP": "203.0.113.77", Cookie: guestCookie({chat: 1, content: 3})}
+    }), baseEnv);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    const body = await res.json();
+    assert.equal(body.chat.remainingTries, 3 - used);
+    assert.equal(body.content.remainingTries, 3);
+    assert.equal(Boolean(body.resetAt), used > 0);
+  }
   // Clients actually sync from the endpoint.
   const contentJs = await read("content.js");
   const creditsJs = await read("credits.js");
@@ -73,12 +66,13 @@ test("Round5 sitemap/robots: served no-store so plain URL is never stale", async
 
 test("Round5 OCR: single-line Vendor: label extracts clean vendor", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
   try {
@@ -113,7 +107,7 @@ test("Round5 social: snippet never dangles currency, calendar starts today", asy
   assert.match(socialJs, /slotDate\.setDate\(slotDate\.getDate\(\) \+ index\);/);
   assert.match(socialJs, /index === 0 \? 'Today'/);
   // No redundant pair hashtag when both single tags already exist.
-  assert.match(socialJs, /seen\.has\(words\[i\]\.toLowerCase\(\)\) && seen\.has\(words\[i \+ 1\]\.toLowerCase\(\)\)/);
+  assert.match(await read("social-copy.mjs"), /seen\.has\(words\[i\]\.toLowerCase\(\)\) && seen\.has\(words\[i \+ 1\]\.toLowerCase\(\)\)/);
 });
 
 test("Round5 polish: neutral placeholder, aria labels, r6 assets, scroll spacing", async () => {
@@ -123,7 +117,7 @@ test("Round5 polish: neutral placeholder, aria labels, r6 assets, scroll spacing
   const index = await read("index.html");
   assert.match(index, /id="crmDrawerEditBtn"[^>]*aria-label="Edit Contact"/);
   assert.match(index, /id="crmDrawerDeleteBtn"[^>]*aria-label="Delete Contact"/);
-  assert.match(index, /\?v=r13-20261211/);
+  assert.match(index, /\?v=r29-20261218/);
   assert.doesNotMatch(index, /\?v=r4-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /\.scroll-indicator \{\s*grid-column: 1 \/ -1;\s*justify-self: center;\s*margin: 72px auto 0;/);

@@ -1,3 +1,4 @@
+import vm from "node:vm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -15,8 +16,8 @@ const env = {
   POLAR_WEBHOOK_SECRET:"whsec_" + secret.toString("base64")
 };
 const offers = [
-  ["lite",500,4800,1000], ["pro",1500,14400,3500],
-  ["max",2900,27840,8000], ["ultra",4900,47040,15000]
+  ["lite",500,4800,1500], ["pro",1500,14400,5000],
+  ["max",2900,27840,12000], ["ultra",4900,47040,25000]
 ].flatMap(([plan,m,y,credits])=>["monthly","annual"].map((cycle,i)=>({
   plan, cycle, credits, cents:i?y:m, product:{id:randomUUID(), name:"Jevexa " + plan + " " + cycle,
     recurring_interval:i?"year":"month", recurring_interval_count:1, is_archived:false, is_recurring:true,
@@ -149,4 +150,52 @@ test("Retired domains always redirect to the same secure path and public HTML ha
     assert.doesNotMatch(html,/Static preview:|checkout paused|hello@jevexa\.net/i);
     for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);
   }
+});
+
+test("guest annual Lite selection survives sign-in and creates a single checkout on return", async () => {
+  const checkout = readFileSync("checkout.html", "utf8").split("<script>").at(-1).split("</script>")[0];
+  const script = readFileSync("script.js", "utf8");
+  const resume = script.slice(script.indexOf("const checkoutPattern"), script.indexOf("function getCanonicalAuthRedirectUrl"));
+  let url = new URL("https://jevexaai.com/checkout?plan=lite&cycle=annual");
+  const navigate = next => { url = new URL(next, url); };
+  const storage = new Map();
+  const sessionStorage = {
+    setItem: (k,v) => storage.set(k,v), getItem: k => storage.get(k), removeItem: k => storage.delete(k)
+  };
+  const calls = [];
+  const context = (session) => {
+    const nodes = {};
+    const getElementById = id => nodes[id] ??= {
+      style:{}, setAttribute(){}, addEventListener(name,fn){ this[name] = fn; }
+    };
+    return {
+      window:{
+        JEVEXA_TRUTH:{plans:PLANS_TRUTH}, addEventListener(){},
+        JEVEXA_SUPABASE_CONFIG:{url:"test",anonKey:"test",paymentsPaused:false,paymentProviders:{polar:true}},
+        supabase:{createClient:()=>({auth:{getSession:async()=>({data:{session}})}})}
+      },
+      initialAuthUrlState:{}, authViewMode:"login", sessionStorage, URLSearchParams, AbortSignal,
+      document:{getElementById,querySelectorAll:()=>[]},
+      history:{replaceState:(_,__,next)=>navigate(next)},
+      location:{search:url.search, assign:navigate, replace:navigate},
+      fetch:async (path,options) => {
+        calls.push([path,JSON.parse(options.body)]);
+        return Response.json({provider:"polar",checkoutUrl:"https://checkout.example.test/"});
+      }
+    };
+  };
+  const guest = context(null);
+  vm.runInNewContext(checkout,guest);
+  await guest.document.getElementById("checkoutProceedBtn").click();
+  assert.equal(url.pathname,"/login");
+  assert.equal(url.searchParams.get("checkout"),"lite:annual");
+  assert.equal(calls.length,0);
+  const loggedIn = context({access_token:"test"});
+  vm.runInNewContext(resume+";resumePolarCheckout();resumePolarCheckout();",loggedIn);
+  assert.equal(url.pathname,"/checkout");
+  assert.equal(storage.size,0);
+  vm.runInNewContext(checkout,context({access_token:"test"}));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls,[["/api/billing/checkout",{plan:"lite",cycle:"annual"}]]);
+  assert.equal(url.hostname,"checkout.example.test");
 });

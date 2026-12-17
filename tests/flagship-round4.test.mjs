@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -25,12 +26,13 @@ test("Round4 www: worker redirects www to apex (DNS permitting)", async () => {
 
 test("Round4 OCR: Rs/PKR totals extract, vendor clean, missing stays Not found", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
   const cases = [
@@ -70,7 +72,7 @@ test("Round4 social/guest/analytics/forms markers", async () => {
   assert.match(social, /slotDate\.getDay\(\)/);
   assert.doesNotMatch(social, /dayNames\[index % 7\]/);
   // Weak hashtags are stopwords; preset promo CTA is not prefilled.
-  assert.match(social, /'opens', 'open', 'opening'/);
+  assert.match(await read('social-copy.mjs'), /'opens', 'open', 'opening'/);
   assert.match(social, /Do not prefill a preset topic\/CTA/);
   // Guest tries expire after 24h; legacy values reset.
   assert.match(content, /GUEST_CONTENT_WINDOW_MS/);
@@ -85,7 +87,7 @@ test("Round4 social/guest/analytics/forms markers", async () => {
   assert.match(headers, /\/sitemap\.xml[\s\S]*?max-age=0, must-revalidate/);
   assert.match(headers, /\/robots\.txt[\s\S]*?max-age=0, must-revalidate/);
   assert.equal([...sitemap.matchAll(/<loc>https:\/\/jevexaai\.com\/blog\/[^<]+<\/loc>/g)].length, 8);
-  assert.match(index, /\?v=r13-20261211/);
+  assert.match(index, /\?v=r29-20261218/);
   assert.doesNotMatch(index, /r3-20261210/);
   // Contact placeholders are clearly examples.
   assert.doesNotMatch(index, /alex@company\.com|Acme Corp/);

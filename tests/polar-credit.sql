@@ -1,4 +1,4 @@
--- Isolated PostgreSQL only, after complete_credit_and_saas_schema.sql and polar_billing.sql.
+-- Isolated PostgreSQL only, after complete_credit_and_saas_schema.sql, polar_billing.sql and fractional_credits.sql.
 begin;
 do $$
 declare
@@ -18,8 +18,8 @@ begin
   assert not has_function_privilege('authenticated','public.jevexa_polar(jsonb)','execute');
   assert not has_function_privilege('anon','public.jevexa_polar(jsonb)','execute');
   assert has_function_privilege('service_role','public.jevexa_polar(jsonb)','execute');
-  for plan in select * from (values ('lite','starter',1000,500),('pro','pro',3500,1500),
-      ('max','business',8000,2900),('ultra','ultra',15000,4900)) as x(slug,tier,credits,cents) loop
+  for plan in select * from (values ('lite','starter',1500,500),('pro','pro',5000,1500),
+      ('max','business',12000,2900),('ultra','ultra',25000,4900)) as x(slug,tier,credits,cents) loop
     foreach yearly in array array[true,false] loop
       uid:=gen_random_uuid(); sid:=gen_random_uuid(); attempt:=gen_random_uuid(); cid:=gen_random_uuid();
       origin:=now()-interval '1 hour';
@@ -50,10 +50,10 @@ begin
       perform public.jevexa_polar(data||jsonb_build_object('kind','subscription.canceled','event_id',gen_random_uuid()));
       perform public.jevexa_polar(data||jsonb_build_object('kind','subscription.updated','event_id',gen_random_uuid(),'occurred',now()-interval '1 day'));
       assert (select cancel_at_end from public.polar_subscriptions where subscription_id=sid);
-      update public.user_credits set balance=balance-250 where user_id=uid;
-      insert into public.credit_transactions(user_id,amount,type) values(uid,-250,'usage');
+      update public.user_credits set balance=balance-250.35 where user_id=uid;
+      insert into public.credit_transactions(user_id,amount,type) values(uid,-250.35,'usage');
       perform public.jevexa_polar_cycle(sid,origin+interval '1 day');
-      assert (select balance=100+plan.credits-250 from public.user_credits where user_id=uid);
+      assert (select balance=100+plan.credits-250.35 from public.user_credits where user_id=uid);
       if yearly then
         for n in 1..11 loop
           perform public.jevexa_polar_cycle(sid, origin+make_interval(months=>n));
@@ -68,6 +68,7 @@ begin
       assert (select p.plan='free' from public.profiles p where id=uid);
     end loop;
   end loop;
+  -- Legacy Lite checkout snapshots must use the new allocation on renewal.
   -- Exercise the anchor across a short month, then a leap year and revocation.
   uid:=gen_random_uuid(); sid:=gen_random_uuid(); attempt:=gen_random_uuid();
   insert into auth.users(id) values(uid);
@@ -78,6 +79,7 @@ begin
   insert into public.polar_subscriptions(subscription_id,user_id,attempt,paid_start,paid_end)
     values(sid,uid,attempt,origin,origin+interval '1 year');
   perform public.jevexa_polar_cycle(sid,origin);
+  assert (select balance=1600 from public.user_credits where user_id=uid);
   assert (select next_reset='2028-02-29 13:00:00+00' from public.polar_subscriptions where subscription_id=sid);
   perform public.jevexa_polar_cycle(sid,'2028-02-29 13:00:00+00');
   assert (select next_reset='2028-03-31 13:00:00+00' from public.polar_subscriptions where subscription_id=sid);
@@ -98,7 +100,7 @@ begin
   paid:=data||jsonb_build_object('kind','order.paid','event_id',gen_random_uuid(),'order_id',gen_random_uuid(),
     'start',now(),'end',now()+interval '1 month','interval','month');
   assert public.jevexa_polar(paid)='{"ok":true}'::jsonb;
-  assert (select balance=1100 from public.user_credits where user_id=uid);
+  assert (select balance=1600 from public.user_credits where user_id=uid);
   assert public.jevexa_polar(paid||jsonb_build_object('event_id',gen_random_uuid()))->>'duplicate'='true';
   perform public.jevexa_polar(data||jsonb_build_object('kind','subscription.revoked','event_id',gen_random_uuid()));
   perform public.jevexa_polar(data||jsonb_build_object('kind','subscription.updated','event_id',gen_random_uuid()));

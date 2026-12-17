@@ -29,15 +29,15 @@ async function supportAsk(message, ip) {
 
 test("Round12 root cause: lazy workspace loader uses current asset version, no stale r7/r11", async () => {
   const script = await read("script.js");
-  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r22-20261214'/);
-  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r22-20261214'/);
+  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r29-20261218'/);
+  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r29-20261218'/);
   for (const f of ["script.js", "index.html", "ocr.js", "social.js", "support.js", "worker.js"]) {
     assert.doesNotMatch(await read(f), /v=r(?:7|11)-20261211/, f);
   }
   for (const f of await readdir(path.join(rootDir, "assets/js"))) {
     if (f.endsWith(".min.js")) assert.doesNotMatch(await read(`assets/js/${f}`), /v=r(?:7|11)-20261211/, f);
   }
-  assert.match(await read("index.html"), /\?v=r13-20261211/);
+  assert.match(await read("index.html"), /\?v=r29-20261218/);
 });
 
 test("Round12 OCR client: mocked wrong API result cannot override deterministic amounts", async () => {
@@ -112,10 +112,10 @@ test("Round12 social: old seeds labelled, chosen date honoured, no occupied incr
 test("Round12 assistant: contact+email and general pricing deterministic complete", async () => {
   const contact = await supportAsk("What is your contact phone number and email address?", "198.51.100.1");
   assert.match(contact, /support@jevexaai\.com/);
-  assert.match(contact, /\+92 323 7776107/);
+  assert.doesNotMatch(contact, /7776107/);
   assert.doesNotMatch(contact, /10 tools|Guest-Accessible/);
   const pricing = await supportAsk("What are your pricing plans?", "198.51.100.2");
-  for (const s of ["Free", "Lite", "Pro", "Max", "Ultra", "15,000", "Polar"]) {
+  for (const s of ["Free", "Lite", "Pro", "Max", "Ultra", "25,000", "Polar"]) {
     assert.ok(pricing.includes(s), `pricing includes ${s}`);
   }
   const ru = await supportAsk("Pricing plans kitne ke hain, qimat batao?", "198.51.100.3");
@@ -129,7 +129,7 @@ test("Round12 assistant: contact+email and general pricing deterministic complet
   vm.createContext(ctx);
   vm.runInContext(support.slice(start, end) + "\nthis.__reply = generateClientSupportReply;", ctx);
   const clientContact = ctx.__reply("What is your contact phone number and email address?");
-  assert.match(clientContact, /\+92 323 7776107/);
+  assert.doesNotMatch(clientContact, /7776107/);
   assert.doesNotMatch(clientContact, /10 tools|Guest-Accessible/);
   const clientPricing = ctx.__reply("What are your pricing plans?");
   assert.match(clientPricing, /Ultra/);

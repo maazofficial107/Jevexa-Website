@@ -202,7 +202,7 @@
                 const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(data);
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(
                     document.querySelector('#teamAdminWorkspace .team-roster-card'),
-                    0,
+                    usage?.used ?? 0,
                     {
                         id: 'teamCreditReceipt',
                         allowZero: true,
@@ -623,7 +623,7 @@
                 const inviteUsage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(data);
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(
                     document.querySelector('#teamAdminWorkspace .team-roster-card'),
-                    0,
+                    inviteUsage?.used ?? 0,
                     {
                         id: 'teamCreditReceipt',
                         allowZero: true,

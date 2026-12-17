@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -110,7 +111,7 @@ test("2. Upgrade Modal /pricing links & Web Search delegation guards", async () 
   assert.match(scriptJs, /__jevexaUpgradeCloseTimer/);
   assert.match(pricingHtml, /URLSearchParams\(window\.location\.search/);
   assert.match(creditsJs, /function handleWebSearchButtonActivation/);
-  assert.match(creditsJs, /\.chat-tier-controls/);
+  assert.ok(creditsJs.includes("getElementById('chatWebSearchBtn')?.addEventListener('click'"));
 });
 
 test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu Detection & Support AI", async () => {
@@ -148,7 +149,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
         return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 18, balance: 21982 });
       }
       if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-        return Response.json({ ok: true, charged_credits: 18, balance: 21982 });
+        return settledUsage(init, 22000);
       }
       if (u.hostname === "generativelanguage.googleapis.com") {
         capturedGeminiBody.push(JSON.parse(init.body));
@@ -214,7 +215,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
       assert.match(b.systemInstruction.parts[0].text, /Roman Urdu/i);
       assert.match(b.systemInstruction.parts[0].text, /Pro \(\$15\/mo/);
       return Response.json({
-        candidates: [{ content: { parts: [{ text: "Pro plan $15/mo ka hai aur is mein 3,500 credits milte hain." }], role: "model" }, finishReason: "STOP" }]
+        candidates: [{ content: { parts: [{ text: "Pro plan $15/mo ka hai aur is mein 5,000 credits milte hain." }], role: "model" }, finishReason: "STOP" }]
       });
     }
     return Response.json({ error: "unexpected" }, { status: 500 });

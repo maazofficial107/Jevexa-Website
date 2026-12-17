@@ -1,3 +1,4 @@
+import { settledUsage, guestGuard, verification } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -146,12 +147,13 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
     SUPABASE_SERVICE_ROLE_KEY: "service",
     JEVEXA_ENVIRONMENT: "production"
   };
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
 
@@ -221,12 +223,13 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
     JEVEXA_ENVIRONMENT: "production"
   };
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
 
@@ -255,8 +258,11 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
     // Content guest generation fact preservation (mock Groq verifies FACT PRESERVATION prompt & temperature 0.45)
     let capturedPrompt = "";
     let capturedTemp = null;
+    const guard = guestGuard("jevexaai.com");
     globalThis.fetch = async (input, init) => {
       const u = typeof input === "string" ? new URL(input) : new URL(input.url);
+      const guarded = guard(u, init);
+      if (guarded) return guarded;
       if (u.hostname === "api.groq.com") {
         const parsed = JSON.parse(init.body);
         capturedTemp = parsed.temperature;
@@ -270,14 +276,14 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
     };
     const contRes = await worker.fetch(new Request("https://jevexaai.com/api/guest/content", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.204" },
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.204", "cf-turnstile-response": "token" },
       body: JSON.stringify({
         topic: "small bakery in Lahore launching fresh sourdough on Fridays for office workers",
         type: "social",
         tone: "friendly",
         length: "medium"
       })
-    }), { GROQ_API_KEY: "mock-groq-key" });
+    }), { ...authEnv, ...verification, GROQ_API_KEY: "mock-groq-key" });
     assert.equal(contRes.status, 200);
     assert.equal(capturedTemp, 0.45);
     assert.match(capturedPrompt, /small bakery in Lahore/);
@@ -308,12 +314,13 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
     JEVEXA_ENVIRONMENT: "production"
   };
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
   try {
@@ -344,12 +351,13 @@ test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY d
     JEVEXA_ENVIRONMENT: "production"
   };
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
   try {
@@ -420,8 +428,8 @@ test("Test F, G, H: Polar checkout, 6 guest / 4 locked wording, zero daily spend
     assert.equal(r.status, 200);
     const body = await r.json();
     assert.match(body.reply, /100 free welcome credits/i);
-    assert.match(body.reply, /Zero overall daily/i);
-    assert.doesNotMatch(body.reply, /15 cr\/day cap/i);
+    assert.match(body.reply, /no wallet-wide daily limit/i);
+    assert.doesNotMatch(body.reply, /15 (?:credits?|c[r])\/day cap/i);
   }
   assert.match(supportJs, /100 free welcome credits/);
   assert.match(supportJs, /Zero daily credit spend cap/i);

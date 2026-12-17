@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -16,12 +17,13 @@ const baseEnv = {
 
 async function ocrExtract(text, ip, requestId) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
   try {
@@ -78,7 +80,7 @@ test("Round10 social calendar: all drafts per day, sample label, picked date, co
   const index = await read("index.html");
   assert.match(index, /id="socialScheduleDate"/);
   assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
-  assert.match(index, /\?v=r13-20261211/);
+  assert.match(index, /\?v=r29-20261218/);
 });
 
 test("Round10 blog order newest first; analytics expenses include growth", async () => {
@@ -132,12 +134,12 @@ test("Round10 assistant facts: pricing, credits, contact, Polar checkout, no sta
     return JSON.stringify(data);
   }
   const pricing = await ask("What are your pricing plans?", "198.51.100.251");
-  assert.match(pricing, /1,000/); assert.match(pricing, /15,000/);
+  assert.match(pricing, /1,500/); assert.match(pricing, /25,000/);
   assert.match(pricing, /Polar/);
   assert.doesNotMatch(pricing, /jevexa\.net/);
   const contact = await ask("How can I contact support by phone?", "198.51.100.252");
   assert.match(contact, /support@jevexaai\.com/);
-  assert.match(contact, /\+92 323 7776107/);
+  assert.doesNotMatch(contact, /7776107/);
   const tools = await ask("What tools do you have?", "198.51.100.253");
   assert.match(tools, /10 tools/);
   const urdu = await ask("pricing kitna hai plans ka?", "198.51.100.254");

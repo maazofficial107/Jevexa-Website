@@ -30,7 +30,7 @@ function run(mode, scenario) {
         if (init.headers.Authorization || init.headers.apikey !== "sb_secret_fixture") throw Error("Unexpected headers");
         if (url.pathname === "/rest/v1/") {
           const signatures = {
-            credit_quote: "service estimated_tokens", credit_reserve: "user_id request_id service estimated_tokens",
+            guest_limit: "hash tool", credit_reserve: "user_id request_id service estimated_tokens",
             credit_release: "user_id request_id", credit_adjust: "user_id request_id amount type description service",
             credit_settle: "user_id request_id usage_tokens" + (scenario === "legacy" ? "" : " extra_credits metadata"),
             mark_outreach_sent: "user_id sequence_id lead_id"
@@ -50,11 +50,11 @@ function run(mode, scenario) {
           return Response.json([]);
         }
         if (!url.pathname.endsWith("/jevexa_service_pricing")) throw Error("Unexpected read");
-        const prices = {ai_chat:1,ai_chat_pro:3,ai_chat_max:18,ai_chat_ultra:18};
+        const prices = {ai_chat:1,ai_chat_pro:2.5,ai_chat_max:8,ai_chat_ultra:8};
         return Response.json([...Object.keys(prices),"content_generation","mini_crm","email_outreach","document_ocr",
           "social_assistant","business_analytics","workflow_automation","data_management"].map(service_key => ({
-            service_key, integration_status:"available", enabled:true, fixed_credits:prices[service_key] ?? null,
-            credits_per_1000_tokens:prices[service_key] ? null : scenario === "bad-price" && service_key === "document_ocr" ? 2 : 1
+            service_key, integration_status:"available", enabled:true, fixed_credits:null,
+            credits_per_1000_tokens:prices[service_key] ?? (scenario === "bad-price" && service_key === "document_ocr" ? 2 : 1)
           })));
       };
       await import(${JSON.stringify(target)});

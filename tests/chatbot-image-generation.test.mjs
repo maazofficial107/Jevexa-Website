@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
 import assert from "node:assert/strict";
@@ -176,7 +177,7 @@ test("Safety Guardrails: blocks unsafe prompt before reservation and releases re
   let reserveCalled = false;
   let released = false;
 
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 500 }]);
@@ -270,15 +271,7 @@ test("Image Generation: Gemini primary succeeds, Groq never called, exact credit
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settleArgs = JSON.parse(options.body);
-      const expectedTotal = 1 + settleArgs.p_extra_credits;
-      return Response.json({
-        ok: true,
-        duplicate: false,
-        charged_credits: 1,
-        extra_credits_charged: settleArgs.p_extra_credits,
-        total_charged_credits: expectedTotal,
-        balance: 100 - expectedTotal
-      });
+      return settledUsage(options, 100);
     }
     if (url.pathname === "/rest/v1/profiles") {
       return Response.json({});
@@ -300,28 +293,27 @@ test("Image Generation: Gemini primary succeeds, Groq never called, exact credit
     assert.equal(payload.providerUsed, "Gemini");
     assert.equal(payload.modelName, "Jevexa Lite");
 
-    // Verify exact calculateUsageCredits formula reuse: Math.max(1, Math.ceil((1310 / 500) * 1.0)) = 3
     const expectedUsage = calculateUsageCredits({
       tier: "lite",
       thinkingLevel: "off",
       promptTokens: 20,
       completionTokens: 1290,
-      totalTokens: 1310,
+      totalTokens: 1310, generatedImages: 1,
       inputText: promptText,
       outputText: payload.reply
     });
-    assert.equal(expectedUsage.credits, 3);
+    assert.equal(expectedUsage.credits, 3.31);
     assert.equal(settleArgs.p_usage_tokens, 1310);
-    assert.equal(settleArgs.p_extra_credits, 2);
+    assert.equal(settleArgs.p_metadata.charged_credits, 3.31);
     assert.equal(settleArgs.p_metadata.image_generation, true);
-    assert.equal(payload.creditsUsed, 3);
-    assert.equal(payload.remainingCredits, 97);
+    assert.equal(payload.creditsUsed, 3.31);
+    assert.equal(payload.remainingCredits, 96.69);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("Image Generation Failover: Gemini 429 fails over to OpenRouter automatically (Pro tier 3.0x credit formula)", async () => {
+test("Image Generation Failover: Gemini 429 fails over to OpenRouter automatically (Pro tier 2.5x credit formula)", async () => {
   const originalFetch = globalThis.fetch;
   let geminiAttempts = 0;
   let openRouterBodies = [];
@@ -360,15 +352,7 @@ test("Image Generation Failover: Gemini 429 fails over to OpenRouter automatical
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settleArgs = JSON.parse(options.body);
-      const total = 3 + settleArgs.p_extra_credits;
-      return Response.json({
-        ok: true,
-        duplicate: false,
-        charged_credits: 3,
-        extra_credits_charged: settleArgs.p_extra_credits,
-        total_charged_credits: total,
-        balance: 500 - total
-      });
+      return settledUsage(options, 500);
     }
     if (url.pathname === "/rest/v1/profiles") return Response.json({});
     assert.fail(`Unexpected fetch to ${url.toString()}`);
@@ -390,11 +374,10 @@ test("Image Generation Failover: Gemini 429 fails over to OpenRouter automatical
     assert.equal(payload.providerUsed, "OpenRouter");
     assert.equal(payload.modelName, "Jevexa Pro");
 
-    // Pro multiplier is 3.0: Math.ceil((1200 / 500) * 3.0) = 8 credits -> 3 base + 5 extra
     assert.equal(settleArgs.p_usage_tokens, 1200);
-    assert.equal(settleArgs.p_extra_credits, 5);
-    assert.equal(payload.creditsUsed, 8);
-    assert.equal(payload.remainingCredits, 492);
+    assert.equal(settleArgs.p_metadata.charged_credits, 5);
+    assert.equal(payload.creditsUsed, 5);
+    assert.equal(payload.remainingCredits, 495);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -406,7 +389,7 @@ test("Image Generation Total Failure & SSE Phases: releases credits (0 deducted)
   let settleCalls = 0;
   let failOpenRouter = true;
 
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 100 }]);
@@ -422,7 +405,7 @@ test("Image Generation Total Failure & SSE Phases: releases credits (0 deducted)
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settleCalls += 1;
-      return Response.json({ ok: true, charged_credits: 1, total_charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     if (url.pathname === "/rest/v1/profiles") return Response.json({});
     if (url.hostname === "generativelanguage.googleapis.com") {

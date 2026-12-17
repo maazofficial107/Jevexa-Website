@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -185,14 +186,15 @@ test("Overhaul 5: Analytics API respects 0/loss inputs without fake strengths or
   });
 
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@example.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 100 }]);
     if (u.pathname === "/rest/v1/profiles") return Response.json([{ plan: "pro", credits: 100 }]);
     if (u.pathname === "/rest/v1/jevexa_service_pricing") return Response.json([{ fixed_credits: 1, enabled: true }]);
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99, account_tier: "pro" });
-    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, charged_credits: 1, balance: 99, status: "settled" });
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json([]);
   };
 

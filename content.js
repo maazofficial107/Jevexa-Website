@@ -346,6 +346,7 @@
                     signal: guestCtrl.signal,
                     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': guestReqId },
                     body: JSON.stringify({
+                        turnstileToken: await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal),
                         topic: trimmedGuestTopic,
                         type: typeInput.value,
                         tone: toneInput.value,
@@ -381,10 +382,10 @@
                 if (downloadMdButton) downloadMdButton.disabled = false;
                 saveContentHistoryItem({
                     id: `guest_${Date.now()}`,
-                    topic: topic,
-                    type: type,
-                    tone: tone,
-                    length: length,
+                    topic: trimmedGuestTopic,
+                    type: typeInput.value,
+                    tone: toneInput.value,
+                    length: lengthInput.value,
                     content: guestCleanContent,
                     creditsUsed: 0,
                     remainingCredits: null,
@@ -415,7 +416,7 @@
         }
 
         const countEl = document.getElementById('creditsCount');
-        const cachedBalance = countEl ? parseInt(countEl.textContent, 10) : NaN;
+        const cachedBalance = countEl ? parseFloat(countEl.textContent.replace(/,/g, '')) : NaN;
         if (!isNaN(cachedBalance) && cachedBalance <= 0) {
             requestInFlight = false;
             generateButton.disabled = false;
@@ -561,18 +562,18 @@
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             const creditUsage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(payload);
             const remaining = creditUsage?.remaining ?? (
-                Number.isInteger(payload.remaining_credits)
+                Number.isFinite(payload.remaining_credits)
                     ? payload.remaining_credits
-                    : (Number.isInteger(payload.creditsRemaining) ? payload.creditsRemaining : window.JEVEXA_GET_CREDITS_BALANCE?.() ?? null)
+                    : (Number.isFinite(payload.creditsRemaining) ? payload.creditsRemaining : window.JEVEXA_GET_CREDITS_BALANCE?.() ?? null)
             );
             let used = creditUsage?.used ?? (
-                Number.isInteger(payload.credits_used)
+                Number.isFinite(payload.credits_used)
                     ? payload.credits_used
-                    : (Number.isInteger(payload.creditsCharged)
+                    : (Number.isFinite(payload.creditsCharged)
                         ? payload.creditsCharged
-                        : (Number.isInteger(payload.charged_credits) ? payload.charged_credits : null))
+                        : (Number.isFinite(payload.charged_credits) ? payload.charged_credits : null))
             );
-            if (used === null && !isNaN(cachedBalance) && Number.isInteger(remaining) && cachedBalance > remaining) {
+            if (used === null && !isNaN(cachedBalance) && Number.isFinite(remaining) && cachedBalance > remaining) {
                 used = cachedBalance - remaining;
             }
 
@@ -847,7 +848,7 @@
 
     function updateHistoryUI() {
         const history = loadContentHistory();
-        if (historyCountBadge) historyCountBadge.textContent = String(history.length);
+        if (historyCountBadge) historyCountBadge.textContent = history.length ? '(' + history.length + ')' : '';
         if (historyFooterCount) historyFooterCount.textContent = `${history.length} saved item${history.length === 1 ? '' : 's'}`;
     }
 
@@ -875,7 +876,7 @@
                             <span style="text-transform:uppercase; font-weight:600; color:var(--primary);">${safeType}</span> • ${safeTone} • ${escapeContentHtml(dateStr)}
                         </div>
                     </div>
-                    <span style="font-size:11px; color:#38bdf8; background:rgba(56,189,248,0.1); padding:2px 6px; border-radius:4px;">⚡ ${Number(item.creditsUsed) || 0} creds</span>
+                    <span style="font-size:11px; color:#38bdf8; background:rgba(56,189,248,0.1); padding:2px 6px; border-radius:4px;">⚡ ${Number(item.creditsUsed) || 0} credits</span>
                 </div>
                 <p style="font-size:12px; line-height:1.5; color:var(--text-body); margin:8px 0 10px; max-height:48px; overflow:hidden; text-overflow:ellipsis;">${preview}…</p>
                 <div style="display:flex; gap:8px;">
@@ -897,8 +898,8 @@
                     const charCount = document.getElementById('contentCharCount');
                     if (charCount) charCount.textContent = `${topicInput.value.length} / 1000`;
                     output.textContent = cleanGeneratedContent(item.content || '');
-                    if (Number.isInteger(item.creditsUsed) && item.creditsUsed > 0) {
-                        const histRemaining = Number.isInteger(item.remainingCredits) && item.remainingCredits >= 0
+                    if (Number.isFinite(item.creditsUsed) && item.creditsUsed > 0) {
+                        const histRemaining = Number.isFinite(item.remainingCredits) && item.remainingCredits >= 0
                             ? item.remainingCredits
                             : (window.JEVEXA_GET_CREDITS_BALANCE?.() ?? null);
                         if (typeof window.JEVEXA_RENDER_USED_CREDITS_FOOTER === 'function') {

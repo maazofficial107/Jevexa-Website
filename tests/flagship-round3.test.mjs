@@ -1,3 +1,4 @@
+import { settledUsage, verification, guestGuard } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -37,8 +38,11 @@ test("Round3 cache: versioned assets and revalidating JS/CSS/sitemap", async () 
 
 test("Round3 content: guest output strips raw ** marks, facts preserved", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  const guard = guestGuard();
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    const guarded = guard(url, options);
+    if (guarded) return guarded;
     if (url.hostname === "api.groq.com") {
       return Response.json({
         choices: [{ message: { content: "**Announcement – Noor Bakery, Multan**\n**20 December 2026**\n**25% off sourdough**" } }],
@@ -50,9 +54,9 @@ test("Round3 content: guest output strips raw ** marks, facts preserved", async 
   try {
     const res = await worker.fetch(new Request("https://jevexa.test/api/guest/content", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.201" },
+      headers: { "cf-turnstile-response": "token", "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.201" },
       body: JSON.stringify({ topic: "Noor Bakery Multan 20 December 2026 25% off sourdough", type: "social", tone: "friendly", length: "short" })
-    }), baseEnv);
+    }), { ...baseEnv, ...verification });
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.doesNotMatch(data.content, /\*\*/);
@@ -64,10 +68,13 @@ test("Round3 content: guest output strips raw ** marks, facts preserved", async 
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("Round3 guest counter: same IP fresh browser does not inherit tries", async () => {
+test("Round3 guest counter: same IP cannot reset tries by clearing storage", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  const guard = guestGuard();
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    const guarded = guard(url, options);
+    if (guarded) return guarded;
     if (url.hostname === "api.groq.com") {
       return Response.json({
         choices: [{ message: { content: "Guest preview response" } }],
@@ -76,36 +83,37 @@ test("Round3 guest counter: same IP fresh browser does not inherit tries", async
     }
     return Response.json({}, { status: 500 });
   };
-  const ip = { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.202" };
+  const ip = { "cf-turnstile-response": "token", "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.202" };
   try {
     const first = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
       method: "POST", headers: ip, body: JSON.stringify({ message: "Try 1" })
-    }), baseEnv);
+    }), { ...baseEnv, ...verification });
     assert.equal((await first.json()).triesUsed, 1);
     const cookie = (first.headers.get("Set-Cookie") || "").split(";")[0];
-    assert.match(cookie, /jevexa_guest_tries=/);
+    assert.equal(cookie, "");
     const second = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
       method: "POST", headers: { ...ip, Cookie: cookie }, body: JSON.stringify({ message: "Try 2" })
-    }), baseEnv);
+    }), { ...baseEnv, ...verification });
     assert.equal((await second.json()).triesUsed, 2);
-    // Fresh browser behind same IP starts at 1, banner cannot jump to all-used.
+    // A new browser on this IP uses the same server quota.
     const fresh = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
       method: "POST", headers: ip, body: JSON.stringify({ message: "Fresh browser" })
-    }), baseEnv);
+    }), { ...baseEnv, ...verification });
     const freshData = await fresh.json();
-    assert.equal(freshData.triesUsed, 1);
-    assert.equal(freshData.remainingTries, 2);
+    assert.equal(freshData.triesUsed, 3);
+    assert.equal(freshData.remainingTries, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
 
 test("Round3 OCR: exact single-line audit input extracts vendor and items", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
   try {
@@ -139,7 +147,7 @@ test("Round3 OCR: exact single-line audit input extracts vendor and items", asyn
 
 test("Round3 social/analytics/chat source and built-asset markers", async () => {
   const [social, analytics, credits, styles, socialMin, analyticsMin, ocrMin, scriptMin] = await Promise.all([
-    read("social.js"), read("analytics.js"), read("credits.js"), read("styles.css"),
+    read("social-copy.mjs"), read("analytics.js"), read("credits.js"), read("styles.css"),
     read("assets/js/social.min.js"), read("assets/js/analytics.min.js"),
     read("assets/js/ocr.min.js"), read("assets/js/script.min.js")
   ]);

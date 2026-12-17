@@ -54,7 +54,7 @@ test("FinOps: Free plan enforces zero artificial daily credit spend cap when bal
   }
 });
 
-test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) with +5 surcharge", async () => {
+test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) with +2 surcharge", async () => {
   const originalFetch = globalThis.fetch;
   let geminiPayload = null;
 
@@ -83,13 +83,13 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
         return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 9997 });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-        assert.equal(JSON.parse(options.body).p_extra_credits, 5);
-        return Response.json({ ok: true, charged_credits: 3, total_charged_credits: 8, balance: 9992 });
+        assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 3.25);
+        return Response.json({ ok: true, charged_credits: 3.25, balance: 9996.75 });
       }
       if (url.hostname === "generativelanguage.googleapis.com") {
         geminiPayload = JSON.parse(options.body);
         return Response.json({
-          candidates: [{ content: { parts: [{ text: "Live search result" }] }, finishReason: "STOP" }],
+          candidates: [{ groundingMetadata: {webSearchQueries: ["query"]}, content: { parts: [{ text: "Live search result" }] }, finishReason: "STOP" }],
           usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 100, thoughtsTokenCount: 300, totalTokenCount: 500 }
         });
       }
@@ -101,16 +101,16 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
     const proData = await proRes.json();
     assert.deepEqual(geminiPayload?.tools, [{ googleSearch: {} }]);
     assert.equal(proData.webSearch, true);
-    assert.equal(proData.webSearchSurcharge, 5);
-    assert.equal(proData.modelMultiplier, 3.0);
+    assert.equal(proData.webSearchSurcharge, 2);
+    assert.equal(proData.modelMultiplier, 2.5);
     assert.equal(proData.thinkingTokens, 300);
-    assert.equal(proData.creditsCharged, 8);
+    assert.equal(proData.creditsCharged, 3.25);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("FinOps: Flagship 18.0x multiplier & Max thinking locked on Pro, allowed on Max", async () => {
+test("FinOps: Flagship 8.0x multiplier & Max thinking locked on Pro, allowed on Max", async () => {
   const originalFetch = globalThis.fetch;
   let capturedModel = "";
   globalThis.fetch = async (input, options = {}) => {
@@ -134,8 +134,8 @@ test("FinOps: Flagship 18.0x multiplier & Max thinking locked on Pro, allowed on
         return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 18, balance: 21982 });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-        assert.equal(JSON.parse(options.body).p_extra_credits, 18);
-        return Response.json({ ok: true, charged_credits: 18, total_charged_credits: 36, balance: 21964 });
+        assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 8);
+        return Response.json({ ok: true, charged_credits: 8, balance: 21992 });
       }
       if (url.hostname === "generativelanguage.googleapis.com") {
         capturedModel = url.pathname;
@@ -151,9 +151,9 @@ test("FinOps: Flagship 18.0x multiplier & Max thinking locked on Pro, allowed on
     assert.equal(maxRes.status, 200);
     const maxData = await maxRes.json();
     assert.match(capturedModel, /gemini-4-argon/);
-    assert.equal(maxData.modelMultiplier, 18.0);
+    assert.equal(maxData.modelMultiplier, 8.0);
     assert.equal(maxData.thinkingTokens, 500);
-    assert.equal(maxData.creditsCharged, 36);
+    assert.equal(maxData.creditsCharged, 8);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -201,7 +201,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     const actJson = await actRes.json();
     assert.equal(actJson.ok, true);
     assert.equal(actJson.amountUsd, 15);
-    assert.equal(actJson.credits, 3500);
+    assert.equal(actJson.credits, 5000);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -230,9 +230,9 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
   assert.match(indexHtml, /id="teamDemoBanner"[\s\S]*?SAMPLE DATA/);
   assert.match(indexHtml, /Email Support: Response within 24 hours \(Mon–Sat\)/);
   assert.match(pricingHtml, /1,000/);
-  assert.match(pricingHtml, /3,500/);
-  assert.match(pricingHtml, /8,000/);
-  assert.match(pricingHtml, /15,000/);
+  assert.match(pricingHtml, /5,000/);
+  assert.match(pricingHtml, /12,000/);
+  assert.match(pricingHtml, /25,000/);
   assert.match(refundHtml, /7-day|7 Days/i);
   assert.match(refundHtml, /10%/);
 
@@ -285,23 +285,23 @@ test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier p
   for (const html of [indexHtml, pricingHtml]) {
     assert.match(html, /100/);
     assert.match(html, /1,000/);
-    assert.match(html, /3,500/);
-    assert.match(html, /8,000/);
-    assert.match(html, /15,000/);
+    assert.match(html, /5,000/);
+    assert.match(html, /12,000/);
+    assert.match(html, /25,000/);
     assert.match(html, /20%/);
     assert.match(html, /Fast \/ Core Engine/);
     assert.match(html, /Pro Engine/);
     assert.match(html, /Deep Reasoning/);
   }
 
-  // Max vs Ultra differentiation without duplicate 18.0x clutter in selector
-  assert.match(indexHtml, /data-value="max"[^>]*data-label="Deep Reasoning \(18\.0x\)"/);
-  assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Ultra Reasoning"/);
+  // Max vs Ultra differentiation without duplicate 8.0x clutter in selector
+  assert.match(indexHtml, /data-value="max"[^>]*data-label="Deep Reasoning \(8\.0x\)"/);
+  assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Deep Reasoning \(8\.0x\) · Ultra"/);
 
   // Interactive Web Search toggle wiring, clean label, lock/active pill, composer dock, and upgrade modal gating
   assert.match(indexHtml, /id="chatWebSearchBtn"[^>]*aria-pressed="false"[^>]*aria-disabled="false"[^>]*data-locked="true"/);
   assert.match(indexHtml, /class="chat-web-search-label">Web Search<\/span>/);
-  assert.doesNotMatch(indexHtml, /class="chat-web-search-label">Web Search \(\+5 cr\)<\/span>/);
+  assert.doesNotMatch(indexHtml, /class="chat-web-search-label">Web Search \(\+\d+ c[r]\)<\/span>/);
   assert.match(indexHtml, /class="chat-composer-dock"/);
   assert.match(indexHtml, /id="chatComposerWebBadge"/);
   assert.match(creditsJs, /function isWebSearchAllowed\(\)/);
@@ -350,15 +350,12 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
       return Response.json({
         ok: true,
         duplicate: false,
-        charged_credits: 3,
-        extra_credits_charged: 5,
-        total_charged_credits: 8,
-        balance: 9992
+        charged_credits: 3.25, balance: 9996.75
       });
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
-        candidates: [{ content: { parts: [{ text: "Grounded answer" }] }, finishReason: "STOP" }],
+        candidates: [{ groundingMetadata: {webSearchQueries: ["query"]}, content: { parts: [{ text: "Grounded answer" }] }, finishReason: "STOP" }],
         usageMetadata: { promptTokenCount: 250, candidatesTokenCount: 250, totalTokenCount: 500 }
       });
     }
@@ -369,12 +366,12 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
     const res = await worker.fetch(makeChatReq({ message: "Latest news", tier: "pro", webSearch: true }), baseEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.creditsCharged, 8);
-    assert.equal(data.creditsRemaining, 9992);
+    assert.equal(data.creditsCharged, 3.25);
+    assert.equal(data.creditsRemaining, 9996.75);
     assert.equal(data.webSearch, true);
-    assert.equal(capturedSettleArgs.p_extra_credits, 5);
+    assert.equal(capturedSettleArgs.p_metadata.charged_credits, 3.25);
     assert.equal(capturedSettleArgs.p_metadata?.web_search, true);
-    assert.equal(capturedSettleArgs.p_metadata?.web_search_surcharge, 5);
+    assert.equal(capturedSettleArgs.p_metadata?.web_search_surcharge, 2);
     assert.equal(extraLedgerPosted, false, "Extended RPC already writes unified ledger row");
   } finally {
     globalThis.fetch = originalFetch;
@@ -410,7 +407,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
-        candidates: [{ content: { parts: [{ text: "Grounded answer" }] }, finishReason: "STOP" }],
+        candidates: [{ groundingMetadata: {webSearchQueries: ["query"]}, content: { parts: [{ text: "Grounded answer" }] }, finishReason: "STOP" }],
         usageMetadata: { promptTokenCount: 400, candidatesTokenCount: 400, totalTokenCount: 800 }
       });
     }
@@ -429,10 +426,10 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
   }
 });
 
-test("Audit Fix 2: Grounded Search Surcharge Guard skips +5 surcharge & web_search flag on retry-strip or Groq/OpenRouter failover", async () => {
+test("Audit Fix 2: Grounded Search Surcharge Guard skips +2 surcharge & web_search flag on retry-strip or Groq/OpenRouter failover", async () => {
   const originalFetch = globalThis.fetch;
 
-  // Scenario 1: Gemini 400 strips googleSearch tool on retry -> ungrounded -> no +5 surcharge
+  // Scenario 1: Gemini 400 strips googleSearch tool on retry -> ungrounded -> no +2 surcharge
   let geminiCallCount = 0;
   let retrySettleArgs = null;
   globalThis.fetch = async (input, options = {}) => {
@@ -453,10 +450,7 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +5 surcharge & web_sear
       return Response.json({
         ok: true,
         duplicate: false,
-        charged_credits: 3,
-        extra_credits_charged: 0,
-        total_charged_credits: 3,
-        balance: 9997
+        charged_credits: 0.5, balance: 9999.5
       });
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
@@ -480,14 +474,14 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +5 surcharge & web_sear
     assert.equal(geminiCallCount, 2);
     assert.equal(data.webSearch, false);
     assert.equal(data.webSearchSurcharge, 0);
-    assert.equal(data.creditsCharged, 3);
-    assert.equal(retrySettleArgs.p_extra_credits, 0);
+    assert.equal(data.creditsCharged, 0.5);
+    assert.equal(retrySettleArgs.p_metadata.web_search_surcharge, 0);
     assert.equal(retrySettleArgs.p_metadata.web_search, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
 
-  // Scenario 2: Gemini fails -> falls back to Groq -> ungrounded -> no +5 surcharge
+  // Scenario 2: Gemini fails -> falls back to Groq -> ungrounded -> no +2 surcharge
   let groqSettleArgs = null;
   const multiEnv = { ...baseEnv, GROQ_API_KEY: "unit-groq" };
   globalThis.fetch = async (input, options = {}) => {
@@ -508,10 +502,7 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +5 surcharge & web_sear
       return Response.json({
         ok: true,
         duplicate: false,
-        charged_credits: 3,
-        extra_credits_charged: 0,
-        total_charged_credits: 3,
-        balance: 9997
+        charged_credits: 0.5, balance: 9999.5
       });
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
@@ -533,8 +524,8 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +5 surcharge & web_sear
     assert.equal(data.providerUsed, "Groq");
     assert.equal(data.webSearch, false);
     assert.equal(data.webSearchSurcharge, 0);
-    assert.equal(data.creditsCharged, 3);
-    assert.equal(groqSettleArgs.p_extra_credits, 0);
+    assert.equal(data.creditsCharged, 0.5);
+    assert.equal(groqSettleArgs.p_metadata.web_search_surcharge, 0);
     assert.equal(groqSettleArgs.p_metadata.web_search, false);
   } finally {
     globalThis.fetch = originalFetch;
@@ -597,12 +588,10 @@ test("Audit Fixes 3 & 4: billing_orders ultra constraint, chat_tiers weights (1/
     globalThis.fetch = originalFetch;
   }
 
-  // credits.js and about.html show accurate 1.0x / 3.0x / 18.0x multipliers without hardcoded (1 cr / 500 tokens)
+  // credits.js and about.html show accurate 1.0x / 2.5x / 8.0x multipliers
   assert.doesNotMatch(creditsJs, /Unavailable — provider integration not connected/);
-  assert.doesNotMatch(creditsJs, /credit baseline \(1 cr \/ 500 tokens\)/);
-  assert.match(creditsJs, /ai_chat_pro:\s*3\.0/);
-  assert.match(creditsJs, /ai_chat_max:\s*18\.0/);
-  assert.match(creditsJs, /ai_chat_ultra:\s*18\.0/);
-  assert.match(aboutHtml, /1\.0x.*3\.0x.*18\.0x/);
-  assert.doesNotMatch(aboutHtml, /\(1 credit per 500 tokens\)/);
+  assert.doesNotMatch(creditsJs, /credit baseline \(1 c[r] \/ 500\s+tokens\)/);
+  assert.match(creditsJs, /JEVEXA_CREDIT_POLICY/);
+  assert.match(aboutHtml, /1\.0x.*2\.5x.*8\.0x/);
+  assert.doesNotMatch(aboutHtml, /\(1 credit per 500\s+tokens\)/);
 });

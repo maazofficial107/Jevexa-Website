@@ -1,3 +1,4 @@
+import { settledUsage, verification } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -75,13 +76,14 @@ class SimpleCdp {
 
 test("1. Support AI sanitizes stray *** artifacts and delivers tailored, polite responses", async () => {
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.hostname === "challenges.cloudflare.com") return Response.json({ success:true, hostname:"jevexaai.com", action:"chat" });
     if (url.hostname === "api.groq.com") {
       return Response.json({
         choices: [{
           message: {
-            content: "### Plan Details\n***\n***Great news!*** The **Pro Plan** is **$15/mo**.\n* 3,500 credits/month\n***\nVisit /pricing for details."
+            content: "### Plan Details\n***\n***Great news!*** The **Pro Plan** is **$15/mo**.\n* 5,000 credits/month\n***\nVisit /pricing for details."
           }
         }]
       });
@@ -93,15 +95,15 @@ test("1. Support AI sanitizes stray *** artifacts and delivers tailored, polite 
     const res = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" },
-      body: JSON.stringify({ message: "What does Pro cost?" })
-    }), { ...baseEnv, GROQ_API_KEY: "test-groq-key" });
+      body: JSON.stringify({ message: "How do I get started?", turnstileToken: "token" })
+    }), { ...baseEnv, ...verification, GROQ_API_KEY: "test-groq-key" });
 
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.doesNotMatch(data.reply, /\*\*\*/, "Support AI reply must strip raw *** artifacts");
     assert.doesNotMatch(data.reply, /^###/m, "Support AI reply must not emit raw ### heading hashes");
     assert.match(data.reply, /\*\*Pro Plan\*\*/);
-    assert.match(data.reply, /• 3,500 credits\/month/);
+    assert.match(data.reply, /• 5,000 credits\/month/);
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -146,7 +148,7 @@ test("2. Chat Markdown & Support client sanitization clean stray *** artifacts c
 test("3. Worker chat responses always emit charged_credits, creditsUsed, credits_used, and remainingCredits", async () => {
   const origFetch = globalThis.fetch;
   const userId = "44444444-4444-4444-8444-444444444444";
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 120 }]);
@@ -157,7 +159,7 @@ test("3. Worker chat responses always emit charged_credits, creditsUsed, credits
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 119 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 119 });
+      return settledUsage(options, 120);
     }
     if (url.hostname === "api.groq.com") {
       return Response.json({
@@ -181,10 +183,10 @@ test("3. Worker chat responses always emit charged_credits, creditsUsed, credits
     }), { ...baseEnv, GROQ_API_KEY: "g-key" });
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.creditsUsed, 1);
-    assert.equal(data.credits_used, 1);
-    assert.equal(data.charged_credits, 1);
-    assert.equal(data.remainingCredits, 119);
+    assert.equal(data.creditsUsed, 0.1);
+    assert.equal(data.credits_used, 0.1);
+    assert.equal(data.charged_credits, 0.1);
+    assert.equal(data.remainingCredits, 119.9);
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -302,7 +304,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     if (pathname === "/api/support/ai" && req.method === "POST") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
-        reply: "### Billing Help\n***\nHere is your ***exact*** Pro Plan answer: **$15/mo** for **3,500 credits** at /pricing."
+        reply: "### Billing Help\n***\nHere is your ***exact*** Pro Plan answer: **$15/mo** for **5,000 credits** at /pricing."
       }));
       return;
     }
@@ -707,7 +709,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
       const check = () => {
         const msgs = document.querySelectorAll('#supportAiMessages .support-ai-message:not(.user)');
         const last = msgs[msgs.length - 1];
-        if (last && /3,500 credits/.test(last.textContent)) return r();
+        if (last && /5,000 credits/.test(last.textContent)) return r();
         if (Date.now() - start > 5000) return rej(new Error('Support timeout'));
         setTimeout(check, 40);
       };

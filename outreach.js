@@ -704,7 +704,7 @@
             state.currentSequenceId = data.sequence_id || null;
             state.useAlternativeSubject = false;
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(data);
-            const outreachCharged = usage?.used ?? (Number.isInteger(data.charged_credits) ? data.charged_credits : (Number.isInteger(data.credits_used) ? data.credits_used : null));
+            const outreachCharged = usage?.used ?? (Number.isFinite(data.charged_credits) ? data.charged_credits : (Number.isFinite(data.credits_used) ? data.credits_used : null));
             const outreachRemaining = usage?.remaining ?? data.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(outreachPreview, outreachCharged, {
                 id: 'outreachCreditReceipt',

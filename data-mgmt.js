@@ -589,7 +589,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderResults(result, text);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const dataCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
+            const dataCharged = usage?.used ?? (Number.isFinite(result.charged_credits) ? result.charged_credits : (Number.isFinite(result.credits_used) ? result.credits_used : null));
             const dataRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(dataPreviewContainer, dataCharged, {
                 id: 'dataCreditReceipt',

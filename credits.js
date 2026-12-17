@@ -101,86 +101,47 @@
             lite: 'Core Engine',
             pro: 'Pro Engine',
             max: 'Deep Reasoning',
-            ultra: 'Ultra Reasoning'
+            ultra: 'Deep Reasoning · Ultra'
         };
         return labels[(tier || 'lite').toLowerCase()] || 'Core Engine';
     }
 
-    function getEngineMultiplier(tier = currentTier) {
-        const multipliers = { lite: 1.0, pro: 3.0, max: 18.0, ultra: 18.0 };
-        return multipliers[(tier || 'lite').toLowerCase()] || 1.0;
-    }
-
-    function estimateComposerCredits({
-        tier = currentTier,
-        text = input?.value || '',
-        webSearch = isWebSearchAllowed() && Boolean(webSearchEnabled),
-        attachments = pendingAttachments,
-        historyCount = conversation.length
-    } = {}) {
-        const normTier = (tier || 'lite').toLowerCase();
-        const multiplier = getEngineMultiplier(normTier);
-        const fixedMinMap = { lite: 1, pro: 3, max: 18, ultra: 18 };
-        const fixedMin = fixedMinMap[normTier] || 1;
-        let surcharge = webSearch ? 5 : 0;
-        const surchargeNotes = webSearch ? ['+5 Web'] : [];
-        let imgCount = 0;
-        let pdfCount = 0;
-        let zipCount = 0;
-        for (const att of (attachments || [])) {
-            const t = (att?.type || '').toLowerCase();
-            if (t.startsWith('image/')) { surcharge += 2; imgCount += 1; }
-            else if (t === 'application/pdf') { surcharge += 4; pdfCount += 1; }
-            else if (t.includes('zip')) { surcharge += 5; zipCount += 1; }
-        }
-        if (imgCount > 0) surchargeNotes.push(`+${imgCount * 2} Img`);
-        if (pdfCount > 0) surchargeNotes.push(`+${pdfCount * 4} PDF`);
-        if (zipCount > 0) surchargeNotes.push(`+${zipCount * 5} ZIP`);
-        const baseSystemTokens = 1500;
-        const historyTokens = Math.min(Number(historyCount) || 0, 8) * 140;
-        const draftTokens = Math.ceil(String(text || '').length / 4);
-        const estInputTokens = baseSystemTokens + historyTokens + draftTokens;
-        const maxOutMap = { lite: 200, pro: 250, max: 300, ultra: 350 };
-        const typicalOut = maxOutMap[normTier] || 200;
-        const minCredits = Math.max(fixedMin, Math.ceil(((estInputTokens + 80) / 500) * multiplier)) + surcharge;
-        const maxCredits = Math.max(minCredits, Math.ceil(((estInputTokens + typicalOut) / 500) * multiplier)) + surcharge;
-        return { multiplier, fixedMin, surcharge, surchargeNotes, minCredits, maxCredits };
-    }
-
     function updateComposerCreditEstimate() {
-        const estEl = document.getElementById('chatCreditEstimate');
-        if (!estEl) return;
-        const { multiplier, minCredits, maxCredits, surchargeNotes } = estimateComposerCredits();
-        const multText = `${multiplier.toFixed(1)}x`;
-        const rangeText = minCredits === maxCredits ? `~${minCredits}` : `~${minCredits}–${maxCredits}`;
-        const suffix = surchargeNotes.length > 0 ? ` (${surchargeNotes.join(', ')})` : '';
-        estEl.textContent = `${multText} rate · Est. ${rangeText} cr${suffix}`;
+        const el = document.getElementById('chatCreditEstimate');
+        const policy = window.JEVEXA_CREDIT_POLICY;
+        if (!el || !policy) return;
+        const estimate = policy.calculateUsageCredits({
+            tier: currentTier, inputText: input?.value || '', attachments: pendingAttachments
+        });
+        el.textContent = estimate.modelMultiplier.toFixed(1) + 'x · Draft estimate ~' + estimate.credits +
+            (estimate.credits === 1 ? ' credit' : ' credits') + (webSearchEnabled ? ' · +2 credits per completed search' : '');
+        el.title = 'Input estimate only. Actual usage includes the reply and context.';
     }
 
     function getCachedRemainingCredits() {
-        const countEl = document.getElementById('creditsCount');
-        const raw = countEl ? countEl.textContent.replace(/,/g, '').trim() : '';
-        if (raw && /^\d+$/.test(raw)) return parseInt(raw, 10);
-        try {
-            const persisted = localStorage.getItem('jevexa_persisted_credits');
-            if (persisted && /^\d+$/.test(persisted.trim())) return parseInt(persisted.trim(), 10);
-        } catch (_) {}
-        return null;
+        return window.JEVEXA_GET_CREDITS_BALANCE?.() ?? null;
     }
 
+    const GUEST_CHAT_TRIES_KEY = 'jevexa_guest_chat_tries_used';
+    const GUEST_CHAT_MAX_TRIES = 3;
+
+    const GUEST_CHAT_WINDOW_MS = 24 * 60 * 60 * 1000;
     function formatMinimalStatus({ tier = currentTier, webSearch = webSearchEnabled, used = null, remaining = undefined } = {}) {
         const engine = getActiveEngineLabel(tier);
-        const rem = Number.isInteger(remaining) ? remaining : getCachedRemainingCredits();
-        const effectiveUsed = Number.isInteger(used) && used >= 0
+        if (!activeAuthUserId && !Number.isFinite(remaining)) {
+            return engine + '   ' + Math.max(0, GUEST_CHAT_MAX_TRIES - getGuestChatTriesUsed()) + ' guest tries left';
+        }
+        const rem = Number.isFinite(remaining) ? remaining : getCachedRemainingCredits();
+        const effectiveUsed = Number.isFinite(used) && used >= 0
             ? used
-            : (lastTurnCreditUsage && Number.isInteger(lastTurnCreditUsage.used) && Number.isInteger(rem) && lastTurnCreditUsage.remaining === rem
+            : (lastTurnCreditUsage && Number.isFinite(lastTurnCreditUsage.used) && Number.isFinite(rem) && lastTurnCreditUsage.remaining === rem
                 ? lastTurnCreditUsage.used
                 : null);
-        const enginePrefix = (webSearch && isWebSearchAllowed()) ? `${engine} (Web Search +5 cr)` : engine;
-        if (Number.isInteger(effectiveUsed) && effectiveUsed >= 0 && Number.isInteger(rem)) {
+        const enginePrefix = (webSearch && isWebSearchAllowed()) ? `${engine} (Web Search)` : engine;
+        if (Number.isFinite(effectiveUsed) && effectiveUsed >= 0 && Number.isFinite(rem)) {
             return `${enginePrefix}   Used credit: ${effectiveUsed}   Remaining credit: ${rem.toLocaleString()}`;
         }
-        if (Number.isInteger(rem)) {
+        if (Number.isFinite(rem)) {
             return `${enginePrefix}   Remaining credit: ${rem.toLocaleString()}`;
         }
         if (!activeAuthUserId) {
@@ -257,18 +218,18 @@
             btn.title = !allowed
                 ? 'Web Search · Requires Pro (15/day), Max (50/day), or Ultra (150/day)'
                 : (webSearchEnabled
-                    ? 'Web Search ON (+5 credits/request) · Click to turn off'
-                    : 'Web Search (+5 credits/request) · Click to enable');
+                    ? 'Web Search ON (+2 credits/search) · Click to turn off'
+                    : 'Web Search (+2 credits/search) · Click to enable');
             btn.setAttribute(
                 'aria-label',
                 !allowed
                     ? 'Web Search, locked. Requires Pro, Max, or Ultra plan. Click to view upgrade options.'
-                    : `Web Search (+5 credits per request): ${webSearchEnabled ? 'Active' : 'Off'}`
+                    : `Web Search (+2 credits per search): ${webSearchEnabled ? 'Active' : 'Off'}`
             );
         }
         if (badge) {
             badge.hidden = !webSearchEnabled;
-            badge.textContent = webSearchEnabled ? 'Live Web Search active (+5 credits/request)' : '';
+            badge.textContent = webSearchEnabled ? 'Live Web Search active (+2 credits/search)' : '';
         }
         updateComposerCreditEstimate();
     }
@@ -470,30 +431,22 @@
     function wireCustomSelector(name) {
         const control = selectorControls[name];
         if (!control?.trigger || !control.menu) return;
-        bindSafe(control.trigger, 'click', (event) => {
+        control.trigger.addEventListener('click', (event) => {
             event?.stopPropagation?.();
             if (control.menu.hidden) openSelector(name);
             else closeSelector(name);
-        }, {
-            getKey: () => control.trigger,
-            preventDefaultOnDebounce: false,
-            debounceMs: 100
         });
         control.trigger.addEventListener('keydown', event => {
             if (!['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) return;
             event.preventDefault();
             openSelector(name);
         });
-        bindSafe(control.menu, 'click', event => {
+        control.menu.addEventListener('click', event => {
             const target = event.target instanceof Element ? event.target.closest('[role="option"]') : null;
             if (target && control.menu.contains(target)) {
                 event?.stopPropagation?.();
                 selectOption(name, target);
             }
-        }, {
-            getKey: event => event.target instanceof Element ? event.target.closest('[role="option"]') || control.menu : control.menu,
-            preventDefaultOnDebounce: false,
-            debounceMs: 80
         });
         control.menu.addEventListener('keydown', event => {
             const options = selectorOptions(name);
@@ -525,16 +478,7 @@
         if (target?.closest('.chat-select, .chat-select-menu')) return;
         Object.keys(selectorControls).forEach(name => closeSelector(name));
     }
-    bindSafe(document, 'click', handleOutsideSelectClick, {
-        getKey: event => event.target instanceof Element ? event.target.closest('.chat-select, .chat-select-menu') || event.target : document,
-        preventDefaultOnDebounce: false
-    });
-    document.addEventListener('pointerdown', event => {
-        const target = event.target instanceof Element ? event.target : null;
-        if (!target?.closest('.chat-select, .chat-select-menu')) {
-            Object.keys(selectorControls).forEach(name => closeSelector(name));
-        }
-    }, { passive: true });
+    document.addEventListener('pointerdown', handleOutsideSelectClick, { capture: true, passive: true });
 
     const repositionOpenSelectors = () => {
         Object.keys(selectorControls).forEach(name => {
@@ -556,9 +500,7 @@
         window.visualViewport.addEventListener('resize', scheduleSelectorReposition, { passive: true });
         window.visualViewport.addEventListener('scroll', scheduleSelectorReposition, { passive: true });
     }
-    messages?.addEventListener('scroll', () => {
-        Object.keys(selectorControls).forEach(name => closeSelector(name));
-    }, { passive: true });
+    messages?.addEventListener('scroll', scheduleSelectorReposition, { passive: true });
 
     window.JEVEXA_CLOSE_SELECTORS = () => {
         Object.keys(selectorControls).forEach(name => closeSelector(name));
@@ -1698,11 +1640,6 @@
             renderMemoriesUI();
             if (accountTiers[currentUserPlan]) {
                 maximumTier = accountTiers[currentUserPlan];
-            } else if (!planKey && data && Number.isInteger(data.balance)) {
-                // Only use balance fallback if plan is completely unknown/empty (never override explicit free)
-                if (data.balance >= 22000) maximumTier = 'max';
-                else if (data.balance >= 2500) maximumTier = 'pro';
-                else maximumTier = 'lite';
             } else {
                 maximumTier = 'lite';
             }
@@ -3192,28 +3129,23 @@
             fallbackToLiveBalance: !meta._fromHistory
         });
         let used = extracted?.used ?? (
-            Number.isInteger(meta.creditsUsed) ? meta.creditsUsed
-                : (Number.isInteger(meta.credits_used) ? meta.credits_used
-                    : (Number.isInteger(meta.creditsCharged) ? meta.creditsCharged
-                        : (Number.isInteger(meta.charged_credits) ? meta.charged_credits : null)))
+            Number.isFinite(meta.creditsUsed) ? meta.creditsUsed
+                : (Number.isFinite(meta.credits_used) ? meta.credits_used
+                    : (Number.isFinite(meta.creditsCharged) ? meta.creditsCharged
+                        : (Number.isFinite(meta.charged_credits) ? meta.charged_credits : null)))
         );
-        if (used === null && !meta.unconfirmedSettlement && !meta._fromHistory) {
-            used = 1;
-        } else if (used === null && meta._fromHistory && !meta.unconfirmedSettlement && (meta.tier || meta.modelName || meta.model)) {
-            used = 1;
-        }
         let remaining = extracted?.remaining ?? (
-            Number.isInteger(meta.remainingCredits) ? meta.remainingCredits
-                : (Number.isInteger(meta.remaining_credits) ? meta.remaining_credits
-                    : (Number.isInteger(meta.creditsRemaining) ? meta.creditsRemaining : null))
+            Number.isFinite(meta.remainingCredits) ? meta.remainingCredits
+                : (Number.isFinite(meta.remaining_credits) ? meta.remaining_credits
+                    : (Number.isFinite(meta.creditsRemaining) ? meta.creditsRemaining : null))
         );
         if (remaining === null && !meta._fromHistory) {
             const liveBal = getCachedRemainingCredits();
-            if (Number.isInteger(liveBal) && liveBal >= 0) remaining = liveBal;
+            if (Number.isFinite(liveBal) && liveBal >= 0) remaining = liveBal;
         }
 
         const webGrounded = Boolean(meta.webSearch);
-        const webSurcharge = Number(meta.webSearchSurcharge) || 5;
+        const webSurcharge = Number(meta.webSearchSurcharge) || 2;
         if (used !== null && remaining !== null) {
             setStatus(formatMinimalStatus({ tier: meta.tier || currentTier, webSearch: webGrounded, used, remaining }));
         }
@@ -3874,10 +3806,10 @@
             return "Here is a professional outreach email template:\n\n**Subject:** Streamlining workflows at [Company Name]\n\nHi [First Name],\n\nI noticed your team is scaling operations and thought you might want a simpler way to organize customer outreach and document workflows.\n\nOur **Email & Outreach AI** workspace helps draft structured 3-step email sequences from your notes. Would you be open to a quick 5-minute chat this week?\n\nBest regards,\n[Your Name]\n\n*Tip:* Sign in free with your **100 welcome credits** to use **Email & Outreach AI**!";
         }
         if (/credit|token|balance|cost|quota/i.test(q)) {
-            return "JEVEXA credits start at **100 free welcome credits** upon sign-up with **zero overall daily credit spend cap** on your wallet balance:\n• **Token-Weighted Chat:** Fast / Core Engine (1.0x), Pro Engine (3.0x), Deep Reasoning Engine (18.0x) + attachment surcharges.\n• **Separate Per-Feature Quotas:** Live Web Search (+5 cr/req) allows **15/day** on Pro, **50/day** on Max, **150/day** on Ultra.\n• **Polar subscriptions:** Lite ($5/mo · $48/yr), Pro ($15/mo · $144/yr), Max ($29/mo · $278.40/yr), Ultra ($49/mo · $470.40/yr).";
+            return "JEVEXA credits start at **100 free welcome credits** upon sign-up with **no wallet-wide daily limit** on your wallet balance:\n• **Token-Weighted Chat:** Fast / Core Engine (1.0x), Pro Engine (2.5x), Deep Reasoning Engine (8.0x) + attachment surcharges.\n• **Separate Per-Feature Quotas:** Live Web Search (+2 credits/search) allows **15/day** on Pro, **50/day** on Max, **150/day** on Ultra.\n• **Polar subscriptions:** Lite ($5/mo · $48/yr), Pro ($15/mo · $144/yr), Max ($29/mo · $278.40/yr), Ultra ($49/mo · $470.40/yr).";
         }
         if (/price|pricing|plan|ultra|pro|lite|max|annual|discount/i.test(q)) {
-            return "JEVEXA offers 5 transparent plans (20% annual discount on paid tiers, monthly credit resets through Polar):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero overall daily spend cap (available now)\n• **Lite:** $5/mo ($48/yr) — 1,000 monthly credits, Pro Engine (3.0x), PDF + ZIP unlocked\n• **Pro:** $15/mo ($144/yr) — 3,500 monthly credits, Low/Medium thinking, Web Search (15/day, +5 cr/req)\n• **Max:** $29/mo ($278.40/yr) — 8,000 monthly credits, Deep Reasoning Engine (18.0x), High thinking, Web Search (50/day)\n• **Ultra:** $49/mo ($470.40/yr) — 15,000 monthly credits, Deep Reasoning priority, Max thinking, Web Search (150/day).";
+            return "JEVEXA offers 5 transparent plans (20% annual discount on paid tiers, monthly credit resets through Polar):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero overall daily spend cap (available now)\n• **Lite:** $5/mo ($48/yr) — 1,500 monthly credits, Pro Engine (2.5x), PDF + ZIP unlocked\n• **Pro:** $15/mo ($144/yr) — 5,000 monthly credits, Low/Medium thinking, Web Search (15/day, +2 credits/search)\n• **Max:** $29/mo ($278.40/yr) — 12,000 monthly credits, Deep Reasoning Engine (8.0x), High thinking, Web Search (50/day)\n• **Ultra:** $49/mo ($470.40/yr) — 25,000 monthly credits, Deep Reasoning, Max thinking, Web Search (150/day).";
         }
         if (/tool|feature|capabilities|model|ocr|crm|outreach/i.test(q)) {
             return "JEVEXA Studio offers **6 guest-accessible tools** without sign-in (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management) and **4 free sign-in required tools** (Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI) unlocked with your 100 free welcome credits.";
@@ -4023,10 +3955,6 @@
         }
     }
 
-    const GUEST_CHAT_TRIES_KEY = 'jevexa_guest_chat_tries_used';
-    const GUEST_CHAT_MAX_TRIES = 3;
-
-    const GUEST_CHAT_WINDOW_MS = 24 * 60 * 60 * 1000;
     function getGuestChatTriesUsed() {
         try {
             const raw = localStorage.getItem(GUEST_CHAT_TRIES_KEY);
@@ -4066,7 +3994,7 @@
 
     async function syncGuestChatIndicator() {
         renderGuestChatIndicator();
-        // Server cookie is authoritative; localStorage can desync when
+        // Server IP quota is authoritative; localStorage can desync when
         // one store is cleared or expires before the other.
         try {
             const statusPayload = typeof window.JEVEXA_GET_GUEST_STATUS === 'function'
@@ -4150,11 +4078,12 @@
             const guestCtrl = new AbortController();
             const guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
             try {
+                const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal);
                 const res = await fetch('/api/guest/chat', {
                     method: 'POST',
                     signal: guestCtrl.signal,
                     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
-                    body: JSON.stringify({ message: text, history: guestHistory, requestId })
+                    body: JSON.stringify({ message: text, history: guestHistory, requestId, turnstileToken })
                 });
                 const payload = await res.json().catch(() => ({}));
                 removeTyping();
@@ -4333,17 +4262,7 @@
                 memories: getActiveMemoriesList()
             };
 
-            const fixedMinMap = { lite: 1, pro: 3, max: 18, ultra: 18 };
-            const multiplier = getEngineMultiplier(selectedTier);
-            let attachmentSurcharge = effectiveWebSearch ? 5 : 0;
-            for (const att of attachments) {
-                const t = (att?.type || '').toLowerCase();
-                if (t.startsWith('image/')) attachmentSurcharge += 2;
-                else if (t === 'application/pdf') attachmentSurcharge += 4;
-                else if (t.includes('zip')) attachmentSurcharge += 5;
-            }
-            const minRequiredFallback = (fixedMinMap[selectedTier] || 1) + attachmentSurcharge;
-
+            const minRequiredFallback = 0.1;
             let quote = null;
             try {
                 const quotePayload = {
@@ -4366,7 +4285,7 @@
 
             let wallet = null;
             const countEl = document.getElementById('creditsCount');
-            const cachedBalance = countEl ? parseInt(countEl.textContent, 10) : NaN;
+            const cachedBalance = countEl ? parseFloat(countEl.textContent.replace(/,/g, '')) : NaN;
             if (!isNaN(cachedBalance)) {
                 wallet = { balance: cachedBalance };
             } else {
@@ -4438,7 +4357,7 @@
                         const partialMeta = {
                             tier: selectedTier,
                             creditsUsed: 0,
-                            ...(Number.isInteger(partialRem) && partialRem >= 0 ? { remainingCredits: partialRem } : {}),
+                            ...(Number.isFinite(partialRem) && partialRem >= 0 ? { remainingCredits: partialRem } : {}),
                             stoppedEarly: true
                         };
                         conversation.push({ role: 'assistant', text: partial, meta: partialMeta });
@@ -4500,36 +4419,30 @@
                 const replyText = String(result.reply || streamedText || '').trim();
                 const creditUsage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result, { fallbackToLiveBalance: false });
                 let remaining = creditUsage?.remaining ?? (
-                    Number.isInteger(result.remainingCredits)
+                    Number.isFinite(result.remainingCredits)
                         ? result.remainingCredits
-                        : (Number.isInteger(result.remaining_credits)
+                        : (Number.isFinite(result.remaining_credits)
                             ? result.remaining_credits
-                            : (Number.isInteger(result.creditsRemaining) ? result.creditsRemaining : null))
+                            : (Number.isFinite(result.creditsRemaining) ? result.creditsRemaining : null))
                 );
                 let usedCreditsMeta = creditUsage?.used ?? (
-                    Number.isInteger(result?.creditsUsed)
+                    Number.isFinite(result?.creditsUsed)
                         ? result.creditsUsed
-                        : (Number.isInteger(result?.credits_used)
+                        : (Number.isFinite(result?.credits_used)
                             ? result.credits_used
-                            : (Number.isInteger(result?.creditsCharged)
+                            : (Number.isFinite(result?.creditsCharged)
                                 ? result.creditsCharged
-                                : (Number.isInteger(result?.charged_credits) ? result.charged_credits : null)))
+                                : (Number.isFinite(result?.charged_credits) ? result.charged_credits : null)))
                 );
-                const hasExplicitUsed = usedCreditsMeta !== null;
-                if (usedCreditsMeta === null) {
-                    if (Number.isInteger(prevCreditsBeforeSend) && Number.isInteger(remaining) && prevCreditsBeforeSend > remaining) {
-                        usedCreditsMeta = prevCreditsBeforeSend - remaining;
-                    } else if (Number.isFinite(calculatedEstCredits) && calculatedEstCredits > 0) {
-                        usedCreditsMeta = calculatedEstCredits;
-                    } else {
-                        usedCreditsMeta = 1;
-                    }
+                if (usedCreditsMeta === null && Number.isFinite(remaining) && Number.isFinite(prevCreditsBeforeSend)
+                    && remaining < prevCreditsBeforeSend && !result.unconfirmedSettlement) {
+                    usedCreditsMeta = Number((prevCreditsBeforeSend - remaining).toFixed(2));
                 }
                 const resolvedMeta = {
                     ...result,
                     tier: String(result?.tier || selectedTier),
                     creditsUsed: usedCreditsMeta,
-                    ...(Number.isInteger(remaining) && remaining >= 0 ? { remainingCredits: remaining } : {})
+                    ...(Number.isFinite(remaining) && remaining >= 0 ? { remainingCredits: remaining } : {})
                 };
                 const replyMeta = {};
                 if (usedCreditsMeta !== null && usedCreditsMeta >= 0) replyMeta.creditsUsed = usedCreditsMeta;
@@ -4538,7 +4451,7 @@
                 if (result?.modelName || result?.model) replyMeta.modelName = String(result.modelName || result.model);
                 if (result?.webSearch) {
                     replyMeta.webSearch = true;
-                    replyMeta.webSearchSurcharge = Number(result.webSearchSurcharge) || 5;
+                    replyMeta.webSearchSurcharge = Number(result.webSearchSurcharge) || 2;
                 }
                 if (result?.isImageGeneration) {
                     replyMeta.isImageGeneration = true;
@@ -4585,7 +4498,7 @@
                     window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
                     window.JEVEXA_UPDATE_CREDIT_BALANCE?.(remaining);
                 }
-                if (usedCreditsMeta !== null && usedCreditsMeta >= 0 && Number.isInteger(remaining) && remaining >= 0) {
+                if (usedCreditsMeta !== null && usedCreditsMeta >= 0 && Number.isFinite(remaining) && remaining >= 0) {
                     lastTurnCreditUsage = { used: usedCreditsMeta, remaining };
                 }
                 setStatus(formatMinimalStatus({
@@ -4616,11 +4529,8 @@
                 const postRefreshRemaining = getCachedRemainingCredits();
                 const finalRemaining = (remaining !== null && remaining >= 0)
                     ? remaining
-                    : (Number.isInteger(postRefreshRemaining) && postRefreshRemaining >= 0 ? postRefreshRemaining : null);
+                    : (Number.isFinite(postRefreshRemaining) && postRefreshRemaining >= 0 ? postRefreshRemaining : null);
                 if (remaining === null && finalRemaining !== null) {
-                    if (!hasExplicitUsed && Number.isInteger(prevCreditsBeforeSend) && prevCreditsBeforeSend > finalRemaining) {
-                        usedCreditsMeta = prevCreditsBeforeSend - finalRemaining;
-                    }
                     resolvedMeta.creditsUsed = usedCreditsMeta;
                     resolvedMeta.remainingCredits = finalRemaining;
                     if (conversation[assistantMsgIndex]?.meta) {
@@ -4632,7 +4542,7 @@
                     }
                     persistConversation(session.user.id);
                 }
-                if (usedCreditsMeta !== null && usedCreditsMeta >= 0 && Number.isInteger(finalRemaining) && finalRemaining >= 0) {
+                if (usedCreditsMeta !== null && usedCreditsMeta >= 0 && Number.isFinite(finalRemaining) && finalRemaining >= 0) {
                     lastTurnCreditUsage = { used: usedCreditsMeta, remaining: finalRemaining };
                     setStatus(formatMinimalStatus({
                         tier: selectedTier,
@@ -5335,25 +5245,7 @@
         setStatus(formatMinimalStatus({ tier: currentTier, webSearch: webSearchEnabled }));
     }
 
-    const tierControlsContainer = document.querySelector('.chat-tier-controls');
-    if (tierControlsContainer) {
-        bindSafe(tierControlsContainer, 'click', event => {
-            const btn = event.target instanceof Element ? event.target.closest('#chatWebSearchBtn') : null;
-            if (!btn) return;
-            handleWebSearchButtonActivation(event);
-        }, {
-            matches: event => event.target instanceof Element && Boolean(event.target.closest('#chatWebSearchBtn')),
-            getKey: () => document.getElementById('chatWebSearchBtn') || tierControlsContainer,
-            preventDefaultOnDebounce: false,
-            debounceMs: 50
-        });
-    } else {
-        bindSafe(document.getElementById('chatWebSearchBtn'), 'click', handleWebSearchButtonActivation, {
-            getKey: () => document.getElementById('chatWebSearchBtn'),
-            preventDefaultOnDebounce: false,
-            debounceMs: 50
-        });
-    }
+    document.getElementById('chatWebSearchBtn')?.addEventListener('click', handleWebSearchButtonActivation);
     syncWebSearchUI();
     document.getElementById('chatTheme')?.addEventListener('change', event => {
         const themeVal = event.target.value || 'dark';
@@ -5423,12 +5315,6 @@
             'data_enrichment',
             'enterprise_security'
         ]);
-        const chatTierMultipliers = {
-            ai_chat: 1.0,
-            ai_chat_pro: 3.0,
-            ai_chat_max: 18.0,
-            ai_chat_ultra: 18.0
-        };
         const visibleServices = (Array.isArray(services) ? services : []).filter(service => {
             const key = typeof service?.service_key === 'string' ? service.service_key.trim().toLowerCase() : '';
             if (legacyRetiredKeys.has(key)) return false;
@@ -5450,16 +5336,8 @@
             const name = document.createElement('strong');
             name.textContent = service.display_name;
             const price = document.createElement('span');
-            if (service.fixed_credits) {
-                const multiplier = chatTierMultipliers[service.service_key] || Number(service.fixed_credits) || 1;
-                const multLabel = Number.isInteger(multiplier) ? `${multiplier}.0x` : `${multiplier}x`;
-                const creditWord = service.fixed_credits === 1 ? 'credit' : 'credits';
-                price.textContent = `${service.fixed_credits} ${creditWord} baseline (${multLabel} · ${service.fixed_credits} cr / 500 tokens)`;
-            } else if (service.credits_per_1000_tokens) {
-                price.textContent = `${service.credits_per_1000_tokens} credit(s) per 1,000 measured tokens`;
-            } else {
-                price.textContent = 'Pricing not configured';
-            }
+            price.textContent = service.service_key === 'team_admin' ? 'Included in plan'
+                : Number(service.credits_per_1000_tokens || 1).toFixed(1) + 'x · 1 credit per 1,000 base tokens';
             row.append(name, price);
             card.appendChild(row);
         });

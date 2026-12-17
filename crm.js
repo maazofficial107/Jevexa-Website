@@ -1294,8 +1294,8 @@
             const levelVal = data.priority_level || (scoreVal >= 70 ? 'High' : scoreVal >= 40 ? 'Medium' : 'Low');
             contact.priority_score = scoreVal;
             contact.ai_summary = data.summary;
-            contact.ai_score_credits = usage?.used ?? (Number.isInteger(data.charged_credits) ? data.charged_credits : (Number.isInteger(data.credits_used) ? data.credits_used : null));
-            contact.ai_score_remaining = usage?.remaining ?? (Number.isInteger(data.remaining_credits) ? data.remaining_credits : undefined);
+            contact.ai_score_credits = usage?.used ?? (Number.isFinite(data.charged_credits) ? data.charged_credits : (Number.isFinite(data.credits_used) ? data.credits_used : null));
+            contact.ai_score_remaining = usage?.remaining ?? (Number.isFinite(data.remaining_credits) ? data.remaining_credits : undefined);
             contact.ai_score_note = null;
             if (data.suggested_next_step) {
                 contact.suggested_next_step = data.suggested_next_step;

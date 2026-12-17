@@ -57,7 +57,7 @@ test('1. Business Analytics Ingestion: CSV, TSV, and JSON parsing with Column Au
 
 test('2. Business Analytics Mathematical KPI Engine: Exact financial formulas & badge thresholds', () => {
     // Financial scenario:
-    // Revenue = $100,000, Expenses = $42,000, Ad Spend = $15,000, New Customers = 150, Total = 500, Churned = 15
+    // Revenue = $100,000, Expenses = $42,000, Ad Spend = $25,000, New Customers = 150, Total = 500, Churned = 15
     const revenue = 100000;
     const expenses = 42000;
     const feeRate = 2.9; // 2.9% payment processing fee

@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -112,7 +113,7 @@ test("Phase 1: Automatic language mirroring (Roman Urdu, Urdu script, Hindi, Ara
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 499 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "api.groq.com") {
       const body = JSON.parse(options.body);
@@ -182,7 +183,7 @@ test("Phase 2: Real-time SSE token streaming settles credits on completion and r
   let failUpstream = false;
   const originalFetch = globalThis.fetch;
 
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 500 }]);
@@ -194,7 +195,7 @@ test("Phase 2: Real-time SSE token streaming settles credits on completion and r
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settled = true;
-      return Response.json({ ok: true, charged_credits: 1, balance: 499 });
+      return settledUsage(options, 500);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       released = true;
@@ -267,7 +268,7 @@ test("Phase 3: Groq full 4-model failover chain reaches alternate models then fa
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 2, balance: 498 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 2, balance: 498 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "api.groq.com") {
       const body = JSON.parse(options.body);
@@ -320,7 +321,7 @@ test("Phase 4: Multimodal routing sends images to vision provider, unpacks ZIP c
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 499 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "api.groq.com") {
       groqCalled = true;
@@ -470,8 +471,8 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r28-20261217/);
-  assert.match(indexHtml, /credits\.min\.js\?v=r27-20261217/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r29-20261218/);
+  assert.match(indexHtml, /credits\.min\.js\?v=r29-20261218/);
 });
 
 test("Chat controls expose visible upgrade recovery, desktop tap targets, and retryable guest failures", async () => {

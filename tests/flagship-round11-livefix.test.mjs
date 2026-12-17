@@ -36,7 +36,7 @@ test("Round11 title: JS never overwrites chosen homepage title, old title gone e
   for (const f of await readdir(path.join(rootDir, "assets/js"))) {
     if (f.endsWith(".min.js")) assert.doesNotMatch(await read(`assets/js/${f}`), /10 AI Business Tools/, f);
   }
-  assert.match(await read("index.html"), /\?v=r13-20261211/);
+  assert.match(await read("index.html"), /\?v=r29-20261218/);
   assert.doesNotMatch(await read("index.html"), /r(?:10|11)-20261211/);
 });
 
@@ -96,19 +96,18 @@ test("Round11 social: old localStorage migration labels samples, normalizes date
   assert.match(social, /drafts`/, "count shown");
 });
 
-test("Round11 assistant: contact always includes email + phone/WhatsApp, EN + Roman Urdu", async () => {
+test("Round11 assistant: contact uses the business email and excludes personal phone links, EN + Roman Urdu", async () => {
   const en = await supportAsk("How can I contact JEVEXA support? Phone number?", "198.51.100.251");
   assert.match(en, /support@jevexaai\.com/);
-  assert.match(en, /\+92 323 7776107/);
-  assert.match(en, /wa\.me\/923237776107/);
+  assert.doesNotMatch(en, /7776107|wa\.me\/|tel:/);
   assert.doesNotMatch(en, /don't provide|does not.*list|no public phone/i);
   const ru = await supportAsk("Bhai support ka phone number kya hai, rabta kaise karun?", "198.51.100.252");
   assert.match(ru, /support@jevexaai\.com/);
-  assert.match(ru, /\+92 323 7776107/);
+  assert.doesNotMatch(ru, /7776107/);
   const workerJs = await read("worker.js");
   assert.match(workerJs, /never deny it or claim no phone number/);
   const supportJs = await read("support.js");
-  assert.match(supportJs, /Phone \/ WhatsApp: \+92 323 7776107 \(https:\/\/wa\.me\/923237776107\)/);
+  assert.doesNotMatch(supportJs, /7776107/);
   assert.doesNotMatch(supportJs, /reach us anytime at support@jevexaai\.com\."/);
 });
 

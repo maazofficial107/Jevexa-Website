@@ -26,7 +26,7 @@ test("Round6 footer: one unified footer with support contacts on every public pa
     const html = await read(page);
     const footer = html.match(/<footer[\s\S]*?<\/footer>/)?.[0] || "";
     assert.ok(footer.includes("support@jevexaai.com"), `${page} footer email`);
-    assert.ok(footer.includes("+92 323 7776107"), `${page} footer phone`);
+    assert.ok(footer.includes("@jevexaai ·"), `${page} footer social handle`);
     assert.ok(footer.includes('id="newsletterForm"'), `${page} footer newsletter`);
     assert.ok(footer.includes("Guest Tools (6)"), `${page} footer guest tools`);
     assert.ok(footer.includes("Account Tools (4)"), `${page} footer account tools`);
@@ -46,7 +46,7 @@ test("Round6 a11y/SEO: skip links, blog structured data, r6 assets", async () =>
   assert.match(post, /"@type": "Article"/);
   assert.match(post, /"@type": "BreadcrumbList"/);
   const index = await read("index.html");
-  assert.match(index, /\?v=r13-20261211/);
+  assert.match(index, /\?v=r29-20261218/);
   assert.doesNotMatch(index, /\?v=r5-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /--text-secondary:/);

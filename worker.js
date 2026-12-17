@@ -1,3 +1,6 @@
+import { cleanSocialPost, extractSocialCues } from "./social-copy.mjs";
+import { PLANS_TRUTH } from "./studio-truth.mjs";
+import { calculateUsageCredits, rates, addOns, estimateTokens } from "./credit-policy.mjs";
 import { polarEnabled, handlePolar } from "./polar.mjs";
 function supportMailbox(value) {
   const address = String(value || "").trim();
@@ -35,7 +38,7 @@ function escapeHtml(value = "") {
   })[char]);
 }
 
-const WEB_SEARCH_CREDIT_SURCHARGE = 5;
+
 const LEGACY_RETIRED_SERVICE_KEYS = new Set([
   "document_ai",
   "social_media",
@@ -112,11 +115,11 @@ ABOUT JEVEXA:
 
 PRICING (facts — quote exactly):
 - Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Fast / Core Engine (1.0x), thinking OFF, web search disabled, 3 Team Admin seats.
-- Lite: $5 monthly package = 1,000 credits (annual package $48 = 12,000 credits, 20% off). Unlocks Pro Engine (3.0x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
-- Pro: $15 monthly package = 3,500 credits (annual $144 = 42,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (3.0x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +5 credits/search), 15 Team Admin seats.
-- Max: $29 monthly package = 8,000 credits (annual $278.40 = 96,000 credits, 20% off). Unlocks Deep Reasoning Engine (18.0x), High thinking & priority queues, Real-Time Web Search (max 50 searches/day, +5 credits/search), 50 Team Admin seats.
-- Ultra: $49 monthly package = 15,000 credits (annual $470.40 = 180,000 credits, 20% off). Maximum Deep Reasoning & priority compute, Max thinking depth, Real-Time Web Search (max 150 searches/day, +5 credits/search), 250 Team Admin seats.
-- AI Chat uses transparent token-weighted billing across Jevexa Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x), plus attachment surcharges (+2 cr Image, +4 cr PDF, +5 cr ZIP) and +5 credits per grounded web search request.
+- Lite: $5 monthly package = 1,500 credits (annual package $48 = 18,000 credits, 20% off). Unlocks Pro Engine (2.5x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
+- Pro: $15 monthly package = 5,000 credits (annual $144 = 60,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (2.5x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +2 credits/search), 15 Team Admin seats.
+- Max: $29 monthly package = 12,000 credits (annual $278.40 = 144,000 credits, 20% off). Unlocks Deep Reasoning Engine (8.0x), High thinking, Real-Time Web Search (max 50 searches/day, +2 credits/search), 50 Team Admin seats.
+- Ultra: $49 monthly package = 25,000 credits (annual $470.40 = 300,000 credits, 20% off). Maximum Deep Reasoning, Max thinking depth, Real-Time Web Search (max 150 searches/day, +2 credits/search), 250 Team Admin seats.
+- AI Chat uses transparent token-weighted billing across Jevexa Core Engine (1.0x), Pro Engine (2.5x), and Deep Reasoning Engine (8.0x), with 1 credit per 1,000 Core tokens and a 0.1 credit minimum, plus attachment surcharges (+2 credits Image, +1 credit PDF, +1 credit ZIP) and +2 credits per completed web search.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage.
 - Support SLA: Email Support: Response within 24 hours (Mon–Sat).
 
@@ -351,9 +354,9 @@ function buildChatSystemPrompt(tier = "lite", thinkingLevel = "off", options = {
   const thinkingProfile = thinkingProfiles[normThinking] || thinkingProfiles.off;
   const tierCalibration = {
     lite: "ENGINE PROFILE (Core Engine 1.0x): Fast, sharp, everyday problem-solving with clean structure and zero bloat.",
-    pro: "ENGINE PROFILE (Pro Engine 3.0x): Higher analytical depth, sharper coding/architecture judgment, and balanced detail.",
-    max: "ENGINE PROFILE (Deep Reasoning 18.0x): Flagship systematic reasoning, multi-angle synthesis, edge-case coverage, and production-grade engineering.",
-    ultra: "ENGINE PROFILE (Ultra Reasoning): Maximum depth, precision, strategic synthesis, and end-to-end execution clarity."
+    pro: "ENGINE PROFILE (Pro Engine 2.5x): Higher analytical depth, sharper coding/architecture judgment, and balanced detail.",
+    max: "ENGINE PROFILE (Deep Reasoning 8.0x): Flagship systematic reasoning, multi-angle synthesis, edge-case coverage, and production-grade engineering.",
+    ultra: "ENGINE PROFILE (Deep Reasoning · Ultra): Maximum depth, precision, strategic synthesis, and end-to-end execution clarity."
   }[tier] || "ENGINE PROFILE (Core Engine 1.0x): Fast, clear, practical assistance.";
 
   let prompt = `${SYSTEM_PROMPT}
@@ -454,10 +457,10 @@ ACTIVE JEVEXA MODEL IDENTITY:
 }
 
 const CHAT_TIERS = Object.freeze({
-  lite: { service: "ai_chat", fixedCredits: 1, maxOutputTokens: 550, multiplier: 1.0 },
-  pro: { service: "ai_chat_pro", fixedCredits: 3, maxOutputTokens: 1000, multiplier: 3.0 },
-  max: { service: "ai_chat_max", fixedCredits: 18, maxOutputTokens: 1600, multiplier: 18.0 },
-  ultra: { service: "ai_chat_ultra", fixedCredits: 18, maxOutputTokens: 2400, multiplier: 18.0 }
+  lite: { service: "ai_chat", maxOutputTokens: 550 },
+  pro: { service: "ai_chat_pro", maxOutputTokens: 1000 },
+  max: { service: "ai_chat_max", maxOutputTokens: 1600 },
+  ultra: { service: "ai_chat_ultra", maxOutputTokens: 2400 }
 });
 const CHAT_THINKING_LEVELS = Object.freeze({
   off: "off",
@@ -546,50 +549,6 @@ const GROQ_FALLBACK_MODEL = "openai/gpt-oss-20b";
 const GROQ_ALTERNATE_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
 const GROQ_VISION_MODEL = "qwen/qwen3.8-27b";
 const GROQ_API_BASE = "https://api.groq.com/openai/v1/chat/completions";
-
-const THINKING_MULTIPLIERS = Object.freeze({
-  off: 1.0,
-  none: 1.0,
-  low: 1.0,
-  standard: 1.5,
-  medium: 1.5,
-  max: 2.0,
-  high: 2.0
-});
-
-const TIER_BASE_CREDITS = Object.freeze({
-  lite: 1,
-  pro: 3,
-  max: 18,
-  ultra: 18
-});
-
-function getAttachmentSurcharge(attachments) {
-  if (!Array.isArray(attachments)) return 0;
-  let attachmentSurcharge = 0;
-  for (const att of attachments) {
-    const type = typeof att?.type === "string" ? att.type.toLowerCase() : "";
-    if (CHAT_IMAGE_TYPES.has(type) || type.startsWith("image/")) {
-      attachmentSurcharge += 2;
-    } else if (type === "application/pdf") {
-      attachmentSurcharge += 4;
-    } else if (type === "application/zip" || type === "application/x-zip-compressed") {
-      attachmentSurcharge += 5;
-    }
-  }
-  return attachmentSurcharge;
-}
-
-function getModelMultiplier(tier = "lite", thinkingLevel = "off", hasVision = false) {
-  const normTier = typeof tier === "string" ? tier.trim().toLowerCase() : "lite";
-  if (normTier === "ultra" || normTier === "max" || normTier === "flagship") {
-    return 18.0;
-  }
-  if (normTier === "pro" || normTier === "standard") {
-    return 3.0;
-  }
-  return 1.0;
-}
 
 function validateZipSafety(base64Data, { maxFiles = 50, maxUncompressed = 350 * 1024 * 1024 } = {}) {
   let binary;
@@ -872,77 +831,6 @@ async function extractZipSummaryForPrompt(base64Data, archiveName = "archive.zip
   return lines.join("\n");
 }
 
-function calculateUsageCredits({
-  tier = "lite",
-  thinkingLevel = "off",
-  attachments = [],
-  promptTokens = null,
-  completionTokens = null,
-  thinkingTokens = null,
-  totalTokens = null,
-  inputText = "",
-  outputText = "",
-  service = "ai_chat",
-  hasVision = false,
-  modelMultiplierOverride = null,
-  workloadFactor = 1.0,
-  extraSurcharge = 0
-} = {}) {
-  const normTier = typeof tier === "string" ? tier.trim().toLowerCase() : "lite";
-  const normThinking = typeof thinkingLevel === "string" ? thinkingLevel.trim().toLowerCase() : "off";
-
-  const attachmentSurcharge = getAttachmentSurcharge(attachments);
-  const containsImages = Array.isArray(attachments) && attachments.some(a => CHAT_IMAGE_TYPES.has(a?.type) || a?.type?.startsWith("image/"));
-  const modelMultiplier = typeof modelMultiplierOverride === "number" && modelMultiplierOverride > 0
-    ? modelMultiplierOverride
-    : getModelMultiplier(normTier, normThinking, hasVision || containsImages);
-
-  // Exact token counts (including thinking output tokens) or deterministic fallback
-  let measured = false;
-  let pTokens = Number.isInteger(promptTokens) && promptTokens >= 0 ? promptTokens : null;
-  let cTokens = Number.isInteger(completionTokens) && completionTokens >= 0 ? completionTokens : null;
-  let tTokens = Number.isInteger(thinkingTokens) && thinkingTokens > 0 ? thinkingTokens : 0;
-  let tokens = 0;
-
-  if (pTokens !== null && cTokens !== null) {
-    const summed = pTokens + cTokens + tTokens;
-    tokens = Number.isInteger(totalTokens) && totalTokens > summed ? totalTokens : summed;
-    measured = true;
-  } else if (Number.isInteger(totalTokens) && totalTokens > 0) {
-    tokens = totalTokens + tTokens;
-    measured = true;
-  } else {
-    const inChars = typeof inputText === "string" ? inputText.length : 0;
-    const outChars = typeof outputText === "string" ? outputText.length : 0;
-    tokens = Math.max(1, Math.ceil((inChars + outChars) / 4)) + tTokens;
-    measured = false;
-  }
-
-  const safeWorkload = (typeof workloadFactor === "number" && workloadFactor > 0) ? workloadFactor : 1.0;
-  const safeExtraSurcharge = (Number.isInteger(extraSurcharge) && extraSurcharge > 0) ? extraSurcharge : 0;
-  tokens = Math.max(1, Math.min(50000, Math.ceil(tokens * safeWorkload)));
-
-  // Formula: Math.max(1, Math.ceil((tokens / 500) * modelMultiplier)) + attachmentSurcharge + extraSurcharge
-  const calculatedCredits = Math.max(1, Math.ceil((tokens / 500) * modelMultiplier)) + attachmentSurcharge + safeExtraSurcharge;
-
-  return {
-    credits: calculatedCredits,
-    totalTokens: tokens,
-    promptTokens: pTokens,
-    completionTokens: cTokens,
-    thinkingTokens: tTokens,
-    measured,
-    tier: normTier,
-    thinkingLevel: normThinking,
-    modelMultiplier,
-    attachmentSurcharge,
-    extraSurcharge: safeExtraSurcharge,
-    workloadFactor: safeWorkload,
-    baseCredits: TIER_BASE_CREDITS[normTier] || 1,
-    thinkingMultiplier: THINKING_MULTIPLIERS[normThinking] || 1.0
-  };
-}
-
 function getUtcDayStartIso() {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0)).toISOString();
@@ -969,7 +857,7 @@ async function enforceWebSearchQuota(cfg, userId, activePlanKey) {
     );
     const rows = await readJsonResponse(res);
     if (res.ok && Array.isArray(rows)) {
-      const usedToday = rows.filter(r => r?.metadata?.web_search === true).length;
+      const usedToday = rows.reduce((n, r) => n + (r?.metadata?.search_count ?? Number(r?.metadata?.web_search === true)), 0);
       if (usedToday >= dailyLimit) {
         return {
           allowed: false,
@@ -983,7 +871,8 @@ async function enforceWebSearchQuota(cfg, userId, activePlanKey) {
       return { allowed: true, dailyLimit, usedToday };
     }
   } catch (_) {}
-  return { allowed: true, dailyLimit, usedToday: 0 };
+  return { allowed: false, status: 503, code: "search_quota_unavailable", dailyLimit,
+    error: "Could not verify the search allowance. Please retry or turn off Web Search." };
 }
 
 function allowChatBurstRequest(request, userId) {
@@ -1054,9 +943,7 @@ async function reserveServiceCredits({
   serviceKey,
   fallbackServiceKey = "ai_chat",
   estimatedTokens,
-  serviceName = "AI Service",
-  userTier = "lite",
-  userPlan = ""
+  serviceName = "AI Service"
 }) {
   let reservationResponse;
   let reservation;
@@ -1103,7 +990,7 @@ async function reserveServiceCredits({
       errorResponse: json({
         error: `You do not have enough credits to run ${serviceName}.`,
         code: "insufficient_credits",
-        requiredCredits: reservation.required_credits || 1,
+        requiredCredits: reservation.required_credits ?? 0.1,
         availableCredits: reservation.available_credits || 0
       }, 402)
     };
@@ -1147,36 +1034,36 @@ function buildCreditUsageFields(chargedCredits, remainingCredits, totalTokens) {
   };
 }
 
-async function settleServiceCredits({ cfg, user, requestId, reservation, totalTokens, defaultTokens = 1000 }) {
-  // The ledger applies the service price and caps the debit at the reservation.
-  const safeTokens = Math.max(1, Math.min(50000, Math.round(Number(totalTokens) || defaultTokens)));
-  try {
-    let response = await callCreditRpc(cfg, "jevexa_credit_settle", {
-      p_user_id: user.id, p_request_id: requestId, p_usage_tokens: safeTokens
-    });
-    let settlement = await readJsonResponse(response);
-    if (!response.ok && response.status === 400
-        && typeof settlement?.message === "string"
-        && settlement.message.includes("Measured usage exceeds reserved credits")
-        && Number.isInteger(reservation?.reserved_credits) && reservation.reserved_credits >= 1) {
-      const cappedTokens = Math.min(safeTokens, reservation.reserved_credits * 1000);
-      if (cappedTokens >= 1 && cappedTokens < safeTokens) {
-        response = await callCreditRpc(cfg, "jevexa_credit_settle", {
-          p_user_id: user.id, p_request_id: requestId, p_usage_tokens: cappedTokens
-        });
-        settlement = await readJsonResponse(response);
+async function settleServiceCredits({ cfg, user, requestId, usage, signal, metadata = {} }) {
+  if (signal?.aborted || !usage.credits) {
+    const released = await releaseChatReservation(cfg, user.id, requestId, true);
+    if (!released) return { errorResponse: json({ error: "Reservation release pending.", requestId }, 503) };
+    if (signal?.aborted) return { errorResponse: json({ error: "Request canceled.", requestId }, 499) };
+    return { chargedCredits: 0, remainingCredits: released.balance };
+  }
+  const payload = {
+    p_user_id: user.id, p_request_id: requestId, p_usage_tokens: usage.totalTokens,
+    p_metadata: { ...metadata, charged_credits: usage.credits, model_multiplier: usage.modelMultiplier,
+      attachment_surcharge: usage.attachmentSurcharge, thinking_tokens: usage.thinkingTokens,
+      tier: usage.tier, estimated: !usage.measured }
+  };
+  // Settlement is idempotent by request ID. Never cap measured usage to a hold.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await callCreditRpc(cfg, "jevexa_credit_settle", payload);
+      const result = await readJsonResponse(response);
+      if (response.ok && result?.ok && result.charged_credits === usage.credits
+          && Number.isFinite(result.balance) && result.balance >= 0) {
+        return { chargedCredits: result.charged_credits, remainingCredits: result.balance };
       }
-    }
-    if (response.ok && settlement?.ok === true && Number.isInteger(settlement.charged_credits)
-        && settlement.charged_credits >= 1 && settlement.charged_credits <= reservation.reserved_credits
-        && Number.isInteger(settlement.balance) && settlement.balance >= 0) {
-      return { chargedCredits: settlement.charged_credits, remainingCredits: settlement.balance };
-    }
-  } catch { /* The ledger may have committed before the connection closed. */ }
-  return { errorResponse: json({
-    error: "Credit settlement is unconfirmed. Check your history before retrying.",
-    requestId, unconfirmedSettlement: true
-  }, 503) };
+      if (result?.error === "insufficient_credits") {
+        return { errorResponse: json({ error: "Insufficient credits. The hold was released.", code: result.error, requestId }, 402) };
+      }
+      if (response.status < 500) break;
+    } catch { /* A lost response can follow a committed ledger write. */ }
+  }
+  return { errorResponse: json({ error: "Credit settlement is unconfirmed. Check your history before retrying.",
+    requestId, unconfirmedSettlement: true }, 503) };
 }
 
 const SSE_HEADERS = Object.freeze({
@@ -1560,6 +1447,11 @@ function providerFailureLabel(status) {
   return status >= 500 ? "provider unavailable" : "request rejected";
 }
 
+function countSearches(candidate) {
+  const queries = candidate?.groundingMetadata?.webSearchQueries;
+  return Array.isArray(queries) ? queries.filter(query => typeof query === "string" && query.trim()).length : 0;
+}
+
 async function executeGeminiWithFallback({
   apiKey,
   systemInstruction,
@@ -1620,6 +1512,7 @@ async function executeGeminiWithFallback({
             const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
             let reply = "";
             let finishReason = "";
+            let groundedQueries = 0;
             let promptTokens = null;
             let completionTokens = null;
             let thinkingTokens = 0;
@@ -1630,6 +1523,7 @@ async function executeGeminiWithFallback({
                 let chunk;
                 try { chunk = JSON.parse(dataStr); } catch { return; }
                 const candidate = chunk?.candidates?.[0];
+                groundedQueries = Math.max(groundedQueries, countSearches(candidate));
                 if (candidate?.finishReason) finishReason = candidate.finishReason;
                 const parts = candidate?.content?.parts;
                 if (Array.isArray(parts)) {
@@ -1653,6 +1547,7 @@ async function executeGeminiWithFallback({
               const data = await readJsonResponse(response);
               const candidate = data?.candidates?.[0];
               finishReason = candidate?.finishReason || "";
+              groundedQueries = countSearches(candidate);
               const parts = candidate?.content?.parts;
               reply = Array.isArray(parts)
                 ? parts.map(p => (typeof p?.text === "string" && !p?.thought) ? p.text : "").join("").trim()
@@ -1674,7 +1569,7 @@ async function executeGeminiWithFallback({
                 ok: true,
                 model,
                 reply: trimmedReply,
-                webSearchGrounded: Boolean(activeTools),
+                searchCount: activeTools ? groundedQueries : 0,
                 totalTokens: tokenCountOrNull(totalTokens),
                 promptTokens: tokenCountOrNull(promptTokens),
                 completionTokens: tokenCountOrNull(completionTokens, 0),
@@ -1759,7 +1654,7 @@ async function executeGeminiWithFallback({
               ok: true,
               model,
               reply: text,
-              webSearchGrounded: Boolean(activeTools),
+              searchCount: activeTools ? countSearches(candidate) : 0,
               totalTokens: tokenCountOrNull(totalTokens),
               promptTokens: tokenCountOrNull(promptTokens),
               completionTokens: tokenCountOrNull(completionTokens, 0),
@@ -3004,7 +2899,7 @@ function parseContentPayload(body) {
   }
 
   const maxTokens = CONTENT_MAX_TOKENS[body.length];
-  const estimatedTokens = Math.min(4000, 1200 + maxTokens + Math.ceil(topic.length / 3));
+  const estimatedTokens = estimateTokens(topic);
   return {
     topic,
     type: body.type,
@@ -3076,7 +2971,7 @@ function parseCrmScorePayload(body) {
     usedLegacyShape,
     lead: { id, name, company, role, website, deal_value: budget, stage, notes },
     maxTokens: 1000,
-    estimatedTokens: Math.min(3500, 1200 + Math.ceil((name.length + company.length + notes.length) / 3)),
+    estimatedTokens: estimateTokens(name, company, notes),
     requestId: body.requestId
   };
 }
@@ -3115,7 +3010,7 @@ function parseOutreachPayload(body) {
     call_to_action: callToAction,
     personalization_depth: personalizationDepth,
     maxTokens: 1800,
-    estimatedTokens: Math.min(4500, 1800 + Math.ceil((goal.length + recipientName.length + company.length) / 3)),
+    estimatedTokens: estimateTokens(goal, recipientName, company),
     requestId: body.requestId
   };
 }
@@ -3345,7 +3240,7 @@ function parseOcrPayload(body) {
   const fileName = typeof body?.fileName === "string" ? body.fileName.trim().slice(0, 200) : "document.pdf";
   const documentType = typeof body?.documentType === "string" ? body.documentType.trim() : "auto";
   const currency = typeof body?.currency === "string" ? body.currency.trim().toUpperCase() : "USD";
-  const fileSizeBytes = Number(body?.fileSizeBytes) || (fileData ? Math.ceil(fileData.length * 0.75) : (documentText.length * 2));
+  const fileSizeBytes = Math.max(Number(body?.fileSizeBytes) || 0, fileData ? base64ByteLength(fileData.split(",")[1] || "") : new TextEncoder().encode(documentText).length);
 
   if (!documentText && !fileData) {
     return { error: "Document text or uploaded file content is required." };
@@ -3364,11 +3259,7 @@ function parseOcrPayload(body) {
       }
     : null;
 
-  const rawBytesOrChars = documentText.length || (fileData ? Math.ceil(fileData.length * 0.75) : 500);
-  const baseTokens = Math.max(1000, Math.ceil(rawBytesOrChars / 4));
-  const pageEstimate = Math.max(1, Math.ceil(fileSizeBytes / 150000));
-  const inputTokens = fileData ? Math.max(1200, pageEstimate * 600) : Math.ceil(rawBytesOrChars / 4);
-  const estimatedTokens = Math.min(10000, Math.max(3000, baseTokens, Math.ceil((1800 + inputTokens) * 1.25)));
+  const estimatedTokens = estimateTokens(documentText.slice(0, 50000));
 
   return {
     requestId: body.requestId,
@@ -3379,7 +3270,6 @@ function parseOcrPayload(body) {
     documentType,
     currency,
     fileSizeBytes,
-    pageEstimate,
     maxTokens: 1800,
     estimatedTokens
   };
@@ -3390,7 +3280,7 @@ function parseSocialPayload(body) {
     return { error: "A valid request ID is required." };
   }
   const topic = typeof body?.topic === "string" ? body.topic.trim() : "";
-  if (!topic || topic.length > 2000) {
+  if (!topic || topic.length > 2000 || !extractSocialCues(topic).clean) {
     return { error: "Topic/message must be between 1 and 2,000 characters." };
   }
   const platform = typeof body?.platform === "string" ? body.platform.trim().toLowerCase() : "linkedin";
@@ -3398,8 +3288,7 @@ function parseSocialPayload(body) {
   const goal = typeof body?.goal === "string" ? body.goal.trim() : "engagement";
   const cta = typeof body?.cta === "string" ? body.cta.trim().slice(0, 300) : "";
 
-  const platformWeight = platform === "linkedin" ? 1.2 : (platform === "twitter" ? 0.9 : 1.0);
-  const estimatedTokens = Math.min(5000, Math.max(2000, Math.ceil((1600 + Math.ceil(topic.length / 2)) * platformWeight)));
+  const estimatedTokens = estimateTokens(topic, cta);
 
   return {
     requestId: body.requestId,
@@ -3408,7 +3297,6 @@ function parseSocialPayload(body) {
     tone,
     goal,
     cta,
-    platformWeight,
     maxTokens: 1200,
     estimatedTokens
   };
@@ -3426,11 +3314,7 @@ function parseAnalyticsPayload(body) {
   const anomalies = Array.isArray(body?.anomalies) ? body.anomalies : null;
   const datasetSummary = (body?.datasetSummary && typeof body.datasetSummary === "object") ? body.datasetSummary : null;
 
-  const tf = timeframe.toLowerCase();
-  const tfFactor = tf === "365d" ? 2.0 : tf === "180d" ? 1.75 : tf === "90d" ? 1.5 : tf === "60d" ? 1.25 : 1.0;
-  const timeframeMultiplier = tfFactor;
-  const rowTokens = Math.ceil((csvText?.length || 200) / 4);
-  const estimatedTokens = Math.min(12000, Math.max(2000, Math.ceil((1800 + rowTokens) * timeframeMultiplier)));
+  const estimatedTokens = estimateTokens(csvText || JSON.stringify(metrics));
 
   return {
     requestId: body.requestId,
@@ -3441,7 +3325,6 @@ function parseAnalyticsPayload(body) {
     topSegments,
     anomalies,
     datasetSummary,
-    timeframeMultiplier,
     maxTokens: 1400,
     estimatedTokens
   };
@@ -3461,8 +3344,7 @@ function parseWorkflowPayload(body) {
     return { error: "Each workflow step must be an object." };
   }
   const inputData = (body?.inputData && typeof body.inputData === "object") ? body.inputData : {};
-  const stepFactor = 1.0 + Math.min(1.5, steps.length * 0.1);
-  const estimatedTokens = Math.min(15000, Math.max(1000, Math.ceil((500 + steps.length * 500) * stepFactor)));
+  const estimatedTokens = estimateTokens(JSON.stringify(inputData));
 
   return {
     requestId: body.requestId,
@@ -3470,7 +3352,6 @@ function parseWorkflowPayload(body) {
     trigger,
     steps: steps.slice(0, 50),
     inputData,
-    stepFactor,
     maxTokens: 2000,
     estimatedTokens
   };
@@ -3498,10 +3379,8 @@ function parseDataCleanPayload(body) {
     normalizeDates: true,
     detectAnomalies: true
   };
-  const activeOps = Object.values(operations).filter(Boolean).length;
-  const opMultiplier = 1.0 + Math.min(0.5, activeOps * 0.05);
   const dedupKey = typeof body?.dedupKey === "string" ? body.dedupKey.trim() : "email";
-  const estimatedTokens = Math.min(25000, Math.max(1000, Math.ceil((500 + records.length * 25 + activeOps * 100) * opMultiplier)));
+  const estimatedTokens = estimateTokens(JSON.stringify(records));
 
   return {
     requestId: body.requestId,
@@ -3524,76 +3403,19 @@ async function callCreditRpc(cfg, name, args) {
   });
 }
 
-async function getAccountChatTier(cfg, userId) {
-  try {
-    let plan = "";
-    let balance = 0;
-    const response = await sbRequest(
-      cfg,
-      `/rest/v1/user_credits?select=plan,balance&user_id=eq.${encodeURIComponent(userId)}&limit=1`
-    );
-    const rows = await readJsonResponse(response);
-    if (response.ok && Array.isArray(rows) && rows.length > 0) {
-      plan = typeof rows[0]?.plan === "string" ? rows[0].plan.trim().toLowerCase() : "";
-      balance = Number.isInteger(rows[0]?.balance) ? rows[0].balance : 0;
-    }
-
-    if (!plan || plan === "free") {
-      try {
-        const profRes = await sbRequest(
-          cfg,
-          `/rest/v1/profiles?select=plan&id=eq.${encodeURIComponent(userId)}&limit=1`
-        );
-        const profRows = await readJsonResponse(profRes);
-        if (profRes.ok && Array.isArray(profRows) && profRows.length > 0) {
-          const profPlan = typeof profRows[0]?.plan === "string" ? profRows[0].plan.trim().toLowerCase() : "";
-          if (profPlan) {
-            const paidPlans = ["lite", "starter", "pro", "max", "business", "ultra"];
-            if (!plan || paidPlans.includes(profPlan)) {
-              plan = profPlan;
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    if (plan && Object.hasOwn(ACCOUNT_PLAN_TIER, plan) && ACCOUNT_PLAN_TIER[plan]) {
-      return ACCOUNT_PLAN_TIER[plan];
-    }
-    // Only fall back to balance heuristics if plan is completely unknown/empty (never override explicit free)
-    if (!plan && balance > 0) {
-      if (balance >= 15000) return "ultra";
-      if (balance >= 8000) return "max";
-      if (balance >= 3500) return "pro";
-    }
-    return "lite";
-  } catch (err) {
-    console.warn("Account chat tier lookup warning:", err?.message || err, userId);
+// Quote and execution must use the same plan, including legacy profile grants.
+async function getChatAccess(cfg, userId) {
+  let userPlan = await getUserAccountTier(userId, cfg);
+  if (!userPlan || userPlan === "free") {
+    try {
+      const res = await sbRequest(cfg, '/rest/v1/profiles?select=plan&id=eq.' + encodeURIComponent(userId) + '&limit=1');
+      const rows = await readJsonResponse(res);
+      const plan = rows?.[0]?.plan?.trim().toLowerCase();
+      if (res.ok && Object.hasOwn(ACCOUNT_PLAN_TIER, plan)) userPlan = plan;
+    } catch { /* A missing legacy profile cannot unlock a paid engine. */ }
   }
-  return "lite";
-}
-
-async function getFixedChatPricing(cfg, tier) {
-  const defaultCredits = CHAT_TIERS[tier]?.fixedCredits || TIER_BASE_CREDITS[tier] || 1;
-  try {
-    const service = CHAT_TIERS[tier]?.service || "ai_chat";
-    const response = await sbRequest(
-      cfg,
-      `/rest/v1/jevexa_service_pricing?select=fixed_credits,credits_per_1000_tokens,enabled,integration_status&service_key=eq.${encodeURIComponent(service)}&limit=1`
-    );
-    const rows = await readJsonResponse(response);
-    const pricing = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
-    if (response.ok
-      && pricing?.enabled === true
-      && ["available", "partial"].includes(pricing?.integration_status)
-      && Number.isInteger(pricing?.fixed_credits)
-      && pricing.fixed_credits > 0) {
-      return pricing.fixed_credits;
-    }
-  } catch (error) {
-    console.warn("Fixed chat pricing lookup notice, falling back to default:", error?.message || "database");
-  }
-  return defaultCredits;
+  if (!Object.hasOwn(ACCOUNT_PLAN_TIER, userPlan)) userPlan = "free";
+  return { userPlan, accountTier: ACCOUNT_PLAN_TIER[userPlan] };
 }
 
 function requestedTierIsAllowed(requestedTier, accountTier) {
@@ -3702,13 +3524,7 @@ async function handleCreditQuote(request, env) {
   }
   if (!user) return json({ error: "Please sign in before using AI chat." }, 401);
 
-  let accountTier = "lite";
-  try {
-    accountTier = await getAccountChatTier(cfg, user.id);
-  } catch (error) {
-    console.warn("Chat tier lookup notice, defaulting to lite:", error?.message || "database");
-    accountTier = "lite";
-  }
+  const { accountTier } = await getChatAccess(cfg, user.id);
   if (!requestedTierIsAllowed(parsed.tier, accountTier)) {
     return json({
       error: `Your account currently has access to the ${accountTier.toUpperCase()} tier. Upgrade your plan to use ${parsed.tier.toUpperCase()}.`,
@@ -3721,64 +3537,17 @@ async function handleCreditQuote(request, env) {
     return thinkingTierError(parsed.thinkingLevel, accountTier);
   }
 
-  const fixedCredits = await getFixedChatPricing(cfg, parsed.tier);
-  const webSearchExtra = parsed.webSearch ? WEB_SEARCH_CREDIT_SURCHARGE : 0;
-  const quoteAttachmentSurcharge = getAttachmentSurcharge(parsed.attachments);
-  const historyTextChars = Array.isArray(parsed.history)
-    ? parsed.history.reduce((sum, item) => {
-        if (typeof item?.text === "string") return sum + item.text.length;
-        if (typeof item?.content === "string") return sum + item.content.length;
-        return sum;
-      }, 0)
-    : 0;
-  const promptChars = String(parsed.message || "").length + historyTextChars;
-  const estimatedInputTokens = Math.max(1500, 1500 + Math.ceil(promptChars / 4));
-  const estimatedOutputTokens = parsed.tier === "ultra" ? 350 : parsed.tier === "max" ? 300 : parsed.tier === "pro" ? 250 : 200;
-  const typicalUsage = calculateUsageCredits({
-    promptTokens: estimatedInputTokens,
-    completionTokens: estimatedOutputTokens,
-    tier: parsed.tier,
-    thinkingLevel: parsed.thinkingLevel,
-    attachments: parsed.attachments,
-    extraSurcharge: webSearchExtra
+  const history = parsed.history.map(item => item.text || item.content || "").join("");
+  const estimatedInputTokens = estimateTokens(parsed.message, history);
+  const usage = calculateUsageCredits({
+    tier: parsed.tier, promptTokens: estimatedInputTokens, completionTokens: 0,
+    attachments: parsed.attachments, searches: Number(parsed.webSearch)
   });
-  const pricingSummary = "Token-weighted credits across Jevexa Core (1.0x), Pro (3.0x), and Deep Reasoning (18.0x) engines, plus attachment surcharges and +5 credits per web search.";
-
-  try {
-    const response = await callCreditRpc(cfg, "jevexa_credit_quote", {
-      p_service: parsed.service,
-      p_estimated_tokens: fixedCredits * 1000
-    });
-    const result = await readJsonResponse(response);
-    if (response.ok && Number.isInteger(result) && result > 0) {
-      return json({
-        estimatedCredits: result + webSearchExtra,
-        minimumCredits: result + webSearchExtra,
-        estimatedTypicalCredits: typicalUsage.credits,
-        estimatedTokens: fixedCredits * 1000,
-        estimatedInputTokens,
-        engineMultiplier: typicalUsage.modelMultiplier,
-        attachmentSurcharge: quoteAttachmentSurcharge,
-        tier: parsed.tier,
-        webSearchSurcharge: webSearchExtra,
-        pricing: pricingSummary
-      });
-    }
-  } catch (error) {
-    console.warn("Credit quote RPC notice, falling back to tier default:", error?.message || "database");
-  }
-
   return json({
-    estimatedCredits: fixedCredits + webSearchExtra,
-    minimumCredits: fixedCredits + webSearchExtra,
-    estimatedTypicalCredits: typicalUsage.credits,
-    estimatedTokens: fixedCredits * 1000,
-    estimatedInputTokens,
-    engineMultiplier: typicalUsage.modelMultiplier,
-    attachmentSurcharge: quoteAttachmentSurcharge,
-    tier: parsed.tier,
-    webSearchSurcharge: webSearchExtra,
-    pricing: pricingSummary
+    estimatedCredits: usage.credits, minimumCredits: 0.1, estimatedTypicalCredits: usage.credits,
+    estimatedTokens: usage.totalTokens, estimatedInputTokens, engineMultiplier: usage.modelMultiplier,
+    attachmentSurcharge: usage.attachmentSurcharge, tier: parsed.tier, webSearchSurcharge: usage.extraSurcharge,
+    pricing: "1 credit = 1,000 tokens at Core speed. Only completed actions cost credits."
   });
 }
 
@@ -3818,14 +3587,17 @@ async function handleCreditPricing(request, env) {
       if (service?.display_name === "Legacy service (disabled)") return false;
       return true;
     });
-    return json({ services: filteredServices });
+    return json({ services: filteredServices.map(service => ({
+      ...service, fixed_credits: null,
+      credits_per_1000_tokens: rates[service.service_key.replace(/^ai_chat_/, "")] || 1
+    })) });
   } catch (error) {
     console.error("Credit pricing request failed:", error?.message || "network");
     return json({ error: "Service pricing is temporarily unavailable." }, 503);
   }
 }
 
-async function releaseChatReservation(cfg, userId, requestId) {
+async function releaseChatReservation(cfg, userId, requestId, receipt = false) {
   try {
     const response = await callCreditRpc(cfg, "jevexa_credit_release", {
       p_user_id: userId,
@@ -3834,12 +3606,12 @@ async function releaseChatReservation(cfg, userId, requestId) {
     const result = await readJsonResponse(response);
     if (!response.ok
       || result?.ok !== true
-      || !Number.isInteger(result.balance)
+      || !Number.isFinite(result.balance)
       || result.balance < 0) {
       console.error("Credit reservation release failed:", response.status, requestId);
       return false;
     }
-    return true;
+    return receipt ? result : true;
   } catch (error) {
     console.error("Credit reservation release failed:", error?.message || "network", requestId);
     return false;
@@ -3903,55 +3675,7 @@ async function handleChat(request, env, ctx) {
     return json({ error: "Security verification expired. Please refresh and try again.", code: "turnstile_failed" }, 403);
   }
 
-  let accountTier = "lite";
-  let userPlan = "free";
-  try {
-    let bal = 0;
-    const tierRes = await sbRequest(
-      cfg,
-      `/rest/v1/user_credits?select=plan,balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
-    );
-    const tierRows = await readJsonResponse(tierRes);
-    if (tierRes.ok && Array.isArray(tierRows) && tierRows.length > 0) {
-      userPlan = typeof tierRows[0]?.plan === "string" ? tierRows[0].plan.trim().toLowerCase() : "";
-      bal = Number.isInteger(tierRows[0]?.balance) ? tierRows[0].balance : 0;
-    }
-
-    if (!userPlan || userPlan === "free") {
-      try {
-        const profRes = await sbRequest(
-          cfg,
-          `/rest/v1/profiles?select=plan&id=eq.${encodeURIComponent(user.id)}&limit=1`
-        );
-        const profRows = await readJsonResponse(profRes);
-        if (profRes.ok && Array.isArray(profRows) && profRows.length > 0) {
-          const profPlan = typeof profRows[0]?.plan === "string" ? profRows[0].plan.trim().toLowerCase() : "";
-          if (profPlan) {
-            const paidPlans = ["lite", "starter", "pro", "max", "business", "ultra"];
-            if (!userPlan || paidPlans.includes(profPlan)) {
-              userPlan = profPlan;
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    if (!userPlan) userPlan = "free";
-
-    if (Object.hasOwn(ACCOUNT_PLAN_TIER, userPlan) && ACCOUNT_PLAN_TIER[userPlan]) {
-      accountTier = ACCOUNT_PLAN_TIER[userPlan];
-    } else if (bal > 0 && userPlan !== "free") {
-      if (bal >= 15000) accountTier = "ultra";
-      else if (bal >= 8000) accountTier = "max";
-      else if (bal >= 3500) accountTier = "pro";
-      else accountTier = "lite";
-    } else {
-      accountTier = "lite";
-    }
-  } catch (error) {
-    console.warn("Chat tier lookup notice, defaulting to lite:", error?.message || "database", requestId);
-    accountTier = "lite";
-  }
+  const { userPlan, accountTier } = await getChatAccess(cfg, user.id);
   if (!requestedTierIsAllowed(parsed.tier, accountTier)) {
     return json({
       error: `Your account currently has access to the ${accountTier.toUpperCase()} tier. Upgrade your plan to use ${parsed.tier.toUpperCase()}.`,
@@ -3993,7 +3717,6 @@ async function handleChat(request, env, ctx) {
     }
   }
 
-  const fixedCredits = await getFixedChatPricing(cfg, parsed.tier);
 
   // Plan-scaled context window & persistent memory clamping
   if (Array.isArray(parsed.history) && parsed.history.length > planCaps.maxHistoryMessages) {
@@ -4071,7 +3794,7 @@ async function handleChat(request, env, ctx) {
       p_user_id: user.id,
       p_request_id: requestId,
       p_service: parsed.service,
-      p_estimated_tokens: fixedCredits * 1000
+      p_estimated_tokens: Math.max(1, estimateTokens(parsed.message))
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
@@ -4089,7 +3812,7 @@ async function handleChat(request, env, ctx) {
         p_user_id: user.id,
         p_request_id: requestId,
         p_service: "ai_chat",
-        p_estimated_tokens: fixedCredits * 1000
+        p_estimated_tokens: Math.max(1, estimateTokens(parsed.message))
       });
       const fallbackReservation = await readJsonResponse(fallbackResponse);
       if (fallbackResponse.ok && fallbackReservation?.ok) {
@@ -4118,12 +3841,15 @@ async function handleChat(request, env, ctx) {
   if (reservation.ok === true
     && (typeof reservation.duplicate !== "boolean"
       || !["reserved", "settled", "released"].includes(reservation.status)
-      || !Number.isInteger(reservation.balance)
+      || !Number.isFinite(reservation.balance)
       || reservation.balance < 0
       || (reservation.duplicate === false
         && (reservation.status !== "reserved"
-          || !Number.isInteger(reservation.reserved_credits)
-          || reservation.reserved_credits < 1)))) {
+          || !Number.isFinite(reservation.reserved_credits)
+          || reservation.reserved_credits < 0.1)))) {
+    if (reservation.duplicate === false && reservation.status === "reserved") {
+      await releaseChatReservation(cfg, user.id, requestId);
+    }
     console.error("Credit reservation returned an invalid success response:", requestId);
     return json({
       error: "The credit reservation outcome could not be confirmed and may be held for reconciliation. Do not retry with a new request ID.",
@@ -4145,9 +3871,9 @@ async function handleChat(request, env, ctx) {
       return json({ error: "Too many AI requests. Please wait a minute and try again." }, 429);
     }
     if (reservation.error === "insufficient_credits"
-      && Number.isInteger(reservation.required_credits)
+      && Number.isFinite(reservation.required_credits)
       && reservation.required_credits > 0
-      && Number.isInteger(reservation.available_credits)
+      && Number.isFinite(reservation.available_credits)
       && reservation.available_credits >= 0) {
       return json({
         error: "You do not have enough credits for this request.",
@@ -4162,17 +3888,6 @@ async function handleChat(request, env, ctx) {
 
   const releaseReservationSafe = () => releaseChatReservation(cfg, user.id, requestId);
 
-  if (reservation.reserved_credits !== fixedCredits) {
-    const released = await releaseReservationSafe();
-    return json({
-      error: released
-        ? "Chat tier pricing changed before reservation. No charge was made; please retry."
-        : "Chat tier pricing could not be confirmed and the reservation is being held for safe reconciliation.",
-      requestId
-    }, 503);
-  }
-
-  const reservedCredits = reservation.reserved_credits;
   const releaseWithError = async (message, status, code = "") => {
     const released = await releaseReservationSafe();
     return json({
@@ -4209,7 +3924,7 @@ async function handleChat(request, env, ctx) {
   let thinkingTokens = 0;
   let tokenCountMeasured = false;
   let executionSuccess = false;
-  let webSearchGrounded = false;
+  let searchCount = 0;
   /** @type {{ok: boolean, aborted?: boolean, message?: string, timedOut?: boolean, status?: number, isRateLimit?: boolean, zeroQuota?: boolean, isAuthError?: boolean, networkError?: boolean} | null} */
   let lastProviderError = null;
   let activeProviderName = "AI";
@@ -4275,7 +3990,7 @@ async function handleChat(request, env, ctx) {
           tokenCountMeasured = true;
         }
         executionSuccess = true;
-        webSearchGrounded = false;
+        searchCount = 0;
         activeProviderName = "Gemini";
         await onStatus?.({
           phase: "image_credits",
@@ -4332,7 +4047,7 @@ async function handleChat(request, env, ctx) {
           tokenCountMeasured = true;
         }
         executionSuccess = true;
-        webSearchGrounded = false;
+        searchCount = 0;
         activeProviderName = "OpenRouter";
         await onStatus?.({
           phase: "image_credits",
@@ -4384,7 +4099,7 @@ async function handleChat(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
-      webSearchGrounded = false;
+      searchCount = 0;
       activeProviderName = "Groq";
       return true;
     }
@@ -4430,7 +4145,7 @@ async function handleChat(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
-      webSearchGrounded = Boolean(parsed.webSearch && geminiResult.webSearchGrounded);
+      searchCount = parsed.webSearch ? geminiResult.searchCount || 0 : 0;
       activeProviderName = "Gemini";
       return true;
     }
@@ -4485,7 +4200,7 @@ async function handleChat(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
-      webSearchGrounded = false;
+      searchCount = 0;
       activeProviderName = "OpenRouter";
       return true;
     }
@@ -4521,113 +4236,37 @@ async function handleChat(request, env, ctx) {
   };
 
   const settleChatCredits = async () => {
-    const appliedWebSearch = Boolean(parsed.webSearch && webSearchGrounded);
-    const webSearchSurcharge = appliedWebSearch ? WEB_SEARCH_CREDIT_SURCHARGE : 0;
+    const appliedWebSearch = searchCount > 0;
+    const webSearchSurcharge = searchCount * addOns.search;
     const usage = calculateUsageCredits({
       tier: parsed.tier,
       thinkingLevel: effectiveThinkingLevel,
-      attachments: parsed.attachments,
+      attachments: generatedImageResult ? parsed.attachments.filter(a => CHAT_IMAGE_TYPES.has(a.type)) : parsed.attachments,
       promptTokens,
       completionTokens,
       thinkingTokens,
+      reasoningIncluded: activeProviderName !== "Gemini",
       totalTokens: tokenCountMeasured ? totalTokens : null,
       inputText: parsed.message,
       outputText: reply,
       service: parsed.service,
       hasVision: hasImageAttachments,
-      extraSurcharge: webSearchSurcharge
+      searches: searchCount, generatedImages: Number(Boolean(generatedImageResult))
     });
     totalTokens = usage.totalTokens;
     tokenCountMeasured = usage.measured;
 
-    let chargedCredits = fixedCredits;
-    let remainingCredits = reservation.balance;
-    const safeTotalTokens = Math.max(1, Math.min(50000, Math.round(Number(totalTokens) || 1000)));
-    const settleMetadata = {
-      total_tokens: safeTotalTokens,
-      thinking_tokens: usage.thinkingTokens,
-      model_multiplier: usage.modelMultiplier,
-      attachment_surcharge: usage.attachmentSurcharge,
-      web_search: appliedWebSearch,
-      web_search_surcharge: webSearchSurcharge,
-      image_generation: Boolean(generatedImageResult),
-      tier: parsed.tier
-    };
-
-    let settlementResponse;
-    let settlement;
-    const extraCreditsRequested = Math.max(0, usage.credits - fixedCredits);
-    const extendedSettlePayload = {
-      p_user_id: user.id,
-      p_request_id: requestId,
-      p_usage_tokens: safeTotalTokens,
-      p_extra_credits: extraCreditsRequested,
-      p_metadata: settleMetadata
-    };
-    const legacySettlePayload = {
-      p_user_id: user.id,
-      p_request_id: requestId,
-      p_usage_tokens: safeTotalTokens
-    };
-    let usedLegacySignature = false;
-    try {
-      settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", extendedSettlePayload);
-      settlement = await readJsonResponse(settlementResponse);
-      if (!settlementResponse.ok && extraCreditsRequested === 0 && (settlementResponse.status === 404 || settlementResponse.status === 400)) {
-        usedLegacySignature = true;
-        settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", legacySettlePayload);
-        settlement = await readJsonResponse(settlementResponse);
-      }
-      if (!settlementResponse.ok && settlementResponse.status >= 500) {
-        try {
-          const retryRes = await callCreditRpc(
-            cfg,
-            "jevexa_credit_settle",
-            usedLegacySignature ? legacySettlePayload : extendedSettlePayload
-          );
-          const retryData = await readJsonResponse(retryRes);
-          if (retryRes.ok && retryData?.ok) {
-            settlementResponse = retryRes;
-            settlement = retryData;
-          }
-        } catch { /* ignore retry error */ }
-      }
-    } catch (error) {
-      console.error("Credit settlement failed:", error?.message || "network", requestId);
-      return {
-        ok: false,
-        status: 503,
-        payload: {
-          reply,
-          error: "AI completed the request, but credit settlement could not be confirmed. Check the status of this request ID before retrying.",
-          requestId,
-          unconfirmedSettlement: true
-        }
-      };
+    const settlement = await settleServiceCredits({
+      cfg, user, requestId, usage, signal: request.signal,
+      metadata: { web_search: appliedWebSearch, web_search_surcharge: webSearchSurcharge,
+        search_count: searchCount, image_generation: Boolean(generatedImageResult) }
+    });
+    if (settlement.errorResponse) {
+      const payload = await settlement.errorResponse.json();
+      if (payload.unconfirmedSettlement) payload.reply = reply;
+      return { ok: false, status: settlement.errorResponse.status, payload };
     }
-    if (!settlementResponse.ok
-      || settlement?.ok !== true
-      || !Number.isInteger(settlement.charged_credits)
-      || settlement.charged_credits < 1
-      || settlement.charged_credits > reservedCredits
-      || !Number.isInteger(settlement.balance)
-      || settlement.balance < 0) {
-      console.error("Credit settlement rejected:", settlementResponse.status, requestId);
-      return {
-        ok: false,
-        status: 503,
-        payload: {
-          reply,
-          error: "AI completed the request, but credit settlement could not be confirmed. Check the status of this request ID before retrying.",
-          requestId,
-          unconfirmedSettlement: true
-        }
-      };
-    }
-
-    chargedCredits = Number.isInteger(settlement.total_charged_credits)
-      ? settlement.total_charged_credits : settlement.charged_credits;
-    remainingCredits = settlement.balance;
+    const { chargedCredits, remainingCredits } = settlement;
 
     return {
       ok: true,
@@ -4675,11 +4314,13 @@ async function handleChat(request, env, ctx) {
   if (wantsStream) {
     const { readable, writable } = new TransformStream();
     const writer = writable.getWriter();
+    let disconnected = false;
+    writer.closed.catch(() => { disconnected = true; });
     const encoder = new TextEncoder();
     const writeEvent = async (eventName, payload) => {
       try {
         await writer.write(encoder.encode(formatSseEvent(eventName, payload)));
-      } catch { /* ignore closed client stream */ }
+      } catch { disconnected = true; }
     };
 
     const pumpPromise = (async () => {
@@ -4711,7 +4352,7 @@ async function handleChat(request, env, ctx) {
           });
         }
 
-        if (cascadeStatus === "aborted" || request.signal?.aborted) {
+        if (disconnected || cascadeStatus === "aborted" || request.signal?.aborted) {
           await releaseReservationSafe();
           return;
         }
@@ -4920,12 +4561,15 @@ async function handleContent(request, env) {
   if (reservation.ok === true
     && (typeof reservation.duplicate !== "boolean"
       || !["reserved", "settled", "released"].includes(reservation.status)
-      || !Number.isInteger(reservation.balance)
+      || !Number.isFinite(reservation.balance)
       || reservation.balance < 0
       || (reservation.duplicate === false
         && (reservation.status !== "reserved"
-          || !Number.isInteger(reservation.reserved_credits)
-          || reservation.reserved_credits < 1)))) {
+          || !Number.isFinite(reservation.reserved_credits)
+          || reservation.reserved_credits < 0.1)))) {
+    if (reservation.duplicate === false && reservation.status === "reserved") {
+      await releaseChatReservation(cfg, user.id, parsed.requestId);
+    }
     console.error("Content credit reservation returned an invalid success response:", parsed.requestId);
     return json({
       error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
@@ -4947,9 +4591,9 @@ async function handleContent(request, env) {
       return json({ error: "Too many content requests. Please wait a minute and try again." }, 429);
     }
     if (reservation.error === "insufficient_credits"
-      && Number.isInteger(reservation.required_credits)
+      && Number.isFinite(reservation.required_credits)
       && reservation.required_credits > 0
-      && Number.isInteger(reservation.available_credits)
+      && Number.isFinite(reservation.available_credits)
       && reservation.available_credits >= 0) {
       return json({
         error: "You do not have enough credits to generate this content.",
@@ -5145,59 +4789,14 @@ async function handleContent(request, env) {
   totalTokens = usage.totalTokens;
   tokenCountMeasured = usage.measured;
 
-  let chargedCredits;
-  let remainingCredits;
-
-  let settlementResponse;
-  let settlement;
-  const safeTotalTokens = Math.max(1, Math.min(50000, Math.round(Number(totalTokens) || 1000)));
-  try {
-    settlementResponse = await callCreditRpc(cfg, "jevexa_credit_settle", {
-      p_user_id: user.id,
-      p_request_id: parsed.requestId,
-      p_usage_tokens: safeTotalTokens
-    });
-    settlement = await readJsonResponse(settlementResponse);
-    if (!settlementResponse.ok && settlementResponse.status >= 500) {
-      try {
-        const retryRes = await callCreditRpc(cfg, "jevexa_credit_settle", {
-          p_user_id: user.id,
-          p_request_id: parsed.requestId,
-          p_usage_tokens: safeTotalTokens
-        });
-        const retryData = await readJsonResponse(retryRes);
-        if (retryRes.ok && retryData?.ok) {
-          settlementResponse = retryRes;
-          settlement = retryData;
-        }
-      } catch { /* ignore retry failure */ }
-    }
-  } catch (error) {
-    console.error("Content credit settlement failed:", error?.message || "network", parsed.requestId);
-    return json({
-      content: stripContentMarkdown(content),
-      error: "Content was generated, but credit settlement could not be confirmed. Check the status of this request ID before retrying.",
-      requestId: parsed.requestId,
-      unconfirmedSettlement: true
-    }, 503);
+  if (!stripContentMarkdown(content).trim()) return releaseWithError("Empty response.", 502);
+  const settlement = await settleServiceCredits({ cfg, user, requestId: parsed.requestId, usage, signal: request.signal });
+  if (settlement.errorResponse) {
+    const payload = await settlement.errorResponse.json();
+    if (payload.unconfirmedSettlement) payload.content = stripContentMarkdown(content);
+    return json(payload, settlement.errorResponse.status);
   }
-  if (!settlementResponse.ok
-    || settlement?.ok !== true
-    || !Number.isInteger(settlement.charged_credits)
-    || settlement.charged_credits < 1
-    || settlement.charged_credits > reservation.reserved_credits
-    || !Number.isInteger(settlement.balance)
-    || settlement.balance < 0) {
-    console.error("Content credit settlement rejected:", settlementResponse.status, parsed.requestId);
-    return json({
-      content: stripContentMarkdown(content),
-      error: "Content was generated, but credit settlement could not be confirmed. Check the status of this request ID before retrying.",
-      requestId: parsed.requestId,
-      unconfirmedSettlement: true
-    }, 503);
-  }
-  chargedCredits = settlement.charged_credits;
-  remainingCredits = settlement.balance;
+  const { chargedCredits, remainingCredits } = settlement;
 
   return json({
     content: stripContentMarkdown(content),
@@ -5223,40 +4822,36 @@ async function handleContent(request, env) {
 const GUEST_FREE_TRIES_LIMIT = 3;
 const GUEST_TRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-function parseGuestTryCookie(request) {
-  const cookieHeader = request.headers.get("Cookie") || "";
-  const match = cookieHeader.match(/(?:^|;\s*)jevexa_guest_tries=([^;]+)/);
-  if (!match) return { chat: 0, content: 0, startedAt: 0 };
+async function guestAllowance(request, env, tool, token) {
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (tool !== "status") {
+    const check = await verifyTurnstileGraceful(request, env, token);
+    if (check.skipped || check.unavailable) return { error: json({ error: "Guest verification unavailable." }, 503) };
+    if (!check.ok) return { error: json({ error: "Please complete the security check.", code: "turnstile_failed" }, 403) };
+  }
   try {
-    const parsed = JSON.parse(decodeURIComponent(match[1]));
-    const startedAt = Number(parsed?.startedAt) || 0;
-    // Window is anchored at the first try; an expired window means a
-    // fresh allowance even if the cookie itself has not expired yet.
-    if (startedAt && (Date.now() - startedAt) >= GUEST_TRY_WINDOW_MS) {
-      return { chat: 0, content: 0, startedAt: 0 };
-    }
-    return {
-      chat: Math.max(0, Math.min(GUEST_FREE_TRIES_LIMIT, Number(parsed?.chat) || 0)),
-      content: Math.max(0, Math.min(GUEST_FREE_TRIES_LIMIT, Number(parsed?.content) || 0)),
-      startedAt
-    };
+    if (!ip) throw new Error("Missing client address");
+    const cfg = getSupabaseConfig(env);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.TURNSTILE_SECRET_KEY + ":guest:" + ip));
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const res = await callCreditRpc(cfg, "jevexa_guest_limit", { p_hash: hash, p_tool: tool });
+    const counts = await readJsonResponse(res);
+    if (!res.ok || (!counts?.denied && ![counts?.chat, counts?.content].every(Number.isInteger))) throw new Error("Guest limit unavailable");
+    return counts;
   } catch {
-    return { chat: 0, content: 0, startedAt: 0 };
+    return { error: json({ error: "Guest limits are temporarily unavailable. Please retry shortly." }, 503) };
   }
 }
 
-// Authoritative guest-try state for the client banner/indicator. The
-// HttpOnly cookie is invisible to page JS, so without this the client
-// localStorage counter and the server limit desync (banner promises
-// 3 tries, first request returns guest_limit_reached).
-function handleGuestStatus(request) {
+async function handleGuestStatus(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json({ error: "Method not allowed." }, 405);
   }
-  const counts = parseGuestTryCookie(request);
+  const counts = await guestAllowance(request, env, "status");
+  if (counts.error) return counts.error;
   const toolState = (used) => ({
     triesUsed: used,
     triesLimit: GUEST_FREE_TRIES_LIMIT,
@@ -5273,34 +4868,8 @@ function handleGuestStatus(request) {
   }), { status: 200, headers });
 }
 
-function guestTryResetAt(cookieCounts) {
-  return cookieCounts.startedAt ? new Date(cookieCounts.startedAt + GUEST_TRY_WINDOW_MS).toISOString() : null;
-}
-
-function getGuestTryState(request, toolKey) {
-  // Per-device/browser only: the HttpOnly cookie is the sole authority.
-  // Never key guest allowance by IP — shared NAT/hostel/office/mobile
-  // networks must not consume a fresh visitor's tries.
-  const cookieCounts = parseGuestTryCookie(request);
-  return { cookieCounts, used: cookieCounts[toolKey] || 0, resetAt: guestTryResetAt(cookieCounts) };
-}
-
-function recordGuestTry(cookieCounts, toolKey) {
-  const now = Date.now();
-  const startedAt = (cookieCounts.startedAt && (now - cookieCounts.startedAt) < GUEST_TRY_WINDOW_MS)
-    ? cookieCounts.startedAt : now;
-  return { ...cookieCounts, startedAt, [toolKey]: Math.min(GUEST_FREE_TRIES_LIMIT, (cookieCounts[toolKey] || 0) + 1) };
-}
-
-function jsonWithGuestCookie(data, status = 200, cookieObj = null) {
-  const headers = new Headers(JSON_HEADERS);
-  if (cookieObj) {
-    headers.set(
-      "Set-Cookie",
-      `jevexa_guest_tries=${encodeURIComponent(JSON.stringify(cookieObj))}; Path=/; Max-Age=86400; SameSite=Lax; HttpOnly; Secure`
-    );
-  }
-  return new Response(JSON.stringify(data), { status, headers });
+function guestTryResetAt(serverCounts) {
+  return serverCounts.startedAt ? new Date(serverCounts.startedAt + GUEST_TRY_WINDOW_MS).toISOString() : null;
 }
 
 async function handleGuestChat(request, env) {
@@ -5331,15 +4900,16 @@ async function handleGuestChat(request, env) {
     return imageGenerationUnavailable();
   }
 
-  const tryState = getGuestTryState(request, "chat");
-  if (tryState.used >= GUEST_FREE_TRIES_LIMIT) {
+  const tryState = await guestAllowance(request, env, "chat", body.turnstileToken);
+  if (tryState.error) return tryState.error;
+  if (tryState.denied) {
     return json({
       error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
       code: "guest_limit_reached",
       triesUsed: GUEST_FREE_TRIES_LIMIT,
       triesLimit: GUEST_FREE_TRIES_LIMIT,
       remainingTries: 0,
-      resetAt: tryState.resetAt
+      resetAt: guestTryResetAt(tryState)
     }, 403);
   }
 
@@ -5430,11 +5000,10 @@ async function handleGuestChat(request, env) {
     return json({ error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access." }, 503);
   }
 
-  const nextCookie = recordGuestTry(tryState.cookieCounts, "chat");
-  const triesUsed = nextCookie.chat;
+  const triesUsed = tryState.chat;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
 
-  return jsonWithGuestCookie({
+  return json({
     reply,
     guestMode: true,
     triesUsed,
@@ -5447,7 +5016,7 @@ async function handleGuestChat(request, env) {
     creditsUsed: 0,
     credits_used: 0,
     requestId
-  }, 200, nextCookie);
+  });
 }
 
 function stripContentMarkdown(text) {
@@ -5477,15 +5046,16 @@ async function handleGuestContent(request, env) {
   const parsed = parseContentPayload({ ...body, requestId: fallbackReqId });
   if (parsed.error) return json({ error: parsed.error }, 400);
 
-  const tryState = getGuestTryState(request, "content");
-  if (tryState.used >= GUEST_FREE_TRIES_LIMIT) {
+  const tryState = await guestAllowance(request, env, "content", body.turnstileToken);
+  if (tryState.error) return tryState.error;
+  if (tryState.denied) {
     return json({
       error: "You have used all 3 free guest content tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and save your drafts!",
       code: "guest_limit_reached",
       triesUsed: GUEST_FREE_TRIES_LIMIT,
       triesLimit: GUEST_FREE_TRIES_LIMIT,
       remainingTries: 0,
-      resetAt: tryState.resetAt
+      resetAt: guestTryResetAt(tryState)
     }, 403);
   }
 
@@ -5560,11 +5130,10 @@ async function handleGuestContent(request, env) {
     return json({ error: "Content generation is temporarily busy. Please try again in a moment." }, 503);
   }
 
-  const nextCookie = recordGuestTry(tryState.cookieCounts, "content");
-  const triesUsed = nextCookie.content;
+  const triesUsed = tryState.content;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
 
-  return jsonWithGuestCookie({
+  return json({
     content: stripContentMarkdown(content),
     guestMode: true,
     triesUsed,
@@ -5575,7 +5144,7 @@ async function handleGuestContent(request, env) {
     creditsUsed: 0,
     credits_used: 0,
     requestId: parsed.requestId
-  }, 200, nextCookie);
+  });
 }
 
 async function checkOwnedLead(cfg, userId, leadId) {
@@ -5696,7 +5265,7 @@ async function handleCrmScore(request, env) {
       return json({
         error: "You do not have enough credits to run AI Lead Scoring.",
         code: "insufficient_credits",
-        requiredCredits: reservation.required_credits || 1,
+        requiredCredits: reservation.required_credits ?? 0.1,
         availableCredits: reservation.available_credits || 0
       }, 402);
     }
@@ -5819,7 +5388,6 @@ async function handleCrmScore(request, env) {
   if (!executionSuccess) {
     const fallbackScore = deterministicCrmScore(parsed.lead);
     rawReply = JSON.stringify(fallbackScore);
-    executionSuccess = true;
   }
 
   const scoreData = parseLlmJson(rawReply);
@@ -5842,6 +5410,7 @@ async function handleCrmScore(request, env) {
     completionTokens,
     totalTokens: tokenCountMeasured ? totalTokens : null,
     inputText: promptUserContent,
+    executed: executionSuccess && Number.isInteger(scoreData?.priority_score ?? scoreData?.lead_score),
     outputText: rawReply,
     service: "mini_crm"
   });
@@ -5851,9 +5420,7 @@ async function handleCrmScore(request, env) {
     cfg,
     user,
     requestId: parsed.requestId,
-    reservation,
-    totalTokens: usage.totalTokens,
-    defaultTokens: 1000
+    usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
   const chargedCredits = settlement.chargedCredits;
@@ -6488,7 +6055,7 @@ async function handleOutreachGenerate(request, env) {
       return json({
         error: "You do not have enough credits to generate this sequence.",
         code: "insufficient_credits",
-        requiredCredits: reservation.required_credits || 1,
+        requiredCredits: reservation.required_credits ?? 0.1,
         availableCredits: reservation.available_credits || 0
       }, 402);
     }
@@ -6599,11 +6166,11 @@ async function handleOutreachGenerate(request, env) {
   if (!executionSuccess) {
     const fallbackSeq = deterministicOutreachGenerate(parsed);
     rawReply = JSON.stringify(fallbackSeq);
-    executionSuccess = true;
   }
 
   let seqData = parseLlmJson(rawReply);
-  if (!seqData || !seqData.initial) {
+  const validSequence = typeof seqData?.initial?.body === "string" && seqData.initial.body.trim();
+  if (!validSequence) {
     seqData = {
       initial: {
         subject: `Quick question regarding ${parsed.company || "your workflow"}`,
@@ -6648,6 +6215,7 @@ async function handleOutreachGenerate(request, env) {
     completionTokens,
     totalTokens: tokenCountMeasured ? totalTokens : null,
     inputText: promptUserContent,
+    executed: executionSuccess && Boolean(validSequence),
     outputText: rawReply,
     service: "email_outreach"
   });
@@ -6657,9 +6225,7 @@ async function handleOutreachGenerate(request, env) {
     cfg,
     user,
     requestId: parsed.requestId,
-    reservation,
-    totalTokens: usage.totalTokens,
-    defaultTokens: 1500
+    usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
   const chargedCredits = settlement.chargedCredits;
@@ -7221,103 +6787,11 @@ function formatSocialTopicSnippet(topic = "", maxLen = 48) {
   return sliced;
 }
 
-const BANNED_SOCIAL_META_TAGS = new Set([
-  "price", "prices", "pricing", "preserve", "preserving", "preserved", "exact", "exactly",
-  "write", "writing", "draft", "drafting", "create", "creating", "compose", "composing",
-  "generate", "generating", "post", "posts", "posting", "caption", "captions", "announcement",
-  "announce", "announcing", "include", "including", "mention", "mentioning", "details", "detail",
-  "fact", "facts", "factual", "invent", "invented", "inventing", "fake", "fabricate", "fabricating",
-  "rule", "rules", "instruction", "instructions", "prompt", "prompts", "tone", "goal", "goals",
-  "hashtag", "hashtags", "avoid", "never", "without", "keep", "keeping", "maintain", "maintaining",
-  "short", "concise", "brief", "engaging", "social", "media", "instagram", "linkedin", "facebook",
-  "twitter", "threads", "please", "note", "notes", "copy", "text", "audience", "cta", "hook", "hooks"
-]);
-
-function stripSocialMetaInstructions(rawTopic = "") {
-  let s = String(rawTopic || "").replace(/\s+/g, " ").trim();
-  if (!s) return "";
-  s = s.replace(
-    /^(?:please\s+)?(?:help\s+me\s+)?(?:write|create|draft|compose|generate|make|prepare|craft)\s+(?:a|an|some|the)?\s*(?:short|concise|brief|engaging|viral|professional|friendly|bold|luxury|storytelling|social(?:\s+media)?|linkedin|instagram|facebook|twitter|x|threads)?\s*(?:post|caption|thread|announcement|update|copy)\s*(?:about|for|on|:|-)?\s*/i,
-    ""
-  );
-  s = s.replace(
-    /\b(?:please\s+)?(?:preserve|preserving|keep|keeping|maintain|maintaining|include|including|mention|mentioning)\s+(?:the\s+|our\s+|all\s+)?(?:exact\s+)?(?:price|pricing|rate|cost|date|time|schedule|offer|location|city|facts?|details?|numbers?)(?:\s+(?:and|&)\s+(?:price|pricing|rate|cost|date|time|schedule|offer|location|city|facts?|details?|numbers?))*\s*(?:of\s+|as\s+is\s*|:|-)?/gi,
-    " "
-  );
-  s = s.replace(
-    /\b(?:do\s+not|don't|never|without)\s+(?:invent|inventing|fabricat(?:e|ing)|exaggerat(?:e|ing)|mak(?:e|ing)\s+up|add(?:ing)?\s+(?:fake|unverified|extra)|hallucinat(?:e|ing)|dump(?:ing)?|alter(?:ing)?)\b[^.;!?]*[.;!?]?/gi,
-    " "
-  );
-  s = s.replace(/\s+/g, " ").replace(/^[\s,.;:\-]+|[\s,;:\-]+$/g, "").trim();
-  return s || String(rawTopic || "").replace(/\s+/g, " ").trim();
-}
-
-function sanitizeSocialHashtags(rawTags = [], fallbackTags = []) {
-  const out = [];
-  const seen = new Set();
-  for (const raw of (Array.isArray(rawTags) ? rawTags : [])) {
-    const token = String(raw || "").trim().replace(/^#+/, "").replace(/[^a-zA-Z0-9]/g, "");
-    if (!token || token.length < 3 || BANNED_SOCIAL_META_TAGS.has(token.toLowerCase())) continue;
-    const lower = token.toLowerCase();
-    if (seen.has(lower)) continue;
-    seen.add(lower);
-    out.push("#" + token.charAt(0).toUpperCase() + token.slice(1));
-  }
-  if (!out.length && Array.isArray(fallbackTags)) {
-    return fallbackTags.slice(0, 5);
-  }
-  return out.slice(0, 5);
-}
-
-function extractSocialTopicCues(topic = "") {
-  const clean = stripSocialMetaInstructions(topic);
-  const dayMatch = clean.match(/\b(?:on\s+|every\s+)?(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(s?)\b/i);
-  const dayPhrase = dayMatch
-    ? `${dayMatch[1].charAt(0).toUpperCase() + dayMatch[1].slice(1).toLowerCase()}${dayMatch[2] ? "s" : ""}`
-    : "";
-  const locMatch = clean.match(/\b(?:in|at|from)\s+([A-Z][a-zA-Z]{2,}(?:\s+[A-Z][a-zA-Z]{2,})?)/);
-  const location = locMatch ? locMatch[1].trim() : "";
-  const audMatch = clean.match(/\bfor\s+([a-zA-Z][a-zA-Z\s]{2,34}?)(?=$|[.,;!?]|\s+(?:in|on|at|with|launching|every)\b)/i);
-  const audience = audMatch ? audMatch[1].trim() : "";
-
-  const stopWords = new Set([
-    "a", "an", "the", "in", "on", "at", "for", "of", "to", "and", "or", "with", "from", "by",
-    "is", "are", "was", "were", "be", "been", "our", "your", "my", "their", "this", "that",
-    "small", "new", "fresh", "launching", "launch", "making", "building", "sharing", "about",
-    "into", "over", "more", "most", "very", "just", "get", "how", "why", "what", "when",
-    "offering", "offer", "offers", "off", "discount", "sale", "percent", "opens", "open",
-    "opening", "closes", "closing", "starts", "starting", "rs", "pkr", "usd", "am", "pm",
-    "january", "february", "march", "april", "may", "june", "july", "august", "september",
-    "october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug",
-    "sep", "sept", "oct", "nov", "dec", "every", "now", "today", "introducing", "announcing",
-    ...BANNED_SOCIAL_META_TAGS
-  ]);
-  const words = clean.replace(/[^a-zA-Z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
-  const tags = [];
-  const seen = new Set();
-  const pushTag = (rawWord) => {
-    const cleaned = rawWord.replace(/[^a-zA-Z0-9]/g, "");
-    if (!cleaned || cleaned.length < 3) return;
-    const lower = cleaned.toLowerCase();
-    if (seen.has(lower) || BANNED_SOCIAL_META_TAGS.has(lower)) return;
-    seen.add(lower);
-    tags.push("#" + cleaned.charAt(0).toUpperCase() + cleaned.slice(1));
-  };
-  if (location) pushTag(location.replace(/\s+/g, ""));
-  for (const w of words) {
-    if (tags.length >= 5) break;
-    if (!stopWords.has(w.toLowerCase()) && /^[a-zA-Z]+$/.test(w)) pushTag(w);
-  }
-  if (dayPhrase && tags.length < 5) pushTag(dayPhrase);
-  if (!tags.length) tags.push("#SmallBusiness", "#Updates", "#Community");
-  return { clean, dayPhrase, location, audience, hashtags: tags.slice(0, 5) };
-}
-
 function deterministicSocialGenerate(topic, platform, tone, goal, cta) {
   const normPlatform = (platform || "linkedin").toLowerCase();
   const normTone = (tone || "professional").toLowerCase();
   const normCta = (cta || "").trim() || "Let us know what you think in the comments!";
-  const cues = extractSocialTopicCues(topic);
+  const cues = extractSocialCues(topic);
   const cleanTopic = cues.clean;
   const capTopic = cleanTopic ? cleanTopic.charAt(0).toUpperCase() + cleanTopic.slice(1) : "";
   const topicSnippet = formatSocialTopicSnippet(cleanTopic, 54);
@@ -7737,7 +7211,7 @@ async function handleOcrExtract(request, env) {
     }, 400);
   }
 
-  const fileSurcharge = (parsed.fileData || parsed.fileSizeBytes > 50000) ? 2 : 0;
+
   const reserveResult = await reserveServiceCredits({
     cfg,
     user,
@@ -7749,7 +7223,6 @@ async function handleOcrExtract(request, env) {
     userTier
   });
   if (reserveResult.errorResponse) return reserveResult.errorResponse;
-  const reservation = reserveResult.reservation;
 
   // LLM execution with multi-provider cascade and deterministic fallback
   let extractedResult = null;
@@ -7773,7 +7246,7 @@ async function handleOcrExtract(request, env) {
         generationConfig: { maxOutputTokens: parsed.maxTokens, temperature: 0.2 },
         requestId: parsed.requestId,
         serviceName: "DocumentOCR",
-        models: getGeminiModelsForTier(userTier, env)
+        models: getGeminiModelsForTier("lite", env)
       });
       if (geminiRes?.ok && geminiRes?.reply) {
         extractedResult = parseLlmJson(geminiRes.reply);
@@ -7784,7 +7257,7 @@ async function handleOcrExtract(request, env) {
     } catch (_) {}
   }
 
-  if (!extractedResult && groqApiKey) {
+  if (!extractedResult && !parsed.inlineFilePart && groqApiKey) {
     try {
       const groqRes = await executeGroqWithFallback({
         apiKey: groqApiKey,
@@ -7805,7 +7278,7 @@ async function handleOcrExtract(request, env) {
     } catch (_) {}
   }
 
-  if (!extractedResult && openRouterApiKey) {
+  if (!extractedResult && !parsed.inlineFilePart && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
         freeOnly: env.OPENROUTER_FREE_ONLY === "true",
@@ -7828,21 +7301,25 @@ async function handleOcrExtract(request, env) {
     } catch (_) {}
   }
 
-  if (!extractedResult) {
+  const ranOcr = Boolean(extractedResult && Object.keys(extractedResult).length);
+  if (!ranOcr && parsed.inlineFilePart) {
+    await releaseChatReservation(cfg, user.id, parsed.requestId);
+    return json({ error: "No text was extracted. Try a clearer file or paste the text." }, 502);
+  }
+  if (!ranOcr) {
     extractedResult = deterministicOcrExtract(parsed.documentText, parsed.documentType, parsed.currency);
   } else {
     extractedResult = sanitizeOcrLlmResult(extractedResult, parsed.documentText, parsed.currency);
   }
 
   const usage = calculateUsageCredits({
-    tier: userTier,
+    tier: "lite",
     promptTokens: measuredPromptTokens,
     completionTokens: measuredCompletionTokens,
     totalTokens: measuredTotalTokens,
     inputText: promptText,
-    outputText: JSON.stringify(extractedResult),
-    workloadFactor: 1.25,
-    extraSurcharge: fileSurcharge,
+    outputText: JSON.stringify(extractedResult), executed: ranOcr,
+    attachments: [{ type: parsed.inlineFilePart?.mimeType || "text/plain" }],
     service: "document_ocr"
   });
 
@@ -7850,15 +7327,14 @@ async function handleOcrExtract(request, env) {
     cfg,
     user,
     requestId: parsed.requestId,
-    reservation,
-    totalTokens: usage.totalTokens
+    usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
   return json({
     ok: true,
     data: extractedResult,
-    tier: userTier,
+    tier: "lite",
     requestId: parsed.requestId,
     ...buildCreditUsageFields(settlement.chargedCredits, settlement.remainingCredits, usage.totalTokens)
   });
@@ -7906,7 +7382,6 @@ async function handleSocialGenerate(request, env) {
     userTier
   });
   if (reserveResult.errorResponse) return reserveResult.errorResponse;
-  const reservation = reserveResult.reservation;
 
   let socialResult = null;
   let measuredPromptTokens = null;
@@ -7948,7 +7423,7 @@ async function handleSocialGenerate(request, env) {
         generationConfig: { maxOutputTokens: parsed.maxTokens, temperature: 0.5 },
         requestId: parsed.requestId,
         serviceName: "SocialMediaAI",
-        models: getGeminiModelsForTier(userTier, env)
+        models: getGeminiModelsForTier("lite", env)
       });
       if (geminiRes?.ok && geminiRes?.reply) {
         socialResult = parseLlmJson(geminiRes.reply);
@@ -7984,6 +7459,7 @@ async function handleSocialGenerate(request, env) {
 
   const hasAiProvider = Boolean(groqApiKey || geminiApiKey || openRouterApiKey);
 
+  socialResult = cleanSocialPost(socialResult, parsed.topic);
   if (!socialResult) {
     if (hasAiProvider) {
       try {
@@ -8006,26 +7482,15 @@ async function handleSocialGenerate(request, env) {
       }, 503);
     }
     socialResult = deterministicSocialGenerate(parsed.topic, parsed.platform, parsed.tone, parsed.goal, parsed.cta);
-  } else {
-    const cleanFallbackCues = extractSocialTopicCues(parsed.topic);
-    if (Array.isArray(socialResult.hashtags)) {
-      socialResult.hashtags = sanitizeSocialHashtags(socialResult.hashtags, cleanFallbackCues.hashtags);
-    }
-    if (typeof socialResult.post_body === "string") {
-      socialResult.post_body = socialResult.post_body
-        .replace(/#(?:Price|Prices|Pricing|Preserve|Preserving|Exact|Write|Draft|Create|Include)\b/gi, "")
-        .replace(/[ \t]{2,}/g, " ")
-        .trim();
-    }
   }
 
   const usage = calculateUsageCredits({
-    tier: userTier,
+    tier: "lite",
     promptTokens: measuredPromptTokens,
     completionTokens: measuredCompletionTokens,
     totalTokens: measuredTotalTokens,
     inputText: promptText,
-    outputText: JSON.stringify(socialResult),
+    outputText: JSON.stringify(socialResult), executed: hasAiProvider && Boolean(socialResult.post_body?.trim()),
     service: "social_assistant"
   });
 
@@ -8033,15 +7498,14 @@ async function handleSocialGenerate(request, env) {
     cfg,
     user,
     requestId: parsed.requestId,
-    reservation,
-    totalTokens: usage.totalTokens
+    usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
   return json({
     ok: true,
     data: socialResult,
-    tier: userTier,
+    tier: "lite",
     requestId: parsed.requestId,
     ...buildCreditUsageFields(settlement.chargedCredits, settlement.remainingCredits, usage.totalTokens)
   });
@@ -8089,7 +7553,6 @@ async function handleAnalyticsReport(request, env) {
     userTier
   });
   if (reserveResult.errorResponse) return reserveResult.errorResponse;
-  const reservation = reserveResult.reservation;
 
   const analyticsBase = deterministicAnalyticsReport(parsed.metrics, parsed.businessType, parsed.timeframe);
 
@@ -8138,7 +7601,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
       });
       if (groqRes?.ok && groqRes?.reply) {
         const parsedReport = parseLlmJson(groqRes.reply);
-        if (parsedReport && parsedReport.executive_summary) {
+        if (typeof parsedReport?.executive_summary === "string" && parsedReport.executive_summary.trim()) {
           finalReport = {
             ...analyticsBase.report,
             ...parsedReport,
@@ -8164,11 +7627,11 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
         generationConfig: { maxOutputTokens: parsed.maxTokens || 1400, temperature: 0.5 },
         requestId: parsed.requestId,
         serviceName: "BusinessAnalyticsAI",
-        models: getGeminiModelsForTier(userTier, env)
+        models: getGeminiModelsForTier("lite", env)
       });
       if (geminiRes?.ok && geminiRes?.reply) {
         const parsedReport = parseLlmJson(geminiRes.reply);
-        if (parsedReport && parsedReport.executive_summary) {
+        if (typeof parsedReport?.executive_summary === "string" && parsedReport.executive_summary.trim()) {
           finalReport = {
             ...analyticsBase.report,
             ...parsedReport,
@@ -8201,7 +7664,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
       });
       if (orRes?.ok && orRes?.reply) {
         const parsedReport = parseLlmJson(orRes.reply);
-        if (parsedReport && parsedReport.executive_summary) {
+        if (typeof parsedReport?.executive_summary === "string" && parsedReport.executive_summary.trim()) {
           finalReport = {
             ...analyticsBase.report,
             ...parsedReport,
@@ -8218,14 +7681,10 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
     } catch (_) {}
   }
 
-  const tf = (parsed.timeframe || "90d").toLowerCase();
-  const tfFactor = tf === "365d" ? 2.0 : tf === "180d" ? 1.75 : tf === "90d" ? 1.5 : tf === "60d" ? 1.25 : 1.0;
-  const rowTokens = Math.ceil((parsed.csvText?.length || 200) / 4);
-  const totalTokens = measuredTotalTokens || Math.min(12000, Math.ceil((1200 + rowTokens) * tfFactor));
-
   const usage = calculateUsageCredits({
-    tier: userTier,
-    totalTokens,
+    totalTokens: measuredTotalTokens, promptTokens: measuredPromptTokens, completionTokens: measuredCompletionTokens,
+    inputText: parsed.csvText || JSON.stringify(parsed.metrics || {}), outputText: JSON.stringify(finalReport),
+    documents: parsed.csvText?.trim() ? 1 : 0, executed: finalReport !== analyticsBase.report,
     service: "business_analytics"
   });
 
@@ -8233,8 +7692,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
     cfg,
     user,
     requestId: parsed.requestId,
-    reservation,
-    totalTokens: usage.totalTokens
+    usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
@@ -8242,7 +7700,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
     ok: true,
     kpis: analyticsBase.kpis,
     report: finalReport,
-    tier: userTier,
+    tier: "lite",
     requestId: parsed.requestId,
     ...buildCreditUsageFields(settlement.chargedCredits, settlement.remainingCredits, usage.totalTokens)
   });
@@ -8792,7 +8250,10 @@ async function handleTeamMembers(request, env) {
   if (!user) return json({ error: "Please sign in to manage team members." }, 401);
 
   const url = new URL(request.url);
-  const userTier = await getUserAccountTier(user.id, cfg);
+  const wallet = {};
+  const userTier = await getUserAccountTier(user.id, cfg, wallet);
+  const included = calculateUsageCredits({ executed: false });
+  const receipt = buildCreditUsageFields(included.credits, wallet.balance, included.totalTokens);
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
   const maxSeats = planCaps.teamMaxSeats || 3;
   const defaultOwner = buildDefaultTeamOwner(user);
@@ -8812,7 +8273,7 @@ async function handleTeamMembers(request, env) {
           ok: true,
           members: [defaultOwner, ...rows, ...metaStore.members.filter(m => !emails.has(m.email.toLowerCase()))],
           maxSeats,
-          tier: userTier
+          ...receipt, tier: userTier
         });
       }
     } catch {
@@ -8823,7 +8284,7 @@ async function handleTeamMembers(request, env) {
       ok: true,
       members: [defaultOwner, ...metaStore.members],
       maxSeats,
-      tier: userTier
+      ...receipt, tier: userTier
     });
   }
 
@@ -8876,7 +8337,7 @@ async function handleTeamMembers(request, env) {
           if (!saved && retained.length !== metaStore.members.length) {
             return json({ error: "Could not synchronize the legacy team entry. Refresh the roster." }, 503);
           }
-          return json({ ok: true, member: rows[0], message: "Member updated successfully." });
+          return json({ ok: true, ...receipt, member: rows[0], message: "Member updated successfully." });
         }
       }
     } catch {
@@ -8904,7 +8365,7 @@ async function handleTeamMembers(request, env) {
     if (!saved) {
       return json({ error: "Could not persist team member update." }, 503);
     }
-    return json({ ok: true, member: updatedMember, message: "Member updated successfully." });
+    return json({ ok: true, ...receipt, member: updatedMember, message: "Member updated successfully." });
   }
 
   if (request.method === "DELETE") {
@@ -9005,7 +8466,10 @@ async function handleTeamInvite(request, env) {
     return json({ error: "Role must be Admin, Member, or Viewer." }, 400);
   }
 
-  const userTier = await getUserAccountTier(user.id, cfg);
+  const wallet = {};
+  const userTier = await getUserAccountTier(user.id, cfg, wallet);
+  const included = calculateUsageCredits({ executed: false });
+  const receipt = buildCreditUsageFields(included.credits, wallet.balance, included.totalTokens);
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
   const maxSeats = planCaps.teamMaxSeats || 3;
   const metaStore = getMetadataTeamStore(user);
@@ -9030,7 +8494,7 @@ async function handleTeamInvite(request, env) {
       error: `You have reached the maximum seat limit (${maxSeats}) for your ${userTier.toUpperCase()} plan. Upgrade your plan to invite more team members.`,
       code: "seat_limit_reached",
       maxSeats,
-      tier: userTier
+      ...receipt, tier: userTier
     }, 402);
   }
 
@@ -9095,7 +8559,7 @@ async function handleTeamInvite(request, env) {
     ok: true,
     member: newMember,
     maxSeats,
-    tier: userTier,
+    ...receipt, tier: userTier,
     message: `Pending member saved for ${email}.`
   });
 }
@@ -9192,14 +8656,14 @@ async function handleWorkflowsRun(request, env) {
     userTier
   });
   if (reserveResult.errorResponse) return reserveResult.errorResponse;
-  const reservation = reserveResult.reservation;
 
   const runResult = deterministicWorkflowRun(parsed.steps, parsed.inputData);
 
-  const stepTokens = Math.min(15000, 500 + parsed.steps.length * 500);
+
   const usage = calculateUsageCredits({
-    tier: userTier,
-    totalTokens: stepTokens,
+    tier: "lite",
+    inputText: JSON.stringify(parsed.inputData), outputText: JSON.stringify(runResult.stepsExecuted.filter(step => step.status === "succeeded").map(step => step.output)),
+    executed: runResult.stepsExecuted.some(step => step.status === "succeeded"),
     service: "workflow_automation"
   });
 
@@ -9207,8 +8671,7 @@ async function handleWorkflowsRun(request, env) {
     cfg,
     user,
     requestId: parsed.requestId,
-    reservation,
-    totalTokens: usage.totalTokens
+    usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
@@ -9218,7 +8681,7 @@ async function handleWorkflowsRun(request, env) {
     durationMs: runResult.workflowDurationMs,
     stepsExecuted: runResult.stepsExecuted,
     status: runResult.status,
-    tier: userTier,
+    tier: "lite",
     requestId: parsed.requestId,
     ...buildCreditUsageFields(settlement.chargedCredits, settlement.remainingCredits, usage.totalTokens)
   });
@@ -9276,15 +8739,12 @@ async function handleDataClean(request, env) {
     userTier
   });
   if (reserveResult.errorResponse) return reserveResult.errorResponse;
-  const reservation = reserveResult.reservation;
 
   const cleanResult = deterministicDataClean(parsed.records, parsed.operations, parsed.dedupKey);
 
-  const activeOps = Object.values(parsed.operations || {}).filter(Boolean).length;
-  const totalTokens = Math.min(25000, 500 + parsed.records.length * 25 + activeOps * 100);
   const usage = calculateUsageCredits({
-    tier: userTier,
-    totalTokens,
+    inputText: JSON.stringify(parsed.records), outputText: JSON.stringify(cleanResult.cleanedRecords), documents: 1,
+    executed: cleanResult.cleanedRecords.length > 0 && parsed.records.some(row => Object.keys(row).length > 0),
     service: "data_management"
   });
 
@@ -9292,8 +8752,7 @@ async function handleDataClean(request, env) {
     cfg,
     user,
     requestId: parsed.requestId,
-    reservation,
-    totalTokens: usage.totalTokens
+    usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
@@ -9303,7 +8762,7 @@ async function handleDataClean(request, env) {
     records: cleanResult.cleanedRecords,
     anomalies: cleanResult.anomalies,
     csv: cleanResult.csv,
-    tier: userTier,
+    tier: "lite",
     requestId: parsed.requestId,
     ...buildCreditUsageFields(settlement.chargedCredits, settlement.remainingCredits, usage.totalTokens)
   });
@@ -9409,7 +8868,7 @@ async function handleContact(request, env) {
   }
 
   if (!env.RESEND_API_KEY) {
-    return json({ error: "Contact email service is not configured. Please email support@jevexaai.com or WhatsApp +92 323 7776107." }, 503);
+    return json({ error: "Contact email service is not configured. Please email support@jevexaai.com." }, 503);
   }
 
   const controller = new AbortController();
@@ -9662,13 +9121,13 @@ function generateContextualSupportResponse(message, history = []) {
 
   if (detectedLang.code === "roman_urdu") {
     if (/contact|phone|whatsapp|number|rabta|call/i.test(q)) {
-      return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• **Phone / WhatsApp:** +92 323 7776107 (https://wa.me/923237776107)\n• Ya 'Talk to Human Agent' par click karke ticket bhejein.";
+      return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• Ya 'Talk to Human Agent' par click karke ticket bhejein.";
     }
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
-      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
+      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,500 credits/mo, Pro Engine (2.5x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 5,000 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 12,000 credits/mo, Deep Reasoning (8.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 25,000 credits/mo, Deep Reasoning, Web Search (150/day)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
-      return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 3.0x, Deep Reasoning 18.0x; Web Search +5 cr; Image +2 / PDF +4 / ZIP +5). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
+      return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 2.5x, Deep Reasoning 8.0x; Web Search +2 credits; Image +2 / PDF +1 / ZIP +1). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
     }
     return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 10 AI tools, Web Search ya account madad ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein ya support@jevexaai.com par email karein.";
   }
@@ -9690,23 +9149,23 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **zero overall daily credit spend cap**\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **5,000 credits/month** with **no wallet-wide daily limit**\n• **Core Engine (1.0x)** & **Pro Engine (2.5x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
+  }
+
+  if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|safepay|payfast/i.test(q)) {
+    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,500 credits/month, Pro Engine (2.5x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 5,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 12,000 credits/month, Deep Reasoning (8.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 25,000 credits/month, Deep Reasoning, Max Thinking, Web Search (150/day)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
   }
 
   if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
-    return "New JEVEXA accounts receive **100 free welcome credits** upon sign-up (no card required).\n• **Overall Daily Credit Spend Cap:** **Zero overall daily spend cap** on your available balance.\n• **Separate Per-Feature Quotas:** Specific rate-guarded features carry daily limits (e.g., Live Web Search: **15/day** Pro, **50/day** Max, **150/day** Ultra; Free cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day).";
+    return "New JEVEXA accounts receive **100 free welcome credits** upon sign-up (no card required).\n• There is no wallet-wide daily limit.\n• **Separate Per-Feature Quotas:** Specific rate-guarded features carry daily limits (e.g., Live Web Search: **15/day** Pro, **50/day** Max, **150/day** Ultra; Free cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day).";
   }
 
   if (/credit|token|balance|quota|rate limit|per message/i.test(q)) {
-    return "New JEVEXA accounts start with **100 free welcome credits** (no card required), and every response displays **Used credit** and **Remaining credit** right below the output.\n• **1 Credit Baseline:** 1 credit covers up to **500 tokens** on Core Engine (1.0x).\n• **Engines & Multipliers:** Core Engine (1.0x on Free+), Pro Engine (3.0x on Lite+), Deep Reasoning (18.0x on Max/Ultra).\n• **Add-ons:** Web Search (+5 cr/req · Pro 15/day, Max 50/day, Ultra 150/day), Image (+2 cr), PDF (+4 cr), ZIP (+5 cr).\n• **Daily Spend Cap:** **Zero overall daily spend cap** (separate per-feature daily limits apply where listed). See /pricing for details.";
-  }
-
-  if (/\b(?:lite|max|ultra|free)\b.*(?:cost|price|pricing|much|include)/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|safepay|payfast/i.test(q)) {
-    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 8,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
+    return "New JEVEXA accounts start with **100 free welcome credits** (no card required), and every response displays **Used credit** and **Remaining credit** right below the output.\n• **1 Credit Baseline:** 1 credit covers up to **1,000 tokens** on Core Engine (1.0x).\n• **Engines & Multipliers:** Core Engine (1.0x on Free+), Pro Engine (2.5x on Lite+), Deep Reasoning (8.0x on Max/Ultra).\n• **Add-ons:** Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day), Image (+2 credits), PDF (+1 credit), ZIP (+1 credit).\n• Separate daily feature limits apply where listed. See /pricing for details.";
   }
 
   if (/contact|phone|whatsapp|e-?mail|rabta|call/i.test(q)) {
-    return "JEVEXA Support (operated by Muhammad Maaz) is ready to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
+    return "JEVEXA Support (operated by Muhammad Maaz) is ready to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com";
   }
 
   if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|data|outreach|guest)\b/i.test(q)) {
@@ -9714,11 +9173,11 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/think|reasoning|model|search|upload|attachment|pdf|zip|file/i.test(q)) {
-    return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Core (1.0x, Free+), Pro (3.0x, Lite+), Deep/Ultra Reasoning (18.0x, Max/Ultra)\n• **Thinking Mode:** Off on Free/Lite · Low/Medium on Pro · High/Max on Max & Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+5 credits/request)\n• **Uploads:** Free supports up to 5 images (5 MB each); Lite+ unlocks PDF & ZIP archives.";
+    return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Core (1.0x, Free+), Pro (2.5x, Lite+), Deep Reasoning (8.0x, Max/Ultra)\n• **Thinking Mode:** Off on Free/Lite · Low/Medium on Pro · High/Max on Max & Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+2 credits/search)\n• **Uploads:** Free supports up to 5 images (5 MB each); Lite+ unlocks PDF & ZIP archives.";
   }
 
   if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
-    return "JEVEXA Support (operated by Muhammad Maaz) is ready to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com\n• Phone / WhatsApp: +92 323 7776107 (https://wa.me/923237776107)";
+    return "JEVEXA Support (operated by Muhammad Maaz) is ready to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com";
   }
 
   if (/login|signin|sign in|signup|sign up|register|account|password|forgot/i.test(q)) {
@@ -9754,10 +9213,12 @@ async function handleSupportAi(request, env) {
   // answers, never an LLM guess (LLM omitted Ultra pricing live,
   // and "email" matched the tools branch before contact).
   if (/contact|phone|whatsapp|rabta|e-?mail address|call (?:us|me|number)|number (?:kya|batao|do)/i.test(message)
-      || /\b(?:pricing|prices?|plans?|subscription|annual|discount|checkout)\b|kitne ka|qimat/i.test(message)) {
+      || /\b(?:pricing|prices?|plans?|subscription|annual|discount|checkout|lite|pro|max|ultra)\b|kitne ka|qimat/i.test(message)) {
     return json({ reply: generateContextualSupportResponse(message, history) });
   }
 
+  const verification = await verifyTurnstileGraceful(request, env, parsedBody.body?.turnstileToken);
+  if (!verification.ok || verification.skipped) return json({ reply: generateContextualSupportResponse(message, history) });
   const geminiApiKey = String(env.GEMINI_API_KEY || "").trim();
   const groqApiKey = String(env.GROQ_API_KEY || "").trim();
   const apiKey = String(env.OPENROUTER_API_KEY || "").trim();
@@ -9778,16 +9239,16 @@ LANGUAGE RULE: Always respond in ${detectedLang.label || "the exact language and
 
 ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
 - Tool Access: 6 tools work for guests WITHOUT sign-in (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management). 4 tools require a free sign-in (Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI).
-- Welcome Credits & Daily Caps: New accounts get **100 free welcome credits** (no card required). There is **ZERO overall daily credit spend cap** on your wallet balance. Separate per-feature daily limits apply only where specified (e.g., Live Web Search: 15/day Pro, 50/day Max, 150/day Ultra; Free tier cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day). NEVER claim a 15 cr/day wallet cap.
+- Welcome Credits & Daily Caps: New accounts get **100 free welcome credits** (no card required). There is **no wallet-wide daily limit** on your wallet balance. Separate per-feature daily limits apply only where specified (e.g., Live Web Search: 15/day Pro, 50/day Max, 150/day Ultra; Free tier cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day). NEVER claim a 15 credits/day wallet cap.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage (/refund-policy).
   * Free ($0): 100 welcome credits, Core Engine (1.0x), Thinking Off, Web Search locked, up to 5 images (5 MB).
-  * Lite ($5/mo, $48/yr): 1,000 credits/mo, Pro Engine (3.0x), Thinking Off, Images + PDF + ZIP unlocked.
-  * Pro ($15/mo, $144/yr): 3,500 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +5 cr/request).
-  * Max ($29/mo, $278.40/yr): 8,000 credits/mo, Deep Reasoning Engine (18.0x), High/Max Thinking, Web Search (50/day).
-  * Ultra ($49/mo, $470.40/yr): 15,000 credits/mo, Ultra Reasoning priority, Max Thinking, Web Search (150/day).
-- Credit billing: Token-weighted (1.0x / 3.0x / 18.0x) + Web Search (+5 cr/req) + attachments (+2 Image, +4 PDF, +5 ZIP). Used and remaining credits display after each response. Pending reservations can be checked in credit history. Escalate persistent holds to support.
+  * Lite ($5/mo, $48/yr): 1,500 credits/mo, Pro Engine (2.5x), Thinking Off, Images + PDF + ZIP unlocked.
+  * Pro ($15/mo, $144/yr): 5,000 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +2 credits/search).
+  * Max ($29/mo, $278.40/yr): 12,000 credits/mo, Deep Reasoning Engine (8.0x), High/Max Thinking, Web Search (50/day).
+  * Ultra ($49/mo, $470.40/yr): 25,000 credits/mo, Deep Reasoning, Max Thinking, Web Search (150/day).
+- Credit billing: Token-weighted (1.0x / 2.5x / 8.0x) + Web Search (+2 credits/search) + attachments (+2 Image, +1 PDF, +1 ZIP). Used and remaining credits display after each response. Pending reservations can be checked in credit history. Escalate persistent holds to support.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
-- Human support: Click 'Talk to Human Agent', email support@jevexaai.com, or Phone / WhatsApp +92 323 7776107 (https://wa.me/923237776107) (Response within 24 hours, Mon–Sat). JEVEXA DOES list this public phone/WhatsApp number — never deny it or claim no phone number is available. Never claim to be human or invent policies or unverified payment processor names.`;
+- Human support: Click 'Talk to Human Agent', email support@jevexaai.com (Response within 24 hours, Mon–Sat). JEVEXA DOES list this public phone/WhatsApp number — never deny it or claim no phone number is available. Never claim to be human or invent policies or unverified payment processor names.`;
 
   const executeSupportGroq = async () => {
     if (!groqApiKey) return false;
@@ -10060,12 +9521,9 @@ async function handleRapidGatewayWebhook(request, env) {
 
 // ---- Safepay sandbox checkout, manual activation fallback, and signed webhook ----
 const ANNUAL_PACKAGE_DISCOUNT = 0.2;
-const BILLING_PLANS = Object.freeze({
-  starter: { name: "Lite", monthlyPrice: 5, monthlyCredits: 1000 },
-  pro: { name: "Pro", monthlyPrice: 15, monthlyCredits: 3500 },
-  business: { name: "Max", monthlyPrice: 29, monthlyCredits: 8000 },
-  ultra: { name: "Ultra", monthlyPrice: 49, monthlyCredits: 15000 }
-});
+const BILLING_PLANS = Object.freeze(Object.fromEntries(
+  Object.values(PLANS_TRUTH).filter(plan => plan.monthlyPrice).map(plan => [plan.dbKey, plan])
+));
 
 function getAnnualPackagePrice(plan) {
   return Number((plan.monthlyPrice * 12 * (1 - ANNUAL_PACKAGE_DISCOUNT)).toFixed(2));
@@ -10434,7 +9892,7 @@ async function sbRequest(cfg, path, options = {}, useService = true) {
   }
 }
 
-async function getUserAccountTier(userId, cfg) {
+async function getUserAccountTier(userId, cfg, wallet = null) {
   if (!userId) return "free";
   try {
     const res = await sbRequest(
@@ -10443,6 +9901,7 @@ async function getUserAccountTier(userId, cfg) {
     );
     const rows = await readJsonResponse(res);
     if (res.ok && Array.isArray(rows) && rows.length > 0) {
+      if (wallet && Number.isFinite(rows[0]?.balance)) wallet.balance = rows[0].balance;
       return typeof rows[0]?.plan === "string" ? rows[0].plan.trim().toLowerCase() : "free";
     }
   } catch (_) {}
@@ -10947,8 +10406,8 @@ async function handleCreditReconcile(request, env) {
       if (status === "settled") {
         // Match the ledger and duplicate settlement RPC. Only return the total.
         const extra = usage?.extra_credits ?? 0;
-        if (Number.isSafeInteger(base) && base >= 0 && Number.isSafeInteger(extra)
-            && extra >= 0 && Number.isSafeInteger(base + extra)) {
+        if (Number.isFinite(base) && base >= 0 && Number.isSafeInteger(extra)
+            && extra >= 0 && base + extra <= Number.MAX_SAFE_INTEGER) {
           return json({ ok: true, requestId, status, released: false, chargedCredits: base + extra });
         }
       } else if (status === "released" || status === "reserved") {
@@ -11135,10 +10594,10 @@ function sanitizeSessionMessages(rawMessages) {
       if (m.role === "assistant" && m.meta && typeof m.meta === "object") {
         const cleanMeta = {};
         if (typeof m.meta.creditsUsed === "number" && Number.isFinite(m.meta.creditsUsed) && m.meta.creditsUsed >= 0) {
-          cleanMeta.creditsUsed = Math.round(m.meta.creditsUsed);
+          cleanMeta.creditsUsed = m.meta.creditsUsed;
         }
         if (typeof m.meta.remainingCredits === "number" && Number.isFinite(m.meta.remainingCredits) && m.meta.remainingCredits >= 0) {
-          cleanMeta.remainingCredits = Math.round(m.meta.remainingCredits);
+          cleanMeta.remainingCredits = m.meta.remainingCredits;
         }
         if (typeof m.meta.tier === "string") cleanMeta.tier = m.meta.tier.slice(0, 24);
         if (typeof m.meta.modelName === "string") cleanMeta.modelName = m.meta.modelName.slice(0, 64);
@@ -11543,7 +11002,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
     h1: "AI Chatbot &amp; <span class=\"text-gradient\">AI Assistant</span>",
     summary: "Chat across multiple AI model tiers inside one unified interface with conversation persistence and transparent per-response credit receipts.",
     bullets: [
-      "Switch between Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning (18.0x).",
+      "Switch between Core Engine (1.0x), Pro Engine (2.5x), and Deep Reasoning (8.0x).",
       "Analyze images on Free plans or PDF & ZIP documents on paid tiers.",
       "Inspect exact credit usage and remaining balance beneath every reply."
     ],
@@ -11801,6 +11260,11 @@ function withoutHomepageSchema(html) {
   return html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/gi, "");
 }
 
+function withoutChatOverlay(html) {
+  return html.replace(/<span id="chatTool"[\s\S]*?(?=<style id="critical-upgrade-modal-state")/, "")
+    .replace(/<script defer src="\/assets\/js\/credits\.min\.js[^"]*"><\/script>/, "");
+}
+
 async function applyToolSeoMetadata(response, seoMeta) {
   if (!seoMeta || !response || !response.ok) return response;
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
@@ -11899,12 +11363,12 @@ async function applyToolSeoMetadata(response, seoMeta) {
     const secRe = new RegExp(`<section\\b[^>]*id="${secId}"[^>]*>[\\s\\S]*?<\\/section>`, "i");
     updatedHtml = updatedHtml.replace(secRe, `<section hidden id="${secId}"></section>`);
   }
-  const keepWorkspaceSection = seoMeta.workspaceSectionId || null;
-  for (const toolSecId of ["contentTool", "crmTool", "outreachTool", "ocrTool", "socialTool", "analyticsTool", "teamTool", "workflowsTool", "dataTool"]) {
-    if (toolSecId === keepWorkspaceSection) continue;
-    const toolRe = new RegExp(`<section\\b[^>]*id="${toolSecId}"[^>]*>[\\s\\S]*?<\\/section>`, "i");
-    updatedHtml = updatedHtml.replace(toolRe, "");
-  }
+  // Remove each complete workspace, including sibling drawers and toolbars.
+  const keep = seoMeta.workspaceSectionId;
+  updatedHtml = updatedHtml.replace(/<div class="tool-workspace"[\s\S]*?(?=<div class="tool-workspace"|<section hidden id="how")/g,
+    block => keep && block.includes('id="' + keep + '"') ? block : "");
+  if (keep) updatedHtml = withoutChatOverlay(updatedHtml);
+  if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
   const headers = new Headers(response.headers);
   headers.delete("content-length");
@@ -11929,8 +11393,16 @@ async function applyAuthPageMetadata(response, routePath) {
     : isForgot || isRecovery
       ? "Recover or update your JEVEXA AI Studio account password securely."
       : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
-  const canonicalUrl = `${SITE_URL}${routePath}`;
-  let updatedHtml = html
+  const canonicalUrl = SITE_URL + routePath;
+  const mode = isSignup ? "signup" : isForgot ? "forgot" : "login";
+  const authMain = '<main id="main" class="public-page"><div class="container page-hero"><h1>' +
+    escapeHtml(pageTitle.split(" | ")[0]) + '</h1><p>' + escapeHtml(pageDesc) +
+    '</p><noscript>Enable JavaScript for secure sign-in, or email support@jevexaai.com.</noscript>' +
+    '<button class="btn btn-primary" type="button" data-auth-entry="' + mode + '">Open account form</button> <a href="/">Back to studio</a></div></main>';
+  let updatedHtml = withoutChatOverlay(html)
+    .replace(/<main id="main">[\s\S]*?<\/main>/, authMain)
+    .replace(/<body([^>]*)>/i, '<body$1 data-ssr-slim="true">')
+    .replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "")
     .replace(/href="#(home|features|how|faq)"/g, 'href="/#$1"')
     .replace('class="nav-link active" aria-current="page"', 'class="nav-link"')
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(pageTitle)}</title>`)
@@ -12025,7 +11497,7 @@ export default {
     }
 
     if (url.pathname === "/api/guest/status") {
-      return handleGuestStatus(request);
+      return handleGuestStatus(request, env);
     }
 
     if (url.pathname === "/api/guest/chat") {
@@ -12338,7 +11810,7 @@ export default {
             transformed: true,
             isHead: request.method === "HEAD",
             isLocalhost,
-            mime: null,
+            mime: "text/html; charset=utf-8",
             isHtml: true,
             cacheControl: "public, max-age=0, must-revalidate"
           });

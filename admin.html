@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="JEVEXA administrative operations portal for authorized staff to monitor contact inquiries and workspace platform status.">
 <meta name="theme-color" content="#0a0a1f">
@@ -835,7 +835,7 @@ loginForm.addEventListener('submit', async (e)=>{
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r15-20261214');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r29-20261218');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };

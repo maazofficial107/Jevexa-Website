@@ -16,7 +16,7 @@ test("Round8 brand: Organization/WebSite alternateName for exact name JEVEXA", a
   assert.deepEqual(org.alternateName, ["JEVEXA", "Jevexa"]);
   assert.equal(org.url, "https://jevexaai.com/");
   assert.equal(org.email, "support@jevexaai.com");
-  assert.equal(org.telephone, "+92 323 7776107");
+  assert.equal(org.telephone, undefined);
   // No invented social profiles: sameAs only once real profile URLs exist.
   assert.equal(org.sameAs, undefined);
   const site = graph.find((n) => n["@type"] === "WebSite");

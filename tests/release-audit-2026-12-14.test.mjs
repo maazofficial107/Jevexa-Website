@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
@@ -45,7 +46,7 @@ function createAuthEnv({ aiFetch = null, creditReleaseTracker = null } = {}) {
       return Response.json({ ok: true, released: true, balance: 100 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 2, balance: 98, status: "settled" });
+      return settledUsage(init, 100);
     }
     if (aiFetch) {
       const handled = await aiFetch(url, init);
@@ -134,8 +135,8 @@ test("#1 Social Media Assistant: strips prompt instructions, bans meta-hashtags,
 
   // Client social.js must render honest retry UI without silent fallback template
   const socialJs = await read("social.js");
-  assert.match(socialJs, /BANNED_META_HASHTAGS/);
-  assert.match(socialJs, /function stripPromptInstructions/);
+  assert.match(await read("social-copy.mjs"), /BANNED_META_HASHTAGS/);
+  assert.match(await read("social-copy.mjs"), /function stripPromptInstructions/);
   assert.match(socialJs, /socialRetryAction/);
   assert.match(socialJs, /Retry Generation/);
 });
@@ -317,7 +318,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
     assert.ok(footer.includes("Guest Tools (6)"), `${rel} footer missing Guest Tools`);
     assert.ok(footer.includes("Account Tools (4)"), `${rel} footer missing Account Tools`);
     assert.doesNotMatch(footer, /<h2>AI Tools<\/h2>/, `${rel} footer must not duplicate partial AI Tools block`);
-    assert.ok(footer.includes("https://wa.me/923237776107"), `${rel} footer must include verified WhatsApp support channel`);
+    assert.ok(footer.includes("@jevexaai ·"), `${rel} footer must include the official social handle`);
     normalizedFooters.add(footer.replace(/\s+/g, " ").trim());
   }
   assert.equal(normalizedFooters.size, 1, "All 20 HTML footers must match cleanly");
@@ -357,6 +358,14 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
         chat: { triesUsed: 0, limit: 3, remaining: 3 },
         content: { triesUsed: 0, limit: 3, remaining: 3 }
       }));
+      return;
+    }
+    if (pathname.startsWith("/tools/") || pathname === "/signup") {
+      const response = await worker.fetch(new Request("https://jevexaai.com" + pathname), {
+        ASSETS: { fetch: async () => new Response(await read("dist/index.html"), { headers: {"Content-Type": mimeTypes[".html"]} }) }
+      });
+      res.writeHead(response.status, {"Content-Type": mimeTypes[".html"]});
+      res.end((await response.text()).replace("<head>", '<head><script>window.testErrors=[]; window.addEventListener("error", e => window.testErrors.push(e.message));</script>'));
       return;
     }
     const relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
@@ -448,7 +457,7 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
     const returnedState = await evalJs(`(() => {
       const chat = document.getElementById('chatbotWindow');
       const style = getComputedStyle(chat);
-      const portals = document.querySelectorAll('.chat-history-dropdown-menu, .chat-select-menu').length;
+      const portals = document.querySelectorAll('.chat-history-dropdown-menu, .chat-select-menu:not([hidden])').length;
       const heroTitle = document.querySelector('.hero-title')?.textContent?.replace(/\\s+/g, ' ').trim();
       const navRect = document.getElementById('navbar')?.getBoundingClientRect();
       const badgeRect = document.querySelector('.hero-badge')?.getBoundingClientRect();
@@ -493,6 +502,42 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
       assert.ok(mob.scrollWidth <= mob.innerWidth + 1, `${width}px viewport horizontal overflow: ${mob.scrollWidth} > ${mob.innerWidth}`);
       assert.equal(mob.heroClear, true, `${width}px hero badge must sit below navbar`);
       assert.ok(mob.tabTouchHeight >= 44, `${width}px launcher filter tab height (${mob.tabTouchHeight}) must meet 44px touch target`);
+    }
+    // Use the production Worker transformation against the local asset fixture.
+    for (const route of ["/signup", "/tools/ocr-extractor", "/tools/business-analytics", "/tools/ai-chatbot"]) {
+      await send("Page.navigate", { url: baseUrl + route });
+      await evalJs("new Promise(r => { if (document.readyState === 'complete') setTimeout(r, 600); else window.addEventListener('load', () => setTimeout(r, 600), {once:true}); })");
+      assert.equal(await evalJs("location.pathname"), route);
+      if (route === "/signup") {
+        assert.equal(await evalJs('document.querySelectorAll(".tool-workspace, #chatbotWindow, .hero").length'), 0);
+        assert.equal(await evalJs('document.querySelector("#loginModal")?.classList.contains("open")'), true);
+      } else if (route.endsWith("ocr-extractor")) {
+        assert.equal(await evalJs('document.querySelectorAll(".tool-workspace").length'), 1);
+        assert.equal(await evalJs('!!document.querySelector("#ocrTool")'), true);
+      } else if (route.endsWith("analytics")) {
+        assert.deepEqual(await evalJs('({errors:window.testErrors,open:document.getElementById("analyticsWorkspace").classList.contains("open"),loaded:!!window.JEVEXA_ANALYTICS})'),{errors:[], open:true,loaded:true});
+        await evalJs('document.querySelector("#analyticsTabManual").click()');
+        for (const amount of [1234, 9898]) {
+          await evalJs('{ const input = document.querySelector("#analyticsInputRevenue"); input.value = "' + amount + '"; input.dispatchEvent(new Event("input", {bubbles:true})); }');
+          await evalJs('new Promise(r => setTimeout(r, 300))');
+          assert.deepEqual(await evalJs("window.testErrors"), []);
+          const revenue = await evalJs('document.querySelector("#analyticsMetricMrr").textContent');
+          assert.ok(revenue.replaceAll(",", "").includes(String(amount)), revenue);
+        }
+        await evalJs('window.JEVEXA_ANALYTICS.runReport()');
+        assert.equal(await evalJs('document.getElementById("analyticsGenerateBtn").disabled'), false);
+        assert.equal(await evalJs('document.getElementById("analyticsCreditReceipt").dataset.usedCredits'), "0");
+      } else {
+        for (const width of [375, 1280]) {
+          await send("Emulation.setDeviceMetricsOverride", { width, height: 840, deviceScaleFactor: 1, mobile: width === 375 });
+          await evalJs('new Promise(r => setTimeout(r, 350))');
+          for (const id of ["chatTierTrigger", "chatThinkingTrigger", "chatTierTrigger"]) {
+            const opened = await evalJs('(() => { const el = document.getElementById("' + id + '"); const b = el.getBoundingClientRect(); if (!el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))) return "covered"; el.click(); return el.getAttribute("aria-expanded"); })()');
+            assert.equal(opened, "true", id + " at " + width + " was " + opened);
+          }
+          await evalJs('document.getElementById("chatTierTrigger").click()');
+        }
+      }
     }
   } finally {
     try { ws?.close(); } catch { /* ignore */ }

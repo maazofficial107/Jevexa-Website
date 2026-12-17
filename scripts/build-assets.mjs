@@ -147,9 +147,12 @@ async function buildAssets() {
     }
     const baseName = fileName.replace(/\.js$/i, "");
     await esbuild.build({
-      entryPoints: [srcPath],
+      ...(fileName === "credits.js" ? {
+        stdin: { contents: 'import * as policy from "./credit-policy.mjs"; window.JEVEXA_CREDIT_POLICY = policy;\n' + fs.readFileSync(srcPath, "utf8"), resolveDir: rootDir },
+        format: "iife"
+      } : { entryPoints: [srcPath] }),
       outfile: path.join(assetsJsDir, `${baseName}.min.js`),
-      bundle: false,
+      bundle: ["credits.js", "social.js"].includes(fileName),
       minify: true,
       charset: "utf8",
       legalComments: "none",

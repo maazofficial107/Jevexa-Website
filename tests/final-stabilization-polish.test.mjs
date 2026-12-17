@@ -384,8 +384,8 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     assert.equal(activeCheckout.freeHidden, true);
 
     for (const [plan, monthly, annual, credits] of [
-      ["lite", "5.00", "48.00", "1,000"], ["pro", "15.00", "144.00", "3,500"],
-      ["max", "29.00", "278.40", "8,000"], ["ultra", "49.00", "470.40", "15,000"]
+      ["lite", "5.00", "48.00", "1,500"], ["pro", "15.00", "144.00", "5,000"],
+      ["max", "29.00", "278.40", "12,000"], ["ultra", "49.00", "470.40", "25,000"]
     ]) {
       for (const cycle of ["monthly", "annual"]) {
         await cdp.eval(`document.querySelector('[data-checkout-plan="${plan}"]').click();document.querySelector('[data-checkout-cycle="${cycle}"]').click()`);

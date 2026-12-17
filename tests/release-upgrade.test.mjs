@@ -1,3 +1,4 @@
+import { settledUsage, verification, guestGuard } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -27,7 +28,7 @@ test("Release 1: Zero daily credit spend cap lets Free users spend freely from b
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 84 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 84 });
+      return settledUsage(options, 85);
     }
     if (url.hostname === "api.groq.com") {
       return Response.json({
@@ -51,7 +52,7 @@ test("Release 1: Zero daily credit spend cap lets Free users spend freely from b
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.reply, "Spent freely without daily cap.");
-    assert.equal(data.remainingCredits, 84);
+    assert.equal(data.remainingCredits, 84.9);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -59,8 +60,11 @@ test("Release 1: Zero daily credit spend cap lets Free users spend freely from b
 
 test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/content enforce 3-try limit", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  const guard = guestGuard();
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    const guarded = guard(url, options);
+    if (guarded) return guarded;
     if (url.hostname === "api.groq.com") {
       return Response.json({
         choices: [{ message: { content: "Guest preview response" } }],
@@ -72,18 +76,15 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
 
   try {
     // Guest chat tries 1..3 succeed, 4th returns 403 guest_limit_reached
-    const ipHeaders = { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" };
-    // Guest allowance is per-browser cookie (round 3): simulate a cookie jar
-    // so shared IPs do not consume a fresh visitor's tries.
-    let guestCookie = "";
+    const ipHeaders = { "cf-turnstile-response": "token", "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" };
     for (let i = 1; i <= 3; i++) {
       const res = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
         method: "POST",
-        headers: guestCookie ? { ...ipHeaders, Cookie: guestCookie } : ipHeaders,
+        headers: ipHeaders,
         body: JSON.stringify({ message: `Try ${i}` })
-      }), baseEnv);
+      }), { ...baseEnv, ...verification });
       assert.equal(res.status, 200);
-      guestCookie = (res.headers.get("Set-Cookie") || "").split(";")[0] || guestCookie;
+
       const data = await res.json();
       assert.equal(data.guestMode, true);
       assert.equal(data.triesUsed, i);
@@ -91,9 +92,9 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
     }
     const blockedChat = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
       method: "POST",
-      headers: { ...ipHeaders, Cookie: guestCookie },
+      headers: ipHeaders,
       body: JSON.stringify({ message: "Try 4" })
-    }), baseEnv);
+    }), { ...baseEnv, ...verification });
     assert.equal(blockedChat.status, 403);
     const blockedData = await blockedChat.json();
     assert.equal(blockedData.code, "guest_limit_reached");
@@ -103,7 +104,7 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
       method: "POST",
       headers: ipHeaders,
       body: JSON.stringify({ topic: "Launch announcement", type: "blog", tone: "professional", length: "short" })
-    }), baseEnv);
+    }), { ...baseEnv, ...verification });
     assert.equal(contentRes.status, 200);
     const contentData = await contentRes.json();
     assert.equal(contentData.guestMode, true);
@@ -211,8 +212,8 @@ test("Release 4: Auth UI isolation, forgot password flow, scroll preservation, /
 
   // 3. Dedicated /security route & honest support & credit explainer
   assert.match(securityHtml, /Security &amp; <span class="gradient-text">Data Protection<\/span>/);
-  assert.match(indexHtml, /1 Credit = 500 Tokens/);
-  assert.match(indexHtml, /wa\.me\/923237776107/);
+  assert.match(indexHtml, /1 credit = 1,000 tokens/);
+  assert.doesNotMatch(indexHtml, /7776107/);
   assert.doesNotMatch(supportJs, /setTimeout\(async[\s\S]*?2000\)/);
 
   // 4. Analytics math (+6% / +15% / +25%), Social word-boundary snippet & no fake 96% Impact, Data Management cleanup

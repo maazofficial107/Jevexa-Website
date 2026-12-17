@@ -334,6 +334,13 @@
         return isNaN(n) ? 0 : n;
     }
 
+    function getForecastHorizonLabel(timeframe) {
+        if (timeframe === '7d') return 'Next 7-Day Projected Revenue';
+        if (timeframe === '30d') return 'Next 30-Day Projected Revenue';
+        if (timeframe === '1y') return 'Next 12-Month Projected Revenue';
+        return '30 / 60 / 90-Day Projected Revenue';
+    }
+
     // Mathematical KPI Engine
     function calculateMetrics(presetKey, timeframe) {
         // Manual mode wins: the user explicitly entered these numbers, so a
@@ -378,13 +385,6 @@
         const conservative = Math.round(revenue * 1.06);
         const expected = Math.round(revenue * 1.15);
         const aggressive = Math.round(revenue * 1.25);
-
-    function getForecastHorizonLabel(timeframe) {
-        if (timeframe === '7d') return 'Next 7-Day Projected Revenue';
-        if (timeframe === '30d') return 'Next 30-Day Projected Revenue';
-        if (timeframe === '1y') return 'Next 12-Month Projected Revenue';
-        return '30 / 60 / 90-Day Projected Revenue';
-    }
 
         const totalChannelOrders = Array.isArray(preset.channels)
             ? preset.channels.reduce((acc, ch) => acc + (Number(ch.orders) || 0), 0)
@@ -432,7 +432,7 @@
 
         const report = {
             health_score: ltvCac >= 5 ? 92 : (ltvCac >= 3 ? 87 : (netMargin >= 20 ? 82 : 74)),
-            executive_summary: `Sample preset (${preset.businessType.toUpperCase()}) shows LTV/CAC of ${ltvCac}x, AOV of ${formatCurrency(b.aov || computedAov, state.activeCurrency)} (${totalChannelOrders || b.customers} orders) vs ARPU of ${formatCurrency(computedArpu, state.activeCurrency)}/buyer, and a ${netMargin}% net profit margin over ${tfLabel.toLowerCase()}.`,
+            executive_summary: `This sample business (${preset.businessType.toUpperCase()}) shows LTV/CAC of ${ltvCac}x, AOV of ${formatCurrency(b.aov || computedAov, state.activeCurrency)} (${totalChannelOrders || b.customers} orders) vs ARPU of ${formatCurrency(computedArpu, state.activeCurrency)}/buyer, and a ${netMargin}% net profit margin over ${tfLabel.toLowerCase()}.`,
             top_strengths: preset.strengths,
             top_risks: preset.risks,
             forecast: {
@@ -1893,6 +1893,16 @@
     }
 
     // Sync Manual Input Fields
+    function readManualInputs() {
+        state.manualMetrics.revenue = parseNum(el.inputRevenue?.value);
+        state.manualMetrics.expenses = parseNum(el.inputExpenses?.value);
+        state.manualMetrics.adSpend = parseNum(el.inputAdSpend?.value);
+        state.manualMetrics.customers = parseNum(el.inputCustomers?.value);
+        state.manualMetrics.newCustomers = parseNum(el.inputNewCustomers?.value);
+        state.manualMetrics.churned = parseNum(el.inputChurned?.value);
+        state.manualMetrics.aov = parseNum(el.inputAov?.value);
+    }
+
     function syncManualInputs() {
         const m = state.manualMetrics;
         if (el.inputRevenue) el.inputRevenue.value = m.revenue;
@@ -1965,6 +1975,21 @@
     // AI Executive Forecast Call
     async function runAnalyticsReport() {
         if (state.isAnalyzing) return;
+        try {
+            await generateForecast();
+        } catch (error) {
+            if (el.status) el.status.textContent = 'Could not calculate this forecast. Check your figures and retry.';
+            console.warn('Forecast calculation failed', error);
+        } finally {
+            state.isAnalyzing = false;
+            if (el.generateBtn) {
+                el.generateBtn.disabled = false;
+                el.generateBtn.innerHTML = '<i class="fas fa-chart-line"></i> Generate Executive Forecast';
+            }
+        }
+    }
+
+    async function generateForecast() {
         state.isAnalyzing = true;
         if (el.generateBtn) {
             el.generateBtn.disabled = true;
@@ -1978,10 +2003,11 @@
         const presetKey = el.presetSelect ? el.presetSelect.value : state.activePreset;
         const timeframe = el.timeframeSelect ? el.timeframeSelect.value : state.activeTimeframe;
 
-        const session = await getSession();
+        updateAllViews();
+        const session = await Promise.race([getSession(), new Promise(resolve => setTimeout(() => resolve(null), 4000))]);
         if (!session) {
             // Local calculation for guest demo
-            setTimeout(() => {
+            {
                 updateAllViews();
                 const reportCard = document.getElementById('analyticsReportCard');
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(reportCard, 0, {
@@ -1989,17 +2015,12 @@
                     allowZero: true,
                     note: 'Local fallback engine'
                 });
-                state.isAnalyzing = false;
-                if (el.generateBtn) {
-                    el.generateBtn.disabled = false;
-                    el.generateBtn.innerHTML = '<i class="fas fa-chart-line"></i> Generate Executive Forecast';
-                }
                 if (el.status) {
                     el.status.textContent = 'KPIs and scenario forecasts updated! (Sign in to sync with cloud wallet)';
                     el.status.className = 'analytics-status-msg success';
                 }
                 window.showToast?.('Business Analytics report updated!');
-            }, 300);
+            }
             return;
         }
 
@@ -2011,11 +2032,6 @@
                 allowZero: true,
                 note: 'Offline local engine (no charge)'
             });
-            state.isAnalyzing = false;
-            if (el.generateBtn) {
-                el.generateBtn.disabled = false;
-                el.generateBtn.innerHTML = '<i class="fas fa-chart-line"></i> Generate Executive Forecast';
-            }
             if (el.status) {
                 el.status.textContent = 'You are currently offline — KPIs updated locally (0 credits charged). Reconnect for Cloud AI.';
                 el.status.className = 'analytics-status-msg info';
@@ -2037,7 +2053,7 @@
         };
 
         const analyticsController = new AbortController();
-        const analyticsTimeoutId = setTimeout(() => analyticsController.abort(), 35000);
+        const analyticsTimeoutId = setTimeout(() => analyticsController.abort(), 28000);
         try {
             const res = await fetch('/api/analytics/report', {
                 method: 'POST',
@@ -2078,7 +2094,7 @@
             renderDataTable();
             const reportCard = document.getElementById('analyticsReportCard');
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const analyticsCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
+            const analyticsCharged = usage?.used ?? (Number.isFinite(result.charged_credits) ? result.charged_credits : (Number.isFinite(result.credits_used) ? result.credits_used : null));
             const analyticsRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(reportCard, analyticsCharged, {
                 id: 'analyticsCreditReceipt',
@@ -2127,11 +2143,6 @@
             window.showToast?.('Analytics updated locally (local fallback).');
         } finally {
             clearTimeout(analyticsTimeoutId);
-            state.isAnalyzing = false;
-            if (el.generateBtn) {
-                el.generateBtn.disabled = false;
-                el.generateBtn.innerHTML = '<i class="fas fa-chart-line"></i> Generate Executive Forecast';
-            }
         }
     }
 
@@ -2163,13 +2174,7 @@
                 if (el.paneDemo) el.paneDemo.hidden = tab !== 'demo';
 
                 if (tab === 'manual') {
-                    state.manualMetrics.revenue = parseNum(el.inputRevenue?.value);
-                    state.manualMetrics.expenses = parseNum(el.inputExpenses?.value);
-                    state.manualMetrics.adSpend = parseNum(el.inputAdSpend?.value);
-                    state.manualMetrics.customers = parseNum(el.inputCustomers?.value);
-                    state.manualMetrics.newCustomers = parseNum(el.inputNewCustomers?.value);
-                    state.manualMetrics.churned = parseNum(el.inputChurned?.value);
-                    state.manualMetrics.aov = parseNum(el.inputAov?.value);
+                    readManualInputs();
                 }
 
                 updateAllViews();
@@ -2300,16 +2305,10 @@
         ];
         manualInputs.forEach(inp => {
             if (inp) {
-                bindSafe(inp, 'input', () => {
+                inp.addEventListener('input', () => {
                     state.activeTab = 'manual';
                     state.isDemoLoaded = false;
-                    state.manualMetrics.revenue = parseNum(el.inputRevenue?.value);
-                    state.manualMetrics.expenses = parseNum(el.inputExpenses?.value);
-                    state.manualMetrics.adSpend = parseNum(el.inputAdSpend?.value);
-                    state.manualMetrics.customers = parseNum(el.inputCustomers?.value);
-                    state.manualMetrics.newCustomers = parseNum(el.inputNewCustomers?.value);
-                    state.manualMetrics.churned = parseNum(el.inputChurned?.value);
-                    state.manualMetrics.aov = parseNum(el.inputAov?.value);
+                    readManualInputs();
                     updateAllViews();
                 });
             }

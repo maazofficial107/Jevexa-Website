@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import worker from "../worker.js";
+import worker, {calculateUsageCredits} from "../worker.js";
 
 function readLocalVars(text) {
   const values = new Map();
@@ -209,7 +209,7 @@ try {
   const schemaResponse = await api("/rest/v1/", { key: serviceKey, headers: { Accept: "application/openapi+json" } });
   const schema = await readJson(schemaResponse);
   const requiredRpcs = {
-    jevexa_credit_quote: "p_service,p_estimated_tokens",
+    jevexa_guest_limit: "p_hash,p_tool",
     jevexa_credit_reserve: "p_user_id,p_request_id,p_service,p_estimated_tokens",
     jevexa_credit_release: "p_user_id,p_request_id",
     jevexa_credit_settle: "p_user_id,p_request_id,p_usage_tokens,p_extra_credits,p_metadata",
@@ -231,13 +231,13 @@ try {
   );
   const pricing = new Map(pricingRows.map(row => [row.service_key, row]));
   let rateIssues = 0;
-  const expectedRates = { ai_chat: 1, ai_chat_pro: 3, ai_chat_max: 18, ai_chat_ultra: 18,
-    content_generation: null, mini_crm: null, email_outreach: null, document_ocr: null, social_assistant: null,
-    business_analytics: null, workflow_automation: null, data_management: null };
-  for (const [name, fixed] of Object.entries(expectedRates)) {
+  const expectedRates = { ai_chat: 1, ai_chat_pro: 2.5, ai_chat_max: 8, ai_chat_ultra: 8,
+    content_generation: 1, mini_crm: 1, email_outreach: 1, document_ocr: 1, social_assistant: 1,
+    business_analytics: 1, workflow_automation: 1, data_management: 1 };
+  for (const [name, rate] of Object.entries(expectedRates)) {
     const row = pricing.get(name);
     if (!row?.enabled || !["available", "partial"].includes(row.integration_status) ||
-        row.fixed_credits !== fixed || row.credits_per_1000_tokens !== (fixed === null ? 1 : null)) {
+        row.fixed_credits !== null || row.credits_per_1000_tokens !== rate) {
       console.error("UNVERIFIED Unexpected usage rate for", name, !row ? "missing" : !row.enabled ? "disabled" : "mismatch");
       rateIssues++;
     }
@@ -246,7 +246,7 @@ try {
     console.error(`READ_ONLY_PREFLIGHT=blocked tables=${unavailable} functions=${rpcIssues} prices=${rateIssues}. No fixtures created.`);
     process.exit(1);
   }
-  passed("six RPC argument sets, eight metered services and fixed pricing for all chat tiers");
+  passed("six RPC argument sets, eight metered services and fractional pricing for all chat tiers");
   if (process.argv.includes("--legacy-read-check")) {
     const billingPermissionProbe = await api("/rest/v1/billing_orders?select=id&limit=0", {
       key: serviceKey
@@ -414,27 +414,28 @@ try {
   for (const outcome of outcomes) {
     if (outcome.response.ok && outcome.payload?.ok === true && outcome.payload.status === "reserved") {
       reservations.set(outcome.requestId, userA.id);
-      assert.equal(outcome.payload.reserved_credits, 50);
+      assert.equal(outcome.payload.reserved_credits, 0.1);
     }
   }
   const succeeded = outcomes.filter(outcome => outcome.response.ok && outcome.payload?.ok === true);
-  const insufficient = outcomes.filter(outcome =>
-    outcome.response.ok && outcome.payload?.ok === false && outcome.payload.error === "insufficient_credits"
-  );
-  assert.equal(succeeded.length, 2, "Exactly two concurrent 50-credit reservations should succeed.");
-  assert.equal(insufficient.length, 1, "The third concurrent reservation must be insufficient.");
+  assert.equal(succeeded.length, 3);
   assert.equal((await getRows(
-    `/rest/v1/user_credits?select=balance&user_id=eq.${userA.id}`,
-    userA.token,
-    anonKey
-  ))[0].balance, 0);
-  passed("three concurrent reservations serialize; exactly two succeed and one is insufficient");
+    '/rest/v1/user_credits?select=balance&user_id=eq.' + userA.id,
+    userA.token, anonKey
+  ))[0].balance, 99.7);
+  const [toSettle, toRelease, unaffordable] = succeeded;
+  const refused = await callRpc("jevexa_credit_settle", {
+    p_user_id: userA.id, p_request_id: unaffordable.requestId, p_usage_tokens: 100000,
+    p_metadata: {charged_credits: 100}
+  });
+  assert.equal(refused.payload?.error, "insufficient_credits");
+  reservations.delete(unaffordable.requestId);
+  passed("three concurrent holds serialize and an unaffordable settlement releases its hold");
 
-  const [toSettle, toRelease] = succeeded;
   const settlement = await callRpc("jevexa_credit_settle", {
     p_user_id: userA.id,
     p_request_id: toSettle.requestId,
-    p_usage_tokens: 1000
+    p_usage_tokens: 1000, p_metadata: {charged_credits: 1}
   });
   assert.equal(settlement.response.ok, true);
   assert.equal(settlement.payload?.ok, true);
@@ -453,7 +454,7 @@ try {
   const duplicateSettlement = await callRpc("jevexa_credit_settle", {
     p_user_id: userA.id,
     p_request_id: toSettle.requestId,
-    p_usage_tokens: 1000
+    p_usage_tokens: 1000, p_metadata: {charged_credits: 1}
   });
   assert.equal(duplicateSettlement.payload?.duplicate, true);
   assert.equal(duplicateSettlement.payload.charged_credits, 1);
@@ -499,13 +500,13 @@ try {
   assert.ok(duplicateOutcomes.every(outcome => outcome.response.ok && outcome.payload?.ok === true));
   assert.equal(duplicateOutcomes.filter(outcome => outcome.payload.duplicate === false).length, 1);
   assert.equal(duplicateOutcomes.filter(outcome => outcome.payload.duplicate === true).length, 1);
-  assert.equal(duplicateOutcomes.find(outcome => outcome.payload.duplicate === false).payload.reserved_credits, 50);
+  assert.equal(duplicateOutcomes.find(outcome => outcome.payload.duplicate === false).payload.reserved_credits, 0.1);
   const duplicateUserBalance = await getRows(
     `/rest/v1/user_credits?select=balance&user_id=eq.${userB.id}`,
     userB.token,
     anonKey
   );
-  assert.equal(duplicateUserBalance[0].balance, 50);
+  assert.equal(duplicateUserBalance[0].balance, 99.9);
   const duplicateRequestRelease = await callRpc("jevexa_credit_release", {
     p_user_id: userB.id,
     p_request_id: duplicateRequestId
@@ -627,8 +628,8 @@ try {
     assert.ok(livePayload.providerUsed === "OpenRouter", "Provider mismatch.");
     assert.ok(livePayload.reply.trim().length > 0);
     assert.ok(Number.isInteger(livePayload.totalTokens) && livePayload.totalTokens > 0);
-    assert.equal(livePayload.creditsCharged, 1);
-    assert.ok(Number.isInteger(livePayload.creditsRemaining) && livePayload.creditsRemaining >= 0);
+    assert.equal(livePayload.creditsCharged, calculateUsageCredits({totalTokens: livePayload.totalTokens}).credits);
+    assert.ok(Number.isFinite(livePayload.creditsRemaining) && livePayload.creditsRemaining >= 0);
     assert.equal(livePayload.usageEstimated, false);
     const liveLedger = await getRows(
       `/rest/v1/credit_transactions?select=amount,request_id,metadata&user_id=eq.${userB.id}&request_id=eq.${liveRequestId}`,
@@ -638,7 +639,7 @@ try {
     assert.equal(liveLedger.length, 1);
     assert.equal(liveLedger[0].amount, -livePayload.creditsCharged);
     assert.equal(liveLedger[0].metadata?.total_tokens, livePayload.totalTokens);
-    passed("real OpenRouter Lite request recorded measured tokens and charged one fixed credit");
+    passed("real OpenRouter Lite request recorded measured tokens and charged the exact fractional amount");
   } else {
     console.log("SKIP real OpenRouter Worker request. No provider opt-in.");
   }

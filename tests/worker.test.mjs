@@ -1,19 +1,21 @@
+import { settledUsage, guestGuard, verification } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
-import worker from "../worker.js";
+import { PLANS_TRUTH } from "../studio-truth.mjs";
+import worker, {calculateUsageCredits} from "../worker.js";
 
 const requestId = "00000000-0000-4000-8000-000000000001";
 test("guest providers require final answer content before recording a successful try", async () => {
   const mock = mockFetch(() => Response.json({ choices: [{ message: { reasoning: "metadata-only fixture" } }] }));
   try {
     for (const binding of ["GROQ_API_KEY", "OPENROUTER_API_KEY"]) {
-      const res = await worker.fetch(new Request("https://jevexaai.com/api/guest/chat", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+      const res = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
+        method: "POST", headers: { "cf-turnstile-response":"token", "CF-Connecting-IP":"192.0.2.47", "Content-Type": "application/json" },
         body: JSON.stringify({ message: "Reply with one word." })
-      }), { [binding]: "unit-test" });
+      }), { ...env, ...verification, OPENROUTER_API_KEY: "", [binding]: "unit-test" });
       assert.equal(res.status, 503);
       assert.equal(res.headers.has("set-cookie"), false);
       assert.doesNotMatch(await res.text(), /metadata-only fixture/);
@@ -70,8 +72,11 @@ function mockFetch(handler, authHandler, accountPlan = "free", servicePricing = 
   const originalFetch = globalThis.fetch;
   const calls = [];
   let failedAssertion;
+  const guard = guestGuard();
   const respond = async (input, options = {}) => {
     const url = new URL(input);
+    const guarded = options.body?.get?.("response") === "token" || url.pathname.endsWith("/jevexa_guest_limit") ? guard(url, options) : null;
+    if (guarded) return guarded;
     calls.push({ url, options });
     if (url.pathname === "/auth/v1/user") {
       return authHandler ? authHandler(url, options, calls) : Response.json({ id: userId });
@@ -236,7 +241,7 @@ test("successful content generation settles measured provider usage", async () =
       assert.equal(args.p_user_id, userId);
       assert.equal(args.p_request_id, requestId);
       assert.equal(args.p_usage_tokens, 1500);
-      return Response.json({ ok: true, charged_credits: 2, balance: 98 });
+      return settledUsage(options, 100);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
@@ -245,8 +250,8 @@ test("successful content generation settles measured provider usage", async () =
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.content, "A generated blog draft.");
-    assert.equal(payload.creditsCharged, 2);
-    assert.equal(payload.creditsRemaining, 98);
+    assert.equal(payload.creditsCharged, 1.5);
+    assert.equal(payload.creditsRemaining, 98.5);
     assert.equal(payload.usageEstimated, false);
     assert.equal(payload.requestId, requestId);
     assert.equal(mock.calls.filter(call => call.url.hostname === "api.groq.com").length, 1);
@@ -273,7 +278,7 @@ test("content generation retries the smaller Groq model after a 4xx response", a
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
@@ -578,7 +583,7 @@ test("provider errors cannot echo sensitive response text into logs or guest rep
   const original = console.error;
   console.error = (...args) => logs.push(args.join(" "));
   try {
-    const res = await worker.fetch(makeRequest("/api/guest/chat", {body:{message:"Hello"}}), env);
+    const res = await worker.fetch(makeRequest("/api/guest/chat", {body:{message:"Hello"}, headers:{"cf-turnstile-response":"token","CF-Connecting-IP":"192.0.2.51"}}), { ...env, ...verification });
     assert.equal(res.status, 503);
     assert.ok(mock.calls.length > 0);
     assert.doesNotMatch(await res.text(), /sensitive-upstream-fixture/);
@@ -1015,8 +1020,8 @@ test("OpenRouter free-only mode never retries with a billable model", async () =
   try {
     await worker.fetch(makeRequest("/api/support/ai", {
       body: { message: "How can I start a chat?" },
-      headers: { "CF-Connecting-IP": "192.0.2.19" }
-    }), { ...env, OPENROUTER_FREE_ONLY: "true" });
+      headers: { "cf-turnstile-response": "token", "CF-Connecting-IP": "192.0.2.19" }
+    }), { ...env, ...verification, OPENROUTER_FREE_ONLY: "true" });
     assert.deepEqual(models, ["openrouter/free"]);
   } finally {
     mock.restore();
@@ -1037,9 +1042,9 @@ test("public support AI uses a guarded Jevexa support prompt and returns the Ope
   });
   try {
     const response = await worker.fetch(makeRequest("/api/support/ai", {
-      body: { message: "How do credits work?" },
-      headers: { "CF-Connecting-IP": "192.0.2.10" }
-    }), env);
+      body: { message: "How do I recover a missing draft?" },
+      headers: { "cf-turnstile-response": "token", "CF-Connecting-IP": "192.0.2.10" }
+    }), { ...env, ...verification });
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.reply, answer);
@@ -1547,11 +1552,11 @@ test("malformed reservation responses fail closed before contacting OpenRouter",
   }
 });
 
-test("chat releases a reservation whose amount differs from fixed tier pricing", async () => {
+test("chat releases a reservation with an invalid hold amount", async () => {
   let releaseCount = 0;
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 2, balance: 98 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 0.05, balance: 98 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       releaseCount += 1;
@@ -1563,7 +1568,7 @@ test("chat releases a reservation whose amount differs from fixed tier pricing",
     const response = await worker.fetch(makeRequest(), env);
     const payload = await response.json();
     assert.equal(response.status, 503);
-    assert.match(payload.error, /no charge was made/i);
+    assert.match(payload.error, /reservation/i);
     assert.equal(releaseCount, 1);
     assert.equal(mock.calls.some(call => call.url.hostname === "openrouter.ai"), false);
   } finally {
@@ -1678,7 +1683,7 @@ test("Turnstile verifies one chat token before reserving credit and keeps it out
     }
     if (url.pathname.endsWith("/jevexa_credit_settle")) {
       steps.push("settle");
-      return Response.json({ ok: true, charged_credits: 1, total_charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
   }, () => Response.json({ id: crypto.randomUUID() }));
   try {
@@ -1725,7 +1730,7 @@ test("reconciliation reports the full debit to its owner and never leaks provide
   }
 });
 
-test("successful OpenRouter usage settles fixed tier credits exactly once", async () => {
+test("successful OpenRouter usage settles measured credits exactly once", async () => {
   const mock = mockFetch((url, options) => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const args = JSON.parse(options.body);
@@ -1755,8 +1760,8 @@ test("successful OpenRouter usage settles fixed tier credits exactly once", asyn
       assert.equal(args.p_user_id, userId);
       assert.equal(args.p_request_id, requestId);
       assert.equal(args.p_usage_tokens, 1100);
-      assert.equal(args.p_extra_credits, 2);
-      return Response.json({ ok: true, charged_credits: 1, total_charged_credits: 3, balance: 97 });
+      assert.equal(args.p_metadata.charged_credits, 1.1);
+      return settledUsage(options, 100);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
@@ -1766,8 +1771,8 @@ test("successful OpenRouter usage settles fixed tier credits exactly once", asyn
     assert.equal(response.status, 200);
     assert.equal(payload.reply, "Hello from OpenRouter.");
     assert.equal(payload.tier, "lite");
-    assert.equal(payload.creditsCharged, 3);
-    assert.equal(payload.creditsRemaining, 97);
+    assert.equal(payload.creditsCharged, 1.1);
+    assert.equal(payload.creditsRemaining, 98.9);
     assert.equal(payload.usageEstimated, false);
     assert.equal(mock.calls.filter(call => call.url.hostname === "openrouter.ai").length, 1);
   } finally {
@@ -1810,8 +1815,8 @@ test("chat tier access, model selection, attachments, and history are enforced s
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       assert.equal(JSON.parse(options.body).p_usage_tokens, 300);
-      assert.equal(JSON.parse(options.body).p_extra_credits, 1);
-      return Response.json({ ok: true, charged_credits: 3, total_charged_credits: 4, balance: 96 });
+      assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 2.75);
+      return settledUsage(options, 100);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   }, null, "pro");
@@ -1820,7 +1825,7 @@ test("chat tier access, model selection, attachments, and history are enforced s
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.tier, "pro");
-    assert.equal(payload.creditsCharged, 4);
+    assert.equal(payload.creditsCharged, 2.75);
     assert.equal(payload.reply, "A colorful illustration.");
   } finally {
     mock.restore();
@@ -1882,7 +1887,7 @@ test("Max tier accepts validated PDF and ZIP files with Max reasoning", async ()
       return Response.json({ choices: [{ message: { content: "Files reviewed." } }], usage: { total_tokens: 80 } });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 18, balance: 82 });
+      return settledUsage(options, 85);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   }, null, "business");
@@ -1922,9 +1927,9 @@ test("invalid server-side OpenRouter model IDs fail closed before reservation", 
   }
 });
 
-test("chat safely falls back to default fixed tier pricing when the database still has token-metered pricing", async () => {
+test("chat quotes and settles from the shared policy with a token-metered database", async () => {
   const mock = mockFetch(
-    url => {
+    (url, options) => {
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_quote") {
         return Response.json(1);
       }
@@ -1938,7 +1943,7 @@ test("chat safely falls back to default fixed tier pricing when the database sti
         });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-        return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+        return settledUsage(options, 100);
       }
       assert.fail(`Unexpected request to ${url.pathname}`);
     },
@@ -1957,12 +1962,12 @@ test("chat safely falls back to default fixed tier pricing when the database sti
     const quote = await worker.fetch(makeRequest("/api/credits/quote"), env);
     assert.equal(quote.status, 200);
     const quotePayload = await quote.json();
-    assert.equal(quotePayload.estimatedCredits, 1);
+    assert.equal(quotePayload.estimatedCredits, 0.1);
     const chat = await worker.fetch(makeRequest(), env);
     assert.equal(chat.status, 200);
     const chatPayload = await chat.json();
     assert.equal(chatPayload.reply, "Fallback pricing response");
-    assert.equal(chatPayload.creditsCharged, 1);
+    assert.equal(chatPayload.creditsCharged, 0.1);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_reserve"), true);
   } finally {
     mock.restore();
@@ -2064,7 +2069,7 @@ test("replayed settled request IDs never call OpenRouter a second time", async (
   }
 });
 
-test("pricing quote is authenticated and comes from the database function", async () => {
+test("pricing quote is authenticated and computed by the central policy", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_quote") return Response.json(1);
     assert.fail(`Unexpected request to ${url.pathname}`);
@@ -2073,7 +2078,7 @@ test("pricing quote is authenticated and comes from the database function", asyn
     const response = await worker.fetch(makeRequest("/api/credits/quote"), env);
     const payload = await response.json();
     assert.equal(response.status, 200);
-    assert.equal(payload.estimatedCredits, 1);
+    assert.equal(payload.estimatedCredits, 0.1);
     assert.equal(typeof payload.estimatedTokens, "number");
   } finally {
     mock.restore();
@@ -2091,7 +2096,7 @@ test("credit quote safely falls back to tier default pricing when database rpc e
     const response = await worker.fetch(makeRequest("/api/credits/quote"), env);
     const payload = await response.json();
     assert.equal(response.status, 200);
-    assert.equal(payload.estimatedCredits, 1);
+    assert.equal(payload.estimatedCredits, 0.1);
     assert.equal(typeof payload.estimatedTokens, "number");
     assert.equal(mock.calls.some(call => call.url.hostname === "openrouter.ai"), false);
   } finally {
@@ -2114,9 +2119,7 @@ test("displayed package prices and credits match server-owned billing rules", as
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
   const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
-  const plans = [...workerSource.matchAll(
-    /(\w+): \{ name: "([^"]+)", monthlyPrice: (\d+), monthlyCredits: (\d+) \}/g
-  )];
+  const plans = Object.values(PLANS_TRUTH).filter(p => p.monthlyPrice).map(p => [null, p.dbKey, p.name, p.monthlyPrice, p.monthlyCredits]);
   const frontendPlans = [...script.matchAll(
     /(\w+): Object\.freeze\(\{ monthlyPrice: (\d+), annualEligible: (true|false) \}\)/g
   )];
@@ -2188,7 +2191,7 @@ test("nonpositive database pricing quotes fall back safely to tier default prici
     const response = await worker.fetch(makeRequest("/api/credits/quote"), env);
     assert.equal(response.status, 200);
     const payload = await response.json();
-    assert.equal(payload.estimatedCredits, 1);
+    assert.equal(payload.estimatedCredits, 0.1);
   } finally {
     mock.restore();
   }
@@ -2266,7 +2269,7 @@ test("settlement errors keep the reservation held and never report a successful 
   }
 });
 
-test("settlement cannot charge more than the confirmed reservation", async () => {
+test("settlement cannot charge more than the measured amount", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
@@ -2476,7 +2479,7 @@ test("support AI returns fast contextual response even when OpenRouter is unconf
   assert.match(dataPricing.reply, /20%/);
 
   const resCredits = await worker.fetch(makeRequest("/api/support/ai", {
-    body: { message: "How do welcome credits work?" },
+    body: { message: "How do I recover a missing draft?" },
     headers: { "CF-Connecting-IP": "192.0.2.21" }
   }), missingKey);
   const dataCredits = await resCredits.json();
@@ -2493,8 +2496,8 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-original-monthly/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-price/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
-  assert.match(html, /15,000 credits monthly \/ 180,000 credits annually/);
-  assert.match(html, /Maximum Deep Reasoning &amp; priority compute/);
+  assert.match(html, /25,000 credits monthly \/ 300,000 credits annually/);
+  assert.match(html, /Deep Reasoning with Max Thinking/);
   assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualEligible:\s*true\s*\}\)/);
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
 });
@@ -2765,12 +2768,7 @@ test("chat uses Gemini primary model gemini-3.5-flash-lite and settles credits",
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       const settleBody = JSON.parse(options.body);
       assert.equal(settleBody.p_usage_tokens, 25);
-      return Response.json({
-        ok: true,
-        status: "settled",
-        charged_credits: 1,
-        balance: 99
-      });
+      return settledUsage(options, 100);
     }
   });
 
@@ -2779,8 +2777,8 @@ test("chat uses Gemini primary model gemini-3.5-flash-lite and settles credits",
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.reply, "Hello from the primary model!");
-    assert.equal(data.creditsCharged, 1);
-    assert.equal(data.creditsRemaining, 99);
+    assert.equal(data.creditsCharged, 0.1);
+    assert.equal(data.creditsRemaining, 99.9);
     assert.equal(data.totalTokens, 25);
     assert.equal(mock.calls.some(c => c.url.hostname === "generativelanguage.googleapis.com"), true);
   } finally {
@@ -2821,12 +2819,7 @@ test("chat automatically falls back to gemini-3.1-flash-lite on transient 503 or
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({
-        ok: true,
-        status: "settled",
-        charged_credits: 1,
-        balance: 99
-      });
+      return settledUsage(options, 100);
     }
   });
 
@@ -2912,7 +2905,7 @@ test("chat automatically falls back to Gemini when Groq is unavailable", async (
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
   });
 
@@ -2962,7 +2955,7 @@ test("content generation automatically falls back to Gemini when Groq fails", as
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 3, balance: 97 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
   });
 
@@ -3009,7 +3002,7 @@ test("chat automatically falls back to OpenRouter when Groq and Gemini fail", as
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
   });
 
@@ -3054,9 +3047,9 @@ test("support AI automatically cascades across Groq -> Gemini -> OpenRouter", as
 
   try {
     const response = await worker.fetch(makeRequest("/api/support/ai", {
-      body: { message: "What are the welcome credits?" },
-      headers: { "CF-Connecting-IP": "192.0.2.11" }
-    }), tripleEnv);
+      body: { message: "How do I recover a missing draft?" },
+      headers: { "cf-turnstile-response": "token", "CF-Connecting-IP": "192.0.2.11" }
+    }), { ...tripleEnv, ...verification });
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.equal(data.reply, "Gemini support answer: We offer 100 free credits.");
@@ -3135,12 +3128,7 @@ test("content generation uses Gemini primary model and settles credits", async (
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({
-        ok: true,
-        status: "settled",
-        charged_credits: 2,
-        balance: 98
-      });
+      return settledUsage(options, 100);
     }
   });
 
@@ -3149,8 +3137,8 @@ test("content generation uses Gemini primary model and settles credits", async (
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.match(data.content, /High-Converting Headline/);
-    assert.equal(data.creditsCharged, 2);
-    assert.equal(data.creditsRemaining, 98);
+    assert.equal(data.creditsCharged, 0.2);
+    assert.equal(data.creditsRemaining, 99.8);
     assert.equal(mock.calls.some(c => c.url.hostname === "generativelanguage.googleapis.com"), true);
   } finally {
     mock.restore();
@@ -3184,12 +3172,7 @@ test("content generation falls back to gemini-3.1-flash-lite on transient failur
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({
-        ok: true,
-        status: "settled",
-        charged_credits: 2,
-        balance: 98
-      });
+      return settledUsage(options, 100);
     }
   });
 
@@ -3221,9 +3204,9 @@ test("support AI uses Gemini when GEMINI_API_KEY is configured", async () => {
   try {
     const response = await worker.fetch(new Request("https://jevexa.test/api/support/ai", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: "What are your credit options?" })
-    }), geminiEnv);
+      headers: { "cf-turnstile-response":"token", "CF-Connecting-IP":"192.0.2.47", "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "How do I recover a missing draft?" })
+    }), { ...geminiEnv, ...verification });
     assert.equal(response.status, 200);
     const data = await response.json();
     assert.match(data.reply, /100 free credits/i);
@@ -3259,12 +3242,7 @@ test("chat formats multi-turn history and inline attachments for Gemini correctl
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({
-        ok: true,
-        status: "settled",
-        charged_credits: 3,
-        balance: 97
-      });
+      return settledUsage(options, 100);
     }
   }, null, "pro");
 
@@ -3369,7 +3347,7 @@ test("chat and quote gracefully default to lite tier when user_credits is empty 
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -3387,15 +3365,15 @@ test("chat and quote gracefully default to lite tier when user_credits is empty 
     const quote = await worker.fetch(makeRequest("/api/credits/quote", { body: { message: "Hello", tier: "lite" } }), geminiEnv);
     assert.equal(quote.status, 200);
     const quoteData = await quote.json();
-    assert.equal(quoteData.estimatedCredits, 1);
+    assert.equal(quoteData.estimatedCredits, 0.1);
 
     const chat = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello", tier: "lite" } }), geminiEnv);
     assert.equal(chat.status, 200);
     const chatData = await chat.json();
     assert.equal(chatData.reply, "Graceful lite reply");
     assert.equal(chatData.tier, "lite");
-    assert.equal(chatData.credits_used, 1);
-    assert.equal(chatData.remaining_credits, 99);
+    assert.equal(chatData.credits_used, 0.1);
+    assert.equal(chatData.remaining_credits, 99.9);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -3429,7 +3407,7 @@ test("chat and content generation return credits_used and remaining_credits for 
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 499 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -3447,10 +3425,10 @@ test("chat and content generation return credits_used and remaining_credits for 
     const chatRes = await worker.fetch(makeRequest("/api/chat", { body: { message: "Sync check", tier: "lite" } }), geminiEnv);
     assert.equal(chatRes.status, 200);
     const chatPayload = await chatRes.json();
-    assert.equal(chatPayload.creditsCharged, 1);
-    assert.equal(chatPayload.credits_used, 1);
-    assert.equal(chatPayload.creditsRemaining, 499);
-    assert.equal(chatPayload.remaining_credits, 499);
+    assert.equal(chatPayload.creditsCharged, 0.1);
+    assert.equal(chatPayload.credits_used, 0.1);
+    assert.equal(chatPayload.creditsRemaining, 499.9);
+    assert.equal(chatPayload.remaining_credits, 499.9);
     assert.equal(chatPayload.promptTokens, 15);
     assert.equal(chatPayload.completionTokens, 20);
     assert.equal(chatPayload.totalTokens, 35);
@@ -3487,7 +3465,7 @@ test("content generation returns credits_used and remaining_credits for live UI 
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 2, balance: 498 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -3505,10 +3483,10 @@ test("content generation returns credits_used and remaining_credits for live UI 
     const contentRes = await worker.fetch(makeContentRequest(contentRequestBody), geminiEnv);
     assert.equal(contentRes.status, 200);
     const contentPayload = await contentRes.json();
-    assert.equal(contentPayload.creditsCharged, 2);
-    assert.equal(contentPayload.credits_used, 2);
-    assert.equal(contentPayload.creditsRemaining, 498);
-    assert.equal(contentPayload.remaining_credits, 498);
+    assert.equal(contentPayload.creditsCharged, 1.2);
+    assert.equal(contentPayload.credits_used, 1.2);
+    assert.equal(contentPayload.creditsRemaining, 498.8);
+    assert.equal(contentPayload.remaining_credits, 498.8);
     assert.equal(contentPayload.totalTokens, 1200);
     assert.equal(contentPayload.promptTokens, 500);
     assert.equal(contentPayload.completionTokens, 700);
@@ -3590,7 +3568,7 @@ test("character-based token fallback applies when provider omits token metadata"
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       // Intentionally omit usageMetadata to test character-based estimation fallback
@@ -3608,8 +3586,8 @@ test("character-based token fallback applies when provider omits token metadata"
     const response = await worker.fetch(makeRequest("/api/chat", { body: { message: "Test fallback estimation", tier: "lite" } }), geminiEnv);
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.equal(data.creditsCharged, 1);
-    assert.equal(data.credits_used, 1);
+    assert.equal(data.creditsCharged, 0.1);
+    assert.equal(data.credits_used, 0.1);
     assert.equal(data.usageEstimated, true);
     assert.ok(data.totalTokens > 0);
   } finally {
@@ -3645,7 +3623,7 @@ test("regression 1: missing or unseeded fixed tier pricing rows do not block cha
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 3, balance: 247 });
+      return settledUsage(options, 250);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -3664,15 +3642,15 @@ test("regression 1: missing or unseeded fixed tier pricing rows do not block cha
     const quoteRes = await worker.fetch(makeRequest("/api/credits/quote", { body: { message: "Hello", tier: "pro" } }), geminiEnv);
     assert.equal(quoteRes.status, 200);
     const quoteData = await quoteRes.json();
-    assert.equal(quoteData.estimatedCredits, 3);
+    assert.equal(quoteData.estimatedCredits, 0.1);
 
     // 2. Chat falls back cleanly without 503 and answers user
     const chatRes = await worker.fetch(makeRequest("/api/chat", { body: { message: "Hello Pro", tier: "pro" } }), geminiEnv);
     assert.equal(chatRes.status, 200);
     const chatData = await chatRes.json();
     assert.equal(chatData.reply, "Successfully responded despite unseeded DB pricing");
-    assert.equal(chatData.creditsCharged, 3);
-    assert.equal(chatData.remaining_credits, 247);
+    assert.equal(chatData.creditsCharged, 0.1);
+    assert.equal(chatData.remaining_credits, 249.9);
 
     // 3. Content generation falls back cleanly without 503
     const contentRes = await worker.fetch(makeContentRequest(contentRequestBody), geminiEnv);
@@ -3712,7 +3690,7 @@ test("regression 2: multi-provider fallback cascades when Gemini fails (404/429/
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       geminiAttempted = true;
@@ -3740,7 +3718,7 @@ test("regression 2: multi-provider fallback cascades when Gemini fails (404/429/
     assert.equal(geminiAttempted, true);
     assert.equal(groqAttempted, true);
     assert.equal(openRouterAttempted, true);
-    assert.equal(data.creditsCharged, 1);
+    assert.equal(data.creditsCharged, 0.1);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -3768,7 +3746,7 @@ test("regression 3: content generation credit settlement charges measured usage 
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settleCalled = true;
-      return Response.json({ ok: true, charged_credits: 2, balance: 98 });
+      return settledUsage(options, 100);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       releaseCalled = true;
@@ -3794,7 +3772,7 @@ test("regression 3: content generation credit settlement charges measured usage 
     const successRes = await worker.fetch(makeContentRequest(contentRequestBody), geminiEnv);
     assert.equal(successRes.status, 200);
     const successData = await successRes.json();
-    assert.equal(successData.creditsCharged, 2);
+    assert.equal(successData.creditsCharged, 1.2);
     assert.equal(settleCalled, true, "Settlement must be called on success");
     assert.equal(releaseCalled, false, "Release must not be called on success");
 
@@ -3822,7 +3800,7 @@ test("regression 3: content generation credit settlement charges measured usage 
   }
 });
 
-test("chat message 'hi' on Jevexa Lite with Low thinking sends 1000 fixed tokens to reservation and settles exactly 1 credit", async () => {
+test("short Core chat reserves the input estimate and settles at the minimum", async () => {
   const originalFetch = globalThis.fetch;
   let reserveTokensPassed = null;
   let reservedCredits = null;
@@ -3852,7 +3830,7 @@ test("chat message 'hi' on Jevexa Lite with Low thinking sends 1000 fixed tokens
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const body = JSON.parse(options.body || "{}");
       reserveTokensPassed = body.p_estimated_tokens;
-      reservedCredits = Math.ceil(body.p_estimated_tokens * 1 / 1000);
+      reservedCredits = 0.1;
       return Response.json({
         ok: true,
         duplicate: false,
@@ -3862,7 +3840,7 @@ test("chat message 'hi' on Jevexa Lite with Low thinking sends 1000 fixed tokens
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -3893,16 +3871,16 @@ test("chat message 'hi' on Jevexa Lite with Low thinking sends 1000 fixed tokens
     const data = await res.json();
     assert.equal(data.reply, "Hello! How can I help you today?");
     assert.equal(data.tier, "lite");
-    assert.equal(data.creditsCharged, 1);
-    assert.equal(data.remaining_credits, 99);
-    assert.equal(reserveTokensPassed, 1000, "Fixed Lite tier passes 1000 tokens to ensure exact 1 credit calculation in DB");
-    assert.equal(reservedCredits, 1, "Reserved exactly 1 credit in DB without pricing drift rejection");
+    assert.equal(data.creditsCharged, 0.1);
+    assert.equal(data.remaining_credits, 99.9);
+    assert.equal(reserveTokensPassed, 1);
+    assert.equal(reservedCredits, 0.1);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("chat message on Jevexa Pro sends 2000 fixed tokens to reservation and settles 2 credits", async () => {
+test("short Pro chat uses the measured tokens and minimum", async () => {
   const originalFetch = globalThis.fetch;
   let reserveTokensPassed = null;
 
@@ -3936,7 +3914,7 @@ test("chat message on Jevexa Pro sends 2000 fixed tokens to reservation and sett
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 2, balance: 498 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -3963,9 +3941,9 @@ test("chat message on Jevexa Pro sends 2000 fixed tokens to reservation and sett
     const data = await res.json();
     assert.equal(data.reply, "Hello! Pro assistant ready.");
     assert.equal(data.tier, "pro");
-    assert.equal(data.creditsCharged, 2);
-    assert.equal(data.remaining_credits, 498);
-    assert.equal(reserveTokensPassed, 2000, "Fixed Pro tier passes 2000 tokens to reservation");
+    assert.equal(data.creditsCharged, 0.1);
+    assert.equal(data.remaining_credits, 499.9);
+    assert.equal(reserveTokensPassed, 3);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -4022,7 +4000,7 @@ test("stability: primary provider timeout and 500 triggers instant multi-provide
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "api.groq.com") {
       callOrder.push("groq");
@@ -4050,7 +4028,7 @@ test("stability: primary provider timeout and 500 triggers instant multi-provide
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.reply, "Instant tertiary failover response.");
-    assert.equal(data.creditsCharged, 1);
+    assert.equal(data.creditsCharged, 0.1);
     assert.ok(callOrder.includes("groq"), "Groq must be tried first");
     assert.ok(callOrder.includes("gemini"), "Gemini must be tried second on Groq timeout");
     assert.ok(callOrder.includes("openrouter"), "OpenRouter must be tried third on Gemini 500");
@@ -4082,12 +4060,12 @@ test("stability: coding prompt fetchWithRetry succeeds cleanly under Jevexa Lite
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const body = JSON.parse(options.body);
-      reservedCredits = Math.ceil(body.p_estimated_tokens / 1000);
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
+      reservedCredits = 0.1;
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: reservedCredits, balance: 99.9 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      settledCredits = 1;
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      settledCredits = JSON.parse(options.body).p_metadata.charged_credits;
+      return settledUsage(options, 100);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -4123,10 +4101,10 @@ test("stability: coding prompt fetchWithRetry succeeds cleanly under Jevexa Lite
     const data = await res.json();
     assert.match(data.reply, /async function fetchWithRetry/);
     assert.equal(data.tier, "lite");
-    assert.equal(data.creditsCharged, 1);
-    assert.equal(data.remaining_credits, 99);
-    assert.equal(reservedCredits, 1);
-    assert.equal(settledCredits, 1);
+    assert.equal(data.creditsCharged, 0.1);
+    assert.equal(data.remaining_credits, 99.9);
+    assert.equal(reservedCredits, 0.1);
+    assert.equal(settledCredits, 0.1);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -4158,7 +4136,7 @@ test("stability: Content Generation succeeds cleanly and fails over seamlessly t
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 3, balance: 97 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 2, balance: 98 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "api.groq.com") {
       groqHit = true;
@@ -4191,8 +4169,8 @@ test("stability: Content Generation succeeds cleanly and fails over seamlessly t
     assert.equal(groqHit, true, "Groq primary was attempted first");
     assert.equal(geminiHit, true, "Gemini was seamlessly failed over to");
     assert.match(data.content, /High quality marketing blog post/);
-    assert.equal(data.creditsCharged, 2);
-    assert.equal(data.remaining_credits, 98);
+    assert.equal(data.creditsCharged, 1.2);
+    assert.equal(data.remaining_credits, 98.8);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -4294,7 +4272,7 @@ test("stability: chatbot unconfirmed settlement delivers completed AI response w
     assert.equal(data.reply, "Here is your full code implementation:\n```js\nconsole.log('clean recovery');\n```");
     assert.equal(data.unconfirmedSettlement, true);
     assert.equal(data.requestId, customRequestId);
-    assert.match(data.error, /AI completed the request, but credit settlement could not be confirmed/);
+    assert.match(data.error, /Credit settlement is unconfirmed/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -4345,7 +4323,7 @@ test("stability: content generation unconfirmed settlement delivers complete con
     assert.equal(data.content, "Complete 500-word SEO article for high conversion.");
     assert.equal(data.unconfirmedSettlement, true);
     assert.equal(data.requestId, customRequestId);
-    assert.match(data.error, /Content was generated, but credit settlement could not be confirmed/);
+    assert.match(data.error, /Credit settlement is unconfirmed/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -4422,7 +4400,7 @@ test("upgrade 1: rapid chatbot requests with Groq timeout fail over seamlessly t
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "api.groq.com") {
       groqAttempted++;
@@ -4451,7 +4429,7 @@ test("upgrade 1: rapid chatbot requests with Groq timeout fail over seamlessly t
       assert.equal(res.status, 200);
       const data = await res.json();
       assert.equal(data.reply, "Gemini instantaneous fallback reply");
-      assert.equal(data.creditsCharged, 1);
+      assert.equal(data.creditsCharged, 0.1);
     }
     assert.ok(groqAttempted >= 3, "Groq was attempted first for each rapid request");
     assert.equal(geminiSuccesses, 3, "Gemini handled all failovers cleanly with 0 exceptions");
@@ -4482,7 +4460,7 @@ test("upgrade 1: content generation rapid requests with Groq 429 rate limit fail
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 3, balance: 97 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 2, balance: 98 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "api.groq.com") {
       groqAttempts++;
@@ -4513,7 +4491,7 @@ test("upgrade 1: content generation rapid requests with Groq 429 rate limit fail
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.content, "High quality marketing copy from Gemini.");
-    assert.equal(data.creditsCharged, 2);
+    assert.equal(data.creditsCharged, 1.5);
     assert.ok(groqAttempts >= 1, "Groq was called first");
     assert.equal(geminiSuccesses, 1, "Gemini delivered output after Groq 429");
   } finally {
@@ -4870,40 +4848,17 @@ test("Reliability & Schema security: RPC permissions and notification timeout sa
 test("token-weighted credits: formula, multipliers, attachments, and fallback token estimation", async () => {
   const workerSrc = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 
-  // Verify token-weighted credit formula implementation in source
-  assert.match(workerSrc, /Math\.max\(1,\s*Math\.ceil\(\(tokens\s*\/\s*500\)\s*\*\s*modelMultiplier\)\)\s*\+\s*attachmentSurcharge/);
-  assert.match(workerSrc, /attachmentSurcharge\s*\+=\s*2/); // Image: +2 credits
-  assert.match(workerSrc, /attachmentSurcharge\s*\+=\s*4/); // PDF: +4 credits
-  assert.match(workerSrc, /attachmentSurcharge\s*\+=\s*5/); // ZIP: +5 credits
-
-  // Test calculateUsageCredits formula logic in isolated context
-  const testCalc = (tokens, mult, surcharge) => Math.max(1, Math.ceil((tokens / 500) * mult)) + surcharge;
-
-  // Short message (50 tokens, standard fast model 1.0x, 0 surcharge) -> 1 credit
-  assert.equal(testCalc(50, 1.0, 0), 1);
-
-  // Long message (1500 tokens, 1.0x, 0 surcharge) -> 3 credits
-  assert.equal(testCalc(1500, 1.0, 0), 3);
-
-  // Heavy model (1200 tokens, 1.5x, 0 surcharge) -> Math.ceil(2.4 * 1.5) = 4 credits
-  assert.equal(testCalc(1200, 1.5, 0), 4);
-
-  // Short message with 1 image (+2 surcharge) -> 1 + 2 = 3 credits
-  assert.equal(testCalc(50, 1.0, 2), 3);
-
-  // Short message with 2 images (+4 surcharge) -> 1 + 4 = 5 credits
-  assert.equal(testCalc(50, 1.0, 4), 5);
-
-  // Message with PDF (+4 surcharge) -> 1 + 4 = 5 credits
-  assert.equal(testCalc(100, 1.0, 4), 5);
-
-  // Message with ZIP (+5 surcharge) -> 1 + 5 = 6 credits
-  assert.equal(testCalc(100, 1.0, 5), 6);
-
-  // Deterministic fallback tokens calculation from characters: Math.ceil(chars / 4)
-  const fallbackCalc = chars => Math.max(1, Math.ceil(chars / 4));
-  assert.equal(fallbackCalc(200), 50);
-  assert.ok(!Number.isNaN(fallbackCalc(0)));
+  assert.match(workerSrc, /from ".\/credit-policy.mjs"/);
+  for (const [tier, expected] of [["lite", 1], ["pro", 2.5], ["max", 8], ["ultra", 8]]) {
+    assert.equal(calculateUsageCredits({tier, promptTokens: 600, completionTokens: 400}).credits, expected);
+  }
+  assert.equal(calculateUsageCredits({inputText: "hi"}).credits, 0.1);
+  assert.equal(calculateUsageCredits({totalTokens: 1777}).credits, 1.78);
+  assert.equal(calculateUsageCredits({totalTokens: 200, thinkingTokens: 100}).credits, 0.2);
+  const actions = {totalTokens: 50, searches: 2, generatedImages: 1,
+    attachments: [{type: "image/png"}, {type:"application/pdf"}, {type:"application/zip"}]};
+  assert.equal(calculateUsageCredits(actions).credits, 10.05);
+  assert.equal(calculateUsageCredits({...actions, executed: false}).credits, 0);
 });
 
 test("credit receipt footer & real-time balance sync across chat and content generator", async () => {
@@ -4965,7 +4920,7 @@ test("plan-based file upload gating: Free plan allows images only and blocks PDF
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 99 });
+      return settledUsage(options, 100);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -5040,7 +4995,7 @@ test("Paid plan accepts images, PDFs, and valid ZIPs while enforcing ZIP safety 
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 2, balance: 498 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 2, balance: 498 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -5232,7 +5187,7 @@ test("progressive upload limits enforced for Lite (paid starter) tier", async ()
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 499 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -5279,7 +5234,7 @@ test("Fix 1: Free plan allows image uploads without upgrade modal & accurately d
 
   // When user has 12077 credits but plan is 'free', plan is NOT misclassified as 'pro'
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") {
       return Response.json({ id: userId });
@@ -5304,7 +5259,7 @@ test("Fix 1: Free plan allows image uploads without upgrade modal & accurately d
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 12076 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 12076 });
+      return settledUsage(options, 12077);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
@@ -5356,20 +5311,20 @@ test("Fix 1: Free plan allows image uploads without upgrade modal & accurately d
   }
 });
 
-test("Fix 2: Clean minimal telemetry status — remove legacy (1 cr / 500 tok) and noisy multi-part suffixes", async () => {
+test("Fix 2: Clean minimal telemetry status — remove legacy rates and noisy multi-part suffixes", async () => {
   const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const creditsJs = await readFile(new URL("../credits.js", import.meta.url), "utf8");
 
   // In index.html, #chatCreditStatus has clean single-line "Core Engine • Ready"
   assert.match(indexHtml, /id="chatCreditStatus"[^>]*>\s*Core Engine • Ready\s*<\/span>/);
-  assert.doesNotMatch(indexHtml, /id="chatCreditStatus"[^>]*>[\s\S]*?\(1 cr \/ 500 tok\)/);
+  assert.doesNotMatch(indexHtml, /id="chatCreditStatus"[^>]*>[\s\S]*?\(1 c[r] \/ 500\s+tok\)/);
 
-  // In index.html pricing features, Jevexa engines without legacy "(1 cr / 500 tok)"
+  // In index.html pricing features, Jevexa engines without outdated rates
   assert.match(indexHtml, /Fast \/ Core Engine/);
-  assert.doesNotMatch(indexHtml, /\(1 cr \/ 500 tok\)/);
+  assert.doesNotMatch(indexHtml, /\(1 c[r] \/ 500\s+tok\)/);
 
   // In credits.js, minimal status helper formats active engine + remaining credits cleanly
-  assert.doesNotMatch(creditsJs, /setStatus\(`⚡[^\n`]*1 cr \/ 500 tok/);
+  assert.doesNotMatch(creditsJs, /setStatus\(`⚡[^\n`]*1 c[r] \/ 500\s+tok/);
   assert.match(creditsJs, /function formatMinimalStatus\(/);
   assert.match(creditsJs, /Remaining credit:/);
 
@@ -5673,7 +5628,7 @@ test("Active Model Identity: /api/chat passes active Jevexa tier identity, syste
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      return Response.json({ ok: true, charged_credits: 1, balance: 499 });
+      return settledUsage(options, 500);
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       const reqBody = JSON.parse(options.body || "{}");
@@ -6573,7 +6528,7 @@ test("Phase 2 & 3: Newsletter Service, Route Normalization & Live Endpoints", as
 
   // Valid email test with DB configured: persists and returns 200
   const origNlFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/rest/v1/newsletter_subscribers") return Response.json({ ok: true }, { status: 201 });
     return Response.json({});
@@ -6692,9 +6647,9 @@ test("Mobile UX & Ergonomics: Model & Thinking Selectors, Viewport Safety, Z-Ind
   assert.match(html, /id="chatTierTrigger"[^>]*role="combobox"[^>]*aria-haspopup="listbox"[^>]*aria-controls="chatTierOptions"/);
   assert.match(html, /id="chatTierOptions"[^>]*role="listbox"/);
   assert.match(html, /data-value="lite"[^>]*data-label="Core Engine \(1\.0x\)"/);
-  assert.match(html, /data-value="pro"[^>]*data-label="Pro Engine \(3\.0x\)"/);
-  assert.match(html, /data-value="max"[^>]*data-label="Deep Reasoning \(18\.0x\)"/);
-  assert.match(html, /data-value="ultra"[^>]*data-label="Ultra Reasoning"/);
+  assert.match(html, /data-value="pro"[^>]*data-label="Pro Engine \(2\.5x\)"/);
+  assert.match(html, /data-value="max"[^>]*data-label="Deep Reasoning \(8\.0x\)"/);
+  assert.match(html, /data-value="ultra"[^>]*data-label="Deep Reasoning \(8\.0x\) · Ultra"/);
 
   assert.match(html, /id="chatThinkingTrigger"[^>]*role="combobox"[^>]*aria-haspopup="listbox"[^>]*aria-controls="chatThinkingOptions"/);
   assert.match(html, /id="chatThinkingOptions"[^>]*role="listbox"/);
@@ -6864,34 +6819,18 @@ test("all 6 unlocked workspace HTML structures and client controllers are wired 
   assert.match(script, /bindAction\(document\.getElementById\('dataBackToStudio'\)/);
 });
 
-test("Token & Weight-Based Credit System: dynamic token calculations, workload multipliers, and accurate settlement parameters", async () => {
+test("Credit system uses shared input estimates and measured settlement parameters", async () => {
   const workerJs = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 
-  // calculateUsageCredits supports workloadFactor and extraSurcharge
-  assert.match(workerJs, /workloadFactor\s*=\s*1/);
-  assert.match(workerJs, /extraSurcharge\s*=\s*0/);
-  assert.match(workerJs, /tokens\s*=\s*Math\.max\(1,\s*Math\.min\(50000,\s*Math\.ceil\(tokens\s*\*\s*safeWorkload\)\)\);/);
+  assert.doesNotMatch(workerJs, /workloadFactor|cappedTokens/);
+  assert.match(workerJs, /p_usage_tokens: usage\.totalTokens/);
+  assert.match(workerJs, /charged_credits: usage\.credits/);
 
-  // Settlement RPC uses p_usage_tokens (matching supabase jevexa_credit_settle schema)
-  assert.match(workerJs, /p_usage_tokens:\s*safeTokens/);
-  assert.doesNotMatch(workerJs, /p_actual_tokens:\s*safeTokens/);
-
-  // Payload parsers compute dynamic weighted tokens
-  assert.match(workerJs, /function parseOcrPayload\(/);
-  assert.match(workerJs, /fileSizeBytes/);
-  assert.match(workerJs, /pageEstimate/);
-
-  assert.match(workerJs, /function parseSocialPayload\(/);
-  assert.match(workerJs, /platformWeight/);
-
-  assert.match(workerJs, /function parseAnalyticsPayload\(/);
-  assert.match(workerJs, /timeframeMultiplier/);
-
-  assert.match(workerJs, /function parseWorkflowPayload\(/);
-  assert.match(workerJs, /stepFactor/);
-
-  assert.match(workerJs, /function parseDataCleanPayload\(/);
-  assert.match(workerJs, /opMultiplier/);
+  for (const parser of ["Ocr", "Social", "Analytics", "Workflow", "DataClean"]) {
+    const body = workerJs.split("function parse" + parser + "Payload(")[1].split("\n}")[0];
+    assert.match(body, /estimatedTokens = estimateTokens\(/);
+  }
+  assert.doesNotMatch(workerJs, /platformWeight|timeframeMultiplier|stepFactor|opMultiplier/);
 
   // Helper functions reserveServiceCredits and settleServiceCredits exist and handle fallback
   assert.match(workerJs, /async function reserveServiceCredits\(/);
@@ -6909,7 +6848,7 @@ test("OCR reports the same weighted token count to the ledger and the user", asy
     }
     if (url.pathname.endsWith("/jevexa_credit_settle")) {
       recorded = JSON.parse(options.body).p_usage_tokens;
-      return Response.json({ok: true, charged_credits: 2, balance: 98});
+      return settledUsage(options, 100);
     }
   });
   try {
@@ -6918,7 +6857,8 @@ test("OCR reports the same weighted token count to the ledger and the user", asy
     }), env);
     assert.equal(response.status, 200);
     const result = await response.json();
-    assert.equal(result.tokensUsed, 2000); // 1,600 measured tokens at the OCR factor of 1.25
+    assert.equal(result.tokensUsed, 1600);
+    assert.equal(result.creditsUsed, 2.6);
     assert.equal(recorded, result.tokensUsed);
   } finally { mock.restore(); }
 });
@@ -6953,12 +6893,7 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, release soci
       const body = JSON.parse(options.body);
       settledUsageTokens = body.p_usage_tokens;
       settledRequestId = body.p_request_id;
-      return Response.json({
-        ok: true,
-        charged_credits: 4,
-        balance: 496,
-        status: "settled"
-      });
+      return settledUsage(options, 500);
     }
     if (url.pathname === "/rest/v1/user_credits" && options.method === "PATCH") {
       return Response.json([{ credits_balance: 496, plan: "pro" }]);
@@ -6981,9 +6916,9 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, release soci
     const ocrData = await ocrRes.json();
     assert.equal(ocrData.ok, true);
     assert.equal(typeof ocrData.charged_credits, "number");
-    assert.equal(ocrData.remaining_credits, 496);
-    assert.ok(settledUsageTokens > 0);
-    assert.equal(settledRequestId, "00000000-0000-4000-8000-000000000101");
+    assert.equal(ocrData.remaining_credits, 500);
+    assert.equal(ocrData.charged_credits, 0);
+    assert.equal(settledUsageTokens, null);
 
     // 2. Social Media Assistant (configured provider failing -> 503 retryable, releases credits without fallback filler)
     const socialReq = makeRequest("/api/social/generate", {
@@ -7993,7 +7928,7 @@ test("Universal Payment Gateway Compliance: entity identity, legal policy suite,
     assert.doesNotMatch(html, /no further charge|no recurring payment|checkout paused/i, `${rel} must describe subscriptions accurately`);
     assert.match(html, /JEVEXA \(Individual \/ Sole Proprietorship\)/, `${rel} must display standardized entity branding`);
     assert.match(html, /Yazman, Punjab, Pakistan/, `${rel} must display standardized location`);
-    assert.match(html, /href="tel:\+923237776107"/, `${rel} must display clickable phone link`);
+    assert.doesNotMatch(html, /7776107/);
 assert.match(html, /support@jevexaai\.com/, `${rel} must display support email`);
     assert.match(html, /href="\/terms"/, `${rel} footer must link /terms`);
     assert.match(html, /href="\/privacy-policy"/, `${rel} footer must link /privacy-policy`);
@@ -8084,7 +8019,7 @@ test("team directory outages keep legacy member records intact", async () => {
   }
 });
 
-test("OCR, Social and Analytics reserve sufficient headroom and retry capped settlement on strict reserve-exceeded errors", async () => {
+test("OCR, Social and Analytics use input estimates and never cap measured settlement on a reservation error", async () => {
   const reservedEstimates = [];
   const settleCalls = [];
   const mock = mockFetch((url, options) => {
@@ -8095,7 +8030,7 @@ test("OCR, Social and Analytics reserve sufficient headroom and retry capped set
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({
-        choices: [{ message: { content: '{"vendor":"Lahore Mills","total":4800}' } }],
+        choices: [{ message: { content: '{"vendor":"Lahore Mills","total":4800,"post_body":"Launch fast.","executive_summary":"Summary"}' } }],
         usage: { total_tokens: 2400 }
       });
     }
@@ -8105,15 +8040,15 @@ test("OCR, Social and Analytics reserve sufficient headroom and retry capped set
       if (settleCalls.length === 1) {
         return Response.json({ code: "P0001", message: "Measured usage exceeds reserved credits" }, { status: 400 });
       }
-      return Response.json({ ok: true, charged_credits: 2, balance: 98, status: "settled" });
+      return settledUsage(options);
     }
   });
   try {
     const ocrRes = await worker.fetch(makeRequest("/api/ocr/extract", {
       body: { requestId, documentType: "invoice", documentText: "Invoice 100 Total 4800", currency: "PKR" }
     }), env);
-    assert.equal(ocrRes.status, 200);
-    assert.deepEqual(settleCalls, [3000, 2000]);
+    assert.equal(ocrRes.status, 503);
+    assert.deepEqual(settleCalls, [2400]);
 
     const socialRes = await worker.fetch(makeRequest("/api/social/generate", {
       body: { requestId, platform: "twitter", topic: "Launch fast." }
@@ -8125,9 +8060,11 @@ test("OCR, Social and Analytics reserve sufficient headroom and retry capped set
     }), env);
     assert.equal(analyticsRes.status, 200);
 
-    assert.ok(reservedEstimates.find(r => r.service === "document_ocr").tokens >= 3000);
-    assert.ok(reservedEstimates.find(r => r.service === "social_assistant").tokens >= 2000);
-    assert.ok(reservedEstimates.find(r => r.service === "business_analytics").tokens >= 2000);
+    assert.deepEqual(reservedEstimates, [
+      { service: "document_ocr", tokens: Math.ceil("Invoice 100 Total 4800".length / 4) },
+      { service: "social_assistant", tokens: 3 },
+      { service: "business_analytics", tokens: Math.ceil(JSON.stringify({revenue:1000, expenses:400}).length / 4) }
+    ]);
   } finally {
     mock.restore();
   }
@@ -8149,9 +8086,9 @@ test("OpenRouter free-only mode retries once on empty 200 content without hittin
   });
   try {
     const res = await worker.fetch(makeRequest("/api/support/ai", {
-      body: { message: "How do welcome credits work?" },
-      headers: { "CF-Connecting-IP": "192.0.2.88" }
-    }), { ...env, OPENROUTER_FREE_ONLY: "true" });
+      body: { message: "How do I recover a missing draft?" },
+      headers: { "cf-turnstile-response": "token", "CF-Connecting-IP": "192.0.2.88" }
+    }), { ...env, ...verification, OPENROUTER_FREE_ONLY: "true" });
     assert.equal(res.status, 200);
     assert.deepEqual(models, ["openrouter/free", "openrouter/free"]);
     const payload = await res.json();

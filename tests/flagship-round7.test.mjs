@@ -1,3 +1,4 @@
+import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -44,7 +45,7 @@ test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/sch
   assert.match(index, /"@type": "Organization"/);
   assert.match(index, /"@type": "WebSite"/);
   assert.match(index, /What early users say/);
-  assert.match(index, /No reviews yet — be the first to share feedback/);
+  assert.doesNotMatch(index, /No reviews yet/);
   assert.doesNotMatch(index, /Neural Core Active|Scroll to explore|orders_export\.csv/);
   const sitemap = await read("sitemap.xml");
   assert.equal((sitemap.match(/<url>/g) || []).length, 28);
@@ -53,7 +54,7 @@ test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/sch
   assert.match(robots, /Sitemap: https:\/\/jevexaai\.com\/sitemap\.xml/);
   for (const p of blog) assert.match(await read(p), /Muhammad Maaz/);
   assert.doesNotMatch(await read("terms.html"), /User & Admin Management/);
-  assert.match(await read("contact.html"), /https:\/\/wa\.me\/923237776107/);
+  assert.doesNotMatch(await read("contact.html"), /7776107/);
   assert.match(await read("pricing.html"), /What credits get you/);
   // Most Popular inside Pro card only
   for (const page of ["index.html", "pricing.html"]) {
@@ -64,26 +65,20 @@ test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/sch
   }
 });
 
-test("Round7 guest: fresh visitor full tries, per-device not IP, resetAt, no guest draft restore", async () => {
-  let res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
-    headers: { "CF-Connecting-IP": "203.0.113.77" }
-  }), baseEnv);
-  let body = await res.json();
-  assert.equal(body.chat.remainingTries, 3);
-  assert.equal(body.content.remainingTries, 3);
-  // Exhausted cookie on one device must not affect a fresh device on same IP.
-  res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
-    headers: { "CF-Connecting-IP": "203.0.113.77", Cookie: guestCookie({ chat: 3, content: 3, startedAt: Date.now() }) }
-  }), baseEnv);
-  body = await res.json();
-  assert.equal(body.chat.remainingTries, 0);
-  assert.ok(body.resetAt, "resetAt present");
-  res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
-    headers: { "CF-Connecting-IP": "203.0.113.77" }
-  }), baseEnv);
-  assert.equal((await res.json()).chat.remainingTries, 3);
-  const workerJs = await read("worker.js");
-  assert.doesNotMatch(workerJs, /guestTryStore/);
+test("Guest status fails closed with missing IP or unavailable storage and inputs start empty", async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response("", {status: 503}); };
+  for (const ip of ["", "203.0.113.77"]) {
+    const res = await worker.fetch(new Request("https://jevexaai.com/api/guest/status", {
+      headers: {"CF-Connecting-IP": ip, Cookie: guestCookie({chat: 0, content: 0})}
+    }), baseEnv);
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.equal((await res.json()).chat, undefined);
+  }
+  assert.equal(calls, 1);
   const creditsJs = await read("credits.js");
   assert.match(creditsJs, /Guests always start with an empty input/);
   const index = await read("index.html");
@@ -93,12 +88,13 @@ test("Round7 guest: fresh visitor full tries, per-device not IP, resetAt, no gue
 
 async function ocrExtract(text, ip) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return Response.json({ ok: true, status: "settled", charged_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
   };
   try {
@@ -166,7 +162,7 @@ test("Round7 technical: owner reaches /admin login, admin data stays protected, 
   const dataRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/contacts"), env);
   assert.equal(dataRes.status, 503);
   const index = await read("index.html");
-  assert.match(index, /\?v=r13-20261211/);
+  assert.match(index, /\?v=r29-20261218/);
   assert.doesNotMatch(index, /\?v=r[67]-20261210/);
   assert.match(await read("worker.js"), /const SITE_URL = "https:\/\/jevexaai\.com"/);
   assert.match(await read("studio-truth.mjs"), /export const SITE_URL = "https:\/\/jevexaai\.com"/);

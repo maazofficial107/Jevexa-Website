@@ -71,7 +71,7 @@ class SimpleCdp {
   }
 }
 
-test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (3.0x) quote metadata, settlement & refund release", async () => {
+test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (2.5x) quote metadata, settlement & refund release", async () => {
   const baseEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon-key",
@@ -96,18 +96,9 @@ test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (3.0x) quote metadata,
     if (u.pathname.startsWith("/rest/v1/user_credits")) {
       return Response.json([{ plan: "pro", balance: walletBalance }]);
     }
-    if (u.pathname.startsWith("/rest/v1/jevexa_service_pricing")) {
-      const key = u.searchParams.get("service_key") || "";
-      const fixed = key.includes("ai_chat_pro") ? 3 : 1;
-      return Response.json([{ fixed_credits: fixed, credits_per_1000_tokens: null, enabled: true, integration_status: "available" }]);
-    }
-    if (u.pathname === "/rest/v1/rpc/jevexa_credit_quote") {
-      const body = JSON.parse(init.body || "{}");
-      return Response.json(body.p_service === "ai_chat_pro" ? 3 : 1);
-    }
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const body = JSON.parse(init.body || "{}");
-      currentReservationCredits = Math.max(1, Math.round((body.p_estimated_tokens || 1000) / 1000));
+      currentReservationCredits = 0.1;
       walletBalance -= currentReservationCredits;
       reservations.push(body);
       return Response.json({
@@ -121,17 +112,14 @@ test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (3.0x) quote metadata,
     }
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       const body = JSON.parse(init.body || "{}");
-      const extraCredits = body.p_extra_credits || 0;
-      const totalCharged = currentReservationCredits + extraCredits;
-      const baseCharged = currentReservationCredits;
-      walletBalance -= extraCredits;
+      const totalCharged = body.p_metadata.charged_credits;
+      walletBalance = Number((walletBalance + currentReservationCredits - totalCharged).toFixed(2));
       currentReservationCredits = 0;
       settlements.push({ ...body, totalCharged });
       return Response.json({
         ok: true,
         status: "settled",
-        charged_credits: baseCharged,
-        extra_credits_charged: extraCredits,
+        charged_credits: totalCharged,
         total_charged_credits: totalCharged,
         balance: walletBalance
       });
@@ -174,31 +162,31 @@ test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (3.0x) quote metadata,
     const liteQuoteRes = await worker.fetch(makeReq("/api/credits/quote", { message: "Audit identical prompt", tier: "lite" }), baseEnv);
     assert.equal(liteQuoteRes.status, 200);
     const liteQuote = await liteQuoteRes.json();
-    assert.equal(liteQuote.estimatedCredits, 1);
-    assert.equal(liteQuote.minimumCredits, 1);
+    assert.equal(liteQuote.estimatedCredits, 0.1);
+    assert.equal(liteQuote.minimumCredits, 0.1);
     assert.equal(liteQuote.engineMultiplier, 1);
-    assert.ok(liteQuote.estimatedTypicalCredits >= 4, `Expected Core typical estimate >= 4, got ${liteQuote.estimatedTypicalCredits}`);
+    assert.equal(liteQuote.estimatedTypicalCredits, 0.1);
 
     const proQuoteRes = await worker.fetch(makeReq("/api/credits/quote", { message: "Audit identical prompt", tier: "pro" }), baseEnv);
     assert.equal(proQuoteRes.status, 200);
     const proQuote = await proQuoteRes.json();
-    assert.equal(proQuote.estimatedCredits, 3);
-    assert.equal(proQuote.minimumCredits, 3);
-    assert.equal(proQuote.engineMultiplier, 3);
-    assert.ok(proQuote.estimatedTypicalCredits >= 10, `Expected Pro typical estimate >= 10, got ${proQuote.estimatedTypicalCredits}`);
+    assert.equal(proQuote.estimatedCredits, 0.1);
+    assert.equal(proQuote.minimumCredits, 0.1);
+    assert.equal(proQuote.engineMultiplier, 2.5);
+    assert.equal(proQuote.estimatedTypicalCredits, 0.1);
 
-    // 2. Identical prompt + identical 1750 token usage -> Core (1.0x) charges ceil(1750/500 * 1) = 4; Pro (3.0x) charges ceil(1750/500 * 3) = 11
+    // Same measured usage, engine-specific fractional charges.
     const liteChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "lite" }), baseEnv);
     assert.equal(liteChat.status, 200);
     const liteData = await liteChat.json();
-    assert.equal(liteData.creditsCharged, 4);
-    assert.equal(liteData.remaining_credits, 196);
+    assert.equal(liteData.creditsCharged, 1.75);
+    assert.equal(liteData.remaining_credits, 198.25);
 
     const proChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "pro" }), baseEnv);
     assert.equal(proChat.status, 200);
     const proData = await proChat.json();
-    assert.equal(proData.creditsCharged, 11);
-    assert.equal(proData.remaining_credits, 185);
+    assert.equal(proData.creditsCharged, 4.38);
+    assert.equal(proData.remaining_credits, 193.87);
     assert.equal(settlements.length, 2);
 
     // 3. Failed upstream releases hold with zero balance loss
@@ -206,7 +194,7 @@ test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (3.0x) quote metadata,
     const failedChat = await worker.fetch(makeReq("/api/chat", { message: "Audit identical prompt", tier: "lite" }), baseEnv);
     assert.equal(failedChat.status, 502);
     assert.equal(releases.length, 1);
-    assert.equal(walletBalance, 185);
+    assert.equal(walletBalance, 193.87);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -271,7 +259,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
     }
     if (pathname === "/api/credits/quote") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ estimatedCredits: 1, minimumCredits: 1, estimatedTypicalCredits: 4, engineMultiplier: 1 }));
+      res.end(JSON.stringify({ estimatedCredits: 0.1, minimumCredits: 0.1, estimatedTypicalCredits: 0.1, engineMultiplier: 1 }));
       return;
     }
     if (pathname === "/api/credits/pricing" || pathname === "/api/memories" || pathname === "/api/chat/sessions") {
@@ -285,15 +273,15 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
       const body = JSON.parse(raw);
       sentTokens.push(body.turnstileToken);
       const count = sentTokens.length;
-      const rem = 150 - count * 4;
+      const rem = 150 - count * 0.1;
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
       res.write(`event: token\ndata: ${JSON.stringify({ text: `Reply ${count}` })}\n\n`);
       res.write(`event: done\ndata: ${JSON.stringify({
         reply: `Reply ${count}`,
         tier: "lite",
-        creditsCharged: 4,
-        creditsUsed: 4,
-        credits_used: 4,
+        creditsCharged: 0.1,
+        creditsUsed: 0.1,
+        credits_used: 0.1,
         creditsRemaining: rem,
         remaining_credits: rem,
         remainingCredits: rem,
@@ -413,8 +401,8 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
       inp.dispatchEvent(new Event('input', { bubbles: true }));
       return { shortEst, longEst };
     })()`);
-    assert.match(estCheck.shortEst, /1\.0x rate · Est\. ~4 cr/);
-    assert.match(estCheck.longEst, /1\.0x rate · Est\. ~\d/);
+    assert.match(estCheck.shortEst, /1\.0x · Draft estimate ~0\.1 credits/);
+    assert.match(estCheck.longEst, /1\.0x · Draft estimate ~\d/);
     assert.notEqual(estCheck.longEst, estCheck.shortEst, "Draft length changes live credit estimate");
 
     // 2. Send 3 consecutive messages under passive clearance: widget rendered ONCE, modal NEVER opened, 3 distinct single-use tokens sent
@@ -431,7 +419,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
         const tick = () => {
           const el = document.getElementById('chatCreditStatus');
           const sendBtn = document.getElementById('chatSend');
-          if (el && el.textContent.includes('Remaining credit: ${150 - i * 4}') && sendBtn && !sendBtn.classList.contains('chat-stop-btn')) return r();
+          if (el && el.textContent.includes('Remaining credit: ${150 - i * 0.1}') && sendBtn && !sendBtn.classList.contains('chat-stop-btn')) return r();
           if (Date.now() > deadline) return rej(new Error('Timeout waiting for reply ${i}: status=' + (el?.textContent || '') + ' events=' + JSON.stringify(window.__tsEvents) + ' active=' + window.JEVEXA_IS_TURNSTILE_ACTIVE?.()));
           setTimeout(tick, 25);
         };
@@ -453,7 +441,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
     assert.equal(afterThree.events.openedInteractively, 0, "Passive checks never trigger interactive security modal");
     assert.equal(afterThree.dialogOpen, false);
     assert.equal(afterThree.isStealth, true);
-    assert.match(afterThree.statusText, /^Core Engine\s+Used credit:\s*4\s+Remaining credit:\s*138$/);
+    assert.match(afterThree.statusText, /^Core Engine\s+Used credit:\s*0\.1\s+Remaining credit:\s*149\.7$/);
     assert.deepEqual(sentTokens, ["fresh-tok-1", "fresh-tok-2", "fresh-tok-3"]);
 
     // 3. Trigger genuine interactive challenge via before-interactive-callback -> opens modal, then closes on completion

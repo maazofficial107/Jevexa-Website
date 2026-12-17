@@ -972,7 +972,7 @@ Due Date: Upon completion`
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             renderExtraction(result.data, text);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
-            const ocrCharged = usage?.used ?? (Number.isInteger(result.charged_credits) ? result.charged_credits : (Number.isInteger(result.credits_used) ? result.credits_used : null));
+            const ocrCharged = usage?.used ?? (Number.isFinite(result.charged_credits) ? result.charged_credits : (Number.isFinite(result.credits_used) ? result.credits_used : null));
             const ocrRemaining = usage?.remaining ?? result.remaining_credits;
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(resultCard, ocrCharged, {
                 id: 'ocrCreditReceipt',

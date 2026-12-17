@@ -1,0 +1,152 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import worker from "../worker.js";
+import { matchProducts } from "../polar.mjs";
+import { PLANS_TRUTH } from "../studio-truth.mjs";
+
+const user = {id:randomUUID(), email:"buyer@example.test"};
+const secret = randomBytes(32);
+const env = {
+  SUPABASE_URL:"https://byopcuspgnhwsrmsxqvm.supabase.co", SUPABASE_ANON_KEY:"fixture",
+  SUPABASE_SERVICE_ROLE_KEY:randomUUID(), JEVEXA_ENVIRONMENT:"production",
+  POLAR_ENABLED:"true", POLAR_ACCESS_TOKEN:randomUUID(),
+  POLAR_WEBHOOK_SECRET:"whsec_" + secret.toString("base64")
+};
+const offers = [
+  ["lite",500,4800,1000], ["pro",1500,14400,3500],
+  ["max",2900,27840,8000], ["ultra",4900,47040,15000]
+].flatMap(([plan,m,y,credits])=>["monthly","annual"].map((cycle,i)=>({
+  plan, cycle, credits, cents:i?y:m, product:{id:randomUUID(), name:"Jevexa " + plan + " " + cycle,
+    recurring_interval:i?"year":"month", recurring_interval_count:1, is_archived:false, is_recurring:true,
+    prices:[{amount_type:"fixed", price_currency:"usd", price_amount:i?y:m}]}
+})));
+const products = offers.map(o=>o.product);
+env.POLAR_PRODUCTS = Object.fromEntries(offers.map(o=>[o.plan+"_"+o.cycle,o.product.id]));
+const post = (path, body, headers={}, config=env) => worker.fetch(new Request("https://jevexaai.com/api/" + path, {
+  method:"POST", body: typeof body==="string"?body:JSON.stringify(body),
+  headers:{"Content-Type":"application/json",...headers}
+}),config);
+
+test("All eight offers match pricing HTML, shared checkout catalog and authenticated Polar payload", async t=>{
+  const pricing = readFileSync("pricing.html","utf8");
+  const checkout = readFileSync("checkout.html","utf8");
+  assert.match(checkout,/JEVEXA_TRUTH\?\.plans/);
+  let order;
+  t.mock.method(globalThis, "fetch", async (url, options)=>{
+    if(url.endsWith("/auth/v1/user")) return Response.json(user);
+    if(url.includes("/rpc/jevexa_polar")) return Response.json({ok:true});
+    assert.equal(options.headers["Polar-Version"],"2026-10");
+    assert.ok(options.headers.Authorization === "Bearer " + env.POLAR_ACCESS_TOKEN);
+    if(url.includes("/products/")) return Response.json({items:products});
+    assert.equal(url,"https://api.polar.sh/v1/checkouts/");
+    order=JSON.parse(options.body);
+    const id=order.products[0];
+    return Response.json({id:randomUUID(),url:"https://polar.sh/checkout/fixture",currency:"usd",
+      amount:products.find(p=>p.id===id).prices[0].price_amount,product_id:id});
+  });
+  for(const {plan, cycle, credits, cents, product} of offers) {
+    const info = PLANS_TRUTH[plan];
+    const amount=credits*(cycle==="annual"?12:1);
+    assert.equal(Math.round(info[cycle+"Price"]*100),cents);
+    assert.equal(info[cycle+"Credits"],amount);
+    const card = pricing.split('data-plan-card="'+plan+'"')[1].split('data-plan-card=')[0];
+    assert.ok(card.includes(amount.toLocaleString("en-US")+" credits/"));
+    assert.ok(card.includes("$"+(cents/100)));
+    const response=await post("billing/checkout",{plan,cycle,credits:1,user_id:randomUUID(),email:"fake@example.test"},
+      {Authorization:"Bearer fixture"});
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).provider,"polar");
+    assert.deepEqual(order.products,[product.id]);
+    assert.equal(order.external_customer_id,user.id);
+    assert.equal(order.customer_email,user.email);
+    assert.deepEqual(order.metadata,{user_id:user.id,plan_id:plan,billing_interval:cycle,
+      monthly_credits:credits,credits:amount,jevexa_attempt:order.metadata.jevexa_attempt});
+    for(const [link,state] of [[order.success_url,"success"],[order.return_url,"cancelled"]]){
+      assert.equal(new URL(link).origin,"https://jevexaai.com");
+      assert.equal(new URL(link).searchParams.get("payment"),state);
+    }
+  }
+});
+
+test("Polar refuses missing auth, kill switch, staging, absent keys, unsupported plans and price drift",async t=>{
+  t.mock.method(globalThis,"fetch",async url=>{
+    if(url.endsWith("/auth/v1/user"))return Response.json(user);
+    return Response.json({items:products.slice(1)});
+  });
+  const headers={Authorization:"Bearer fixture"};
+  const body={plan:"lite",cycle:"monthly"};
+  assert.equal((await post("billing/checkout",body)).status,401);
+  for(const changes of [{POLAR_PRODUCTS:{}},{POLAR_ACCESS_TOKEN:""},{POLAR_WEBHOOK_SECRET:""},{JEVEXA_PAYMENTS_ACTIVE:"false"},{JEVEXA_ENVIRONMENT:"staging"}])
+    assert.equal((await post("billing/checkout",body,headers,{...env,...changes})).status,503);
+  for(const changes of [{plan:"__proto__"},{cycle:"weekly"}])
+    assert.equal((await post("billing/checkout",{...body,...changes},headers)).status,400);
+  assert.equal((await post("billing/checkout",body,headers)).status,503);
+  const drift=structuredClone(products);
+  drift[0].prices[0].price_amount++;
+  drift[1].prices[0].price_currency="eur";
+  drift[2].recurring_interval_count=2;
+  drift[3].is_archived=true;
+  drift.push({...products[4],id:randomUUID()});
+  assert.equal(Object.keys(matchProducts(drift, env.POLAR_PRODUCTS)).length,4);
+  const cfg=await (await worker.fetch(new Request("https://jevexaai.com/config.js"),env)).text();
+  assert.match(cfg,/"polar":true/);
+  for(const key of ["POLAR_ACCESS_TOKEN","POLAR_WEBHOOK_SECRET","SUPABASE_SERVICE_ROLE_KEY"])assert.ok(!cfg.includes(env[key]));
+});
+
+const sub={id:randomUUID(),product_id:products[0].id,checkout_id:randomUUID(),customer:{external_id:user.id},
+  status:"active",amount:500,currency:"usd",recurring_interval:"month",recurring_interval_count:1,
+  current_period_start:"2026-01-31T00:00:00Z", current_period_end:"2026-02-28T00:00:00Z",
+  metadata:{user_id:user.id,jevexa_attempt:randomUUID()}};
+const order={id:randomUUID(),subscription:sub,subscription_id:sub.id,product_id:sub.product_id,paid:true,
+  billing_reason:"subscription_create",subtotal_amount:500,currency:"usd"};
+function sign(raw,id=randomUUID(),offset=0,key=secret) {
+  const ts=String(Math.floor(Date.now()/1000)+offset);
+  const mac=createHmac("sha256",key).update(id+"."+ts+"."+raw).digest("base64");
+  return {"webhook-id":id,"webhook-timestamp":ts,"webhook-signature":"v1,"+mac};
+}
+const rawEvent=(type,data)=>JSON.stringify({api_version:"2026-10",timestamp:new Date().toISOString(),type,data},null,2);
+
+test("Raw-byte verification, replay window, lifecycle normalization and retry-safe delivery identifiers",async t=>{
+  const calls=[];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    assert.ok(url.endsWith("/rpc/jevexa_polar"));
+    const {p}=JSON.parse(init.body);
+    calls.push(p);
+    return Response.json({ok:true});
+  });
+  const raw=rawEvent("order.paid",order);
+  const headers=sign(raw);
+  for(const bad of [{},sign(raw,randomUUID(),-310),sign(raw,randomUUID(),310),sign(raw.trim()+" "),sign(raw,randomUUID(),0,randomBytes(32))])
+    assert.equal((await post("webhooks/polar",raw,bad)).status,403);
+  assert.equal(calls.length,0);
+  for(const h of [headers,headers,sign(raw)])
+    assert.equal((await post("webhooks/polar",raw,h,{...env,JEVEXA_PAYMENTS_ACTIVE:"false"})).status,200);
+  assert.equal(new Set(calls.map(c=>c.event_id)).size,2);
+  assert.equal(new Set(calls.map(c=>c.order_id)).size,1);
+  assert.equal(calls[0].start,sub.current_period_start);
+  for(const type of ["subscription.created","subscription.updated","subscription.canceled","subscription.revoked","checkout.updated"]) {
+    const event=rawEvent(type,sub);
+    assert.equal((await post("webhooks/polar",event,sign(event))).status,200);
+    assert.equal(calls.at(-1).kind,type);
+    assert.equal(calls.at(-1).order_id,undefined);
+  }
+  const bad=rawEvent("order.paid",{...order,currency:"eur"});
+  assert.equal((await post("webhooks/polar",bad,sign(bad))).status,422);
+  await worker.scheduled({},env);
+  assert.equal(calls.at(-1).kind,"tick");
+});
+
+test("Retired domains always redirect to the same secure path and public HTML has no preview warnings", async ()=>{
+  for(const prefix of ["","www."]) for(const method of ["GET","HEAD","POST"]){
+    const response=await worker.fetch(new Request("https://"+prefix+["jevexa","net"].join(".")+"/pricing.html?x=a%20b",{method}),{});
+    assert.equal(response.status,301);
+    assert.equal(response.headers.get("Location"),"https://jevexaai.com/pricing.html?x=a%20b");
+  }
+  for(const file of ["index","checkout","pricing"]){
+    const html=readFileSync("dist/"+file+".html","utf8");
+    assert.doesNotMatch(html,/Static preview:|checkout paused|hello@jevexa\.net/i);
+    for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);
+  }
+});

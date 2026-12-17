@@ -1,5 +1,7 @@
 # JEVEXA paid launch decision · 13 December 2026
 
+> Historical Safepay sandbox report. For current subscription rules and deployment steps, see [Polar billing](./POLAR.md).
+
 **Hold live sales.** RC3 is deployed to the staging Worker only. The private archive remains unchanged. Staging version 01b374cf-7344-4bcc-b3de-8f3719757f0f uses the required fetch_redirect_error compatibility flag. Retain this flag in the next reviewed configuration to avoid HTTP 500 on authenticated Supabase calls. Previous staging version 6a18a138-0aa1-4ac0-92e5-0b8b69e4cbd5 used obsolete pricing. Never use the archive's default target for staging.
 
 ## Staging sandbox evidence, 13 December

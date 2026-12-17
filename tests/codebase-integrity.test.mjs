@@ -202,8 +202,7 @@ test('Codebase Integrity: permanent jevexaai.com and support@jevexaai.com domain
     /(?:hello|billing|admin|contact)@jevexa(?:ai)?\.(?:net|ai|com)/i
   ];
   const allowedLegacyHostHandling = {
-    'script.js': "if (host === 'jevexa.net' || host === 'www.jevexa.net') {",
-    'worker.js': 'const isLegacyCustomDomain = hostname === "jevexa.net" || hostname === "www.jevexa.net";'
+    'worker.js': /const isLegacyCustomDomain = hostname === "jevexa\.net" \|\| hostname === "www\.jevexa\.net";/
   };
 
   for (const relPath of roots) {

@@ -120,7 +120,7 @@ test("Round10 API robustness: malformed/empty/oversized/wrong-method never 500",
   assert.equal(unknown.status, 404);
 });
 
-test("Round10 assistant facts: pricing, credits, contact, checkout paused, no stale domain", async () => {
+test("Round10 assistant facts: pricing, credits, contact, Polar checkout, no stale domain", async () => {
   async function ask(message, ip) {
     const res = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
@@ -133,7 +133,7 @@ test("Round10 assistant facts: pricing, credits, contact, checkout paused, no st
   }
   const pricing = await ask("What are your pricing plans?", "198.51.100.251");
   assert.match(pricing, /1,000/); assert.match(pricing, /15,000/);
-  assert.match(pricing, /Checkout Paused/);
+  assert.match(pricing, /Polar/);
   assert.doesNotMatch(pricing, /jevexa\.net/);
   const contact = await ask("How can I contact support by phone?", "198.51.100.252");
   assert.match(contact, /support@jevexaai\.com/);
@@ -141,7 +141,7 @@ test("Round10 assistant facts: pricing, credits, contact, checkout paused, no st
   const tools = await ask("What tools do you have?", "198.51.100.253");
   assert.match(tools, /10 tools/);
   const urdu = await ask("pricing kitna hai plans ka?", "198.51.100.254");
-  assert.match(urdu, /Checkout Paused/);
+  assert.match(urdu, /Polar/);
 });
 
 test("Round10 webhooks: signature-gated, paused-safe, no fake success", async () => {

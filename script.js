@@ -346,7 +346,7 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
     const paymentsPaused = window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false;
     if (message) {
         const pauseSuffix = paymentsPaused
-            ? ' Paid upgrades are temporarily paused during gateway verification; your Free 100-credit workspace remains active.'
+            ? ' Checkout unavailable. Your Free 100-credit workspace remains active.'
             : '';
         if (/pdf|zip|file|upload/i.test(feature || '')) {
             message.textContent = 'PDF, ZIP, and document archives require a Paid plan (Lite $5/mo, Pro $15/mo, Max $29/mo, or Ultra $49/mo).' + pauseSuffix;
@@ -565,7 +565,7 @@ const supabaseConfig = window.JEVEXA_SUPABASE_CONFIG;
 const SUPABASE_URL = supabaseConfig?.url;
 const SUPABASE_KEY = supabaseConfig?.anonKey;
 const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey);
-const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig;
+const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
@@ -589,9 +589,6 @@ async function authCaptchaOptions() {
 function getCanonicalAuthRedirectUrl() {
     const host = (window.location.hostname || '').toLowerCase();
     if (host === 'jevexaai.com' || host === 'www.jevexaai.com') {
-        return 'https://jevexaai.com';
-    }
-    if (host === 'jevexa.net' || host === 'www.jevexa.net') {
         return 'https://jevexaai.com';
     }
     if (host.endsWith('.workers.dev')) {
@@ -914,7 +911,7 @@ window.JEVEXA_RENDER_USED_CREDITS_FOOTER = function renderUsedCreditsFooter(cont
 if (!window.JEVEXA_SUPABASE_READY) {
     if (isStaticPreview) {
         const previewNotice = document.getElementById('staticPreviewNotice');
-        if (previewNotice) previewNotice.hidden = false;
+        if (previewNotice) { previewNotice.textContent = 'Run the local Worker to use account features.'; previewNotice.hidden = false; }
     } else {
         const configError = document.getElementById('appConfigError');
         if (configError) {
@@ -928,7 +925,7 @@ if (!window.JEVEXA_SUPABASE_READY) {
 function showSupabaseUnavailable() {
     if (isStaticPreview) {
         const previewNotice = document.getElementById('staticPreviewNotice');
-        if (previewNotice) previewNotice.hidden = false;
+        if (previewNotice) { previewNotice.textContent = 'Run the local Worker to use account features.'; previewNotice.hidden = false; }
     } else {
         const configError = document.getElementById('appConfigError');
         if (configError) configError.hidden = false;
@@ -2186,7 +2183,6 @@ function openJevexaSupport() {
     body.push('Describe your issue:');
 
     const query = new URLSearchParams({
-        bcc: 'maazofficial107@gmail.com',
         subject: '[JEVEXA Support] ',
         body: body.join('\n\n')
     });
@@ -3353,7 +3349,17 @@ if (supabaseClient) {
                     window.history.replaceState(null, '', window.location.pathname === '/login' || window.location.pathname === '/signup' ? '/' : window.location.pathname);
                 } catch (_) {}
             }
-            if (authViewMode !== 'recovery') checkAndOpenPendingService();
+            if (authViewMode !== 'recovery') {
+                try {
+                    const resume = sessionStorage.getItem('jevexa_resume_checkout');
+                    if (/^(lite|pro|max|ultra):(monthly|annual)$/.test(resume)) {
+                        sessionStorage.removeItem('jevexa_resume_checkout');
+                        location.assign('/checkout?plan=' + resume.replace(':', '&cycle='));
+                        return;
+                    }
+                } catch {}
+                checkAndOpenPendingService();
+            }
         }
     });
 }
@@ -3866,10 +3872,10 @@ function initializePackagePricing() {
         amount.dataset.annualEligible = String(plan.annualEligible);
         amount.textContent = formatPackagePrice(plan.monthlyPrice);
         period.dataset.monthlyLabel = plan.annualEligible ? 'per month' : 'per plan';
-        period.dataset.yearlyLabel = plan.annualEligible ? 'per mo equiv. (prepaid yr)' : 'per plan';
+        period.dataset.yearlyLabel = plan.annualEligible ? 'per mo equiv. (annual)' : 'per plan';
         if (pkrNote && plan.monthlyPrice > 0) {
             pkrNote.dataset.monthlyPkr = `${formatPkrEstimate(plan.monthlyPrice)}/mo (~280 PKR/USD)`;
-            pkrNote.dataset.yearlyPkr = `${formatPkrEstimate(annualTotal)} prepaid once/yr (~280 PKR/USD)`;
+            pkrNote.dataset.yearlyPkr = `${formatPkrEstimate(annualTotal)} billed annually (~280 PKR/USD)`;
             pkrNote.textContent = pkrNote.dataset.monthlyPkr;
         }
         if (!plan.annualEligible) return;
@@ -4702,9 +4708,9 @@ const JEVEXA_PLANS = {
     const checkoutNotice = document.getElementById('pricingCheckoutNotice');
     if (checkoutNotice) {
         checkoutNotice.textContent = paymentsPaused
-            ? 'Paid checkout is temporarily paused while gateway verification finishes. Create a free account with 100 welcome credits now.'
+            ? 'Checkout unavailable. Create a free account with 100 welcome credits now.'
             : (cardCheckoutAvailable
-                ? 'Choose a prepaid package. You pay once and receive the credits after payment confirmation.'
+                ? 'Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans.'
                 : 'Checkout unavailable. You can still sign up for free.');
     }
     const planCreditMap = { starter: '1,000', pro: '3,500', business: '8,000', ultra: '15,000' };
@@ -4715,7 +4721,7 @@ const JEVEXA_PLANS = {
             button.disabled = true;
             button.classList.add('btn-paused-disabled');
             button.setAttribute('aria-disabled', 'true');
-            button.textContent = paymentsPaused ? 'Checkout Paused (Verifying)' : 'Checkout unavailable';
+            button.textContent = 'Checkout unavailable';
             return;
         }
         button.disabled = false;
@@ -4754,7 +4760,7 @@ const JEVEXA_PLANS = {
         const emailInput = document.getElementById('activationEmail');
         const statusEl = document.getElementById('activationStatus');
         if (titleEl) titleEl.textContent = `Buy ${planMeta.name} (${cycle === 'yearly' ? 'Annual' : 'Monthly'})`;
-        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${formatPackagePrice(displayTotal, cycle === 'yearly')}${cycle === 'yearly' ? '/yr' : '/mo'} (${cycle === 'yearly' ? (Number(creditsLabel.replace(/,/g, '')) * 12).toLocaleString('en-US') : creditsLabel} credits · one-time purchase).`;
+        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${formatPackagePrice(displayTotal, cycle === 'yearly')}${cycle === 'yearly' ? '/yr' : '/mo'} (${cycle === 'yearly' ? (Number(creditsLabel.replace(/,/g, '')) * 12).toLocaleString('en-US') : creditsLabel} credits · recurring subscription).`;
         if (planInput) planInput.value = normalizedPlan;
         if (cycleInput) cycleInput.value = cycle;
         if (checkoutLink) checkoutLink.href = `/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${billingParam}`;
@@ -4785,9 +4791,9 @@ const JEVEXA_PLANS = {
                 if (statusEl) {
                     statusEl.hidden = false;
                     statusEl.style.color = '#fbbf24';
-                    statusEl.textContent = 'Paid checkout is temporarily paused during gateway verification. Please check back soon or email support@jevexaai.com.';
+                    statusEl.textContent = 'Checkout unavailable. Please check back soon or email support@jevexaai.com.';
                 }
-                toast('Paid checkout is temporarily paused during gateway verification.');
+                toast('Checkout unavailable.');
                 return;
             }
             const submitBtn = document.getElementById('activationSubmitBtn');
@@ -4858,8 +4864,12 @@ const JEVEXA_PLANS = {
                 sessionStorage.setItem('jevexa_checkout_cycle', cycle === 'yearly' ? 'annual' : 'monthly');
             } catch (_) {}
             if (!plan) { toast('This plan is not available.'); return; }
+            if (cardCheckoutAvailable && window.JEVEXA_SUPABASE_CONFIG?.paymentProviders?.polar) {
+                location.assign('/checkout?plan=' + normalizedPlan + '&cycle=' + (cycle === 'yearly' ? 'annual' : 'monthly'));
+                return;
+            }
             if (paymentsPaused) {
-                toast('Paid checkout is temporarily paused while gateway verification finishes. Free accounts remain active.');
+                toast('Checkout unavailable. Free accounts remain active.');
                 return;
             }
             if (!cardCheckoutAvailable) {

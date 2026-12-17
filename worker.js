@@ -1,3 +1,9 @@
+import { polarEnabled, handlePolar } from "./polar.mjs";
+function supportMailbox(value) {
+  const address = String(value || "").trim();
+  return address && !/@jevexa(?:ai)?\./i.test(address) ? address : "support@jevexaai.com";
+}
+
 const SITE_URL = "https://jevexaai.com";
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -111,7 +117,7 @@ PRICING (facts — quote exactly):
 - Max: $29 monthly package = 8,000 credits (annual $278.40 = 96,000 credits, 20% off). Unlocks Deep Reasoning Engine (18.0x), High thinking & priority queues, Real-Time Web Search (max 50 searches/day, +5 credits/search), 50 Team Admin seats.
 - Ultra: $49 monthly package = 15,000 credits (annual $470.40 = 180,000 credits, 20% off). Maximum Deep Reasoning & priority compute, Max thinking depth, Real-Time Web Search (max 150 searches/day, +5 credits/search), 250 Team Admin seats.
 - AI Chat uses transparent token-weighted billing across Jevexa Core Engine (1.0x), Pro Engine (3.0x), and Deep Reasoning Engine (18.0x), plus attachment surcharges (+2 cr Image, +4 cr PDF, +5 cr ZIP) and +5 credits per grounded web search request.
-- Paid checkout upgrades are currently paused while payment gateway verification finishes; Free 100-credit accounts remain active. When paid billing is open, monthly & annual plans include a 20% annual discount and our 7-day refund policy (<10% credits used).
+- Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage.
 - Support SLA: Email Support: Response within 24 hours (Mon–Sat).
 
 PERSONALITY & LANGUAGE MIRRORING:
@@ -3627,7 +3633,7 @@ function thinkingTierError(level, accountTier) {
   }, 403);
 }
 
-async function readRequestJson(request, maxBytes = 65536) {
+async function readRequestJson(request, maxBytes = 65536, raw = false) {
   const contentType = String(request.headers.get("Content-Type") || "").toLowerCase();
   if (contentType && !contentType.includes("application/json")) {
     return { error: "Content-Type must be application/json.", status: 415 };
@@ -3655,6 +3661,7 @@ async function readRequestJson(request, maxBytes = 65536) {
       const buf = new Uint8Array(total);
       let offset = 0;
       for (const chunk of chunks) { buf.set(chunk, offset); offset += chunk.byteLength; }
+      if (raw) return { raw: buf };
       text = new TextDecoder().decode(buf);
     } else {
       text = await request.text();
@@ -3662,6 +3669,7 @@ async function readRequestJson(request, maxBytes = 65536) {
         return { error: "Request payload is too large.", status: 413 };
       }
     }
+    if (raw) return { raw: new TextEncoder().encode(text) };
     return { body: JSON.parse(text) };
   } catch {
     return { error: "Invalid request format.", status: 400 };
@@ -9416,8 +9424,8 @@ async function handleContact(request, env) {
         "Authorization": `Bearer ${env.RESEND_API_KEY}`
       },
       body: JSON.stringify({
-        from: String(env.CONTACT_FROM_EMAIL || "").trim() || "onboarding@resend.dev",
-        to: [String(env.CONTACT_TO_EMAIL || "").trim() || "maazofficial107@gmail.com"],
+        from: supportMailbox(env.CONTACT_FROM_EMAIL),
+        to: [supportMailbox(env.CONTACT_TO_EMAIL)],
         reply_to: email,
         subject: `New JEVEXA Inquiry — ${name}`,
         html: `
@@ -9436,7 +9444,7 @@ async function handleContact(request, env) {
 
     if (!emailResponse.ok) {
       console.error("Resend status:", emailResponse.status);
-      return json({ error: "Your inquiry could not be emailed. Please try again later." }, 502);
+      return json({ error: "Your inquiry could not be sent. Please email support@jevexaai.com directly." }, 502);
     }
 
     if (!body.savedToContacts) {
@@ -9537,8 +9545,8 @@ async function handleSupportTicket(request, env) {
             "Authorization": `Bearer ${resendApiKey}`
           },
           body: JSON.stringify({
-            from: String(env.CONTACT_FROM_EMAIL || "").trim() || "onboarding@resend.dev",
-            to: [String(env.CONTACT_TO_EMAIL || "").trim() || "maazofficial107@gmail.com"],
+            from: supportMailbox(env.CONTACT_FROM_EMAIL),
+            to: [supportMailbox(env.CONTACT_TO_EMAIL)],
             reply_to: email,
             subject: `JEVEXA support ticket ${ticketId}: ${subject}`,
             html: `<div style="font-family:Arial,sans-serif;line-height:1.7"><h2>New JEVEXA support ticket</h2><p><strong>Ticket:</strong> ${escapeHtml(ticketId)}</p><p><strong>Name:</strong> ${escapeHtml(name)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Subject:</strong> ${escapeHtml(subject)}</p><p><strong>Message:</strong></p><p>${escapeHtml(message).replace(/\r?\n/g, "<br>")}</p></div>`
@@ -9657,7 +9665,7 @@ function generateContextualSupportResponse(message, history = []) {
       return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• **Phone / WhatsApp:** +92 323 7776107 (https://wa.me/923237776107)\n• Ya 'Talk to Human Agent' par click karke ticket bhejein.";
     }
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
-      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nNote: Paid checkout abhi **Checkout Paused (Verifying)** hai, Free 100 credits wala account active hai. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
+      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (3.0x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 8,000 credits/mo, Deep Reasoning (18.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Ultra Reasoning, Web Search (150/day)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 3.0x, Deep Reasoning 18.0x; Web Search +5 cr; Image +2 / PDF +4 / ZIP +5). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
@@ -9678,11 +9686,11 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/refund|cancel|money\s*back/i.test(q)) {
-    return "Paid checkout is currently **paused during gateway verification** (**Checkout Paused (Verifying)**), so no paid charges are active yet.\n• Each package is prepaid. You pay once and choose when to buy again.\n• Eligible purchases are covered by a **7-day refund** if less than **10%** of credits have been used (/refund-policy).";
+    return "Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans.\n• Request a **refund within 7 days** if less than **10%** of credits have been used (/refund-policy).";
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** prepaid for the year, saving 20%):\n• **3,500 credits/month** with **zero overall daily credit spend cap**\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Paid checkout is currently **Checkout Paused (Verifying)**. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **zero overall daily credit spend cap**\n• **Core Engine (1.0x)** & **Pro Engine (3.0x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +5 credits/request)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
   }
 
   if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
@@ -9694,7 +9702,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\b(?:lite|max|ultra|free)\b.*(?:cost|price|pricing|much|include)/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|safepay|payfast/i.test(q)) {
-    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 8,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n*Note:* Paid checkout is currently **Checkout Paused (Verifying)** during third-party gateway verification while Free 100-credit accounts remain open. Compare specs at /pricing.";
+    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), zero daily spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (3.0x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 8,000 credits/month, Deep Reasoning (18.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/month, Ultra Reasoning priority, Max Thinking, Web Search (150/day)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
   }
 
   if (/contact|phone|whatsapp|e-?mail|rabta|call/i.test(q)) {
@@ -9743,7 +9751,7 @@ async function handleSupportAi(request, env) {
     : [];
 
   // Contact + general pricing questions always get exact deterministic
-  // answers, never an LLM guess (LLM omitted Ultra/checkout-paused live,
+  // answers, never an LLM guess (LLM omitted Ultra pricing live,
   // and "email" matched the tools branch before contact).
   if (/contact|phone|whatsapp|rabta|e-?mail address|call (?:us|me|number)|number (?:kya|batao|do)/i.test(message)
       || /\b(?:pricing|prices?|plans?|subscription|annual|discount|checkout)\b|kitne ka|qimat/i.test(message)) {
@@ -9771,7 +9779,7 @@ LANGUAGE RULE: Always respond in ${detectedLang.label || "the exact language and
 ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
 - Tool Access: 6 tools work for guests WITHOUT sign-in (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management). 4 tools require a free sign-in (Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI).
 - Welcome Credits & Daily Caps: New accounts get **100 free welcome credits** (no card required). There is **ZERO overall daily credit spend cap** on your wallet balance. Separate per-feature daily limits apply only where specified (e.g., Live Web Search: 15/day Pro, 50/day Max, 150/day Ultra; Free tier cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day). NEVER claim a 15 cr/day wallet cap.
-- Plans & Checkout Status: Paid checkout is currently **Checkout Paused (Verifying)** while third-party payment gateway verification is pending (Free 100-credit accounts are active now). When paid checkout resumes after verification, plans support 20% annual billing discounts and 7-day refunds if <10% credits are used (/refund-policy):
+- Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage (/refund-policy).
   * Free ($0): 100 welcome credits, Core Engine (1.0x), Thinking Off, Web Search locked, up to 5 images (5 MB).
   * Lite ($5/mo, $48/yr): 1,000 credits/mo, Pro Engine (3.0x), Thinking Off, Images + PDF + ZIP unlocked.
   * Pro ($15/mo, $144/yr): 3,500 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +5 cr/request).
@@ -9856,7 +9864,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
   return json({ reply: generateContextualSupportResponse(message, history) });
 }
 
-// ---- Billing pause guard (set JEVEXA_PAYMENTS_ACTIVE="true" when gateway verification finishes) ----
+// ---- Legacy payment providers require explicit opt-in ----
 function isPaymentsPaused(env) {
   return String(env?.JEVEXA_PAYMENTS_ACTIVE || "").trim().toLowerCase() !== "true";
 }
@@ -9866,7 +9874,7 @@ function paymentsPausedResponse() {
     ok: false,
     paused: true,
     code: "payments_temporarily_paused",
-    error: "Paid checkout is currently Checkout Paused (Verifying) while payment gateway verification finishes. Free 100-credit accounts remain active."
+    error: "Checkout unavailable. Free 100-credit accounts remain active."
   }, 503);
 }
 
@@ -10097,7 +10105,7 @@ async function handleActivationRequest(request, env) {
       method: "POST",
       body: JSON.stringify({
         name: `Plan Activation Request (${plan.name})`,
-        email: email || "no-email-provided@jevexaai.com",
+        email: email || "support@jevexaai.com",
         message: `[${referenceId}] Plan: ${plan.name} (${cycle}) - $${amountUsd} USD (${credits.toLocaleString()} credits) | WhatsApp: ${whatsapp || "N/A"}${notes ? ` | Notes: ${notes}` : ""}`,
         source: "billing_activation_request"
       })
@@ -10344,16 +10352,17 @@ function handleClientConfig(request, env) {
     });
   }
 
-  const paymentsPaused = isPaymentsPaused(env);
+  const polar = polarEnabled(env);
+  const paymentsPaused = !polar && isPaymentsPaused(env);
   const safepayKeysReady = [
     env.SUPABASE_SERVICE_ROLE_KEY,
     env.SAFEPAY_API_KEY,
     env.SAFEPAY_SECRET_KEY,
     env.SAFEPAY_WEBHOOK_SECRET
   ].every(value => String(value || "").trim().length > 0);
-  const safepaySandboxEnabled = !paymentsPaused && isStagingSandboxEnabled(env, cfg) && safepayKeysReady;
-  const safepayLiveEnabled = !paymentsPaused && isSafepayLiveEnabled(env);
-  const payfastEnabled = !paymentsPaused && isPayfastEnabled(env);
+  const safepaySandboxEnabled = !isPaymentsPaused(env) && isStagingSandboxEnabled(env, cfg) && safepayKeysReady;
+  const safepayLiveEnabled = !isPaymentsPaused(env) && isSafepayLiveEnabled(env);
+  const payfastEnabled = !isPaymentsPaused(env) && isPayfastEnabled(env);
   const rapidgatewayEnabled = isRapidGatewayEnabled(env);
 
   const body = `window.JEVEXA_SUPABASE_CONFIG=${JSON.stringify({
@@ -10366,8 +10375,9 @@ function handleClientConfig(request, env) {
     safepayLiveEnabled,
     payfastEnabled,
     rapidgatewayEnabled,
-    cardCheckoutAvailable: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled || rapidgatewayEnabled),
+    cardCheckoutAvailable: polar || !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled || rapidgatewayEnabled),
     paymentProviders: {
+      polar,
       safepay: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled),
       payfast: !paymentsPaused && payfastEnabled,
       rapidgateway: rapidgatewayEnabled
@@ -11411,7 +11421,6 @@ function buildCanonicalPathRedirect(request, url) {
 }
 
 function buildCanonicalHttpsRedirect(request, url) {
-  if (request.method !== "GET" && request.method !== "HEAD") return null;
   const hostname = String(url.hostname || "").toLowerCase();
   if (isLocalDevelopmentHost(hostname)) return null;
 
@@ -11421,7 +11430,9 @@ function buildCanonicalHttpsRedirect(request, url) {
     .toLowerCase();
   const isInsecureProtocol = url.protocol === "http:" || forwardedProto === "http";
   const isLegacyCustomDomain = hostname === "jevexa.net" || hostname === "www.jevexa.net";
-  const isWwwCustomDomain = hostname === "www.jevexaai.com" || isLegacyCustomDomain;
+  if (isLegacyCustomDomain) return Response.redirect(SITE_URL + url.pathname + url.search, 301);
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const isWwwCustomDomain = hostname === "www.jevexaai.com";
 
   // Keep health probes on non-www hosts responsive without redirect interference
   if (!isWwwCustomDomain && url.pathname === "/api/health") {
@@ -11955,6 +11966,12 @@ async function serveBranded404(request, env, isLocalhost) {
 }
 
 export default {
+  async scheduled(_controller, env) {
+    if (env.JEVEXA_ENVIRONMENT !== "production") return;
+    const result = await callCreditRpc(getSupabaseConfig(env), "jevexa_polar", { p: { kind: "tick" } });
+    if (!result.ok || !(await result.json()).ok) throw new Error("Polar credit refresh failed");
+  },
+
   async fetch(request, env, ctx) {
     try {
     const url = new URL(request.url);
@@ -12109,6 +12126,13 @@ export default {
 
     if (url.pathname === "/api/rapidgateway/webhook") {
       return handleRapidGatewayWebhook(request, env);
+    }
+
+    if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/polar/status", "/api/billing/polar/checkout"].includes(url.pathname)
+        || (url.pathname === "/api/billing/checkout" && env?.POLAR_ENABLED === "true")) {
+      return handlePolar(request, env, {
+        config: getSupabaseConfig, auth: getAuthenticatedUser, rpc: callCreditRpc, read: readRequestJson, json
+      });
     }
 
     if (url.pathname === "/api/billing/checkout") {

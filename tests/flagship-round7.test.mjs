@@ -19,7 +19,7 @@ const guestCookie = (obj) => `jevexa_guest_tries=${encodeURIComponent(JSON.strin
 
 test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/schema", async () => {
   const pages = ["index.html","pricing.html","about.html","blog.html","contact.html","terms.html","privacy-policy.html","refund-policy.html","security.html","service-delivery-policy.html","404.html"];
-  assert.match(await read("checkout.html"), /Online paid checkout is currently paused during payment gateway verification/);
+  assert.match(await read("checkout.html"), /secure checkout with Polar/);
   const blog = (await readdir(path.join(rootDir, "blog"))).filter(f => f.endsWith(".html")).map(f => `blog/${f}`);
   const titles = new Set();
   for (const page of [...pages, ...blog]) {

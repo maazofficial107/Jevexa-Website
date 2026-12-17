@@ -469,17 +469,12 @@ test("RapidGateway status and checkout remain fail-closed without exposing confi
   assert.equal(methodResponse.status, 405);
 });
 
-test("RapidGateway onboarding status is visible on pricing and checkout", async () => {
-  const checkoutHtml = await readFile(new URL("../checkout.html", import.meta.url), "utf8");
-  const pricingHtml = await readFile(new URL("../pricing.html", import.meta.url), "utf8");
-  assert.match(checkoutHtml, /id="rapidGatewayTitle">RapidGateway<\/strong>/);
-  assert.match(checkoutHtml, /Integration in progress/);
-  assert.match(checkoutHtml, /no payment will be initiated and credits will not be issued/);
-  assert.match(pricingHtml, /<strong>RapidGateway<\/strong>/);
-  assert.match(pricingHtml, /Transactions remain disabled/);
-  assert.match(checkoutHtml, /id="rapidGatewayCheckoutBtn"/);
-  assert.match(checkoutHtml, /id="rapidGatewayPlanPreview"/);
-  assert.match(pricingHtml, /id="rapidGatewayPricingLink"/);
+test("Pricing and checkout advertise only the configured Polar flow", async () => {
+  for (const file of ["checkout", "pricing"]) {
+    const html = await readFile(new URL("../" + file + ".html", import.meta.url), "utf8");
+    assert.match(html, /paymentProviders\?\.polar/);
+    assert.doesNotMatch(html, /RapidGateway|checkout paused/i);
+  }
 });
 
 test("RapidGateway activates only when payments are unpaused and provider credentials are configured", async () => {
@@ -858,7 +853,7 @@ test("support launcher and chatbot retain separate, accessible first-party paths
   const credits = await readFile(new URL("../credits.js", import.meta.url), "utf8");
   const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.match(html, /id="jevexaSupportBtn"[^>]*aria-label="Contact JEVEXA support"/);
-  assert.match(script, /function openJevexaSupport\(\)[\s\S]*?bcc: 'maazofficial107@gmail\.com'[\s\S]*?subject: '\[JEVEXA Support\] '/);
+  assert.match(script, /function openJevexaSupport\(\)[\s\S]*?subject: '\[JEVEXA Support\] '/);
   assert.match(script, /const body = \[`Page URL: \$\{window\.location\.href\}`\]/);
   assert.match(script, /body\.push\(`Account email: \$\{currentUser\.email\}`\)/);
   assert.match(script, /window\.JEVEXA_OPEN_SUPPORT = openJevexaSupport/);
@@ -969,7 +964,7 @@ test("public support ticket submission persists details and notifies the human a
   const mock = mockFetch((url, options) => {
     if (url.hostname === "api.resend.com") {
       assert.equal(options.headers.Authorization, "Bearer unit-test-resend");
-      assert.equal(JSON.parse(options.body).to[0], "maazofficial107@gmail.com");
+      assert.equal(JSON.parse(options.body).to[0], "support@jevexaai.com");
       notified = true;
       return Response.json({ id: "email-123" });
     }
@@ -1484,7 +1479,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /data-pricing-plan="ultra"/);
   assert.match(html, /data-original-monthly/);
   assert.match(html, /data-annual-price/);
-  assert.match(html, /Paid checkout is currently paused during gateway verification\./);
+  assert.match(html, /Subscriptions renew through Polar/);
   assert.match(script, /monthlyPrice: 49, annualEligible: true/);
   assert.match(html, /Start free with 100 credits/);
   assert.match(html, /src="\/?assets\/logo\.svg" alt="JEVEXA AI"/);
@@ -2111,7 +2106,7 @@ test("production pricing UI pauses active checkout cleanly while preserving non-
   assert.doesNotMatch(html, /id="activationModal"/);
   assert.match(script, /paymentsPaused/);
   assert.match(script, /sandboxCheckoutAvailable = !paymentsPaused && window\.JEVEXA_SUPABASE_CONFIG\?\.safepaySandboxEnabled === true/);
-  assert.match(html, /class="btn btn-outline is-paused-plan"[^>]*aria-disabled="true"[^>]*>.*Checkout Paused/i);
+  assert.match(html, /data-plan="starter" disabled aria-disabled="true"[^>]*>Select plan/i);
   assert.match(script, /button\.disabled = true/);
 });
 
@@ -7995,7 +7990,7 @@ test("Universal Payment Gateway Compliance: entity identity, legal policy suite,
   for (const rel of publicHtmlFiles) {
     const html = await readFile(new URL(rel, import.meta.url), "utf8");
     assert.doesNotMatch(html, /Jevexa Operations LLC/i, `${rel} must not contain unverified LLC name`);
-    assert.doesNotMatch(html, /auto-renewing subscription|billed automatically every month|recurring subscription lock-in/i, `${rel} must not contain misleading auto-renewal claims`);
+    assert.doesNotMatch(html, /no further charge|no recurring payment|checkout paused/i, `${rel} must describe subscriptions accurately`);
     assert.match(html, /JEVEXA \(Individual \/ Sole Proprietorship\)/, `${rel} must display standardized entity branding`);
     assert.match(html, /Yazman, Punjab, Pakistan/, `${rel} must display standardized location`);
     assert.match(html, /href="tel:\+923237776107"/, `${rel} must display clickable phone link`);

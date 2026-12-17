@@ -170,7 +170,7 @@
                     <p>We follow data minimization principles and collect only information needed to authenticate your account, manage your credit balance, and run requested workflows:</p>
                     <ul>
                         <li><strong>Account &amp; Authentication Credentials:</strong> When you register or authenticate via Supabase Auth (email/password or configured OAuth providers), we store your email address, display name, unique user UUID, and account metadata.</li>
-                        <li><strong>Credit Balance &amp; Ledger Records:</strong> We maintain records of your active tier, welcome credit grant (100 free credits upon registration), credit reservations/settlements, and idempotency logs. Paid credit packages are currently paused pending gateway verification.</li>
+                        <li><strong>Credit Balance &amp; Ledger Records:</strong> We maintain records of your active tier, welcome credit grant (100 free credits upon registration), credit reservations/settlements, and idempotency logs.</li>
                         <li><strong>AI Prompts, Sequences &amp; Uploaded Assets:</strong> When using signed-in cloud AI tools (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Team Admin, Workflow Automation, Data Management, Mini CRM, Email &amp; Outreach AI), your inputs are sent over HTTPS/TLS through Cloudflare Workers to configured AI inference providers. Saved threads, memories, CRM notes, sequences, and support tickets remain stored in your Supabase PostgreSQL account until you delete them. Guest/offline previews (including local client runs of Document OCR, Social, Analytics, and Data Management) run locally or via stateless guest endpoints without saving prompt archives to a personal profile.</li>
                         <li><strong>Technical &amp; Telemetry Data:</strong> IP address, browser headers, and request diagnostics are processed transiently for rate limiting, Cloudflare Turnstile abuse protection, DDoS mitigation, and session integrity.</li>
                     </ul>
@@ -180,7 +180,7 @@
                     <h2><i class="fas fa-network-wired"></i> 3. AI Processing, Sub-Processors &amp; Retention</h2>
                     <p>JEVEXA routes cloud AI requests through configured third-party inference providers with fallback support (without claiming a numeric uptime guarantee).</p>
                     <ul>
-                        <li><strong>Infrastructure Providers:</strong> <strong>Supabase</strong> (authentication and PostgreSQL storage configured with Row Level Security policies), <strong>Cloudflare</strong> (Workers edge compute, static hosting, WAF, and Turnstile), <strong>AI Inference APIs</strong> (Google Gemini, Groq, and OpenRouter as configured), <strong>Resend</strong> (transactional contact/support notification emails), and authorized <strong>Payment Processors</strong> (when active; currently paused pending verification).</li>
+                        <li><strong>Infrastructure Providers:</strong> <strong>Supabase</strong> (authentication and PostgreSQL storage configured with Row Level Security policies), <strong>Cloudflare</strong> (Workers edge compute, static hosting, WAF, and Turnstile), <strong>AI Inference APIs</strong> (Google Gemini, Groq, and OpenRouter as configured), <strong>Resend</strong> (transactional contact/support notification emails), and <strong>Polar</strong> (subscription billing, including your account ID, email, plan and credit allowance).</li>
                         <li><strong>AI Data Handling &amp; Training:</strong> We do not sell your prompts, contacts, or generated outputs. Server-side requests route to provider developer/API endpoints subject to each provider's commercial API data terms; however, avoid submitting confidential legal/financial secrets or unredacted PII you are not authorized to send to cloud AI APIs.</li>
                         <li><strong>Data Retention Periods:</strong> Account profile, credit ledger, saved chat threads, workspace memories, CRM contacts, and outreach sequences persist while your account is active or until you delete them. Contact/support inquiries are kept for up to 24 months for service resolution unless earlier erasure is requested.</li>
                         <li><strong>Cookies &amp; Browser Storage:</strong> JEVEXA uses essential browser local/session storage for Supabase login sessions, guest demo counters, and workspace UI state. We do not use third-party ad tracking cookies.</li>
@@ -193,7 +193,7 @@
                     <ul>
                         <li><strong>Row Level Security (RLS):</strong> Supabase PostgreSQL tables storing user credits, transactions, chat threads, memories, and CRM records are configured with RLS ownership policies scoped to <code>auth.uid()</code> for authenticated requests.</li>
                         <li><strong>Edge Transport &amp; Headers:</strong> Traffic runs over HTTPS/TLS via Cloudflare Workers with strict CSP, HSTS, and SSRF IP validation on URL fetch endpoints.</li>
-                        <li><strong>Zero Credit Card Storage:</strong> JEVEXA servers never collect, process, or store raw credit card numbers, CVVs, or bank credentials. Paid checkout is currently paused while gateway verification completes.</li>
+                        <li><strong>Zero Credit Card Storage:</strong> JEVEXA servers never collect, process, or store raw credit card numbers, CVVs, or bank credentials.</li>
                     </ul>
                 </section>
 
@@ -202,7 +202,7 @@
                     <ul>
                         <li><strong>Automatic Hold Release:</strong> If an upstream AI provider times out or errors before returning output, held credits are released back to your wallet automatically.</li>
                         <li><strong>Zero Overall Daily Spend Cap vs. Feature Quotas:</strong> You can spend freely from your available balance with zero overall daily spend cap, while specific rate-guarded features (such as Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra) carry separate daily limits.</li>
-                        <li><strong>Paid Plans Status:</strong> Prepaid paid tiers (Lite $5/mo, Pro $15/mo, Max $29/mo, Ultra $49/mo; 20% off annually) will open only after third-party payment gateway verification finishes. All paid tiers are one-time prepaid purchases without auto-renewal lock-in; billing or 7-day refund inquiries (&lt;10% credits used) can be requested anytime by emailing <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a>.</li>
+                        <li><strong>Paid Plans:</strong> Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Billing or 7-day refund inquiries (&lt;10% credits used) can be requested anytime by emailing <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a>.</li>
                     </ul>
                 </section>
 

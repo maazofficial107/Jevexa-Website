@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Checkout &amp; Plan Summary | JEVEXA AI Automation Studio</title>
-    <meta name="description" content="Online paid checkout is currently paused during payment gateway verification; start free with 100 welcome credits across 10 AI tools.">
-    <meta name="keywords" content="JEVEXA, checkout, prepaid plans, Lite, Pro, Max, Ultra, digital SaaS checkout">
+    <meta name="description" content="Review your monthly or annual JEVEXA subscription, credit allowance and pricing before secure checkout with Polar.">
+    <meta name="keywords" content="JEVEXA, checkout, subscription plans, Lite, Pro, Max, Ultra, digital SaaS checkout">
     <meta name="author" content="JEVEXA (Individual / Sole Proprietorship)">
     <meta name="robots" content="noindex, follow">
     <meta name="theme-color" content="#0a0a1f">
@@ -16,7 +16,7 @@
     <meta property="og:site_name" content="JEVEXA">
     <meta name="application-name" content="JEVEXA">
     <meta property="og:title" content="Checkout &amp; Plan Summary | JEVEXA AI Automation Studio">
-    <meta property="og:description" content="Review your selected JEVEXA plan and credit allocation. Paid checkout is paused during payment gateway verification — explore free with 100 welcome credits.">
+    <meta property="og:description" content="Review your monthly or annual JEVEXA subscription, credit allowance and pricing before secure checkout with Polar.">
     <meta property="og:url" content="https://jevexaai.com/checkout">
     <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
     <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
@@ -24,7 +24,7 @@
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Checkout &amp; Plan Summary | JEVEXA AI Automation Studio">
-    <meta name="twitter:description" content="Review your selected JEVEXA plan and credit allocation. Paid checkout is paused during payment gateway verification — explore free with 100 welcome credits.">
+    <meta name="twitter:description" content="Review your monthly or annual JEVEXA subscription, credit allowance and pricing before secure checkout with Polar.">
     <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
@@ -92,15 +92,15 @@
     <main id="main" class="public-page">
         <div class="container">
             <div class="page-hero">
-                <span class="page-tag"><i class="fas fa-clock"></i> Checkout Temporarily Paused</span>
-                <h1 class="page-title">Plan Summary &amp; <span class="gradient-text">Verification Notice</span></h1>
-                <p class="page-subtitle">Online paid checkout and payment links are currently paused while payment gateway verification completes. The verification timeline is set by the payment provider and is not guaranteed, so we will not promise a reopening date. You can explore JEVEXA free with 100 welcome credits right now.</p>
+                <span class="page-tag"><i class="fas fa-lock"></i> Secure checkout</span>
+                <h1 class="page-title">Plan Summary &amp; <span class="gradient-text">Checkout</span></h1>
+                <p class="page-subtitle">Choose a subscription and sign in to continue. Polar handles payment and shows any applicable taxes before you confirm.</p>
             </div>
 
             <div class="checkout-shell">
-                <!-- Left: Read-Only Plan Preview & Free Access -->
+                <!-- Left: Plan selection and checkout -->
                 <div class="checkout-panel glass">
-                    <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-bottom:14px;">1. Preview Plan Specifications</h2>
+                    <h2 style="font-family:var(--font-display); font-size:1.3rem; margin-bottom:14px;">1. Choose your plan</h2>
 
                     <div class="checkout-plan-tabs" role="tablist" aria-label="Choose JEVEXA plan">
                         <button type="button" class="checkout-plan-tab" data-checkout-plan="free" aria-selected="false">
@@ -130,25 +130,8 @@
                         <button type="button" class="btn btn-outline" data-checkout-cycle="annual" id="checkoutAnnualBtn" style="flex:1; min-width:140px; justify-content:center;">Annual Billing (Save 20%)</button>
                     </div>
 
-                    <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:12px;">2. Payment Gateway Status</h2>
-                    <div id="checkoutPausedNotice" role="status" style="padding:16px; border-radius:12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.34); color:#fde68a; font-size:0.92rem; line-height:1.6; margin-bottom:18px;">
-                        <strong>Checkout Paused (Verifying):</strong> Third-party payment gateway verification is currently underway. Live card checkout and payment-link processing are paused until verification is complete.
-                    </div>
-                    <section class="rapidgateway-status-card" aria-labelledby="rapidGatewayTitle">
-                        <div class="rapidgateway-status-heading">
-                            <strong id="rapidGatewayTitle">RapidGateway</strong>
-                            <span id="rapidGatewayBadge" class="rapidgateway-status-badge">Integration in progress</span>
-                        </div>
-                        <p id="rapidGatewaySummaryText">RapidGateway is the payment option being prepared for JEVEXA.</p>
-                        <p id="rapidGatewayDetailText" class="rapidgateway-status-detail">Checkout is not enabled yet. We are awaiting the official integration details and merchant configuration; no payment will be initiated and credits will not be issued through this option.</p>
-                        <p id="rapidGatewayPlanPreview" class="rapidgateway-plan-preview">Selected plan: JEVEXA Pro Plan ($15.00/mo · 3,500 credits/mo)</p>
-                        <div class="rapidgateway-action-row">
-                            <button type="button" id="rapidGatewayCheckoutBtn" class="btn btn-outline rapidgateway-checkout-btn" disabled aria-disabled="true">
-                                <i class="fas fa-shield-alt" aria-hidden="true"></i>
-                                <span>RapidGateway Checkout (Pending Verification)</span>
-                            </button>
-                        </div>
-                    </section>
+                    <h2 style="font-family:var(--font-display); font-size:1.25rem; margin-bottom:12px;">2. Payment with Polar</h2>
+                    <p>Subscriptions renew automatically until canceled. Credits refresh monthly, including on annual plans. Unused monthly credits expire at reset.</p>
                     <div id="checkoutActionStatus" role="status" aria-live="polite" hidden style="padding:12px 14px; border-radius:10px; font-size:0.9rem; margin-bottom:14px;"></div>
 
                     <p style="font-size:0.88rem; color:var(--text-secondary); line-height:1.6; margin-bottom:18px;">
@@ -160,10 +143,7 @@
                     </p>
 
                     <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                        <button type="button" id="checkoutProceedBtn" class="btn btn-outline" disabled aria-disabled="true" style="flex:1; min-width:210px; justify-content:center; padding:14px; opacity:0.55; cursor:not-allowed; filter:grayscale(0.35);">
-                            <i class="fas fa-clock"></i>
-                            <span>Checkout Paused (Verifying)</span>
-                        </button>
+                        <button type="button" id="checkoutProceedBtn" class="btn btn-primary" disabled aria-disabled="true" style="flex:1; min-width:180px; justify-content:center; padding:14px;">Continue to Polar</button>
                         <a href="/signup" id="checkoutFreeCta" class="btn btn-primary" style="flex:1; min-width:180px; justify-content:center; padding:14px;">
                             <span>Start Free (100 Credits)</span>
                             <i class="fas fa-arrow-right"></i>
@@ -175,14 +155,14 @@
                 </div>
 
                 <!-- Right: Live Order Summary -->
-                <aside class="checkout-panel glass" aria-label="Prepaid order summary">
+                <aside class="checkout-panel glass" aria-label="Subscription summary">
                     <div class="badge" style="margin-bottom:12px;"><i class="fas fa-receipt"></i> ORDER SUMMARY</div>
                     <h2 id="summaryPlanName" style="font-family:var(--font-display); font-size:1.45rem; margin-bottom:6px;">JEVEXA Pro Plan</h2>
                     <p id="summaryPlanTagline" style="font-size:0.9rem; color:var(--text-muted); margin-bottom:18px;">For creators &amp; builders with live web search</p>
 
                     <div class="checkout-summary-row">
                         <span>Billing Cycle</span>
-                        <strong id="summaryCycle">Monthly (Paused — Verifying)</strong>
+                        <strong id="summaryCycle">Monthly</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>Credit Allocation</span>
@@ -207,15 +187,15 @@
 
                     <div class="checkout-summary-total">
                         <div>
-                            <span id="summaryTotalLabel" style="display:block; font-size:0.82rem; color:var(--text-muted);">Amount after verification</span>
-                            <span id="summaryRenewalNote" style="font-size:0.8rem; color:var(--text-secondary);">Checkout paused during gateway verification</span>
+                            <span id="summaryTotalLabel" style="display:block; font-size:0.82rem; color:var(--text-muted);">Subscription price</span>
+                            <span id="summaryRenewalNote" style="font-size:0.8rem; color:var(--text-secondary);">Renews monthly</span>
                         </div>
                         <strong class="total-price" id="summaryTotalPrice">$15.00</strong>
                     </div>
 
                     <ul class="checkout-compliance-list">
-                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> When paid checkout opens after verification, credits unlock automatically upon payment confirmation. No physical goods shipped.</span></li>
-                        <li><i class="fas fa-rotate-left"></i> <span><strong>One-time payment.</strong> Your purchase is prepaid. Eligible 7-day refunds (&lt;10% credits used) are reviewed within 24h (Mon–Sat).</span></li>
+                        <li><i class="fas fa-bolt"></i> <span><strong>100% Digital Delivery:</strong> Credits unlock automatically upon payment confirmation. No physical goods shipped.</span></li>
+                        <li><i class="fas fa-rotate-left"></i> <span><strong>Cancel before renewal.</strong> Contact support@jevexaai.com for help. Eligible 7-day refunds (&lt;10% credits used) are reviewed within 24h (Mon–Sat).</span></li>
                         <li><i class="fas fa-headset"></i> <span><strong>Merchant Support:</strong> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan · <a href="tel:+923237776107" style="color:var(--cyan);">+92 323 7776107</a></span></li>
                     </ul>
                 </aside>
@@ -305,405 +285,139 @@
         </div>
     </footer>
 
+    <script src="/assets/js/studio-truth.min.js?v=polar1"></script>
     <script src="/config.js" onerror="this.remove()"></script>
     <script defer src="/assets/js/nav-auth.min.js?v=r12-20261211"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
     <script>
         (function () {
-            const PLANS = {
-                free: {
-                    name: 'JEVEXA Free Plan',
-                    tagline: 'Try 6 tools without sign-in or sign in free for all 10 tools with 100 welcome credits',
-                    monthlyPrice: 0,
-                    annualPrice: 0,
-                    monthlyCredits: '100 welcome credits (zero daily spend cap)',
-                    annualCredits: '100 welcome credits (zero daily spend cap)',
-                    engines: 'Core Engine (1.0x)',
-                    perks: 'Image uploads (up to 5 MB) · 3 seats'
-                },
-                lite: {
-                    name: 'JEVEXA Lite Plan',
-                    tagline: 'Fast daily AI & document workflows',
-                    monthlyPrice: 5,
-                    annualPrice: 48,
-                    monthlyCredits: '1,000 credits / month',
-                    annualCredits: '12,000 credits upfront',
-                    engines: 'Core (1.0x) & Pro (3.0x)',
-                    perks: 'PDF (25 pgs) & ZIP (15 MB) · 10 MB/file · 5 seats'
-                },
-                pro: {
-                    name: 'JEVEXA Pro Plan',
-                    tagline: 'For creators & builders with live web search',
-                    monthlyPrice: 15,
-                    annualPrice: 144,
-                    monthlyCredits: '3,500 credits / month',
-                    annualCredits: '42,000 credits upfront',
-                    engines: 'Core (1.0x) & Pro (3.0x)',
-                    perks: 'Low/Med Thinking · 15 searches/day · 15 seats'
-                },
-                max: {
-                    name: 'JEVEXA Max Plan',
-                    tagline: 'Deep reasoning & high-volume team workflows',
-                    monthlyPrice: 29,
-                    annualPrice: 278.40,
-                    monthlyCredits: '8,000 credits / month',
-                    annualCredits: '96,000 credits upfront',
-                    engines: 'Core, Pro & Deep Reasoning (18.0x)',
-                    perks: 'High Thinking · 50 searches/day · 50 seats'
-                },
-                ultra: {
-                    name: 'JEVEXA Ultra Plan',
-                    tagline: 'Maximum reasoning depth & expanded workspace limits',
-                    monthlyPrice: 49,
-                    annualPrice: 470.40,
-                    monthlyCredits: '15,000 credits / month',
-                    annualCredits: '180,000 credits upfront',
-                    engines: 'Ultra Deep Reasoning Priority (18.0x)',
-                    perks: 'Max Thinking · 150 searches/day · 250 seats'
-                }
-            };
-
             const cfg = window.JEVEXA_SUPABASE_CONFIG || {};
-            const paymentsPaused = cfg.paymentsPaused !== false;
-            const cardCheckoutAvailable = !paymentsPaused && (cfg.cardCheckoutAvailable === true || cfg.safepaySandboxEnabled === true);
-            const rapidGatewayBadge = document.getElementById('rapidGatewayBadge');
-            const rapidGatewaySummaryText = document.getElementById('rapidGatewaySummaryText');
-            const rapidGatewayDetailText = document.getElementById('rapidGatewayDetailText');
-            const rapidGatewayPlanPreview = document.getElementById('rapidGatewayPlanPreview');
-            const rapidGatewayCheckoutBtn = document.getElementById('rapidGatewayCheckoutBtn');
-            let rapidGatewayCheckoutEnabled = !paymentsPaused && cfg.rapidgatewayEnabled === true;
-
-            function syncRapidGatewayUi() {
-                const plan = PLANS[selectedPlan] || PLANS.pro;
-                const isFree = selectedPlan === 'free';
-                const isAnnual = selectedCycle === 'annual';
-                const price = isFree ? 0 : (isAnnual ? plan.annualPrice : plan.monthlyPrice);
-                const creditsText = isAnnual ? plan.annualCredits : plan.monthlyCredits;
-                if (rapidGatewayPlanPreview) {
-                    rapidGatewayPlanPreview.textContent = isFree
-                        ? `Selected plan: ${plan.name} ($0.00 · 100 welcome credits)`
-                        : `Selected plan: ${plan.name} ($${price.toFixed(2)}${isAnnual ? '/yr' : '/mo'} · ${creditsText})`;
-                }
-                if (rapidGatewayBadge) {
-                    rapidGatewayBadge.textContent = rapidGatewayCheckoutEnabled ? 'Active' : 'Integration in progress';
-                    rapidGatewayBadge.classList.toggle('is-active', rapidGatewayCheckoutEnabled);
-                }
-                if (rapidGatewaySummaryText && rapidGatewayDetailText) {
-                    if (rapidGatewayCheckoutEnabled) {
-                        rapidGatewaySummaryText.textContent = 'RapidGateway checkout is active for JEVEXA prepaid plans.';
-                        rapidGatewayDetailText.textContent = 'Select a paid plan and click below to continue to the hosted RapidGateway payment session.';
-                    } else {
-                        rapidGatewaySummaryText.textContent = 'RapidGateway is the payment option being prepared for JEVEXA.';
-                        rapidGatewayDetailText.textContent = 'Checkout is not enabled yet. We are awaiting the official integration details and merchant configuration; no payment will be initiated and credits will not be issued through this option.';
-                    }
-                }
-                if (rapidGatewayCheckoutBtn) {
-                    const canStartRapidGateway = rapidGatewayCheckoutEnabled && !isFree;
-                    rapidGatewayCheckoutBtn.disabled = !canStartRapidGateway;
-                    rapidGatewayCheckoutBtn.setAttribute('aria-disabled', canStartRapidGateway ? 'false' : 'true');
-                    rapidGatewayCheckoutBtn.className = canStartRapidGateway
-                        ? 'btn btn-primary rapidgateway-checkout-btn'
-                        : 'btn btn-outline rapidgateway-checkout-btn';
-                    rapidGatewayCheckoutBtn.innerHTML = canStartRapidGateway
-                        ? '<i class="fas fa-bolt" aria-hidden="true"></i> <span>Pay with RapidGateway</span>'
-                        : (isFree
-                            ? '<i class="fas fa-check-circle" aria-hidden="true"></i> <span>Free Plan (No Gateway Needed)</span>'
-                            : '<i class="fas fa-shield-alt" aria-hidden="true"></i> <span>RapidGateway Checkout (Pending Verification)</span>');
-                }
-            }
-            let supabaseClient = null;
-            if (cfg.url && cfg.anonKey && typeof window.supabase?.createClient === 'function') {
-                try { supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey); } catch (_) {}
-            }
-
-            const params = new URLSearchParams(window.location.search || '');
-            const aliasMap = { free: 'free', starter: 'lite', lite: 'lite', pro: 'pro', business: 'max', max: 'max', ultra: 'ultra' };
-            const queryPlan = (params.get('plan') || '').trim().toLowerCase();
-            let storedPlan = '';
-            let storedCycle = '';
+            const plans = window.JEVEXA_TRUTH?.plans;
+            const params = new URLSearchParams(location.search);
+            const button = document.getElementById('checkoutProceedBtn');
+            const free = document.getElementById('checkoutFreeCta');
+            const status = document.getElementById('checkoutActionStatus');
+            const show = text => { status.hidden = !text; status.textContent = text; };
+            if (!plans) { show('Could not load plans. Please refresh the page.'); return; }
+            const ready = cfg.paymentsPaused === false && cfg.paymentProviders?.polar === true;
+            let client;
             try {
-                storedPlan = (sessionStorage.getItem('jevexa_checkout_plan') || '').trim().toLowerCase();
-                storedCycle = (sessionStorage.getItem('jevexa_checkout_cycle') || '').trim().toLowerCase();
-            } catch (_) {}
-            let selectedPlan = aliasMap[queryPlan] || aliasMap[storedPlan] || 'pro';
-            const rawCycle = (params.get('cycle') || storedCycle || 'monthly').trim().toLowerCase();
-            let selectedCycle = (rawCycle === 'annual' || rawCycle === 'yearly') ? 'annual' : 'monthly';
-
-            const pausedNotice = document.getElementById('checkoutPausedNotice');
-            const proceedBtn = document.getElementById('checkoutProceedBtn');
-            const freeCta = document.getElementById('checkoutFreeCta');
-            const statusBox = document.getElementById('checkoutActionStatus');
-
-            function setCheckoutStatus(msg, tone = 'info') {
-                if (!statusBox) return;
-                statusBox.hidden = !msg;
-                statusBox.textContent = msg || '';
-                if (tone === 'error') {
-                    statusBox.style.background = 'rgba(239,68,68,0.14)';
-                    statusBox.style.color = '#fca5a5';
-                } else if (tone === 'success') {
-                    statusBox.style.background = 'rgba(34,197,94,0.14)';
-                    statusBox.style.color = '#86efac';
-                } else {
-                    statusBox.style.background = 'rgba(6,182,212,0.14)';
-                    statusBox.style.color = '#67e8f9';
-                }
-            }
-
-            function persistSelection() {
-                try {
-                    sessionStorage.setItem('jevexa_checkout_plan', selectedPlan);
-                    sessionStorage.setItem('jevexa_checkout_cycle', selectedCycle);
-                } catch (_) {}
-                try {
-                    const nextUrl = new URL(window.location.href);
-                    nextUrl.searchParams.set('plan', selectedPlan);
-                    nextUrl.searchParams.set('cycle', selectedCycle);
-                    window.history.replaceState(null, '', nextUrl.pathname + nextUrl.search);
-                } catch (_) {}
-            }
-
-            function renderSummary() {
-                const plan = PLANS[selectedPlan] || PLANS.pro;
-                const isFree = selectedPlan === 'free';
-                const isAnnual = selectedCycle === 'annual';
-                const price = isAnnual ? plan.annualPrice : plan.monthlyPrice;
-
-                document.querySelectorAll('[data-checkout-plan]').forEach(btn => {
-                    const active = btn.getAttribute('data-checkout-plan') === selectedPlan;
-                    btn.classList.toggle('active', active);
-                    btn.setAttribute('aria-selected', String(active));
-                });
-
-                const cycleRow = document.getElementById('checkoutCycleRow');
-                if (cycleRow) cycleRow.style.display = isFree ? 'none' : 'flex';
-
-                const monthlyBtn = document.getElementById('checkoutMonthlyBtn');
-                const annualBtn = document.getElementById('checkoutAnnualBtn');
-                if (monthlyBtn && annualBtn) {
-                    monthlyBtn.className = isAnnual ? 'btn btn-outline' : 'btn btn-primary';
-                    annualBtn.className = isAnnual ? 'btn btn-primary' : 'btn btn-outline';
-                }
-
-                if (pausedNotice && !paymentsPaused && !cardCheckoutAvailable) {
-                    pausedNotice.textContent = 'Checkout unavailable. You can still sign up for free.';
-                }
-                if (pausedNotice && cardCheckoutAvailable) {
-                    pausedNotice.style.background = 'rgba(16,185,129,0.12)';
-                    pausedNotice.style.borderColor = 'rgba(16,185,129,0.34)';
-                    pausedNotice.style.color = '#a7f3d0';
-                    pausedNotice.innerHTML = '<strong>Secure Checkout Active:</strong> Payments are processed by our authorized third-party payment gateway. Credits unlock automatically in your wallet upon payment confirmation.';
-                }
-                if (proceedBtn && freeCta) {
-                    const showPaidCheckout = !paymentsPaused && !isFree && cardCheckoutAvailable;
-                    proceedBtn.hidden = !paymentsPaused && isFree;
-                    proceedBtn.disabled = !showPaidCheckout;
-                    proceedBtn.setAttribute('aria-disabled', showPaidCheckout ? 'false' : 'true');
-                    if (showPaidCheckout) {
-                        proceedBtn.className = 'btn btn-primary';
-                        proceedBtn.style.opacity = '1';
-                        proceedBtn.style.cursor = 'pointer';
-                        proceedBtn.style.filter = 'none';
-                        proceedBtn.innerHTML = '<span>Proceed to Secure Checkout</span> <i class="fas fa-lock"></i>';
+                if (cfg.url && cfg.anonKey) client = window.supabase?.createClient(cfg.url, cfg.anonKey);
+            } catch {}
+            const token = async () => (await client?.auth.getSession())?.data?.session?.access_token;
+            let key = params.get('plan') || 'pro';
+            if (key === 'starter') key = 'lite';
+            if (key === 'business') key = 'max';
+            if (!Object.hasOwn(plans, key)) key = 'pro';
+            let cycle = ['annual', 'yearly'].includes(params.get('cycle')) ? 'annual' : 'monthly';
+            const choices = document.querySelectorAll('[data-checkout-plan], [data-checkout-cycle]');
+            const text = (id, value) => { document.getElementById(id).textContent = value; };
+            const fmt = n => n.toLocaleString('en-US');
+            let busy = false;
+            function render() {
+                const plan = plans[key];
+                const annual = cycle === 'annual';
+                const price = plan[cycle + 'Price'];
+                const paid = key !== 'free';
+                choices.forEach(el => {
+                    el.disabled = busy;
+                    if (el.dataset.checkoutPlan) {
+                        const active = key === el.dataset.checkoutPlan;
+                        el.classList.toggle('active', active);
+                        el.setAttribute('aria-selected', String(active));
+                        const p = plans[el.dataset.checkoutPlan];
+                        el.querySelector('span').textContent = p.key === 'free' ? '$0'
+                            : '$' + p[cycle + 'Price'].toFixed(2) + (annual ? '/yr' : '/mo');
                     } else {
-                        proceedBtn.className = 'btn btn-outline';
-                        proceedBtn.style.opacity = '0.55';
-                        proceedBtn.style.cursor = 'not-allowed';
-                        proceedBtn.style.filter = 'grayscale(0.35)';
-                        proceedBtn.innerHTML = isFree
-                            ? '<i class="fas fa-check-circle"></i> <span>No Payment Required (Free)</span>'
-                            : paymentsPaused ? '<i class="fas fa-clock"></i> <span>Checkout Paused (Verifying)</span>' : 'Checkout unavailable';
+                        const active = cycle === el.dataset.checkoutCycle;
+                        el.setAttribute('aria-pressed', String(active));
+                        el.className = active ? 'btn btn-primary' : 'btn btn-outline';
                     }
-                    freeCta.hidden = showPaidCheckout;
-                }
-
-                const totalLabelEl = document.getElementById('summaryTotalLabel');
-                if (totalLabelEl) {
-                    totalLabelEl.textContent = isFree
-                        ? 'Due Today'
-                        : (cardCheckoutAvailable ? 'Total Due Today' : 'Amount after verification');
-                }
-                document.getElementById('summaryPlanName').textContent = plan.name;
-                document.getElementById('summaryPlanTagline').textContent = plan.tagline;
-                document.getElementById('summaryCycle').textContent = isFree
-                    ? 'Free Starter Plan'
-                    : !paymentsPaused && !cardCheckoutAvailable ? (isAnnual ? 'Annual' : 'Monthly')
-                    : paymentsPaused
-                        ? (isAnnual ? 'Annual (Save 20% · Paused — Verifying)' : 'Monthly (Paused — Verifying)')
-                        : (isAnnual ? 'Annual (Save 20% · Prepaid)' : 'Monthly (Prepaid)');
-                document.getElementById('summaryCredits').textContent = isAnnual ? plan.annualCredits : plan.monthlyCredits;
-                document.getElementById('summaryEngines').textContent = plan.engines;
-                document.getElementById('summaryPerks').textContent = plan.perks;
-                const pkrEst = !isFree ? ` (~PKR ${Math.round(price * 280).toLocaleString('en-US')} est.)` : '';
-                document.getElementById('summaryTotalPrice').textContent = `$${price.toFixed(2)}${!isFree && isAnnual ? '/yr' : (!isFree ? '/mo' : '')}${pkrEst}`;
-                document.getElementById('summaryRenewalNote').textContent = isFree
-                    ? 'No card required · 100 welcome credits'
-                    : !paymentsPaused && !cardCheckoutAvailable ? 'Checkout unavailable. No payment is due.'
-                    : paymentsPaused
-                        ? (isAnnual ? 'Annual rate ($' + price.toFixed(2) + '/yr) · Checkout paused during gateway verification' : 'Monthly rate ($' + price.toFixed(2) + '/mo) · Checkout paused during gateway verification')
-                        : 'One payment only. We will not charge you again automatically.';
-                syncRapidGatewayUi();
+                });
+                document.getElementById('checkoutCycleRow').style.display = paid ? 'flex' : 'none';
+                text('summaryPlanName', plan.displayName);
+                text('summaryPlanTagline', plan.teamSeats + ' seats · ' + plan.crmContacts + ' CRM contacts');
+                text('summaryCycle', !paid ? 'Free' : annual ? 'Annual (save 20%)' : 'Monthly');
+                text('summaryCredits', paid ? fmt(plan.monthlyCredits) + ' credits / month' +
+                    (annual ? ' (' + fmt(plan.annualCredits) + ' / year)' : '') : '100 welcome credits');
+                text('summaryEngines', plan.engines);
+                text('summaryPerks', plan.thinking + ' · ' + plan.webSearchDailyLimit + ' searches/day');
+                text('summaryTotalPrice', '$' + price.toFixed(2) + (paid ? annual ? '/yr' : '/mo' : ''));
+                text('summaryRenewalNote', paid ? 'Renews ' + (annual ? 'annually' : 'monthly') +
+                    ' · ~PKR ' + fmt(Math.round(price * 280)) + ' estimated, before tax' : 'No card required');
+                button.disabled = !ready || !paid || busy;
+                button.setAttribute('aria-disabled', String(button.disabled));
+                button.hidden = !paid;
+                button.style.display = paid ? 'inline-flex' : 'none';
+                button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : 'Continue to Polar';
+                free.hidden = paid && ready;
+                free.style.display = free.hidden ? 'none' : 'inline-flex';
             }
-
-            fetch('/api/rapidgateway/status', { headers: { Accept: 'application/json' } })
-                .then(res => res.ok ? res.json() : null)
-                .then(status => {
-                    if (status && typeof status.checkoutEnabled === 'boolean') {
-                        rapidGatewayCheckoutEnabled = !paymentsPaused && status.checkoutEnabled === true;
-                        syncRapidGatewayUi();
-                    }
-                })
-                .catch(() => {});
-
-            if (rapidGatewayCheckoutBtn) {
-                rapidGatewayCheckoutBtn.addEventListener('click', async () => {
-                    if (!rapidGatewayCheckoutEnabled || selectedPlan === 'free') return;
-                    let accessToken = null;
-                    if (supabaseClient?.auth?.getSession) {
-                        const { data } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
-                        accessToken = data?.session?.access_token || null;
-                    }
-                    if (!accessToken) {
-                        setCheckoutStatus('Please sign in first to start RapidGateway checkout.', 'info');
-                        window.location.assign('/login');
+            choices.forEach(el => el.addEventListener('click', () => {
+                if (el.dataset.checkoutPlan) key = el.dataset.checkoutPlan;
+                else cycle = el.dataset.checkoutCycle;
+                show('');
+                history.replaceState(null, '', '/checkout?plan=' + key + '&cycle=' + cycle);
+                render();
+            }));
+            button.addEventListener('click', async () => {
+                if (button.disabled) return;
+                busy = true;
+                render();
+                show('Checking your account…');
+                try {
+                    if (!client) throw new Error('Sign-in could not load. Refresh the page and try again.');
+                    const access = await token();
+                    if (!access) {
+                        try { sessionStorage.setItem('jevexa_resume_checkout', key + ':' + cycle); } catch {}
+                        location.assign('/login');
                         return;
                     }
-                    const apiPlan = selectedPlan === 'lite' ? 'starter' : (selectedPlan === 'max' ? 'business' : selectedPlan);
-                    const apiCycle = selectedCycle === 'annual' ? 'yearly' : 'monthly';
-                    rapidGatewayCheckoutBtn.disabled = true;
-                    rapidGatewayCheckoutBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> <span>Connecting to RapidGateway…</span>';
-                    try {
-                        const res = await fetch('/api/rapidgateway/checkout', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                Authorization: `Bearer ${accessToken}`
-                            },
-                            body: JSON.stringify({ plan: apiPlan, cycle: apiCycle })
-                        });
-                        const data = await res.json().catch(() => ({}));
-                        if (!res.ok || !data.checkoutUrl) {
-                            throw new Error(data.error || 'RapidGateway checkout is currently unavailable.');
-                        }
-                        window.location.assign(data.checkoutUrl);
-                    } catch (err) {
-                        setCheckoutStatus(err?.message || 'RapidGateway checkout is currently unavailable.', 'error');
-                        syncRapidGatewayUi();
-                    }
-                });
-            }
-
-            if (proceedBtn) {
-                proceedBtn.addEventListener('click', async () => {
-                    if (!cardCheckoutAvailable || selectedPlan === 'free') return;
-                    let accessToken = null;
-                    if (supabaseClient?.auth?.getSession) {
-                        const { data } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
-                        accessToken = data?.session?.access_token || null;
-                    }
-                    if (!accessToken) {
-                        setCheckoutStatus('Please sign in first to complete your prepaid purchase.', 'info');
-                        window.location.assign('/login');
-                        return;
-                    }
-                    const apiPlan = selectedPlan === 'lite' ? 'starter' : (selectedPlan === 'max' ? 'business' : selectedPlan);
-                    const apiCycle = selectedCycle === 'annual' ? 'yearly' : 'monthly';
-                    proceedBtn.disabled = true;
-                    proceedBtn.innerHTML = '<span>Opening Secure Checkout…</span> <i class="fas fa-spinner fa-spin"></i>';
-                    const controller = new AbortController();
-                    const tid = setTimeout(() => controller.abort(), 15000);
-                    try {
-                        const res = await fetch('/api/billing/checkout', {
-                            method: 'POST',
-                            signal: controller.signal,
-                            headers: {
-                                'Content-Type': 'application/json',
-                                Authorization: `Bearer ${accessToken}`
-                            },
-                            body: JSON.stringify({ plan: apiPlan, cycle: apiCycle })
-                        });
-                        const data = await res.json().catch(() => ({}));
-                        if (res.ok && data.provider === 'payfast' && data.checkoutActionUrl && data.formFields) {
-                            const f = document.createElement('form');
-                            f.method = 'POST';
-                            f.action = data.checkoutActionUrl;
-                            f.style.display = 'none';
-                            Object.entries(data.formFields).forEach(([k, v]) => {
-                                const inp = document.createElement('input');
-                                inp.type = 'hidden';
-                                inp.name = k;
-                                inp.value = String(v ?? '');
-                                f.appendChild(inp);
-                            });
-                            document.body.appendChild(f);
-                            f.submit();
-                            return;
-                        }
-                        if (!res.ok || !data.checkoutUrl) {
-                            throw new Error(data.error || 'Could not start checkout.');
-                        }
-                        window.location.assign(data.checkoutUrl);
-                    } catch (err) {
-                        setCheckoutStatus(err?.name === 'AbortError' ? 'Checkout timed out. Please retry.' : (err?.message || 'Checkout unavailable.'), 'error');
-                        proceedBtn.disabled = false;
-                        proceedBtn.innerHTML = '<span>Proceed to Secure Checkout</span> <i class="fas fa-lock"></i>';
-                    } finally {
-                        clearTimeout(tid);
-                    }
-                });
-            }
-
-            // Handle gateway return verification when payments are active
-            const paymentState = params.get('payment');
-            if (!paymentsPaused && paymentState === 'cancelled') {
-                setCheckoutStatus('Payment cancelled. No charges were made.', 'info');
-            } else if (!paymentsPaused && paymentState === 'return') {
-                const tracker = params.get('tracker');
-                if (tracker && supabaseClient?.auth?.getSession) {
-                    setCheckoutStatus('Payment returned. Verifying credit activation…', 'info');
-                    (async () => {
-                        const { data } = await supabaseClient.auth.getSession().catch(() => ({ data: null }));
-                        const token = data?.session?.access_token;
-                        if (!token) {
-                            setCheckoutStatus('Please sign in to verify your payment status.', 'info');
-                            return;
-                        }
-                        for (let i = 0; i < 6; i++) {
-                            try {
-                                const res = await fetch(`/api/billing/status?tracker=${encodeURIComponent(tracker)}`, {
-                                    headers: { Authorization: `Bearer ${token}` }
-                                });
-                                const st = await res.json().catch(() => ({}));
-                                if (st.status === 'paid') {
-                                    setCheckoutStatus(`Payment confirmed! ${Number(st.credits || 0).toLocaleString()} credits activated in your wallet.`, 'success');
-                                    window.JEVEXA_NAV_AUTH?.refresh?.();
-                                    return;
-                                }
-                            } catch (_) {}
-                            await new Promise(r => setTimeout(r, 2000));
-                        }
-                        setCheckoutStatus('Payment is still confirming. Check Account Settings in a moment or email support@jevexaai.com.', 'info');
-                    })();
+                    show('Creating your secure checkout…');
+                    const res = await fetch('/api/billing/checkout', {
+                        method: 'POST', signal: AbortSignal.timeout(25000),
+                        headers: {Authorization: 'Bearer ' + access, 'Content-Type':'application/json'},
+                        body: JSON.stringify({plan:key, cycle})
+                    });
+                    const data = await res.json();
+                    if (!res.ok || data.provider !== 'polar' || !data.checkoutUrl)
+                        throw new Error(data.error || 'Could not open Polar. Please retry.');
+                    location.assign(data.checkoutUrl);
+                } catch (e) {
+                    show(e.name === 'TimeoutError' ? 'Checkout timed out. Please try again.' :
+                        e instanceof TypeError ? 'Could not connect. Check your connection and retry.' : e.message);
+                    busy = false;
+                    render();
                 }
+            });
+            window.addEventListener('pageshow', e => { if (e.persisted) { busy = false; show(''); render(); } });
+            render();
+            if (!ready) show('Paid checkout is unavailable. You can still start free or contact support@jevexaai.com.');
+            if (params.get('payment') === 'cancelled') show('You returned from Polar. Check your wallet before retrying.');
+            if (params.get('payment') === 'success') {
+                busy = true;
+                render();
+                button.textContent = 'Checking payment…';
+                show('Waiting for payment confirmation…');
+                (async () => {
+                    const access = await token();
+                    if (!access) { show('Sign in to check your wallet.'); return; }
+                    for (let n = 0; n < 8; n++) {
+                        const res = await fetch('/api/billing/polar/status?attempt=' + encodeURIComponent(params.get('attempt')), {
+                            headers: {Authorization: 'Bearer ' + access}, signal: AbortSignal.timeout(6000)
+                        });
+                        const data = await res.json();
+                        if (res.ok && data.paid && data.active) {
+                            show('Payment confirmed. Your plan includes ' + fmt(data.credits) + ' credits per month.');
+                            window.JEVEXA_NAV_AUTH?.refresh?.();
+                            return;
+                        }
+                        await new Promise(resolve => setTimeout(resolve, 2000));
+                    }
+                    show('Still confirming. Check your wallet shortly or email support@jevexaai.com.');
+                })().catch(() => show('Check your wallet or email support@jevexaai.com before retrying.'))
+                    .finally(() => { button.hidden = true; button.style.display = 'none'; });
             }
-
-            document.querySelectorAll('[data-checkout-plan]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    selectedPlan = btn.getAttribute('data-checkout-plan') || 'pro';
-                    persistSelection();
-                    renderSummary();
-                });
-            });
-
-            document.querySelectorAll('[data-checkout-cycle]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    selectedCycle = btn.getAttribute('data-checkout-cycle') === 'annual' ? 'annual' : 'monthly';
-                    persistSelection();
-                    renderSummary();
-                });
-            });
-
-            renderSummary();
         })();
     </script>
 </body>

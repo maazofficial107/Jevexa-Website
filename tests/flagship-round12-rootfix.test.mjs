@@ -115,12 +115,12 @@ test("Round12 assistant: contact+email and general pricing deterministic complet
   assert.match(contact, /\+92 323 7776107/);
   assert.doesNotMatch(contact, /10 tools|Guest-Accessible/);
   const pricing = await supportAsk("What are your pricing plans?", "198.51.100.2");
-  for (const s of ["Free", "Lite", "Pro", "Max", "Ultra", "15,000", "Checkout Paused"]) {
+  for (const s of ["Free", "Lite", "Pro", "Max", "Ultra", "15,000", "Polar"]) {
     assert.ok(pricing.includes(s), `pricing includes ${s}`);
   }
   const ru = await supportAsk("Pricing plans kitne ke hain, qimat batao?", "198.51.100.3");
   assert.match(ru, /Ultra/);
-  assert.match(ru, /Checkout Paused/);
+  assert.match(ru, /Polar/);
   // Client fallback same routing
   const support = await read("support.js");
   const start = support.indexOf("function generateClientSupportReply");
@@ -133,7 +133,7 @@ test("Round12 assistant: contact+email and general pricing deterministic complet
   assert.doesNotMatch(clientContact, /10 tools|Guest-Accessible/);
   const clientPricing = ctx.__reply("What are your pricing plans?");
   assert.match(clientPricing, /Ultra/);
-  assert.match(clientPricing, /Checkout Paused/);
+  assert.match(clientPricing, /Polar/);
 });
 
 test("Round12 duplicate-handler audit guards", async () => {

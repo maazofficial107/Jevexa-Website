@@ -21,9 +21,7 @@ export const BUSINESS_IDENTITY = Object.freeze({
   phone: "+92 323 7776107",
   phoneHref: "tel:+923237776107",
   supportSla: "Email Support: Response within 24 hours (Mon–Sat)",
-  checkoutPausedButtonLabel: "Checkout Paused (Verifying)",
-  checkoutPausedNotice:
-    "Online paid checkout is temporarily paused while payment gateway verification is pending. You can sign up free with 100 welcome credits right now."
+  checkoutProvider: "Polar"
 });
 
 export const DAILY_LIMITS_TRUTH = Object.freeze({

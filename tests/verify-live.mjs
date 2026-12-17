@@ -194,9 +194,9 @@ async function verifyLive() {
   console.log(`${healthOk ? '✅' : '❌'} Health Payload Integrity: ${healthOk ? JSON.stringify(healthParsed) : 'Invalid'}`);
 
   const configRes = await checkUrl('https://jevexaai.com/config.js');
-  const configOk = configRes.data.includes('window.JEVEXA_SUPABASE_CONFIG') && configRes.data.includes('"paymentsPaused":true');
+  const configOk = configRes.data.includes('window.JEVEXA_SUPABASE_CONFIG') && configRes.data.includes('"polar":true');
   if (!configOk) allOk = false;
-  console.log(`${configOk ? '✅' : '❌'} Config Script Content (paymentsPaused:true): ${configOk ? 'Valid' : 'Invalid'}`);
+  console.log(`${configOk ? '✅' : '❌'} Config Script Content (Polar enabled): ${configOk ? 'Valid' : 'Invalid'}`);
 
   // 6. www.jevexaai.com -> https://jevexaai.com 301 Redirects, No-307 HTML Checks & Auth Bootstrap 401 Gate
   console.log('\n--- 4. www -> apex 301 Redirects, Zero-307 HTML & Auth Gate ---');

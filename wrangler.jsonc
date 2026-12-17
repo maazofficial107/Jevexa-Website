@@ -7,7 +7,19 @@
   "build": {
     "command": "npm run build:assets"
   },
+  "triggers": { "crons": ["* * * * *"] },
   "vars": {
+    "POLAR_ENABLED": "true",
+    "POLAR_PRODUCTS": {
+      "lite_monthly": "0a43efe4-6539-4a1d-bb58-adfa64936f0d",
+      "lite_annual": "578d1169-50dc-41f9-85b9-b0e61046c7c9",
+      "pro_monthly": "ad80f265-7746-4790-8c00-f85e4a74aa46",
+      "pro_annual": "64727533-32f1-40a2-bb3a-c33c5040a7de",
+      "max_monthly": "ab674cc0-6959-4ef6-abb9-5feaab2554a8",
+      "max_annual": "41768678-4a73-4237-9050-b10f3dd9c82c",
+      "ultra_monthly": "7365be25-2a95-4a16-ab41-2f5e00188a71",
+      "ultra_annual": "ef60fa01-588f-4a22-9539-0e83f7b57129"
+    },
     "OPENROUTER_FREE_ONLY": "true"
   },
   "dev": {

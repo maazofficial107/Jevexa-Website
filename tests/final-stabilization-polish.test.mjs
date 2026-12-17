@@ -173,9 +173,25 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
         paymentsPaused: paymentsPausedFlag,
         cardCheckoutAvailable: !paymentsPausedFlag && providerReady,
         safepaySandboxEnabled: false,
-        safepayLiveEnabled: !paymentsPausedFlag && providerReady,
+        paymentProviders: { polar: !paymentsPausedFlag && providerReady },
         payfastEnabled: false
       })};`);
+      return;
+    }
+    if (p === "/mock-checkout-auth.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript" });
+      res.end('window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{access_token:"checkout-fixture"}}})}})};');
+      return;
+    }
+    if (p === "/api/billing/checkout") {
+      let raw = "";
+      req.on("data", chunk => { raw += chunk; });
+      req.on("end", () => {
+        const valid = req.headers.authorization === "Bearer checkout-fixture" &&
+          raw === JSON.stringify({plan:"ultra",cycle:"annual"});
+        res.writeHead(503, {"Content-Type":"application/json"});
+        res.end(JSON.stringify({ error: valid ? "Test payment unavailable" : "Wrong checkout request" }));
+      });
       return;
     }
     if (p === "/rest/v1/user_credits") {
@@ -205,6 +221,11 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     }
     const ext = path.extname(full).toLowerCase();
     res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
+    if (p === "/checkout") {
+      res.end(fs.readFileSync(full, "utf8").replace(/<script[^>]*@supabase\/supabase-js[^>]*><\/script>/i,
+        '<script src="/mock-checkout-auth.js"></script>'));
+      return;
+    }
     res.end(fs.readFileSync(full));
   });
 
@@ -362,6 +383,25 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     assert.equal(activeCheckout.proceedHidden, false);
     assert.equal(activeCheckout.freeHidden, true);
 
+    for (const [plan, monthly, annual, credits] of [
+      ["lite", "5.00", "48.00", "1,000"], ["pro", "15.00", "144.00", "3,500"],
+      ["max", "29.00", "278.40", "8,000"], ["ultra", "49.00", "470.40", "15,000"]
+    ]) {
+      for (const cycle of ["monthly", "annual"]) {
+        await cdp.eval(`document.querySelector('[data-checkout-plan="${plan}"]').click();document.querySelector('[data-checkout-cycle="${cycle}"]').click()`);
+        const summary = await cdp.eval(`[document.getElementById("summaryTotalPrice").textContent,document.getElementById("summaryCredits").textContent]`);
+        assert.equal(summary[0], "$" + (cycle === "annual" ? annual + "/yr" : monthly + "/mo"));
+        assert.ok(summary[1].startsWith(credits + " credits / month"));
+      }
+    }
+    await cdp.eval("document.getElementById('checkoutProceedBtn').click()");
+    await cdp.eval(`new Promise(resolve => {
+      const stop = Date.now() + 3000;
+      const check = () => !document.getElementById('checkoutProceedBtn').disabled || Date.now() > stop ? resolve() : setTimeout(check,30);
+      check();
+    })`);
+    assert.equal(await cdp.eval("document.getElementById('checkoutActionStatus').textContent"), "Test payment unavailable");
+    assert.equal(await cdp.eval("document.getElementById('checkoutProceedBtn').disabled"), false);
     assert.deepEqual(pageErrors, [], `Expected zero runtime exceptions, got: ${pageErrors.join("; ")}`);
   } finally {
     cdp.close();

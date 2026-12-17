@@ -41,7 +41,7 @@ if (-not $ConfirmApprovedDeploy) {
     throw 'Refusing production Worker upload/deploy without -ConfirmApprovedDeploy.'
 }
 
-$fromEmail = if ($ContactFromEmail) { $ContactFromEmail.Trim() } else { ([string](Read-Host -Prompt 'Verified Resend sender (CONTACT_FROM_EMAIL, e.g. hello@jevexa.net)')).Trim() }
+$fromEmail = if ($ContactFromEmail) { $ContactFromEmail.Trim() } else { ([string](Read-Host -Prompt 'Verified Resend sender (CONTACT_FROM_EMAIL, e.g. support@jevexaai.com)')).Trim() }
 if ($fromEmail -notmatch '^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$') {
     throw 'Invalid CONTACT_FROM_EMAIL.'
 }

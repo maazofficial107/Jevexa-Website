@@ -54,12 +54,13 @@ console.log("PASS /api/health 200 database=ok pricing=active");
 const configRes = await req("/config.js");
 assert.equal(configRes.status, 200);
 const cfg = JSON.parse(configRes.text.replace(/^window\.JEVEXA_SUPABASE_CONFIG=/, "").replace(/;$/, ""));
-assert.equal(cfg.paymentsPaused, true, "Payments must remain paused");
-assert.equal(cfg.cardCheckoutAvailable, false, "Card checkout must remain disabled");
+assert.equal(cfg.paymentProviders?.polar, true);
+assert.equal(cfg.paymentsPaused, false);
+assert.equal(cfg.cardCheckoutAvailable, true);
 assert.equal(cfg.imageGenerationEnabled, false, "Image generation must remain disabled");
 assert.equal(cfg.turnstileEnabled, true, "Production Turnstile must be enabled");
 assert.equal(cfg.turnstileSiteKey, expectedSiteKey, "Turnstile site key mismatch");
-console.log("PASS /config.js paymentsPaused=true turnstileEnabled=true siteKey=0x4AAAAAAGttazVeoL1QXHNp");
+console.log("PASS /config.js Polar checkout and Turnstile enabled");
 
 // 2. Unauthenticated gates (send syntactically valid payloads so auth check runs instead of 400 validation)
 for (const [p, m, b] of [

@@ -203,10 +203,10 @@ test("Release 4: Auth UI isolation, forgot password flow, scroll preservation, /
   assert.match(scriptJs, /PASSWORD_RECOVERY/);
   assert.doesNotMatch(stylesCss, /body\.login-open\s*\{\s*position:\s*fixed/);
 
-  // 2. Pricing modal styling + paused checkout banner + digit wrap fix
+  // 2. Pricing modal styling + Polar checkout banner + digit wrap fix
   assert.match(stylesCss, /\.auth-modal\s*\{[\s\S]*?position:\s*fixed/);
   assert.match(pricingHtml, /pricing-pause-notice/);
-  assert.match(checkoutHtml, /Checkout Temporarily Paused/);
+  assert.match(checkoutHtml, /Continue to Polar/);
   assert.match(stylesCss, /\.amount\s*\{[\s\S]*?white-space:\s*nowrap/);
 
   // 3. Dedicated /security route & honest support & credit explainer

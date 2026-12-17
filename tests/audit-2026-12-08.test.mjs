@@ -117,7 +117,7 @@ function makeFakeDomWindow({ initialUrl = "https://jevexaai.com/", scripts = [] 
 }
 
 test("Audit Truth: studio-truth.mjs defines consistent pricing, daily caps, and 6 guest / 4 locked tools", async () => {
-  assert.equal(JEVEXA_TRUTH.business.checkoutPausedButtonLabel, "Checkout Paused (Verifying)");
+  assert.equal(JEVEXA_TRUTH.business.checkoutProvider, "Polar");
   assert.equal(PLANS_TRUTH.free.welcomeCredits, 100);
   assert.equal(PLANS_TRUTH.lite.annualPrice, 48);
   assert.equal(PLANS_TRUTH.pro.annualPrice, 144);
@@ -388,21 +388,21 @@ test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY d
   }
 });
 
-test("Test F, G, H: Paused checkout, 6 guest / 4 locked wording, zero daily spend cap & 100 welcome credits", async () => {
+test("Test F, G, H: Polar checkout, 6 guest / 4 locked wording, zero daily spend cap & 100 welcome credits", async () => {
   const checkoutHtml = await readRepoFile("checkout.html");
   const pricingHtml = await readRepoFile("pricing.html");
   const refundHtml = await readRepoFile("refund-policy.html");
   const indexHtml = await readRepoFile("index.html");
   const supportJs = await readRepoFile("support.js");
 
-  // Checkout paused Proceed button visible + disabled + paused label
+  // Disabled until the Worker advertises Polar
   assert.match(checkoutHtml, /id="checkoutProceedBtn"[^>]*disabled[^>]*aria-disabled="true"/);
-  assert.match(checkoutHtml, /Checkout Paused \(Verifying\)/);
-  assert.match(checkoutHtml, /Amount after verification/);
+  assert.match(checkoutHtml, /Continue to Polar/);
+  assert.match(checkoutHtml, /Subscription price/);
   assert.doesNotMatch(checkoutHtml, /hidden style="flex:1/);
 
-  // Pricing and Checkout paused labels + no unverified processors on legal/refund pages
-  assert.equal((pricingHtml.match(/Checkout Paused \(Verifying\)/g) || []).length >= 5, true);
+  // Pricing choices + no unverified processors on legal/refund pages
+  assert.equal(pricingHtml.match(/class="btn btn-outline js-plan-trigger"/g)?.length, 4);
   assert.doesNotMatch(refundHtml, /Safepay|PayFast/i);
 
   // Prohibited filler & stale phrases removed

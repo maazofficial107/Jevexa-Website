@@ -4,7 +4,7 @@ A 10-tool AI platform for businesses, with AI Chat, Content Generation, Email & 
 
 Deployment instructions, verification results, and staging requirements are in the [release readiness report](./RELEASE_READINESS.md).
 
-RapidGateway's current fail-closed onboarding status and outstanding provider documentation requirements are in [RAPIDGATEWAY_SETUP.md](./RAPIDGATEWAY_SETUP.md).
+Polar checkout, webhook verification and credit cycles are documented in [Polar billing](./POLAR.md).
 
 ## What's Included
 
@@ -47,7 +47,7 @@ The studio includes ten workspaces. Some operations require a signed-in account,
 Facebook • Instagram • X (Twitter) • LinkedIn • YouTube • Discord
 
 ### Other
-- Planned credit packages: Lite $5 monthly / $48 annual, Pro $12 / $115.20, Max $25 / $240, Ultra $49 / $470.40 (all annual packages are 20% off and paid once); checkout is Coming Soon
+- Lite $5 monthly / $48 annual, Pro $15 / $144, Max $29 / $278.40, Ultra $49 / $470.40. Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans.
 - 8 FAQ • Contact form • current platform availability status (no review claims)
 - Fully responsive
 
@@ -75,7 +75,7 @@ Before starting, configure `.dev.vars` from `.dev.vars.example` with a **matchin
 - Open Wrangler at `http://127.0.0.1:8788` with staging config and confirm the Worker config warning remains visible if required values are missing.
 - Check that the feature section contains all ten tools and each card opens its matching workspace.
 - Check the feature grid at desktop (3 columns), tablet (2 columns), and mobile (1 column).
-- Verify the monthly/annual toggle shows the original monthly rate, the 20%-discounted monthly equivalent, and the one-time annual total for all plans (Lite, Pro, Max, and Ultra). Checkout remains unavailable.
+- Verify the monthly/annual toggle shows the original monthly rate, the 20%-discounted monthly equivalent, and the one-time annual total for all plans (Lite, Pro, Max, and Ultra). Check signed-in checkout with mocked payments.
 - Verify the FAQ accordion and mobile menu work without account configuration.
 - Check reduced-motion behavior, background animation pause when the tab is hidden, and no particle canvas on mobile.
 - On a configured staging account, verify sign-in, the 100-credit welcome grant, tier-gated chat and attachments, support AI, human support ticket submission/email notification, content generation, and credit usage history.

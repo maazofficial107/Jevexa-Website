@@ -70,6 +70,8 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
   const mimeTypes = { ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
 
   let chatCallCount = 0;
+  let lastChatMessageLen = 0;
+  let longErrorTriggeredOnce = false;
   let feedbackPosts = [];
   let serverSessions = [];
   let serverMemories = [];
@@ -169,6 +171,15 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
         const parsed = JSON.parse(raw || "{}");
         const msg = String(parsed.message || "");
         chatCallCount++;
+        lastChatMessageLen = msg.length;
+
+        // Simulate one-shot 502 for long 8,500-char retry verification
+        if (msg.includes("TRIGGER_LONG_RETRY_ONCE") && !longErrorTriggeredOnce) {
+          longErrorTriggeredOnce = true;
+          res.writeHead(502, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "Temporary upstream failure" }));
+          return;
+        }
 
         // Simulate real error for retry testing
         if (msg.includes("TRIGGER_ERROR")) {
@@ -512,13 +523,17 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
     assert.equal(afterStop.hasContinue, true, "Continue button must appear after Stop");
     assert.equal(afterStop.stopRemoved, true);
 
-    // Retry on error bubble
+    // Retry on error bubble with 8,500-char prompt (> 6,000, <= 12,000) preserves full length
     await pageCdp.eval(`
-      document.getElementById('chatInput').value = 'TRIGGER_ERROR oops';
+      const longPrompt = 'TRIGGER_LONG_RETRY_ONCE ' + 'x'.repeat(8500 - 'TRIGGER_LONG_RETRY_ONCE '.length);
+      document.getElementById('chatInput').value = longPrompt;
       document.getElementById('chatSend').click();
-      new Promise(r => setTimeout(r, 350));
+      new Promise(r => setTimeout(r, 380));
     `);
-    assert.ok(await pageCdp.eval(`Boolean(document.querySelector('[data-chat-action="retry"]'))`), "Error bubble must show Retry button");
+    const retryLen = await pageCdp.eval(`document.querySelector('[data-chat-action="retry"]')?.dataset.retryPrompt?.length || 0`);
+    assert.equal(retryLen, 8500, "Retry must preserve full 8,500-char prompt without truncating at 6,000");
+    await pageCdp.eval(`document.querySelector('[data-chat-action="retry"]').click(); new Promise(r => setTimeout(r, 380))`);
+    assert.equal(lastChatMessageLen, 8500, "Retried /api/chat payload must contain all 8,500 chars");
 
     // Regenerate
     const regenBefore = chatCallCount;

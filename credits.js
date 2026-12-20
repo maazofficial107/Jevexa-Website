@@ -3926,7 +3926,7 @@
             retry.type = 'button';
             retry.className = 'chat-action-btn chat-retry-btn';
             retry.dataset.chatAction = 'retry';
-            retry.dataset.retryPrompt = String(meta.failedPrompt).slice(0, 6000);
+            retry.dataset.retryPrompt = String(meta.failedPrompt).slice(0, 12000);
             retry.setAttribute('aria-label', 'Retry failed prompt');
             retry.title = 'Retry prompt';
             retry.innerHTML = '<i class="fas fa-arrow-rotate-left" aria-hidden="true"></i><span>Retry</span>';

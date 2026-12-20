@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { deflateRawSync } from "node:zlib";
 import worker from "../worker.js";
 import { settledUsage } from "./credit-fixtures.mjs";
 import { resetD1ArchiveStateForTests } from "../d1-archive.mjs";
@@ -15,21 +16,23 @@ const USER_ID = "33333333-3333-4333-8333-333333333333";
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 const screenshotDir = "C:\\Users\\Apple Computer\\.gemini\\antigravity\\brain\\8eb766c6-7ce9-40b4-b072-0c8d01e90800\\scratch";
 
-function buildStoredZipBytes(entries) {
+function buildStoredZipBytes(entries, compress = false) {
   const encoder = new TextEncoder();
   const parts = [];
   const cds = [];
   let offset = 0;
   for (const entry of entries) {
     const nameBytes = encoder.encode(entry.name);
-    const dataBytes = encoder.encode(entry.data);
+    const rawBytes = encoder.encode(entry.data);
+    const dataBytes = compress ? new Uint8Array(deflateRawSync(rawBytes)) : rawBytes;
+    const method = compress ? 8 : 0;
     const lfh = new Uint8Array(30 + nameBytes.length);
     const dv = new DataView(lfh.buffer);
     dv.setUint32(0, 0x04034b50, true);
     dv.setUint16(4, 20, true);
-    dv.setUint16(8, 0, true);
+    dv.setUint16(8, method, true);
     dv.setUint32(18, dataBytes.length, true);
-    dv.setUint32(22, dataBytes.length, true);
+    dv.setUint32(22, rawBytes.length, true);
     dv.setUint16(26, nameBytes.length, true);
     lfh.set(nameBytes, 30);
     parts.push(lfh, dataBytes);
@@ -39,8 +42,9 @@ function buildStoredZipBytes(entries) {
     cdv.setUint32(0, 0x02014b50, true);
     cdv.setUint16(4, 20, true);
     cdv.setUint16(6, 20, true);
+    cdv.setUint16(10, method, true);
     cdv.setUint32(20, dataBytes.length, true);
-    cdv.setUint32(24, dataBytes.length, true);
+    cdv.setUint32(24, rawBytes.length, true);
     cdv.setUint16(28, nameBytes.length, true);
     cdv.setUint32(42, offset, true);
     cd.set(nameBytes, 46);
@@ -85,6 +89,14 @@ function makeD1Mock() {
     }
   };
 }
+
+test("Flagship mission: Retry prompt cap matches Worker 12,000-character limit", async () => {
+  const creditsSrc = await readFile(new URL("../credits.js", import.meta.url), "utf8");
+  const workerSrc = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+  assert.match(workerSrc, /if\s*\(inputMessage\.length\s*>\s*12000\)/);
+  assert.match(creditsSrc, /retry\.dataset\.retryPrompt\s*=\s*String\(meta\.failedPrompt\)\.slice\(0,\s*12000\);/);
+  assert.doesNotMatch(creditsSrc, /retry\.dataset\.retryPrompt\s*=\s*String\(meta\.failedPrompt\)\.slice\(0,\s*6000\);/);
+});
 
 test("Flagship mission: Permissions-Policy allows same-origin microphone for Speech-to-Text", async () => {
   const headersFile = await readFile(new URL("../_headers", import.meta.url), "utf8");
@@ -180,12 +192,12 @@ test("Flagship mission: Web search citations, truncation flag, XLSX/CSV extracti
     assert.equal(donePayload.webSearch, true);
     assert.deepEqual(donePayload.sources, [{ title: "Example Docs", url: "https://example.com/docs" }]);
 
-    // 2. Paid XLSX & CSV attachments extract readable structured content cleanly
+    // 2. Paid XLSX (DEFLATE-compressed like Excel/Sheets) & CSV attachments extract cleanly
     const xlsxB64 = buildStoredZipBytes([
       { name: "xl/workbook.xml", data: '<workbook><sheets><sheet name="Sales"/></sheets></workbook>' },
       { name: "xl/sharedStrings.xml", data: '<sst><si><t>Product</t></si><si><t>Revenue</t></si><si><t>Alpha Plan</t></si></sst>' },
       { name: "xl/worksheets/sheet1.xml", data: '<worksheet><sheetData><row><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row><c r="A2" t="s"><v>2</v></c><c r="B2"><v>4200</v></c></row></sheetData></worksheet>' }
-    ]);
+    ], true);
     const csvB64 = btoa("region,units\nLahore,18\nKarachi,24");
     const docReqId = crypto.randomUUID();
     const docRes = await worker.fetch(new Request("https://jevexaai.com/api/chat", {

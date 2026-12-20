@@ -82,7 +82,6 @@
             localStorage.removeItem('jevexa_persisted_session');
             localStorage.removeItem('jevexa_persisted_credits');
             localStorage.removeItem('jevexa_persisted_plan');
-            localStorage.removeItem('jevexa_chat_settings_global');
             localStorage.removeItem('jevexa_memories_global');
             localStorage.removeItem('jevexa_team_members_cache');
             localStorage.removeItem('jevexa_team_audit_cache');

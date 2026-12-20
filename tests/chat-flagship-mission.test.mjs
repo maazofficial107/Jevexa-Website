@@ -92,11 +92,15 @@ function makeD1Mock() {
 
 test("Flagship mission: Guest Settings survive signed-out reset without leaking personal instructions", async () => {
   const creditsSrc = await readFile(new URL("../credits.js", import.meta.url), "utf8");
+  const scriptSrc = await readFile(new URL("../script.js", import.meta.url), "utf8");
+  const navAuthSrc = await readFile(new URL("../nav-auth.js", import.meta.url), "utf8");
   assert.match(creditsSrc, /function stripPersonalSettings\(settings\)/);
   assert.match(creditsSrc, /clean\.aboutUser = '';\s*clean\.responseStyle = '';/);
   assert.match(creditsSrc, /if \(userId\) localStorage\.setItem\(customSettingsKey\(null\), JSON\.stringify\(stripPersonalSettings\(chatCustomSettings\)\)\);/);
   assert.doesNotMatch(creditsSrc, /memoryDraft\.value = '';\s*chatCustomSettings = \{ \.\.\.DEFAULT_CHAT_SETTINGS \};/);
   assert.match(creditsSrc, /memoryDraft\.value = '';\s*loadCustomSettings\(null\);/);
+  assert.doesNotMatch(scriptSrc, /removeItem\('jevexa_chat_settings_global'\)/);
+  assert.doesNotMatch(navAuthSrc, /removeItem\('jevexa_chat_settings_global'\)/);
 });
 
 test("Flagship mission: Retry prompt cap matches Worker 12,000-character limit", async () => {

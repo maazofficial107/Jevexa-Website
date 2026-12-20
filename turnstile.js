@@ -290,7 +290,7 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
             dialog.querySelector('button').addEventListener('click', cancel, { once: true });
             if (signal?.aborted) return cancel();
             timer = setTimeout(fail, 120000);
-            if (!dialog.open || signal?.aborted) return;
+            if (!dialog.open) return fail();
             widgetId = api.render(mount, {
                 sitekey: siteKey,
                 action,
@@ -311,7 +311,7 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
         if (widgetId != null) {
             try { window.turnstile?.remove(widgetId); } catch { /* The dialog may already be closing. */ }
         }
-        dialog.close();
+        if (dialog.open) dialog.close();
         dialog.remove();
         if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
     }

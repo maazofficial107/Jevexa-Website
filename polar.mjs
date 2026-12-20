@@ -168,7 +168,7 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
         if (event.type !== "order.paid") return json({ignored:true}, 202);
         if (!pack) return json({error:"Pack mapping unavailable."}, 503);
         const meta = d.metadata || {};
-        const userId = d.customer?.external_id || meta.user_id;
+        const userId = d.customer?.external_id || d.external_customer_id || meta.user_id;
         if (d.paid !== true || d.subscription || d.subscription_id || d.product?.is_recurring
           || (d.billing_reason && d.billing_reason !== "purchase")
           || d.currency !== "usd" || d.subtotal_amount !== BOOST_PACKS[pack].cents

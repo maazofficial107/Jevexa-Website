@@ -45,6 +45,19 @@
   "@context": "https://schema.org",
   "@graph": [
     {
+      "@type": "WebSite",
+      "@id": "https://jevexaai.com/#website",
+      "url": "https://jevexaai.com/",
+      "name": "JEVEXA AI",
+      "alternateName": [
+        "JEVEXA",
+        "JEVEXAAI"
+      ],
+      "publisher": {
+        "@id": "https://jevexaai.com/#organization"
+      }
+    },
+    {
       "@type": "Article",
       "headline": "AI Automation for Small Businesses in Pakistan | JEVEXA",
       "description": "Practical AI automation tools for small businesses in Pakistan: content, invoices, social posts, analytics and workflows in one workspace.",
@@ -73,6 +86,9 @@
         "url": "https://jevexaai.com/assets/og-image.png",
         "width": 1200,
         "height": 630
+      },
+      "isPartOf": {
+        "@id": "https://jevexaai.com/#website"
       }
     },
     {
@@ -200,7 +216,7 @@
                 </section>
                 <section class="legal-section">
                     <h2>Honest Limits</h2>
-                    <p>AI tools do not post to your social accounts, send bulk email, or file your taxes — and any tool claiming full autopilot for a small business is overselling. In JEVEXA, publishing and sending stay manual by design, external webhook integrations are not connected yet. Questions are welcome via the <a href="/contact" style="color:var(--cyan);">contact page</a> or WhatsApp.</p>
+                    <p>AI tools do not post to your social accounts, send bulk email, or file your taxes — and any tool claiming full autopilot for a small business is overselling. In JEVEXA, publishing and sending stay manual by design, external webhook integrations are not connected yet. Questions are welcome via the <a href="/contact" style="color:var(--cyan);">contact page</a>.</p>
                 </section>
                 <section class="legal-section">
                     <h2>Frequently Asked Questions</h2>
@@ -308,6 +324,6 @@
         </div>
     </footer>
     <script defer src="/config.js" onerror="this.remove()"></script>
-    <script defer src="/assets/js/nav-auth.min.js?v=r29-20261218"></script>
+    <script defer src="/assets/js/nav-auth.min.js?v=r33-20261220"></script>
 </body>
 </html>

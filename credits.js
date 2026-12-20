@@ -2733,8 +2733,8 @@
 
     function setStatus(message, showUpgrade = false) {
         if (!status) return;
-        const turnMatch = typeof message === 'string' && message.match(/^(.+?)\s+(?:•\s*)?Used credit:\s*([\d,]+)\s+(?:·\s*)?Remaining credit:\s*([\d,]+)$/i);
-        const remOnlyMatch = !turnMatch && typeof message === 'string' && message.match(/^(.+?)\s+(?:•\s*)?Remaining credit:\s*([\d,]+)$/i);
+        const turnMatch = typeof message === 'string' && message.match(/^(.+?)\s+(?:•\s*)?Used credit:\s*([\d,]+(?:\.\d+)?)\s+(?:·\s*)?Remaining credit:\s*([\d,]+(?:\.\d+)?)$/i);
+        const remOnlyMatch = !turnMatch && typeof message === 'string' && message.match(/^(.+?)\s+(?:•\s*)?Remaining credit:\s*([\d,]+(?:\.\d+)?)$/i);
         if (turnMatch) {
             const [, prefixPart, usedVal, remainingVal] = turnMatch;
             status.innerHTML = `<span class="chat-status-tier">${escapeMarkdownHtml(prefixPart.trim())}</span> <span class="chat-status-stat">Used credit: <strong class="chat-credit-used-val">${escapeMarkdownHtml(usedVal)}</strong></span> <span class="chat-status-stat">Remaining credit: <strong class="chat-credit-rem-val">${escapeMarkdownHtml(remainingVal)}</strong></span>`;
@@ -3996,7 +3996,7 @@
             }
         } catch (_) { /* offline: keep local counter */ }
     }
-    void syncGuestChatIndicator();
+    if (!getPersistedUserId()) void syncGuestChatIndicator();
 
     async function handleSend() {
         if (sending) {

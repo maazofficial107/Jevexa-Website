@@ -45,6 +45,19 @@
   "@context": "https://schema.org",
   "@graph": [
     {
+      "@type": "WebSite",
+      "@id": "https://jevexaai.com/#website",
+      "url": "https://jevexaai.com/",
+      "name": "JEVEXA AI",
+      "alternateName": [
+        "JEVEXA",
+        "JEVEXAAI"
+      ],
+      "publisher": {
+        "@id": "https://jevexaai.com/#organization"
+      }
+    },
+    {
       "@type": "Article",
       "headline": "Loss-Aware KPI Analytics | JEVEXA",
       "description": "Inspect formula-backed MRR, net margin, LTV/CAC, and negative-profit detection inside JEVEXA Business Analytics while normalizing CSV metrics cleanly.",
@@ -69,6 +82,9 @@
         "url": "https://jevexaai.com/assets/og-image.png",
         "width": 1200,
         "height": 630
+      },
+      "isPartOf": {
+        "@id": "https://jevexaai.com/#website"
       }
     },
     {
@@ -267,6 +283,6 @@
         </div>
     </footer>
     <script defer src="/config.js" onerror="this.remove()"></script>
-    <script defer src="/assets/js/nav-auth.min.js?v=r29-20261218"></script>
+    <script defer src="/assets/js/nav-auth.min.js?v=r33-20261220"></script>
 </body>
 </html>

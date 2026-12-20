@@ -391,6 +391,9 @@
             }
 
             state.savedSequences = state.savedSequences.filter(s => s.id !== seqId);
+            try {
+                sessionStorage.setItem(scopedKey('jevexa_outreach_sequences_cache'), JSON.stringify(state.savedSequences));
+            } catch (_) {}
             renderSavedSequencesList();
             if (typeof window.showToast === 'function') window.showToast('Sequence deleted.');
         } catch (err) {
@@ -798,7 +801,7 @@
             }
         }
 
-        updateSequenceStatus('Opened Gmail Web Draft');
+        updateSequenceStatus('Opened in Gmail');
     }
 
     // Copy to Clipboard

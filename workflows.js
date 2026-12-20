@@ -577,11 +577,12 @@
                 result.stepsExecuted.forEach((step, i) => {
                     const line = document.createElement('div');
                     line.className = 'exec-log-line success';
-                    line.style.cssText = 'color:#4ade80; padding:3px 0; font-size:12px; display:flex; justify-content:space-between;';
+                    line.style.cssText = 'color:#4ade80; padding:3px 0; font-size:12px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 8px;';
                     line.innerHTML = `<span>${step.status === 'skipped' ? 'Skipped' : '✔'} [Step ${i+1}] ${escapeHtml(step.name)}</span> <span style="color:#94a3b8;">${step.durationMs}ms</span>`;
                     if (step.output) {
                         const output = document.createElement('p');
                         output.className = 'workflow-step-output';
+                        output.style.flexBasis = '100%';
                         output.textContent = step.output.text || step.output.result || JSON.stringify(step.output);
                         line.appendChild(output);
                     }

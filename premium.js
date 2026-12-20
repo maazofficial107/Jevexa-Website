@@ -238,8 +238,8 @@
         new MutationObserver(() => {
             const t = (toastEl.textContent || '').trim();
             toastEl.classList.remove('toast-success', 'toast-error', 'toast-warning');
-            if (/^[✓✔]/.test(t) || /success|saved|updated|sent|welcome|downloaded|subscribed/i.test(t)) toastEl.classList.add('toast-success');
-            else if (/^[✕✖×]/.test(t) || /could not|failed|error|unavailable|went wrong/i.test(t)) toastEl.classList.add('toast-error');
+            if (/^[✕✖×]/.test(t) || /could not|failed|error|unavailable|went wrong/i.test(t)) toastEl.classList.add('toast-error');
+            else if (/^[✓✔]/.test(t) || /success|saved|updated|sent|welcome|downloaded|subscribed/i.test(t)) toastEl.classList.add('toast-success');
             else if (/^[⚠]/.test(t) || /please|coming soon|launching soon/i.test(t)) toastEl.classList.add('toast-warning');
         }).observe(toastEl, { childList: true, characterData: true, subtree: true });
     }

@@ -98,7 +98,7 @@
         const lines = cleanText.split(/\n/);
         lines.forEach((line, lineIdx) => {
             if (lineIdx > 0) parent.appendChild(document.createElement('br'));
-            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|privacy-policy)\b|support@jevexaai\.com)/g;
+            const tokenPattern = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\/(?:pricing|refund-policy|service-delivery-policy|checkout|about|contact|terms|disclaimer|security|blog|privacy-policy)\b|support@jevexaai\.com)/g;
             let lastIndex = 0;
             let match;
             while ((match = tokenPattern.exec(line)) !== null) {

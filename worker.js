@@ -2345,12 +2345,46 @@ async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
     }
     if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
       try {
-        const res = await fetch(trimmed, { method: "GET", signal });
+        const parsedUrl = new URL(trimmed);
+        if (isBlockedSsrfHost(parsedUrl)) return null;
+        const maxBytes = 10 * 1024 * 1024;
+        const res = await fetch(parsedUrl.toString(), { method: "GET", redirect: "error", signal });
         if (!res.ok) return null;
+        const declaredLen = Number(res.headers.get("Content-Length") || 0);
+        if (Number.isFinite(declaredLen) && declaredLen > maxBytes) return null;
         const mimeType = normalizeImageMimeType(res.headers.get("Content-Type") || "image/png");
-        const buf = await res.arrayBuffer();
-        if (!buf || buf.byteLength === 0 || buf.byteLength > 10 * 1024 * 1024) return null;
-        const bytes = new Uint8Array(buf);
+        let bytes;
+        if (res.body && typeof res.body.getReader === "function") {
+          const reader = res.body.getReader();
+          const chunks = [];
+          let total = 0;
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              if (!value?.byteLength) continue;
+              total += value.byteLength;
+              if (total > maxBytes) {
+                try { await reader.cancel(); } catch (_) { /* ignore stream cancel errors */ }
+                return null;
+              }
+              chunks.push(value);
+            }
+          } finally {
+            reader.releaseLock();
+          }
+          if (total === 0) return null;
+          bytes = new Uint8Array(total);
+          let offset = 0;
+          for (const chunk of chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+        } else {
+          const buf = await res.arrayBuffer();
+          if (!buf || buf.byteLength === 0 || buf.byteLength > maxBytes) return null;
+          bytes = new Uint8Array(buf);
+        }
         let bin = "";
         const chunkSize = 0x8000;
         for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -3259,6 +3293,9 @@ function parseOcrPayload(body) {
         data: fileDataMatch[2].replace(/\s+/g, "")
       }
     : null;
+  if (fileData && !inlineFilePart && !documentText) {
+    return { error: "Unsupported or invalid file format. Upload a valid PDF, PNG, JPG, WebP, or GIF file, or paste document text." };
+  }
 
   const estimatedTokens = estimateTokens(documentText.slice(0, 50000));
 
@@ -4434,7 +4471,7 @@ async function handleChat(request, env, ctx) {
       if (lastProviderError?.isAuthError) {
         return releaseWithError("Image service configuration needs attention. Reserved credits were released.", 502);
       }
-      return releaseWithError(lastProviderError?.message || "Image generation failed. Reserved credits were released.", 502);
+      return releaseWithError("Image generation failed. Reserved credits were released.", 502);
     }
     if (lastProviderError?.timedOut) {
       return json({
@@ -5266,14 +5303,6 @@ async function handleCrmScore(request, env) {
     return json({ error: "Could not confirm credit reservation. Please try again." }, 503);
   }
 
-  const releaseWithError = async (message, status) => {
-    const released = await releaseChatReservation(cfg, user.id, parsed.requestId);
-    return json({
-      error: released ? message : "AI Lead Scoring failed and its credit reservation is being held for safe reconciliation.",
-      requestId: parsed.requestId
-    }, status);
-  };
-
   const promptUserContent = `Lead Details:\nName: ${parsed.lead.name}\nCompany: ${parsed.lead.company || "N/A"}\nRole: ${parsed.lead.role || "N/A"}\nWebsite: ${parsed.lead.website || "N/A"}\nDeal Value: $${parsed.lead.deal_value || 0}\nCurrent Stage: ${parsed.lead.stage || "New"}\nNotes: ${parsed.lead.notes || "None provided"}`;
 
   let rawReply = "";
@@ -5282,7 +5311,6 @@ async function handleCrmScore(request, env) {
   let completionTokens = null;
   let tokenCountMeasured = false;
   let executionSuccess = false;
-  let lastProviderError = null;
 
   const executeGroq = async () => {
     if (!groqApiKey) return false;
@@ -5308,7 +5336,6 @@ async function handleCrmScore(request, env) {
       executionSuccess = true;
       return true;
     }
-    lastProviderError = res;
     return false;
   };
 
@@ -5335,7 +5362,6 @@ async function handleCrmScore(request, env) {
       executionSuccess = true;
       return true;
     }
-    lastProviderError = res;
     return false;
   };
 
@@ -5364,7 +5390,6 @@ async function handleCrmScore(request, env) {
       executionSuccess = true;
       return true;
     }
-    lastProviderError = res;
     return false;
   };
 
@@ -5625,8 +5650,9 @@ async function handleCrmLeads(request, env) {
         }
       );
       const patched = await readJsonResponse(patchRes);
-      if (patchRes.ok && Array.isArray(patched) && patched.length > 0) {
-        return json({ ok: true, lead: patched[0] });
+      if (patchRes.ok && Array.isArray(patched)) {
+        if (patched.length > 0) return json({ ok: true, lead: patched[0] });
+        return json({ error: "Lead not found." }, 404);
       }
       return json({ error: "Could not update lead." }, 500);
     } catch {
@@ -5843,8 +5869,9 @@ async function handleCrmContacts(request, env) {
         }
       );
       const patched = await readJsonResponse(patchRes);
-      if (patchRes.ok && Array.isArray(patched) && patched.length > 0) {
-        return json({ ok: true, contact: serializeWorkspaceContact(patched[0]) });
+      if (patchRes.ok && Array.isArray(patched)) {
+        if (patched.length > 0) return json({ ok: true, contact: serializeWorkspaceContact(patched[0]) });
+        return json({ error: "Contact not found." }, 404);
       }
       return json({ error: "Could not update contact." }, 500);
     } catch {
@@ -7456,13 +7483,15 @@ async function handleSocialGenerate(request, env) {
   socialResult = cleanSocialPost(socialResult, parsed.topic);
   if (!socialResult) {
     if (hasAiProvider) {
-      try {
-        await callCreditRpc(cfg, "jevexa_credit_release", {
-          p_user_id: user.id,
-          p_request_id: parsed.requestId
-        });
-      } catch (releaseErr) {
-        console.error("Social credit release notice:", releaseErr?.message || releaseErr, parsed.requestId);
+      const released = await releaseChatReservation(cfg, user.id, parsed.requestId);
+      if (!released) {
+        return json({
+          ok: false,
+          retryable: false,
+          code: "social_ai_unavailable",
+          requestId: parsed.requestId,
+          error: "Social Media AI generation failed and its credit reservation is being held for safe reconciliation."
+        }, 503);
       }
       return json({
         ok: false,
@@ -9001,7 +9030,7 @@ async function handleSupportTicket(request, env) {
             from: supportMailbox(env.CONTACT_FROM_EMAIL),
             to: [supportMailbox(env.CONTACT_TO_EMAIL)],
             reply_to: email,
-            subject: `JEVEXA support ticket ${ticketId}: ${subject}`,
+            subject: `JEVEXA support ticket ${ticketId}: ${subject.replace(/[\r\n]+/g, " ").trim()}`,
             html: `<div style="font-family:Arial,sans-serif;line-height:1.7"><h2>New JEVEXA support ticket</h2><p><strong>Ticket:</strong> ${escapeHtml(ticketId)}</p><p><strong>Name:</strong> ${escapeHtml(name)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Subject:</strong> ${escapeHtml(subject)}</p><p><strong>Message:</strong></p><p>${escapeHtml(message).replace(/\r?\n/g, "<br>")}</p></div>`
           })
         });
@@ -10070,7 +10099,7 @@ async function handlePayfastWebhook(request, env) {
 
   // Verify PayFast ITN parameter signature
   const computedSig = buildPayfastSignature(data, passphrase);
-  if (!receivedSig || receivedSig !== computedSig) {
+  if (!receivedSig || !constantTimeStringEqual(receivedSig, computedSig)) {
     return json({ error: "Invalid PayFast signature." }, 400);
   }
   if (String(data.merchant_id || "").trim() !== String(env.PAYFAST_MERCHANT_ID || "").trim()) {

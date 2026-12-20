@@ -1401,9 +1401,9 @@ Due Date: Upon completion`
             const headers = ['Description', 'Quantity', 'UnitPrice', 'Total'];
             const rows = items.map(it => [
                 '"' + (/^[=+\-@\t\r]/.test(String(it.description || '')) ? "'" + String(it.description || '') : String(it.description || '')).replace(/"/g, '""') + '"',
-                it.quantity || 1,
-                it.unit_price || 0,
-                it.total || 0
+                it.quantity ?? 'Not found',
+                it.unit_price ?? 'Not found',
+                it.total ?? 'Not found'
             ].join(','));
             rows.push(`"Subtotal",,,${state.currentResult.subtotal ?? 'Not found'}`);
             rows.push(`"Tax",,,${state.currentResult.tax_amount ?? 'Not found'}`);

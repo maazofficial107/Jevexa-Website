@@ -213,7 +213,7 @@
         const tid = setTimeout(() => controller.abort(), 5000);
         try {
             const res = await fetch(
-                `${cfg.url}/rest/v1/user_credits?select=*&user_id=eq.${encodeURIComponent(sessionInfo.user.id)}&limit=1`,
+                `${cfg.url}/rest/v1/user_credits?select=balance,monthly_credits,topup_credits,plan&user_id=eq.${encodeURIComponent(sessionInfo.user.id)}&limit=1`,
                 {
                     signal: controller.signal,
                     headers: {

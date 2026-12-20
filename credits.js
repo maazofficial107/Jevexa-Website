@@ -824,7 +824,7 @@
         memoryRevision++;
         const memoryDraft = /** @type {HTMLInputElement | null} */ (document.getElementById('chatNewMemoryInput'));
         if (memoryDraft) memoryDraft.value = '';
-        chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS };
+        loadCustomSettings(null);
         document.querySelectorAll('.chat-history-dropdown-menu').forEach(el => el.remove());
         const confirmModal = document.getElementById('chatConfirmModal');
         if (confirmModal) {
@@ -2058,16 +2058,25 @@
         return userId ? `jevexa_${userId}_memories` : 'jevexa_memories_global';
     }
 
+    function stripPersonalSettings(settings) {
+        const clean = { ...DEFAULT_CHAT_SETTINGS, ...(settings && typeof settings === 'object' ? settings : {}) };
+        clean.aboutUser = '';
+        clean.responseStyle = '';
+        return clean;
+    }
+
     function loadCustomSettings(userId) {
         chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS };
-        const keysToTry = userId ? [customSettingsKey(userId), customSettingsKey(null)] : [customSettingsKey(null)];
+        const globalKey = customSettingsKey(null);
+        const keysToTry = userId ? [customSettingsKey(userId), globalKey] : [globalKey];
         for (const k of keysToTry) {
             try {
                 const raw = localStorage.getItem(k);
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (parsed && typeof parsed === 'object') {
-                        chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS, ...parsed };
+                        const normalized = k === globalKey ? stripPersonalSettings(parsed) : parsed;
+                        chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS, ...normalized };
                         break;
                     }
                 }
@@ -2079,8 +2088,9 @@
     function saveCustomSettings(userId) {
         try {
             const key = customSettingsKey(userId || null);
-            localStorage.setItem(key, JSON.stringify(chatCustomSettings));
-            if (userId) localStorage.setItem(customSettingsKey(null), JSON.stringify(chatCustomSettings));
+            const payload = userId ? chatCustomSettings : stripPersonalSettings(chatCustomSettings);
+            localStorage.setItem(key, JSON.stringify(payload));
+            if (userId) localStorage.setItem(customSettingsKey(null), JSON.stringify(stripPersonalSettings(chatCustomSettings)));
         } catch (_) {}
     }
 

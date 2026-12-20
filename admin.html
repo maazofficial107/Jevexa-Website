@@ -24,25 +24,46 @@
 
 :root{
     --bg:#05070d;
-    --card:rgba(15,20,34,.72);
+    --card:rgba(15,20,34,.74);
+    --card-solid:#0d1220;
     --border:rgba(255,255,255,.09);
+    --border-strong:rgba(255,255,255,.16);
     --text:#f8fafc;
     --muted:#adb9cb;
+    --subtle:#8b9bb4;
     --purple:#8b5cf6;
+    --purple-strong:#7c3aed;
     --cyan:#06b6d4;
     --green:#22c55e;
+    --amber:#f59e0b;
     --red:#ef4444;
+    --red-soft:rgba(239,68,68,.12);
+    --green-soft:rgba(34,197,94,.12);
+    --amber-soft:rgba(245,158,11,.12);
 }
 
 html,body{
     min-height:100%;
+    overflow-x:clip;
 }
 
 body{
     font-family:Inter,Segoe UI,Arial,sans-serif;
     background:var(--bg);
     color:var(--text);
-    overflow-x:hidden;
+    line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+}
+
+button,input{
+    font:inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible{
+    outline:2px solid var(--cyan);
+    outline-offset:2px;
 }
 
 #securityCheckDialog {
@@ -66,8 +87,8 @@ body{
     z-index:-5;
     overflow:hidden;
     background:
-        radial-gradient(circle at 15% 20%,rgba(139,92,246,.16),transparent 30%),
-        radial-gradient(circle at 85% 75%,rgba(6,182,212,.13),transparent 30%),
+        radial-gradient(circle at 15% 20%,rgba(139,92,246,.16),transparent 32%),
+        radial-gradient(circle at 85% 75%,rgba(6,182,212,.13),transparent 32%),
         #05070d;
 }
 
@@ -86,6 +107,7 @@ body{
     border-radius:50%;
     filter:blur(70px);
     animation:float 12s ease-in-out infinite;
+    will-change:transform;
 }
 
 .orb.one{
@@ -117,26 +139,27 @@ body{
     display:flex;
     align-items:center;
     justify-content:center;
-    padding:25px;
+    padding:24px 16px;
 }
 
 .login-card{
     width:100%;
     max-width:460px;
-    padding:42px;
+    padding:40px 38px 34px;
     border:1px solid var(--border);
     border-radius:28px;
-    background:rgba(10,14,25,.78);
-    backdrop-filter:blur(25px);
+    background:rgba(10,14,25,.82);
+    backdrop-filter:blur(24px);
     box-shadow:
         0 30px 100px rgba(0,0,0,.55),
         inset 0 1px 0 rgba(255,255,255,.06);
-    animation:loginIn .8s cubic-bezier(.2,.8,.2,1);
+    animation:loginIn .55s cubic-bezier(.2,.8,.2,1);
 }
 
 @keyframes loginIn{
     from{
-        transform:translateY(35px) scale(.96);
+        opacity:0;
+        transform:translateY(18px) scale(.98);
     }
     to{
         opacity:1;
@@ -144,93 +167,265 @@ body{
     }
 }
 
+.badge{
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    margin:0 auto 18px;
+    padding:7px 14px;
+    border-radius:999px;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.06em;
+    color:#ded5ff;
+    border:1px solid rgba(139,92,246,.32);
+    background:rgba(139,92,246,.09);
+}
+
+.badge-row{
+    text-align:center;
+}
+
 .logo{
     text-align:center;
-    font-size:42px;
+    font-size:40px;
     font-weight:900;
     letter-spacing:5px;
+    line-height:1.1;
     background:linear-gradient(90deg,#fff,#a78bfa,#22d3ee);
     -webkit-background-clip:text;
-    background-clip: text;
+    background-clip:text;
     color:transparent;
 }
 
 .login-title{
     text-align:center;
-    font-size:22px;
+    font-size:21px;
+    font-weight:700;
     margin-top:8px;
 }
 
 .login-subtitle{
     text-align:center;
     color:var(--muted);
-    margin-top:8px;
-    margin-bottom:30px;
-}
-
-.badge{
-    display:table;
-    margin:0 auto 22px;
-    padding:7px 13px;
-    border-radius:30px;
-    font-size:11px;
-    font-weight:700;
-    color:#ded5ff;
-    border:1px solid rgba(139,92,246,.3);
-    background:rgba(139,92,246,.08);
+    font-size:14px;
+    margin-top:6px;
+    margin-bottom:26px;
 }
 
 .field{
     margin-bottom:18px;
 }
 
+.field-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:8px;
+}
+
 .field label{
     display:block;
-    margin-bottom:8px;
     color:#cbd5e1;
     font-size:13px;
+    font-weight:600;
+}
+
+.field-head label{
+    margin-bottom:0;
 }
 
 .field input{
     width:100%;
-    padding:15px 16px;
+    padding:14px 16px;
     border-radius:13px;
     border:1px solid var(--border);
-    outline:none;
-    background:rgba(255,255,255,.035);
+    background:rgba(255,255,255,.04);
     color:#fff;
-    transition:.25s;
+    font-size:14px;
+    transition:border-color .2s, box-shadow .2s, background-color .2s;
+}
+
+.field input:hover{
+    border-color:var(--border-strong);
 }
 
 .field input:focus{
+    outline:none;
     border-color:var(--purple);
-    box-shadow:0 0 0 4px rgba(139,92,246,.1);
+    background:rgba(255,255,255,.055);
+    box-shadow:0 0 0 3px rgba(139,92,246,.16);
+}
+
+.password-wrap{
+    position:relative;
+}
+
+.password-wrap input{
+    padding-right:48px;
+}
+
+.pw-toggle{
+    position:absolute;
+    top:50%;
+    right:8px;
+    transform:translateY(-50%);
+    width:34px;
+    height:34px;
+    display:grid;
+    place-items:center;
+    border:none;
+    border-radius:9px;
+    background:transparent;
+    color:var(--muted);
+    cursor:pointer;
+    transition:background-color .2s, color .2s;
+}
+
+.pw-toggle:hover{
+    background:rgba(255,255,255,.08);
+    color:#fff;
+}
+
+.text-link-btn{
+    border:none;
+    background:none;
+    padding:0;
+    color:#a78bfa;
+    font-size:12px;
+    font-weight:600;
+    cursor:pointer;
+    transition:color .2s;
+}
+
+.text-link-btn:hover{
+    color:#c4b5fd;
+    text-decoration:underline;
 }
 
 .login-btn{
     width:100%;
-    padding:15px;
+    min-height:48px;
+    padding:13px 16px;
     border:none;
     border-radius:13px;
     color:white;
+    font-size:14px;
     font-weight:800;
     cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
     background:linear-gradient(100deg,#7c3aed,#06b6d4);
     box-shadow:0 12px 30px rgba(124,58,237,.25);
-    transition:.25s;
+    transition:transform .2s, box-shadow .2s, opacity .2s;
 }
 
-.login-btn:hover{
-    transform:translateY(-2px);
-    box-shadow:0 18px 38px rgba(124,58,237,.35);
+.login-btn:hover:not(:disabled){
+    transform:translateY(-1px);
+    box-shadow:0 16px 34px rgba(124,58,237,.35);
+}
+
+.login-btn:disabled{
+    opacity:.68;
+    cursor:not-allowed;
+    transform:none;
+}
+
+.secondary-btn{
+    width:100%;
+    min-height:42px;
+    margin-top:10px;
+    padding:10px 14px;
+    border:1px solid var(--border);
+    border-radius:12px;
+    background:rgba(255,255,255,.04);
+    color:#e2e8f0;
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+    transition:background-color .2s, border-color .2s;
+}
+
+.secondary-btn:hover:not(:disabled){
+    background:rgba(255,255,255,.08);
+    border-color:var(--border-strong);
 }
 
 .error{
-    min-height:20px;
-    text-align:center;
-    margin-top:15px;
-    color:#f87171;
+    min-height:44px;
+    margin-top:14px;
+    color:#fca5a5;
     font-size:13px;
+    line-height:1.45;
+    text-align:center;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
+}
+
+.error.is-box{
+    padding:12px 14px;
+    border-radius:12px;
+    border:1px solid rgba(239,68,68,.28);
+    background:var(--red-soft);
+}
+
+.error.is-success{
+    padding:12px 14px;
+    border-radius:12px;
+    border:1px solid rgba(34,197,94,.28);
+    background:var(--green-soft);
+    color:#bbf7d0;
+}
+
+.error.is-warning{
+    padding:12px 14px;
+    border-radius:12px;
+    border:1px solid rgba(245,158,11,.28);
+    background:var(--amber-soft);
+    color:#fde68a;
+}
+
+.switch-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    padding:8px 14px;
+    border-radius:10px;
+    border:1px solid rgba(255,255,255,.22);
+    background:rgba(255,255,255,.07);
+    color:#f8fafc;
+    cursor:pointer;
+    font-size:12px;
+    font-weight:700;
+    transition:background-color .2s, border-color .2s;
+}
+
+.switch-btn:hover:not(:disabled){
+    background:rgba(255,255,255,.14);
+    border-color:rgba(255,255,255,.32);
+}
+
+.reset-note{
+    color:var(--muted);
+    font-size:13px;
+    line-height:1.5;
+    margin-bottom:16px;
+}
+
+.login-foot{
+    margin-top:18px;
+    padding-top:16px;
+    border-top:1px solid rgba(255,255,255,.06);
+    text-align:center;
+    font-size:12px;
+    color:var(--subtle);
 }
 
 /* ===== DASHBOARD ===== */
@@ -238,11 +433,11 @@ body{
 #dashboard{
     display:none;
     min-height:100vh;
-    padding:28px;
+    padding:24px;
 }
 
 .container{
-    max-width:1450px;
+    max-width:1420px;
     margin:auto;
 }
 
@@ -252,12 +447,13 @@ body{
     display:flex;
     justify-content:space-between;
     align-items:center;
-    gap:20px;
-    padding:20px 24px;
-    margin-bottom:25px;
+    flex-wrap:wrap;
+    gap:16px;
+    padding:18px 22px;
+    margin-bottom:18px;
     border:1px solid var(--border);
     border-radius:22px;
-    background:rgba(10,14,25,.68);
+    background:rgba(10,14,25,.72);
     backdrop-filter:blur(20px);
 }
 
@@ -265,55 +461,125 @@ body{
     display:flex;
     align-items:center;
     gap:14px;
+    min-width:0;
 }
 
 .brand-icon{
-    width:48px;
-    height:48px;
+    width:46px;
+    height:46px;
+    flex:0 0 46px;
     display:grid;
     place-items:center;
-    border-radius:15px;
+    border-radius:14px;
     background:linear-gradient(135deg,#7c3aed,#06b6d4);
-    box-shadow:0 8px 30px rgba(124,58,237,.25);
+    box-shadow:0 8px 28px rgba(124,58,237,.25);
     font-weight:900;
+    font-size:20px;
 }
 
-.brand h1,
 .brand .admin-dashboard-title{
-    font-size:21px;
+    font-size:20px;
     font-weight:700;
 }
 
 .brand p{
     color:var(--muted);
     font-size:12px;
-    margin-top:3px;
+    margin-top:2px;
+    word-break:break-word;
+}
+
+.topbar-actions{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:10px;
+}
+
+.session-pill{
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    max-width:260px;
+    padding:8px 12px;
+    border-radius:10px;
+    border:1px solid var(--border);
+    background:rgba(255,255,255,.035);
+    color:#cbd5e1;
+    font-size:12px;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+}
+
+.refresh-btn{
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    border:1px solid rgba(139,92,246,.32);
+    background:rgba(139,92,246,.1);
+    color:#ddd6fe;
+    padding:10px 15px;
+    border-radius:11px;
+    cursor:pointer;
+    font-size:13px;
+    font-weight:700;
+    transition:background-color .2s, border-color .2s, opacity .2s;
+}
+
+.refresh-btn:hover:not(:disabled){
+    background:rgba(139,92,246,.2);
+    border-color:rgba(139,92,246,.5);
+}
+
+.refresh-btn:disabled{
+    opacity:.65;
+    cursor:not-allowed;
+}
+
+.is-spinning{
+    animation:spin .8s linear infinite;
 }
 
 .logout{
-    border:1px solid rgba(239,68,68,.25);
-    background:rgba(239,68,68,.08);
+    border:1px solid rgba(239,68,68,.28);
+    background:rgba(239,68,68,.09);
     color:#fca5a5;
-    padding:11px 18px;
+    padding:10px 16px;
     border-radius:11px;
     cursor:pointer;
+    font-size:13px;
     font-weight:700;
-    transition:.2s;
+    transition:background-color .2s, opacity .2s;
 }
 
-.logout:hover{
+.logout:hover:not(:disabled){
     background:rgba(239,68,68,.18);
+}
+
+.logout:disabled{
+    opacity:.65;
+    cursor:not-allowed;
 }
 
 /* STATUS */
 
+.status-bar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-bottom:20px;
+}
+
 .status{
     display:inline-flex;
     align-items:center;
-    gap:7px;
-    margin-bottom:22px;
+    gap:8px;
     color:#86efac;
     font-size:12px;
+    font-weight:600;
 }
 
 .status-dot{
@@ -321,38 +587,44 @@ body{
     height:8px;
     border-radius:50%;
     background:#22c55e;
-    box-shadow:0 0 15px #22c55e;
+    box-shadow:0 0 12px #22c55e;
     animation:pulse 1.8s infinite;
 }
 
+.last-updated{
+    color:var(--subtle);
+    font-size:12px;
+    font-variant-numeric:tabular-nums;
+}
+
 @keyframes pulse{
-    50%{opacity:.35;transform:scale(.7)}
+    50%{opacity:.4;transform:scale(.75)}
 }
 
 /* STATS */
 
 .stats{
     display:grid;
-    grid-template-columns:repeat(3,1fr);
-    gap:18px;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:16px;
     margin-bottom:22px;
 }
 
 .stat{
     position:relative;
     overflow:hidden;
-    padding:25px;
+    padding:22px 24px;
     border:1px solid var(--border);
     border-radius:20px;
     background:var(--card);
     backdrop-filter:blur(18px);
-    transition:.3s;
+    transition:transform .25s, border-color .25s, box-shadow .25s;
 }
 
 .stat:hover{
-    transform:translateY(-5px);
+    transform:translateY(-3px);
     border-color:rgba(139,92,246,.35);
-    box-shadow:0 20px 45px rgba(0,0,0,.25);
+    box-shadow:0 18px 40px rgba(0,0,0,.25);
 }
 
 .stat::after{
@@ -364,25 +636,30 @@ body{
     top:-35px;
     border-radius:50%;
     background:rgba(139,92,246,.12);
-    filter:blur(15px);
+    filter:blur(16px);
+    pointer-events:none;
 }
 
 .stat-label{
     color:var(--muted);
-    font-size:13px;
-    margin-bottom:12px;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.08em;
+    margin-bottom:10px;
 }
 
 .stat-value{
-    font-size:31px;
+    font-size:30px;
     font-weight:900;
+    font-variant-numeric:tabular-nums;
 }
 
 .stat-small{
     color:#94a3b8;
-    font-size:11px;
-    margin-top:6px;
+    font-size:12px;
+    margin-top:5px;
 }
+
 .skip-link{
     position:absolute;
     left:-9999px;
@@ -399,7 +676,7 @@ body{
     left:0;
 }
 
-/* TABLE */
+/* PANELS */
 
 .panel{
     border:1px solid var(--border);
@@ -407,46 +684,208 @@ body{
     background:var(--card);
     backdrop-filter:blur(20px);
     overflow:hidden;
+    margin-bottom:22px;
+}
+
+.panel:last-child{
+    margin-bottom:0;
 }
 
 .panel-head{
     display:flex;
     justify-content:space-between;
     align-items:center;
-    padding:23px 25px;
+    flex-wrap:wrap;
+    gap:14px;
+    padding:20px 24px;
     border-bottom:1px solid var(--border);
 }
 
 .panel-head h2{
-    font-size:18px;
+    font-size:17px;
+    font-weight:700;
+    margin-bottom:3px;
 }
 
-.panel-head span{
+.panel-sub{
     color:var(--muted);
     font-size:12px;
+    display:block;
 }
+
+.panel-controls{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:10px;
+}
+
+.status-chip{
+    display:inline-flex;
+    align-items:center;
+    padding:5px 10px;
+    border-radius:999px;
+    border:1px solid var(--border);
+    background:rgba(255,255,255,.04);
+    color:var(--muted);
+    font-size:11px;
+    font-weight:700;
+    white-space:nowrap;
+}
+
+/* TELEMETRY */
+
+.window-group{
+    display:inline-flex;
+    padding:3px;
+    border:1px solid var(--border);
+    border-radius:11px;
+    background:rgba(255,255,255,.03);
+    gap:2px;
+}
+
+.window-btn{
+    padding:6px 12px;
+    border:none;
+    border-radius:8px;
+    background:transparent;
+    color:var(--muted);
+    font-size:12px;
+    font-weight:700;
+    cursor:pointer;
+    transition:background-color .2s, color .2s;
+}
+
+.window-btn:hover:not([aria-pressed="true"]){
+    color:#f8fafc;
+    background:rgba(255,255,255,.06);
+}
+
+.window-btn[aria-pressed="true"]{
+    background:linear-gradient(100deg,rgba(124,58,237,.85),rgba(6,182,212,.75));
+    color:#fff;
+}
+
+.telemetry-body{
+    padding:20px 24px;
+    min-height:112px;
+}
+
+.telemetry-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+    gap:12px;
+}
+
+.telemetry-card{
+    padding:14px 16px;
+    border:1px solid var(--border);
+    border-radius:13px;
+    background:rgba(255,255,255,.025);
+}
+
+.telemetry-card-label{
+    font-size:11px;
+    color:var(--muted);
+    text-transform:uppercase;
+    letter-spacing:.05em;
+}
+
+.telemetry-card-val{
+    font-size:24px;
+    font-weight:800;
+    margin-top:5px;
+    font-variant-numeric:tabular-nums;
+}
+
+.telemetry-note{
+    margin-top:12px;
+    font-size:12px;
+    color:#94a3b8;
+}
+
+/* SEARCH BAR */
+
+.search-wrap{
+    position:relative;
+    display:flex;
+    align-items:center;
+    min-width:220px;
+    max-width:320px;
+    flex:1 1 220px;
+}
+
+.search-wrap svg{
+    position:absolute;
+    left:11px;
+    color:var(--subtle);
+    pointer-events:none;
+}
+
+.search-input{
+    width:100%;
+    padding:9px 34px 9px 34px;
+    border-radius:10px;
+    border:1px solid var(--border);
+    background:rgba(255,255,255,.04);
+    color:#f8fafc;
+    font-size:13px;
+    transition:border-color .2s, box-shadow .2s;
+}
+
+.search-input:focus{
+    outline:none;
+    border-color:var(--purple);
+    box-shadow:0 0 0 3px rgba(139,92,246,.15);
+}
+
+.search-clear{
+    position:absolute;
+    right:6px;
+    width:24px;
+    height:24px;
+    display:none;
+    place-items:center;
+    border:none;
+    border-radius:6px;
+    background:rgba(255,255,255,.08);
+    color:#cbd5e1;
+    cursor:pointer;
+    font-size:14px;
+    line-height:1;
+}
+
+.search-clear.visible{
+    display:grid;
+}
+
+/* TABLE */
 
 .table-wrap{
     overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
 }
 
 table{
     width:100%;
     border-collapse:collapse;
-    min-width:850px;
+    min-width:780px;
 }
 
 th,td{
-    padding:17px 20px;
+    padding:15px 20px;
     text-align:left;
+    vertical-align:top;
     border-bottom:1px solid rgba(255,255,255,.055);
 }
 
 th{
     color:#a78bfa;
     font-size:11px;
+    font-weight:700;
     text-transform:uppercase;
-    letter-spacing:1px;
+    letter-spacing:.08em;
+    white-space:nowrap;
 }
 
 td{
@@ -454,41 +893,80 @@ td{
     font-size:13px;
 }
 
-tr{
-    transition:.2s;
+tbody tr{
+    transition:background-color .15s;
 }
 
 tbody tr:hover{
-    background:rgba(139,92,246,.045);
+    background:rgba(139,92,246,.05);
+}
+
+.email-cell{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    white-space:nowrap;
+}
+
+.copy-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    padding:4px 8px;
+    border-radius:7px;
+    border:1px solid var(--border);
+    background:rgba(255,255,255,.04);
+    color:var(--muted);
+    font-size:11px;
+    font-weight:600;
+    cursor:pointer;
+    transition:background-color .15s, color .15s, border-color .15s;
+}
+
+.copy-btn:hover{
+    background:rgba(139,92,246,.16);
+    border-color:rgba(139,92,246,.4);
+    color:#f8fafc;
+}
+
+.copy-btn.is-copied{
+    background:var(--green-soft);
+    border-color:rgba(34,197,94,.4);
+    color:#86efac;
 }
 
 .message{
-    max-width:380px;
-    color:#94a3b8;
+    max-width:420px;
+    color:#b0bdd0;
     line-height:1.5;
+    word-break:break-word;
 }
 
 .empty{
-    padding:55px 20px;
+    padding:48px 20px;
     text-align:center;
     color:var(--muted);
+    font-size:14px;
+    min-height:140px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
 }
 
 .empty-icon{
-    font-size:35px;
-    margin-bottom:12px;
+    font-size:32px;
 }
 
-/* LOADING */
-
 .loader{
-    width:24px;
-    height:24px;
-    border:3px solid rgba(255,255,255,.12);
+    width:22px;
+    height:22px;
+    border:2.5px solid rgba(255,255,255,.14);
     border-top-color:#8b5cf6;
     border-radius:50%;
     animation:spin .8s linear infinite;
-    margin:auto;
 }
 
 @keyframes spin{
@@ -499,17 +977,21 @@ tbody tr:hover{
 
 .toast{
     position:fixed;
-    right:25px;
-    bottom:25px;
-    padding:14px 18px;
-    border:1px solid var(--border);
-    border-radius:13px;
+    right:20px;
+    bottom:20px;
+    max-width:min(360px,calc(100vw - 40px));
+    padding:12px 16px;
+    border:1px solid var(--border-strong);
+    border-radius:12px;
     background:#111827;
-    color:white;
-    box-shadow:0 20px 50px rgba(0,0,0,.4);
-    transform:translateY(100px);
+    color:#f8fafc;
+    font-size:13px;
+    font-weight:600;
+    box-shadow:0 20px 50px rgba(0,0,0,.45);
+    transform:translateY(16px);
     opacity:0;
-    transition:.3s;
+    pointer-events:none;
+    transition:transform .22s ease, opacity .22s ease;
     z-index:100;
 }
 
@@ -520,10 +1002,9 @@ tbody tr:hover{
 
 /* RESPONSIVE */
 
-@media(max-width:800px){
-
+@media(max-width:860px){
     #dashboard{
-        padding:15px;
+        padding:16px 14px;
     }
 
     .stats{
@@ -531,21 +1012,44 @@ tbody tr:hover{
     }
 
     .topbar{
-        padding:17px;
+        padding:16px;
     }
 
+    .panel-head{
+        padding:16px 18px;
+    }
+
+    .telemetry-body{
+        padding:16px 18px;
+    }
+
+    .search-wrap{
+        min-width:100%;
+        max-width:none;
+    }
+}
+
+@media(max-width:480px){
     .login-card{
-        padding:30px 23px;
+        padding:28px 20px 24px;
+        border-radius:22px;
     }
 
     .logo{
-        font-size:34px;
+        font-size:32px;
+        letter-spacing:4px;
+    }
+
+    .session-pill{
+        max-width:100%;
     }
 }
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation: none !important;
         transition: none !important;
+        scroll-behavior: auto !important;
     }
 }
 </style>
@@ -554,7 +1058,7 @@ tbody tr:hover{
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
 
-<div class="background">
+<div class="background" aria-hidden="true">
     <div class="grid"></div>
     <div class="orb one"></div>
     <div class="orb two"></div>
@@ -567,51 +1071,95 @@ tbody tr:hover{
 
     <div class="login-card">
 
-        <div class="badge">🔐 SECURE ADMIN ACCESS</div>
+        <div class="badge-row">
+            <div class="badge">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                SECURE ADMIN ACCESS
+            </div>
+        </div>
 
         <div class="logo">JEVEXA</div>
 
-        <h1 class="login-title">
-            Admin Control Center
-        </h1>
+        <h1 class="login-title" id="authHeading">Admin Control Center</h1>
 
-        <div class="login-subtitle">
-            Manage your AI Automation Studio
-        </div>
+        <div class="login-subtitle" id="authSubtitle">Authorized operator access for jevexaai.com</div>
 
-        <form id="loginForm">
+        <form id="loginForm" novalidate>
 
             <div class="field">
                 <label for="email">Admin Email</label>
-
                 <input
                     type="email"
                     id="email"
                     autocomplete="email"
+                    inputmode="email"
                     placeholder="Enter admin email"
                     required
                 >
             </div>
 
             <div class="field">
-                <label for="password">Password</label>
+                <div class="field-head">
+                    <label for="password">Password</label>
+                    <button type="button" class="text-link-btn" id="openResetBtn">Forgot password?</button>
+                </div>
 
+                <div class="password-wrap">
+                    <input
+                        type="password"
+                        id="password"
+                        autocomplete="current-password"
+                        placeholder="Enter password"
+                        required
+                    >
+                    <button
+                        type="button"
+                        class="pw-toggle"
+                        id="togglePasswordBtn"
+                        aria-label="Show password"
+                        aria-pressed="false"
+                    >
+                        <svg id="eyeOpenIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg id="eyeOffIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <button class="login-btn" type="submit" id="loginSubmitBtn">
+                Enter Control Center →
+            </button>
+
+            <div class="error" id="loginError" role="alert" aria-live="polite"></div>
+
+        </form>
+
+        <form id="resetForm" novalidate hidden>
+            <p class="reset-note">Enter your verified admin account email and we will send a secure password recovery link.</p>
+
+            <div class="field">
+                <label for="resetEmail">Account Email</label>
                 <input
-                    type="password"
-                    id="password"
-                    autocomplete="current-password"
-                    placeholder="Enter password"
+                    type="email"
+                    id="resetEmail"
+                    autocomplete="email"
+                    inputmode="email"
+                    placeholder="Enter account email"
                     required
                 >
             </div>
 
-            <button class="login-btn" type="submit">
-                Enter Control Center →
+            <button class="login-btn" type="submit" id="resetSubmitBtn">
+                Send Reset Link
             </button>
 
-            <div class="error" id="loginError"></div>
+            <button type="button" class="secondary-btn" id="backToLoginBtn">
+                ← Back to sign in
+            </button>
 
+            <div class="error" id="resetStatus" role="status" aria-live="polite"></div>
         </form>
+
+        <div class="login-foot">Protected by server-side Supabase verification &amp; fail-closed access control.</div>
 
     </div>
 
@@ -626,27 +1174,30 @@ tbody tr:hover{
     <div class="topbar">
 
         <div class="brand">
-
-            <div class="brand-icon">
-                J
-            </div>
-
+            <div class="brand-icon" aria-hidden="true">J</div>
             <div>
                 <h2 class="admin-dashboard-title">JEVEXA Admin</h2>
                 <p>AI Automation Studio • Control Center</p>
             </div>
-
         </div>
 
-        <button type="button" class="logout" id="logoutBtn">
-            Logout
-        </button>
+        <div class="topbar-actions">
+            <span class="session-pill" id="sessionEmailBadge" hidden title="Authenticated admin session"></span>
+            <button type="button" class="refresh-btn" id="refreshAllBtn" aria-label="Refresh contacts and telemetry">
+                <svg id="refreshIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+                <span>Refresh</span>
+            </button>
+            <button type="button" class="logout" id="logoutBtn">Logout</button>
+        </div>
 
     </div>
 
-    <div class="status">
-        <span class="status-dot"></span>
-        System Online
+    <div class="status-bar">
+        <div class="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            System Online
+        </div>
+        <div class="last-updated" id="lastUpdatedLabel">Waiting for initial sync…</div>
     </div>
 
     <!-- STATS -->
@@ -654,67 +1205,46 @@ tbody tr:hover{
     <div class="stats">
 
         <div class="stat">
-            <div class="stat-label">
-                TOTAL CONTACTS
-            </div>
-
-            <div class="stat-value" id="totalContacts">
-                0
-            </div>
-
-            <div class="stat-small">
-                All website inquiries
-            </div>
+            <div class="stat-label">TOTAL CONTACTS</div>
+            <div class="stat-value" id="totalContacts">0</div>
+            <div class="stat-small">Website inquiries (latest 200)</div>
         </div>
 
         <div class="stat">
-            <div class="stat-label">
-                DATABASE
-            </div>
-
-            <div class="stat-value">
-                ONLINE
-            </div>
-
-            <div class="stat-small">
-                Supabase connected
-            </div>
+            <div class="stat-label">DATABASE</div>
+            <div class="stat-value">ONLINE</div>
+            <div class="stat-small">Supabase verified</div>
         </div>
 
         <div class="stat">
-            <div class="stat-label">
-                WEBSITE
-            </div>
-
-            <div class="stat-value">
-                LIVE
-            </div>
-
-            <div class="stat-small">
-                jevexaai.com
-            </div>
+            <div class="stat-label">WEBSITE</div>
+            <div class="stat-value">LIVE</div>
+            <div class="stat-small">jevexaai.com</div>
         </div>
 
     </div>
 
     <!-- PRIVACY-SAFE FIRST-PARTY ANALYTICS -->
 
-    <div class="panel" style="margin-bottom:22px;">
+    <div class="panel">
 
         <div class="panel-head">
-
             <div>
-                <h2>📊 First-Party Privacy-Safe Analytics</h2>
-                <span>Aggregate views, daily hashed sessions (2-day retention), and checkout funnel · No age/gender inference on anonymous traffic</span>
+                <h2>First-Party Privacy-Safe Analytics</h2>
+                <span class="panel-sub">Aggregate views, daily hashed sessions (2-day retention), and checkout funnel · Zero demographic inference</span>
             </div>
 
-            <span id="telemetryStatus">
-                Checking…
-            </span>
-
+            <div class="panel-controls">
+                <div class="window-group" role="group" aria-label="Telemetry time window">
+                    <button type="button" class="window-btn" data-days="7" aria-pressed="false">7d</button>
+                    <button type="button" class="window-btn" data-days="30" aria-pressed="true">30d</button>
+                    <button type="button" class="window-btn" data-days="90" aria-pressed="false">90d</button>
+                </div>
+                <span class="status-chip" id="telemetryStatus">Checking…</span>
+            </div>
         </div>
 
-        <div style="padding:20px 25px;" id="telemetrySummaryBody">
+        <div class="telemetry-body" id="telemetrySummaryBody">
             <p style="color:var(--muted); font-size:13px;">Loading telemetry summary…</p>
         </div>
 
@@ -725,24 +1255,31 @@ tbody tr:hover{
     <div class="panel">
 
         <div class="panel-head">
-
             <div>
-                <h2>📩 Contact Submissions</h2>
-                <span>Latest inquiries from your website</span>
+                <h2>Contact Submissions</h2>
+                <span class="panel-sub">Latest inquiries from your website</span>
             </div>
 
-            <span id="refreshStatus">
-                Live
-            </span>
-
+            <div class="panel-controls">
+                <div class="search-wrap">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input
+                        type="search"
+                        id="contactsSearch"
+                        class="search-input"
+                        placeholder="Filter name, email, phone, message…"
+                        aria-label="Filter contact submissions"
+                        autocomplete="off"
+                    >
+                    <button type="button" class="search-clear" id="contactsSearchClear" aria-label="Clear filter">×</button>
+                </div>
+                <span class="status-chip" id="refreshStatus">Live</span>
+            </div>
         </div>
 
         <div class="table-wrap">
-
             <table>
-
                 <thead>
-
                     <tr>
                         <th>Name</th>
                         <th>Email</th>
@@ -750,23 +1287,14 @@ tbody tr:hover{
                         <th>Message</th>
                         <th>Date</th>
                     </tr>
-
                 </thead>
-
                 <tbody id="contactsTable"></tbody>
-
             </table>
-
         </div>
 
         <div class="empty" id="emptyMessage">
-
-            <div class="empty-icon">
-                ✨
-            </div>
-
-            Loading your contacts...
-
+            <div class="empty-icon" aria-hidden="true">✨</div>
+            <span>Loading your contacts...</span>
         </div>
 
     </div>
@@ -776,7 +1304,7 @@ tbody tr:hover{
 </section>
 </main>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 
@@ -797,63 +1325,345 @@ if (supabaseConfig?.url && supabaseConfig?.anonKey && typeof window.supabase?.cr
 }
 
 /* =====================================================
-   ELEMENTS
+   STATE & ELEMENTS
 ===================================================== */
 
-const loginSection =
-document.getElementById('loginSection');
+const loginSection = document.getElementById('loginSection');
+const dashboard = document.getElementById('dashboard');
+const loginForm = document.getElementById('loginForm');
+const resetForm = document.getElementById('resetForm');
+const authHeading = document.getElementById('authHeading');
+const authSubtitle = document.getElementById('authSubtitle');
+const emailInput = document.getElementById('email');
+const passwordInput = document.getElementById('password');
+const togglePasswordBtn = document.getElementById('togglePasswordBtn');
+const eyeOpenIcon = document.getElementById('eyeOpenIcon');
+const eyeOffIcon = document.getElementById('eyeOffIcon');
+const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+const loginError = document.getElementById('loginError');
+const openResetBtn = document.getElementById('openResetBtn');
+const backToLoginBtn = document.getElementById('backToLoginBtn');
+const resetEmailInput = document.getElementById('resetEmail');
+const resetSubmitBtn = document.getElementById('resetSubmitBtn');
+const resetStatus = document.getElementById('resetStatus');
 
-const dashboard =
-document.getElementById('dashboard');
+const sessionEmailBadge = document.getElementById('sessionEmailBadge');
+const refreshAllBtn = document.getElementById('refreshAllBtn');
+const refreshIcon = document.getElementById('refreshIcon');
+const adminLogoutButton = document.getElementById('logoutBtn');
+const lastUpdatedLabel = document.getElementById('lastUpdatedLabel');
+const totalContacts = document.getElementById('totalContacts');
+const telemetryStatus = document.getElementById('telemetryStatus');
+const telemetrySummaryBody = document.getElementById('telemetrySummaryBody');
+const windowButtons = Array.from(document.querySelectorAll('.window-btn'));
+const contactsSearch = document.getElementById('contactsSearch');
+const contactsSearchClear = document.getElementById('contactsSearchClear');
+const refreshStatus = document.getElementById('refreshStatus');
+const contactsTable = document.getElementById('contactsTable');
+const emptyMessage = document.getElementById('emptyMessage');
+const toast = document.getElementById('toast');
 
-const loginForm =
-document.getElementById('loginForm');
+let allContacts = [];
+let selectedTelemetryDays = 30;
+let activeSession = null;
+let loginInFlight = false;
+let resetInFlight = false;
+let refreshInFlight = false;
+let adminLogoutInFlight = false;
+let telemetryController = null;
+let contactsController = null;
+let toastTimer = null;
+let resetCooldownTimer = null;
+const resetDeadlines = new Map();
+const REQUEST_TIMEOUT_MS = 12000;
 
-const loginError =
-document.getElementById('loginError');
+/* =====================================================
+   HELPERS
+===================================================== */
 
-const contactsTable =
-document.getElementById('contactsTable');
+function withTimeout(promise, ms, message) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+            const err = new Error(message || 'Request timed out.');
+            err.name = 'AbortError';
+            reject(err);
+        }, ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
-const emptyMessage =
-document.getElementById('emptyMessage');
+function getCanonicalResetRedirectUrl() {
+    const host = (window.location.hostname || '').toLowerCase();
+    if (host === 'jevexaai.com' || host === 'www.jevexaai.com') {
+        return 'https://jevexaai.com/reset-password';
+    }
+    if (host.endsWith('.workers.dev')) {
+        return `https://${window.location.host}/reset-password`;
+    }
+    return `${window.location.origin}/reset-password`;
+}
 
-const totalContacts =
-document.getElementById('totalContacts');
+function isValidEmail(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+}
 
-const toast =
-document.getElementById('toast');
+function setFeedback(el, message, variant = '') {
+    if (!el) return;
+    el.innerHTML = '';
+    el.className = 'error';
+    if (!message) return;
+    if (variant) el.classList.add(variant);
+    const span = document.createElement('span');
+    span.textContent = message;
+    el.appendChild(span);
+}
+
+function showForbiddenError(message) {
+    if (!loginError) return;
+    loginError.innerHTML = '';
+    loginError.className = 'error is-box';
+    const msg = document.createElement('span');
+    msg.textContent = message;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'adminSwitchAccountBtn';
+    btn.className = 'switch-btn';
+    btn.textContent = 'Sign out & switch account';
+    btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.textContent = 'Signing out…';
+        await signOutAndReset(false);
+        setFeedback(loginError, '');
+        if (emailInput) {
+            emailInput.focus();
+            emailInput.select();
+        }
+    });
+    loginError.append(msg, btn);
+}
+
+function clearStorageKeys(storage) {
+    if (!storage) return;
+    try {
+        storage.removeItem('jevexa_persisted_session');
+        storage.removeItem('jevexa_persisted_plan');
+        storage.removeItem('jevexa_persisted_credits');
+        for (let i = storage.length - 1; i >= 0; i--) {
+            const k = storage.key(i);
+            if (!k) continue;
+            if (k.startsWith('sb-') && (k.endsWith('-auth-token') || k.includes('-auth-token.'))) {
+                storage.removeItem(k);
+            }
+        }
+    } catch (_) {}
+}
+
+function clearAdminAuthStorage() {
+    clearStorageKeys(window.localStorage);
+    clearStorageKeys(window.sessionStorage);
+}
+
+async function signOutAndReset(reloadPage = false) {
+    activeSession = null;
+    if (contactsController) try { contactsController.abort(); } catch (_) {}
+    if (telemetryController) try { telemetryController.abort(); } catch (_) {}
+    try {
+        if (supabaseClient?.auth?.signOut) {
+            const { error } = await withTimeout(
+                supabaseClient.auth.signOut(),
+                3000,
+                'Sign-out timed out'
+            );
+            if (error) console.warn('Admin sign-out notice:', error);
+        }
+    } catch (error) {
+        console.warn('Admin sign-out notice:', error);
+    } finally {
+        clearAdminAuthStorage();
+        if (reloadPage) {
+            location.reload();
+        } else {
+            dashboard.style.display = 'none';
+            loginSection.style.display = 'flex';
+            if (sessionEmailBadge) {
+                sessionEmailBadge.hidden = true;
+                sessionEmailBadge.textContent = '';
+            }
+            if (passwordInput) passwordInput.value = '';
+            allContacts = [];
+            contactsTable.innerHTML = '';
+            totalContacts.textContent = '0';
+        }
+    }
+}
+
+function updateLastUpdated() {
+    if (!lastUpdatedLabel) return;
+    const now = new Date();
+    lastUpdatedLabel.textContent = `Last updated ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+}
+
+function showToast(message) {
+    if (!toast) return;
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.classList.add('show');
+    toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+    }, 3000);
+}
+
+function setEmptyMessage(text, showLoader = false) {
+    if (!emptyMessage) return;
+    emptyMessage.innerHTML = '';
+    if (showLoader) {
+        const loader = document.createElement('div');
+        loader.className = 'loader';
+        loader.setAttribute('aria-hidden', 'true');
+        emptyMessage.appendChild(loader);
+    } else {
+        const icon = document.createElement('div');
+        icon.className = 'empty-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = '✨';
+        emptyMessage.appendChild(icon);
+    }
+    const span = document.createElement('span');
+    span.textContent = text;
+    emptyMessage.appendChild(span);
+    emptyMessage.style.display = 'flex';
+}
+
+async function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch (_) {}
+    }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-9999px;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+    } catch (_) {
+        return false;
+    }
+}
+
+async function hashEmailKey(email) {
+    const normalized = String(email || '').trim().toLowerCase();
+    if (!window.crypto?.subtle) return `jevexa_admin_reset_${normalized.length}`;
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+    return 'jevexa_reset_until_' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function readCooldownUntil(key) {
+    let until = resetDeadlines.get(key) || 0;
+    try { until = Math.max(until, Number(localStorage.getItem(key)) || 0); } catch (_) {}
+    return until;
+}
+
+function writeCooldownUntil(key, until) {
+    resetDeadlines.set(key, until);
+    try { localStorage.setItem(key, String(until)); } catch (_) {}
+}
+
+function startCooldownButton(until) {
+    clearInterval(resetCooldownTimer);
+    if (!resetSubmitBtn) return;
+    const tick = () => {
+        const remaining = Math.ceil((until - Date.now()) / 1000);
+        if (remaining <= 0) {
+            clearInterval(resetCooldownTimer);
+            resetCooldownTimer = null;
+            resetSubmitBtn.disabled = false;
+            resetSubmitBtn.textContent = 'Send Reset Link';
+            return;
+        }
+        resetSubmitBtn.disabled = true;
+        resetSubmitBtn.textContent = `Resend available in ${remaining}s`;
+    };
+    tick();
+    resetCooldownTimer = setInterval(tick, 1000);
+}
+
+/* =====================================================
+   PASSWORD TOGGLE & AUTH VIEW SWITCHING
+===================================================== */
+
+togglePasswordBtn?.addEventListener('click', () => {
+    const show = passwordInput.type === 'password';
+    passwordInput.type = show ? 'text' : 'password';
+    togglePasswordBtn.setAttribute('aria-pressed', String(show));
+    togglePasswordBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    if (eyeOpenIcon) eyeOpenIcon.hidden = show;
+    if (eyeOffIcon) eyeOffIcon.hidden = !show;
+});
+
+openResetBtn?.addEventListener('click', () => {
+    loginForm.hidden = true;
+    resetForm.hidden = false;
+    if (authHeading) authHeading.textContent = 'Reset Password';
+    if (authSubtitle) authSubtitle.textContent = 'We will send a secure recovery link to your inbox';
+    if (resetEmailInput && emailInput?.value) {
+        resetEmailInput.value = emailInput.value.trim();
+    }
+    setFeedback(resetStatus, '');
+    resetEmailInput?.focus();
+});
+
+backToLoginBtn?.addEventListener('click', () => {
+    resetForm.hidden = true;
+    loginForm.hidden = false;
+    if (authHeading) authHeading.textContent = 'Admin Control Center';
+    if (authSubtitle) authSubtitle.textContent = 'Authorized operator access for jevexaai.com';
+    setFeedback(loginError, '');
+    emailInput?.focus();
+});
 
 /* =====================================================
    LOGIN
 ===================================================== */
 
-loginForm.addEventListener('submit', async (e)=>{
-
+loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (loginInFlight) return;
 
-    loginError.textContent='';
+    setFeedback(loginError, '');
 
     if (!supabaseClient) {
-        loginError.textContent = 'Supabase client is not ready. Please try again.';
+        setFeedback(loginError, 'Authentication service is unavailable. Please refresh and try again.', 'is-box');
         return;
     }
 
-    const submitBtn = loginForm.querySelector('.login-btn');
-    if (submitBtn?.disabled) return;
-    const origBtnText = submitBtn ? submitBtn.textContent : '';
-    if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Signing in...';
+    const email = (emailInput?.value || '').trim();
+    const password = passwordInput?.value || '';
+
+    if (!isValidEmail(email)) {
+        setFeedback(loginError, 'Please enter a valid admin email address.', 'is-box');
+        emailInput?.focus();
+        return;
+    }
+    if (!password) {
+        setFeedback(loginError, 'Please enter your password.', 'is-box');
+        passwordInput?.focus();
+        return;
     }
 
-    const email =
-    document.getElementById('email')
-    .value.trim();
-
-    const password =
-    document.getElementById('password')
-    .value;
+    loginInFlight = true;
+    const origBtnText = loginSubmitBtn ? loginSubmitBtn.textContent : '';
+    if (loginSubmitBtn) {
+        loginSubmitBtn.disabled = true;
+        loginSubmitBtn.textContent = 'Signing in…';
+    }
 
     try {
         const credentials = { email, password };
@@ -863,54 +1673,193 @@ loginForm.addEventListener('submit', async (e)=>{
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };
         }
-        const {data,error} = await supabaseClient.auth.signInWithPassword(credentials);
+        const { data, error } = await withTimeout(
+            supabaseClient.auth.signInWithPassword(credentials),
+            REQUEST_TIMEOUT_MS,
+            'Sign-in timed out. Please check your connection and try again.'
+        );
         if (error) {
-            loginError.textContent = error.message;
+            if (error.status === 429 || /rate.limit|too many/i.test(String(error.message || ''))) {
+                setFeedback(loginError, 'Too many sign-in attempts. Please wait a minute and try again.', 'is-warning');
+            } else {
+                setFeedback(loginError, error.message || 'Invalid email or password.', 'is-box');
+            }
             return;
         }
         await showDashboard(data.session);
     } catch (error) {
         console.error('Admin sign-in failed:', error);
-        loginError.textContent = 'Could not verify admin access. Please try again.';
+        const message = error?.name === 'AbortError'
+            ? (error.message || 'Sign-in request timed out. Please try again.')
+            : 'Could not verify admin access. Please try again.';
+        setFeedback(loginError, message, 'is-box');
     } finally {
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = origBtnText || 'Sign In to Dashboard';
+        loginInFlight = false;
+        if (loginSubmitBtn) {
+            loginSubmitBtn.disabled = false;
+            loginSubmitBtn.textContent = origBtnText || 'Enter Control Center →';
         }
     }
-
 });
 
 /* =====================================================
-   SHOW DASHBOARD
+   FORGOT / RESET PASSWORD
 ===================================================== */
 
-async function loadTelemetrySummary(accessToken){
-    const statusEl = document.getElementById('telemetryStatus');
-    const bodyEl = document.getElementById('telemetrySummaryBody');
-    if (!statusEl || !bodyEl || !accessToken) return;
+resetForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (resetInFlight) return;
+
+    setFeedback(resetStatus, '');
+
+    if (!supabaseClient) {
+        setFeedback(resetStatus, 'Authentication service is unavailable. Please try again later.', 'is-box');
+        return;
+    }
+
+    const email = (resetEmailInput?.value || '').trim();
+    if (!isValidEmail(email)) {
+        setFeedback(resetStatus, 'Please enter a valid account email address.', 'is-box');
+        resetEmailInput?.focus();
+        return;
+    }
+
+    resetInFlight = true;
+    if (resetSubmitBtn) {
+        resetSubmitBtn.disabled = true;
+        resetSubmitBtn.textContent = 'Sending link…';
+    }
+
     try {
-        const res = await fetch('/api/admin/telemetry?days=30', {
+        const key = await hashEmailKey(email);
+        const existingUntil = readCooldownUntil(key);
+        if (existingUntil > Date.now()) {
+            const waitSec = Math.ceil((existingUntil - Date.now()) / 1000);
+            setFeedback(resetStatus, `Please wait ${waitSec}s before requesting another reset email.`, 'is-warning');
+            startCooldownButton(existingUntil);
+            return;
+        }
+
+        const options = { redirectTo: getCanonicalResetRedirectUrl() };
+        if (supabaseConfig.turnstileAuthEnabled === true) {
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r35-20261220');
+            const captchaToken = await requestTurnstileToken('auth');
+            if (!captchaToken) throw new Error('Security check unavailable.');
+            options.captchaToken = captchaToken;
+        }
+
+        const cooldownUntil = Date.now() + 60000;
+        writeCooldownUntil(key, cooldownUntil);
+
+        const { error } = await withTimeout(
+            supabaseClient.auth.resetPasswordForEmail(email, options),
+            REQUEST_TIMEOUT_MS,
+            'Password reset request timed out. Check your inbox before retrying.'
+        );
+
+        if (error) {
+            if (error.status === 429 || /rate.limit|too many/i.test([error.code, error.message].join(' '))) {
+                setFeedback(resetStatus, 'Too many reset requests. Please wait 60 seconds and check your inbox.', 'is-warning');
+                startCooldownButton(cooldownUntil);
+                return;
+            }
+            setFeedback(resetStatus, error.message || 'Could not send reset email right now.', 'is-box');
+            resetSubmitBtn.disabled = false;
+            resetSubmitBtn.textContent = 'Send Reset Link';
+            return;
+        }
+
+        setFeedback(resetStatus, 'If this email is registered, a password reset link has been sent. Check your inbox and spam folder.', 'is-success');
+        startCooldownButton(cooldownUntil);
+    } catch (error) {
+        console.error('Admin password reset failed:', error);
+        const msg = error?.name === 'AbortError'
+            ? (error.message || 'Password reset timed out. Please check your inbox before retrying.')
+            : 'Could not send password reset email. Please try again.';
+        setFeedback(resetStatus, msg, 'is-box');
+        if (!resetCooldownTimer && resetSubmitBtn) {
+            resetSubmitBtn.disabled = false;
+            resetSubmitBtn.textContent = 'Send Reset Link';
+        }
+    } finally {
+        resetInFlight = false;
+    }
+});
+
+/* =====================================================
+   DASHBOARD
+===================================================== */
+
+async function getAccessToken(session) {
+    if (session?.access_token) return session.access_token;
+    if (activeSession?.access_token) return activeSession.access_token;
+    try {
+        const { data } = await withTimeout(supabaseClient.auth.getSession(), 5000, 'Session check timed out.');
+        return data?.session?.access_token || null;
+    } catch (_) {
+        return null;
+    }
+}
+
+async function loadTelemetrySummary(accessToken, days = selectedTelemetryDays) {
+    if (!telemetryStatus || !telemetrySummaryBody || !accessToken) return;
+
+    if (telemetryController) {
+        try { telemetryController.abort(); } catch (_) {}
+    }
+    const controller = new AbortController();
+    telemetryController = controller;
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    telemetryStatus.textContent = 'Syncing…';
+    telemetrySummaryBody.innerHTML = '';
+    const loadingText = document.createElement('p');
+    loadingText.style.cssText = 'color:var(--muted); font-size:13px;';
+    loadingText.textContent = `Loading ${days}-day telemetry summary…`;
+    telemetrySummaryBody.appendChild(loadingText);
+
+    try {
+        const res = await fetch(`/api/admin/telemetry?days=${encodeURIComponent(days)}`, {
+            signal: controller.signal,
             headers: { Authorization: `Bearer ${accessToken}` }
         });
         const data = await res.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
+
+        if (res.status === 401) {
+            telemetryStatus.textContent = 'Auth Expired';
+            clearAdminAuthStorage();
+            dashboard.style.display = 'none';
+            loginSection.style.display = 'flex';
+            setFeedback(loginError, data.error || 'Your session has expired. Please sign in again.', 'is-box');
+            return;
+        }
+        if (res.status === 403) {
+            telemetryStatus.textContent = 'Forbidden';
+            dashboard.style.display = 'none';
+            loginSection.style.display = 'flex';
+            showForbiddenError(data.error || 'Admin access is not authorized for this account.');
+            return;
+        }
         if (!res.ok || !data.ok) {
-            statusEl.textContent = 'Unavailable';
-            bodyEl.textContent = data.error || 'Telemetry summary is temporarily unavailable.';
+            telemetryStatus.textContent = res.status === 503 ? 'Unavailable' : 'Error';
+            telemetrySummaryBody.textContent = data.error || 'Telemetry summary is temporarily unavailable.';
             return;
         }
         if (!data.enabled || !data.available) {
-            statusEl.textContent = data.reason === 'telemetry_disabled' ? 'Standby' : 'Migration Pending';
-            bodyEl.textContent = data.reason === 'telemetry_disabled'
+            telemetryStatus.textContent = data.reason === 'telemetry_disabled' ? 'Standby' : 'Migration Pending';
+            telemetrySummaryBody.textContent = data.reason === 'telemetry_disabled'
                 ? 'Ready in standby. Apply supabase/migrations/first_party_telemetry.sql and set JEVEXA_TELEMETRY_ENABLED="true" to activate persistent aggregate counters.'
                 : 'Telemetry storage is not ready yet. Ensure supabase/migrations/first_party_telemetry.sql has been applied.';
             return;
         }
+
         const t = data.totals || {};
-        statusEl.textContent = `Last ${data.windowDays || 30}d`;
-        bodyEl.innerHTML = '';
+        telemetryStatus.textContent = `Last ${data.windowDays || days}d`;
+        telemetrySummaryBody.innerHTML = '';
+
         const grid = document.createElement('div');
-        grid.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px;';
+        grid.className = 'telemetry-grid';
         const metrics = [
             ['Page Views', t.pageViews ?? 0],
             ['Edge Impressions', t.routeImpressions ?? 0],
@@ -923,100 +1872,90 @@ async function loadTelemetrySummary(accessToken){
         ];
         metrics.forEach(([label, val]) => {
             const card = document.createElement('div');
-            card.style.cssText = 'padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:rgba(255,255,255,0.02);';
+            card.className = 'telemetry-card';
             const l = document.createElement('div');
-            l.style.cssText = 'font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em;';
+            l.className = 'telemetry-card-label';
             l.textContent = label;
             const v = document.createElement('div');
-            v.style.cssText = 'font-size:22px; font-weight:800; margin-top:4px;';
+            v.className = 'telemetry-card-val';
             v.textContent = Number(val).toLocaleString();
             card.append(l, v);
             grid.appendChild(card);
         });
         const note = document.createElement('p');
-        note.style.cssText = 'margin-top:12px; font-size:12px; color:#94a3b8;';
+        note.className = 'telemetry-note';
         note.textContent = data.demographics?.note || 'No age/gender inference on anonymous traffic.';
-        bodyEl.append(grid, note);
-    } catch (_) {
-        statusEl.textContent = 'Unavailable';
-        bodyEl.textContent = 'Could not load telemetry summary.';
+        telemetrySummaryBody.append(grid, note);
+    } catch (error) {
+        if (error?.name === 'AbortError' && controller !== telemetryController) return;
+        telemetryStatus.textContent = error?.name === 'AbortError' ? 'Timed out' : 'Unavailable';
+        telemetrySummaryBody.textContent = error?.name === 'AbortError'
+            ? 'Telemetry request timed out. Click Refresh to try again.'
+            : 'Could not load telemetry summary.';
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 
-async function showDashboard(session){
-    const authorized = await loadContacts(session);
+async function showDashboard(session) {
+    const authorized = await loadContacts(session, { showToastOnLoad: true });
     if (!authorized) return;
-    loginSection.style.display='none';
-    dashboard.style.display='block';
-    const token = session?.access_token || (await supabaseClient?.auth?.getSession())?.data?.session?.access_token;
-    void loadTelemetrySummary(token);
+    activeSession = session || activeSession;
+    loginSection.style.display = 'none';
+    dashboard.style.display = 'block';
+    const userEmail = activeSession?.user?.email;
+    if (sessionEmailBadge && userEmail) {
+        sessionEmailBadge.textContent = userEmail;
+        sessionEmailBadge.hidden = false;
+    }
+    const token = await getAccessToken(session);
+    updateLastUpdated();
+    void loadTelemetrySummary(token, selectedTelemetryDays);
 }
 
 /* =====================================================
-   LOAD CONTACTS
+   LOAD & FILTER CONTACTS
 ===================================================== */
 
-async function loadContacts(session){
-
-    contactsTable.innerHTML='';
-    emptyMessage.textContent = 'Loading your contacts…';
-    emptyMessage.style.display='block';
-
-    const {data,error} = session
-        ? { data: { session }, error: null }
-        : await supabaseClient.auth.getSession();
-    if (error || !data?.session?.access_token) {
-        emptyMessage.textContent = 'Please sign in to continue.';
-        loginError.textContent = 'Your session is unavailable. Please sign in again.';
-        return false;
+function renderContactsTable() {
+    const query = (contactsSearch?.value || '').trim().toLowerCase();
+    if (contactsSearchClear) {
+        contactsSearchClear.classList.toggle('visible', query.length > 0);
     }
 
-    let response;
-    let result;
-    const contactsController = new AbortController();
-    const contactsTimeoutId = setTimeout(() => contactsController.abort(), 12000);
-    try {
-        response = await fetch('/api/admin/contacts', {
-            signal: contactsController.signal,
-            headers: { Authorization: `Bearer ${data.session.access_token}` }
+    const filtered = !query
+        ? allContacts
+        : allContacts.filter(contact => {
+            const haystack = [
+                contact.name,
+                contact.email,
+                contact.phone,
+                contact.message
+            ].map(v => String(v || '').toLowerCase()).join(' ');
+            return haystack.includes(query);
         });
-        result = await response.json().catch(() => ({}));
-    } catch (error) {
-        console.error('Admin contacts request failed:', error);
-        emptyMessage.textContent = error?.name === 'AbortError'
-            ? 'Loading contacts timed out. Please refresh to try again.'
-            : 'Contact submissions are temporarily unavailable.';
-        loginError.textContent = 'Could not verify admin access. Please try again.';
-        return false;
-    } finally {
-        clearTimeout(contactsTimeoutId);
-    }
-    if (!response.ok || !Array.isArray(result.contacts)) {
-        const message = result.error || 'Contact submissions are temporarily unavailable.';
-        emptyMessage.textContent = message;
-        if (response.status === 403) {
-            loginError.innerHTML = 'Admin access only. <button type="button" id="adminSwitchAccountBtn" style="margin-left:8px;padding:4px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#f8fafc;cursor:pointer;font-size:12px;">Sign out &amp; switch</button>';
-            document.getElementById('adminSwitchAccountBtn')?.addEventListener('click', async () => {
-                try { await supabaseClient?.auth?.signOut(); } catch (_) {}
-                location.reload();
-            });
-        } else {
-            loginError.textContent = message;
-        }
-        return false;
-    }
-    const contacts = result.contacts;
 
-    totalContacts.textContent = String(contacts.length);
+    contactsTable.innerHTML = '';
 
-    if(!contacts.length){
-        emptyMessage.textContent = 'No contact submissions yet.';
-        return true;
+    if (refreshStatus) {
+        refreshStatus.textContent = query
+            ? `${filtered.length} of ${allContacts.length}`
+            : `${allContacts.length} total`;
     }
 
-    emptyMessage.style.display='none';
+    if (!allContacts.length) {
+        setEmptyMessage('No contact submissions yet.', false);
+        return;
+    }
 
-    contacts.forEach(contact => {
+    if (!filtered.length) {
+        setEmptyMessage('No contacts match your filter.', false);
+        return;
+    }
+
+    emptyMessage.style.display = 'none';
+
+    filtered.forEach(contact => {
         const row = document.createElement('tr');
         const values = [
             contact.name || '-',
@@ -1027,50 +1966,191 @@ async function loadContacts(session){
         ];
         values.forEach((value, index) => {
             const cell = document.createElement('td');
-            cell.textContent = String(value);
+            if (index === 1 && contact.email) {
+                const wrap = document.createElement('div');
+                wrap.className = 'email-cell';
+                const emailSpan = document.createElement('span');
+                emailSpan.textContent = String(value);
+                const copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.className = 'copy-btn';
+                copyBtn.textContent = 'Copy';
+                copyBtn.setAttribute('aria-label', `Copy email ${String(value)}`);
+                copyBtn.addEventListener('click', async () => {
+                    const ok = await copyText(String(contact.email));
+                    if (ok) {
+                        copyBtn.textContent = 'Copied';
+                        copyBtn.classList.add('is-copied');
+                        showToast('Email copied to clipboard');
+                        setTimeout(() => {
+                            copyBtn.textContent = 'Copy';
+                            copyBtn.classList.remove('is-copied');
+                        }, 1600);
+                    } else {
+                        showToast('Could not copy email');
+                    }
+                });
+                wrap.append(emailSpan, copyBtn);
+                cell.appendChild(wrap);
+            } else {
+                cell.textContent = String(value);
+            }
             if (index === 3) cell.className = 'message';
             row.appendChild(cell);
         });
         contactsTable.appendChild(row);
     });
+}
 
-    showToast(`${contacts.length} contact(s) loaded`);
+contactsSearch?.addEventListener('input', () => renderContactsTable());
+contactsSearchClear?.addEventListener('click', () => {
+    if (contactsSearch) {
+        contactsSearch.value = '';
+        contactsSearch.focus();
+    }
+    renderContactsTable();
+});
+
+async function loadContacts(session, { showToastOnLoad = false } = {}) {
+    if (contactsController) {
+        try { contactsController.abort(); } catch (_) {}
+    }
+
+    contactsTable.innerHTML = '';
+    setEmptyMessage('Loading your contacts…', true);
+    if (refreshStatus) refreshStatus.textContent = 'Syncing…';
+
+    const { data, error } = session
+        ? { data: { session }, error: null }
+        : await withTimeout(supabaseClient.auth.getSession(), 5000, 'Session check timed out.').catch(err => ({ data: null, error: err }));
+
+    if (error || !data?.session?.access_token) {
+        setEmptyMessage('Please sign in to continue.', false);
+        setFeedback(loginError, 'Your session is unavailable. Please sign in again.', 'is-box');
+        return false;
+    }
+
+    let response;
+    let result;
+    const controller = new AbortController();
+    contactsController = controller;
+    const contactsTimeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+        response = await fetch('/api/admin/contacts', {
+            signal: controller.signal,
+            headers: { Authorization: `Bearer ${data.session.access_token}` }
+        });
+        result = await response.json().catch(() => ({}));
+    } catch (err) {
+        if (err?.name === 'AbortError' && controller !== contactsController) return false;
+        console.error('Admin contacts request failed:', err);
+        const msg = err?.name === 'AbortError'
+            ? 'Loading contacts timed out. Please try again.'
+            : 'Network error while loading contacts. Please try again.';
+        setEmptyMessage(msg, false);
+        if (refreshStatus) refreshStatus.textContent = 'Error';
+        setFeedback(loginError, 'Could not verify admin access. Please try again.', 'is-box');
+        return false;
+    } finally {
+        clearTimeout(contactsTimeoutId);
+    }
+
+    if (!response.ok || !Array.isArray(result.contacts)) {
+        const message = result.error || (
+            response.status === 503
+                ? 'Admin service is temporarily unavailable or not configured.'
+                : 'Contact submissions are temporarily unavailable.'
+        );
+        setEmptyMessage(message, false);
+        if (refreshStatus) refreshStatus.textContent = `Error ${response.status}`;
+
+        if (response.status === 401) {
+            clearAdminAuthStorage();
+            dashboard.style.display = 'none';
+            loginSection.style.display = 'flex';
+            setFeedback(loginError, result.error || 'Session expired. Please sign in again.', 'is-box');
+        } else if (response.status === 403) {
+            dashboard.style.display = 'none';
+            loginSection.style.display = 'flex';
+            showForbiddenError(
+                result.code === 'email_unconfirmed'
+                    ? 'Please verify your email address before accessing the admin console.'
+                    : (result.error || 'Admin access is restricted to the authorized account.')
+            );
+        } else if (response.status === 503) {
+            setFeedback(loginError, message, 'is-warning');
+        } else {
+            setFeedback(loginError, message, 'is-box');
+        }
+        return false;
+    }
+
+    allContacts = result.contacts;
+    totalContacts.textContent = String(allContacts.length);
+    renderContactsTable();
+
+    if (showToastOnLoad) {
+        showToast(`${allContacts.length} contact(s) loaded`);
+    }
     return true;
 }
+
+/* =====================================================
+   REFRESH & TELEMETRY WINDOW
+===================================================== */
+
+windowButtons.forEach(btn => {
+    btn.addEventListener('click', async () => {
+        const days = Number.parseInt(btn.dataset.days || '30', 10);
+        if (!Number.isFinite(days) || days === selectedTelemetryDays) return;
+        selectedTelemetryDays = days;
+        windowButtons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        const token = await getAccessToken(activeSession);
+        if (token) void loadTelemetrySummary(token, selectedTelemetryDays);
+    });
+});
+
+refreshAllBtn?.addEventListener('click', async () => {
+    if (refreshInFlight || !supabaseClient) return;
+    refreshInFlight = true;
+    refreshAllBtn.disabled = true;
+    refreshIcon?.classList.add('is-spinning');
+    try {
+        const token = await getAccessToken(null);
+        if (!token) {
+            await signOutAndReset(false);
+            setFeedback(loginError, 'Your session expired. Please sign in again.', 'is-box');
+            return;
+        }
+        const sessionObj = activeSession ? { ...activeSession, access_token: token } : { access_token: token };
+        const [contactsOk] = await Promise.all([
+            loadContacts(sessionObj, { showToastOnLoad: false }),
+            loadTelemetrySummary(token, selectedTelemetryDays)
+        ]);
+        if (contactsOk) {
+            updateLastUpdated();
+            showToast('Dashboard refreshed');
+        }
+    } finally {
+        refreshInFlight = false;
+        refreshAllBtn.disabled = false;
+        refreshIcon?.classList.remove('is-spinning');
+    }
+});
 
 /* =====================================================
    LOGOUT
 ===================================================== */
 
-const adminLogoutButton = document.getElementById('logoutBtn');
-let adminLogoutInFlight = false;
 adminLogoutButton?.addEventListener('click', async () => {
-    if (adminLogoutInFlight || !supabaseClient) return;
+    if (adminLogoutInFlight) return;
     adminLogoutInFlight = true;
     adminLogoutButton.disabled = true;
     try {
-        if (supabaseClient?.auth?.signOut) {
-            const { error } = await Promise.race([
-                supabaseClient.auth.signOut(),
-                new Promise((_, reject) => setTimeout(() => reject(new Error('Sign-out timed out')), 3000))
-            ]);
-            if (error) console.warn('Admin sign-out notice:', error);
-        }
-    } catch (error) {
-        console.warn('Admin sign-out notice:', error);
+        await signOutAndReset(true);
     } finally {
-        try {
-            localStorage.removeItem('jevexa_persisted_session');
-            localStorage.removeItem('jevexa_persisted_plan');
-            localStorage.removeItem('jevexa_persisted_credits');
-            for (let i = localStorage.length - 1; i >= 0; i--) {
-                const k = localStorage.key(i);
-                if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) localStorage.removeItem(k);
-            }
-        } catch (_) {}
         adminLogoutInFlight = false;
         adminLogoutButton.disabled = false;
-        location.reload();
     }
 });
 
@@ -1078,39 +2158,23 @@ adminLogoutButton?.addEventListener('click', async () => {
    SESSION CHECK
 ===================================================== */
 
-async function checkSession(){
+async function checkSession() {
     if (!supabaseClient) return;
     try {
-        const { data, error } = await supabaseClient.auth.getSession();
+        const { data, error } = await withTimeout(
+            supabaseClient.auth.getSession(),
+            REQUEST_TIMEOUT_MS,
+            'Session check timed out.'
+        );
         if (error) throw error;
         if (data?.session) await showDashboard(data.session);
     } catch (error) {
         console.error('Admin session check failed:', error);
-        loginError.textContent = 'Could not verify your session. Please sign in again.';
+        setFeedback(loginError, 'Could not verify your session. Please sign in again.', 'is-box');
     }
 }
 
 checkSession();
-
-/* =====================================================
-   SECURITY
-===================================================== */
-
-/* =====================================================
-   TOAST
-===================================================== */
-
-function showToast(message){
-
-    toast.textContent=message;
-
-    toast.classList.add('show');
-
-    setTimeout(()=>{
-        toast.classList.remove('show');
-    },3000);
-
-}
 
 </script>
 

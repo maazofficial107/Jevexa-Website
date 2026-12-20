@@ -60,7 +60,7 @@ For a future production release, set the production project’s values in Cloudf
 - `SUPABASE_URL` — project URL for the corresponding environment (production Worker uses production; a separate staging Worker uses staging).
 - `SUPABASE_ANON_KEY` — publishable/anon key for that same project; this is intentionally sent to the browser by `/config.js`.
 - `SUPABASE_SERVICE_ROLE_KEY` — service-role/secret key for that same project; server-side only, never returned to the browser.
-- `JEVEXA_ADMIN_EMAIL` — exact verified account email allowed to use the Worker-protected admin contacts endpoint; configure separately per environment.
+- `JEVEXA_ADMIN_EMAIL` — exact verified account email allowed to use the Worker-protected admin endpoints (`/api/admin/contacts`, `/api/admin/telemetry`). Canonical production value: `maazofficial107@gmail.com` (configure in Cloudflare Dashboard; omit from `wrangler.jsonc` `vars` so it never collides with a Secret binding, and keep Worker fail-closed when unset).
 - `OPENROUTER_API_KEY` — secret required for AI chat and support AI. `GEMINI_API_KEY` is not used by the current implementation.
 - `OPENROUTER_MODEL_LITE`, `OPENROUTER_MODEL_PRO`, `OPENROUTER_MODEL_MAX`, `OPENROUTER_MODEL_ULTRA` — optional server-side model overrides; client requests cannot select provider models.
 - `RESEND_API_KEY` — secret required for support-ticket and contact-form email.

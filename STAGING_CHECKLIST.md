@@ -51,7 +51,7 @@ See [verified results](./RELEASE_READINESS.md#verification). The rest of this ch
 
 **Supabase key compatibility.** The Worker and integration script now send [opaque Supabase project keys](https://supabase.com/docs/guides/getting-started/api-keys) only in the `apikey` header. User sessions keep their own Bearer JWT. The legacy project JWT path remains supported. A staging key must belong to the resumed project. Leave the public and elevated slots separate. Public widgets and client settings cannot replace the server credential.
 
-**Optional controls.** Use `JEVEXA_ADMIN_EMAIL` only for an approved staging administrator if testing admin contacts. Leave `AI_PRIMARY_PROVIDER` and model overrides unset for baseline tests. Defaults and optional model binding names are in the [release report](./RELEASE_READINESS.md#configuration-and-deployment). Confirm per-provider model access and spending limits. No GitHub token, Cloudflare account token or direct database password is needed for the local checklist.
+**Optional controls.** Use `JEVEXA_ADMIN_EMAIL` only for an approved staging administrator if testing admin contacts (production canonical value is `maazofficial107@gmail.com`, configured in Cloudflare Dashboard). Leave `AI_PRIMARY_PROVIDER` and model overrides unset for baseline tests. Defaults and optional model binding names are in the [release report](./RELEASE_READINESS.md#configuration-and-deployment). Confirm per-provider model access and spending limits. No GitHub token, Cloudflare account token or direct database password is needed for the local checklist.
 
 ### Secure entry and storage
 

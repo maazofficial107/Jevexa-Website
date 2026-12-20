@@ -2,6 +2,9 @@
 # Never deploys unless -ConfirmApprovedDeploy is explicitly supplied.
 # Loads TURNSTILE_SECRET_KEY from DPAPI vault (prod-turnstile.dpapi) and prompts securely
 # for CONTACT_FROM_EMAIL / CONTACT_TO_EMAIL without echoing secrets or storing plaintext keys in git.
+# Canonical production admin email (must be confirmed in Supabase Auth and set in Cloudflare Dashboard):
+#   JEVEXA_ADMIN_EMAIL=maazofficial107@gmail.com
+# Note: intentionally NOT set in wrangler.jsonc vars to avoid colliding with Cloudflare Dashboard Secret bindings.
 param(
     [switch]$CheckOnly,
     [switch]$ConfirmApprovedDeploy,

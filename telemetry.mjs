@@ -312,8 +312,16 @@ export async function recordRouteImpression(request, env, pathname, { config, rp
   }
 }
 
+const ADMIN_NO_STORE_HEADERS = {
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex, nofollow",
+  "X-Content-Type-Options": "nosniff"
+};
+
 export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin, config, rpc, json }) {
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+  }
   const authResult = await authorizeAdmin(request, env);
   if (authResult.errorResponse) return authResult.errorResponse;
 
@@ -323,7 +331,7 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
   const enabled = isTelemetryEnabled(env);
 
   if (!enabled) {
-    if (request.method === "HEAD") return new Response(null, { status: 200 });
+    if (request.method === "HEAD") return new Response(null, { status: 200, headers: ADMIN_NO_STORE_HEADERS });
     return json({
       ok: true,
       enabled: false,
@@ -348,7 +356,7 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
       });
     }
     const summary = await res.json();
-    if (request.method === "HEAD") return new Response(null, { status: 200 });
+    if (request.method === "HEAD") return new Response(null, { status: 200, headers: ADMIN_NO_STORE_HEADERS });
     return json({
       ok: true,
       enabled: true,

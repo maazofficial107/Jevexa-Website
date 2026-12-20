@@ -359,7 +359,7 @@ The configured target is the Cloudflare **Worker** `jevexa-website`. The entry p
 
 | Purpose | Non-payment binding names |
 | --- | --- |
-| Identity and database | `JEVEXA_ENVIRONMENT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `JEVEXA_ADMIN_EMAIL` |
+| Identity and database | `JEVEXA_ENVIRONMENT`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `JEVEXA_ADMIN_EMAIL` (production canonical: `maazofficial107@gmail.com`, set in Cloudflare Dashboard) |
 | AI providers | `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `AI_PRIMARY_PROVIDER` |
 | Model overrides | `GEMINI_MODEL`, `GROQ_MODEL`, `GEMINI_IMAGE_MODEL`, `OPENROUTER_IMAGE_MODEL`, `OPENROUTER_MODEL_LITE`, `OPENROUTER_MODEL_PRO`, `OPENROUTER_MODEL_MAX`, `OPENROUTER_MODEL_ULTRA` |
 | Form verification and mail | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ENABLED`, `TURNSTILE_AUTH_ENABLED`, `RESEND_API_KEY`, `CONTACT_FROM_EMAIL`, `CONTACT_TO_EMAIL` |

@@ -10351,14 +10351,20 @@ async function billingStatus(request, env) {
 }
 
 async function authorizeAdminRequest(request, env) {
-  const adminEmail = String(env.JEVEXA_ADMIN_EMAIL || "").trim().toLowerCase();
-  if (!adminEmail) return { errorResponse: json({ error: "Admin access is not configured." }, 503) };
+  const adminEmail = String(env?.JEVEXA_ADMIN_EMAIL || "").trim().toLowerCase();
+  if (!adminEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+    return {
+      errorResponse: json({ ok: false, code: "admin_not_configured", error: "Admin access is not configured." }, 503)
+    };
+  }
 
   let cfg;
   try {
     cfg = getSupabaseConfig(env);
   } catch {
-    return { errorResponse: json({ error: "Admin service is not configured." }, 503) };
+    return {
+      errorResponse: json({ ok: false, code: "service_not_configured", error: "Admin service is not configured." }, 503)
+    };
   }
 
   let user;
@@ -10366,19 +10372,36 @@ async function authorizeAdminRequest(request, env) {
     user = await getAuthenticatedUser(request, cfg);
   } catch (error) {
     console.error("Admin session verification failed:", error?.message || "network");
-    return { errorResponse: json({ error: "Could not verify your session. Please sign in again." }, 503) };
+    return {
+      errorResponse: json({ ok: false, code: "auth_verification_unavailable", error: "Could not verify your session. Please sign in again." }, 503)
+    };
   }
-  if (!user) return { errorResponse: json({ error: "Please sign in." }, 401) };
+  if (!user) {
+    return {
+      errorResponse: json({ ok: false, code: "auth_required", error: "Please sign in." }, 401)
+    };
+  }
 
   const confirmedEmail = user.email_confirmed_at || user.confirmed_at;
-  if (!confirmedEmail || String(user.email || "").trim().toLowerCase() !== adminEmail) {
-    return { errorResponse: json({ error: "Admin access is not authorized for this account." }, 403) };
+  if (!confirmedEmail) {
+    return {
+      errorResponse: json({ ok: false, code: "email_unconfirmed", error: "Please verify your email address to access admin controls." }, 403)
+    };
+  }
+
+  const normalizedUserEmail = String(user.email || "").trim().toLowerCase();
+  if (!normalizedUserEmail || normalizedUserEmail !== adminEmail) {
+    return {
+      errorResponse: json({ ok: false, code: "admin_forbidden", error: "Admin access is not authorized for this account." }, 403)
+    };
   }
   return { cfg, user };
 }
 
 async function handleAdminContacts(request, env) {
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+  }
 
   const authResult = await authorizeAdminRequest(request, env);
   if (authResult.errorResponse) return authResult.errorResponse;
@@ -10392,18 +10415,18 @@ async function handleAdminContacts(request, env) {
     );
   } catch (error) {
     console.error("Admin contacts query failed:", error?.message || "network");
-    return json({ error: "Contact submissions are temporarily unavailable." }, 502);
+    return json({ ok: false, code: "contacts_unavailable", error: "Contact submissions are temporarily unavailable." }, 502);
   }
 
   const contacts = await readJsonResponse(response);
   if (!response.ok || !Array.isArray(contacts)) {
     console.error("Admin contacts query rejected:", response.status);
-    return json({ error: "Contact submissions are temporarily unavailable." }, 502);
+    return json({ ok: false, code: "contacts_unavailable", error: "Contact submissions are temporarily unavailable." }, 502);
   }
   if (request.method === "HEAD") {
     return new Response(null, { status: 200, headers: JSON_HEADERS });
   }
-  return json({ contacts });
+  return json({ ok: true, contacts });
 }
 
 async function handleCreditReconcile(request, env) {

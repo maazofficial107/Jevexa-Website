@@ -248,7 +248,7 @@ test("Worker telemetry endpoints enforce origin, rate limits, bot filtering, adm
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "unit-anon",
     SUPABASE_SERVICE_ROLE_KEY: "unit-service-key-placeholder",
-    JEVEXA_ADMIN_EMAIL: "owner@jevexaai.com",
+    JEVEXA_ADMIN_EMAIL: "maazofficial107@gmail.com",
     TELEMETRY_HASH_SALT: "secret-salt-must-never-leak"
   };
 
@@ -300,7 +300,7 @@ test("Worker telemetry endpoints enforce origin, rate limits, bot filtering, adm
       const auth = init?.headers instanceof Headers
         ? init.headers.get("Authorization") || ""
         : init?.headers?.Authorization || "";
-      if (auth === "Bearer admin-tok") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "owner@jevexaai.com", email_confirmed_at: "2026-01-01T00:00:00Z" });
+      if (auth === "Bearer admin-tok") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "maazofficial107@gmail.com", email_confirmed_at: "2026-01-01T00:00:00Z" });
       if (auth === "Bearer user-tok") return Response.json({ id: "22222222-2222-4222-8222-222222222222", email: "other@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" });
       return new Response("unauthorized", { status: 401 });
     }

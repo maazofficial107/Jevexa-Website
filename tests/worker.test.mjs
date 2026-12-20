@@ -1386,9 +1386,13 @@ test("admin contacts require a confirmed, allowlisted Supabase identity", async 
   try {
     const response = await worker.fetch(
       makeRequest("/api/admin/contacts", { headers: { Authorization: "Bearer test-session" } }),
-      { ...env, JEVEXA_ADMIN_EMAIL: "admin@example.com" }
+      { ...env, JEVEXA_ADMIN_EMAIL: "maazofficial107@gmail.com" }
     );
     assert.equal(response.status, 403);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    const body = await response.json();
+    assert.equal(body.ok, false);
+    assert.equal(body.code, "admin_forbidden");
     assert.equal(mock.calls.length, 1);
   } finally {
     mock.restore();
@@ -1407,16 +1411,17 @@ test("admin contacts are read through the service-role Worker route only", async
     },
     () => Response.json({
       id: userId,
-      email: "ADMIN@example.com",
+      email: "  MaazOfficial107@gmail.com  ",
       email_confirmed_at: "2026-01-01T00:00:00Z"
     })
   );
   try {
     const response = await worker.fetch(
       makeRequest("/api/admin/contacts", { headers: { Authorization: "Bearer test-session" } }),
-      { ...env, JEVEXA_ADMIN_EMAIL: "admin@example.com" }
+      { ...env, JEVEXA_ADMIN_EMAIL: "  maazofficial107@gmail.com " }
     );
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
     assert.deepEqual((await response.json()).contacts, contacts);
     assert.equal(mock.calls.length, 2);
   } finally {

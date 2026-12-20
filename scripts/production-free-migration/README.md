@@ -56,7 +56,7 @@
 Do **not** run `wrangler secret put` standalone if it would deploy incomplete configuration immediately; update/verify bindings cleanly with Worker deployment:
 
 1. **Worker Secrets & Environment (`jevexa-website`):**
-   - Confirm `JEVEXA_ENVIRONMENT=production`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `JEVEXA_ADMIN_EMAIL`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `RESEND_API_KEY`.
+   - Confirm `JEVEXA_ENVIRONMENT=production`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `JEVEXA_ADMIN_EMAIL=maazofficial107@gmail.com` (single canonical verified admin email, managed in Cloudflare Dashboard — do not add to `wrangler.jsonc` `vars` if stored as a Secret), `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `RESEND_API_KEY`.
    - Set **`CONTACT_FROM_EMAIL`** to a verified Resend sender on the verified domain (`@jevexaai.com` or confirmed verified domain).
    - Set **`CONTACT_TO_EMAIL`** to the owner-approved support/contact destination inbox.
    - Dedicated Cloudflare **Managed Turnstile widget** already created: `JEVEXA-Production`, site key **`0x4AAAAAAGttazVeoL1QXHNp`**, domain strictly **`jevexaai.com`** (`region=world`), secret encrypted locally via Windows DPAPI at `%LOCALAPPDATA%\Jevexa\StagingBackup\prod-turnstile.dpapi`. Bind `TURNSTILE_SITE_KEY=0x4AAAAAAGttazVeoL1QXHNp`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_ENABLED=true`, `TURNSTILE_PRODUCTION_ENABLED=true`. Keep `TURNSTILE_AUTH_ENABLED=false` until Supabase Auth CAPTCHA + admin recovery path are separately tested.

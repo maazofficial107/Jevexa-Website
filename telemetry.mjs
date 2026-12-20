@@ -15,6 +15,13 @@
  *   ephemeral dedup table and pruned after 2 days.
  */
 
+import {
+  hasD1Binding,
+  logTelemetryToD1,
+  logActivityToD1,
+  queryD1TelemetrySummary
+} from "./d1-archive.mjs";
+
 export const TELEMETRY_EVENTS = Object.freeze(new Set([
   "page_view",
   "route_impression",
@@ -239,7 +246,7 @@ function isAllowedTelemetryOrigin(request, siteUrl) {
   }
 }
 
-export async function handleTelemetryIngest(request, env, { config, rpc, read, allowRateLimit, json, siteUrl = "https://jevexaai.com" }) {
+export async function handleTelemetryIngest(request, env, { config, rpc, read, allowRateLimit, json, siteUrl = "https://jevexaai.com", ctx = null }) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   if (!isAllowedTelemetryOrigin(request, siteUrl)) return json({ error: "Forbidden origin." }, 403);
 
@@ -264,10 +271,66 @@ export async function handleTelemetryIngest(request, env, { config, rpc, read, a
     return json({ ok: true, accepted: true, recorded: false, reason: "telemetry_disabled", privacySignalRespected }, 202);
   }
 
+  const dayUtc = new Date().toISOString().slice(0, 10);
+  const sessionHash = await computeDailySessionHash(request, env, dayUtc);
+
+  // Route high-volume telemetry writes to Cloudflare D1 (`env.DB`) when bound,
+  // with sampling, batching, and safe non-blocking fallback to Supabase RPC.
+  if (hasD1Binding(env)) {
+    const d1Res = await logTelemetryToD1(env, {
+      day: dayUtc,
+      ...validated.record,
+      session_hash: sessionHash
+    }, { flushImmediately: true });
+
+    const activityTask = logActivityToD1(env, {
+      eventType: validated.record.event,
+      source: "telemetry",
+      path: validated.record.path,
+      status: d1Res.ok ? "ok" : (d1Res.reason || "fallback"),
+      metadata: {
+        plan: validated.record.plan,
+        cycle: validated.record.cycle,
+        pack: validated.record.pack,
+        outcome: validated.record.outcome,
+        device_class: validated.record.device_class
+      }
+    }, { flushImmediately: false });
+    if (ctx?.waitUntil) ctx.waitUntil(activityTask);
+    else void activityTask;
+
+    if (d1Res.ok) {
+      return json({
+        ok: true,
+        accepted: true,
+        recorded: d1Res.sampled !== false,
+        sampled: d1Res.sampled !== false,
+        backend: "d1",
+        privacySignalRespected
+      }, 202);
+    }
+
+    // Safe non-blocking fallback to Supabase when D1 is unavailable or quota-limited
+    try {
+      const cfg = config(env);
+      const res = await rpc(cfg, "jevexa_telemetry_record", {
+        p: {
+          day: dayUtc,
+          ...validated.record,
+          session_hash: sessionHash
+        }
+      });
+      if (res.ok) {
+        return json({ ok: true, accepted: true, recorded: true, backend: "supabase_fallback", reason: d1Res.reason, privacySignalRespected }, 202);
+      }
+    } catch {
+      // Non-blocking: never fail telemetry endpoint when both D1 and fallback are unavailable
+    }
+    return json({ ok: true, accepted: true, recorded: false, reason: d1Res.reason || "d1_unavailable", privacySignalRespected }, 202);
+  }
+
   try {
     const cfg = config(env);
-    const dayUtc = new Date().toISOString().slice(0, 10);
-    const sessionHash = await computeDailySessionHash(request, env, dayUtc);
     const res = await rpc(cfg, "jevexa_telemetry_record", {
       p: {
         day: dayUtc,
@@ -289,24 +352,31 @@ export async function recordRouteImpression(request, env, pathname, { config, rp
   if (request.method !== "GET") return;
   if (isLikelyBot(request)) return;
   try {
-    const cfg = config(env);
     const dayUtc = new Date().toISOString().slice(0, 10);
     const sessionHash = await computeDailySessionHash(request, env, dayUtc);
     const siteHost = new URL(siteUrl).hostname;
-    await rpc(cfg, "jevexa_telemetry_record", {
-      p: {
-        day: dayUtc,
-        event: "route_impression",
-        path: normalizeTelemetryPath(pathname),
-        plan: "",
-        cycle: "",
-        pack: "",
-        outcome: "",
-        referrer_host: normalizeReferrerHost(request.headers.get("Referer") || "", siteHost),
-        device_class: detectDeviceClass(request.headers.get("User-Agent") || ""),
-        session_hash: sessionHash
-      }
-    });
+    const record = {
+      day: dayUtc,
+      event: "route_impression",
+      path: normalizeTelemetryPath(pathname),
+      plan: "",
+      cycle: "",
+      pack: "",
+      outcome: "",
+      referrer_host: normalizeReferrerHost(request.headers.get("Referer") || "", siteHost),
+      device_class: detectDeviceClass(request.headers.get("User-Agent") || ""),
+      session_hash: sessionHash
+    };
+
+    // Route high-volume edge impressions to Cloudflare D1 (sampled & batched).
+    // Never fail page serving if D1 is unavailable or quota-limited.
+    if (hasD1Binding(env)) {
+      await logTelemetryToD1(env, record, { flushImmediately: false });
+      return;
+    }
+
+    const cfg = config(env);
+    await rpc(cfg, "jevexa_telemetry_record", { p: record });
   } catch {
     // Non-blocking best-effort impression counter; never disrupt page serving.
   }
@@ -342,16 +412,31 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
     });
   }
 
+  const d1Archive = hasD1Binding(env) ? await queryD1TelemetrySummary(env.DB, days) : null;
+
   try {
     const cfg = config(env);
     const res = await rpc(cfg, "jevexa_telemetry_summary", { p_days: days });
     if (!res.ok) {
+      if (d1Archive?.available) {
+        if (request.method === "HEAD") return new Response(null, { status: 200, headers: ADMIN_NO_STORE_HEADERS });
+        return json({
+          ok: true,
+          enabled: true,
+          available: true,
+          backend: "d1",
+          windowDays: days,
+          d1Archive,
+          demographics: DEMOGRAPHICS_DISCLOSURE
+        });
+      }
       return json({
         ok: true,
         enabled: true,
         available: false,
         windowDays: days,
         reason: "storage_pending",
+        ...(d1Archive ? { d1Archive } : {}),
         demographics: DEMOGRAPHICS_DISCLOSURE
       });
     }
@@ -363,15 +448,29 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
       available: true,
       windowDays: days,
       ...summary,
+      ...(d1Archive ? { d1Archive } : {}),
       demographics: DEMOGRAPHICS_DISCLOSURE
     });
   } catch {
+    if (d1Archive?.available) {
+      if (request.method === "HEAD") return new Response(null, { status: 200, headers: ADMIN_NO_STORE_HEADERS });
+      return json({
+        ok: true,
+        enabled: true,
+        available: true,
+        backend: "d1",
+        windowDays: days,
+        d1Archive,
+        demographics: DEMOGRAPHICS_DISCLOSURE
+      });
+    }
     return json({
       ok: true,
       enabled: true,
       available: false,
       windowDays: days,
       reason: "storage_unavailable",
+      ...(d1Archive ? { d1Archive } : {}),
       demographics: DEMOGRAPHICS_DISCLOSURE
     });
   }

@@ -35,5 +35,12 @@
       "binding": "FILES_BUCKET",
       "bucket_name": "jevexa-files"
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "jevexa-archive-db",
+      "database_id": "0119b04e-97f1-45a8-8362-a5ecb9f32fb7"
+    }
   ]
 }

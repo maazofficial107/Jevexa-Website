@@ -4,6 +4,13 @@ import { calculateUsageCredits, rates, addOns, estimateTokens } from "./credit-p
 import { enabledPacks, polarEnabled, handlePolar } from "./polar.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression } from "./telemetry.mjs";
 import {
+  hasD1Binding,
+  logActivityToD1,
+  flushArchiveQueues,
+  pruneD1Archive,
+  queryD1ActivityLogs
+} from "./d1-archive.mjs";
+import {
   handleFilesRequest,
   storeUserFile,
   getUserFileObject,
@@ -4404,6 +4411,25 @@ async function handleChat(request, env, ctx) {
     }
     const { chargedCredits, remainingCredits } = settlement;
 
+    if (hasD1Binding(env)) {
+      const chatLogTask = logActivityToD1(env, {
+        userId: user.id,
+        eventType: generatedImageResult ? "chat_image_generation" : "chat_completion",
+        source: "ai_chat",
+        path: "/api/chat",
+        status: "ok",
+        metadata: {
+          tier: parsed.tier,
+          provider: activeProviderName,
+          tokensUsed: totalTokens,
+          attachmentCount: Array.isArray(parsed.attachments) ? parsed.attachments.length : 0,
+          storedInR2: uploadedChatFiles.length > 0 || Boolean(generatedImageFile)
+        }
+      }, { flushImmediately: false });
+      if (ctx?.waitUntil) ctx.waitUntil(chatLogTask);
+      else void chatLogTask;
+    }
+
     return {
       ok: true,
       payload: {
@@ -6079,6 +6105,16 @@ async function handleCrmActivities(request, env) {
         })
       });
       const inserted = await readJsonResponse(res);
+      if (res.ok && hasD1Binding(env)) {
+        void logActivityToD1(env, {
+          userId: user.id,
+          eventType: "crm_activity",
+          source: "crm",
+          path: "/api/crm/activities",
+          status: "ok",
+          metadata: { activityType: type }
+        }, { flushImmediately: false });
+      }
       return json({ ok: res.ok, activity: Array.isArray(inserted) ? inserted[0] : null }, res.ok ? 201 : 500);
     } catch (err) {
       return json({ error: "Could not save note." }, 500);
@@ -7537,6 +7573,22 @@ async function handleOcrExtract(request, env) {
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
+  if (hasD1Binding(env)) {
+    void logActivityToD1(env, {
+      userId: user.id,
+      eventType: "ocr_extract",
+      source: "document_ocr",
+      path: "/api/ocr/extract",
+      status: "ok",
+      metadata: {
+        documentType: parsed.documentType,
+        currency: parsed.currency,
+        tokensUsed: usage.totalTokens,
+        storedInR2: Boolean(storedOcrFile)
+      }
+    }, { flushImmediately: false });
+  }
+
   return json({
     ok: true,
     data: extractedResult,
@@ -7710,6 +7762,20 @@ async function handleSocialGenerate(request, env) {
     usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
+
+  if (hasD1Binding(env)) {
+    void logActivityToD1(env, {
+      userId: user.id,
+      eventType: "social_generate",
+      source: "social_assistant",
+      path: "/api/social/generate",
+      status: "ok",
+      metadata: {
+        platform: parsed.platform,
+        tokensUsed: usage.totalTokens
+      }
+    }, { flushImmediately: false });
+  }
 
   return json({
     ok: true,
@@ -7904,6 +7970,21 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
     usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
+
+  if (hasD1Binding(env)) {
+    void logActivityToD1(env, {
+      userId: user.id,
+      eventType: "analytics_report",
+      source: "business_analytics",
+      path: "/api/analytics/report",
+      status: "ok",
+      metadata: {
+        businessType: parsed.businessType,
+        timeframe: parsed.timeframe,
+        tokensUsed: usage.totalTokens
+      }
+    }, { flushImmediately: false });
+  }
 
   return json({
     ok: true,
@@ -8804,10 +8885,20 @@ async function handleTeamAudit(request, env) {
   const metaStore = getMetadataTeamStore(user);
 
   const logs = metaStore.auditLogs;
+  let archiveLogs = [];
+  let archiveBackend = null;
+  if (hasD1Binding(env)) {
+    const archived = await queryD1ActivityLogs(env.DB, { userId: user.id, limit: maxEvents });
+    if (archived.available) {
+      archiveLogs = archived.logs;
+      archiveBackend = "d1";
+    }
+  }
 
   return json({
     ok: true,
     logs: logs.slice(0, maxEvents),
+    ...(archiveBackend ? { archiveLogs, archiveBackend } : {}),
     maxEvents,
     tier: userTier
   });
@@ -8883,6 +8974,21 @@ async function handleWorkflowsRun(request, env) {
     usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
+
+  if (hasD1Binding(env)) {
+    void logActivityToD1(env, {
+      userId: user.id,
+      eventType: "workflow_run",
+      source: "workflow_automation",
+      path: "/api/workflows/run",
+      status: "ok",
+      metadata: {
+        durationMs: runResult.workflowDurationMs,
+        stepsExecuted: Array.isArray(runResult.stepsExecuted) ? runResult.stepsExecuted.length : Number(runResult.stepsExecuted) || 0,
+        tokensUsed: usage.totalTokens
+      }
+    }, { flushImmediately: false });
+  }
 
   return json({
     ok: true,
@@ -8964,6 +9070,21 @@ async function handleDataClean(request, env) {
     usage, signal: request.signal
   });
   if (settlement.errorResponse) return settlement.errorResponse;
+
+  if (hasD1Binding(env)) {
+    void logActivityToD1(env, {
+      userId: user.id,
+      eventType: "data_clean",
+      source: "data_management",
+      path: "/api/data/clean",
+      status: "ok",
+      metadata: {
+        originalCount: cleanResult.summary?.originalCount || 0,
+        cleanedCount: cleanResult.summary?.cleanedCount || 0,
+        tokensUsed: usage.totalTokens
+      }
+    }, { flushImmediately: false });
+  }
 
   return json({
     ok: true,
@@ -11778,6 +11899,14 @@ export default {
         // Non-critical retention cleanup must never break Polar billing refresh.
       }
     }
+    if (hasD1Binding(env)) {
+      try {
+        await flushArchiveQueues(env.DB, { force: true });
+        await pruneD1Archive(env.DB, { keepDays: 90 });
+      } catch {
+        // Non-critical D1 flush/retention must never break Polar billing refresh.
+      }
+    }
   },
 
   async fetch(request, env, ctx) {
@@ -11861,7 +11990,7 @@ export default {
     }
 
     if (url.pathname === "/api/files" || url.pathname.startsWith("/api/files/")) {
-      return handleFilesRequest(request, env, {
+      const filesRes = await handleFilesRequest(request, env, {
         config: getSupabaseConfig,
         auth: getAuthenticatedUser,
         getUserTier: getUserAccountTier,
@@ -11870,6 +11999,18 @@ export default {
         json,
         jsonHeaders: JSON_HEADERS
       });
+      if (hasD1Binding(env) && (request.method === "POST" || request.method === "DELETE") && filesRes.ok) {
+        const archiveTask = logActivityToD1(env, {
+          eventType: request.method === "POST" ? "file_upload" : "file_delete",
+          source: "files",
+          path: url.pathname.startsWith("/api/files/") ? "/api/files/:id" : "/api/files",
+          status: "ok",
+          metadata: { method: request.method, statusCode: filesRes.status }
+        }, { flushImmediately: false });
+        if (ctx?.waitUntil) ctx.waitUntil(archiveTask);
+        else void archiveTask;
+      }
+      return filesRes;
     }
 
     if (url.pathname === "/api/ocr/extract") {
@@ -12003,7 +12144,8 @@ export default {
         read: readRequestJson,
         allowRateLimit: allowWindowRateLimit,
         json,
-        siteUrl: SITE_URL
+        siteUrl: SITE_URL,
+        ctx
       });
     }
     if (url.pathname === "/api/health") {
@@ -12043,6 +12185,10 @@ export default {
         service: "jevexa-worker",
         database: databaseStatus,
         pricing: pricingStatus,
+        storage: {
+          r2: Boolean(env?.FILES_BUCKET),
+          d1: hasD1Binding(env)
+        },
         time: new Date().toISOString()
       });
     }

@@ -4423,6 +4423,7 @@ function setChatbotToggleHidden(hidden) {
 
 function closeChatbot() {
     window.abortChatRequest?.();
+    window.JEVEXA_STOP_CHAT_MEDIA?.();
     window.removeChatTyping?.();
     window.JEVEXA_CLOSE_SELECTORS?.();
     window.closeChatCustomizationModal?.();

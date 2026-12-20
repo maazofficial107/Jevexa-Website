@@ -250,7 +250,7 @@
         return PLAN_MEMORY_CONFIG[planKey] || PLAN_MEMORY_CONFIG.free;
     }
 
-    let chatCustomSettings = {
+    const DEFAULT_CHAT_SETTINGS = Object.freeze({
         aboutUser: '',
         responseStyle: '',
         language: 'auto',
@@ -259,14 +259,246 @@
         codeDepth: 'full',
         density: 'comfortable',
         theme: 'dark',
-        reducedMotion: false
-    };
+        reducedMotion: false,
+        defaultTier: 'lite',
+        showWelcomePrompts: true,
+        enterToSend: true,
+        autoScroll: true,
+        showTimestamps: true,
+        markdownEnabled: true,
+        mathEnabled: true,
+        codeWrap: false,
+        voiceURI: '',
+        voiceRate: 1,
+        voiceAutoPlay: false,
+        notifyToasts: true,
+        notifySound: false,
+        notifyErrors: true,
+        saveHistory: true,
+        fontSize: 'md',
+        highContrast: false
+    });
+
+    let chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS };
 
     let userMemories = [];
     let memoryRevision = 0;
     const memoryWrites = new Map();
     let renamingSessionId = null;
     let openMenuSessionId = null;
+    let chatViewFilter = 'active';
+    let renderedStartOffset = 0;
+    let activeSpeechRecognition = null;
+    let activeSpeakingRowIndex = null;
+    let isListeningVoice = false;
+
+    function notifyChat(message, { isError = false } = {}) {
+        if (!message) return;
+        if (isError && chatCustomSettings.notifyErrors === false) return;
+        if (!isError && chatCustomSettings.notifyToasts === false) return;
+        if (typeof window.showToast === 'function') window.showToast(message);
+    }
+
+    function playCompletionChime() {
+        if (!chatCustomSettings.notifySound) return;
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(587.33, now);
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.exponentialRampToValueAtTime(0.07, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.3);
+            osc.onended = () => { try { void ctx.close(); } catch (_) {} };
+        } catch (_) {}
+    }
+
+    function stopSpeechPlayback() {
+        try {
+            if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+        } catch (_) {}
+        activeSpeakingRowIndex = null;
+        messages?.querySelectorAll('[data-chat-action="speak"].is-speaking').forEach(btn => {
+            btn.classList.remove('is-speaking');
+            btn.setAttribute('aria-label', 'Read aloud');
+            btn.title = 'Read aloud';
+            btn.innerHTML = '<i class="fas fa-volume-high" aria-hidden="true"></i><span>Read</span>';
+        });
+    }
+
+    function stripMarkdownForSpeech(raw) {
+        return String(raw || '')
+            .replace(/```[\s\S]*?```/g, ' code block omitted. ')
+            .replace(/`([^`]+)`/g, '$1')
+            .replace(/\$\$[\s\S]*?\$\$/g, ' math expression. ')
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            .replace(/[*_~#>|]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 3500);
+    }
+
+    function speakTextAloud(rawText, rowBtn = null, msgIndex = null) {
+        if (typeof window.speechSynthesis === 'undefined' || typeof window.SpeechSynthesisUtterance === 'undefined') {
+            setStatus('Text-to-Speech is not supported in this browser.');
+            return;
+        }
+        if (rowBtn && activeSpeakingRowIndex === msgIndex) {
+            stopSpeechPlayback();
+            return;
+        }
+        stopSpeechPlayback();
+        const plain = stripMarkdownForSpeech(rawText);
+        if (!plain) return;
+        try {
+            const utter = new SpeechSynthesisUtterance(plain);
+            const rate = Number(chatCustomSettings.voiceRate);
+            utter.rate = Number.isFinite(rate) ? Math.min(1.8, Math.max(0.7, rate)) : 1;
+            const voices = window.speechSynthesis.getVoices() || [];
+            if (chatCustomSettings.voiceURI) {
+                const chosen = voices.find(v => v.voiceURI === chatCustomSettings.voiceURI);
+                if (chosen) utter.voice = chosen;
+            }
+            activeSpeakingRowIndex = msgIndex;
+            if (rowBtn) {
+                rowBtn.classList.add('is-speaking');
+                rowBtn.setAttribute('aria-label', 'Stop reading aloud');
+                rowBtn.title = 'Stop reading';
+                rowBtn.innerHTML = '<i class="fas fa-volume-xmark" aria-hidden="true"></i><span>Stop</span>';
+            }
+            utter.onend = () => { if (activeSpeakingRowIndex === msgIndex) stopSpeechPlayback(); };
+            utter.onerror = () => { if (activeSpeakingRowIndex === msgIndex) stopSpeechPlayback(); };
+            window.speechSynthesis.speak(utter);
+        } catch (_) {
+            stopSpeechPlayback();
+        }
+    }
+
+    function stopVoiceRecognition() {
+        isListeningVoice = false;
+        if (activeSpeechRecognition) {
+            try { activeSpeechRecognition.stop(); } catch (_) {}
+            activeSpeechRecognition = null;
+        }
+        const btn = document.getElementById('chatVoiceBtn');
+        const bar = document.getElementById('chatVoiceStatusBar');
+        if (btn) {
+            btn.classList.remove('is-listening');
+            btn.setAttribute('aria-pressed', 'false');
+            btn.setAttribute('aria-label', 'Voice input (speech to text)');
+            btn.innerHTML = '<i class="fas fa-microphone" aria-hidden="true"></i>';
+        }
+        if (bar) bar.hidden = true;
+    }
+
+    function updateSidebarProfile(user = (typeof currentUser !== 'undefined' ? currentUser : null)) {
+        const avatarEl = document.getElementById('chatProfileAvatar');
+        const nameEl = document.getElementById('chatProfileName');
+        const planEl = document.getElementById('chatProfilePlan');
+        const actionBtn = document.getElementById('chatProfileActionBtn');
+        if (!nameEl && !planEl && !avatarEl) return;
+        const resolvedUser = user?.id ? user : (activeAuthUserId ? { id: activeAuthUserId, email: window.currentUser?.email || '', user_metadata: window.currentUser?.user_metadata || {} } : null);
+        if (resolvedUser) {
+            const fullName = typeof resolvedUser.user_metadata?.full_name === 'string' ? resolvedUser.user_metadata.full_name.trim() : '';
+            const email = typeof resolvedUser.email === 'string' ? resolvedUser.email.trim() : '';
+            const displayName = fullName || (email ? email.split('@')[0] : 'Account');
+            const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || 'U';
+            const planLabel = (PLAN_MEMORY_CONFIG[(currentUserPlan || 'free').toLowerCase()] || PLAN_MEMORY_CONFIG.free).label;
+            if (avatarEl) {
+                avatarEl.textContent = initials;
+                avatarEl.classList.add('is-signed-in');
+            }
+            if (nameEl) nameEl.textContent = displayName.slice(0, 32);
+            if (planEl) planEl.textContent = email ? `${planLabel} · ${email}` : planLabel;
+            if (actionBtn) {
+                actionBtn.setAttribute('aria-label', 'Open account settings');
+                actionBtn.title = 'Open settings';
+                actionBtn.innerHTML = '<i class="fas fa-sliders" aria-hidden="true"></i>';
+            }
+        } else {
+            if (avatarEl) {
+                avatarEl.textContent = 'G';
+                avatarEl.classList.remove('is-signed-in');
+            }
+            if (nameEl) nameEl.textContent = 'Guest Preview';
+            if (planEl) planEl.textContent = 'Sign in for 100 free credits';
+            if (actionBtn) {
+                actionBtn.setAttribute('aria-label', 'Sign in to account');
+                actionBtn.title = 'Sign in';
+                actionBtn.innerHTML = '<i class="fas fa-arrow-right" aria-hidden="true"></i>';
+            }
+        }
+    }
+
+    function formatDateGroupLabel(ts) {
+        const ms = Number(ts) || Date.now();
+        const now = new Date();
+        const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const startYesterday = startToday - 86_400_000;
+        const startWeek = startToday - 6 * 86_400_000;
+        const startMonth = startToday - 29 * 86_400_000;
+        if (ms >= startToday) return 'Today';
+        if (ms >= startYesterday) return 'Yesterday';
+        if (ms >= startWeek) return 'Previous 7 Days';
+        if (ms >= startMonth) return 'Previous 30 Days';
+        return 'Older';
+    }
+
+    function formatMessageTimestamp(ts) {
+        const ms = Number(ts);
+        if (!Number.isFinite(ms) || ms <= 0) return '';
+        try {
+            const d = new Date(ms);
+            const sameDay = d.toDateString() === new Date().toDateString();
+            return sameDay
+                ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        } catch {
+            return '';
+        }
+    }
+
+    function downloadTextFile(filename, content, mimeType = 'text/plain;charset=utf-8') {
+        const safeName = String(filename || 'jevexa-chat.txt').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 80);
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = safeName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 1500);
+    }
+
+    function sessionToMarkdown(session) {
+        const title = session?.title || 'Jevexa AI Chat';
+        const exported = new Date().toISOString();
+        const lines = [`# ${title}`, '', `_Exported from JEVEXA AI Studio on ${exported}_`, ''];
+        for (const msg of (Array.isArray(session?.messages) ? session.messages : [])) {
+            const who = msg.role === 'user' ? 'You' : (msg.meta?.modelName || 'Jevexa AI');
+            const ts = msg.meta?.createdAt ? ` · ${new Date(msg.meta.createdAt).toLocaleString()}` : '';
+            lines.push(`## ${who}${ts}`, '', String(msg.text || ''), '');
+            if (Array.isArray(msg.meta?.sources) && msg.meta.sources.length) {
+                lines.push('**Sources:**');
+                for (const s of msg.meta.sources) {
+                    if (s?.url && /^https?:\/\//i.test(s.url)) lines.push(`- [${s.title || s.url}](${s.url})`);
+                }
+                lines.push('');
+            }
+            lines.push('---', '');
+        }
+        return lines.join('\n');
+    }
 
     function selectorOptions(name) {
         return Array.from(selectorControls[name]?.menu?.querySelectorAll('[role="option"]') || []);
@@ -535,6 +767,7 @@
         const emailPrefix = typeof user?.email === 'string' ? user.email.split('@')[0].trim() : '';
         const name = fullName.split(/\s+/)[0] || emailPrefix || 'there';
         title.textContent = `👋 Welcome, ${name}! Ready to automate?`;
+        updateSidebarProfile(user);
     }
 
     function lockChatTiers() {
@@ -572,6 +805,8 @@
         }
         saveChatDraft(prevUserId);
         abortInFlightChatRequest();
+        stopSpeechPlayback();
+        stopVoiceRecognition();
         conversation.length = 0;
         chatSessions = [];
         activeChatId = null;
@@ -583,21 +818,13 @@
         currentUserPlan = 'free';
         renamingSessionId = null;
         openMenuSessionId = null;
+        chatViewFilter = 'active';
+        renderedStartOffset = 0;
         userMemories = [];
         memoryRevision++;
         const memoryDraft = /** @type {HTMLInputElement | null} */ (document.getElementById('chatNewMemoryInput'));
         if (memoryDraft) memoryDraft.value = '';
-        chatCustomSettings = {
-            aboutUser: '',
-            responseStyle: '',
-            language: 'auto',
-            tone: 'default',
-            behavior: 'standard',
-            codeDepth: 'full',
-            density: 'comfortable',
-            theme: 'dark',
-            reducedMotion: false
-        };
+        chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS };
         document.querySelectorAll('.chat-history-dropdown-menu').forEach(el => el.remove());
         const confirmModal = document.getElementById('chatConfirmModal');
         if (confirmModal) {
@@ -1008,6 +1235,41 @@
             }
         }, { debounceMs: 0 });
 
+        // 3b. Archive / Unarchive
+        const archiveBtn = document.createElement('button');
+        archiveBtn.type = 'button';
+        archiveBtn.className = 'chat-menu-item chat-menu-archive';
+        archiveBtn.setAttribute('role', 'menuitem');
+        archiveBtn.innerHTML = `<i class="fas fa-box-archive" aria-hidden="true"></i><span>${session.archived ? 'Unarchive' : 'Archive'}</span>`;
+        bindSafe(archiveBtn, 'click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            session.archived = !session.archived;
+            if (session.archived) session.pinned = false;
+            session.updatedAt = Date.now();
+            closeChatMenu();
+            if (session.archived && session.id === activeChatId && chatViewFilter === 'active') {
+                createChatSession();
+            }
+            saveChatSessions();
+            if (historyUserId) void syncChatSessionToServer('PUT', session);
+            notifyChat(session.archived ? 'Chat archived' : 'Chat restored from archive');
+        }, { debounceMs: 0 });
+
+        // 3c. Export Markdown
+        const exportMdBtn = document.createElement('button');
+        exportMdBtn.type = 'button';
+        exportMdBtn.className = 'chat-menu-item chat-menu-export';
+        exportMdBtn.setAttribute('role', 'menuitem');
+        exportMdBtn.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Export (.md)</span>';
+        bindSafe(exportMdBtn, 'click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            closeChatMenu();
+            downloadTextFile(`${session.title || 'jevexa-chat'}.md`, sessionToMarkdown(session), 'text/markdown;charset=utf-8');
+            notifyChat('Conversation exported as Markdown');
+        }, { debounceMs: 0 });
+
         // 4. Delete (Custom themed In-App confirmation modal, zero native window.confirm)
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
@@ -1043,7 +1305,7 @@
             });
         }, { debounceMs: 0 });
 
-        menu.append(pinBtn, renameBtn, shareBtn, deleteBtn);
+        menu.append(pinBtn, renameBtn, archiveBtn, exportMdBtn, shareBtn, deleteBtn);
 
         // Mount as floating portal to body to guarantee zero parent clipping/overflow cutoffs
         const portalTarget = document.body || actions;
@@ -1080,7 +1342,17 @@
 
         const savedScrollTop = list.scrollTop;
         list.replaceChildren();
+        const archivedTotal = chatSessions.filter(s => Boolean(s?.archived)).length;
+        const archivedBadge = document.getElementById('chatArchivedCount');
+        if (archivedBadge) {
+            archivedBadge.textContent = String(archivedTotal);
+            archivedBadge.hidden = archivedTotal === 0;
+        }
+        const headingEl = document.getElementById('chatHistoryHeading');
+        if (headingEl) headingEl.textContent = chatViewFilter === 'archived' ? 'Archived chats' : 'Recent chats';
+
         const matchingSessions = chatSessions
+            .filter(session => chatViewFilter === 'archived' ? Boolean(session?.archived) : !session?.archived)
             .map(session => ({
                 session,
                 preview: [...session.messages].reverse().find(item => item.role === 'user')?.text || ''
@@ -1103,7 +1375,21 @@
             }
         }
 
+        let lastGroupLabel = '';
         matchingSessions.forEach(({ session, preview }) => {
+            if (!query) {
+                const groupLabel = chatViewFilter === 'archived'
+                    ? 'Archived'
+                    : (session.pinned ? 'Pinned' : formatDateGroupLabel(session.updatedAt));
+                if (groupLabel !== lastGroupLabel) {
+                    lastGroupLabel = groupLabel;
+                    const groupEl = document.createElement('div');
+                    groupEl.className = 'chat-history-group-label';
+                    groupEl.setAttribute('role', 'presentation');
+                    groupEl.textContent = groupLabel;
+                    list.appendChild(groupEl);
+                }
+            }
             const row = document.createElement('div');
             row.className = `chat-history-row${session.id === activeChatId ? ' active' : ''}${session.pinned ? ' is-pinned' : ''}${openMenuSessionId === session.id ? ' menu-open' : ''}`;
             row.setAttribute('role', 'listitem');
@@ -1232,7 +1518,9 @@
 
         if (emptyState) {
             emptyState.hidden = matchingSessions.length > 0;
-            emptyState.textContent = query ? `No chats match “${query}”.` : 'No saved chats yet.';
+            emptyState.textContent = query
+                ? `No chats match “${query}”.`
+                : (chatViewFilter === 'archived' ? 'No archived chats.' : 'No saved chats yet.');
         }
         list.scrollTop = savedScrollTop;
     }
@@ -1304,21 +1592,25 @@
 
     function saveChatSessions({ render = true } = {}) {
         if (!historyUserId) return true;
+        if (chatCustomSettings.saveHistory === false) {
+            if (render) renderChatHistory();
+            return true;
+        }
         try {
-            localStorage.setItem(conversationKey(historyUserId), JSON.stringify(chatSessions.slice(0, 30)));
+            localStorage.setItem(conversationKey(historyUserId), JSON.stringify(chatSessions.slice(0, 50)));
             if (render) renderChatHistory();
             return true;
         } catch (error) {
             if (error?.name === 'QuotaExceededError' || (error?.code === 22) || (error?.code === 1014) || error?.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
                 // First shed heavy base64 image blobs from older local sessions before dropping sessions
                 try {
-                    const compactOlder = stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 1);
+                    const compactOlder = stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 50), 1);
                     localStorage.setItem(conversationKey(historyUserId), JSON.stringify(compactOlder));
                     if (render) renderChatHistory();
                     return true;
                 } catch {}
                 try {
-                    const compactAll = stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 0);
+                    const compactAll = stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 50), 0);
                     localStorage.setItem(conversationKey(historyUserId), JSON.stringify(compactAll));
                     if (render) renderChatHistory();
                     return true;
@@ -1326,7 +1618,7 @@
                 const pruneCount = Math.max(1, Math.ceil(chatSessions.length / 3));
                 chatSessions.splice(-pruneCount, pruneCount);
                 try {
-                    localStorage.setItem(conversationKey(historyUserId), JSON.stringify(stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 0)));
+                    localStorage.setItem(conversationKey(historyUserId), JSON.stringify(stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 50), 0)));
                     if (render) renderChatHistory();
                     console.warn('Chat storage was full; pruned', pruneCount, 'oldest sessions.');
                     return true;
@@ -1341,8 +1633,44 @@
         }
     }
 
+    function renderLoadEarlierControl() {
+        if (!messages) return;
+        messages.querySelector('.chat-load-earlier-wrap')?.remove();
+        if (renderedStartOffset <= 0) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'chat-load-earlier-wrap';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'chatLoadEarlierBtn';
+        btn.className = 'chat-load-earlier-btn';
+        btn.innerHTML = `<i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>Load earlier messages (${renderedStartOffset} remaining)</span>`;
+        btn.addEventListener('click', () => {
+            const prevHeight = messages.scrollHeight;
+            const prevTop = messages.scrollTop;
+            const nextStart = Math.max(0, renderedStartOffset - 24);
+            const slice = conversation.slice(nextStart, renderedStartOffset);
+            const anchor = wrap.nextSibling;
+            slice.forEach((item, offsetIdx) => {
+                const idx = nextStart + offsetIdx;
+                const histMeta = item.meta ? { ...item.meta, _fromHistory: true } : null;
+                const row = appendMessage(item.text, item.role === 'user', idx, histMeta, { skipPrune: true, skipScroll: true, insertBefore: anchor });
+                if (row) row.closest?.('.message')?.classList.remove('is-streaming');
+            });
+            renderedStartOffset = nextStart;
+            renderLoadEarlierControl();
+            const delta = messages.scrollHeight - prevHeight;
+            messages.scrollTop = prevTop + delta;
+        });
+        wrap.appendChild(btn);
+        const welcome = messages.querySelector('[data-chat-welcome]');
+        if (welcome && welcome.nextSibling) messages.insertBefore(wrap, welcome.nextSibling);
+        else messages.prepend(wrap);
+    }
+
     function hydrateChatSessionToCanvas(session) {
         if (!session) return;
+        stopSpeechPlayback();
+        stopVoiceRecognition();
         revokeAllChatBlobUrls();
         activeChatId = session.id;
         webSearchEnabled = isWebSearchAllowed()
@@ -1358,13 +1686,16 @@
             } catch (_) {}
         }
         conversation.splice(0, conversation.length, ...(Array.isArray(session.messages) ? session.messages : []));
-        messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(message => message.remove());
+        messages?.querySelectorAll('.message:not([data-chat-welcome]), .chat-load-earlier-wrap').forEach(node => node.remove());
         const welcome = messages?.querySelector('[data-chat-welcome]');
         if (welcome) welcome.hidden = conversation.length > 0;
-        conversation.forEach((item, index) => {
+        renderedStartOffset = Math.max(0, conversation.length - maxRenderedMessages);
+        conversation.slice(renderedStartOffset).forEach((item, localIdx) => {
+            const index = renderedStartOffset + localIdx;
             const histMeta = item.meta ? { ...item.meta, _fromHistory: true } : null;
-            appendMessage(item.text, item.role === 'user', index, histMeta);
+            appendMessage(item.text, item.role === 'user', index, histMeta, { skipPrune: true });
         });
+        renderLoadEarlierControl();
         const emptyState = document.getElementById('chatEmptyState');
         if (emptyState) emptyState.hidden = conversation.length > 0;
         updateChatWelcome();
@@ -1373,8 +1704,11 @@
 
     function createChatSession() {
         abortInFlightChatRequest();
+        stopSpeechPlayback();
+        stopVoiceRecognition();
         revokeAllChatBlobUrls();
         activeChatId = null;
+        renderedStartOffset = 0;
         lastTurnCreditUsage = null;
         conversation.length = 0;
         const uid = historyUserId || activeAuthUserId;
@@ -1384,11 +1718,16 @@
                 localStorage.setItem(explicitNewChatKey(uid), 'true');
             } catch (_) {}
         }
-        messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(message => message.remove());
+        messages?.querySelectorAll('.message:not([data-chat-welcome]), .chat-load-earlier-wrap').forEach(message => message.remove());
         const welcome = messages?.querySelector('[data-chat-welcome]');
         if (welcome) welcome.hidden = false;
         const emptyState = document.getElementById('chatEmptyState');
         if (emptyState) emptyState.hidden = false;
+        if (chatCustomSettings.defaultTier && tierSelect && tierOrder.indexOf(chatCustomSettings.defaultTier) <= tierOrder.indexOf(maximumChatTier)) {
+            tierSelect.value = chatCustomSettings.defaultTier;
+            currentTier = chatCustomSettings.defaultTier;
+            updateSelectorDisplay('tier');
+        }
         updateChatWelcome();
         pendingAttachments.length = 0;
         renderAttachments();
@@ -1483,6 +1822,7 @@
                         title: typeof remote.title === 'string' ? remote.title.slice(0, 48) : 'New chat',
                         updatedAt: remoteUpdated || Date.now(),
                         pinned: Boolean(remote.pinned),
+                        archived: Boolean(remote.archived ?? local?.archived),
                         languageOverride: remote.languageOverride || null,
                         ...(typeof local?.webSearch === 'boolean' ? { webSearch: local.webSearch } : {}),
                         messages: remote.messages.slice(-100).filter(m => m && ['user', 'assistant'].includes(m.role) && typeof m.text === 'string')
@@ -1528,10 +1868,11 @@
     }
 
     function persistConversation(userId) {
+        if (chatCustomSettings.saveHistory === false) return true;
         try {
             if (!activeChatId) {
                 activeChatId = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-                chatSessions.unshift({ id: activeChatId, title: 'New chat', updatedAt: Date.now(), pinned: false, webSearch: webSearchEnabled, messages: [] });
+                chatSessions.unshift({ id: activeChatId, title: 'New chat', updatedAt: Date.now(), pinned: false, archived: false, webSearch: webSearchEnabled, messages: [] });
             }
             const session = chatSessions.find(item => item.id === activeChatId);
             if (!session) return false;
@@ -1580,6 +1921,7 @@
                     title: typeof item.title === 'string' ? item.title.slice(0, 48) : 'New chat',
                     updatedAt: item.updatedAt,
                     pinned: Boolean(item.pinned),
+                    archived: Boolean(item.archived),
                     languageOverride: item.languageOverride || null,
                     ...(typeof item.webSearch === 'boolean' ? { webSearch: item.webSearch } : {}),
                     messages: item.messages.slice(-100).filter(message =>
@@ -1653,6 +1995,7 @@
 
             currentUserPlan = planKey || 'free';
             renderMemoriesUI();
+            updateSidebarProfile(session.user);
             if (accountTiers[currentUserPlan]) {
                 maximumTier = accountTiers[currentUserPlan];
             } else {
@@ -1716,24 +2059,16 @@
     }
 
     function loadCustomSettings(userId) {
-        chatCustomSettings = {
-            aboutUser: '',
-            responseStyle: '',
-            language: 'auto',
-            tone: 'default',
-            behavior: 'standard',
-            codeDepth: 'full',
-            density: 'comfortable',
-            theme: 'dark',
-            reducedMotion: false
-        };
-        if (userId) {
+        chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS };
+        const keysToTry = userId ? [customSettingsKey(userId), customSettingsKey(null)] : [customSettingsKey(null)];
+        for (const k of keysToTry) {
             try {
-                const raw = localStorage.getItem(customSettingsKey(userId));
+                const raw = localStorage.getItem(k);
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (parsed && typeof parsed === 'object') {
-                        chatCustomSettings = { ...chatCustomSettings, ...parsed };
+                        chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS, ...parsed };
+                        break;
                     }
                 }
             } catch (_) {}
@@ -1742,11 +2077,51 @@
     }
 
     function saveCustomSettings(userId) {
-        if (!userId) return;
         try {
-            const key = customSettingsKey(userId);
+            const key = customSettingsKey(userId || null);
             localStorage.setItem(key, JSON.stringify(chatCustomSettings));
+            if (userId) localStorage.setItem(customSettingsKey(null), JSON.stringify(chatCustomSettings));
         } catch (_) {}
+    }
+
+    function populateVoicePicker() {
+        const select = document.getElementById('chatVoiceSelect');
+        if (!select || typeof window.speechSynthesis === 'undefined') return;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const currentVal = chatCustomSettings.voiceURI || '';
+        select.replaceChildren();
+        const defOpt = document.createElement('option');
+        defOpt.value = '';
+        defOpt.textContent = 'System Default Voice';
+        select.appendChild(defOpt);
+        voices.slice(0, 60).forEach(v => {
+            const opt = document.createElement('option');
+            opt.value = v.voiceURI;
+            opt.textContent = `${v.name} (${v.lang})`;
+            select.appendChild(opt);
+        });
+        select.value = currentVal;
+    }
+
+    function updateVoiceSupportBanner() {
+        const titleEl = document.getElementById('chatVoiceSupportTitle');
+        const descEl = document.getElementById('chatVoiceSupportDesc');
+        if (!titleEl || !descEl) return;
+        const hasStt = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+        const hasTts = Boolean(typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined');
+        if (hasStt && hasTts) {
+            titleEl.textContent = 'Voice input & read-aloud supported';
+            descEl.textContent = 'Both Speech-to-Text dictation and Text-to-Speech playback are ready in this browser.';
+        } else if (hasTts) {
+            titleEl.textContent = 'Read-aloud supported · Dictation unavailable';
+            descEl.textContent = 'Text-to-Speech works here; microphone dictation requires a Chromium or Safari browser.';
+        } else if (hasStt) {
+            titleEl.textContent = 'Dictation supported · Read-aloud unavailable';
+            descEl.textContent = 'Microphone dictation is ready; Text-to-Speech is unavailable in this browser.';
+        } else {
+            titleEl.textContent = 'Voice APIs unavailable in this browser';
+            descEl.textContent = 'Try Chrome, Edge, or Safari over HTTPS to use voice input and speech playback.';
+        }
     }
 
     function applyCustomSettingsToUI() {
@@ -1754,7 +2129,14 @@
         if (chatbotWin) {
             chatbotWin.setAttribute('data-chat-density', chatCustomSettings.density || 'comfortable');
             chatbotWin.setAttribute('data-chat-theme', chatCustomSettings.theme || 'dark');
+            chatbotWin.setAttribute('data-chat-font-size', chatCustomSettings.fontSize || 'md');
+            chatbotWin.setAttribute('data-chat-contrast', chatCustomSettings.highContrast ? 'high' : 'normal');
+            chatbotWin.setAttribute('data-chat-code-wrap', chatCustomSettings.codeWrap ? 'on' : 'off');
+            chatbotWin.setAttribute('data-chat-timestamps', chatCustomSettings.showTimestamps === false ? 'off' : 'on');
         }
+        const chipsEl = document.getElementById('chatWelcomeChips');
+        if (chipsEl) chipsEl.hidden = chatCustomSettings.showWelcomePrompts === false;
+
         const densityInput = document.getElementById('chatDensity');
         if (densityInput) {
             densityInput.value = chatCustomSettings.density || 'comfortable';
@@ -1765,26 +2147,45 @@
             themeInput.value = chatCustomSettings.theme || 'dark';
             updateSelectorDisplay('theme');
         }
-        const aboutEl = document.getElementById('chatCustomAbout');
-        if (aboutEl) aboutEl.value = chatCustomSettings.aboutUser || '';
-        const respEl = document.getElementById('chatCustomResponse');
-        if (respEl) respEl.value = chatCustomSettings.responseStyle || '';
-        const langEl = document.getElementById('chatLanguageSelect');
-        if (langEl) langEl.value = chatCustomSettings.language || 'auto';
-        const toneEl = document.getElementById('chatToneSelect');
-        if (toneEl) toneEl.value = chatCustomSettings.tone || 'default';
-        const behEl = document.getElementById('chatBehaviorSelect');
-        if (behEl) behEl.value = chatCustomSettings.behavior || 'standard';
-        const codeEl = document.getElementById('chatCodeDepthSelect');
-        if (codeEl) codeEl.value = chatCustomSettings.codeDepth || 'full';
-        const modalTheme = document.getElementById('chatModalThemeSelect');
-        if (modalTheme) modalTheme.value = chatCustomSettings.theme || 'dark';
-        const modalDensity = document.getElementById('chatModalDensitySelect');
-        if (modalDensity) modalDensity.value = chatCustomSettings.density || 'comfortable';
-        const modalMotion = document.getElementById('chatModalReducedMotion');
-        if (modalMotion) modalMotion.checked = Boolean(chatCustomSettings.reducedMotion);
-        const reducedCheck = document.getElementById('chatReducedMotion');
-        if (reducedCheck) reducedCheck.checked = Boolean(chatCustomSettings.reducedMotion);
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+
+        setVal('chatCustomAbout', chatCustomSettings.aboutUser || '');
+        setVal('chatCustomResponse', chatCustomSettings.responseStyle || '');
+        setVal('chatLanguageSelect', chatCustomSettings.language || 'auto');
+        setVal('chatToneSelect', chatCustomSettings.tone || 'default');
+        setVal('chatBehaviorSelect', chatCustomSettings.behavior || 'standard');
+        setVal('chatCodeDepthSelect', chatCustomSettings.codeDepth || 'full');
+        setVal('chatModalThemeSelect', chatCustomSettings.theme || 'dark');
+        setVal('chatGeneralThemeMirror', chatCustomSettings.theme || 'dark');
+        setVal('chatDefaultTierSelect', chatCustomSettings.defaultTier || 'lite');
+        setVal('chatModalDensitySelect', chatCustomSettings.density || 'comfortable');
+        setVal('chatFontSizeSelect', chatCustomSettings.fontSize || 'md');
+        setVal('chatVoiceRateRange', String(Number(chatCustomSettings.voiceRate) || 1));
+        const rateLbl = document.getElementById('chatVoiceRateValue');
+        if (rateLbl) rateLbl.textContent = `${(Number(chatCustomSettings.voiceRate) || 1).toFixed(2).replace(/\.00$/, '.0')}x`;
+        setVal('chatVoiceSelect', chatCustomSettings.voiceURI || '');
+
+        setChk('chatModalReducedMotion', chatCustomSettings.reducedMotion);
+        setChk('chatA11yReducedMotionMirror', chatCustomSettings.reducedMotion);
+        setChk('chatReducedMotion', chatCustomSettings.reducedMotion);
+        setChk('chatShowWelcomePromptsToggle', chatCustomSettings.showWelcomePrompts !== false);
+        setChk('chatEnterToSendToggle', chatCustomSettings.enterToSend !== false);
+        setChk('chatAutoScrollToggle', chatCustomSettings.autoScroll !== false);
+        setChk('chatShowTimestampsToggle', chatCustomSettings.showTimestamps !== false);
+        setChk('chatMarkdownEnabledToggle', chatCustomSettings.markdownEnabled !== false);
+        setChk('chatMathEnabledToggle', chatCustomSettings.mathEnabled !== false);
+        setChk('chatCodeWrapToggle', chatCustomSettings.codeWrap);
+        setChk('chatVoiceAutoPlayToggle', chatCustomSettings.voiceAutoPlay);
+        setChk('chatNotifyToastsToggle', chatCustomSettings.notifyToasts !== false);
+        setChk('chatNotifySoundToggle', chatCustomSettings.notifySound);
+        setChk('chatNotifyErrorsToggle', chatCustomSettings.notifyErrors !== false);
+        setChk('chatSaveHistoryToggle', chatCustomSettings.saveHistory !== false);
+        setChk('chatHighContrastToggle', chatCustomSettings.highContrast);
+
+        const aboutEngine = document.getElementById('chatAboutActiveEngine');
+        if (aboutEngine) aboutEngine.textContent = getActiveEngineLabel(currentTier);
+
         document.documentElement.classList.toggle('jevexa-reduce-motion', Boolean(chatCustomSettings.reducedMotion));
     }
 
@@ -2341,6 +2742,8 @@
             }
             applyCustomSettingsToUI();
             renderMemoriesUI();
+            populateVoicePicker();
+            updateVoiceSupportBanner();
             if (!modal.contains(document.activeElement)) returnFocus = document.activeElement;
             modal.hidden = false;
             modal.setAttribute('aria-hidden', 'false');
@@ -2423,7 +2826,10 @@
             });
         }
 
+        let lastSettingsSourceEl = null;
         const syncSettingsFromInputs = () => {
+            const sourceEl = lastSettingsSourceEl;
+            lastSettingsSourceEl = null;
             const prevLang = chatCustomSettings.language;
             chatCustomSettings.aboutUser = document.getElementById('chatCustomAbout')?.value.trim() || '';
             chatCustomSettings.responseStyle = document.getElementById('chatCustomResponse')?.value.trim() || '';
@@ -2435,12 +2841,50 @@
             chatCustomSettings.tone = document.getElementById('chatToneSelect')?.value || 'default';
             chatCustomSettings.behavior = document.getElementById('chatBehaviorSelect')?.value || 'standard';
             chatCustomSettings.codeDepth = document.getElementById('chatCodeDepthSelect')?.value || 'full';
-            chatCustomSettings.theme = document.getElementById('chatModalThemeSelect')?.value || chatCustomSettings.theme || 'dark';
+            if (sourceEl?.id === 'chatGeneralThemeMirror') {
+                chatCustomSettings.theme = sourceEl.value || 'dark';
+            } else {
+                chatCustomSettings.theme = document.getElementById('chatModalThemeSelect')?.value || chatCustomSettings.theme || 'dark';
+            }
+            chatCustomSettings.defaultTier = document.getElementById('chatDefaultTierSelect')?.value || 'lite';
             chatCustomSettings.density = document.getElementById('chatModalDensitySelect')?.value || 'comfortable';
-            chatCustomSettings.reducedMotion = Boolean(document.getElementById('chatModalReducedMotion')?.checked);
+            if (sourceEl?.id === 'chatA11yReducedMotionMirror') {
+                chatCustomSettings.reducedMotion = Boolean(sourceEl.checked);
+            } else {
+                chatCustomSettings.reducedMotion = Boolean(document.getElementById('chatModalReducedMotion')?.checked);
+            }
+            chatCustomSettings.showWelcomePrompts = document.getElementById('chatShowWelcomePromptsToggle')?.checked !== false;
+            chatCustomSettings.enterToSend = document.getElementById('chatEnterToSendToggle')?.checked !== false;
+            chatCustomSettings.autoScroll = document.getElementById('chatAutoScrollToggle')?.checked !== false;
+            chatCustomSettings.showTimestamps = document.getElementById('chatShowTimestampsToggle')?.checked !== false;
+            chatCustomSettings.markdownEnabled = document.getElementById('chatMarkdownEnabledToggle')?.checked !== false;
+            chatCustomSettings.mathEnabled = document.getElementById('chatMathEnabledToggle')?.checked !== false;
+            chatCustomSettings.codeWrap = Boolean(document.getElementById('chatCodeWrapToggle')?.checked);
+            chatCustomSettings.voiceURI = document.getElementById('chatVoiceSelect')?.value || '';
+            const nextRate = Number(document.getElementById('chatVoiceRateRange')?.value);
+            if (Number.isFinite(nextRate)) chatCustomSettings.voiceRate = Math.min(1.8, Math.max(0.7, nextRate));
+            chatCustomSettings.voiceAutoPlay = Boolean(document.getElementById('chatVoiceAutoPlayToggle')?.checked);
+            chatCustomSettings.notifyToasts = document.getElementById('chatNotifyToastsToggle')?.checked !== false;
+            chatCustomSettings.notifySound = Boolean(document.getElementById('chatNotifySoundToggle')?.checked);
+            chatCustomSettings.notifyErrors = document.getElementById('chatNotifyErrorsToggle')?.checked !== false;
+            chatCustomSettings.saveHistory = document.getElementById('chatSaveHistoryToggle')?.checked !== false;
+            chatCustomSettings.fontSize = document.getElementById('chatFontSizeSelect')?.value || 'md';
+            chatCustomSettings.highContrast = Boolean(document.getElementById('chatHighContrastToggle')?.checked);
 
+            if (historyUserId) {
+                try {
+                    localStorage.setItem(`jevexa_${historyUserId}_chat_theme`, chatCustomSettings.theme);
+                    localStorage.setItem(`jevexa_${historyUserId}_chat_reduced_motion`, String(chatCustomSettings.reducedMotion));
+                } catch (_) {}
+            }
+
+            const prevFmt = sourceEl && ['chatMarkdownEnabledToggle', 'chatMathEnabledToggle'].includes(sourceEl.id);
             saveCustomSettings(historyUserId);
             applyCustomSettingsToUI();
+            if (prevFmt && activeChatId) {
+                const cur = chatSessions.find(s => s.id === activeChatId);
+                if (cur) hydrateChatSessionToCanvas(cur);
+            }
         };
 
         const liveControls = [
@@ -2449,8 +2893,27 @@
             'chatBehaviorSelect',
             'chatCodeDepthSelect',
             'chatModalThemeSelect',
+            'chatGeneralThemeMirror',
+            'chatDefaultTierSelect',
             'chatModalDensitySelect',
             'chatModalReducedMotion',
+            'chatA11yReducedMotionMirror',
+            'chatShowWelcomePromptsToggle',
+            'chatEnterToSendToggle',
+            'chatAutoScrollToggle',
+            'chatShowTimestampsToggle',
+            'chatMarkdownEnabledToggle',
+            'chatMathEnabledToggle',
+            'chatCodeWrapToggle',
+            'chatVoiceSelect',
+            'chatVoiceRateRange',
+            'chatVoiceAutoPlayToggle',
+            'chatNotifyToastsToggle',
+            'chatNotifySoundToggle',
+            'chatNotifyErrorsToggle',
+            'chatSaveHistoryToggle',
+            'chatFontSizeSelect',
+            'chatHighContrastToggle',
             'chatCustomAbout',
             'chatCustomResponse'
         ];
@@ -2458,7 +2921,118 @@
             const el = document.getElementById(id);
             if (!el) return;
             const evtName = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
-            bindSafe(el, evtName, syncSettingsFromInputs);
+            bindSafe(el, evtName, () => { lastSettingsSourceEl = el; syncSettingsFromInputs(); });
+        });
+
+        // Voice settings actions
+        if (typeof window.speechSynthesis !== 'undefined' && typeof window.speechSynthesis.addEventListener === 'function') {
+            window.speechSynthesis.addEventListener('voiceschanged', populateVoicePicker);
+        }
+        bindSafe(document.getElementById('chatTestVoiceBtn'), 'click', () => {
+            speakTextAloud('Hello! This is a preview of your Jevexa AI voice playback settings.');
+        });
+        bindSafe(document.getElementById('chatCheckMicBtn'), 'click', async () => {
+            try {
+                if (navigator.permissions?.query) {
+                    const perm = await navigator.permissions.query({ name: /** @type {PermissionName} */ ('microphone') });
+                    notifyChat(`Microphone permission: ${perm.state}`);
+                    setStatus(`Microphone permission: ${perm.state}`);
+                } else {
+                    notifyChat('Click the microphone button in the composer to grant permission.');
+                }
+            } catch {
+                notifyChat('Click the microphone button in the composer to check browser mic access.');
+            }
+        });
+        bindSafe(document.getElementById('chatTestSoundBtn'), 'click', () => {
+            const prev = chatCustomSettings.notifySound;
+            chatCustomSettings.notifySound = true;
+            playCompletionChime();
+            chatCustomSettings.notifySound = prev;
+        });
+
+        // Privacy export/import/delete controls
+        bindSafe(document.getElementById('chatExportAllJsonBtn'), 'click', () => {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                app: 'Jevexa AI Studio v2.0',
+                settings: { ...chatCustomSettings },
+                memories: userMemories,
+                sessions: chatSessions
+            };
+            downloadTextFile(`jevexa-chat-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2), 'application/json');
+            notifyChat('Exported all conversations & settings (JSON)');
+        });
+        bindSafe(document.getElementById('chatExportAllMdBtn'), 'click', () => {
+            const md = chatSessions.map(sessionToMarkdown).join('\n\n') || '# Jevexa AI Chats\n\nNo saved conversations.';
+            downloadTextFile(`jevexa-chats-${new Date().toISOString().slice(0, 10)}.md`, md, 'text/markdown;charset=utf-8');
+            notifyChat('Exported all conversations (Markdown)');
+        });
+        const importInput = /** @type {HTMLInputElement | null} */ (document.getElementById('chatImportJsonInput'));
+        bindSafe(document.getElementById('chatImportJsonBtn'), 'click', () => importInput?.click());
+        importInput?.addEventListener('change', async () => {
+            const file = importInput.files?.[0];
+            importInput.value = '';
+            if (!file) return;
+            if (file.size > 5 * 1024 * 1024) {
+                notifyChat('Backup file must be under 5 MB.', { isError: true });
+                return;
+            }
+            try {
+                const parsed = JSON.parse(await file.text());
+                const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.sessions) ? parsed.sessions : null);
+                if (!list) throw new Error('Invalid backup format.');
+                const existingIds = new Set(chatSessions.map(s => s.id));
+                let added = 0;
+                for (const item of list.slice(0, 50)) {
+                    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !Array.isArray(item.messages)) continue;
+                    const safeId = item.id.trim().slice(0, 80);
+                    if (!safeId || safeId === '__proto__' || safeId === 'constructor' || safeId === 'prototype' || existingIds.has(safeId)) continue;
+                    const cleanMsgs = item.messages.slice(-100)
+                        .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
+                        .map(m => ({ role: m.role, text: m.text.slice(0, 16000) }));
+                    if (!cleanMsgs.length) continue;
+                    chatSessions.push({
+                        id: safeId,
+                        title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 48) : 'Imported chat',
+                        updatedAt: Number.isFinite(item.updatedAt) ? item.updatedAt : Date.now(),
+                        pinned: Boolean(item.pinned),
+                        archived: Boolean(item.archived),
+                        messages: cleanMsgs
+                    });
+                    existingIds.add(safeId);
+                    added++;
+                }
+                chatSessions.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+                saveChatSessions();
+                notifyChat(added > 0 ? `Imported ${added} conversation${added === 1 ? '' : 's'}` : 'No new conversations found in backup');
+            } catch {
+                notifyChat('Could not import backup JSON file.', { isError: true });
+            }
+        });
+        bindSafe(document.getElementById('chatClearMemoriesBtn'), 'click', () => {
+            if (!userMemories.length) { notifyChat('No saved memories to clear.'); return; }
+            openChatConfirmModal({
+                title: 'Delete all memories?',
+                message: 'This permanently deletes all saved personalization memories from this device and cloud.',
+                confirmText: 'Delete Memories',
+                danger: true,
+                onConfirm: () => {
+                    const toDelete = [...userMemories];
+                    userMemories = [];
+                    saveMemories(historyUserId);
+                    toDelete.forEach(m => { if (m?.id) void syncMemoryToServer('DELETE', { id: m.id }); });
+                    notifyChat('All memories cleared');
+                }
+            });
+        });
+        bindSafe(document.getElementById('chatPrivacyClearAllBtn'), 'click', () => {
+            closeModal();
+            clearAllConversations();
+        });
+        bindSafe(document.getElementById('chatAboutSupportBtn'), 'click', () => {
+            closeModal();
+            window.JEVEXA_OPEN_SUPPORT?.();
         });
 
         bindSafe(saveBtn, 'click', () => {
@@ -2482,20 +3056,32 @@
             });
         }
 
-        const tabs = modal.querySelectorAll('.chat-custom-tab');
+        const tabs = Array.from(modal.querySelectorAll('.chat-custom-tab'));
         const panes = modal.querySelectorAll('.chat-custom-pane');
-        tabs.forEach(tab => {
-            bindSafe(tab, 'click', () => {
-                const targetTab = tab.dataset.tab;
-                tabs.forEach(t => {
-                    t.classList.toggle('active', t === tab);
-                    t.setAttribute('aria-selected', String(t === tab));
-                });
-                panes.forEach(p => {
-                    const match = p.id === `pane-${targetTab}`;
-                    p.classList.toggle('active', match);
-                    p.hidden = !match;
-                });
+        const activateTab = (tab) => {
+            const targetTab = tab.dataset.tab;
+            tabs.forEach(t => {
+                const active = t === tab;
+                t.classList.toggle('active', active);
+                t.setAttribute('aria-selected', String(active));
+            });
+            panes.forEach(p => {
+                const match = p.id === `pane-${targetTab}`;
+                p.classList.toggle('active', match);
+                p.hidden = !match;
+            });
+        };
+        tabs.forEach((tab, idx) => {
+            bindSafe(tab, 'click', () => activateTab(tab));
+            tab.addEventListener('keydown', (e) => {
+                let nextIdx = -1;
+                if (e.key === 'ArrowDown' || e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+                else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+                if (nextIdx >= 0) {
+                    e.preventDefault();
+                    activateTab(tabs[nextIdx]);
+                    tabs[nextIdx].focus();
+                }
             });
         });
 
@@ -2613,6 +3199,18 @@
         if ((type && type.includes('zip')) || ext === 'zip') {
             return 'fa-file-zipper';
         }
+        if ((type && type.includes('spreadsheet')) || ext === 'xlsx') {
+            return 'fa-file-excel';
+        }
+        if (type === 'text/csv' || type === 'text/tab-separated-values' || ['csv', 'tsv'].includes(ext)) {
+            return 'fa-file-csv';
+        }
+        if (['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'html', 'htm', 'css', 'sql', 'json', 'xml', 'yaml', 'yml'].includes(ext)) {
+            return 'fa-file-code';
+        }
+        if (['txt', 'md', 'markdown', 'log'].includes(ext) || (type && type.startsWith('text/'))) {
+            return 'fa-file-lines';
+        }
         return 'fa-file';
     }
 
@@ -2691,10 +3289,25 @@
         let runningBatchBytes = pendingAttachments.reduce((sum, item) => sum + (item.size || 0), 0);
         const maxTransportRawBytes = Math.min(planConfig.maxBatchSize || (25 * 1024 * 1024), 75 * 1024 * 1024);
         const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-        const paidFileTypes = ['application/pdf', 'application/zip', 'application/x-zip-compressed'];
+        const paidFileTypes = [
+            'application/pdf', 'application/zip', 'application/x-zip-compressed',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'text/plain', 'text/markdown', 'text/csv', 'text/tab-separated-values',
+            'application/json', 'text/json', 'application/xml', 'text/xml',
+            'application/x-yaml', 'text/yaml', 'text/javascript', 'application/javascript',
+            'text/html', 'text/css', 'text/x-python', 'application/sql', 'text/sql'
+        ];
+        const paidTextExts = ['txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'xml', 'yaml', 'yml', 'log', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'html', 'htm', 'css', 'sql'];
         const extensionTypes = {
             jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
-            pdf: 'application/pdf', zip: 'application/zip'
+            pdf: 'application/pdf', zip: 'application/zip',
+            xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            txt: 'text/plain', md: 'text/markdown', markdown: 'text/markdown', log: 'text/plain',
+            csv: 'text/csv', tsv: 'text/tab-separated-values', json: 'application/json',
+            xml: 'application/xml', yaml: 'text/yaml', yml: 'text/yaml',
+            js: 'text/javascript', mjs: 'text/javascript', cjs: 'text/javascript',
+            ts: 'text/plain', tsx: 'text/plain', jsx: 'text/plain',
+            py: 'text/x-python', html: 'text/html', htm: 'text/html', css: 'text/css', sql: 'application/sql'
         };
 
         for (const file of files) {
@@ -2709,13 +3322,11 @@
             // Free Plan: Images only (max 5, max 5 MB each). Block PDFs, ZIPs, and other doc types with upgrade modal.
             if (!isPaid) {
                 if (!isImage) {
-                    setStatus('PDF and ZIP uploads require a Paid plan. Upgrade to unlock document and archive files.', true);
+                    setStatus('PDF and ZIP uploads require a Paid plan. Upgrade to unlock document, spreadsheet, and archive files.', true);
                     if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                        window.JEVEXA_SHOW_UPGRADE_MODAL('Lite', 'PDF, ZIP & file uploads', attachButton);
+                        window.JEVEXA_SHOW_UPGRADE_MODAL('Lite', 'PDF, XLSX, CSV & file uploads', attachButton);
                     }
-                    if (typeof window.showToast === 'function') {
-                        window.showToast('Upgrade to a Paid plan (Lite, Pro, Max, or Ultra) to upload PDF and ZIP files.');
-                    }
+                    notifyChat('Upgrade to a Paid plan (Lite, Pro, Max, or Ultra) to upload documents and spreadsheets.');
                     return;
                 }
                 if (file.size > 5 * 1024 * 1024) {
@@ -2723,10 +3334,18 @@
                     return;
                 }
             } else {
-                // Paid Plans: Images + PDF + ZIP + files with progressive tier limits
-                const isPaidFileType = isImage || paidFileTypes.includes(type) || ['pdf', 'zip'].includes(extension);
+                // Paid Plans: Images + PDF + ZIP + XLSX + text/CSV/JSON/code files with progressive tier limits
+                const isPaidFileType = isImage || paidFileTypes.includes(type) || ['pdf', 'zip', 'xlsx', ...paidTextExts].includes(extension);
                 if (!isPaidFileType) {
-                    setStatus('Supported files are JPEG, PNG, WebP, GIF, PDF, and ZIP.');
+                    setStatus('Supported files are JPEG, PNG, WebP, GIF, PDF, ZIP, XLSX, CSV, TSV, TXT, MD, JSON, YAML, XML, and code files.');
+                    return;
+                }
+                if (paidTextExts.includes(extension) && file.size > 2 * 1024 * 1024) {
+                    setStatus(`${file.name} is too large. Text and CSV documents must be under 2 MB.`);
+                    return;
+                }
+                if (extension === 'xlsx' && file.size > 15 * 1024 * 1024) {
+                    setStatus(`${file.name} is too large. Spreadsheets (.xlsx) must be under 15 MB.`);
                     return;
                 }
                 if (file.size > planConfig.maxFileSize) {
@@ -2742,10 +3361,10 @@
             }
             runningBatchBytes += file.size;
 
-            if (isImage || (isPaid && (paidFileTypes.includes(type) || ['pdf', 'zip'].includes(extension)))) {
+            if (isImage || (isPaid && (paidFileTypes.includes(type) || ['pdf', 'zip', 'xlsx', ...paidTextExts].includes(extension)))) {
                 const normalizedType = (type === 'application/x-zip-compressed' || extension === 'zip')
                     ? 'application/zip'
-                    : (type || (extension === 'pdf' ? 'application/pdf' : 'application/octet-stream'));
+                    : (extensionTypes[extension] || type || 'application/octet-stream');
                 prepared.push({
                     name: file.name,
                     size: file.size,
@@ -2899,10 +3518,90 @@
         return out.replace(/@@JEV_TOK_(\d+)@@/g, (_m, idx) => tokenPlaceholders[Number(idx)] || '');
     }
 
+    function readBraceGroup(str, startIdx) {
+        if (str[startIdx] !== '{') return null;
+        let depth = 0;
+        for (let i = startIdx; i < str.length; i++) {
+            if (str[i] === '{') depth++;
+            else if (str[i] === '}') {
+                depth--;
+                if (depth === 0) {
+                    return { content: str.slice(startIdx + 1, i), endIdx: i + 1 };
+                }
+            }
+        }
+        return null;
+    }
+
+    function transformMathCommands(str, greek) {
+        let out = '';
+        for (let i = 0; i < str.length; ) {
+            if (str.startsWith('\\frac{', i)) {
+                const num = readBraceGroup(str, i + 5);
+                if (num && str[num.endIdx] === '{') {
+                    const den = readBraceGroup(str, num.endIdx);
+                    if (den) {
+                        out += `<span class="chat-math-frac"><span class="chat-math-num">${transformMathCommands(num.content, greek)}</span><span class="chat-math-den">${transformMathCommands(den.content, greek)}</span></span>`;
+                        i = den.endIdx;
+                        continue;
+                    }
+                }
+            } else if (str.startsWith('\\sqrt{', i)) {
+                const rad = readBraceGroup(str, i + 5);
+                if (rad) {
+                    out += `<span class="chat-math-sqrt">√<span class="chat-math-rad">${transformMathCommands(rad.content, greek)}</span></span>`;
+                    i = rad.endIdx;
+                    continue;
+                }
+            } else if (str.startsWith('\\text{', i)) {
+                const txt = readBraceGroup(str, i + 5);
+                if (txt) {
+                    out += `<span class="chat-math-text">${txt.content}</span>`;
+                    i = txt.endIdx;
+                    continue;
+                }
+            }
+            out += str[i];
+            i++;
+        }
+        return out;
+    }
+
+    function renderSafeMath(escapedExpr, display = false) {
+        let m = String(escapedExpr || '').trim();
+        if (!m) return '';
+        const greek = {
+            alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
+            zeta: 'ζ', eta: 'η', theta: 'θ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ',
+            pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', varphi: 'φ', chi: 'χ',
+            psi: 'ψ', omega: 'ω', Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ',
+            Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+            infty: '∞', sum: '∑', prod: '∏', int: '∫', partial: '∂', nabla: '∇',
+            pm: '±', mp: '∓', times: '×', div: '÷', cdot: '·', le: '≤', leq: '≤',
+            ge: '≥', geq: '≥', ne: '≠', neq: '≠', approx: '≈', equiv: '≡',
+            to: '→', rightarrow: '→', leftarrow: '←', Rightarrow: '⇒', iff: '⇔',
+            forall: '∀', exists: '∃', in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆',
+            cup: '∪', cap: '∩', therefore: '∴', because: '∵', ldots: '…', cdots: '⋯',
+            deg: '°', angle: '∠', perp: '⊥', parallel: '∥'
+        };
+        m = transformMathCommands(m, greek);
+        m = m.replace(/\\([a-zA-Z]+)/g, (_full, name) => greek[name] || name);
+        m = m.replace(/\^\{([^{}]+)\}/g, '<sup>$1</sup>').replace(/\^([a-zA-Z0-9+-])/g, '<sup>$1</sup>');
+        m = m.replace(/_\{([^{}]+)\}/g, '<sub>$1</sub>').replace(/_([a-zA-Z0-9+-])/g, '<sub>$1</sub>');
+        m = m.replace(/[{}]/g, '');
+        return display
+            ? `<div class="chat-math-display" role="math">${m}</div>`
+            : `<span class="chat-math-inline" role="math">${m}</span>`;
+    }
+
     function renderMarkdown(text, { streaming = false } = {}) {
         if (!text) return '';
-        const codeBlocks = [];
         let sourceText = String(text);
+        if (typeof chatCustomSettings !== 'undefined' && chatCustomSettings?.markdownEnabled === false) {
+            return `<p class="chat-plain-text">${escapeMarkdownHtml(sourceText).replace(/\r?\n/g, '<br>')}</p>`;
+        }
+        const codeBlocks = [];
+        const mathBlocks = [];
 
         // 1. Extract closed fenced code blocks first so inner formatting isn't mangled
         let placeholderText = sourceText.replace(/```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/g, (_match, lang, code) => {
@@ -2917,6 +3616,32 @@
                 const index = codeBlocks.length;
                 codeBlocks.push({ lang: lang ? lang.trim() : 'text', code, unclosed: true });
                 return `\n@@JEVEXA_CODE_BLOCK_${index}@@\n`;
+            });
+        }
+
+        // Extract display & inline math outside code blocks when enabled
+        if (typeof chatCustomSettings === 'undefined' || chatCustomSettings?.mathEnabled !== false) {
+            placeholderText = placeholderText.replace(/\$\$([\s\S]+?)\$\$/g, (_m, expr) => {
+                const idx = mathBlocks.length;
+                mathBlocks.push({ display: true, expr });
+                return `\n@@JEVEXA_MATH_${idx}@@\n`;
+            });
+            placeholderText = placeholderText.replace(/\\\[([\s\S]+?)\\\]/g, (_m, expr) => {
+                const idx = mathBlocks.length;
+                mathBlocks.push({ display: true, expr });
+                return `\n@@JEVEXA_MATH_${idx}@@\n`;
+            });
+            placeholderText = placeholderText.replace(/\\\(([^\\\n]+?)\\\)/g, (_m, expr) => {
+                const idx = mathBlocks.length;
+                mathBlocks.push({ display: false, expr });
+                return `@@JEVEXA_MATH_${idx}@@`;
+            });
+            // Match $expr$ only when non-currency (must contain math cue or non-space letter/operator and not start with digit only price)
+            placeholderText = placeholderText.replace(/(?<![\w\\$])\$(?!\s|\d+(?:[.,]\d+)?(?:\s|\/|$))([^\n$]{1,120}?)(?<!\s)\$(?![\w\d])/g, (full, expr) => {
+                if (/`/.test(expr) || /^[\d,.\s]+$/.test(expr)) return full;
+                const idx = mathBlocks.length;
+                mathBlocks.push({ display: false, expr });
+                return `@@JEVEXA_MATH_${idx}@@`;
             });
         }
 
@@ -3071,7 +3796,16 @@
 
         let rendered = output.join('');
 
-        // 4. Reinsert code blocks with header and copy button
+        // 4. Reinsert math blocks safely (already HTML-escaped on extraction)
+        if (mathBlocks.length > 0) {
+            rendered = rendered.replace(/@@JEVEXA_MATH_(\d+)@@/g, (_m, idx) => {
+                const item = mathBlocks[Number(idx)];
+                if (!item) return '';
+                return renderSafeMath(escapeMarkdownHtml(item.expr), item.display);
+            });
+        }
+
+        // 5. Reinsert code blocks with header and copy button
         rendered = rendered.replace(/@@JEVEXA_CODE_BLOCK_(\d+)@@/g, (_match, idx) => {
             const block = codeBlocks[Number(idx)];
             if (!block) return '';
@@ -3102,9 +3836,22 @@
         });
     }
 
+    function buildTimestampElement(meta) {
+        const label = formatMessageTimestamp(meta?.createdAt);
+        if (!label) return null;
+        const ts = document.createElement('span');
+        ts.className = 'chat-msg-timestamp';
+        ts.textContent = label;
+        try { ts.title = new Date(meta.createdAt).toLocaleString(); } catch (_) {}
+        return ts;
+    }
+
     function buildUserActionButtons() {
+        const meta = arguments[0] || null;
         const actions = document.createElement('div');
         actions.className = 'chat-message-actions chat-user-actions';
+        const ts = buildTimestampElement(meta);
+        if (ts) actions.appendChild(ts);
         const copy = document.createElement('button');
         copy.type = 'button';
         copy.className = 'chat-action-btn';
@@ -3123,7 +3870,7 @@
         return actions;
     }
 
-    function buildBotActionButtons() {
+    function buildBotActionButtons(meta = null) {
         const actions = document.createElement('div');
         actions.className = 'chat-message-actions chat-bot-actions';
         const copy = document.createElement('button');
@@ -3133,6 +3880,13 @@
         copy.setAttribute('aria-label', 'Copy response');
         copy.title = 'Copy response';
         copy.innerHTML = '<i class="far fa-copy" aria-hidden="true"></i><span>Copy</span>';
+        const speak = document.createElement('button');
+        speak.type = 'button';
+        speak.className = 'chat-action-btn';
+        speak.dataset.chatAction = 'speak';
+        speak.setAttribute('aria-label', 'Read aloud');
+        speak.title = 'Read aloud';
+        speak.innerHTML = '<i class="fas fa-volume-high" aria-hidden="true"></i><span>Read</span>';
         const regenerate = document.createElement('button');
         regenerate.type = 'button';
         regenerate.className = 'chat-action-btn';
@@ -3140,13 +3894,80 @@
         regenerate.setAttribute('aria-label', 'Regenerate response');
         regenerate.title = 'Regenerate response';
         regenerate.innerHTML = '<i class="fas fa-rotate-right" aria-hidden="true"></i><span>Regenerate</span>';
-        actions.append(copy, regenerate);
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.className = `chat-action-btn chat-feedback-btn${meta?.feedback === 'up' ? ' is-active is-positive' : ''}`;
+        up.dataset.chatAction = 'feedback-up';
+        up.setAttribute('aria-label', 'Good response');
+        up.setAttribute('aria-pressed', String(meta?.feedback === 'up'));
+        up.title = 'Helpful response';
+        up.innerHTML = '<i class="fas fa-thumbs-up" aria-hidden="true"></i>';
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.className = `chat-action-btn chat-feedback-btn${meta?.feedback === 'down' ? ' is-active is-negative' : ''}`;
+        down.dataset.chatAction = 'feedback-down';
+        down.setAttribute('aria-label', 'Poor response');
+        down.setAttribute('aria-pressed', String(meta?.feedback === 'down'));
+        down.title = 'Needs improvement';
+        down.innerHTML = '<i class="fas fa-thumbs-down" aria-hidden="true"></i>';
+        actions.append(copy, speak, regenerate);
+        if (meta?.truncated || meta?.stoppedEarly) {
+            const cont = document.createElement('button');
+            cont.type = 'button';
+            cont.className = 'chat-action-btn chat-continue-btn';
+            cont.dataset.chatAction = 'continue';
+            cont.setAttribute('aria-label', 'Continue generating');
+            cont.title = 'Continue from where the answer stopped';
+            cont.innerHTML = '<i class="fas fa-forward" aria-hidden="true"></i><span>Continue</span>';
+            actions.appendChild(cont);
+        }
+        if (meta?.failedPrompt) {
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'chat-action-btn chat-retry-btn';
+            retry.dataset.chatAction = 'retry';
+            retry.dataset.retryPrompt = String(meta.failedPrompt).slice(0, 6000);
+            retry.setAttribute('aria-label', 'Retry failed prompt');
+            retry.title = 'Retry prompt';
+            retry.innerHTML = '<i class="fas fa-arrow-rotate-left" aria-hidden="true"></i><span>Retry</span>';
+            actions.appendChild(retry);
+        }
+        actions.append(up, down);
+        const ts = buildTimestampElement(meta);
+        if (ts) actions.appendChild(ts);
         return actions;
+    }
+
+    function buildSourcesStrip(sources = []) {
+        if (!Array.isArray(sources) || sources.length === 0) return null;
+        const safeItems = sources.filter(s => s && typeof s.url === 'string' && /^https?:\/\/[^\s<>"')]+$/i.test(s.url)).slice(0, 8);
+        if (!safeItems.length) return null;
+        const wrap = document.createElement('div');
+        wrap.className = 'chat-sources-strip';
+        wrap.setAttribute('aria-label', 'Web sources');
+        const label = document.createElement('span');
+        label.className = 'chat-sources-label';
+        label.innerHTML = '<i class="fas fa-globe" aria-hidden="true"></i> Sources';
+        wrap.appendChild(label);
+        safeItems.forEach((item, idx) => {
+            const a = document.createElement('a');
+            a.className = 'chat-source-pill';
+            a.href = item.url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            let host = '';
+            try { host = new URL(item.url).hostname.replace(/^www\./i, ''); } catch { host = 'source'; }
+            const titleText = typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 46) : host;
+            a.textContent = `${idx + 1}. ${titleText}`;
+            a.title = `${item.title || host} — ${item.url}`;
+            wrap.appendChild(a);
+        });
+        return wrap;
     }
 
     function applyBotMetaStatus(content, meta) {
         if (!content || !meta) return;
-        content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt').forEach(el => el.remove());
+        content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip').forEach(el => el.remove());
 
         const extracted = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(meta, {
             fallbackToLiveBalance: !meta._fromHistory
@@ -3179,6 +4000,8 @@
             webBadge.innerHTML = `<i class="fas fa-globe" aria-hidden="true"></i><span>Web Grounded</span>`;
             content.appendChild(webBadge);
         }
+        const sourcesEl = buildSourcesStrip(meta.sources);
+        if (sourcesEl) content.appendChild(sourcesEl);
         // Per-message credit receipt pills are intentionally NOT rendered inside assistant
         // message bubbles. All credit usage is shown exclusively on the bottom status bar
         // (#chatCreditStatus) in the order: Core Engine → Used credit → Remaining credit.
@@ -3745,10 +4568,10 @@
         return filename;
     }
 
-    function appendMessage(text, user = false, index = conversation.length, meta = null) {
+    function appendMessage(text, user = false, index = conversation.length, meta = null, options = {}) {
         if (!messages) return;
         const row = document.createElement('div');
-        row.className = `message ${user ? 'user' : 'bot'}`;
+        row.className = `message ${user ? 'user' : 'bot'}${meta?.isError ? ' is-error' : ''}`;
         row.dataset.messageIndex = String(index);
         const avatar = document.createElement('div');
         avatar.className = 'msg-avatar';
@@ -3780,25 +4603,36 @@
         if (user) {
             const col = document.createElement('div');
             col.className = 'msg-user-col';
-            col.append(content, buildUserActionButtons());
+            col.append(content, buildUserActionButtons(meta));
             row.append(avatar, col);
         } else {
             const col = document.createElement('div');
             col.className = 'msg-bot-col';
             applyBotMetaStatus(content, meta);
-            col.append(content, buildBotActionButtons());
+            col.append(content, buildBotActionButtons(meta));
             row.append(avatar, col);
         }
-        messages.appendChild(row);
-        const renderedMessages = messages.querySelectorAll('.message:not([data-chat-welcome])');
-        for (let idx = 0; idx < renderedMessages.length - maxRenderedMessages; idx += 1) {
-            renderedMessages[idx].remove();
+        if (options.insertBefore && options.insertBefore.parentNode === messages) {
+            messages.insertBefore(row, options.insertBefore);
+        } else {
+            messages.appendChild(row);
+        }
+        if (!options.skipPrune) {
+            const renderedMessages = messages.querySelectorAll('.message:not([data-chat-welcome])');
+            if (renderedMessages.length > maxRenderedMessages) {
+                const pruneCount = renderedMessages.length - maxRenderedMessages;
+                for (let idx = 0; idx < pruneCount; idx += 1) {
+                    renderedMessages[idx].remove();
+                }
+                renderedStartOffset = Math.min(conversation.length, renderedStartOffset + pruneCount);
+                renderLoadEarlierControl();
+            }
         }
         const welcome = messages.querySelector('[data-chat-welcome]');
         if (welcome) welcome.hidden = true;
         const emptyState = document.getElementById('chatEmptyState');
         if (emptyState) emptyState.hidden = true;
-        scrollChatToBottom(user);
+        if (!options.skipScroll) scrollChatToBottom(user);
         return content;
     }
 
@@ -4697,14 +5531,21 @@
             category: att.type === 'application/pdf' ? 'pdf' : (att.type?.startsWith('image/') ? 'image' : 'export'),
             ...(att.type?.startsWith('image/') && isValidGeneratedImageDataUrl(att.data) ? { previewUrl: att.data } : {})
         }));
-        conversation.push({
-            role: 'user',
-            text: displayText,
-            ...(storedAttMeta.length > 0 ? { meta: { attachments: storedAttMeta } } : {})
-        });
-        trimConversationToMax(100);
-        const userMsgIndex = conversation.length - 1;
-        appendMessage(displayText, true, userMsgIndex, optimisticAttMeta.length > 0 ? { attachments: optimisticAttMeta } : null);
+            const userMeta = {
+                createdAt: Date.now(),
+                ...(storedAttMeta.length > 0 ? { attachments: storedAttMeta } : {})
+            };
+            conversation.push({
+                role: 'user',
+                text: displayText,
+                meta: userMeta
+            });
+            trimConversationToMax(100);
+            const userMsgIndex = conversation.length - 1;
+            appendMessage(displayText, true, userMsgIndex, {
+                createdAt: userMeta.createdAt,
+                ...(optimisticAttMeta.length > 0 ? { attachments: optimisticAttMeta } : {})
+            });
         if (input) {
             input.value = '';
             input.style.height = 'auto';
@@ -4783,7 +5624,7 @@
             const flushStreamRender = (isFinal = false) => {
                 if (!streamBubble) return;
                 streamBubble.body.innerHTML = renderMarkdown(streamedText, { streaming: !isFinal });
-                if (!userScrolledUpDuringStream) {
+                if (chatCustomSettings.autoScroll !== false && !userScrolledUpDuringStream) {
                     scrollChatToBottom(false);
                 }
             };
@@ -4811,6 +5652,7 @@
                         const partialMeta = {
                             tier: selectedTier,
                             creditsUsed: 0,
+                            createdAt: Date.now(),
                             ...(Number.isFinite(partialRem) && partialRem >= 0 ? { remainingCredits: partialRem } : {}),
                             stoppedEarly: true
                         };
@@ -4818,7 +5660,7 @@
                         trimConversationToMax(100);
                         streamBubble.row.dataset.messageIndex = String(conversation.length - 1);
                         applyBotMetaStatus(streamBubble.content, partialMeta);
-                        (streamBubble.col || streamBubble.content).appendChild(buildBotActionButtons());
+                        (streamBubble.col || streamBubble.content).appendChild(buildBotActionButtons(partialMeta));
                         persistConversation(session.user.id);
                     } else {
                         streamBubble.row.remove();
@@ -4901,7 +5743,7 @@
                     creditsUsed: usedCreditsMeta,
                     ...(Number.isFinite(remaining) && remaining >= 0 ? { remainingCredits: remaining } : {})
                 };
-                const replyMeta = {};
+                const replyMeta = { createdAt: Date.now() };
                 if (usedCreditsMeta !== null && usedCreditsMeta >= 0) replyMeta.creditsUsed = usedCreditsMeta;
                 if (remaining !== null && remaining >= 0) replyMeta.remainingCredits = remaining;
                 if (resolvedMeta.tier) replyMeta.tier = resolvedMeta.tier;
@@ -4909,7 +5751,14 @@
                 if (result?.webSearch) {
                     replyMeta.webSearch = true;
                     replyMeta.webSearchSurcharge = Number(result.webSearchSurcharge) || 2;
+                    if (Array.isArray(result.sources) && result.sources.length > 0) {
+                        replyMeta.sources = result.sources.filter(s => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url)).slice(0, 8);
+                    }
                 }
+                if (result?.truncated === true) replyMeta.truncated = true;
+                resolvedMeta.createdAt = replyMeta.createdAt;
+                if (replyMeta.sources) resolvedMeta.sources = replyMeta.sources;
+                if (replyMeta.truncated) resolvedMeta.truncated = true;
                 if (result?.isImageGeneration) {
                     replyMeta.isImageGeneration = true;
                     if (result.imageDataUrl) replyMeta.imageDataUrl = result.imageDataUrl;
@@ -4972,10 +5821,14 @@
                     streamBubble.body.innerHTML = renderMarkdown(replyText, { streaming: false });
                     applyBotMetaStatus(streamBubble.content, resolvedMeta);
                     renderedBotContent = streamBubble.content;
-                    (streamBubble.col || streamBubble.content).appendChild(buildBotActionButtons());
-                    if (!userScrolledUpDuringStream) scrollChatToBottom(false);
+                    (streamBubble.col || streamBubble.content).appendChild(buildBotActionButtons(resolvedMeta));
+                    if (chatCustomSettings.autoScroll !== false && !userScrolledUpDuringStream) scrollChatToBottom(false);
                 } else {
                     renderedBotContent = appendMessage(replyText, false, assistantMsgIndex, resolvedMeta);
+                }
+                playCompletionChime();
+                if (chatCustomSettings.voiceAutoPlay && replyText && !result?.isImageGeneration) {
+                    speakTextAloud(replyText, null, assistantMsgIndex);
                 }
 
                 persistConversation(session.user.id);
@@ -5118,7 +5971,7 @@
                     rememberPendingRequest(session, requestId);
                     const message = `Request ${requestId} is still processing. Do not submit it again.`;
                     setStatus(message);
-                    appendMessage(message);
+                    appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
                 } else if (error.payload?.code === 'image_generation_unavailable') {
                     setStatus(error.message);
                     appendMessage(error.message);
@@ -5132,7 +5985,7 @@
                     if (cleanMessage !== warmingMessage) {
                         setStatus(cleanMessage, !isPricingConfigNotice);
                     }
-                    appendMessage(cleanMessage);
+                    appendMessage(cleanMessage, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
                     if (input && !input.value && displayText) {
                         input.value = displayText;
                     }
@@ -5150,7 +6003,7 @@
                         ? 'The AI assistant could not complete that request. Please try again shortly.'
                         : 'An error occurred.');
                     setStatus(message, true);
-                    appendMessage(message);
+                    appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
                     if (error.status >= 500 && input && !input.value && displayText) {
                         input.value = displayText;
                     }
@@ -5194,7 +6047,9 @@
             input?.focus();
             return;
         }
-        if (button.matches('.chat-welcome-chip') && input) input.value = button.textContent.trim();
+        if (button.matches('.chat-welcome-chip') && input) {
+            input.value = button.dataset.prompt || button.textContent.trim();
+        }
         handleSend();
     }, {
         matches: event => event.target instanceof Element
@@ -5207,7 +6062,12 @@
     });
 
     document.addEventListener('keydown', event => {
-        if (event.target !== input || event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        if (event.target !== input || event.key !== 'Enter' || event.isComposing) return;
+        const enterToSend = chatCustomSettings.enterToSend !== false;
+        const shouldSend = enterToSend
+            ? !event.shiftKey
+            : (event.ctrlKey || event.metaKey);
+        if (!shouldSend) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         if (sending) return;
@@ -5452,6 +6312,72 @@
             }
             return;
         }
+        if (action === 'speak') {
+            const rawReply = conversation[index]?.text || row?.querySelector('.msg-body')?.textContent || '';
+            speakTextAloud(rawReply, button, index);
+            return;
+        }
+        if (action === 'feedback-up' || action === 'feedback-down') {
+            const rating = action === 'feedback-up' ? 'up' : 'down';
+            const msgObj = conversation[index];
+            if (!msgObj || msgObj.role !== 'assistant') return;
+            msgObj.meta = msgObj.meta && typeof msgObj.meta === 'object' ? msgObj.meta : {};
+            const nextRating = msgObj.meta.feedback === rating ? null : rating;
+            if (nextRating) msgObj.meta.feedback = nextRating;
+            else delete msgObj.meta.feedback;
+            const actionWrap = button.closest('.chat-message-actions');
+            const upBtn = actionWrap?.querySelector('[data-chat-action="feedback-up"]');
+            const downBtn = actionWrap?.querySelector('[data-chat-action="feedback-down"]');
+            if (upBtn) {
+                const active = nextRating === 'up';
+                upBtn.classList.toggle('is-active', active);
+                upBtn.classList.toggle('is-positive', active);
+                upBtn.setAttribute('aria-pressed', String(active));
+            }
+            if (downBtn) {
+                const active = nextRating === 'down';
+                downBtn.classList.toggle('is-active', active);
+                downBtn.classList.toggle('is-negative', active);
+                downBtn.setAttribute('aria-pressed', String(active));
+            }
+            if (historyUserId) persistConversation(historyUserId);
+            void (async () => {
+                try {
+                    const session = getCachedFreshSession();
+                    await fetch('/api/chat/feedback', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
+                        },
+                        body: JSON.stringify({
+                            rating: nextRating || 'clear',
+                            tier: msgObj.meta?.tier || currentTier,
+                            messageIndex: index
+                        })
+                    });
+                } catch (_) {}
+            })();
+            notifyChat(nextRating === 'up' ? 'Thanks for the positive feedback!' : (nextRating === 'down' ? 'Feedback recorded — thank you' : 'Feedback cleared'));
+            return;
+        }
+        if (action === 'continue') {
+            if (input) {
+                input.value = 'Please continue from exactly where you stopped above, without repeating earlier content.';
+                handleSend();
+            }
+            return;
+        }
+        if (action === 'retry') {
+            const promptToRetry = button.dataset.retryPrompt || '';
+            if (promptToRetry && input) {
+                row?.remove();
+                input.value = promptToRetry;
+                resizeChatInput();
+                handleSend();
+            }
+            return;
+        }
         if (action === 'regenerate' && Number.isInteger(index) && index > 0) {
             abortInFlightChatRequest();
             const userIndex = index - 1;
@@ -5597,16 +6523,193 @@
         }
     });
 
+    function initChatSidebarMinimize() {
+        const chatbotWin = document.getElementById('chatbotWindow');
+        const collapseBtn = document.getElementById('chatSidebarCollapseBtn');
+        const expandBtn = document.getElementById('chatSidebarExpandBtn');
+        if (!chatbotWin || !collapseBtn || !expandBtn) return;
+
+        const applyMinimized = (minimized) => {
+            const active = Boolean(minimized) && window.innerWidth >= 768;
+            chatbotWin.setAttribute('data-sidebar-minimized', active ? 'true' : 'false');
+            collapseBtn.setAttribute('aria-expanded', String(!active));
+            expandBtn.setAttribute('aria-expanded', String(!active));
+            expandBtn.hidden = !active;
+        };
+
+        try {
+            applyMinimized(localStorage.getItem('jevexa_chat_sidebar_minimized') === 'true');
+        } catch (_) {}
+
+        const toggleMinimized = () => {
+            const next = chatbotWin.getAttribute('data-sidebar-minimized') !== 'true';
+            applyMinimized(next);
+            try { localStorage.setItem('jevexa_chat_sidebar_minimized', String(next)); } catch (_) {}
+        };
+
+        bindSafe(collapseBtn, 'click', toggleMinimized);
+        bindSafe(expandBtn, 'click', toggleMinimized);
+        window.addEventListener('resize', () => {
+            if (window.innerWidth < 768) {
+                chatbotWin.setAttribute('data-sidebar-minimized', 'false');
+                expandBtn.hidden = true;
+            } else {
+                try { applyMinimized(localStorage.getItem('jevexa_chat_sidebar_minimized') === 'true'); } catch (_) {}
+            }
+        }, { passive: true });
+        return toggleMinimized;
+    }
+
+    function initVoiceInput() {
+        const voiceBtn = document.getElementById('chatVoiceBtn');
+        const stopInline = document.getElementById('chatVoiceStopInline');
+        const bar = document.getElementById('chatVoiceStatusBar');
+        const textEl = document.getElementById('chatVoiceStatusText');
+        if (!voiceBtn) return;
+
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+            voiceBtn.dataset.voiceSupported = 'false';
+            voiceBtn.title = 'Voice input unavailable in this browser (use Chrome, Edge, or Safari)';
+        }
+
+        const startListening = () => {
+            if (!SpeechRec) {
+                setStatus('Voice input is not supported in this browser. Try Chrome, Edge, or Safari.');
+                notifyChat('Voice input is not supported in this browser.', { isError: true });
+                return;
+            }
+            if (isListeningVoice) {
+                stopVoiceRecognition();
+                return;
+            }
+            try {
+                const rec = new SpeechRec();
+                rec.continuous = true;
+                rec.interimResults = true;
+                const langPref = chatCustomSettings.language || 'auto';
+                const speechLangMap = {
+                    en: 'en-US',
+                    urdu: 'ur-PK',
+                    roman_urdu: 'ur-PK',
+                    hindi: 'hi-IN',
+                    es: 'es-ES',
+                    fr: 'fr-FR',
+                    de: 'de-DE',
+                    ar: 'ar-SA'
+                };
+                rec.lang = speechLangMap[langPref] || (navigator.language || 'en-US');
+
+                const baseValue = input?.value ? `${input.value.trimEnd()} ` : '';
+                let finalTranscript = '';
+
+                rec.onstart = () => {
+                    isListeningVoice = true;
+                    voiceBtn.classList.add('is-listening');
+                    voiceBtn.setAttribute('aria-pressed', 'true');
+                    voiceBtn.setAttribute('aria-label', 'Stop voice recording');
+                    voiceBtn.innerHTML = '<i class="fas fa-stop" aria-hidden="true"></i>';
+                    if (bar) bar.hidden = false;
+                    if (textEl) textEl.textContent = 'Listening… speak your prompt';
+                };
+                rec.onresult = (event) => {
+                    let interim = '';
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        const transcript = event.results[i][0]?.transcript || '';
+                        if (event.results[i].isFinal) finalTranscript += transcript;
+                        else interim += transcript;
+                    }
+                    if (input) {
+                        input.value = `${baseValue}${finalTranscript}${interim}`.trimStart();
+                        resizeChatInput();
+                        saveChatDraft();
+                        updateComposerCreditEstimate();
+                    }
+                    if (textEl) textEl.textContent = interim ? `Heard: "${interim.slice(-60)}"` : 'Listening… speak your prompt';
+                };
+                rec.onerror = (event) => {
+                    const errCode = event?.error || '';
+                    if (errCode === 'not-allowed' || errCode === 'permission-denied') {
+                        setStatus('Microphone access denied. Allow microphone permission in your browser settings.');
+                        notifyChat('Microphone permission denied', { isError: true });
+                    } else if (errCode !== 'aborted' && errCode !== 'no-speech') {
+                        setStatus('Voice recognition stopped. Please try again.');
+                    }
+                    stopVoiceRecognition();
+                };
+                rec.onend = () => {
+                    stopVoiceRecognition();
+                    input?.focus({ preventScroll: true });
+                };
+                activeSpeechRecognition = rec;
+                rec.start();
+            } catch {
+                stopVoiceRecognition();
+                setStatus('Could not start microphone recognition.');
+            }
+        };
+
+        bindSafe(voiceBtn, 'click', startListening);
+        if (stopInline) bindSafe(stopInline, 'click', stopVoiceRecognition);
+    }
+
     let heavyChatInitDone = false;
     function ensureHeavyChatInit() {
         if (heavyChatInitDone) return;
         heavyChatInitDone = true;
         initChatSidebarDrawer();
         initChatSidebarResizer();
+        const toggleSidebarMin = initChatSidebarMinimize();
         initChatCustomizationSuite();
+        initVoiceInput();
         initVirtualViewportTracking();
-        loadCustomSettings(null);
-        loadMemories(null);
+        loadCustomSettings(historyUserId || null);
+        loadMemories(historyUserId || null);
+        updateSidebarProfile();
+
+        // Active / Archived sidebar filter tabs
+        const viewTabs = document.querySelectorAll('#chatSidebarViewTabs .chat-view-tab');
+        viewTabs.forEach(tab => {
+            bindSafe(tab, 'click', () => {
+                const next = tab.dataset.chatView === 'archived' ? 'archived' : 'active';
+                chatViewFilter = next;
+                viewTabs.forEach(t => {
+                    const act = t === tab;
+                    t.classList.toggle('active', act);
+                    t.setAttribute('aria-selected', String(act));
+                });
+                renderChatHistory();
+            });
+        });
+
+        // Sidebar profile action button
+        bindSafe(document.getElementById('chatProfileActionBtn'), 'click', () => {
+            if (activeAuthUserId) {
+                document.getElementById('chatOpenCustomizationBtn')?.click();
+            } else {
+                window.openLogin?.();
+            }
+        });
+
+        // Global flagship keyboard shortcuts inside open chatbot
+        document.addEventListener('keydown', (e) => {
+            const win = document.getElementById('chatbotWindow');
+            if (!win || !win.classList.contains('open')) return;
+            const mod = e.ctrlKey || e.metaKey;
+            if (!mod) return;
+            const key = e.key.toLowerCase();
+            if (key === 'k' && !e.shiftKey) {
+                e.preventDefault();
+                if (win.getAttribute('data-sidebar-minimized') === 'true') toggleSidebarMin?.();
+                document.getElementById('chatHistorySearch')?.focus();
+            } else if (key === 'n' && e.shiftKey) {
+                e.preventDefault();
+                createChatSession();
+            } else if (key === 's' && e.shiftKey && window.innerWidth >= 768) {
+                e.preventDefault();
+                toggleSidebarMin?.();
+            }
+        });
     }
 
     bindSafe(document.getElementById('chatbotToggle'), 'click', () => {
@@ -5772,7 +6875,11 @@
         chatCustomSettings.theme = themeVal;
         const modalThemeEl = document.getElementById('chatModalThemeSelect');
         if (modalThemeEl) modalThemeEl.value = themeVal;
-        document.getElementById('chatbotWindow')?.setAttribute('data-chat-theme', themeVal);
+        if (themeVal) {
+            document.getElementById('chatbotWindow')?.setAttribute('data-chat-theme', themeVal);
+            const gMirror = document.getElementById('chatGeneralThemeMirror');
+            if (gMirror) gMirror.value = themeVal;
+        }
         saveCustomSettings(historyUserId);
         if (historyUserId) {
             try {
@@ -5962,6 +7069,10 @@
         } catch (_) {}
     };
 
+    window.JEVEXA_STOP_CHAT_MEDIA = () => {
+        stopSpeechPlayback();
+        stopVoiceRecognition();
+    };
     window.JEVEXA_CLEAR_ACCOUNT_STATE = clearAccountChatState;
 
     window.JEVEXA_CREDITS = {

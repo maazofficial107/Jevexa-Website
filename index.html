@@ -3352,28 +3352,50 @@
             <aside class="chat-sidebar" id="chatSidebar" aria-label="Chat history and settings">
                 <div class="chat-sidebar-top-bar">
                     <div class="chat-sidebar-brand-tag">
-                        <i class="fas fa-wand-magic-sparkles"></i> <span>Jevexa AI</span>
+                        <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> <span>Jevexa AI</span>
                     </div>
-                    <button type="button" class="chat-sidebar-close" id="chatSidebarClose" aria-label="Close chat sidebar">×</button>
+                    <div class="chat-sidebar-top-actions">
+                        <button type="button" class="chat-sidebar-collapse-btn" id="chatSidebarCollapseBtn" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar (Ctrl+Shift+S)">
+                            <i class="fas fa-panel-left" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="chat-sidebar-close" id="chatSidebarClose" aria-label="Close chat sidebar">×</button>
+                    </div>
                 </div>
                 <button type="button" class="chat-new-button" id="chatNewConversation">＋ New Chat</button>
                 <div class="chat-history-search-wrap">
                     <label class="chat-history-search">
                         <span class="visually-hidden">Search chats</span>
                         <i class="fas fa-search" aria-hidden="true"></i>
-                        <input type="text" id="chatHistorySearch" placeholder="Search chats..." aria-label="Search chats">
+                        <input type="text" id="chatHistorySearch" placeholder="Search chats... (Ctrl+K)" aria-label="Search chats">
                         <button type="button" id="chatHistorySearchClear" class="chat-search-clear" aria-label="Clear search" hidden>×</button>
                     </label>
+                    <div class="chat-sidebar-view-tabs" id="chatSidebarViewTabs" role="tablist" aria-label="Conversation filter">
+                        <button type="button" class="chat-view-tab active" data-chat-view="active" role="tab" aria-selected="true">Active</button>
+                        <button type="button" class="chat-view-tab" data-chat-view="archived" role="tab" aria-selected="false">
+                            <i class="fas fa-box-archive" aria-hidden="true"></i>
+                            <span>Archived</span>
+                            <span class="chat-view-tab-count" id="chatArchivedCount" hidden>0</span>
+                        </button>
+                    </div>
                     <div class="chat-history-count-badge" id="chatHistoryCount" hidden></div>
                 </div>
-                <div class="chat-history-heading">Recent chats</div>
+                <div class="chat-history-heading" id="chatHistoryHeading">Recent chats</div>
                 <div class="chat-history-list" id="chatHistoryList" role="list"></div>
                 <p class="chat-history-empty" id="chatHistoryEmpty" role="status" hidden></p>
                 <div class="chat-sidebar-footer">
+                    <div class="chat-sidebar-profile" id="chatSidebarProfile" aria-label="Account profile">
+                        <div class="chat-profile-avatar" id="chatProfileAvatar" aria-hidden="true">G</div>
+                        <div class="chat-profile-meta">
+                            <strong class="chat-profile-name" id="chatProfileName">Guest Preview</strong>
+                            <span class="chat-profile-plan" id="chatProfilePlan">Free preview · Sign in</span>
+                        </div>
+                        <button type="button" class="chat-profile-action" id="chatProfileActionBtn" aria-label="Sign in to account" title="Sign in">
+                            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                        </button>
+                    </div>
                     <button type="button" class="chat-personalize-trigger" id="chatOpenCustomizationBtn" aria-label="Open Settings" title="Settings">
                         <div class="chat-personalize-content">
-                            <i class="fas fa-gear" aria-hidden="true"></i>
-                            <span class="chat-personalize-title">Settings</span>
+                            <i class="fas fa-gear" aria-hidden="true"></i><span class="chat-personalize-title">Settings</span>
                         </div>
                     </button>
                 </div>
@@ -3386,6 +3408,9 @@
                 <div class="chatbot-header-left">
                     <button type="button" class="workspace-back-btn" id="chatBackToStudio" aria-label="Back to Studio">
                         <i class="fas fa-arrow-left"></i> <span>Back to Studio</span>
+                    </button>
+                    <button type="button" class="chat-sidebar-expand-btn" id="chatSidebarExpandBtn" aria-label="Show sidebar" aria-expanded="false" title="Expand sidebar (Ctrl+Shift+S)" hidden>
+                        <i class="fas fa-panel-left" aria-hidden="true"></i>
                     </button>
                     <button type="button" class="chat-sidebar-drawer-btn" id="chatSidebarDrawerBtn" aria-label="Toggle sidebar drawer" title="Toggle chat history &amp; settings">
                         <i class="fas fa-bars-staggered"></i>
@@ -3502,11 +3527,24 @@
                     </span>
                 </div>
                 <h2 id="chatWelcomeTitle">👋 Welcome! Ready to automate?</h2>
-                <p>Ask anything, upload files, or start with a prompt below.</p>
+                <p>Ask anything, attach documents or images, speak your prompt, or pick a quick starter below.</p>
                 <div class="chat-welcome-chips" id="chatWelcomeChips" aria-label="Quick-start prompts">
-                    <button type="button" class="chat-welcome-chip">Write a blog post</button>
-                    <button type="button" class="chat-welcome-chip">Draft an email</button>
-                    <button type="button" class="chat-welcome-chip">Explain credits</button>
+                    <button type="button" class="chat-welcome-chip" data-prompt="Write a clear, engaging blog post outline about AI workflow automation for small businesses.">
+                        <i class="fas fa-pen-nib" aria-hidden="true"></i>
+                        <span class="chat-chip-text"><strong>Write a blog post</strong><small>Outline, hook &amp; SEO structure</small></span>
+                    </button>
+                    <button type="button" class="chat-welcome-chip" data-prompt="Draft a polite, high-converting follow-up email for a prospective client who requested pricing last week.">
+                        <i class="fas fa-envelope" aria-hidden="true"></i>
+                        <span class="chat-chip-text"><strong>Draft an email</strong><small>Polished outreach &amp; follow-ups</small></span>
+                    </button>
+                    <button type="button" class="chat-welcome-chip" data-prompt="Review and explain how to structure a clean REST API error handler in JavaScript with examples.">
+                        <i class="fas fa-code" aria-hidden="true"></i>
+                        <span class="chat-chip-text"><strong>Debug &amp; write code</strong><small>Production patterns &amp; reviews</small></span>
+                    </button>
+                    <button type="button" class="chat-welcome-chip" data-prompt="Explain how JEVEXA credits, plan tiers, and per-feature quotas work.">
+                        <i class="fas fa-bolt" aria-hidden="true"></i>
+                        <span class="chat-chip-text"><strong>Explain credits</strong><small>Plans, engines &amp; usage</small></span>
+                    </button>
                 </div>
             </div>
             <div class="chat-messages" id="chatMessages">
@@ -3538,14 +3576,20 @@
 
             <div class="chat-composer-dock">
             <div class="chat-attachment-list" id="chatAttachmentList" aria-live="polite" hidden></div>
+            <div class="chat-voice-status-bar" id="chatVoiceStatusBar" role="status" aria-live="polite" hidden>
+                <span class="chat-voice-pulse" aria-hidden="true"></span>
+                <span id="chatVoiceStatusText">Listening… speak your prompt</span>
+                <button type="button" class="chat-voice-stop-link" id="chatVoiceStopInline">Stop</button>
+            </div>
 
             <div class="chat-input-area">
-                <textarea id="chatInput" rows="1" placeholder="Ask Jevexa AI anything..." autocomplete="off" enterkeyhint="send" aria-label="Message Jevexa AI"></textarea>
+                <textarea id="chatInput" rows="1" placeholder="Ask Jevexa AI anything… (Enter to send, Shift+Enter for new line)" autocomplete="off" enterkeyhint="send" aria-label="Message Jevexa AI"></textarea>
             </div>
 
             <div class="chat-tier-controls">
-                <input type="file" id="chatFileInput" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/zip,.jpg,.jpeg,.png,.webp,.gif,.pdf,.zip" multiple hidden>
-                <button type="button" id="chatAttachButton" class="chat-attach" aria-label="Attach an image, PDF, or ZIP file" title="Attach image, PDF, or ZIP"><i class="fas fa-paperclip" aria-hidden="true"></i></button>
+                <input type="file" id="chatFileInput" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/markdown,text/csv,text/tab-separated-values,application/json,application/xml,text/yaml,text/javascript,text/html,text/css,text/x-python,application/sql,.jpg,.jpeg,.png,.webp,.gif,.pdf,.zip,.xlsx,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.js,.mjs,.ts,.tsx,.jsx,.py,.html,.css,.sql" multiple hidden>
+                <button type="button" id="chatAttachButton" class="chat-attach" aria-label="Attach an image, PDF, spreadsheet, document, or ZIP file" title="Attach image, PDF, XLSX, CSV, TXT, code, or ZIP"><i class="fas fa-paperclip" aria-hidden="true"></i></button>
+                <button type="button" id="chatVoiceBtn" class="chat-voice-btn" aria-label="Voice input (speech to text)" aria-pressed="false" title="Voice input (Speech-to-Text)"><i class="fas fa-microphone" aria-hidden="true"></i></button>
                 <input type="hidden" id="chatTier" value="lite">
                 <div class="chat-select" data-chat-select="tier">
                     <span class="chat-select-label" id="chatTierLabel">Engine</span>
@@ -3599,19 +3643,58 @@
                             <i class="fas fa-sliders"></i>
                             <div>
                                 <h3 id="chatCustomTitle">Settings</h3>
-                                <span class="chat-custom-subtitle">Personalization, Memory &amp; Chat Controls</span>
+                                <span class="chat-custom-subtitle">Personalization, Voice, Chat, Privacy &amp; Accessibility</span>
                             </div>
                         </div>
                         <button type="button" class="chat-custom-close" id="chatCustomClose" aria-label="Close settings">×</button>
                     </div>
+                    <div class="chat-custom-shell">
                     <div class="chat-custom-nav" role="tablist" aria-label="Settings categories">
-                        <button type="button" class="chat-custom-tab active" data-tab="memory" role="tab" aria-selected="true"><i class="fas fa-brain"></i> <span>Personalization &amp; Memory</span> <span class="chat-memory-modal-badge" id="chatModalMemoryCount">0</span></button>
-                        <button type="button" class="chat-custom-tab" data-tab="instructions" role="tab" aria-selected="false"><i class="fas fa-user-gear"></i> <span>Customize &amp; Instructions</span></button>
-                        <button type="button" class="chat-custom-tab" data-tab="language" role="tab" aria-selected="false"><i class="fas fa-language"></i> <span>Language</span></button>
-                        <button type="button" class="chat-custom-tab" data-tab="personality" role="tab" aria-selected="false"><i class="fas fa-sliders"></i> <span>Tone &amp; Behavior</span></button>
-                        <button type="button" class="chat-custom-tab" data-tab="display" role="tab" aria-selected="false"><i class="fas fa-palette"></i> <span>Appearance &amp; Controls</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="general" role="tab" aria-selected="false"><i class="fas fa-gear" aria-hidden="true"></i> <span>General</span></button>
+                        <button type="button" class="chat-custom-tab active" data-tab="memory" role="tab" aria-selected="true"><i class="fas fa-brain" aria-hidden="true"></i> <span>Personalization &amp; Memory</span> <span class="chat-memory-modal-badge" id="chatModalMemoryCount">0</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="instructions" role="tab" aria-selected="false"><i class="fas fa-user-gear" aria-hidden="true"></i> <span>Customize &amp; Instructions</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="language" role="tab" aria-selected="false"><i class="fas fa-language" aria-hidden="true"></i> <span>Language</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="personality" role="tab" aria-selected="false"><i class="fas fa-sliders" aria-hidden="true"></i> <span>Tone &amp; Behavior</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="chat" role="tab" aria-selected="false"><i class="fas fa-message" aria-hidden="true"></i> <span>Chat Settings</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="voice" role="tab" aria-selected="false"><i class="fas fa-microphone" aria-hidden="true"></i> <span>Voice</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="notifications" role="tab" aria-selected="false"><i class="fas fa-bell" aria-hidden="true"></i> <span>Notifications</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="display" role="tab" aria-selected="false"><i class="fas fa-palette" aria-hidden="true"></i> <span>Appearance &amp; Controls</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="privacy" role="tab" aria-selected="false"><i class="fas fa-shield-halved" aria-hidden="true"></i> <span>Privacy &amp; Data</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="accessibility" role="tab" aria-selected="false"><i class="fas fa-universal-access" aria-hidden="true"></i> <span>Accessibility</span></button>
+                        <button type="button" class="chat-custom-tab" data-tab="about" role="tab" aria-selected="false"><i class="fas fa-circle-info" aria-hidden="true"></i> <span>About</span></button>
                     </div>
                     <div class="chat-custom-body">
+                        <!-- TAB: General -->
+                        <div class="chat-custom-pane" id="pane-general" role="tabpanel" hidden>
+                            <div class="chat-settings-section-head">
+                                <h4>General Preferences</h4>
+                                <p>Configure core theme, default engine behavior, and startup preferences for new conversations.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label for="chatGeneralThemeMirror"><strong>Theme</strong></label>
+                                <select id="chatGeneralThemeMirror" class="chat-input-select">
+                                    <option value="dark">Dark Mode (Studio obsidian)</option>
+                                    <option value="light">Light Mode (Crisp daylight)</option>
+                                    <option value="system">System Default (Follow device)</option>
+                                </select>
+                            </div>
+                            <div class="chat-form-group">
+                                <label for="chatDefaultTierSelect"><strong>Default Engine for New Chats</strong></label>
+                                <select id="chatDefaultTierSelect" class="chat-input-select">
+                                    <option value="lite">Core Engine (1.0x) — Fast everyday AI</option>
+                                    <option value="pro">Pro Engine (2.5x) — Deeper analysis (Lite+)</option>
+                                    <option value="max">Deep Reasoning (8.0x) — Strategy &amp; code (Max+)</option>
+                                    <option value="ultra">Deep Reasoning · Ultra — Maximum depth (Ultra)</option>
+                                </select>
+                                <p class="chat-form-hint">Automatically applies when your account plan permits that engine.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatShowWelcomePromptsToggle" checked>
+                                    <span>Show suggested prompt starters on empty chats</span>
+                                </label>
+                            </div>
+                        </div>
                         <!-- TAB 1: Plan-Scaled Memory -->
                         <div class="chat-custom-pane active" id="pane-memory" role="tabpanel">
                             <div class="chat-settings-section-head">
@@ -3755,9 +3838,215 @@
                                     <i class="fas fa-trash-can" aria-hidden="true"></i>
                                     <span>Clear All Conversations</span>
                                 </button>
-                                <p class="chat-form-hint">Permanently clears all conversation threads. You can also rename or delete individual chats in the recent chats sidebar.</p>
+                                <p class="chat-form-hint">Permanently clears all conversation threads. You can also rename, archive, export, or delete individual chats in the sidebar.</p>
                             </div>
                         </div>
+                        <!-- TAB: Chat Settings -->
+                        <div class="chat-custom-pane" id="pane-chat" role="tabpanel" hidden>
+                            <div class="chat-settings-section-head">
+                                <h4>Chat Behavior &amp; Formatting</h4>
+                                <p>Fine-tune sending shortcuts, streaming scroll behavior, Markdown, math formulas, and code display.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatEnterToSendToggle" checked>
+                                    <span>Enter to send (Shift+Enter inserts a new line)</span>
+                                </label>
+                                <p class="chat-form-hint">When disabled, press Ctrl+Enter (or Cmd+Enter) or click Send to submit.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatAutoScrollToggle" checked>
+                                    <span>Auto-scroll as responses stream in</span>
+                                </label>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatShowTimestampsToggle" checked>
+                                    <span>Show message timestamps</span>
+                                </label>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatMarkdownEnabledToggle" checked>
+                                    <span>Render rich Markdown (headings, tables, lists, blockquotes)</span>
+                                </label>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatMathEnabledToggle" checked>
+                                    <span>Render mathematical expressions ($...$ and $$...$$)</span>
+                                </label>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatCodeWrapToggle">
+                                    <span>Wrap long lines inside code blocks</span>
+                                </label>
+                            </div>
+                        </div>
+                        <!-- TAB: Voice Settings -->
+                        <div class="chat-custom-pane" id="pane-voice" role="tabpanel" hidden>
+                            <div class="chat-settings-section-head">
+                                <h4>Voice Input &amp; Speech Playback</h4>
+                                <p>Configure browser Speech-to-Text dictation and Text-to-Speech read-aloud controls.</p>
+                            </div>
+                            <div class="chat-info-callout">
+                                <i class="fas fa-microphone" aria-hidden="true"></i>
+                                <div class="chat-info-callout-text">
+                                    <strong id="chatVoiceSupportTitle">Checking voice support…</strong>
+                                    <p id="chatVoiceSupportDesc">Uses your browser's built-in Speech Recognition and Speech Synthesis APIs — zero extra API cost.</p>
+                                </div>
+                            </div>
+                            <div class="chat-form-group">
+                                <label for="chatVoiceSelect"><strong>Read-Aloud Voice</strong></label>
+                                <select id="chatVoiceSelect" class="chat-input-select">
+                                    <option value="">System Default Voice</option>
+                                </select>
+                            </div>
+                            <div class="chat-form-group">
+                                <label for="chatVoiceRateRange"><strong>Speech Speed: <span id="chatVoiceRateValue">1.0x</span></strong></label>
+                                <input type="range" id="chatVoiceRateRange" class="chat-range-input" min="0.7" max="1.8" step="0.05" value="1">
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatVoiceAutoPlayToggle">
+                                    <span>Auto-read new AI replies aloud</span>
+                                </label>
+                            </div>
+                            <div class="chat-settings-btn-row">
+                                <button type="button" class="chat-settings-secondary-btn" id="chatTestVoiceBtn">
+                                    <i class="fas fa-volume-high" aria-hidden="true"></i><span>Test Voice</span>
+                                </button>
+                                <button type="button" class="chat-settings-secondary-btn" id="chatCheckMicBtn">
+                                    <i class="fas fa-microphone" aria-hidden="true"></i><span>Check Mic Permission</span>
+                                </button>
+                            </div>
+                        </div>
+                        <!-- TAB: Notifications -->
+                        <div class="chat-custom-pane" id="pane-notifications" role="tabpanel" hidden>
+                            <div class="chat-settings-section-head">
+                                <h4>Notifications &amp; Feedback Sounds</h4>
+                                <p>Control toast alerts and subtle audio cues when long generations finish.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatNotifyToastsToggle" checked>
+                                    <span>Show confirmation toasts (copy, save, export, archive)</span>
+                                </label>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatNotifySoundToggle">
+                                    <span>Play subtle chime when an AI reply finishes</span>
+                                </label>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatNotifyErrorsToggle" checked>
+                                    <span>Highlight network and API recovery alerts</span>
+                                </label>
+                            </div>
+                            <div class="chat-settings-btn-row">
+                                <button type="button" class="chat-settings-secondary-btn" id="chatTestSoundBtn">
+                                    <i class="fas fa-bell" aria-hidden="true"></i><span>Preview Chime</span>
+                                </button>
+                            </div>
+                        </div>
+                        <!-- TAB: Privacy & Data -->
+                        <div class="chat-custom-pane" id="pane-privacy" role="tabpanel" hidden>
+                            <div class="chat-settings-section-head">
+                                <h4>Privacy &amp; Data Controls</h4>
+                                <p>Manage conversation history saving, portable exports, JSON backups, and permanent deletion.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatSaveHistoryToggle" checked>
+                                    <span>Save new conversations in history</span>
+                                </label>
+                                <p class="chat-form-hint">When disabled, new messages remain only in this active window and are not written to history storage.</p>
+                            </div>
+                            <div class="chat-settings-btn-row">
+                                <button type="button" class="chat-settings-secondary-btn" id="chatExportAllJsonBtn">
+                                    <i class="fas fa-download" aria-hidden="true"></i><span>Export All (JSON)</span>
+                                </button>
+                                <button type="button" class="chat-settings-secondary-btn" id="chatExportAllMdBtn">
+                                    <i class="fas fa-file-lines" aria-hidden="true"></i><span>Export All (Markdown)</span>
+                                </button>
+                                <button type="button" class="chat-settings-secondary-btn" id="chatImportJsonBtn">
+                                    <i class="fas fa-upload" aria-hidden="true"></i><span>Import JSON</span>
+                                </button>
+                                <input type="file" id="chatImportJsonInput" accept="application/json,.json" hidden>
+                            </div>
+                            <hr class="chat-settings-divider">
+                            <div class="chat-settings-btn-row">
+                                <button type="button" class="chat-settings-danger-btn" id="chatClearMemoriesBtn">
+                                    <i class="fas fa-brain" aria-hidden="true"></i><span>Delete All Memories</span>
+                                </button>
+                                <button type="button" class="chat-settings-danger-btn" id="chatPrivacyClearAllBtn">
+                                    <i class="fas fa-trash-can" aria-hidden="true"></i><span>Clear Conversation History</span>
+                                </button>
+                            </div>
+                            <p class="chat-form-hint">Read how JEVEXA handles your data on our <a href="/privacy-policy" class="chat-settings-link">Privacy Policy</a> and <a href="/security" class="chat-settings-link">Security Overview</a>.</p>
+                        </div>
+                        <!-- TAB: Accessibility -->
+                        <div class="chat-custom-pane" id="pane-accessibility" role="tabpanel" hidden>
+                            <div class="chat-settings-section-head">
+                                <h4>Accessibility &amp; Shortcuts</h4>
+                                <p>Adjust reading comfort, contrast, motion, and review keyboard shortcuts.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label for="chatFontSizeSelect"><strong>Message Font Size</strong></label>
+                                <select id="chatFontSizeSelect" class="chat-input-select">
+                                    <option value="sm">Small (Compact reading)</option>
+                                    <option value="md" selected>Medium (Default comfortable)</option>
+                                    <option value="lg">Large (Enhanced readability)</option>
+                                </select>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatHighContrastToggle">
+                                    <span>High Contrast Mode</span>
+                                </label>
+                                <p class="chat-form-hint">Boosts border clarity, text contrast, and focus rings across chat surfaces.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatA11yReducedMotionMirror">
+                                    <span>Reduce animations &amp; transitions</span>
+                                </label>
+                            </div>
+                            <div class="chat-shortcuts-card" aria-label="Keyboard shortcuts">
+                                <h5><i class="fas fa-keyboard" aria-hidden="true"></i> Keyboard Shortcuts</h5>
+                                <div class="chat-shortcut-row"><span>New chat</span><kbd>Ctrl + Shift + N</kbd></div>
+                                <div class="chat-shortcut-row"><span>Search conversations</span><kbd>Ctrl + K</kbd></div>
+                                <div class="chat-shortcut-row"><span>Toggle sidebar</span><kbd>Ctrl + Shift + S</kbd></div>
+                                <div class="chat-shortcut-row"><span>Send / New line</span><kbd>Enter / Shift + Enter</kbd></div>
+                                <div class="chat-shortcut-row"><span>Stop reply or close dialog</span><kbd>Esc</kbd></div>
+                            </div>
+                        </div>
+                        <!-- TAB: About -->
+                        <div class="chat-custom-pane" id="pane-about" role="tabpanel" hidden>
+                            <div class="chat-settings-section-head">
+                                <h4>About Jevexa AI Assistant</h4>
+                                <p>Flagship workspace assistant built inside JEVEXA AI Automation Studio.</p>
+                            </div>
+                            <div class="chat-about-grid">
+                                <div class="chat-about-card"><span>Application</span><strong>Jevexa AI Studio v2.0</strong></div>
+                                <div class="chat-about-card"><span>Active Engine</span><strong id="chatAboutActiveEngine">Core Engine (1.0x)</strong></div>
+                                <div class="chat-about-card"><span>Streaming &amp; Grounding</span><strong>SSE · Web Citations</strong></div>
+                                <div class="chat-about-card"><span>Multimodal Support</span><strong>Images · PDF · XLSX · CSV · ZIP</strong></div>
+                            </div>
+                            <div class="chat-settings-btn-row">
+                                <a href="/privacy-policy" class="chat-settings-secondary-btn">Privacy Policy</a>
+                                <a href="/terms" class="chat-settings-secondary-btn">Terms of Service</a>
+                                <a href="/security" class="chat-settings-secondary-btn">Security</a>
+                                <button type="button" class="chat-settings-secondary-btn" id="chatAboutSupportBtn">
+                                    <i class="fas fa-headset" aria-hidden="true"></i><span>Help &amp; Support</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                     </div>
                     <div class="chat-custom-footer">
                         <span class="chat-custom-save-status" id="chatCustomSaveStatus" aria-live="polite"></span>
@@ -3788,7 +4077,8 @@
     </div>
 <style id="critical-upgrade-modal-state">#upgradeModal.is-open{display:grid!important}</style>
 <link rel="stylesheet" href="/assets/bundle.min.css?v=r35-20261220" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r35-20261220"></noscript>
+<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r35-20261220" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r35-20261220"><link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r35-20261220"></noscript>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet" media="print" fetchpriority="low" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet"></noscript>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>

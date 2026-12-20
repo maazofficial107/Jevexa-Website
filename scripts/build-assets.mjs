@@ -53,7 +53,7 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css"].map(name => `assets/${name}`),
     ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
   ];
   // Wrangler also checks this exact allowlist on reused build directories.
@@ -130,6 +130,19 @@ async function buildAssets() {
     if (fs.existsSync(stylesEntryPath)) {
       fs.unlinkSync(stylesEntryPath);
     }
+  }
+
+  // Emit flagship chatbot stylesheet separately so non-chat pages stay under the CWV bundle budget.
+  const chatFlagshipCssPath = path.join(rootDir, "chat-flagship.css");
+  if (fs.existsSync(chatFlagshipCssPath)) {
+    await esbuild.build({
+      entryPoints: [chatFlagshipCssPath],
+      outfile: path.join(assetsDir, "chat-flagship.min.css"),
+      bundle: false,
+      minify: true,
+      charset: "utf8",
+      legalComments: "none"
+    });
   }
 
   const { JEVEXA_TRUTH } = await import(pathToFileURL(path.join(rootDir, "studio-truth.mjs")).href);

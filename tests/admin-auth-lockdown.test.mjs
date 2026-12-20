@@ -209,4 +209,23 @@ test("admin.html contains zero hardcoded emails/secrets and ships flagship UX co
   assert.match(adminHtml, /data-days="30"/);
   assert.match(adminHtml, /data-days="90"/);
   assert.match(adminHtml, /prefers-reduced-motion:\s*reduce/);
+
+  // Visual regression guards: dark autofill & single centered password visibility icon
+  for (const state of [":-webkit-autofill", ":-webkit-autofill:hover", ":-webkit-autofill:focus", ":-webkit-autofill:active"]) {
+    assert.ok(adminHtml.includes(`.field input${state}`), `Missing autofill rule for ${state}`);
+  }
+  assert.match(adminHtml, /box-shadow:0 0 0 1000px #0e1424 inset !important/);
+  assert.match(adminHtml, /-webkit-text-fill-color:#f8fafc !important/);
+  assert.match(adminHtml, /caret-color:#f8fafc/);
+  assert.match(adminHtml, /\[hidden\]\{\s*display:none !important;\s*\}/);
+  assert.match(adminHtml, /\.password-wrap input::-ms-reveal,\s*\.password-wrap input::-ms-clear\{\s*display:none;\s*\}/);
+  assert.match(adminHtml, /\.password-wrap input\{\s*padding-right:52px;\s*\}/);
+  assert.match(adminHtml, /\.pw-toggle\{[\s\S]*?top:50%;[\s\S]*?transform:translateY\(-50%\);/);
+
+  const toggleBtnMatch = adminHtml.match(/<button[^>]*id="togglePasswordBtn"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(toggleBtnMatch, "Expected #togglePasswordBtn markup");
+  const toggleSvgs = toggleBtnMatch[1].match(/<svg\b/g) || [];
+  assert.equal(toggleSvgs.length, 1, "Expected exactly one <svg> icon inside #togglePasswordBtn");
+  assert.doesNotMatch(adminHtml, /eyeOffIcon/);
+  assert.doesNotMatch(adminHtml, /eyeOpenIcon/);
 });

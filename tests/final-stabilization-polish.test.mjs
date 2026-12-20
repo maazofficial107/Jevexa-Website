@@ -209,6 +209,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
       "/contact": "contact.html",
       "/terms": "terms.html",
       "/privacy-policy": "privacy-policy.html",
+      "/disclaimer": "disclaimer.html",
       "/refund-policy": "refund-policy.html",
       "/service-delivery-policy": "service-delivery-policy.html",
       "/404.html": "404.html"
@@ -278,7 +279,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
   try {
     // 1. Desktop (1280x800): verify logged-out nav + zero overflow across standalone routes
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-    for (const route of ["/pricing", "/checkout", "/about", "/security", "/contact", "/terms", "/404.html"]) {
+    for (const route of ["/pricing", "/checkout", "/about", "/security", "/contact", "/terms", "/privacy-policy", "/disclaimer", "/404.html"]) {
       await goto(`${baseUrl}${route}`);
       const state = await cdp.eval(`({
         overflow: document.documentElement.scrollWidth <= window.innerWidth,
@@ -331,12 +332,14 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     assert.equal(loggedInState.hasDuplicateStandaloneLogout, false);
     assert.equal(loggedInState.ctaHidden, true);
 
-    // 3. Mobile (375x812): verify logged-in nav fits with zero overflow across standalone pages
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
-    for (const route of ["/pricing", "/checkout", "/about", "/contact"]) {
-      await goto(`${baseUrl}${route}`);
-      const mobOverflow = await cdp.eval(`document.documentElement.scrollWidth <= window.innerWidth`);
-      assert.equal(mobOverflow, true, `${route} mobile (logged-in) must have zero horizontal overflow`);
+    // 3. Mobile (280px and 375px): verify legal pages and logged-in nav have zero overflow.
+    for (const width of [280, 375]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height: 812, deviceScaleFactor: 2, mobile: true });
+      for (const route of ["/pricing", "/checkout", "/about", "/contact", "/terms", "/privacy-policy", "/disclaimer"]) {
+        await goto(`${baseUrl}${route}`);
+        const mobOverflow = await cdp.eval(`document.documentElement.scrollWidth <= window.innerWidth`);
+        assert.equal(mobOverflow, true, `${route} mobile ${width}px (logged-in) must have zero horizontal overflow`);
+      }
     }
 
     // Logout restores logged-out state cleanly

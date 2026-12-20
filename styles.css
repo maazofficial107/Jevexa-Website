@@ -14769,7 +14769,7 @@ body[data-tool-page="true"] #trust {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-muted);
-    font-size: clamp(.6875rem, 3vw, .8125rem);
+    font-size: clamp(.625rem, 3vw, .8125rem);
     line-height: 1.45;
     text-align: center;
 }

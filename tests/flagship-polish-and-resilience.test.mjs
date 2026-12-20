@@ -531,7 +531,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.ok(mobileCheck.webBtnHeight >= 44 && mobileCheck.tierHeight >= 44 && mobileCheck.thinkHeight >= 44, "Mobile composer buttons must remain >= 44px tall");
 
     // Exercise the same notice across breakpoints and a tall draft without sending it.
-    for (const [width, height] of [[320,568], [360,640], [430,932], [768,1024], [820,1180], [1280,720], [1440,900], [1920,1080]]) {
+    for (const [width, height] of [[280,568], [320,568], [360,640], [430,932], [768,1024], [820,1180], [1280,720], [1440,900], [1920,1080]]) {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 768 });
       const layout = await cdp.eval(`(async () => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -546,6 +546,9 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
           notices: document.querySelectorAll('.ai-disclaimer').length,
           single: getComputedStyle(notice).whiteSpace === 'nowrap' && notice.clientHeight <= 21,
           full: notice.scrollWidth <= notice.clientWidth + 1,
+          noticeWidth: notice.clientWidth,
+          noticeScrollWidth: notice.scrollWidth,
+          noticeFontSize: getComputedStyle(notice).fontSize,
           titleFits: title.scrollWidth <= title.clientWidth + 1,
           bounded: input.clientHeight <= 140 && input.scrollHeight > input.clientHeight,
           fits: main.scrollHeight <= main.clientHeight + 1 && main.scrollWidth <= main.clientWidth + 1 &&
@@ -553,7 +556,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         };
       })()`);
       assert.equal(layout.notices, 1);
-      if (width >= 360) assert.ok(layout.full, 'Truncated notice at ' + width);
+      assert.ok(layout.full, 'Truncated notice at ' + width + ': ' + JSON.stringify(layout));
       assert.ok(layout.single && layout.titleFits && layout.bounded && layout.fits, width + ' ' + JSON.stringify(layout));
     }
     await cdp.eval(`document.getElementById('chatInput').value = '';

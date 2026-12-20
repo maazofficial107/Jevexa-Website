@@ -471,7 +471,7 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r32-20261220/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r33-20261220/);
   assert.match(indexHtml, /credits\.min\.js\?v=r32-20261220/);
 });
 

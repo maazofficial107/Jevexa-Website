@@ -7,11 +7,25 @@ import { fileURLToPath } from "node:url";
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFile(path.join(rootDir, rel), "utf8");
 
-test("Round8 brand: Organization/WebSite alternateName for exact name JEVEXA", async () => {
+test("Round8 brand: Organization/WebSite JSON-LD uses canonical JEVEXA AI schema", async () => {
   const index = await read("index.html");
-  const ld = index.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1];
-  const graph = JSON.parse(ld)["@graph"];
-  const org = graph.find((n) => n["@type"] === "Organization");
+  const head = index.match(/<head>([\s\S]*?)<\/head>/i)[1];
+  const headBlocks = [...head.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.equal(headBlocks.length, 1, "head must contain one canonical WebSite JSON-LD block");
+  const headSite = JSON.parse(headBlocks[0][1]);
+  assert.deepEqual(headSite, {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "JEVEXA AI",
+    alternateName: ["JEVEXA", "JEVEXAAI"],
+    url: "https://jevexaai.com/"
+  });
+  const allBlocks = [...index.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .map((m) => JSON.parse(m[1]))
+    .flatMap((j) => j["@graph"] || [j]);
+  const siteNodes = allBlocks.filter((n) => n["@type"] === "WebSite");
+  assert.equal(siteNodes.length, 1, "homepage must not contain duplicate WebSite JSON-LD blocks");
+  const org = allBlocks.find((n) => n["@type"] === "Organization");
   assert.equal(org.name, "JEVEXA AI Automation Studio");
   assert.deepEqual(org.alternateName, ["JEVEXA", "Jevexa"]);
   assert.equal(org.url, "https://jevexaai.com/");
@@ -19,9 +33,6 @@ test("Round8 brand: Organization/WebSite alternateName for exact name JEVEXA", a
   assert.equal(org.telephone, undefined);
   // No invented social profiles: sameAs only once real profile URLs exist.
   assert.equal(org.sameAs, undefined);
-  const site = graph.find((n) => n["@type"] === "WebSite");
-  assert.equal(site.name, "JEVEXA");
-  assert.deepEqual(site.alternateName, ["Jevexa", "JEVEXA AI Automation Studio", "JEVEXA AI"]);
 });
 
 test("Round8 brand: og:site_name and application-name are JEVEXA on public pages", async () => {

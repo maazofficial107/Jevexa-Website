@@ -93,8 +93,12 @@ test("packaged sitemap covers every public route with one indexable canonical an
     const nodes = graph(html);
     const byType = type => nodes.find(node => node["@type"] === type);
     if (path === "/") {
-      assert.equal(byType("WebSite").name, "JEVEXA");
-      assert.ok(byType("WebSite").alternateName.includes("JEVEXA AI"));
+      const siteNodes = nodes.filter(node => node["@type"] === "WebSite");
+      assert.equal(siteNodes.length, 1, "homepage must have exactly one WebSite JSON-LD node");
+      assert.equal(siteNodes[0].name, "JEVEXA AI");
+      assert.deepEqual(siteNodes[0].alternateName, ["JEVEXA", "JEVEXAAI"]);
+      assert.equal(siteNodes[0].url, "https://jevexaai.com/");
+      assert.match(html, /<head\b[^>]*>[\s\S]*"@type"\s*:\s*"WebSite"[\s\S]*<\/head>/i, "WebSite JSON-LD must live in <head>");
       assert.equal(byType("SoftwareApplication").publisher["@id"], byType("Organization")["@id"]);
       continue;
     }

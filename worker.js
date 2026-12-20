@@ -11336,7 +11336,8 @@ async function applyToolSeoMetadata(response, seoMeta) {
     "@type": "WebSite",
     "@id": SITE_URL + "/#website",
     url: SITE_URL + "/",
-    name: "JEVEXA",
+    name: "JEVEXA AI",
+    alternateName: ["JEVEXA", "JEVEXAAI"],
     publisher: { "@id": SITE_URL + "/#organization" }
   };
   const toolPage = {

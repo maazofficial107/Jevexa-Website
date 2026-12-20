@@ -10774,6 +10774,7 @@ const CANONICAL_PATH_ALIASES = Object.freeze({
   "/index": "/",
   "/privacy": "/privacy-policy",
   "/terms-of-service": "/terms",
+  "/ai-disclaimer": "/disclaimer",
   "/refund": "/refund-policy",
   "/service-delivery": "/service-delivery-policy",
   "/shipping-policy": "/service-delivery-policy",
@@ -10790,6 +10791,7 @@ const CANONICAL_HTML_PAGES = new Set([
   "/contact",
   "/privacy-policy",
   "/terms",
+  "/disclaimer",
   "/refund-policy",
   "/service-delivery-policy",
   "/blog",
@@ -11721,6 +11723,7 @@ export default {
       const publicRoutes = {
         "/privacy-policy": "/privacy-policy.html",
         "/terms": "/terms.html",
+        "/disclaimer": "/disclaimer.html",
         "/refund-policy": "/refund-policy.html",
         "/service-delivery-policy": "/service-delivery-policy.html",
         "/checkout": "/checkout.html",

@@ -717,7 +717,6 @@
                         </div>
                     </div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
 
@@ -868,7 +867,6 @@
                     <!-- Table View (Hidden by default) -->
                     <div class="crm-table-wrapper glass" id="crmTableContainer" hidden></div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
 
@@ -1233,7 +1231,6 @@
                         </div>
                     </div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
 
@@ -1418,7 +1415,6 @@
                         </div>
                     </div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
     </div>
@@ -1575,7 +1571,6 @@
                         <div id="socialCalendarGrid" class="social-calendar-grid"></div>
                     </div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
     </div>
@@ -2055,7 +2050,6 @@
                         </div>
                     </div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
     </div>
@@ -2167,7 +2161,6 @@
                         </div>
                     </div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
 
@@ -2291,7 +2284,6 @@
                         </div>
                     </div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
 
@@ -2470,7 +2462,6 @@
                         </div>
                     </div>
                 </div>
-                <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </section>
         </div>
     </div>
@@ -2856,7 +2847,6 @@
             <div class="glass" style="margin:24px auto; padding:20px 24px; border-radius:14px; max-width:860px;">
                     <h3 style="margin-bottom:8px;">What credits get you</h3>
                     <p style="color:var(--text-secondary); line-height:1.65;"><strong>1 credit = 1,000 tokens</strong> · Core 1.0x · Pro 2.5x · Deep Reasoning 8.0x<br>Input and output count together. The minimum is 0.1 credit per successful run. Each completed search or image adds 2 credits. Each processed document, PDF or ZIP batch adds 1 credit. Failed and canceled runs cost 0 credits.</p>
-                    <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
                 </div>
                 <p class="pricing-terms">Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Eligible purchases follow our <a href="/refund-policy" style="color:var(--cyan); text-decoration:underline;">7-day refund policy</a> (less than 10% of the monthly allowance used) and <a href="/service-delivery-policy" style="color:var(--cyan); text-decoration:underline;">Service Delivery Policy</a>. <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Compare full pricing matrix →</a></p>
         </div>
@@ -3293,6 +3283,7 @@
                     <div>
                         <p class="footer-heading">Legal</p>
                         <a href="/terms">Terms of Service</a>
+                        <a href="/disclaimer">AI Disclaimer</a>
                         <a href="/privacy-policy">Privacy Policy</a>
                         <a href="/refund-policy">Refund Policy</a>
                         <a href="/service-delivery-policy">Service Delivery Policy</a>
@@ -3322,6 +3313,10 @@
         <span>Offline — Waiting for internet connection…</span>
     </div>
     <div id="toast" class="toast"></div>
+
+    <template id="aiNotice">
+        <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
+    </template>
 
     <!-- Luxury Premium Chatbot -->
 
@@ -3520,9 +3515,11 @@
 
             </div>
 
-            <button type="button" id="chatScrollBottom" class="chat-scroll-bottom-btn" aria-label="Scroll to bottom" hidden>
-                <i class="fas fa-arrow-down" aria-hidden="true"></i>
-            </button>
+            <div class="chat-scroll-anchor">
+                <button type="button" id="chatScrollBottom" class="chat-scroll-bottom-btn" aria-label="Scroll to bottom" hidden>
+                    <i class="fas fa-arrow-down" aria-hidden="true"></i>
+                </button>
+            </div>
 
             <div class="chat-signin-prompt" id="chatSignInPrompt" aria-live="polite">
                 <span id="chatGuestTryText">Free preview: 3 of 3 guest tries left · Sign up for 100 free credits</span>
@@ -3543,14 +3540,14 @@
                 <div class="chat-select" data-chat-select="tier">
                     <span class="chat-select-label" id="chatTierLabel">Engine</span>
                     <button type="button" class="chat-select-trigger" id="chatTierTrigger" role="combobox" aria-labelledby="chatTierLabel chatTierValue" aria-haspopup="listbox" aria-expanded="false" aria-controls="chatTierOptions">
-                        <span class="chat-select-value" id="chatTierValue">Core Engine (1.0x)</span>
+                        <span class="chat-select-value" id="chatTierValue" data-compact="Core">Core Engine (1.0x)</span>
                         <i class="fas fa-chevron-down" aria-hidden="true"></i>
                     </button>
                     <div class="chat-select-menu" id="chatTierOptions" role="listbox" aria-labelledby="chatTierLabel" hidden>
-                        <div class="chat-select-option" role="option" tabindex="-1" data-value="lite" data-label="Core Engine (1.0x)" aria-selected="true"><span class="chat-option-main"><span class="chat-option-title">Core Engine (1.0x)</span><span class="chat-option-sub">Fast everyday AI · Free+</span></span><span class="chat-option-state" aria-hidden="true">✓</span></div>
-                        <div class="chat-select-option" role="option" tabindex="-1" data-value="pro" data-label="Pro Engine (2.5x)" data-locked="true" aria-label="Pro Engine 2.5x tier, requires Lite or higher plan." aria-selected="false"><span class="chat-option-main"><span class="chat-option-title">Pro Engine (2.5x)</span><span class="chat-option-sub">Deeper analysis · Lite+</span></span><span class="chat-option-state" aria-hidden="true">🔒</span></div>
-                        <div class="chat-select-option" role="option" tabindex="-1" data-value="max" data-label="Deep Reasoning (8.0x)" data-locked="true" aria-label="Deep Reasoning 8.0x tier, requires Max or Ultra plan." aria-selected="false"><span class="chat-option-main"><span class="chat-option-title">Deep Reasoning (8.0x)</span><span class="chat-option-sub">Strategy &amp; code · Max</span></span><span class="chat-option-state" aria-hidden="true">🔒</span></div>
-                        <div class="chat-select-option" role="option" tabindex="-1" data-value="ultra" data-label="Deep Reasoning (8.0x) · Ultra" data-locked="true" aria-label="Deep Reasoning with maximum depth, requires Ultra plan." aria-selected="false"><span class="chat-option-main"><span class="chat-option-title">Deep Reasoning (8.0x) · Ultra</span><span class="chat-option-sub">Maximum depth · Ultra</span></span><span class="chat-option-state" aria-hidden="true">🔒</span></div>
+                        <div class="chat-select-option" role="option" tabindex="-1" data-value="lite" data-label="Core Engine (1.0x)" data-short-label="Core" aria-selected="true"><span class="chat-option-main"><span class="chat-option-title">Core Engine (1.0x)</span><span class="chat-option-sub">Fast everyday AI · Free+</span></span><span class="chat-option-state" aria-hidden="true">✓</span></div>
+                        <div class="chat-select-option" role="option" tabindex="-1" data-value="pro" data-label="Pro Engine (2.5x)" data-short-label="Pro" data-locked="true" aria-label="Pro Engine 2.5x tier, requires Lite or higher plan." aria-selected="false"><span class="chat-option-main"><span class="chat-option-title">Pro Engine (2.5x)</span><span class="chat-option-sub">Deeper analysis · Lite+</span></span><span class="chat-option-state" aria-hidden="true">🔒</span></div>
+                        <div class="chat-select-option" role="option" tabindex="-1" data-value="max" data-label="Deep Reasoning (8.0x)" data-short-label="Deep" data-locked="true" aria-label="Deep Reasoning 8.0x tier, requires Max or Ultra plan." aria-selected="false"><span class="chat-option-main"><span class="chat-option-title">Deep Reasoning (8.0x)</span><span class="chat-option-sub">Strategy &amp; code · Max</span></span><span class="chat-option-state" aria-hidden="true">🔒</span></div>
+                        <div class="chat-select-option" role="option" tabindex="-1" data-value="ultra" data-label="Deep Reasoning (8.0x) · Ultra" data-short-label="Ultra" data-locked="true" aria-label="Deep Reasoning with maximum depth, requires Ultra plan." aria-selected="false"><span class="chat-option-main"><span class="chat-option-title">Deep Reasoning (8.0x) · Ultra</span><span class="chat-option-sub">Maximum depth · Ultra</span></span><span class="chat-option-state" aria-hidden="true">🔒</span></div>
                     </div>
                 </div>
                 <input type="hidden" id="chatThinking" value="off">
@@ -3567,7 +3564,7 @@
                         <div class="chat-select-option" role="option" tabindex="-1" data-value="max" data-label="Max (High)" data-locked="true" aria-label="High/Max deep thinking, requires Max or Ultra plan." aria-selected="false"><span class="chat-option-main"><span class="chat-option-title">Max / High (Max+)</span><span class="chat-option-sub">Maximum depth</span></span><span class="chat-option-state" aria-hidden="true">🔒</span></div>
                     </div>
                 </div>
-                <button type="button" id="chatWebSearchBtn" class="chat-web-search-btn" aria-pressed="false" aria-disabled="false" data-locked="true" title="Real-Time Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day)">
+                <button type="button" id="chatWebSearchBtn" aria-label="Web Search" class="chat-web-search-btn" aria-pressed="false" aria-disabled="false" data-locked="true" title="Real-Time Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day)">
                     <i class="fas fa-globe" aria-hidden="true"></i>
                     <span class="chat-web-search-label">Web Search</span>
                     <span class="chat-web-search-pill" aria-hidden="true"><i class="fas fa-lock"></i></span>
@@ -3577,7 +3574,7 @@
             </div>
             </div>
 
-            <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
+            <div class="chat-micro-footer"></div>
             <div class="chat-credit-notice">
                 <span id="chatCreditStatus" role="status" aria-live="polite">Core Engine • Ready</span>
                 <span id="chatCreditEstimate" class="chat-credit-estimate" aria-live="polite" title="Input and output count together.">1.0x · Minimum 0.1 credit</span>
@@ -3780,8 +3777,8 @@
 
     </div>
 <style id="critical-upgrade-modal-state">#upgradeModal.is-open{display:grid!important}</style>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r30-20261220" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r30-20261220"></noscript>
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r31-20261220" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r31-20261220"></noscript>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet" media="print" fetchpriority="low" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet"></noscript>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
@@ -3796,8 +3793,8 @@
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
  <script defer src="/assets/js/studio-truth.min.js?v=r29-20261218-boost"></script>
- <script defer src="/assets/js/script.min.js?v=r29-20261218-boost"></script>
- <script defer src="/assets/js/credits.min.js?v=r29-20261218-boost"></script>
+ <script defer src="/assets/js/script.min.js?v=r31-20261220"></script>
+ <script defer src="/assets/js/credits.min.js?v=r31-20261220"></script>
  <script defer src="/assets/js/content.min.js?v=r29-20261218"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
@@ -4171,7 +4168,6 @@
             <a href="mailto:support@jevexaai.com" class="support-channel-pill"><i class="fas fa-envelope" aria-hidden="true"></i> support@jevexaai.com</a>
         </div>
         <section id="supportAiPhase" class="support-ai-phase" aria-label="AI support assistant">
-            <p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             <div class="support-role-note">Instant answers via <strong>JEVEXA Support AI</strong> · Need a human? Click below anytime.</div>
             <div class="support-ai-messages" id="supportAiMessages" aria-live="polite">
                 <p class="support-ai-message">Hi! I’m JEVEXA’s AI Support Assistant for quick answers on pricing, 1-credit usage, and tools. Choose <strong>Contact Human Support</strong> or WhatsApp/Email above to reach Maaz directly.</p>

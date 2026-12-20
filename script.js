@@ -5524,6 +5524,18 @@ const JEVEXA_PLANS = {
     }
     window.closeAllWorkspaces = closeAllWorkspaces;
 
+    // Move one notice between the composer and the active tool's output footer.
+    const aiNotice = document.getElementById('aiNotice')?.content.firstElementChild;
+    function activateWorkspace(workspace) {
+        syncWorkspaceCredits();
+        if (!aiNotice) return;
+        if (workspace === teamAdminWorkspace) {
+            aiNotice.remove();
+            return;
+        }
+        workspace.querySelector('.chat-micro-footer, section.workspace-mode')?.append(aiNotice);
+    }
+
     function openChatWorkspace(pushState = true) {
         if (!chatbotWindow && document.body.dataset.ssrSlim === 'true') { location.assign('/tools/ai-chatbot'); return; }
         captureStudioScroll(pushState);
@@ -5537,7 +5549,7 @@ const JEVEXA_PLANS = {
             chatbotWindow.scrollTop = 0;
             document.body.classList.add('chat-modal-open');
             if (typeof setChatbotToggleHidden === 'function') setChatbotToggleHidden(true);
-            syncWorkspaceCredits();
+            activateWorkspace(chatbotWindow);
             window.JEVEXA_UPDATE_VIEWPORT?.();
             window.JEVEXA_RESUME_CHAT?.();
             document.getElementById('chatInput')?.focus({ preventScroll: true });
@@ -5593,7 +5605,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = contentWorkspace.querySelector('.workspace-scroll-wrap');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(contentWorkspace);
             topicTextarea?.focus({ preventScroll: true });
         }
         if (pushState) {
@@ -5629,7 +5641,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = crmWorkspace.querySelector('.workspace-scroll-wrap');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(crmWorkspace);
             ensureWorkspaceModule('crm', crmWorkspace).then(() => {
                 if (window.JEVEXA_CRM?.fetchContacts) {
                     window.JEVEXA_CRM.fetchContacts();
@@ -5672,7 +5684,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = outreachWorkspace.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(outreachWorkspace);
             const initOutreach = () => {
                 window.JEVEXA_OUTREACH?.init?.();
                 if (lead) {
@@ -5724,7 +5736,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = ocrWorkspace.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(ocrWorkspace);
             ensureWorkspaceModule('ocr', ocrWorkspace).then(() => window.JEVEXA_OCR?.init?.());
         }
         if (pushState) {
@@ -5758,7 +5770,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = socialWorkspace.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(socialWorkspace);
             ensureWorkspaceModule('social', socialWorkspace).then(() => window.JEVEXA_SOCIAL?.init?.());
         }
         if (pushState) {
@@ -5792,7 +5804,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = analyticsWorkspace.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(analyticsWorkspace);
             ensureWorkspaceModule('analytics', analyticsWorkspace).then(() => window.JEVEXA_ANALYTICS?.init?.());
         }
         if (pushState) {
@@ -5826,7 +5838,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = teamAdminWorkspace.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(teamAdminWorkspace);
             ensureWorkspaceModule('admin', teamAdminWorkspace).then(() => window.JEVEXA_TEAM?.init?.());
         }
         if (pushState) {
@@ -5861,7 +5873,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = workflowsWorkspace.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(workflowsWorkspace);
             ensureWorkspaceModule('workflows', workflowsWorkspace).then(() => window.JEVEXA_WORKFLOWS?.init?.());
         }
         if (pushState) {
@@ -5897,7 +5909,7 @@ const JEVEXA_PLANS = {
             const scrollWrap = dataWorkspace.querySelector('.workspace-scroll-wrap, .workspace-content-scroll');
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
-            syncWorkspaceCredits();
+            activateWorkspace(dataWorkspace);
             ensureWorkspaceModule('data', dataWorkspace).then(() => window.JEVEXA_DATA_MGMT?.init?.());
         }
         if (pushState) {

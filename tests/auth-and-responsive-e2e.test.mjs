@@ -568,6 +568,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       "/security": "security.html",
       "/contact": "contact.html",
       "/terms": "terms.html",
+      "/disclaimer": "disclaimer.html",
       "/privacy-policy": "privacy-policy.html",
       "/refund-policy": "refund-policy.html",
       "/service-delivery-policy": "service-delivery-policy.html",
@@ -997,7 +998,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
         mobile: vp.mobile
       });
 
-      for (const route of ["/", "/pricing", "/checkout", "/about", "/contact", "/security", "/privacy-policy", "/terms", "/refund-policy", "/service-delivery-policy", "/404.html"]) {
+      for (const route of ["/", "/pricing", "/checkout", "/about", "/contact", "/security", "/privacy-policy", "/terms", "/disclaimer", "/refund-policy", "/service-delivery-policy", "/404.html"]) {
         await goto(`${baseUrl}${route}`);
         const metrics = await cdp.eval(`(async () => {
           const readyBy = Date.now() + 5000;

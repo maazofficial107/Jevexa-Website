@@ -530,6 +530,35 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.equal(mobileCheck.webSendOverlap, false, "Mobile Web Search and Send buttons must not overlap");
     assert.ok(mobileCheck.webBtnHeight >= 44 && mobileCheck.tierHeight >= 44 && mobileCheck.thinkHeight >= 44, "Mobile composer buttons must remain >= 44px tall");
 
+    // Exercise the same notice across breakpoints and a tall draft without sending it.
+    for (const [width, height] of [[320,568], [360,640], [430,932], [768,1024], [820,1180], [1280,720], [1440,900], [1920,1080]]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 768 });
+      const layout = await cdp.eval(`(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const input = document.getElementById('chatInput');
+        input.value = 'An expanding draft\\n'.repeat(30);
+        input.dispatchEvent(new Event('input'));
+        const notice = document.querySelector('.chat-micro-footer > .ai-disclaimer');
+        const title = document.getElementById('chatbotTitle');
+        const main = document.querySelector('.chat-main');
+        const dock = document.querySelector('.chat-composer-dock');
+        return {
+          notices: document.querySelectorAll('.ai-disclaimer').length,
+          single: getComputedStyle(notice).whiteSpace === 'nowrap' && notice.clientHeight <= 21,
+          full: notice.scrollWidth <= notice.clientWidth + 1,
+          titleFits: title.scrollWidth <= title.clientWidth + 1,
+          bounded: input.clientHeight <= 140 && input.scrollHeight > input.clientHeight,
+          fits: main.scrollHeight <= main.clientHeight + 1 && main.scrollWidth <= main.clientWidth + 1 &&
+            dock.scrollWidth <= dock.clientWidth + 1 && notice.getBoundingClientRect().bottom <= innerHeight
+        };
+      })()`);
+      assert.equal(layout.notices, 1);
+      if (width >= 360) assert.ok(layout.full, 'Truncated notice at ' + width);
+      assert.ok(layout.single && layout.titleFits && layout.bounded && layout.fits, width + ' ' + JSON.stringify(layout));
+    }
+    await cdp.eval(`document.getElementById('chatInput').value = '';
+      document.getElementById('chatInput').dispatchEvent(new Event('input'));`);
+
     // Restore desktop viewport for remaining checks
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
     await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
@@ -701,6 +730,18 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     })()`);
     assert.equal(restoredState.bodyOffline, false);
     assert.equal(restoredState.allOnline, true, "All 9 workspaces must automatically switch back to Online");
+
+    const placements = await cdp.eval(`(() => {
+      const notice = document.querySelector('.chat-micro-footer > .ai-disclaimer');
+      const check = (key, parent) => {
+        window.openExactServiceWorkspace(key, false);
+        return document.querySelectorAll('.ai-disclaimer').length === 1 &&
+          document.querySelector(parent + ' > .ai-disclaimer') === notice;
+      };
+      return Boolean(notice) && !document.querySelector('.message .ai-disclaimer') &&
+        check('content', '#contentTool') && check('ocr', '#ocrTool') && check('chatbot', '.chat-micro-footer');
+    })()`);
+    assert.ok(placements, 'The same notice must move between tool and composer footers');
 
     // D. Verify Support AI client sanitization strips raw *** artifacts
     await cdp.eval(`

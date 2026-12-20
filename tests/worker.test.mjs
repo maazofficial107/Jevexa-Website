@@ -5914,7 +5914,7 @@ test("Flagship upgrade: Mobile virtual keyboard viewport & visualViewport tracki
   assert.match(credits, /window\.visualViewport\.addEventListener\('resize'/);
   assert.match(credits, /window\.visualViewport\.addEventListener\('scroll'/);
   assert.match(credits, /chatInput\.addEventListener\('focus'/);
-  assert.match(credits, /chatInput\.addEventListener\('input'/);
+  assert.match(credits, /input\?\.addEventListener\('input',[^}]*resizeChatInput\(\);[^}]*updateComposerCreditEstimate\(\);/);
   assert.match(credits, /document\.documentElement\.style\.setProperty\('--vvh'/);
   assert.match(credits, /document\.documentElement\.style\.setProperty\('--keyboard-inset-bottom'/);
 

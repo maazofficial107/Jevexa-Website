@@ -49,6 +49,8 @@ test("each public footer has the five official social links with safe new tabs",
     const html = await readFile(new URL(file.slice(2), dist), "utf8");
     const footer = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/)?.[1];
     assert.ok(footer, file);
+    assert.equal(footer.split('<a href="/disclaimer">AI Disclaimer</a>').length - 1, 1, file);
+    assert.doesNotMatch(footer, /can make mistakes/, file);
     const links = [...footer.matchAll(/<a\b([^>]*href="https:\/\/[^"]+"[^>]*)>([^<]+)<\/a>/g)];
     assert.equal(links.length, Object.keys(profiles).length, file);
     for (const [name, url] of Object.entries(profiles)) {
@@ -66,7 +68,7 @@ test("packaged sitemap covers every public route with one indexable canonical an
   const xml = (await page("/sitemap.xml")).html;
   const routes = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), m => m[1]);
   const guides = (await readdir(new URL("blog/", dist))).filter(name => name.endsWith(".html"));
-  const paths = ["/", "/pricing", "/about", "/security", "/contact", "/privacy-policy", "/terms", "/refund-policy",
+  const paths = ["/", "/pricing", "/about", "/security", "/contact", "/privacy-policy", "/terms", "/disclaimer", "/refund-policy",
     "/service-delivery-policy", "/blog", ...guides.map(name => "/blog/" + name.slice(0, -5)), ...TOOLS_TRUTH.map(t => t.route)];
   assert.deepEqual(routes.sort(), paths.map(path => SITE_URL + path).sort());
   const titles = new Set();
@@ -135,6 +137,9 @@ test("Phase 1 SEO: duplicate URLs return single-hop 301 redirects preserving que
     ["/about-us/", "/about"],
     ["/contact-us", "/contact"],
     ["/contact-us/", "/contact"],
+    ["/ai-disclaimer", "/disclaimer"],
+    ["/disclaimer.html", "/disclaimer"],
+    ["/disclaimer/", "/disclaimer"],
     ["/privacy", "/privacy-policy"],
     ["/privacy/", "/privacy-policy"],
     ["/terms-of-service", "/terms"],
@@ -270,7 +275,7 @@ test("Phase 2 CWV & SEO: inline critical CSS, slim tool shell, self-hosted SVG i
 
   const xml = (await page("/sitemap.xml")).html;
   const routes = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), m => new URL(m[1]).pathname);
-  assert.equal(routes.length, 28, "sitemap must contain 28 canonical routes");
+  assert.equal(routes.length, 29, "sitemap must contain 29 canonical routes");
 
   for (const route of routes) {
     const { html } = await page(route);

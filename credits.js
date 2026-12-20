@@ -289,7 +289,12 @@
             if (state) state.textContent = locked ? '🔒' : isSelected ? '✓' : '';
         });
         const value = control.trigger.querySelector('.chat-select-value');
-        if (value) value.textContent = selected?.dataset.label || control.label;
+        if (value) {
+            value.textContent = selected?.dataset.label || control.label;
+            if (name === 'tier') {
+                value.dataset.compact = selected?.dataset.shortLabel || value.textContent;
+            }
+        }
         control.trigger.setAttribute('aria-label', `${control.label}: ${selected?.dataset.label || 'Choose'}`);
     }
 
@@ -674,8 +679,7 @@
             }
             if (typeof savedDraft === 'string' && savedDraft.length > 0 && !input.value) {
                 input.value = savedDraft;
-                input.style.height = 'auto';
-                input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
+                resizeChatInput();
             }
         } catch (_) {}
     }
@@ -2102,6 +2106,7 @@
         }
 
         let viewportUpdateFrame = 0;
+        let composerWidth = 0;
         let maxViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
         function updateViewport() {
             if (!chatbotWin) return;
@@ -2143,6 +2148,10 @@
                 'chat-keyboard-open',
                 keyboardOpen
             );
+            if (chatInput && chatbotWin.classList.contains('open') && composerWidth !== chatInput.clientWidth) {
+                composerWidth = chatInput.clientWidth;
+                resizeChatInput();
+            }
             repositionOpenSelectors();
         }
 
@@ -2191,14 +2200,6 @@
                 setTimeout(updateViewport, 150);
             });
 
-            chatInput.addEventListener('input', () => {
-                chatInput.style.height = 'auto';
-                const newH = Math.min(150, Math.max(44, chatInput.scrollHeight));
-                chatInput.style.height = `${newH}px`;
-                if (chatMessages && (chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 120)) {
-                    chatMessages.scrollTop = chatMessages.scrollHeight;
-                }
-            });
         }
 
         updateViewport();
@@ -4703,12 +4704,21 @@
         handleSend();
     }, true);
 
+    // Draft persistence and quotes must work before idle viewport initialization.
     input?.addEventListener('input', () => {
-        input.style.height = 'auto';
-        input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
+        const follow = isScrolledNearBottom();
+        resizeChatInput();
+        if (follow && messages) messages.scrollTop = messages.scrollHeight;
+        updateScrollBottomButton();
         saveChatDraft();
         updateComposerCreditEstimate();
     });
+
+    function resizeChatInput() {
+        if (!input || !input.clientWidth) return;
+        input.style.height = 'auto';
+        input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
+    }
 
     async function writeClipboardText(text) {
         if (typeof window.JEVEXA_COPY_TO_CLIPBOARD === 'function') {

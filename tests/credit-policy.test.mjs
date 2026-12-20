@@ -57,9 +57,9 @@ test("built tool pages have one active workspace, a disclaimer and no obsolete p
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("Content-Type"), "text/html; charset=utf-8");
     assert.equal(page.match(/class="tool-workspace"|id="chatbotWindow"/g)?.length, 1, route);
-    const workspace = page.split('id="supportModal"')[0];
-    assert.equal(workspace.match(/class="ai-disclaimer"/g)?.length, 1, route);
-    assert.ok(workspace.includes('<p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>'), route);
+    assert.ok(page.includes('<template id="aiNotice">'), route);
+    assert.equal(page.match(/class="ai-disclaimer"/g)?.length, 1, route);
+    assert.ok(page.includes('<p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>'), route);
     assert.doesNotMatch(page, /\bcr\b|18\.0x|\bmin\s+4\b|(?<![\d,])500\s+tokens/i);
   }
 });

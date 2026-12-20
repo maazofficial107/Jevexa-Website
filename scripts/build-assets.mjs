@@ -46,7 +46,7 @@ const JS_MODULES = [
 function stagePublicSite() {
   const output = path.join(rootDir, "dist");
   const fixedPages = ["index", "404", "about", "admin", "blog", "checkout", "contact",
-    "pricing", "privacy-policy", "refund-policy", "security", "service-delivery-policy", "terms"];
+    "pricing", "privacy-policy", "disclaimer", "refund-policy", "security", "service-delivery-policy", "terms"];
   const files = [
     ...fixedPages.map(page => `${page}.html`),
     "site.webmanifest", "robots.txt", "sitemap.xml", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",

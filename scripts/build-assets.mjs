@@ -6,6 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
+const ASSET_VERSION = "r34-20261220";
 
 async function loadEsbuild() {
   const candidates = [
@@ -78,8 +79,22 @@ function stagePublicSite() {
         .replace(/>\s{2,}</g, "> <")
         .replace(/__JEVEXA_HTML_KEEP_(\d+)__/g, (_, i) => preserved[Number(i)]);
       fs.writeFileSync(target, compact, "utf8");
+      const versionMatches = [...compact.matchAll(/\/assets\/[^"'&\s>]+\?v=([^"'&\s>]+)/g)];
+      for (const [, found] of versionMatches) {
+        if (found !== ASSET_VERSION) {
+          throw new Error(`Cache-bust version mismatch in ${file}: found ${found}, expected ${ASSET_VERSION}`);
+        }
+      }
     } else {
       fs.copyFileSync(path.join(rootDir, file), target);
+      if (file === "assets/js/script.min.js") {
+        const scriptOut = fs.readFileSync(target, "utf8");
+        for (const [, found] of scriptOut.matchAll(/\/assets\/[^"'&\s)]+\?v=([^"'&\s)]+)/g)) {
+          if (found !== ASSET_VERSION) {
+            throw new Error(`Cache-bust version mismatch in ${file}: found ${found}, expected ${ASSET_VERSION}`);
+          }
+        }
+      }
     }
   }
   console.log(`Staged ${files.length} public files in dist/.`);

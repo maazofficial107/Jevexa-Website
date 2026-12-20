@@ -14657,18 +14657,27 @@ body[data-tool-page="true"] #trust {
 }
 
 .ai-disclaimer {
-    max-width: 72ch;
     margin: .65rem auto;
     color: var(--text-muted);
-    font-size: clamp(.73rem, 1.4vw, .83rem);
+    font-size: clamp(.6875rem, 3vw, .83rem);
     line-height: 1.45;
     text-align: center;
-    text-wrap: pretty;
+    text-wrap: balance;
 }
+.tool-workspace:not(.open) .ai-disclaimer,
+.chatbot-window:not(.open) .ai-disclaimer,
+body:is(.workspace-open, .chat-modal-open) #pricing .ai-disclaimer,
+body:has(#supportModal:not([hidden])) :is(#pricing, .tool-workspace, .chatbot-window) .ai-disclaimer { display: none; }
 .chatbot-window .ai-disclaimer { margin: .25rem auto; padding-inline: .8rem; }
+@media (max-width: 480px) {
+    .ai-disclaimer { font-family: Arial, sans-serif; letter-spacing: -.02em; }
+    .support-ai-phase .ai-disclaimer { margin-inline: -.75rem; }
+}
 #chatbotWindow.open { transform: none; }
 #chatbotWindow .chat-select-menu:not([hidden]) { pointer-events: auto; min-width: min(224px, 94vw); }
 #chatCreditStatus { white-space: pre-wrap; }
 .service-used-credits-footer { gap: .4rem .85rem; flex-wrap: wrap; }
 .footer-bottom .socials { flex-wrap: wrap; align-items: center; max-width: 100%; }
 .social-handle { color: var(--text-muted); max-width: 36ch; font-size: .8rem; line-height: 1.5; }
+.social-profile { color: var(--text-muted); font-size: .875rem; padding: .65rem .25rem; }
+.social-profile:is(:hover, :focus-visible) { color: var(--primary-light); text-decoration: underline; }

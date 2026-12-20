@@ -34,6 +34,32 @@ function graph(html) {
   }).flat();
 }
 
+test("each public footer has the five official social links with safe new tabs", async () => {
+  const profiles = {
+    YouTube: "https://www.youtube.com/@JevexaAI",
+    Facebook: "https://www.facebook.com/jevexaai/",
+    Instagram: "https://www.instagram.com/jevexaai/",
+    TikTok: "https://www.tiktok.com/@jevexaai",
+    X: "https://x.com/jevexaai"
+  };
+  const files = (await readFile(new URL(".assetsignore", dist), "utf8"))
+    .split("\n").filter(line => line.endsWith(".html") && line !== "!/admin.html");
+  assert.ok(files.includes("!/index.html"));
+  for (const file of files) {
+    const html = await readFile(new URL(file.slice(2), dist), "utf8");
+    const footer = html.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/)?.[1];
+    assert.ok(footer, file);
+    const links = [...footer.matchAll(/<a\b([^>]*href="https:\/\/[^"]+"[^>]*)>([^<]+)<\/a>/g)];
+    assert.equal(links.length, Object.keys(profiles).length, file);
+    for (const [name, url] of Object.entries(profiles)) {
+      const attrs = links.find(link => link[2] === name)?.[1];
+      assert.ok(attrs?.includes('href="' + url + '"'), file + " " + name);
+      assert.match(attrs, /\btarget="_blank"/, file);
+      assert.match(attrs, /\brel="noopener noreferrer"/, file);
+    }
+  }
+});
+
 test("packaged sitemap covers every public route with one indexable canonical and matching structured data", async () => {
   const robots = (await page("/robots.txt")).html;
   assert.ok(robots.includes("Sitemap: " + SITE_URL + "/sitemap.xml"));

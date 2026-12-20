@@ -422,8 +422,13 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         };
       });
       const t1 = snap();
-      await new Promise(r => setTimeout(r, 380));
-      const t2 = snap();
+      // A busy headless browser can delay painting or sample the same pulse phase twice.
+      const deadline = performance.now() + 2000;
+      let t2;
+      do {
+        await new Promise(r => setTimeout(r, 100));
+        t2 = snap();
+      } while (t2.some((layer, i) => layer.transform === t1[i].transform) && performance.now() < deadline);
       const badgeAfter = badgeWrap ? getComputedStyle(badgeWrap, '::after') : null;
       const emptySheenAfter = document.querySelector('#chatEmptyState .chat-empty-emblem')
         ? getComputedStyle(document.querySelector('#chatEmptyState .chat-empty-emblem'), '::after')

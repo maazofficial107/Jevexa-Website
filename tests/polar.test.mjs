@@ -17,7 +17,7 @@ const env = {
 };
 const offers = [
   ["lite",500,4800,1000], ["pro",1500,14400,3500],
-  ["max",2900,27840,7500], ["ultra",4900,47040,15000]
+  ["max",2900,27800,7500], ["ultra",4900,47000,15000]
 ].flatMap(([plan,m,y,credits])=>["monthly","annual"].map((cycle,i)=>({
   plan, cycle, credits, cents:i?y:m, product:{id:randomUUID(), name:"Jevexa " + plan + " " + cycle,
     recurring_interval:i?"year":"month", recurring_interval_count:1, is_archived:false, is_recurring:true,

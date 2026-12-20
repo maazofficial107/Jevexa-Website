@@ -3864,10 +3864,10 @@ function setupCounterObserver() {
 const PRICING_CONFIG = Object.freeze({
     annualDiscountRate: 0.2,
     plans: Object.freeze({
-        starter: Object.freeze({ monthlyPrice: 5, annualEligible: true }),
-        pro: Object.freeze({ monthlyPrice: 15, annualEligible: true }),
-        business: Object.freeze({ monthlyPrice: 29, annualEligible: true }),
-        ultra: Object.freeze({ monthlyPrice: 49, annualEligible: true })
+        starter: Object.freeze({ monthlyPrice: 5, annualPrice: 48, annualEligible: true }),
+        pro: Object.freeze({ monthlyPrice: 15, annualPrice: 144, annualEligible: true }),
+        business: Object.freeze({ monthlyPrice: 29, annualPrice: 278, annualEligible: true }),
+        ultra: Object.freeze({ monthlyPrice: 49, annualPrice: 470, annualEligible: true })
     })
 });
 
@@ -3905,8 +3905,10 @@ function initializePackagePricing() {
             return;
         }
 
-        const annualEquivalent = plan.monthlyPrice * (1 - PRICING_CONFIG.annualDiscountRate);
-        const annualTotal = annualEquivalent * 12;
+        const annualTotal = Number.isFinite(plan.annualPrice)
+            ? plan.annualPrice
+            : Number((plan.monthlyPrice * (1 - PRICING_CONFIG.annualDiscountRate) * 12).toFixed(2));
+        const annualEquivalent = Number((annualTotal / 12).toFixed(2));
         amount.dataset.monthly = String(plan.monthlyPrice);
         amount.dataset.yearly = String(plan.annualEligible ? annualEquivalent : plan.monthlyPrice);
         amount.dataset.annualEligible = String(plan.annualEligible);

@@ -1485,7 +1485,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /data-original-monthly/);
   assert.match(html, /data-annual-price/);
   assert.match(html, /Subscriptions renew through Polar/);
-  assert.match(script, /monthlyPrice: 49, annualEligible: true/);
+  assert.match(script, /monthlyPrice: 49, annualPrice: 470, annualEligible: true/);
   assert.match(html, /Start free with 100 credits/);
   assert.match(html, /src="\/?assets\/logo\.svg" alt="JEVEXA AI"/);
   assert.match(html, /staticPreviewNotice/);
@@ -2121,22 +2121,22 @@ test("displayed package prices and credits match server-owned billing rules", as
   const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
   const plans = Object.values(PLANS_TRUTH).filter(p => p.monthlyPrice).map(p => [null, p.dbKey, p.name, p.monthlyPrice, p.monthlyCredits]);
   const frontendPlans = [...script.matchAll(
-    /(\w+): Object\.freeze\(\{ monthlyPrice: (\d+), annualEligible: (true|false) \}\)/g
+    /(\w+): Object\.freeze\(\{ monthlyPrice: (\d+), annualPrice: (\d+(?:\.\d+)?), annualEligible: (true|false) \}\)/g
   )];
   assert.equal(plans.length, 4);
   assert.equal(frontendPlans.length, 4);
   assert.match(script, /annualDiscountRate: 0\.2/);
-  assert.match(script, /plan\.monthlyPrice \* \(1 - PRICING_CONFIG\.annualDiscountRate\)/);
+  assert.match(script, /Number\.isFinite\(plan\.annualPrice\)/);
   assert.match(workerSource, /const ANNUAL_PACKAGE_DISCOUNT = 0\.2/);
   assert.match(workerSource, /getAnnualPackagePrice\(plan\)/);
   plans.forEach(([, planKey, , monthlyPrice, monthlyCredits]) => {
     const frontendPlan = frontendPlans.find(([, key]) => key === planKey);
+    const truthPlan = Object.values(PLANS_TRUTH).find((p) => p.dbKey === planKey);
     assert.ok(frontendPlan, `${planKey} frontend pricing config`);
     assert.equal(Number(frontendPlan[2]), Number(monthlyPrice), `${planKey} monthly amount`);
-    assert.equal(frontendPlan[3], "true", `${planKey} annual pricing is enabled`);
+    assert.equal(Number(frontendPlan[3]), Number(truthPlan.annualPrice), `${planKey} annual amount matches studio truth`);
+    assert.equal(frontendPlan[4], "true", `${planKey} annual pricing is enabled`);
     assert.ok(html.includes(`data-pricing-plan="${planKey}"`), `${planKey} pricing card`);
-    const annualTotal = Number((Number(monthlyPrice) * 12 * (1 - 0.2)).toFixed(2));
-    assert.equal(annualTotal, Number((Number(monthlyPrice) * 9.6).toFixed(2)), `${planKey} annual package applies exactly 20% off`);
     const monthlyCreditText = `${Number(monthlyCredits).toLocaleString()} credits monthly / ${Number(monthlyCredits * 12).toLocaleString()} credits annually`;
     assert.ok(html.includes(monthlyCreditText), `${planKey} credit package amounts`);
   });
@@ -2498,7 +2498,7 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
   assert.match(html, /15,000 credits monthly \/ 180,000 credits annually/);
   assert.match(html, /Deep Reasoning with Max Thinking/);
-  assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualEligible:\s*true\s*\}\)/);
+  assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualPrice:\s*470,\s*annualEligible:\s*true\s*\}\)/);
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
 });
 

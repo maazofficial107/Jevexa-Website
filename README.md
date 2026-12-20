@@ -47,7 +47,7 @@ The studio includes ten workspaces. Some operations require a signed-in account,
 Facebook • Instagram • X (Twitter) • LinkedIn • YouTube • Discord
 
 ### Other
-- Lite $5 monthly / $48 annual, Pro $15 / $144, Max $29 / $278.40, Ultra $49 / $470.40. Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans.
+- Lite $5 monthly / $48 annual, Pro $15 / $144, Max $29 / $278, Ultra $49 / $470. Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans.
 - 8 FAQ • Contact form • current platform availability status (no review claims)
 - Fully responsive
 

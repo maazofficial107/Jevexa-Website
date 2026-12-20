@@ -117,8 +117,8 @@ PRICING (facts — quote exactly):
 - Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Fast / Core Engine (1.0x), thinking OFF, web search disabled, 3 Team Admin seats.
 - Lite: $5 monthly package = 1,000 credits (annual package $48 = 12,000 credits, 20% off). Unlocks Pro Engine (2.5x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
 - Pro: $15 monthly package = 3,500 credits (annual $144 = 42,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (2.5x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +2 credits/search), 15 Team Admin seats.
-- Max: $29 monthly package = 7,500 credits (annual $278.40 = 90,000 credits, 20% off). Unlocks Deep Reasoning Engine (8.0x), High thinking, Real-Time Web Search (max 50 searches/day, +2 credits/search), 50 Team Admin seats.
-- Ultra: $49 monthly package = 15,000 credits (annual $470.40 = 180,000 credits, 20% off). Maximum Deep Reasoning, Max thinking depth, Real-Time Web Search (max 150 searches/day, +2 credits/search), 250 Team Admin seats.
+- Max: $29 monthly package = 7,500 credits (annual $278 = 90,000 credits, 20% off). Unlocks Deep Reasoning Engine (8.0x), High thinking, Real-Time Web Search (max 50 searches/day, +2 credits/search), 50 Team Admin seats.
+- Ultra: $49 monthly package = 15,000 credits (annual $470 = 180,000 credits, 20% off). Maximum Deep Reasoning, Max thinking depth, Real-Time Web Search (max 150 searches/day, +2 credits/search), 250 Team Admin seats.
 - AI Chat uses transparent token-weighted billing across Jevexa Core Engine (1.0x), Pro Engine (2.5x), and Deep Reasoning Engine (8.0x), with 1 credit per 1,000 Core tokens and a 0.1 credit minimum, plus attachment surcharges (+2 credits Image, +1 credit PDF, +1 credit ZIP) and +2 credits per completed web search.
 - Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage.
@@ -9119,7 +9119,7 @@ function generateContextualSupportResponse(message, history = []) {
       return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• Ya 'Talk to Human Agent' par click karke ticket bhejein.";
     }
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
-      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (2.5x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 7,500 credits/mo, Deep Reasoning (8.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Deep Reasoning, Web Search (150/day)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
+      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (2.5x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278/yr):** 7,500 credits/mo, Deep Reasoning (8.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470/yr):** 15,000 credits/mo, Deep Reasoning, Web Search (150/day)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 2.5x, Deep Reasoning 8.0x; Web Search +2 credits; Image +2 / PDF +1 / ZIP +1). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
@@ -9148,7 +9148,7 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|safepay|payfast/i.test(q)) {
-    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (2.5x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 7,500 credits/month, Deep Reasoning (8.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/month, Deep Reasoning, Max Thinking, Web Search (150/day)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
+    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (2.5x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Deep Reasoning (8.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Deep Reasoning, Max Thinking, Web Search (150/day)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
   }
 
   if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
@@ -9240,8 +9240,8 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
   * Free ($0): 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), Thinking Off, Web Search locked, up to 5 images (5 MB).
   * Lite ($5/mo, $48/yr): 1,000 credits/mo, Pro Engine (2.5x), Thinking Off, Images + PDF + ZIP unlocked.
   * Pro ($15/mo, $144/yr): 3,500 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +2 credits/search).
-  * Max ($29/mo, $278.40/yr): 7,500 credits/mo, Deep Reasoning Engine (8.0x), High/Max Thinking, Web Search (50/day).
-  * Ultra ($49/mo, $470.40/yr): 15,000 credits/mo, Deep Reasoning, Max Thinking, Web Search (150/day).
+  * Max ($29/mo, $278/yr): 7,500 credits/mo, Deep Reasoning Engine (8.0x), High/Max Thinking, Web Search (50/day).
+  * Ultra ($49/mo, $470/yr): 15,000 credits/mo, Deep Reasoning, Max Thinking, Web Search (150/day).
 - Credit billing: Token-weighted (1.0x / 2.5x / 8.0x) + Web Search (+2 credits/search) + attachments (+2 Image, +1 PDF, +1 ZIP). Used and remaining credits display after each response. Pending reservations can be checked in credit history. Escalate persistent holds to support.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
 - Human support: Click 'Talk to Human Agent', email support@jevexaai.com (Response within 24 hours, Mon–Sat). JEVEXA DOES list this public phone/WhatsApp number — never deny it or claim no phone number is available. Never claim to be human or invent policies or unverified payment processor names.`;
@@ -9522,6 +9522,7 @@ const BILLING_PLANS = Object.freeze(Object.fromEntries(
 ));
 
 function getAnnualPackagePrice(plan) {
+  if (Number.isFinite(plan?.annualPrice)) return plan.annualPrice;
   return Number((plan.monthlyPrice * 12 * (1 - ANNUAL_PACKAGE_DISCOUNT)).toFixed(2));
 }
 

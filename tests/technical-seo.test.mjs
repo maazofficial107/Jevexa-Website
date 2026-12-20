@@ -51,13 +51,16 @@ test("each public footer has the five official social links with safe new tabs",
     assert.ok(footer, file);
     assert.equal(footer.split('<a href="/disclaimer">AI Disclaimer</a>').length - 1, 1, file);
     assert.doesNotMatch(footer, /can make mistakes/, file);
-    const links = [...footer.matchAll(/<a\b([^>]*href="https:\/\/[^"]+"[^>]*)>([^<]+)<\/a>/g)];
+    const links = [...footer.matchAll(/<a\b([^>]*href="https:\/\/[^"]+"[^>]*)>([\s\S]*?)<\/a>/g)];
     assert.equal(links.length, Object.keys(profiles).length, file);
     for (const [name, url] of Object.entries(profiles)) {
-      const attrs = links.find(link => link[2] === name)?.[1];
-      assert.ok(attrs?.includes('href="' + url + '"'), file + " " + name);
-      assert.match(attrs, /\btarget="_blank"/, file);
-      assert.match(attrs, /\brel="noopener noreferrer"/, file);
+      const match = links.find(link => link[1].includes(`aria-label="JEVEXA on ${name}"`));
+      assert.ok(match, file + " " + name + " icon link");
+      const [ , attrs, inner ] = match;
+      assert.ok(attrs.includes('href="' + url + '"'), file + " " + name + " href");
+      assert.match(attrs, /\btarget="_blank"/, file + " " + name + " target");
+      assert.match(attrs, /\brel="noopener noreferrer"/, file + " " + name + " rel");
+      assert.match(inner, /^<svg\b[^>]*width="18"[^>]*height="18"[^>]*viewBox="0 0 24 24"[^>]*aria-hidden="true"[^>]*>[\s\S]*<\/svg>$/, file + " " + name + " uniform SVG logo");
     }
   }
 });

@@ -14789,7 +14789,14 @@ body[data-tool-page="true"] #trust {
 #chatbotWindow .chat-select-menu:not([hidden]) { pointer-events: auto; min-width: min(224px, 94vw); }
 #chatCreditStatus { white-space: pre-wrap; }
 .service-used-credits-footer { gap: .4rem .85rem; flex-wrap: wrap; }
-.footer-bottom .socials { flex-wrap: wrap; align-items: center; max-width: 100%; }
-.social-handle { color: var(--text-muted); max-width: 36ch; font-size: .8rem; line-height: 1.5; }
-.social-profile { color: var(--text-muted); font-size: .875rem; padding: .65rem .25rem; }
-.social-profile:is(:hover, :focus-visible) { color: var(--primary-light); text-decoration: underline; }
+.footer-bottom .socials { flex-wrap: wrap; align-items: center; gap: 10px; max-width: 100%; }
+.social-handle { color: var(--text-muted); max-width: 36ch; font-size: .8rem; line-height: 1.5; margin-right: 2px; white-space: nowrap; }
+.social-profile { color: var(--text-muted); padding: 0; flex: 0 0 38px; }
+.social-profile svg { width: 18px; height: 18px; display: block; flex-shrink: 0; }
+.social:is(:hover, :focus-visible),
+.social-profile:is(:hover, :focus-visible) { background: var(--gradient); color: #fff; border-color: transparent; transform: translateY(-3px); }
+.social:focus-visible,
+.social-profile:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+@media (max-width: 480px) {
+    .footer-bottom .social-handle { width: 100%; margin-right: 0; }
+}

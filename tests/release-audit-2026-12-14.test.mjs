@@ -318,7 +318,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
     assert.ok(footer.includes("Guest Tools (6)"), `${rel} footer missing Guest Tools`);
     assert.ok(footer.includes("Account Tools (4)"), `${rel} footer missing Account Tools`);
     assert.doesNotMatch(footer, /<h2>AI Tools<\/h2>/, `${rel} footer must not duplicate partial AI Tools block`);
-    assert.ok(footer.includes("@jevexaai ·"), `${rel} footer must include the official social handle`);
+    assert.ok(footer.includes("@jevexaai"), `${rel} footer must include the official social handle`);
     normalizedFooters.add(footer.replace(/\s+/g, " ").trim());
   }
   assert.equal(normalizedFooters.size, 1, "All 20 HTML footers must match cleanly");

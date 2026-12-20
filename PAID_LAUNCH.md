@@ -38,8 +38,8 @@ Sandbox webhook target
 | --- | --- | --- |
 | Lite (starter) | 5 / 1,000 | 48 / 12,000 |
 | Pro | 15 / 3,500 | 144 / 42,000 |
-| Max (business) | 29 / 7,500 | 278.40 / 90,000 |
-| Ultra | 49 / 15,000 | 470.40 / 180,000 |
+| Max (business) | 29 / 7,500 | 278 / 90,000 |
+| Ultra | 49 / 15,000 | 470 / 180,000 |
 
 Customer copy describes one payment. No recurring billing is implemented. The candidate dry build and both focused browser and pricing checks passed.
 

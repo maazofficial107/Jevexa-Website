@@ -6,8 +6,8 @@ The Worker serves [pricing](https://jevexaai.com/pricing) and [checkout](https:/
 | --- | ---: | ---: | ---: | ---: |
 | Lite (starter) | 5 | 48 | 1,000 | 12,000 |
 | Pro | 15 | 144 | 3,500 | 42,000 |
-| Max (business) | 29 | 278.40 | 7,500 | 90,000 |
-| Ultra | 49 | 470.40 | 15,000 | 180,000 |
+| Max (business) | 29 | 278 | 7,500 | 90,000 |
+| Ultra | 49 | 470 | 15,000 | 180,000 |
 
 ## One-time Boosts
 

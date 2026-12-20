@@ -122,8 +122,8 @@ test("Audit Truth: studio-truth.mjs defines consistent pricing, daily caps, and 
   assert.equal(PLANS_TRUTH.free.welcomeCredits, 100);
   assert.equal(PLANS_TRUTH.lite.annualPrice, 48);
   assert.equal(PLANS_TRUTH.pro.annualPrice, 144);
-  assert.equal(PLANS_TRUTH.max.annualPrice, 278.4);
-  assert.equal(PLANS_TRUTH.ultra.annualPrice, 470.4);
+  assert.equal(PLANS_TRUTH.max.annualPrice, 278);
+  assert.equal(PLANS_TRUTH.ultra.annualPrice, 470);
   assert.equal(JEVEXA_TRUTH.guestToolCount, 6);
   assert.equal(JEVEXA_TRUTH.lockedToolCount, 4);
   assert.equal(TOOLS_TRUTH.length, 10);
@@ -1265,16 +1265,13 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
       await evalJs(`new Promise((r) => {
         const start = Date.now();
         const poll = () => {
-          if (document.readyState === 'complete' && document.querySelector('.scroll-indicator') && document.querySelector('.hero-stats')) return r();
+          if (document.readyState === 'complete' && document.querySelector('.hero-stats') && document.getElementById('features')) return r();
           if (Date.now() - start > 8000) return r();
           setTimeout(poll, 40);
         };
         poll();
       })`);
-      if (!(await evalJs("!!document.querySelector('.scroll-indicator')"))) {
-        t.skip("The homepage no longer includes a scroll indicator");
-        return;
-      }
+      const hasScrollInd = await evalJs("!!document.querySelector('.scroll-indicator')");
       await evalJs(`(() => {
         document.documentElement.classList.add('jevexa-reduce-motion');
         const stats = document.querySelector('.hero-stats');
@@ -1295,9 +1292,9 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
         const stats = Array.from(document.querySelectorAll('.hero-stats .stat'));
         const si = document.querySelector('.scroll-indicator');
         const wheel = document.querySelector('.scroll-indicator .wheel');
-        const reduced = { si: getComputedStyle(si).animationName, wheel: getComputedStyle(wheel).animationName };
+        const reduced = si && wheel ? { si: getComputedStyle(si).animationName, wheel: getComputedStyle(wheel).animationName } : null;
         document.documentElement.classList.remove('jevexa-reduce-motion');
-        const active = { si: getComputedStyle(si).animationName, wheel: getComputedStyle(wheel).animationName };
+        const active = si && wheel ? { si: getComputedStyle(si).animationName, wheel: getComputedStyle(wheel).animationName } : null;
         return {
           vw: window.innerWidth,
           unifiedWallet: rect(stats[2]),
@@ -1313,19 +1310,26 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
       })()`);
 
       assert.equal(geo.overflowX, false, `${vp.name}: zero horizontal overflow`);
-      assert.ok(geo.scrollInd && geo.unifiedWallet && geo.features, `${vp.name}: elements must exist`);
-      assert.equal(rectsOverlap(geo.scrollInd, geo.unifiedWallet, 16), false, `${vp.name}: Scroll indicator must not crowd or overlap Unified Credit Wallet (${JSON.stringify(geo)})`);
-      assert.equal(rectsOverlap(geo.scrollInd, geo.heroStats, 16), false, `${vp.name}: Scroll indicator must not overlap hero-stats`);
-      assert.equal(rectsOverlap(geo.scrollInd, geo.heroVisual, 16), false, `${vp.name}: Scroll indicator must not overlap hero-visual`);
-      if (geo.telemetry) {
-        assert.equal(rectsOverlap(geo.scrollInd, geo.telemetry, 16), false, `${vp.name}: Scroll indicator must not overlap hero telemetry`);
+      assert.ok(geo.unifiedWallet && geo.heroStats && geo.features, `${vp.name}: hero elements must exist`);
+      if (hasScrollInd) {
+        assert.ok(geo.scrollInd, `${vp.name}: scroll indicator rect must exist`);
+        assert.equal(rectsOverlap(geo.scrollInd, geo.unifiedWallet, 16), false, `${vp.name}: Scroll indicator must not crowd or overlap Unified Credit Wallet (${JSON.stringify(geo)})`);
+        assert.equal(rectsOverlap(geo.scrollInd, geo.heroStats, 16), false, `${vp.name}: Scroll indicator must not overlap hero-stats`);
+        assert.equal(rectsOverlap(geo.scrollInd, geo.heroVisual, 16), false, `${vp.name}: Scroll indicator must not overlap hero-visual`);
+        if (geo.telemetry) {
+          assert.equal(rectsOverlap(geo.scrollInd, geo.telemetry, 16), false, `${vp.name}: Scroll indicator must not overlap hero telemetry`);
+        }
+        assert.ok(geo.scrollInd.top - geo.unifiedWallet.bottom >= 32, `${vp.name}: Scroll indicator must sit >= 32px below Unified Credit Wallet (got ${geo.scrollInd.top - geo.unifiedWallet.bottom}px)`);
+        assert.ok(geo.features.top - geo.scrollInd.bottom >= 32, `${vp.name}: Scroll indicator must sit >= 32px above #features (got ${geo.features.top - geo.scrollInd.bottom}px)`);
+        assert.equal(geo.reduced.si, "none", `${vp.name}: reduced-motion must disable scrollBounce`);
+        assert.equal(geo.reduced.wheel, "none", `${vp.name}: reduced-motion must disable wheelScroll`);
+        assert.equal(geo.active.si, "scrollBounce", `${vp.name}: normal motion runs scrollBounce`);
+        assert.equal(geo.active.wheel, "wheelScroll", `${vp.name}: normal motion runs wheelScroll`);
+      } else {
+        assert.equal(rectsOverlap(geo.heroStats, geo.heroVisual, 0), false, `${vp.name}: hero-stats must not overlap hero-visual`);
+        assert.ok(geo.features.top - geo.unifiedWallet.bottom >= 32, `${vp.name}: #features must sit >= 32px below Unified Credit Wallet (got ${geo.features.top - geo.unifiedWallet.bottom}px)`);
+        assert.equal(geo.scrollInd, null, `${vp.name}: no orphaned scroll indicator should exist when removed`);
       }
-      assert.ok(geo.scrollInd.top - geo.unifiedWallet.bottom >= 32, `${vp.name}: Scroll indicator must sit >= 32px below Unified Credit Wallet (got ${geo.scrollInd.top - geo.unifiedWallet.bottom}px)`);
-      assert.ok(geo.features.top - geo.scrollInd.bottom >= 32, `${vp.name}: Scroll indicator must sit >= 32px above #features (got ${geo.features.top - geo.scrollInd.bottom}px)`);
-      assert.equal(geo.reduced.si, "none", `${vp.name}: reduced-motion must disable scrollBounce`);
-      assert.equal(geo.reduced.wheel, "none", `${vp.name}: reduced-motion must disable wheelScroll`);
-      assert.equal(geo.active.si, "scrollBounce", `${vp.name}: normal motion runs scrollBounce`);
-      assert.equal(geo.active.wheel, "wheelScroll", `${vp.name}: normal motion runs wheelScroll`);
     }
   } finally {
     try { ws?.close(); } catch { /* ignore */ }

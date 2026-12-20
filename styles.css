@@ -6350,6 +6350,9 @@ body.chat-is-resizing {
     color: #94a3b8;
 }
 
+html:has(body.chat-modal-open) {
+    overflow: hidden;
+}
 body.workspace-open,
 body.chat-modal-open,
 body.coming-soon-open {
@@ -14446,7 +14449,7 @@ h3[id],
 }
 .chat-input-area #chatInput {
     min-width: 0;
-    max-height: clamp(44px, calc(var(--vvh, 100dvh) * .2), 140px);
+    max-height: clamp(48px, calc(var(--vvh, 100dvh) * .24), 180px);
 }
 .chat-attachment-list {
     max-height: clamp(44px, calc(var(--vvh, 100dvh) * .12), 96px);
@@ -14990,7 +14993,7 @@ html[data-jevexa-theme="light"] .social-profile:is(:hover, :focus-visible) {
 }
 #chatbotWindow .chat-input-area textarea {
     min-height: 28px;
-    max-height: 148px;
+    max-height: 180px;
     padding: 3px 2px;
     font-size: 14.5px;
     line-height: 1.5;

@@ -490,7 +490,7 @@ test("Chat controls expose visible upgrade recovery, desktop tap targets, and re
   assert.match(indexHtml, /id="critical-upgrade-modal-state">#upgradeModal\.is-open\{display:grid!important\}<\/style>/);
   assert.match(creditsJs, /function getChatRecoveryMessage\(error, fallback\)/);
   assert.match(creditsJs, /Could not connect to Jevexa AI\. Your message is back in the composer/);
-  assert.match(creditsJs, /conversation\.splice\(guestUserIndex, 1\)/);
+  assert.match(creditsJs, /setUserMessageSendStatus\(userMsgIndex, 'failed'/);
   assert.match(creditsJs, /else if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
   assert.match(scriptJs, /if \(!card\) return;/);
 });

@@ -550,7 +550,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
           noticeScrollWidth: notice.scrollWidth,
           noticeFontSize: getComputedStyle(notice).fontSize,
           titleFits: title.scrollWidth <= title.clientWidth + 1,
-          bounded: input.clientHeight <= 140 && input.scrollHeight > input.clientHeight,
+          bounded: input.clientHeight <= 180 && input.scrollHeight > input.clientHeight,
           fits: main.scrollHeight <= main.clientHeight + 1 && main.scrollWidth <= main.clientWidth + 1 &&
             dock.scrollWidth <= dock.clientWidth + 1 && notice.getBoundingClientRect().bottom <= innerHeight
         };

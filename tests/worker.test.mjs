@@ -2526,7 +2526,7 @@ test("reservation status lookup, endpoint routing and resilient chat response", 
   assert.match(content, /\/api\/credits\/reconcile/);
   assert.match(credits, /AI chat • Online/);
   assert.match(html, /id="chatbotStatusText"/);
-  assert.match(credits, /showTyping\(\)/);
+  assert.match(credits, /showTyping\(/);
   assert.match(credits, /appendMessage\(displayText, true/);
   assert.match(credits, /generateChatbotGuestReply\(displayText\)/);
 
@@ -5525,7 +5525,7 @@ test("Client Hardening: User recovery, prompt preservation, and transient retrie
   assert.match(scriptCode, /const cleanHash = hash\.length > 1 && hash\.endsWith\('\/'\) \? hash\.slice\(0, -1\) : hash;/);
 
   // credits.js restores user message into input on connection interruption so input is never lost
-  assert.match(creditsCode, /if \(input && !input\.value && displayText\) \{\s*input\.value = displayText;/);
+  assert.match(creditsCode, /const restoreDraftIfEmpty = \(\) => \{\s*if \(input && !input\.value\.trim\(\) && text\) \{\s*input\.value = text;/);
 
   // content.js has retry loop for 5xx/network errors and user-friendly Retry button
   assert.match(contentCode, /for \(let attempt = 0; attempt < 2; attempt\+\+\)/);

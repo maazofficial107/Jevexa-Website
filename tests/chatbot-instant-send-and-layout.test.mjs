@@ -1,0 +1,393 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mkdtemp, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+
+const USER_ID = "55555555-5555-5555-5555-555555555555";
+const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+
+function findBrowserExecutable() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium"
+  ].filter(Boolean);
+  return candidates.find(p => fs.existsSync(p)) || null;
+}
+
+class CdpClient {
+  constructor(wsUrl) { this.wsUrl = wsUrl; this.id = 1; this.pending = new Map(); }
+  async connect() {
+    this.ws = new WebSocket(this.wsUrl);
+    await new Promise((res, rej) => { this.ws.addEventListener("open", res, { once: true }); this.ws.addEventListener("error", rej, { once: true }); });
+    this.ws.addEventListener("message", evt => {
+      const m = JSON.parse(evt.data);
+      if (m.id && this.pending.has(m.id)) {
+        const { res, rej } = this.pending.get(m.id);
+        this.pending.delete(m.id);
+        if (m.error) rej(new Error(m.error.message || "CDP error")); else res(m.result);
+      }
+    });
+  }
+  send(method, params = {}) {
+    const id = this.id++;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((res, rej) => this.pending.set(id, { res, rej }));
+  }
+  async eval(expression) {
+    const r = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result?.value;
+  }
+  close() { this.ws?.close(); }
+}
+
+test("Chatbot instant optimistic send, guards, failed rollback/retry & responsive composer", async (t) => {
+  const browserBin = findBrowserExecutable();
+  if (!browserBin) { t.skip("No Chromium/Edge available"); return; }
+
+  const userDataDir = await mkdtemp(path.join(os.tmpdir(), "jevexa-instant-send-"));
+  const mime = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json"
+  };
+
+  let chatRequests = 0;
+  let shouldFailNext = false;
+  let currentBalance = 1500;
+
+  const mockSupabase = `
+    window.supabase = { createClient() {
+      const user = { id: "${USER_ID}", email: "qa@jevexaai.com", user_metadata: { full_name: "QA Tester" } };
+      const sess = { access_token: "tok-instant", expires_at: Math.floor(Date.now()/1000)+3600, user };
+      return {
+        auth: {
+          async getSession() { return { data: { session: sess }, error: null }; },
+          async getUser() { return { data: { user }, error: null }; },
+          onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; }
+        },
+        from() {
+          return {
+            select() { return this; }, eq() { return this; }, order() { return this; }, limit() { return this; }, in() { return this; },
+            async maybeSingle() { return { data: { plan: "pro", balance: ${currentBalance} }, error: null }; }
+          };
+        }
+      };
+    }};
+  `;
+
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://127.0.0.1");
+    if (u.pathname === "/config.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript" });
+      return res.end('window.JEVEXA_SUPABASE_CONFIG = { url: "https://byopcuspgnhwsrmsxqvm.supabase.co", anonKey: "anon-instant", turnstileEnabled: false, turnstileAuthEnabled: false, imageGenerationEnabled: false };');
+    }
+    if (u.pathname === "/api/config") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({
+        supabaseUrl: "https://byopcuspgnhwsrmsxqvm.supabase.co",
+        supabaseAnonKey: "anon-instant",
+        turnstileEnabled: false,
+        turnstileAuthEnabled: false,
+        imageGenerationEnabled: false
+      }));
+    }
+    if (u.pathname === "/vendor/supabase.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript" });
+      return res.end(mockSupabase);
+    }
+    if (u.pathname === "/api/chat/sessions" || u.pathname === "/api/chat/memories") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ sessions: [], memories: [] }));
+    }
+    if (u.pathname === "/api/credits/me" || u.pathname === "/api/account/summary") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ balance: currentBalance, plan: "pro", tier: "pro", credits: currentBalance }));
+    }
+    if (u.pathname === "/api/chat" && req.method === "POST") {
+      chatRequests += 1;
+      if (shouldFailNext) {
+        shouldFailNext = false;
+        res.writeHead(503, { "Content-Type": "application/json" });
+        return res.end(JSON.stringify({ error: "Upstream temporarily busy", released: true }));
+      }
+      currentBalance = Number((currentBalance - 0.1).toFixed(1));
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+      setTimeout(() => {
+        res.write(`event: token\ndata: ${JSON.stringify({ text: "Instant reply." })}\n\n`);
+        res.write(`event: done\ndata: ${JSON.stringify({ reply: "Instant reply.", tier: "lite", creditsUsed: 0.1, remainingCredits: currentBalance, modelName: "Core Engine" })}\n\n`);
+        res.end();
+      }, 60);
+      return;
+    }
+    if (u.pathname.startsWith("/api/")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ ok: true }));
+    }
+    const rel = (u.pathname === "/" || u.pathname.startsWith("/tools/")) ? "index.html" : u.pathname.replace(/^\/+/, "");
+    const filePath = path.join(projectRoot, "dist", rel);
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      let body = fs.readFileSync(filePath);
+      if (rel === "index.html") {
+        body = Buffer.from(
+          body.toString("utf8")
+            .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2[^"']*/g, "/vendor/supabase.js")
+            .replace(/<\/head>/i, '<script src="/config.js"></script><script src="/vendor/supabase.js"></script></head>')
+        );
+      }
+      res.writeHead(200, { "Content-Type": mime[path.extname(filePath)] || "application/octet-stream" });
+      return res.end(body);
+    }
+    res.writeHead(404);
+    res.end("Not found");
+  });
+
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const chrome = spawn(browserBin, [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank"
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  const wsUrl = await new Promise((resolve, reject) => {
+    let buf = "";
+    const timer = setTimeout(() => reject(new Error("Chrome startup timeout")), 15000);
+    chrome.stderr.on("data", d => {
+      buf += d.toString();
+      const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (m) { clearTimeout(timer); resolve(m[1]); }
+    });
+  });
+
+  const targets = await (await fetch(wsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
+  const cdp = new CdpClient(targets.find(x => x.type === "page").webSocketDebuggerUrl);
+  await cdp.connect();
+  try {
+    await cdp.send("Network.enable");
+    await cdp.send("Network.setBlockedURLs", { urls: ["https://*"] });
+    await cdp.send("Page.enable");
+
+    const loadChat = async (w, h, mobile) => {
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      await cdp.send("Page.navigate", { url: `${baseUrl}/tools/ai-chatbot` });
+      const deadline = Date.now() + 12000;
+      while (Date.now() < deadline) {
+        const ok = await cdp.eval(`Boolean(document.getElementById('chatbotWindow')?.classList.contains('open') && document.getElementById('chatInput'))`);
+        if (ok) break;
+        await new Promise(r => setTimeout(r, 50));
+      }
+      await cdp.eval(`
+        document.querySelectorAll('link[href*="chat-flagship"]').forEach(l => { l.media = 'all'; });
+        new Promise(r => setTimeout(r, 350));
+      `);
+    };
+
+    // 1. Responsive checks across all 5 requested viewports
+    const viewports = [
+      [320, 568, true],
+      [390, 844, true],
+      [768, 1024, false],
+      [1366, 768, false],
+      [1920, 1080, false]
+    ];
+    for (const [w, h, mobile] of viewports) {
+      await loadChat(w, h, mobile);
+      const m = await cdp.eval(`(() => {
+        const win = document.getElementById('chatbotWindow');
+        const main = win.querySelector('.chat-main');
+        const dock = win.querySelector('.chat-composer-dock');
+        const input = document.getElementById('chatInput');
+        const toolbar = win.querySelector('.chat-tier-controls');
+        const dr = dock.getBoundingClientRect();
+        const tr = input.getBoundingClientRect();
+        const controls = [...toolbar.querySelectorAll('button')].filter(b => b.offsetParent !== null);
+        const minTouch = Math.min(...controls.map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)));
+        return {
+          overflowX: document.documentElement.scrollWidth > window.innerWidth + 1 || win.scrollWidth > win.clientWidth + 1 || main.scrollWidth > main.clientWidth + 1,
+          controlOverflow: toolbar.scrollWidth > toolbar.clientWidth + 1,
+          textareaH: Math.round(tr.height),
+          bottomGap: Math.round(window.innerHeight - dr.bottom),
+          minTouch: Math.round(minTouch)
+        };
+      })()`);
+      assert.equal(m.overflowX, false, `No horizontal overflow at ${w}x${h}`);
+      assert.equal(m.controlOverflow, false, `No toolbar overflow at ${w}x${h}`);
+      assert.ok(m.textareaH >= 44 && m.textareaH <= 54, `Compact textarea height at ${w}x${h}: got ${m.textareaH}px`);
+      assert.ok(m.bottomGap <= 56, `Lower composer dock gap at ${w}x${h}: got ${m.bottomGap}px`);
+      if (mobile) {
+        assert.ok(m.minTouch >= 44, `Touch targets >= 44px on mobile ${w}x${h}: got ${m.minTouch}px`);
+      }
+    }
+
+    // 2. Signed-in instant optimistic send, Shift+Enter, IME guard, double-submit guard
+    await loadChat(1366, 768, false);
+    // Warm up auth session cache cleanly via SDK mock hook
+    await cdp.eval(`(async () => {
+      if (window.JEVEXA_SYNC_CHAT_AUTH) await window.JEVEXA_SYNC_CHAT_AUTH();
+      await new Promise(r => setTimeout(r, 150));
+    })()`);
+
+    // Shift+Enter must NOT submit
+    const shiftRes = await cdp.eval(`(() => {
+      const inp = document.getElementById('chatInput');
+      inp.value = 'Line 1';
+      inp.focus();
+      const evt = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true });
+      inp.dispatchEvent(evt);
+      return { defaultPrevented: evt.defaultPrevented, val: inp.value, userBubbles: document.querySelectorAll('#chatMessages .message.user').length };
+    })()`);
+    assert.equal(shiftRes.defaultPrevented, false, "Shift+Enter must allow newline");
+    assert.equal(shiftRes.userBubbles, 0);
+
+    // IME composing must NOT submit
+    const imeRes = await cdp.eval(`(() => {
+      const inp = document.getElementById('chatInput');
+      inp.value = '日本語';
+      const evt = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
+      inp.dispatchEvent(evt);
+      return { defaultPrevented: evt.defaultPrevented, val: inp.value, userBubbles: document.querySelectorAll('#chatMessages .message.user').length };
+    })()`);
+    assert.equal(imeRes.defaultPrevented, false, "IME composing Enter must not send");
+    assert.equal(imeRes.userBubbles, 0);
+
+    // Instant optimistic send + double-Enter prevention
+    const reqsBefore = chatRequests;
+    const sendRes = await cdp.eval(`(async () => {
+      const inp = document.getElementById('chatInput');
+      let tFetch = null;
+      const origFetch = window.fetch;
+      window.fetch = function(url) {
+        if (String(url).includes('/api/chat') && tFetch === null) tFetch = performance.now() - t0;
+        return origFetch.apply(this, arguments);
+      };
+      inp.value = 'Hello instant send!';
+      inp.style.height = '120px';
+      inp.focus();
+      const t0 = performance.now();
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const syncSnap = {
+        clearedSync: inp.value === '',
+        heightResetSync: inp.style.height === '',
+        bubbleCountSync: document.querySelectorAll('#chatMessages .message.user').length,
+        bubbleStatusSync: document.querySelector('#chatMessages .message.user')?.dataset?.sendStatus || null,
+        typingVisibleSync: Boolean(document.getElementById('typingMsg')),
+        bubbleSyncMs: Number((performance.now() - t0).toFixed(2))
+      };
+      // Second Enter immediately in same tick must be ignored by isSendingRef
+      inp.value = 'Duplicate attempt';
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await new Promise(r => setTimeout(r, 350));
+      window.fetch = origFetch;
+      return {
+        ...syncSnap,
+        fetchMs: tFetch !== null ? Number(tFetch.toFixed(2)) : null,
+        bubbleCountAfter: document.querySelectorAll('#chatMessages .message.user').length,
+        finalStatus: document.querySelector('#chatMessages .message.user')?.dataset?.sendStatus || 'sent'
+      };
+    })()`);
+    assert.equal(sendRes.clearedSync, true, "Textarea must clear synchronously on Enter");
+    assert.equal(sendRes.heightResetSync, true, "Textarea height must reset synchronously on Enter");
+    assert.equal(sendRes.bubbleCountSync, 1, "User bubble must append synchronously on Enter");
+    assert.equal(sendRes.bubbleStatusSync, "sending", "Optimistic bubble starts with status=sending");
+    assert.equal(sendRes.typingVisibleSync, true, "Thinking indicator must show synchronously on Enter");
+    assert.ok(sendRes.bubbleSyncMs < 16, `Bubble rendered in <16ms (got ${sendRes.bubbleSyncMs}ms)`);
+    assert.ok(sendRes.fetchMs !== null && sendRes.fetchMs < 35, `fetch('/api/chat') dispatched promptly without blocking awaits (got ${sendRes.fetchMs}ms)`);
+    console.log("INSTANT_SEND_METRICS:", JSON.stringify({
+      bubbleSyncMs: sendRes.bubbleSyncMs,
+      fetchMs: sendRes.fetchMs,
+      slowTurnstileBubbleSyncMs: null
+    }));
+    assert.equal(sendRes.bubbleCountAfter, 1, "Rapid double-Enter must not create duplicate bubble");
+    assert.equal(chatRequests - reqsBefore, 1, "Rapid double-Enter must dispatch exactly 1 /api/chat request");
+    assert.equal(sendRes.finalStatus, "sent", "Bubble transitions to sent after success");
+
+    // 3. Failed send rollback/retry without losing message or leaking credits
+    const balanceBeforeFail = currentBalance;
+    shouldFailNext = true;
+    const failRes = await cdp.eval(`(async () => {
+      const inp = document.getElementById('chatInput');
+      inp.value = 'Retry me after 503';
+      inp.focus();
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await new Promise(r => setTimeout(r, 300));
+      const userRows = document.querySelectorAll('#chatMessages .message.user');
+      const lastUser = userRows[userRows.length - 1];
+      return {
+        status: lastUser?.dataset?.sendStatus || null,
+        hasRetryBtn: Boolean(lastUser?.querySelector('[data-chat-action="retry-user"]')),
+        restoredDraft: inp.value,
+        userCount: userRows.length
+      };
+    })()`);
+    assert.equal(failRes.status, "failed", "Failed send marks user bubble failed");
+    assert.equal(failRes.hasRetryBtn, true, "Failed user bubble exposes Retry button");
+    assert.equal(failRes.restoredDraft, "Retry me after 503", "Draft restored so message is never lost");
+    assert.equal(currentBalance, balanceBeforeFail, "Credits must NOT be deducted on failed send");
+
+    // Click inline Retry -> succeeds cleanly without duplicating the failed user bubble
+    const retryRes = await cdp.eval(`(async () => {
+      const userRowsBefore = document.querySelectorAll('#chatMessages .message.user');
+      const btn = userRowsBefore[userRowsBefore.length - 1].querySelector('[data-chat-action="retry-user"]');
+      btn.click();
+      await new Promise(r => setTimeout(r, 350));
+      const userRowsAfter = document.querySelectorAll('#chatMessages .message.user');
+      const lastUser = userRowsAfter[userRowsAfter.length - 1];
+      return {
+        userCountBefore: userRowsBefore.length,
+        userCountAfter: userRowsAfter.length,
+        lastUserText: lastUser?.querySelector('.msg-body')?.textContent?.trim(),
+        lastStatus: lastUser?.dataset?.sendStatus || 'sent'
+      };
+    })()`);
+    assert.equal(retryRes.userCountAfter, retryRes.userCountBefore, "Retry must not duplicate the failed user message");
+    assert.equal(retryRes.lastUserText, "Retry me after 503");
+    assert.equal(retryRes.lastStatus, "sent", "Retried message settles as sent");
+
+    // 4. Slow Turnstile (250ms) still renders optimistic bubble synchronously in <16ms
+    const slowTsRes = await cdp.eval(`(async () => {
+      const origCfg = window.JEVEXA_SUPABASE_CONFIG;
+      const origTs = window.JEVEXA_REQUEST_TURNSTILE;
+      window.JEVEXA_SUPABASE_CONFIG = { ...origCfg, turnstileEnabled: true };
+      window.JEVEXA_REQUEST_TURNSTILE = () => new Promise(r => setTimeout(() => r('ts-ok'), 250));
+      const inp = document.getElementById('chatInput');
+      const beforeCount = document.querySelectorAll('#chatMessages .message.user').length;
+      inp.value = 'Slow Turnstile instant bubble';
+      const t0 = performance.now();
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const syncMs = Number((performance.now() - t0).toFixed(2));
+      const afterSyncCount = document.querySelectorAll('#chatMessages .message.user').length;
+      const typingNow = Boolean(document.getElementById('typingMsg'));
+      await new Promise(r => setTimeout(r, 500));
+      window.JEVEXA_SUPABASE_CONFIG = origCfg;
+      window.JEVEXA_REQUEST_TURNSTILE = origTs;
+      return { syncMs, addedSync: afterSyncCount - beforeCount, typingNow };
+    })()`);
+    assert.equal(slowTsRes.addedSync, 1, "Bubble renders immediately even when Turnstile takes 250ms");
+    assert.equal(slowTsRes.typingNow, true, "Typing indicator renders immediately while Turnstile runs");
+    assert.ok(slowTsRes.syncMs < 16, `Bubble rendered in <16ms under slow Turnstile (got ${slowTsRes.syncMs}ms)`);
+    console.log("SLOW_TURNSTILE_SYNC_MS:", slowTsRes.syncMs);
+  } finally {
+    cdp.close();
+    chrome.kill();
+    server.close();
+    await rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+});

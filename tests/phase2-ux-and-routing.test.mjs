@@ -94,5 +94,5 @@ test("Phase 2 Content, Connectivity & Chat Layout: char warning, resend verify, 
 
   const css = readFileSync("chat-flagship.css", "utf8");
   assert.match(css, /Spacious Responsive Breathing Room/);
-  assert.match(css, /margin-bottom:\s*max\(12px,\s*env\(safe-area-inset-bottom\)\)/);
+  assert.match(css, /max\(5px,\s*env\(safe-area-inset-bottom\)\)/);
 });

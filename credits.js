@@ -56,6 +56,11 @@
     }
     const maxRenderedMessages = 32;
     let sending = false;
+    const isSendingRef = { current: false };
+    function setSendingLock(active) {
+        sending = Boolean(active);
+        isSendingRef.current = sending;
+    }
     let ambiguousRequestId = null;
     const conversation = [];
     let chatSessions = [];
@@ -3860,6 +3865,29 @@
         const meta = arguments[0] || null;
         const actions = document.createElement('div');
         actions.className = 'chat-message-actions chat-user-actions';
+        if (meta?.sendStatus === 'sending') {
+            const pill = document.createElement('span');
+            pill.className = 'chat-send-status-pill is-sending';
+            pill.setAttribute('role', 'status');
+            pill.setAttribute('aria-live', 'polite');
+            pill.textContent = 'Sending…';
+            actions.appendChild(pill);
+        } else if (meta?.sendStatus === 'failed') {
+            const pill = document.createElement('span');
+            pill.className = 'chat-send-status-pill is-failed';
+            pill.setAttribute('role', 'alert');
+            pill.textContent = meta?.sendError ? 'Failed' : 'Not sent';
+            if (meta?.sendError) pill.title = String(meta.sendError).slice(0, 200);
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'chat-action-btn chat-user-retry-btn';
+            retry.dataset.chatAction = 'retry-user';
+            retry.dataset.retryPrompt = String(meta?.retryPrompt || '').slice(0, 12000);
+            retry.setAttribute('aria-label', 'Retry sending message');
+            retry.title = 'Retry message';
+            retry.innerHTML = '<i class="fas fa-arrow-rotate-left" aria-hidden="true"></i><span>Retry</span>';
+            actions.append(pill, retry);
+        }
         const ts = buildTimestampElement(meta);
         if (ts) actions.appendChild(ts);
         const copy = document.createElement('button');
@@ -3878,6 +3906,40 @@
         edit.innerHTML = '<i class="fas fa-pen" aria-hidden="true"></i><span>Edit</span>';
         actions.append(copy, edit);
         return actions;
+    }
+
+    function setUserMessageSendStatus(index, status, { errorText = '', retryPrompt = '' } = {}) {
+        if (!Number.isInteger(index) || index < 0) return;
+        const msg = conversation[index];
+        if (msg && msg.role === 'user') {
+            msg.meta = msg.meta && typeof msg.meta === 'object' ? msg.meta : {};
+            if (status === 'sent') {
+                delete msg.meta.sendStatus;
+                delete msg.meta.sendError;
+                delete msg.meta.retryPrompt;
+            } else {
+                msg.meta.sendStatus = status;
+                if (errorText) msg.meta.sendError = String(errorText).slice(0, 240);
+                else delete msg.meta.sendError;
+                if (retryPrompt) msg.meta.retryPrompt = String(retryPrompt).slice(0, 12000);
+            }
+        }
+        const row = messages?.querySelector(`.message.user[data-message-index="${index}"]`);
+        if (!row) return;
+        if (status === 'sent') {
+            row.removeAttribute('data-send-status');
+            row.classList.remove('is-sending', 'is-failed');
+        } else {
+            row.dataset.sendStatus = status;
+            row.classList.toggle('is-sending', status === 'sending');
+            row.classList.toggle('is-failed', status === 'failed');
+        }
+        const col = row.querySelector('.msg-user-col');
+        const oldActions = col?.querySelector('.chat-user-actions');
+        if (col && oldActions) {
+            const nextMeta = msg?.meta || (status === 'sent' ? null : { sendStatus: status, sendError: errorText, retryPrompt });
+            oldActions.replaceWith(buildUserActionButtons(nextMeta));
+        }
     }
 
     function buildBotActionButtons(meta = null) {
@@ -4581,7 +4643,9 @@
     function appendMessage(text, user = false, index = conversation.length, meta = null, options = {}) {
         if (!messages) return;
         const row = document.createElement('div');
-        row.className = `message ${user ? 'user' : 'bot'}${meta?.isError ? ' is-error' : ''}`;
+        const sendStatus = user && meta?.sendStatus ? String(meta.sendStatus) : '';
+        row.className = `message ${user ? 'user' : 'bot'}${meta?.isError ? ' is-error' : ''}${sendStatus ? ` is-${sendStatus}` : ''}`;
+        if (sendStatus) row.dataset.sendStatus = sendStatus;
         row.dataset.messageIndex = String(index);
         const avatar = document.createElement('div');
         avatar.className = 'msg-avatar';
@@ -4823,7 +4887,7 @@
         activeChatRequestId = null;
         removeTyping();
         removeImageProgressCard();
-        sending = false;
+        setSendingLock(false);
         if (sendButton) {
             sendButton.disabled = false;
             sendButton.classList.remove('chat-stop-btn');
@@ -4836,7 +4900,7 @@
     }
     window.abortChatRequest = abortInFlightChatRequest;
 
-    function showTyping() {
+    function showTyping(options = {}) {
         if (!messages) return;
         removeTyping();
 
@@ -4871,7 +4935,7 @@
             </div>
         `;
         messages.appendChild(typing);
-        scrollChatToBottom(false);
+        if (!options?.skipScroll) scrollChatToBottom(false);
 
         clearTypingTimers();
 
@@ -5317,8 +5381,8 @@
     if (!getPersistedUserId()) void syncGuestChatIndicator();
 
     async function handleSend() {
-        if (sending) {
-            abortInFlightChatRequest();
+        if (isSendingRef.current || sending) {
+            return;
         }
         const text = input?.value.trim();
         if (!text && pendingAttachments.length === 0) return;
@@ -5340,10 +5404,142 @@
             return;
         }
 
-        // Fast-path: use cached fresh auth session synchronously so signed-in sends commit
-        // the optimistic user bubble + typing indicator in <5ms instead of stalling behind
-        // Supabase auth lock / session roundtrips.
+        // Fast-path: read cached fresh auth session synchronously so we commit the
+        // optimistic user bubble, clear the composer, and show the thinking indicator
+        // in the SAME synchronous tick (<16ms) before any async auth/Turnstile work.
         let session = getCachedFreshSession();
+        const rawAttachments = pendingAttachments.map(item => ({ ...item }));
+        const hasPersistedUser = Boolean(getPersistedUserId());
+
+        // Synchronous pre-flight gates before committing an optimistic bubble:
+        if (session) {
+            const isPaidNow = isPaidPlanActive();
+            if (!isPaidNow && rawAttachments.some(item => !item.type.startsWith('image/'))) {
+                setStatus('PDF and ZIP uploads require a Paid plan. Upgrade to unlock document and archive files.', true);
+                if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
+                    window.JEVEXA_SHOW_UPGRADE_MODAL('Lite', 'PDF & ZIP file uploads', attachButton);
+                }
+                return;
+            }
+        } else if (!hasPersistedUser) {
+            const triesUsedNow = getGuestChatTriesUsed();
+            const isPaidFeatureNow = (tierSelect?.value && tierSelect.value !== 'lite') || rawAttachments.length > 0 || Boolean(webSearchEnabled);
+            if (triesUsedNow >= GUEST_CHAT_MAX_TRIES || isPaidFeatureNow) {
+                if (typeof window.storePendingServiceIntent === 'function') {
+                    window.storePendingServiceIntent('chatbot');
+                }
+                const promptMsg = isPaidFeatureNow && triesUsedNow < GUEST_CHAT_MAX_TRIES
+                    ? 'Sign in or create a free account for 100 credits to use attachments, web search, or higher engines.'
+                    : 'You have used all 3 free guest chat tries! Create a free account for 100 welcome credits.';
+                if (typeof window.showToast === 'function') window.showToast(promptMsg);
+                setStatus(promptMsg, true);
+                if (typeof window.openAuthModal === 'function') window.openAuthModal('signup');
+                else if (typeof window.openLogin === 'function') window.openLogin();
+                return;
+            }
+        }
+
+        // --- SYNCHRONOUS OPTIMISTIC SEND COMMIT (same tick, zero awaits) ---
+        const attachments = rawAttachments;
+        const displayText = text || `Attached: ${attachments.map(item => item.name).join(', ')}`;
+        const retryPromptText = text || displayText;
+        const selectedTier = tierSelect?.value || 'lite';
+        const storedAttMeta = attachments.map(att => ({
+            fileName: att.name,
+            mimeType: att.type,
+            sizeBytes: att.size || 0,
+            category: att.type === 'application/pdf' ? 'pdf' : (att.type?.startsWith('image/') ? 'image' : 'export')
+        }));
+        const optimisticAttMeta = attachments.map(att => ({
+            fileName: att.name,
+            mimeType: att.type,
+            sizeBytes: att.size || 0,
+            category: att.type === 'application/pdf' ? 'pdf' : (att.type?.startsWith('image/') ? 'image' : 'export'),
+            ...(att.type?.startsWith('image/') && isValidGeneratedImageDataUrl(att.data) ? { previewUrl: att.data } : {})
+        }));
+        const userMeta = {
+            createdAt: Date.now(),
+            sendStatus: 'sending',
+            retryPrompt: retryPromptText,
+            ...(storedAttMeta.length > 0 ? { attachments: storedAttMeta } : {})
+        };
+
+        // Lock synchronously right away so rapid double-Enter never double-submits
+        setSendingLock(true);
+        userScrolledUpDuringStream = false;
+        if (sendButton) {
+            sendButton.disabled = false;
+            sendButton.classList.add('chat-stop-btn');
+            sendButton.setAttribute('aria-label', 'Stop generation');
+            sendButton.title = 'Stop generation';
+            sendButton.innerHTML = '<i class="fas fa-square" aria-hidden="true"></i>';
+        }
+        if (input) input.disabled = true;
+        if (attachButton) attachButton.disabled = true;
+
+        // Clear composer & reset textarea height immediately
+        if (input) {
+            input.value = '';
+            input.style.height = '';
+        }
+        pendingAttachments.length = 0;
+        renderAttachments();
+
+        // Append optimistic user message bubble immediately with status: "sending"
+        conversation.push({
+            role: 'user',
+            text: displayText,
+            meta: userMeta
+        });
+        trimConversationToMax(100);
+        const userMsgIndex = conversation.length - 1;
+        appendMessage(displayText, true, userMsgIndex, {
+            createdAt: userMeta.createdAt,
+            sendStatus: 'sending',
+            retryPrompt: retryPromptText,
+            ...(optimisticAttMeta.length > 0 ? { attachments: optimisticAttMeta } : {})
+        }, { skipScroll: true });
+
+        // Show lightweight thinking / image-progress indicator in the same tick
+        if (isLikelyImagePrompt) {
+            showImageProgressCard(displayText);
+        } else {
+            showTyping({ skipScroll: true });
+        }
+        // Coalesce scroll-to-bottom into the next paint frame to avoid forced sync reflow before fetch dispatch
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => scrollChatToBottom(true));
+        } else {
+            scrollChatToBottom(true);
+        }
+        setStatus(formatMinimalStatus({ tier: selectedTier, webSearch: Boolean(isWebSearchAllowed() && webSearchEnabled) }));
+
+        const restoreDraftIfEmpty = () => {
+            if (input && !input.value.trim() && text) {
+                input.value = text;
+                input.style.height = '';
+                resizeChatInput();
+                updateComposerCreditEstimate();
+            }
+        };
+
+        const releaseComposerLock = () => {
+            setSendingLock(false);
+            if (sendButton) {
+                sendButton.disabled = false;
+                sendButton.classList.remove('chat-stop-btn');
+                sendButton.setAttribute('aria-label', 'Send message');
+                sendButton.title = 'Send message';
+                sendButton.innerHTML = '<i class="fas fa-paper-plane" aria-hidden="true"></i>';
+            }
+            if (input) {
+                input.disabled = false;
+                input.focus({ preventScroll: true });
+            }
+            if (attachButton) attachButton.disabled = false;
+        };
+
+        // Resolve session asynchronously ONLY if cache was cold (bubble is already painted!)
         if (!session) {
             try {
                 session = await getSession();
@@ -5354,16 +5550,21 @@
 
         if (!session) {
             const triesUsed = getGuestChatTriesUsed();
-            const isPaidFeature = (tierSelect?.value && tierSelect.value !== 'lite') || pendingAttachments.length > 0 || Boolean(webSearchEnabled);
+            const isPaidFeature = (selectedTier !== 'lite') || attachments.length > 0 || Boolean(webSearchEnabled);
             if (triesUsed >= GUEST_CHAT_MAX_TRIES || isPaidFeature) {
-                if (typeof window.storePendingServiceIntent === 'function') {
-                    window.storePendingServiceIntent('chatbot');
-                }
+                removeTyping();
+                removeImageProgressCard();
                 const promptMsg = isPaidFeature && triesUsed < GUEST_CHAT_MAX_TRIES
                     ? 'Sign in or create a free account for 100 credits to use attachments, web search, or higher engines.'
                     : 'You have used all 3 free guest chat tries! Create a free account for 100 welcome credits.';
+                setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: promptMsg, retryPrompt: retryPromptText });
+                restoreDraftIfEmpty();
+                if (typeof window.storePendingServiceIntent === 'function') {
+                    window.storePendingServiceIntent('chatbot');
+                }
                 if (typeof window.showToast === 'function') window.showToast(promptMsg);
                 setStatus(promptMsg, true);
+                releaseComposerLock();
                 if (typeof window.openAuthModal === 'function') window.openAuthModal('signup');
                 else if (typeof window.openLogin === 'function') window.openLogin();
                 return;
@@ -5371,20 +5572,12 @@
 
             // Bounded guest preview request via /api/guest/chat (no credits charged)
             const requestId = createRequestId();
-            const guestHistory = conversation.slice(-4).map(m => ({ role: m.role, text: m.text }));
-            conversation.push({ role: 'user', text });
-            trimConversationToMax(100);
-            const guestUserIndex = conversation.length - 1;
-            appendMessage(text, true, guestUserIndex);
-            if (input) { input.value = ''; input.style.height = 'auto'; }
-            showTyping();
+            const guestHistory = conversation.slice(0, userMsgIndex).slice(-4).map(m => ({ role: m.role, text: m.text }));
             setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
 
-            sending = true;
-            if (sendButton) sendButton.disabled = true;
-            if (input) input.disabled = true;
-
             const guestCtrl = new AbortController();
+            activeChatAbortController = guestCtrl;
+            activeChatRequestId = requestId;
             const guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
             try {
                 const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal);
@@ -5396,17 +5589,22 @@
                 });
                 const payload = await res.json().catch(() => ({}));
                 removeTyping();
+                removeImageProgressCard();
                 if (!res.ok) {
                     if (payload?.code === 'guest_limit_reached') {
                         setGuestChatTriesUsed(GUEST_CHAT_MAX_TRIES);
                         window.JEVEXA_SET_GUEST_TOOL_COUNT?.('chat', GUEST_CHAT_MAX_TRIES);
                         if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('chatbot');
-                        setStatus(payload.error || 'Free guest tries used! Sign up free for 100 welcome credits.', true);
+                        const limitMsg = payload.error || 'Free guest tries used! Sign up free for 100 welcome credits.';
+                        setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: limitMsg, retryPrompt: retryPromptText });
+                        restoreDraftIfEmpty();
+                        setStatus(limitMsg, true);
                         window.openAuthModal?.('signup');
                         return;
                     }
                     throw new Error(payload.error || 'Could not reach AI assistant right now.');
                 }
+                setUserMessageSendStatus(userMsgIndex, 'sent');
                 const nextUsed = setGuestChatTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
                 window.JEVEXA_SET_GUEST_TOOL_COUNT?.('chat', nextUsed);
                 const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - nextUsed);
@@ -5421,69 +5619,37 @@
                 setStatus(guestNote);
             } catch (err) {
                 removeTyping();
-                conversation.splice(guestUserIndex, 1);
-                messages?.querySelector(`.message[data-message-index="${guestUserIndex}"]`)?.remove();
-                if (input) {
-                    input.value = text;
-                    input.style.height = 'auto';
-                    input.dispatchEvent(new Event('input', { bubbles: true }));
-                }
+                removeImageProgressCard();
                 const recoveryMessage = getChatRecoveryMessage(err, 'Guest preview unavailable. Please try again.');
+                setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: recoveryMessage, retryPrompt: retryPromptText });
+                restoreDraftIfEmpty();
                 setStatus(recoveryMessage, true);
                 window.showToast?.(recoveryMessage);
             } finally {
                 clearTimeout(guestTimer);
-                sending = false;
-                if (sendButton) sendButton.disabled = false;
-                if (input) { input.disabled = false; input.focus({ preventScroll: true }); }
+                if (activeChatAbortController === guestCtrl) {
+                    activeChatAbortController = null;
+                    activeChatRequestId = null;
+                }
+                releaseComposerLock();
             }
             return;
         }
 
-        const attachments = pendingAttachments.map(item => ({ ...item }));
-        const displayText = text || `Attached: ${attachments.map(item => item.name).join(', ')}`;
-        const selectedTier = tierSelect?.value || 'lite';
+        // Gate non-image attachments for signed-in session that hydrated after optimistic commit
         const isPaid = isPaidPlanActive();
-
-        // Gate non-image attachments BEFORE mutating conversation or clearing composer
         if (!isPaid && attachments.some(item => !item.type.startsWith('image/'))) {
-            setStatus('PDF and ZIP uploads require a Paid plan. Upgrade to unlock document and archive files.', true);
+            removeTyping();
+            removeImageProgressCard();
+            const gateMsg = 'PDF and ZIP uploads require a Paid plan. Upgrade to unlock document and archive files.';
+            setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: gateMsg, retryPrompt: retryPromptText });
+            restoreDraftIfEmpty();
+            setStatus(gateMsg, true);
+            releaseComposerLock();
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                 window.JEVEXA_SHOW_UPGRADE_MODAL('Lite', 'PDF & ZIP file uploads', attachButton);
             }
             return;
-        }
-
-        // Only reconcile when a pending/interrupted credit request key actually exists
-        // (avoids an unnecessary async hop before optimistic UI commit on normal sends).
-        if (hasPendingCreditRequestKey(session.user.id)) {
-            try {
-                if (await reconcilePendingRequest(session)) {
-                    return;
-                }
-            } catch (_) {}
-        }
-
-        // Verify before clearing the user's draft, uploading history or reserving credit.
-        let turnstileToken;
-        if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true) {
-            if (activeChatAbortController || window.JEVEXA_IS_TURNSTILE_ACTIVE?.() || document.getElementById('securityCheckDialog')) return;
-            const verification = new AbortController();
-            activeChatAbortController = verification;
-            try {
-                turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE('chat', verification.signal);
-                if (!turnstileToken || verification.signal.aborted) return;
-                const fresh = await getSession();
-                if (verification.signal.aborted || fresh?.user?.id !== session.user.id) return;
-                session = fresh;
-            } catch (error) {
-                if (!verification.signal.aborted) {
-                    setStatus(error?.message?.startsWith('Security check ') ? error.message : 'Security check unavailable. Please try again.', true);
-                }
-                return;
-            } finally {
-                if (activeChatAbortController === verification) activeChatAbortController = null;
-            }
         }
 
         // Guarantee active session and user ID
@@ -5507,68 +5673,21 @@
             localStorage.setItem(activeChatKey(historyUserId), activeChatId);
         } catch (_) {}
 
-        // Setup unique AbortController and RequestId for this exact send
-        abortInFlightChatRequest();
-        const currentAbortController = new AbortController();
-        activeChatAbortController = currentAbortController;
-        const requestId = createRequestId();
-        activeChatRequestId = requestId;
-        userScrolledUpDuringStream = false;
-
-        sending = true;
-        if (sendButton) {
-            sendButton.disabled = false;
-            sendButton.classList.add('chat-stop-btn');
-            sendButton.setAttribute('aria-label', 'Stop generation');
-            sendButton.title = 'Stop generation';
-            sendButton.innerHTML = '<i class="fas fa-square" aria-hidden="true"></i>';
-        }
-        if (input) input.disabled = true;
-        if (attachButton) attachButton.disabled = true;
-
-        // Optimistically record user prompt in conversation and render user bubble immediately
-        // (with instant local attachment thumbnail previews that are stripped before persistence)
-        const storedAttMeta = attachments.map(att => ({
-            fileName: att.name,
-            mimeType: att.type,
-            sizeBytes: att.size || 0,
-            category: att.type === 'application/pdf' ? 'pdf' : (att.type?.startsWith('image/') ? 'image' : 'export')
-        }));
-        const optimisticAttMeta = attachments.map(att => ({
-            fileName: att.name,
-            mimeType: att.type,
-            sizeBytes: att.size || 0,
-            category: att.type === 'application/pdf' ? 'pdf' : (att.type?.startsWith('image/') ? 'image' : 'export'),
-            ...(att.type?.startsWith('image/') && isValidGeneratedImageDataUrl(att.data) ? { previewUrl: att.data } : {})
-        }));
-            const userMeta = {
-                createdAt: Date.now(),
-                ...(storedAttMeta.length > 0 ? { attachments: storedAttMeta } : {})
-            };
-            conversation.push({
-                role: 'user',
-                text: displayText,
-                meta: userMeta
-            });
-            trimConversationToMax(100);
-            const userMsgIndex = conversation.length - 1;
-            appendMessage(displayText, true, userMsgIndex, {
-                createdAt: userMeta.createdAt,
-                ...(optimisticAttMeta.length > 0 ? { attachments: optimisticAttMeta } : {})
-            });
-        if (input) {
-            input.value = '';
-            input.style.height = 'auto';
-        }
-        pendingAttachments.length = 0;
-        renderAttachments();
-
         // Defer synchronous localStorage serialization + single sidebar render until after the
         // optimistic bubble paints and /api/chat dispatches. Competing cloud PUT sync runs on
         // completion in persistConversation() so it never fights /api/chat for bandwidth.
         const activeSess = chatSessions.find(item => item.id === activeChatId);
         if (activeSess) {
-            activeSess.messages = conversation.slice(-100);
+            activeSess.messages = conversation.slice(-100).map(m => {
+                if (m?.role === 'user' && m?.meta?.sendStatus) {
+                    const cleanMeta = { ...m.meta };
+                    delete cleanMeta.sendStatus;
+                    delete cleanMeta.sendError;
+                    delete cleanMeta.retryPrompt;
+                    return { ...m, meta: cleanMeta };
+                }
+                return m;
+            });
             activeSess.updatedAt = Date.now();
             if (!activeSess.title || activeSess.title === 'New chat') {
                 activeSess.title = (text || 'New chat').slice(0, 48);
@@ -5583,12 +5702,78 @@
             renderChatHistory();
         }
 
-        if (isLikelyImagePrompt) {
-            showImageProgressCard(displayText);
-        } else {
-            showTyping();
+        // Only reconcile when a pending/interrupted credit request key actually exists
+        // (avoids an unnecessary async hop before /api/chat dispatch on normal sends).
+        if (hasPendingCreditRequestKey(session.user.id)) {
+            try {
+                if (await reconcilePendingRequest(session)) {
+                    removeTyping();
+                    removeImageProgressCard();
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Previous request still reconciling.', retryPrompt: retryPromptText });
+                    restoreDraftIfEmpty();
+                    releaseComposerLock();
+                    return;
+                }
+            } catch (_) {}
         }
-        setStatus(formatMinimalStatus({ tier: selectedTier, webSearch: Boolean(isWebSearchAllowed() && webSearchEnabled) }));
+
+        // Verify Turnstile (bubble & thinking indicator are ALREADY painted on screen!).
+        // Never deduct credits if security verification fails or is cancelled.
+        let turnstileToken;
+        if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true) {
+            if (window.JEVEXA_IS_TURNSTILE_ACTIVE?.() || document.getElementById('securityCheckDialog')) {
+                removeTyping();
+                removeImageProgressCard();
+                setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Security check already in progress.', retryPrompt: retryPromptText });
+                restoreDraftIfEmpty();
+                releaseComposerLock();
+                return;
+            }
+            const verification = new AbortController();
+            activeChatAbortController = verification;
+            try {
+                turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE('chat', verification.signal);
+                if (!turnstileToken || verification.signal.aborted) {
+                    removeTyping();
+                    removeImageProgressCard();
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Security check cancelled.', retryPrompt: retryPromptText });
+                    restoreDraftIfEmpty();
+                    return;
+                }
+                const fresh = getCachedFreshSession() || await getSession();
+                if (verification.signal.aborted || fresh?.user?.id !== session.user.id) {
+                    removeTyping();
+                    removeImageProgressCard();
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Session changed. Please retry.', retryPrompt: retryPromptText });
+                    restoreDraftIfEmpty();
+                    releaseComposerLock();
+                    return;
+                }
+                session = fresh;
+            } catch (error) {
+                if (!verification.signal.aborted) {
+                    const secMsg = error?.message?.startsWith('Security check ') ? error.message : 'Security check unavailable. Please try again.';
+                    setStatus(secMsg, true);
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: secMsg, retryPrompt: retryPromptText });
+                    restoreDraftIfEmpty();
+                } else {
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Security check cancelled.', retryPrompt: retryPromptText });
+                    restoreDraftIfEmpty();
+                }
+                removeTyping();
+                removeImageProgressCard();
+                releaseComposerLock();
+                return;
+            } finally {
+                if (activeChatAbortController === verification) activeChatAbortController = null;
+            }
+        }
+
+        // Setup unique AbortController and RequestId for this exact send
+        const currentAbortController = new AbortController();
+        activeChatAbortController = currentAbortController;
+        const requestId = createRequestId();
+        activeChatRequestId = requestId;
         const prevCreditsBeforeSend = getCachedRemainingCredits();
 
         try {
@@ -5615,6 +5800,7 @@
                 removeTyping();
                 const requiredPlanName = selectedTier === 'lite' ? 'Lite' : selectedTier === 'pro' ? 'Pro' : selectedTier === 'max' ? 'Max' : 'Ultra';
                 const warningMsg = `Not enough credits for this ${selectedTier.toUpperCase()} message. Minimum cost is ~${minRequiredFallback} credits; your balance is ${cachedBalance}. [View Upgrade Plans](/pricing) to top up.`;
+                setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Insufficient credits.', retryPrompt: retryPromptText });
                 setStatus(`This ${selectedTier.toUpperCase()} message requires at least ${minRequiredFallback} credits; your available balance is ${cachedBalance}. Choose a plan to continue.`, true);
                 conversation.push({ role: 'assistant', text: warningMsg });
                 trimConversationToMax(100);
@@ -5724,6 +5910,7 @@
                 } else {
                     removeTyping();
                 }
+                setUserMessageSendStatus(userMsgIndex, 'sent');
                 window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
                 const replyText = String(result.reply || streamedText || '').trim();
                 const creditUsage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result, { fallbackToLiveBalance: false });
@@ -5868,7 +6055,7 @@
                         activeChatAbortController = null;
                         activeChatRequestId = null;
                     }
-                    sending = false;
+                    setSendingLock(false);
                     if (sendButton) {
                         sendButton.disabled = false;
                         sendButton.classList.remove('chat-stop-btn');
@@ -5942,6 +6129,7 @@
                     return;
                 }
                 if (!Number.isInteger(error.status)) {
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Connection interrupted.', retryPrompt: retryPromptText });
                     window.JEVEXA_CONNECTIVITY?.reportNetworkFailure?.();
                     rememberPendingRequest(session, requestId);
                     setStatus('Connection interrupted — checking request status…');
@@ -5950,42 +6138,43 @@
                         const stillPending = await reconcilePendingRequest(session);
                         if (!stillPending) {
                             await refreshDisplayedCredits();
-                            if (input && !input.value && displayText) {
-                                input.value = displayText;
-                            }
+                            restoreDraftIfEmpty();
                         }
                     } catch {
                         rememberPendingRequest(session, requestId);
                         setStatus('Could not verify the interrupted request. Check your credit history.');
-                        if (input && !input.value && displayText) {
-                            input.value = displayText;
-                        }
+                        restoreDraftIfEmpty();
                     }
                 } else if (error.status === 401) {
                     cachedAuthSession = null;
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Session expired.', retryPrompt: retryPromptText });
                     setStatus(error.message || 'Your session expired. Please sign in again.', true);
                     appendMessage(error.message || 'Your session expired. Please sign in again.');
+                    restoreDraftIfEmpty();
                 } else if (error.status === 402) {
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Insufficient credits.', retryPrompt: retryPromptText });
                     setStatus(error.message, true);
                     appendMessage(error.message);
                 } else if (error.status === 403 && error.payload?.code === 'tier_required') {
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Plan upgrade required.', retryPrompt: retryPromptText });
                     setStatus(error.message, true);
                     appendMessage(error.message);
                 } else if (error.payload?.requestId && (error.payload.released === false || /reservation.*held/i.test(error.message))) {
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Request interrupted.', retryPrompt: retryPromptText });
                     rememberPendingRequest(session, requestId);
                     await reconcilePendingRequest(session);
-                    if (input && !input.value && displayText) {
-                        input.value = displayText;
-                    }
+                    restoreDraftIfEmpty();
                 } else if (error.status === 409 && error.payload?.status === 'reserved') {
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Still processing.', retryPrompt: retryPromptText });
                     rememberPendingRequest(session, requestId);
                     const message = `Request ${requestId} is still processing. Do not submit it again.`;
                     setStatus(message);
                     appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
                 } else if (error.payload?.code === 'image_generation_unavailable') {
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Unavailable.', retryPrompt: retryPromptText });
                     setStatus(error.message);
                     appendMessage(error.message);
-                    if (input && !input.value) input.value = displayText;
+                    restoreDraftIfEmpty();
                 } else if (error.status === 503) {
                     setStatus(warmingMessage);
                     const isPricingConfigNotice = error.message && /pricing.*not configured|tier pricing|could not be confirmed/i.test(error.message);
@@ -5995,35 +6184,36 @@
                     if (cleanMessage !== warmingMessage) {
                         setStatus(cleanMessage, !isPricingConfigNotice);
                     }
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: cleanMessage, retryPrompt: retryPromptText });
                     appendMessage(cleanMessage, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
-                    if (input && !input.value && displayText) {
-                        input.value = displayText;
-                    }
+                    restoreDraftIfEmpty();
                 } else if (error.status === 429) {
                     const notice = error.payload?.code === 'image_quota_unavailable'
                         ? error.message
                         : 'Rate limited. Wait 60 seconds before sending another message.';
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: notice, retryPrompt: retryPromptText });
                     setStatus(notice);
                     appendMessage(notice);
-                    if (input && !input.value && displayText) {
-                        input.value = displayText;
-                    }
+                    restoreDraftIfEmpty();
                 } else {
                     const message = error.message || (error.status >= 500
                         ? 'The AI assistant could not complete that request. Please try again shortly.'
                         : 'An error occurred.');
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
                     setStatus(message, true);
                     appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
-                    if (error.status >= 500 && input && !input.value && displayText) {
-                        input.value = displayText;
+                    if (error.status >= 500) {
+                        restoreDraftIfEmpty();
                     }
                 }
             }
         } catch (error) {
             removeTyping();
             const message = error?.message || 'The AI assistant encountered an error. Please try again shortly.';
+            setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
             setStatus(message, true);
             appendMessage(message);
+            restoreDraftIfEmpty();
         } finally {
             activeStreamFinalizeFn = null;
             if (activeChatAbortController === currentAbortController) {
@@ -6031,17 +6221,7 @@
                 activeChatRequestId = null;
             }
             removeTyping();
-            sending = false;
-            if (sendButton) {
-                sendButton.disabled = false;
-                sendButton.classList.remove('chat-stop-btn');
-                sendButton.setAttribute('aria-label', 'Send message');
-                sendButton.title = 'Send message';
-                sendButton.innerHTML = '<i class="fas fa-paper-plane" aria-hidden="true"></i>';
-            }
-            if (input) input.disabled = false;
-            if (attachButton) attachButton.disabled = false;
-            input?.focus();
+            releaseComposerLock();
         }
     }
 
@@ -6072,7 +6252,8 @@
     });
 
     document.addEventListener('keydown', event => {
-        if (event.target !== input || event.key !== 'Enter' || event.isComposing) return;
+        if (event.target !== input || event.key !== 'Enter') return;
+        if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229) return;
         const enterToSend = chatCustomSettings.enterToSend !== false;
         const shouldSend = enterToSend
             ? !event.shiftKey
@@ -6080,7 +6261,7 @@
         if (!shouldSend) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (sending) return;
+        if (isSendingRef.current || sending) return;
         handleSend();
     }, true);
 
@@ -6097,7 +6278,7 @@
     function resizeChatInput() {
         if (!input || !input.clientWidth) return;
         input.style.height = 'auto';
-        input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
+        input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
     }
 
     async function writeClipboardText(text) {
@@ -6374,6 +6555,36 @@
         if (action === 'continue') {
             if (input) {
                 input.value = 'Please continue from exactly where you stopped above, without repeating earlier content.';
+                handleSend();
+            }
+            return;
+        }
+        if (action === 'retry-user') {
+            const promptToRetry = button.dataset.retryPrompt || conversation[index]?.text || '';
+            if (promptToRetry && input) {
+                // Remove trailing bot error bubble tied to this failed user message, if present
+                const nextMsg = conversation[index + 1];
+                const nextRow = row?.nextElementSibling;
+                if (nextMsg && nextMsg.role === 'assistant' && nextMsg.meta?.isError) {
+                    conversation.splice(index + 1, 1);
+                }
+                if (nextRow?.classList?.contains('bot') && nextRow.classList.contains('is-error')) {
+                    nextRow.remove();
+                }
+                if (Number.isInteger(index) && conversation[index]?.role === 'user') {
+                    conversation.splice(index, 1);
+                }
+                row?.remove();
+                // Keep remaining DOM message indices aligned with conversation
+                messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(el => {
+                    const idx = Number(el.dataset.messageIndex);
+                    if (Number.isInteger(idx) && idx > index) {
+                        el.dataset.messageIndex = String(idx - 1);
+                    }
+                });
+                input.value = promptToRetry;
+                input.style.height = '';
+                resizeChatInput();
                 handleSend();
             }
             return;

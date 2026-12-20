@@ -260,12 +260,15 @@
 }
 
 /* ---------- 3. Spacious Welcome Prompt Starter Cards ---------- */
+#chatEmptyState {
+    padding: clamp(16px, 4vh, 48px) clamp(16px, 4vw, 52px) 16px;
+}
 #chatEmptyState .chat-welcome-chips {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    width: min(100%, 620px);
-    margin-top: 22px;
+    gap: 12px;
+    width: min(100%, 660px);
+    margin-top: 24px;
 }
 #chatEmptyState .chat-welcome-chips[hidden] {
     display: none !important;
@@ -509,6 +512,55 @@
 .message.bot.is-error .chat-bot-actions {
     opacity: 1 !important;
     pointer-events: auto !important;
+}
+.message.user.is-sending .msg-content {
+    opacity: 0.88;
+}
+.message.user.is-sending .chat-user-actions,
+.message.user.is-failed .chat-user-actions {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+.message.user.is-failed .msg-content {
+    border-color: rgba(248, 113, 113, 0.55) !important;
+}
+.chat-send-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.chat-send-status-pill.is-sending {
+    color: #c4b5fd;
+    background: rgba(139, 92, 246, 0.14);
+}
+.chat-send-status-pill.is-failed {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(248, 113, 113, 0.38);
+}
+.chat-message-actions .chat-user-retry-btn {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(248, 113, 113, 0.4);
+}
+.chat-message-actions .chat-user-retry-btn:hover {
+    color: #ffffff;
+    background: rgba(239, 68, 68, 0.28);
+}
+#chatbotWindow[data-chat-theme="light"] .chat-send-status-pill.is-sending {
+    color: #5b21b6;
+    background: rgba(124, 58, 237, 0.1);
+}
+#chatbotWindow[data-chat-theme="light"] .chat-send-status-pill.is-failed,
+#chatbotWindow[data-chat-theme="light"] .chat-message-actions .chat-user-retry-btn {
+    color: #991b1b;
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(220, 38, 38, 0.35);
 }
 
 /* Mathematical Expressions */
@@ -1334,7 +1386,7 @@
 }
 @media (min-width: 1600px) {
     #chatbotWindow .message {
-        max-width: 900px;
+        max-width: 920px;
     }
     #chatbotWindow .chat-composer-dock,
     #chatbotWindow .chat-credit-notice {
@@ -1342,34 +1394,134 @@
     }
 }
 
-/* ---------- 10. Spacious Responsive Breathing Room ---------- */
+/* ---------- 10. Spacious Responsive Breathing Room (Lower, Compact Composer) ---------- */
+#chatbotWindow {
+    height: var(--vvh, 100dvh);
+    max-height: var(--vvh, 100dvh);
+}
 #chatbotWindow .chat-messages {
-    gap: 18px;
-    padding: 18px clamp(16px, 4vw, 52px) 22px;
+    gap: 20px;
+    padding: 20px clamp(16px, 4.5vw, 60px) 22px;
     scroll-behavior: smooth;
     overscroll-behavior: contain;
 }
+#chatbotWindow .chat-main .chat-signin-prompt {
+    padding: 2px 2px 4px;
+    font-size: 12px;
+}
 #chatbotWindow .chat-composer-dock {
-    margin-top: 8px;
-    margin-bottom: max(12px, env(safe-area-inset-bottom));
-    padding-top: 2px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    width: min(calc(100% - 32px), 820px);
+    margin: 2px auto 0;
+    padding-top: 0;
+    border-radius: 20px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 #chatbotWindow .chat-input-area {
-    padding: 12px 18px 6px;
+    min-height: 48px;
+    padding: 4px 14px 2px;
 }
 #chatbotWindow .chat-input-area textarea {
-    min-height: 44px;
-    padding: 6px 4px;
+    box-sizing: border-box;
+    min-height: 48px;
+    max-height: 180px;
+    padding: 12px 2px 6px;
+    font-size: 14.5px;
+    line-height: 1.45;
+}
+#chatbotWindow .chat-tier-controls {
+    min-height: 36px;
+    padding: 3px 8px 5px;
+    gap: 5px;
+}
+#chatbotWindow .chat-micro-footer {
+    margin: 0;
+    padding: 2px 12px 0;
+    line-height: 1.2;
+}
+#chatbotWindow .chat-micro-footer .ai-disclaimer {
+    margin: 0 auto;
+    font-size: 10.5px;
+    line-height: 1.25;
+    opacity: 0.72;
+}
+#chatbotWindow .chat-credit-notice {
+    width: min(calc(100% - 28px), 820px);
+    min-height: 18px;
+    margin: 0 auto;
+    padding: 1px 12px max(5px, env(safe-area-inset-bottom));
+    font-size: 10.5px;
+    line-height: 1.25;
+    gap: 2px 8px;
+    opacity: 0.84;
+}
+#chatbotWindow .chat-credit-estimate {
+    font-size: 10px;
+    padding: 0 7px;
+    line-height: 1.35;
 }
 @media (max-width: 767px) {
     #chatbotWindow .chat-messages {
         gap: 16px;
-        padding: 14px 14px 20px;
+        padding: 14px 14px 16px;
     }
     #chatbotWindow .chat-composer-dock {
         width: calc(100% - 16px);
-        margin-bottom: max(10px, env(safe-area-inset-bottom));
+        margin: 2px auto 0;
+        border-radius: 18px;
+    }
+    #chatbotWindow .chat-input-area {
+        min-height: 44px;
+        padding: 3px 12px 1px !important;
+    }
+    #chatbotWindow .chat-input-area textarea {
+        min-height: 44px;
+        max-height: 180px;
+        padding: 10px 2px 6px;
+        font-size: 16px;
+    }
+    #chatbotWindow .chat-tier-controls {
+        padding: 3px 6px 5px !important;
+        gap: 4px !important;
+    }
+    #chatbotWindow .chat-micro-footer .ai-disclaimer {
+        font-size: 10px;
+    }
+    #chatbotWindow .chat-credit-notice {
+        width: calc(100% - 12px);
+        padding: 1px 8px max(5px, env(safe-area-inset-bottom));
+        font-size: 10px;
+        gap: 1px 6px;
+    }
+    #chatbotWindow .chat-credit-estimate {
+        font-size: 9.5px;
+        padding: 0 6px;
+    }
+}
+@media (max-width: 767px) and (max-height: 620px) {
+    #chatEmptyState {
+        padding: 8px 14px 8px;
+    }
+    #chatEmptyState h2 {
+        font-size: 19px;
+    }
+    #chatEmptyState p {
+        font-size: 12.5px;
+        line-height: 1.38;
+    }
+    #chatEmptyState .chat-welcome-chips {
+        gap: 6px;
+        margin-top: 10px;
+    }
+    #chatEmptyState .chat-welcome-chip {
+        min-height: 44px;
+        padding: 8px 11px;
+        border-radius: 12px;
+    }
+    #chatEmptyState .chat-chip-text strong {
+        font-size: 12px;
+    }
+    #chatEmptyState .chat-chip-text small {
+        font-size: 10.5px;
     }
 }
 

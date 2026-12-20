@@ -11,7 +11,11 @@ const BANNED_META_HASHTAGS = new Set([
 ]);
 
 function stripPromptInstructions(rawTopic = '') {
-    let s = String(rawTopic || '').replace(/\s+/g, ' ').trim();
+    let s = String(rawTopic || '').replace(/\r\n?/g, '\n');
+    if (!s.trim()) return '';
+    // Strip line-anchored instruction headers BEFORE collapsing newlines.
+    s = s.replace(/^[ \t]*(?:goal|tone|audience|format|constraints?|instructions?|requirements?|notes?)\s*:\s*.*$/gim, ' ');
+    s = s.replace(/\s+/g, ' ').trim();
     if (!s) return '';
     s = s.replace(
         /^(?:please\s+)?(?:help\s+me\s+)?(?:write|create|draft|compose|generate|make|prepare|craft)\s+(?:a|an|some|the)?\s*(?:(?:short|concise|brief|engaging|viral|professional|friendly|bold|luxury|storytelling|social(?:\s+media)?|linkedin|instagram|facebook|twitter|x|threads)\s+){0,5}(?:post|caption|thread|announcement|update|copy)\s*(?:about|for|on|:|-)?\s*/i,
@@ -27,7 +31,8 @@ function stripPromptInstructions(rawTopic = '') {
     );
     s = s.replace(/\b(?:please\s+)?(?:add|include|use|preserve|keep)\s+(?:\d+\s+)?(?:(?:relevant|popular|trending|these|the|following)\s+)*hashtags?\b[: ]*(?:#[\p{L}\p{M}\p{N}_]+[ ,]*)*[.!]?/giu, ' ')
         .replace(/\b(?:keep|make)\s+(?:it|the post)\s+(?:short|simple|concise|professional|friendly|brief)(?:\s+and\s+\w+)?[.!]?/gi, ' ')
-        .replace(/\b(?:keep it |stay )?under \d+ (?:words|characters)\b[.!]?/gi, ' ');
+        .replace(/\b(?:keep it |stay )?under \d+ (?:words|characters)\b[.!]?/gi, ' ')
+        .replace(/\b(?:make sure to|be sure to|ensure (?:that )?|output only|return only|write in (?:a |an )?[\w\s-]+ tone)\b[^.;!?]*[.;!?]?/gi, ' ');
     s = s.replace(/\s+/g, ' ').replace(/^[\s,.;:\-]+|[\s,;:\-]+$/g, '').trim();
     return s;
 }

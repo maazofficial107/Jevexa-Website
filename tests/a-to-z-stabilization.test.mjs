@@ -509,7 +509,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     let content = await readFile(targetPath);
     if (path.basename(targetPath) === "index.html") {
       content = content.toString("utf8")
-        .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\/dist\/umd\/supabase\.js/, "/mock-supabase.js");
+        .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2(?:\.\d+\.\d+)?\/dist\/umd\/supabase\.js"(?:\s+integrity="[^"]*")?/, '/mock-supabase.js"');
     }
     res.writeHead(200, { "Content-Type": mimeTypes[ext] || "application/octet-stream" });
     res.end(content);

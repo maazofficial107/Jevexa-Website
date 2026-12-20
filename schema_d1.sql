@@ -7,7 +7,9 @@
 --   Auth, users, profiles, credits, and billing remain in Supabase.
 --
 -- Idempotent: Safe to run multiple times via `wrangler d1 execute --file`.
--- Zero PII / zero binary blobs: metadata_json stores lightweight metadata only.
+-- Pseudonymous identifiers only: activity_logs may store Supabase user_id UUID
+-- and stripped route path (no query strings). Never store emails, names, raw IPs,
+-- passwords, tokens, prompts, or binary payloads in D1.
 -- ==============================================================================
 
 CREATE TABLE IF NOT EXISTS activity_logs (

@@ -666,8 +666,9 @@
                                     <label for="contentTopic">What should we write about?</label>
                                     <span id="contentCharCount" class="char-count" aria-live="polite">0 / 1000</span>
                                 </div>
-                                <textarea id="contentTopic" name="topic" rows="5" maxlength="1000" required aria-describedby="contentTopicHelp" placeholder="Describe the product, audience, key points, or idea."></textarea>
+                                <textarea id="contentTopic" name="topic" rows="5" maxlength="1000" required aria-describedby="contentTopicHelp contentCharWarning" placeholder="Describe the product, audience, key points, or idea."></textarea>
                                 <small id="contentTopicHelp">Enter a topic or brief of up to 1,000 characters. Do not include sensitive information.</small>
+                                <small id="contentCharWarning" role="status" aria-live="polite" hidden style="display:block; color:#fbbf24; margin-top:4px; font-weight:500;"></small>
                                 <div class="content-presets-row" id="contentPresetsRow" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
                                     <span class="preset-label" style="font-size:12px; color:var(--text-muted); align-self:center;">Presets:</span>
                                     <button type="button" class="btn btn-xs btn-outline content-preset-chip" data-topic="Announcing our next-generation AI automation platform with streaming responses, 10 business tools, and organized workflows." data-type="blog" data-tone="professional" data-length="medium">SaaS Launch</button>
@@ -4081,7 +4082,7 @@
     <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r35-20261220"><link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r35-20261220"></noscript>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet" media="print" fetchpriority="low" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet"></noscript>
-<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
 
  <div id="staticPreviewNotice" class="app-config-error" role="status" aria-live="polite" hidden>
  </div>

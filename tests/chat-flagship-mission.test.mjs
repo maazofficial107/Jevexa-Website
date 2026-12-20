@@ -431,7 +431,7 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
     if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) { res.writeHead(404); res.end("Not found"); return; }
     let content = fs.readFileSync(target);
     if (target.endsWith("index.html")) {
-      content = content.toString("utf8").replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\/dist\/umd\/supabase\.js/, "/mock-supabase.js");
+      content = content.toString("utf8").replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2(?:\.\d+\.\d+)?\/dist\/umd\/supabase\.js"(?:\s+integrity="[^"]*")?/, '/mock-supabase.js"');
     }
     res.writeHead(200, { "Content-Type": mimeTypes[path.extname(target).toLowerCase()] || "application/octet-stream" });
     res.end(content);

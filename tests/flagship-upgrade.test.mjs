@@ -402,8 +402,8 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     if (rel === "index.html") {
       let htmlStr = content.toString("utf8");
       htmlStr = htmlStr.replace(
-        "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js",
-        "/mock-supabase.js"
+        /https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2(?:\.\d+\.\d+)?\/dist\/umd\/supabase\.js"(?:\s+integrity="[^"]*")?/,
+        '/mock-supabase.js"'
       );
       // Skip external Google Fonts / Font Awesome / AOS in offline E2E to avoid network noise
       htmlStr = htmlStr.replace(/https:\/\/fonts\.googleapis\.com[^"']*/g, "data:text/css,");

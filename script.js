@@ -587,7 +587,7 @@ const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (locat
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
     const config = window.JEVEXA_SUPABASE_CONFIG;
-    const enabled = action === 'chat' ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
+    const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
     const moduleUrl = '/assets/js/turnstile.min.js?v=r35-20261220';
     const challenge = await import(moduleUrl).catch(() => {
@@ -1612,7 +1612,39 @@ async function loginWithEmail() {
 
         if (error) {
             console.error('Email login error:', error);
-            showAuthMessage(getFriendlyAuthError(error, 'login'));
+            const msg = getFriendlyAuthError(error, 'login');
+            showAuthMessage(msg);
+            if (/confirm|verif/i.test(error.message || '') && email) {
+                const loginErrEl = document.getElementById('loginError');
+                if (loginErrEl && !loginErrEl.querySelector('[data-resend-verify]')) {
+                    const resendBtn = document.createElement('button');
+                    resendBtn.type = 'button';
+                    resendBtn.dataset.resendVerify = 'true';
+                    resendBtn.className = 'btn btn-ghost btn-sm';
+                    resendBtn.style.marginTop = '8px';
+                    resendBtn.textContent = 'Resend verification email';
+                    resendBtn.addEventListener('click', async () => {
+                        resendBtn.disabled = true;
+                        resendBtn.textContent = 'Sending…';
+                        try {
+                            const { error: resendErr } = await supabaseClient.auth.resend({
+                                type: 'signup',
+                                email,
+                                options: { emailRedirectTo: getCanonicalAuthRedirectUrl() }
+                            });
+                            if (resendErr) throw resendErr;
+                            showAuthMessage('Verification email sent! Please check your inbox and spam folder.', 'success');
+                            showToast('Verification email resent.');
+                        } catch (e) {
+                            showAuthMessage(e?.message || 'Could not resend verification email. Please try again in a minute.');
+                            resendBtn.disabled = false;
+                            resendBtn.textContent = 'Resend verification email';
+                        }
+                    });
+                    loginErrEl.appendChild(document.createElement('br'));
+                    loginErrEl.appendChild(resendBtn);
+                }
+            }
             return;
         }
 
@@ -4179,13 +4211,13 @@ window.JEVEXA_SAFE_INTERACTION.bind(document.getElementById('contactForm'), 'sub
 
     if (!name || !email || !message) {
 
-        showToast('⚠ Please fill in all required fields.');
+        showToast('⚠ Please fill in all required fields (name, email, and message).');
 
         return;
 
     }
 
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (window.JEVEXA_CONNECTIVITY && !window.JEVEXA_CONNECTIVITY.isOnline()) {
         showToast('You appear to be offline. Please check your internet connection.');
         return;
     }
@@ -4783,8 +4815,7 @@ const JEVEXA_PLANS = {
         else console.info('[JEVEXA]', message);
     };
     const paymentsPaused = window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false;
-    const sandboxCheckoutAvailable = !paymentsPaused && window.JEVEXA_SUPABASE_CONFIG?.safepaySandboxEnabled === true;
-    const cardCheckoutAvailable = !paymentsPaused && (window.JEVEXA_SUPABASE_CONFIG?.cardCheckoutAvailable === true || sandboxCheckoutAvailable);
+    const cardCheckoutAvailable = !paymentsPaused && window.JEVEXA_SUPABASE_CONFIG?.cardCheckoutAvailable === true;
     const checkoutNotice = document.getElementById('pricingCheckoutNotice');
     if (checkoutNotice) {
         checkoutNotice.textContent = paymentsPaused
@@ -4997,22 +5028,6 @@ const JEVEXA_PLANS = {
                     planButton.textContent = originalText;
                     return;
                 }
-                if (response.ok && result.provider === 'payfast' && result.checkoutActionUrl && result.formFields) {
-                    const f = document.createElement('form');
-                    f.method = 'POST';
-                    f.action = result.checkoutActionUrl;
-                    f.style.display = 'none';
-                    Object.entries(result.formFields).forEach(([k, v]) => {
-                        const inp = document.createElement('input');
-                        inp.type = 'hidden';
-                        inp.name = k;
-                        inp.value = String(v ?? '');
-                        f.appendChild(inp);
-                    });
-                    document.body.appendChild(f);
-                    f.submit();
-                    return;
-                }
                 if (!response.ok || !result.checkoutUrl) throw new Error(result.error || 'Could not start checkout.');
                 window.location.assign(result.checkoutUrl);
             } catch (error) {
@@ -5125,13 +5140,13 @@ const JEVEXA_PLANS = {
     document.head.appendChild(style);
 })();
 
-// Safepay return pages are informational only. Credits are granted by the signed server webhook.
-(function handleSafepayReturn() {
+// Polar return pages are informational only. Credits are granted by the signed server webhook.
+(function handlePolarReturn() {
     const params = new URLSearchParams(window.location.search);
     const payment = params.get('payment');
     if (!payment) return;
     if (window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false) return;
-    window.JEVEXA_SAFEPAY_RETURN_HANDLED = true;
+    window.JEVEXA_PAYMENT_RETURN_HANDLED = true;
     if (payment === 'cancelled') {
         if (typeof showToast === 'function') showToast('Payment cancelled. No credits were added. You can try again anytime.');
         params.delete('payment');
@@ -5139,26 +5154,29 @@ const JEVEXA_PLANS = {
         history.replaceState({}, '', clean);
         return;
     }
-    if (payment !== 'return') return;
-    const tracker = params.get('tracker');
-    if (typeof showToast === 'function') showToast('Payment returned from Safepay. Verifying securely…');
+    if (payment !== 'return' && payment !== 'success') return;
+    const attempt = params.get('attempt') || params.get('tracker');
+    if (typeof showToast === 'function') showToast('Payment returned from Polar. Verifying securely…');
     (async () => {
         const { data } = await supabaseClient.auth.getSession();
         const token = data?.session?.access_token;
-        if (!token || !tracker) {
+        if (!token || !attempt) {
             if (typeof showToast === 'function') showToast('Payment is awaiting server verification. Sign in and refresh Credits & Usage shortly.');
             return;
         }
-        for (let attempt = 0; attempt < 8; attempt++) {
+        const statusPath = params.get('attempt')
+            ? `/api/billing/polar/status?attempt=${encodeURIComponent(attempt)}${params.get('pack') ? '&pack=' + encodeURIComponent(params.get('pack')) : ''}`
+            : `/api/billing/status?tracker=${encodeURIComponent(attempt)}`;
+        for (let attemptIdx = 0; attemptIdx < 8; attemptIdx++) {
             const pollController = new AbortController();
             const pollTimeoutId = setTimeout(() => pollController.abort(), 6000);
             try {
-                const response = await fetch(`/api/billing/status?tracker=${encodeURIComponent(tracker)}`, {
+                const response = await fetch(statusPath, {
                     signal: pollController.signal,
                     headers: { Authorization: `Bearer ${token}` }
                 });
                 const status = await response.json().catch(() => ({}));
-                if (status.status === 'paid') {
+                if (status.paid === true || status.status === 'paid') {
                     if (typeof showToast === 'function') showToast('Payment verified! Your credits have been added.');
                     if (window.JEVEXA_SETTINGS?.refreshCredits) await window.JEVEXA_SETTINGS.refreshCredits();
                     break;
@@ -5172,6 +5190,7 @@ const JEVEXA_PLANS = {
             await new Promise(resolve => setTimeout(resolve, 2000));
         }
         params.delete('payment');
+        params.delete('attempt');
         const clean = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}${window.location.hash}`;
         history.replaceState({}, '', clean);
     })();
@@ -5462,9 +5481,12 @@ const JEVEXA_PLANS = {
     window.JEVEXA_UPDATE_CREDIT_BALANCE = updateCreditBalanceGlobal;
 
     const ROUTE_CANONICAL_ALIASES = {
+        '/register': '/signup',
+        '/tools/ai-chat': '/tools/ai-chatbot',
         '/tools/chatbot': '/tools/ai-chatbot',
         '/tools/content': '/tools/content-generator',
         '/tools/ocr': '/tools/ocr-extractor',
+        '/tools/document-ocr': '/tools/ocr-extractor',
         '/tools/social': '/tools/social-media-assistant',
         '/tools/analytics': '/tools/business-analytics',
         '/tools/admin': '/tools/team-admin',
@@ -6149,7 +6171,7 @@ const JEVEXA_PLANS = {
             }
         }
 
-        if (cleanPath === '/tools/ai-chatbot' || cleanPath === '/tools/chatbot' || cleanHash === '#/tools/ai-chatbot' || cleanHash === '#/tools/chatbot' || cleanHash === '#chatbot' || cleanHash === '#chatbotWindow' || cleanHash === '#chatTool') {
+        if (cleanPath === '/tools/ai-chatbot' || cleanPath === '/tools/ai-chat' || cleanPath === '/tools/chatbot' || cleanHash === '#/tools/ai-chatbot' || cleanHash === '#/tools/ai-chat' || cleanHash === '#/tools/chatbot' || cleanHash === '#chatbot' || cleanHash === '#chatbotWindow' || cleanHash === '#chatTool') {
             openChatWorkspace(false);
             return;
         } else if (cleanPath === '/tools/content-generator' || cleanPath === '/tools/content' || cleanHash === '#/tools/content-generator' || cleanHash === '#/tools/content' || cleanHash === '#contentWorkspace' || cleanHash === '#contentTool') {
@@ -6161,7 +6183,7 @@ const JEVEXA_PLANS = {
         } else if (cleanPath === '/tools/outreach-generator' || cleanPath === '/tools/outreach' || cleanPath === '/tools/email-outreach' || cleanHash === '#/tools/outreach-generator' || cleanHash === '#/tools/outreach' || cleanHash === '#/tools/email-outreach' || cleanHash === '#outreachWorkspace' || cleanHash === '#outreachTool') {
             openExactServiceWorkspace('outreach', false);
             return;
-        } else if (cleanPath === '/tools/ocr-extractor' || cleanPath === '/tools/ocr' || cleanHash === '#/tools/ocr-extractor' || cleanHash === '#/tools/ocr' || cleanHash === '#ocrWorkspace' || cleanHash === '#ocrTool') {
+        } else if (cleanPath === '/tools/ocr-extractor' || cleanPath === '/tools/ocr' || cleanPath === '/tools/document-ocr' || cleanHash === '#/tools/ocr-extractor' || cleanHash === '#/tools/ocr' || cleanHash === '#/tools/document-ocr' || cleanHash === '#ocrWorkspace' || cleanHash === '#ocrTool') {
             openOcrWorkspace(false);
             return;
         } else if (cleanPath === '/tools/social-media-assistant' || cleanPath === '/tools/social' || cleanHash === '#/tools/social-media-assistant' || cleanHash === '#/tools/social' || cleanHash === '#socialWorkspace' || cleanHash === '#socialTool') {
@@ -6744,9 +6766,6 @@ const JEVEXA_PLANS = {
     }
 
     async function probeConnectivity({ notifyToast = true } = {}) {
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-            return setOnlineState(false, { notifyToast });
-        }
         if (checkInFlight) return checkInFlight;
         checkInFlight = (async () => {
             const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -6770,7 +6789,7 @@ const JEVEXA_PLANS = {
                 // Never trigger a false persistent offline bar on a single transient probe error when navigator.onLine is true.
                 if (err?.name !== 'AbortError') {
                     consecutiveProbeFailures += 1;
-                    if (consecutiveProbeFailures >= 2) {
+                    if (consecutiveProbeFailures >= 3) {
                         return setOnlineState(false, { notifyToast });
                     }
                 }
@@ -6798,8 +6817,10 @@ const JEVEXA_PLANS = {
     let offlineTimer;
     function handleOffline() {
         window.clearTimeout(offlineTimer);
+        // Verify with origin before showing offline banner so transient browser/Wi-Fi flickers
+        // never display a false "Offline — Waiting for internet connection…" message.
         offlineTimer = window.setTimeout(() => {
-            if (navigator.onLine === false) setOnlineState(false, { notifyToast: true });
+            void probeConnectivity({ notifyToast: true });
         }, 1200);
     }
 

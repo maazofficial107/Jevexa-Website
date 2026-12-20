@@ -12,7 +12,7 @@
 <title>JEVEXA — Admin Control Center</title>
 <base href="/">
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="/config.js"></script>
 
 <style>
@@ -1258,8 +1258,8 @@ tbody tr:hover{
 
     <div class="status-bar">
         <div class="status">
-            <span class="status-dot" aria-hidden="true"></span>
-            System Online
+            <span class="status-dot" id="adminSystemStatusDot" aria-hidden="true"></span>
+            <span id="adminSystemStatusText">Checking system health…</span>
         </div>
         <div class="last-updated" id="lastUpdatedLabel">Waiting for initial sync…</div>
     </div>
@@ -1276,14 +1276,14 @@ tbody tr:hover{
 
         <div class="stat">
             <div class="stat-label">DATABASE</div>
-            <div class="stat-value">ONLINE</div>
-            <div class="stat-small">Supabase verified</div>
+            <div class="stat-value" id="adminDbStatus">CHECKING…</div>
+            <div class="stat-small" id="adminDbDetail">Waiting for /api/health</div>
         </div>
 
         <div class="stat">
             <div class="stat-label">WEBSITE</div>
-            <div class="stat-value">LIVE</div>
-            <div class="stat-small">jevexaai.com</div>
+            <div class="stat-value" id="adminSiteStatus">CHECKING…</div>
+            <div class="stat-small" id="adminSiteDetail">jevexaai.com</div>
         </div>
 
     </div>
@@ -1965,6 +1965,7 @@ async function loadTelemetrySummary(accessToken, days = selectedTelemetryDays) {
 
 async function showDashboard(session) {
     const authorized = await loadContacts(session, { showToastOnLoad: true });
+    if (authorized) void loadPlatformHealth();
     if (!authorized) return;
     activeSession = session || activeSession;
     loginSection.style.display = 'none';
@@ -2161,6 +2162,36 @@ async function loadContacts(session, { showToastOnLoad = false } = {}) {
     return true;
 }
 
+async function loadPlatformHealth() {
+    const dbVal = document.getElementById('adminDbStatus');
+    const dbDetail = document.getElementById('adminDbDetail');
+    const siteVal = document.getElementById('adminSiteStatus');
+    const siteDetail = document.getElementById('adminSiteDetail');
+    const sysText = document.getElementById('adminSystemStatusText');
+    const sysDot = document.getElementById('adminSystemStatusDot');
+    const started = performance.now();
+    try {
+        const res = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+        const latencyMs = Math.round(performance.now() - started);
+        const data = await res.json().catch(() => ({}));
+        const dbOk = data.database === 'ok' || (res.ok && data.ok === true && data.database !== 'error');
+        const siteOk = res.ok;
+        if (siteVal) siteVal.textContent = siteOk ? 'LIVE' : `HTTP ${res.status}`;
+        if (siteDetail) siteDetail.textContent = `jevexaai.com · ${latencyMs} ms`;
+        if (dbVal) dbVal.textContent = dbOk ? 'ONLINE' : (data.database ? String(data.database).toUpperCase() : 'DEGRADED');
+        if (dbDetail) dbDetail.textContent = data.pricing ? `Supabase · pricing: ${data.pricing}` : 'Live /api/health probe';
+        if (sysText) sysText.textContent = siteOk && dbOk ? 'System Online (Live Verified)' : 'System Degraded — Check Services';
+        if (sysDot) sysDot.style.background = siteOk && dbOk ? '#34d399' : '#fbbf24';
+    } catch {
+        if (siteVal) siteVal.textContent = 'UNREACHABLE';
+        if (siteDetail) siteDetail.textContent = '/api/health timed out or failed';
+        if (dbVal) dbVal.textContent = 'UNKNOWN';
+        if (dbDetail) dbDetail.textContent = 'Health probe unreachable';
+        if (sysText) sysText.textContent = 'Health Check Unreachable';
+        if (sysDot) sysDot.style.background = '#f87171';
+    }
+}
+
 /* =====================================================
    REFRESH & TELEMETRY WINDOW
 ===================================================== */
@@ -2191,7 +2222,8 @@ refreshAllBtn?.addEventListener('click', async () => {
         const sessionObj = activeSession ? { ...activeSession, access_token: token } : { access_token: token };
         const [contactsOk] = await Promise.all([
             loadContacts(sessionObj, { showToastOnLoad: false }),
-            loadTelemetrySummary(token, selectedTelemetryDays)
+            loadTelemetrySummary(token, selectedTelemetryDays),
+            loadPlatformHealth()
         ]);
         if (contactsOk) {
             updateLastUpdated();

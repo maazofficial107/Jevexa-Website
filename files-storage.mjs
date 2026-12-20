@@ -804,7 +804,21 @@ async function listUserFiles({ bucket, cfg, sbRequest, userId, category = "", li
   return { ok: true, source: "r2", files };
 }
 
-function buildDownloadHeaders(record, object, inline = false) {
+function resolveAllowedCorsOrigin(request) {
+  const origin = request?.headers?.get?.("Origin") || "";
+  if (!origin) return "";
+  try {
+    const u = new URL(origin);
+    const host = u.hostname.toLowerCase();
+    if (host === "jevexaai.com" || host === "www.jevexaai.com"
+      || host === "localhost" || host === "127.0.0.1") {
+      return u.origin;
+    }
+  } catch { /* invalid origin */ }
+  return "";
+}
+
+function buildDownloadHeaders(record, object, inline = false, request = null) {
   const mimeType = ALLOWED_FILE_MIMES[record.mimeType] ? record.mimeType : "application/octet-stream";
   const allowInline = inline && Boolean(ALLOWED_FILE_MIMES[mimeType]?.inlineSafe);
   const safeDispositionName = sanitizeFileName(record.fileName).replace(/"/g, "");
@@ -814,10 +828,14 @@ function buildDownloadHeaders(record, object, inline = false) {
     "X-Content-Type-Options": "nosniff",
     "X-Robots-Tag": "noindex, nofollow",
     "Cache-Control": "private, no-store",
-    "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, apikey, X-Client-Info",
-    "Vary": "Authorization"
+    "Vary": "Authorization, Origin"
   });
+  const allowedOrigin = resolveAllowedCorsOrigin(request);
+  if (allowedOrigin) {
+    headers.set("Access-Control-Allow-Origin", allowedOrigin);
+    headers.set("Access-Control-Allow-Credentials", "true");
+  }
   if (Number.isFinite(Number(object?.size))) {
     headers.set("Content-Length", String(object.size));
   }
@@ -825,6 +843,80 @@ function buildDownloadHeaders(record, object, inline = false) {
     headers.set("ETag", object.httpEtag);
   }
   return headers;
+}
+
+async function deleteFileAtomically({ bucket, cfg, sbRequest, userId, record }) {
+  // 1. Mark row pending_delete first (so even if R2 delete fails transiently, quota stays reserved & cron retries).
+  if (cfg && sbRequest) {
+    try {
+      const markRes = await sbRequest(
+        cfg,
+        `/rest/v1/user_files?id=eq.${encodeURIComponent(record.id)}&user_id=eq.${encodeURIComponent(userId)}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ r2_delete_status: "pending_delete", deleted_at: new Date().toISOString() })
+        }
+      );
+      if (!markRes.ok && markRes.status !== 400 && markRes.status !== 404) {
+        // Older schema without r2_delete_status returns 400; tolerate that while still requiring R2 delete first.
+      }
+    } catch (_) {}
+  }
+
+  // 2. Delete binary object from R2 strictly BEFORE deleting metadata row.
+  let r2Deleted = false;
+  try {
+    await bucket.delete(record.objectKey);
+    r2Deleted = true;
+  } catch (err) {
+    console.error("R2 delete failed; keeping metadata row for retry sweep:", record.objectKey, err?.message || err);
+    return { ok: false, status: 502, error: "Could not delete file object from storage. Deletion queued for retry." };
+  }
+
+  // 3. Remove metadata row only after R2 confirmed deletion.
+  if (r2Deleted && cfg && sbRequest) {
+    await sbRequest(
+      cfg,
+      `/rest/v1/user_files?id=eq.${encodeURIComponent(record.id)}&user_id=eq.${encodeURIComponent(userId)}`,
+      { method: "DELETE" }
+    ).catch(() => {});
+  }
+  return { ok: true, deleted: record.id, objectKey: record.objectKey };
+}
+
+export async function sweepPendingR2Deletes({ bucket, cfg, sbRequest, limit = 100 }) {
+  if (!bucket || typeof bucket.delete !== "function" || !cfg || !sbRequest) {
+    return { ok: true, swept: 0 };
+  }
+  let res;
+  try {
+    res = await sbRequest(cfg, "/rest/v1/rpc/jevexa_user_files_pending_deletes", {
+      method: "POST",
+      body: JSON.stringify({ p_limit: limit })
+    });
+  } catch {
+    return { ok: false, swept: 0 };
+  }
+  if (!res.ok) return { ok: false, swept: 0 };
+  const rows = await res.json().catch(() => []);
+  if (!Array.isArray(rows) || !rows.length) return { ok: true, swept: 0 };
+  let swept = 0;
+  for (const row of rows) {
+    if (!isValidUserObjectKey(row.user_id, row.object_key)) continue;
+    try {
+      await bucket.delete(row.object_key);
+      await sbRequest(
+        cfg,
+        `/rest/v1/user_files?id=eq.${encodeURIComponent(row.id)}&user_id=eq.${encodeURIComponent(row.user_id)}`,
+        { method: "DELETE" }
+      ).catch(() => {});
+      swept++;
+    } catch {
+      // Leave pending_delete so the next cron cycle retries.
+    }
+  }
+  return { ok: true, swept };
 }
 
 export async function handleFilesRequest(request, env, deps) {
@@ -997,15 +1089,9 @@ export async function handleFilesRequest(request, env, deps) {
     if (!rawKey && !id) return json({ error: "File id or key is required." }, 400);
     const resolved = await resolveUserFileRecord({ bucket, cfg, sbRequest, userId: user.id, fileId: id || undefined, rawKey: rawKey || undefined });
     if (resolved.error) return json({ error: resolved.error, ...(resolved.code ? { code: resolved.code } : {}) }, resolved.status || 404);
-    await bucket.delete(resolved.record.objectKey).catch(() => {});
-    if (cfg && sbRequest) {
-      await sbRequest(
-        cfg,
-        `/rest/v1/user_files?id=eq.${encodeURIComponent(resolved.record.id)}&user_id=eq.${encodeURIComponent(user.id)}`,
-        { method: "DELETE" }
-      ).catch(() => {});
-    }
-    return json({ ok: true, deleted: resolved.record.id, objectKey: resolved.record.objectKey });
+    const del = await deleteFileAtomically({ bucket, cfg, sbRequest, userId: user.id, record: resolved.record });
+    if (!del.ok) return json({ error: del.error }, del.status || 502);
+    return json(del);
   }
 
   // GET /api/files/download?key=... OR GET /api/files/:id/download
@@ -1023,7 +1109,7 @@ export async function handleFilesRequest(request, env, deps) {
       rawKey: rawKey || undefined
     });
     if (!found.ok) return json({ error: found.error, ...(found.code ? { code: found.code } : {}) }, found.status || 404);
-    const headers = buildDownloadHeaders(found.record, found.object, inline);
+    const headers = buildDownloadHeaders(found.record, found.object, inline, request);
     if (request.method === "HEAD") {
       return new Response(null, { status: 200, headers });
     }
@@ -1041,15 +1127,9 @@ export async function handleFilesRequest(request, env, deps) {
   if (itemMatch && request.method === "DELETE") {
     const resolved = await resolveUserFileRecord({ bucket, cfg, sbRequest, userId: user.id, fileId: itemMatch[1] });
     if (resolved.error) return json({ error: resolved.error }, resolved.status || 404);
-    await bucket.delete(resolved.record.objectKey).catch(() => {});
-    if (cfg && sbRequest) {
-      await sbRequest(
-        cfg,
-        `/rest/v1/user_files?id=eq.${encodeURIComponent(resolved.record.id)}&user_id=eq.${encodeURIComponent(user.id)}`,
-        { method: "DELETE" }
-      ).catch(() => {});
-    }
-    return json({ ok: true, deleted: resolved.record.id, objectKey: resolved.record.objectKey });
+    const del = await deleteFileAtomically({ bucket, cfg, sbRequest, userId: user.id, record: resolved.record });
+    if (!del.ok) return json({ error: del.error }, del.status || 502);
+    return json(del);
   }
 
   return json({ error: "Method not allowed or endpoint not found." }, 405);

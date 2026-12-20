@@ -158,8 +158,8 @@
                 <!-- Right: Live Order Summary -->
                 <aside id="checkoutSummaryPanel" class="checkout-panel glass" aria-label="Subscription summary">
                     <div class="badge" style="margin-bottom:12px;"><i class="fas fa-receipt"></i> ORDER SUMMARY</div>
-                    <h2 id="summaryPlanName" style="font-family:var(--font-display); font-size:1.45rem; margin-bottom:6px;">JEVEXA Pro Plan</h2>
-                    <p id="summaryPlanTagline" style="font-size:0.9rem; color:var(--text-muted); margin-bottom:14px;">For creators &amp; builders with live web search</p>
+                    <h2 id="summaryPlanName" style="font-family:var(--font-display); font-size:1.45rem; margin-bottom:6px;">Selected JEVEXA Plan</h2>
+                    <p id="summaryPlanTagline" style="font-size:0.9rem; color:var(--text-muted); margin-bottom:14px;">Reviewing plan details…</p>
 
                     <div class="checkout-summary-actions" role="group" aria-label="Order summary actions">
                         <button type="button" id="summarySwitchPlanBtn" class="btn btn-ghost btn-sm checkout-summary-action" aria-expanded="false" aria-controls="summaryPlanSwitcher">
@@ -178,7 +178,7 @@
                             <select id="summaryPlanSelect" class="checkout-switcher-select">
                                 <option value="free">Free — $0</option>
                                 <option value="lite">Lite — $5.00/mo</option>
-                                <option value="pro" selected>Pro — $15.00/mo</option>
+                                <option value="pro">Pro — $15.00/mo</option>
                                 <option value="max">Max — $29.00/mo</option>
                                 <option value="ultra">Ultra — $49.00/mo</option>
                             </select>
@@ -198,11 +198,11 @@
 
                     <div class="checkout-summary-row">
                         <span>Billing Cycle</span>
-                        <strong id="summaryCycle">Monthly</strong>
+                        <strong id="summaryCycle">—</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>Credit Allocation</span>
-                        <strong id="summaryCredits">3,500 credits / month</strong>
+                        <strong id="summaryCredits">—</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>Daily Credit Spend Cap</span>
@@ -210,11 +210,11 @@
                     </div>
                     <div class="checkout-summary-row">
                         <span>AI Engines Included</span>
-                        <strong id="summaryEngines">Core (1.0x) &amp; Pro (2.5x)</strong>
+                        <strong id="summaryEngines">—</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>Thinking &amp; Search</span>
-                        <strong id="summaryPerks">Low/Med Thinking · 15 searches/day</strong>
+                        <strong id="summaryPerks">—</strong>
                     </div>
                     <div class="checkout-summary-row">
                         <span>Included Studio Tools</span>
@@ -226,13 +226,14 @@
                             <span id="summaryTotalLabel" style="display:block; font-size:0.82rem; color:var(--text-muted);">Subscription price</span>
                             <span id="summaryRenewalNote" style="font-size:0.8rem; color:var(--text-secondary);">Renews monthly</span>
                         </div>
-                        <strong class="total-price" id="summaryTotalPrice">$15.00</strong>
+                        <strong class="total-price" id="summaryTotalPrice">—</strong>
                     </div>
 
                     <ul class="checkout-compliance-list">
                         <li><i class="fas fa-bolt" aria-hidden="true"></i> <span><strong>100% Digital Delivery:</strong> Credits unlock automatically upon payment confirmation. No physical goods shipped.</span></li>
                         <li id="summaryBillingTermsItem"><i class="fas fa-rotate-left" aria-hidden="true"></i> <span id="summaryBillingTermsText">Cancel anytime; support: support@jevexaai.com. Eligible 7-day refunds (less than 10% of the monthly allowance used) are reviewed within 24h (Mon–Sat).</span></li>
-                        <li id="summaryResetPolicyItem"><i class="fas fa-calendar-day" aria-hidden="true"></i> <span id="summaryResetPolicyText">Monthly credits reset each billing cycle; unused credits do not roll over.</span></li>
+                        <li id="summaryResetPolicyItem"><i class="fas fa-calendar-day" aria-hidden="true"></i> <span id="summaryResetPolicyText">Monthly credits reset each billing cycle (including annual plans, which refresh monthly); unused plan credits do not roll over.</span></li>
+                        <li id="summaryBoostCompareItem"><i class="fas fa-circle-info" aria-hidden="true"></i> <span><strong>Boost Mini ($5 one-time) vs. Lite ($5/mo):</strong> Boost Mini adds 750 balance-only credits (no renewal, no engine/upload unlocks). Lite provides 1,000 credits/mo and unlocks Pro Engine (2.5x) + PDF/ZIP uploads.</span></li>
                         <li id="summaryBoostRulesItem" hidden><i class="fas fa-layer-group" aria-hidden="true"></i> <span id="summaryBoostRulesText">One-time payment — no auto-renewal. Boost credits are spent after plan credits, stay available while your account is active, and support is at support@jevexaai.com.</span></li>
                         <li><i class="fas fa-headset" aria-hidden="true"></i> <span><strong>Merchant Support:</strong> JEVEXA (Individual / Sole Proprietorship) · Yazman, Punjab, Pakistan</span></li>
                     </ul>
@@ -331,7 +332,7 @@
     <script src="/assets/js/studio-truth.min.js?v=r35-20261220"></script>
     <script src="/config.js" onerror="this.remove()"></script>
     <script defer src="/assets/js/nav-auth.min.js?v=r35-20261220"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
     <script>
         (function () {
             const cfg = window.JEVEXA_SUPABASE_CONFIG || {};

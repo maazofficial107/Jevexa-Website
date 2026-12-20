@@ -4,9 +4,26 @@ const VERSION = "2026-10";
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const utf8 = new TextEncoder();
 const plans = Object.values(PLANS_TRUTH).filter(p => p.monthlyPrice > 0);
-const events = new Set(["order.paid", "checkout.updated", "subscription.created",
-  "subscription.updated", "subscription.canceled", "subscription.revoked",
-  "subscription.uncanceled", "subscription.past_due", "subscription.active"]);
+const events = new Set(["order.paid", "order.refunded", "chargeback.created", "dispute.created",
+  "checkout.updated", "subscription.created", "subscription.updated", "subscription.canceled",
+  "subscription.revoked", "subscription.uncanceled", "subscription.past_due", "subscription.active"]);
+
+async function enqueuePolarAlert(env, dbAdjust, alert) {
+  try {
+    await dbAdjust({ kind: "alert_only", ...alert });
+  } catch { /* Non-fatal if migration not applied yet */ }
+  const hook = String(env?.BILLING_ALERT_WEBHOOK_URL || "").trim();
+  if (hook && hook.startsWith("https://")) {
+    try {
+      await fetch(hook, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({ source: "jevexa-polar", timestamp: new Date().toISOString(), ...alert })
+      });
+    } catch { /* Never block webhook response on external alert delivery */ }
+  }
+}
 
 // Pack IDs must be unique, non-subscription products. A missing pin disables
 // only that pack. Keep resolving paid deliveries while checkout is paused.
@@ -136,15 +153,18 @@ export function normalizeEvent(event, id) {
   return out;
 }
 
-export async function handlePolar(request, env, { config, auth, rpc, read, json }) {
+export async function handlePolar(request, env, { config, auth, authorizeAdmin, rpc, read, json }) {
   const url = new URL(request.url);
   const webhook = url.pathname === "/api/webhooks/polar";
   const listing = url.pathname === "/api/billing/plans";
   const status = url.pathname === "/api/billing/polar/status";
-  if (request.method !== (listing || status ? "GET" : "POST")) return json({error:"Method not allowed."}, 405);
+  const portal = url.pathname === "/api/billing/polar/portal";
+  const alertsEndpoint = url.pathname === "/api/admin/billing-alerts";
+  if (request.method !== (listing || status || alertsEndpoint ? "GET" : "POST")) return json({error:"Method not allowed."}, 405);
   const unavailable = () => json({error:"Checkout unavailable. Please try again later or contact support@jevexaai.com."}, 503);
   // The checkout switch must never strand a paid order or stop renewals.
-  if (webhook ? !env?.POLAR_WEBHOOK_SECRET?.trim() : !status && !polarEnabled(env)) return unavailable();
+  if (webhook ? !env?.POLAR_WEBHOOK_SECRET?.trim() : (!status && !alertsEndpoint && !portal && !polarEnabled(env))) return unavailable();
+  if (portal && (!env?.POLAR_ACCESS_TOKEN?.trim() || env?.JEVEXA_ENVIRONMENT !== "production")) return unavailable();
   try {
     const cfg = config(env);
     const db = async (payload, boost = false) => {
@@ -152,6 +172,17 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
       if (!res.ok) throw new Error("Billing database unavailable");
       return res.json();
     };
+    const dbAdjust = async (payload) => {
+      const res = await rpc(cfg, "jevexa_polar_adjust", {p:payload});
+      if (!res.ok) throw new Error("Billing adjustment database unavailable");
+      return res.json();
+    };
+    if (alertsEndpoint) {
+      if (typeof authorizeAdmin !== "function") return json({error:"Unauthorized."}, 401);
+      const adminAuth = await authorizeAdmin(request, cfg, env);
+      if (!adminAuth?.ok) return json({error: adminAuth?.error || "Forbidden."}, adminAuth?.status || 403);
+      return json(await dbAdjust({kind:"list_open_alerts"}));
+    }
     if (webhook) {
       const parsed = await read(request, 524288, true);
       if (parsed.error) return json({error:parsed.error}, parsed.status || 400);
@@ -162,13 +193,55 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
       catch { return json({error:"Malformed event."}, 400); }
       if (!events.has(event?.type)) return json({ignored:true}, 202);
       if (event.api_version !== VERSION || !event.data) return json({error:"Unexpected event version or data."}, 400);
+      const eventId = request.headers.get("webhook-id");
       const d = event.data;
+      if (["order.refunded", "chargeback.created", "dispute.created"].includes(event.type)) {
+        const orderId = event.type === "order.refunded" ? d.id : (d.order_id || d.order?.id || null);
+        const subId = d.subscription_id || d.subscription?.id || d.order?.subscription_id || null;
+        const userId = d.customer?.external_id || d.external_customer_id || d.metadata?.user_id || null;
+        const refundedAmount = Number.isInteger(d.refunded_amount) ? d.refunded_amount
+          : (Number.isInteger(d.amount) ? d.amount : 0);
+        const adjusted = await dbAdjust({
+          kind: event.type,
+          event_id: eventId,
+          order_id: UUID.test(orderId) ? orderId : "",
+          subscription_id: UUID.test(subId) ? subId : "",
+          user_id: UUID.test(userId) ? userId : "",
+          refunded_amount: refundedAmount,
+          occurred: event.timestamp
+        });
+        if (event.type !== "order.refunded" || refundedAmount >= (d.subtotal_amount || 1)) {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: event.type === "order.refunded" ? "warning" : "critical",
+            category: event.type,
+            event_id: eventId,
+            user_id: UUID.test(userId) ? userId : null,
+            subscription_id: UUID.test(subId) ? subId : null,
+            order_id: UUID.test(orderId) ? orderId : null,
+            summary: `Polar ${event.type} received (refunded=${refundedAmount})`
+          });
+        }
+        return json(adjusted, adjusted.ok ? 200 : 409);
+      }
       const pack = Object.keys(BOOST_PACKS).find(key => d.product_id && packId(env,key) === d.product_id);
       if (pack || d.metadata?.jevexa_pack) {
         if (event.type !== "order.paid") return json({ignored:true}, 202);
-        if (!pack) return json({error:"Pack mapping unavailable."}, 503);
+        if (!pack) {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "warning", category: "pack_mapping_missing", event_id: eventId,
+            order_id: UUID.test(d.id) ? d.id : null, summary: "Boost pack order arrived with unmapped product_id"
+          });
+          return json({error:"Pack mapping unavailable."}, 503);
+        }
         const meta = d.metadata || {};
         const userId = d.customer?.external_id || d.external_customer_id || meta.user_id;
+        if (d.discount_amount > 0) {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "warning", category: "discounted_pack_rejected", event_id: eventId,
+            user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
+            summary: `Rejected discounted Boost pack order (discount=${d.discount_amount})`
+          });
+        }
         if (d.paid !== true || d.subscription || d.subscription_id || d.product?.is_recurring
           || (d.billing_reason && d.billing_reason !== "purchase")
           || d.currency !== "usd" || d.subtotal_amount !== BOOST_PACKS[pack].cents
@@ -176,16 +249,48 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
           || !UUID.test(d.id) || !UUID.test(d.checkout_id) || !UUID.test(userId)
           || (meta.user_id && userId !== meta.user_id) || (meta.jevexa_pack && meta.jevexa_pack !== pack))
           return json({error:"Invalid pack order."}, 422);
-        const result = await db({kind:"order.paid", event_id:request.headers.get("webhook-id"),
+        const result = await db({kind:"order.paid", event_id:eventId,
           order_id:d.id, checkout_id:d.checkout_id, product_id:d.product_id, user_id:userId,
           pack, cents:d.subtotal_amount}, true);
+        if (!result.ok) {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "warning", category: "pack_order_conflict", event_id: eventId,
+            user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
+            summary: "Boost pack order rejected by billing ledger (possible double-order or mismatch)"
+          });
+        }
         return json(result, result.ok ? 200 : 409);
+      }
+      if (event.type === "order.paid" && d.discount_amount > 0) {
+        await enqueuePolarAlert(env, dbAdjust, {
+          severity: "warning", category: "discounted_order_rejected", event_id: eventId,
+          order_id: UUID.test(d.id) ? d.id : null,
+          summary: `Rejected discounted subscription order (discount=${d.discount_amount})`
+        });
       }
       if (event.type === "order.paid" && !["subscription_create", "subscription_cycle"].includes(event.data.billing_reason))
         return json({ignored:true}, 202);
-      const payload = normalizeEvent(event, request.headers.get("webhook-id"));
+      const payload = normalizeEvent(event, eventId);
       if (!payload) return json({error:"Invalid billing event."}, 422);
       const result = await db(payload);
+      if (!result.ok) {
+        await enqueuePolarAlert(env, dbAdjust, {
+          severity: "critical", category: "polar_order_conflict", event_id: eventId,
+          user_id: UUID.test(payload.user_id) ? payload.user_id : null,
+          subscription_id: UUID.test(payload.subscription_id) ? payload.subscription_id : null,
+          order_id: UUID.test(payload.order_id) ? payload.order_id : null,
+          summary: `Polar ${event.type} rejected by billing RPC (review for double-order or plan change)`
+        });
+      }
+      if (event.type === "subscription.past_due" || event.type === "subscription.revoked") {
+        await enqueuePolarAlert(env, dbAdjust, {
+          severity: event.type === "subscription.revoked" ? "warning" : "info",
+          category: event.type, event_id: eventId,
+          user_id: UUID.test(payload.user_id) ? payload.user_id : null,
+          subscription_id: UUID.test(payload.subscription_id) ? payload.subscription_id : null,
+          summary: `Polar subscription state changed to ${event.type}`
+        });
+      }
       return json(result, result.ok ? 200 : 409);
     }
     if (listing) {
@@ -194,6 +299,18 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
     }
     const user = await auth(request, cfg);
     if (!user?.email || !UUID.test(user.id)) return json({error:"Sign in to continue."}, 401);
+    if (portal) {
+      const session = await api(env, "customer-sessions/", {
+        external_customer_id: user.id
+      });
+      const portalUrl = session?.customer_portal_url;
+      if (typeof portalUrl !== "string") return unavailable();
+      const target = new URL(portalUrl);
+      if (target.protocol !== "https:" || !["polar.sh", "checkout.polar.sh", "portal.polar.sh"].some(h => target.host === h || target.host.endsWith("." + h))) {
+        return unavailable();
+      }
+      return json({ ok: true, provider: "polar", portalUrl: target.href });
+    }
     if (status) {
       const attempt = url.searchParams.get("attempt");
       if (!UUID.test(attempt)) return json({error:"Invalid reference."}, 400);

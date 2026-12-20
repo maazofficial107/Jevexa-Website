@@ -1342,7 +1342,38 @@
     }
 }
 
-/* ---------- 10. Reduced Motion Respect ---------- */
+/* ---------- 10. Spacious Responsive Breathing Room ---------- */
+#chatbotWindow .chat-messages {
+    gap: 18px;
+    padding: 18px clamp(16px, 4vw, 52px) 22px;
+    scroll-behavior: smooth;
+    overscroll-behavior: contain;
+}
+#chatbotWindow .chat-composer-dock {
+    margin-top: 8px;
+    margin-bottom: max(12px, env(safe-area-inset-bottom));
+    padding-top: 2px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+#chatbotWindow .chat-input-area {
+    padding: 12px 18px 6px;
+}
+#chatbotWindow .chat-input-area textarea {
+    min-height: 44px;
+    padding: 6px 4px;
+}
+@media (max-width: 767px) {
+    #chatbotWindow .chat-messages {
+        gap: 16px;
+        padding: 14px 14px 20px;
+    }
+    #chatbotWindow .chat-composer-dock {
+        width: calc(100% - 16px);
+        margin-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+}
+
+/* ---------- 11. Reduced Motion Respect ---------- */
 html.jevexa-reduce-motion *,
 html.jevexa-reduce-motion *::before,
 html.jevexa-reduce-motion *::after {

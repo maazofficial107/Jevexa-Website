@@ -9,7 +9,9 @@
  *     2. Bounded isolate-local batching flushed via `env.DB.batch(...)`.
  *     3. Safe, non-blocking fallback & short cooldown circuit breaker if D1
  *        is unavailable, uninitialized, or quota-limited.
- * - Zero secrets, tokens, emails, raw IPs, or binary payloads stored in D1.
+ * - Pseudonymous identifiers only: `activity_logs` may store a Supabase
+ *   `user_id` UUID and stripped route `path` (query strings/fragments removed).
+ *   Zero secrets, tokens, emails, names, raw IPs, prompts, or binary payloads.
  */
 
 export const D1_BATCH_SIZE = 25;
@@ -137,6 +139,11 @@ function pushBounded(queue, item) {
   queue.push(item);
 }
 
+function sanitizeArchivePath(rawPath = "", maxLen = 160) {
+  const cleaned = String(rawPath || "").trim().split(/[?#]/)[0];
+  return cleaned.slice(0, maxLen);
+}
+
 export function buildActivityRow(entry = {}) {
   const nowIso = typeof entry.createdAt === "string" && entry.createdAt
     ? entry.createdAt
@@ -148,7 +155,7 @@ export function buildActivityRow(entry = {}) {
   const userId = rawUser && /^[A-Za-z0-9_-]{1,128}$/.test(rawUser) ? rawUser : null;
   const eventType = String(entry.eventType || "activity").trim().toLowerCase().replace(/[^a-z0-9_.-]/g, "_").slice(0, 64) || "activity";
   const source = String(entry.source || "worker").trim().toLowerCase().replace(/[^a-z0-9_.-]/g, "_").slice(0, 64) || "worker";
-  const path = String(entry.path || "").trim().slice(0, 160);
+  const path = sanitizeArchivePath(entry.path || "", 160);
   const status = String(entry.status || "ok").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 32) || "ok";
   return {
     id: typeof entry.id === "string" && entry.id.trim() ? entry.id.trim().slice(0, 128) : safeId("act"),
@@ -182,7 +189,7 @@ export function buildTelemetryRow(entry = {}) {
     id: typeof entry.id === "string" && entry.id.trim() ? entry.id.trim().slice(0, 128) : safeId("tel"),
     day_utc: dayUtc,
     event_type: String(entry.event || "page_view").trim().slice(0, 64),
-    path: String(entry.path || "/").trim().slice(0, 120),
+    path: sanitizeArchivePath(entry.path || "/", 120) || "/",
     plan: String(entry.plan || "").trim().slice(0, 24),
     cycle: String(entry.cycle || "").trim().slice(0, 24),
     pack: String(entry.pack || "").trim().slice(0, 24),

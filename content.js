@@ -775,10 +775,36 @@
         });
     }
 
-    // Reactive Topic Character Counter
-    bindSafe(topicInput, 'input', () => {
+    // Reactive Topic Character Counter + explicit limit/truncation warning (no silent truncation)
+    const CONTENT_MAX_CHARS = 1000;
+    function updateContentCharFeedback(extraWarning = '') {
+        const len = topicInput.value.length;
         const charCount = document.getElementById('contentCharCount');
-        if (charCount) charCount.textContent = `${topicInput.value.length} / 1000`;
+        const charWarn = document.getElementById('contentCharWarning');
+        if (charCount) {
+            charCount.textContent = `${len} / ${CONTENT_MAX_CHARS}`;
+            charCount.style.color = len >= CONTENT_MAX_CHARS ? '#f87171' : (len >= 900 ? '#fbbf24' : '');
+        }
+        if (charWarn) {
+            const msg = extraWarning || (
+                len >= CONTENT_MAX_CHARS
+                    ? `Character limit reached (${CONTENT_MAX_CHARS} max). Shorten your brief to avoid truncation.`
+                    : (len >= 900 ? `${CONTENT_MAX_CHARS - len} characters remaining before the ${CONTENT_MAX_CHARS}-character limit.` : '')
+            );
+            charWarn.textContent = msg;
+            charWarn.hidden = !msg;
+        }
+    }
+    bindSafe(topicInput, 'input', () => updateContentCharFeedback());
+    bindSafe(topicInput, 'paste', (e) => {
+        const pasted = e.clipboardData?.getData('text') || '';
+        const selectedLen = Math.max(0, (topicInput.selectionEnd || 0) - (topicInput.selectionStart || 0));
+        const projected = topicInput.value.length - selectedLen + pasted.length;
+        if (projected > CONTENT_MAX_CHARS) {
+            const dropped = projected - CONTENT_MAX_CHARS;
+            setTimeout(() => updateContentCharFeedback(`Pasted text exceeded 1,000 characters — ${dropped} character(s) were trimmed. Review your brief before generating.`), 0);
+            setStatus(`Brief exceeded 1,000 characters (${dropped} trimmed). Please review before generating.`, 'error');
+        }
     });
 
     // Content History Management

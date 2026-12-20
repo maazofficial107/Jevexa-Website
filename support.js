@@ -222,7 +222,10 @@
         if (/\b(tools?|features?|capabilities|ocr|crm|content|social|analytics|workflow|outreach|guest)\b/i.test(q)) {
             return "JEVEXA Studio includes 10 tools with clear guest vs. sign-in access:\n• **6 Guest-Accessible Tools (Try free — no sign-in):** AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, and Data Management.\n• **4 Sign-In Required Tools (Free account + 100 welcome credits):** Team Admin, Workflow Automation, Mini CRM, and Email & Outreach AI.";
         }
-        if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|safepay|paddle|payfast/i.test(q)) {
+        if (/\blite\b/i.test(q) && !/\b(?:pro|max|ultra|free|all|compare|vs)\b/i.test(q) && /cost|price|pricing|much|include|plan|credit|boost/i.test(q)) {
+            return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Core Engine (1.0x)** & **Pro Engine (2.5x)** unlocked\n• **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 non-expiring credits only** (no renewal, no Pro Engine or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Pro Engine + PDF/ZIP**.\nCompare plans at /pricing.";
+        }
+        if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
             return "JEVEXA offers 5 plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), zero daily credit spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (2.5x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Deep Reasoning (8.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Deep Reasoning, Max Thinking, Web Search (150/day)\n*Checkout Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Visit /pricing for full specs.";
         }
         if (/credit|token|balance|cost|quota|rate limit/i.test(q)) {

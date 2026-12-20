@@ -27,6 +27,7 @@ import {
   getUserFileObject,
   checkUserStorageQuota,
   deleteUserFilesByKeys,
+  sweepPendingR2Deletes,
   extractObjectKeysFromMessages,
   parseDataUrlOrBase64,
   sanitizeObjectKeyRef
@@ -37,6 +38,49 @@ function supportMailbox(value) {
 }
 
 const SITE_URL = "https://jevexaai.com";
+const ALLOWED_CORS_ORIGINS = new Set([
+  "https://jevexaai.com",
+  "https://www.jevexaai.com"
+]);
+
+function resolveAllowedCorsOrigin(request) {
+  const origin = request?.headers?.get?.("Origin") || "";
+  if (!origin) return "";
+  try {
+    const parsed = new URL(origin);
+    if (ALLOWED_CORS_ORIGINS.has(parsed.origin)) return parsed.origin;
+    if (isLocalDevelopmentHost(parsed.hostname) && (parsed.protocol === "http:" || parsed.protocol === "https:")) {
+      return parsed.origin;
+    }
+  } catch { /* invalid Origin header */ }
+  return "";
+}
+
+function applyStrictCors(response, request) {
+  if (!response || !response.headers) return response;
+  const headers = new Headers(response.headers);
+  const currentAllow = headers.get("Access-Control-Allow-Origin");
+  const allowedOrigin = resolveAllowedCorsOrigin(request);
+  if (currentAllow === "*" || allowedOrigin) {
+    headers.delete("Access-Control-Allow-Origin");
+    if (allowedOrigin) {
+      headers.set("Access-Control-Allow-Origin", allowedOrigin);
+      headers.set("Access-Control-Allow-Credentials", "true");
+    } else {
+      headers.delete("Access-Control-Allow-Credentials");
+    }
+    const existingVary = headers.get("Vary") || "";
+    const varyParts = new Set(existingVary.split(",").map(s => s.trim()).filter(Boolean));
+    varyParts.add("Origin");
+    headers.set("Vary", [...varyParts].join(", "));
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
@@ -44,10 +88,10 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, PATCH",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key, apikey, X-Client-Info, Cache-Control, Pragma",
-  "Access-Control-Max-Age": "86400"
+  "Access-Control-Max-Age": "86400",
+  "Vary": "Origin"
 };
 
 function json(data, status = 200) {
@@ -518,6 +562,34 @@ const DEFAULT_OPENROUTER_MODELS = Object.freeze({
   max: "anthropic/claude-sonnet-4.6",
   ultra: "anthropic/claude-sonnet-4.6"
 });
+const DEFAULT_OPENROUTER_FALLBACKS = Object.freeze({
+  lite: "google/gemini-3.5-flash-lite",
+  pro: "openai/gpt-4o-mini",
+  max: "openai/gpt-4o",
+  ultra: "google/gemini-2.5-pro"
+});
+
+function resolveOpenRouterTierRouting(tier = "lite", env = {}, { hasVisualOrPdfAttachments = false, overrideModel = "" } = {}) {
+  const safeTier = Object.hasOwn(DEFAULT_OPENROUTER_MODELS, tier) ? tier : "lite";
+  const isPaidTier = safeTier === "pro" || safeTier === "max" || safeTier === "ultra";
+  const freeOnlyEnv = String(env?.OPENROUTER_FREE_ONLY || "").trim().toLowerCase() === "true";
+  const paidEnabledEnv = String(env?.OPENROUTER_PAID_TIERS_ENABLED || "").trim().toLowerCase() === "true";
+  const freeOnly = freeOnlyEnv && !(isPaidTier && paidEnabledEnv);
+  const model = hasVisualOrPdfAttachments
+    ? OPENROUTER_VISION_MODEL
+    : (overrideModel || DEFAULT_OPENROUTER_MODELS[safeTier]);
+  const fallbackModel = hasVisualOrPdfAttachments
+    ? OPENROUTER_VISION_FALLBACK
+    : DEFAULT_OPENROUTER_FALLBACKS[safeTier];
+  return {
+    tier: safeTier,
+    isPaidTier,
+    freeOnly,
+    model,
+    fallbackModel,
+    freeOnlyFallbackActive: Boolean(isPaidTier && freeOnly)
+  };
+}
 const OPENROUTER_VISION_MODEL = "google/gemini-3.5-flash-lite";
 const OPENROUTER_VISION_FALLBACK = "openai/gpt-4o-mini";
 const GEMINI_IMAGE_MODELS_BY_TIER = Object.freeze({
@@ -1151,7 +1223,10 @@ function turnstileFlags(env) {
 }
 
 async function verifyTurnstileGraceful(request, env, token = "", action = "chat") {
-  if (!turnstileFlags(env).turnstileEnabled) return { ok: true, skipped: true };
+  const flags = turnstileFlags(env);
+  const isAuthAction = action === "auth";
+  const enabledForAction = isAuthAction ? flags.turnstileAuthEnabled : flags.turnstileEnabled;
+  if (!enabledForAction) return { ok: true, skipped: true, disabled: true };
   const secret = String(env?.TURNSTILE_SECRET_KEY || "").trim();
   if (!secret || !String(env.TURNSTILE_SITE_KEY || "").trim()) return { ok: false, unavailable: true };
   const provided = typeof token === "string" && token.trim() ? token.trim() : (request.headers.get("cf-turnstile-response") || "").trim();
@@ -1170,7 +1245,10 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
     const result = await verifyRes.json().catch(() => null);
     if (typeof result?.success !== "boolean") return { ok: false, unavailable: true };
     if (!result.success) return { ok: false, codes: result["error-codes"] || [] };
-    if (result.hostname !== new URL(request.url).hostname || result.action !== action) {
+    const expectedHost = new URL(request.url).hostname.toLowerCase();
+    const actualHost = String(result.hostname || "").toLowerCase();
+    const allowedAction = action === "content" ? (result.action === "content" || result.action === "chat") : result.action === action;
+    if (actualHost !== expectedHost || !allowedAction) {
       return { ok: false, codes: ["invalid-context"] };
     }
     return { ok: true };
@@ -1317,9 +1395,9 @@ const SSE_HEADERS = Object.freeze({
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, PATCH",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key, apikey, X-Client-Info, Cache-Control, Pragma"
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key, apikey, X-Client-Info, Cache-Control, Pragma",
+  "Vary": "Origin"
 });
 
 function formatSseEvent(eventName, payload) {
@@ -4306,13 +4384,29 @@ async function handleChat(request, env, ctx) {
 
   let reservationResponse;
   let reservation;
+  const estimatedChatTokens = Math.max(1, estimateTokens(parsed.message));
+  const reservedSearchCount = parsed.webSearch ? 1 : 0;
+  const reservedAttachmentCredits = Array.isArray(parsed.attachments)
+    ? parsed.attachments.reduce((sum, f) => sum + (CHAT_IMAGE_TYPES.has(f?.type) ? addOns.image : addOns.document), 0)
+    : 0;
   try {
     reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
       p_user_id: user.id,
       p_request_id: requestId,
       p_service: parsed.service,
-      p_estimated_tokens: Math.max(1, estimateTokens(parsed.message))
+      p_estimated_tokens: estimatedChatTokens,
+      p_extra_credits: reservedAttachmentCredits,
+      p_search_count: reservedSearchCount
     });
+    // Backwards-compatibility fallback when live DB has not yet applied 20261221000200 (4-arg signature).
+    if (!reservationResponse.ok && (reservationResponse.status === 404 || reservationResponse.status === 400)) {
+      reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
+        p_user_id: user.id,
+        p_request_id: requestId,
+        p_service: parsed.service,
+        p_estimated_tokens: estimatedChatTokens
+      });
+    }
     reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
     console.error("Credit reservation failed:", error?.message || "network", requestId);
@@ -4683,15 +4777,13 @@ async function handleChat(request, env, ctx) {
   const executeOpenRouterChat = async ({ stream = false, onToken = null } = {}) => {
     if (!openRouterApiKey) return false;
     const orUserContent = await buildOpenRouterUserContent(parsed.message, parsed.attachments);
-    const primaryOrModel = hasVisualOrPdfAttachments
-      ? OPENROUTER_VISION_MODEL
-      : (model || DEFAULT_OPENROUTER_MODELS[parsed.tier] || DEFAULT_OPENROUTER_MODELS.lite);
-    const fallbackOrModel = hasVisualOrPdfAttachments
-      ? OPENROUTER_VISION_FALLBACK
-      : DEFAULT_OPENROUTER_MODELS.max;
+    const orRouting = resolveOpenRouterTierRouting(parsed.tier, env, {
+      hasVisualOrPdfAttachments,
+      overrideModel: model
+    });
 
     const orResult = await executeOpenRouterWithFallback({
-      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+      freeOnly: orRouting.freeOnly,
       apiKey: openRouterApiKey,
       systemInstruction: tierSystemPrompt,
       messages: [
@@ -4702,8 +4794,8 @@ async function handleChat(request, env, ctx) {
       temperature: 0.6,
       requestId,
       serviceName: "Chat",
-      model: primaryOrModel,
-      fallbackModel: fallbackOrModel,
+      model: orRouting.model,
+      fallbackModel: orRouting.fallbackModel,
       thinkingEffort: effectiveThinkingEffort,
       tier: parsed.tier,
       thinkingLevel: effectiveThinkingLevel,
@@ -5415,9 +5507,27 @@ const GUEST_TRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 async function guestAllowance(request, env, tool, token) {
   const ip = request.headers.get("CF-Connecting-IP");
   if (tool !== "status") {
-    const check = await verifyTurnstileGraceful(request, env, token);
-    if (check.skipped || check.unavailable) return { error: json({ error: "Guest verification unavailable." }, 503) };
-    if (!check.ok) return { error: json({ error: "Please complete the security check.", code: "turnstile_failed" }, 403) };
+    const check = await verifyTurnstileGraceful(request, env, token, tool === "content" ? "content" : "chat");
+    if (check.skipped) {
+      return {
+        error: json({
+          error: "Guest verification is not enabled on this deployment. Sign in for 100 free welcome credits or contact support@jevexaai.com.",
+          code: "turnstile_not_configured"
+        }, 503)
+      };
+    }
+    if (check.unavailable) {
+      return { error: json({ error: "Guest verification unavailable. Please try again in a moment.", code: "turnstile_unavailable" }, 503) };
+    }
+    if (!check.ok) {
+      return {
+        error: json({
+          error: "Please complete the security check.",
+          code: "turnstile_failed",
+          ...(Array.isArray(check.codes) && check.codes.length ? { reason: check.codes[0] } : {})
+        }, 403)
+      };
+    }
   }
   try {
     if (!ip) throw new Error("Missing client address");
@@ -5467,10 +5577,6 @@ async function handleGuestChat(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
-    return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
-  }
-
   const parsedBody = await readRequestJson(request, 32_768);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body || {};
@@ -5488,6 +5594,10 @@ async function handleGuestChat(request, env) {
   if (!parsed.message) return json({ error: "Please enter a message to try AI Chat." }, 400);
   if (!imageGenerationEnabled(env) && detectChatImageIntent(parsed.message).isImageRequest) {
     return imageGenerationUnavailable();
+  }
+
+  if (!await allowEdgeRateLimit(env, "guest_chat", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20, guestRequests)) {
+    return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
   }
 
   const tryState = await guestAllowance(request, env, "chat", body.turnstileToken);
@@ -5623,7 +5733,7 @@ async function handleGuestContent(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+  if (!await allowEdgeRateLimit(env, "guest_content", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20, guestRequests)) {
     return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
   }
 
@@ -8892,25 +9002,49 @@ function buildDefaultTeamOwner(user) {
 }
 
 function getMetadataTeamStore(user) {
-  const raw = user?.user_metadata?.jevexa_team;
+  // Prefer server-controlled app_metadata over legacy client-writable user_metadata.
+  // Authoritative writes always go to public.team_members / public.team_audit_logs.
+  const raw = user?.app_metadata?.jevexa_team || user?.user_metadata?.jevexa_team;
   const members = Array.isArray(raw?.members) ? raw.members.filter(m => typeof m?.email === "string" && m.email.trim()) : [];
   const auditLogs = Array.isArray(raw?.auditLogs) ? raw.auditLogs : [];
   return { members, auditLogs };
 }
 
+async function saveTeamAuditLogRow(cfg, userId, entry) {
+  try {
+    await sbRequest(cfg, "/rest/v1/team_audit_logs", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({
+        workspace_user_id: userId,
+        action: String(entry.action || "Team Event").slice(0, 80),
+        actor: String(entry.actor || "owner").slice(0, 200),
+        details: String(entry.details || "").slice(0, 500),
+        status: ["Success", "Failed", "Blocked"].includes(entry.status) ? entry.status : "Success"
+      })
+    });
+  } catch { /* Non-fatal before migration 20261221000100 runs */ }
+}
+
 async function saveMetadataTeamStore(user, cfg, store) {
-  const existingMeta = (user?.user_metadata && typeof user.user_metadata === "object")
-    ? user.user_metadata
+  // Never store team roles/members in client-writable user_metadata.
+  // Use server-only app_metadata strictly as legacy fallback if team_members table is missing.
+  const existingAppMeta = (user?.app_metadata && typeof user.app_metadata === "object")
+    ? user.app_metadata
     : {};
   const nextStore = {
     members: Array.isArray(store.members) ? store.members.slice(0, 250) : [],
     auditLogs: Array.isArray(store.auditLogs) ? store.auditLogs.slice(0, 200) : []
   };
+  const latestLog = nextStore.auditLogs[0];
+  if (latestLog?.action) {
+    await saveTeamAuditLogRow(cfg, user.id, latestLog);
+  }
   const res = await sbRequest(cfg, `/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
     method: "PUT",
     body: JSON.stringify({
-      user_metadata: {
-        ...existingMeta,
+      app_metadata: {
+        ...existingAppMeta,
         jevexa_team: nextStore
       }
     })
@@ -9293,8 +9427,26 @@ async function handleTeamAudit(request, env) {
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
   const maxEvents = planCaps.teamAuditEvents || 10;
   const metaStore = getMetadataTeamStore(user);
-
-  const logs = metaStore.auditLogs;
+  let logs = metaStore.auditLogs;
+  try {
+    const res = await sbRequest(
+      cfg,
+      `/rest/v1/team_audit_logs?select=id,action,actor,details,status,created_at&workspace_user_id=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=${maxEvents}`
+    );
+    if (res.ok) {
+      const rows = await readJsonResponse(res);
+      if (Array.isArray(rows) && rows.length > 0) {
+        logs = rows.map(r => ({
+          id: r.id,
+          timestamp: r.created_at,
+          action: r.action,
+          actor: r.actor,
+          details: r.details,
+          status: r.status
+        }));
+      }
+    }
+  } catch { /* Fallback to server-only app_metadata audit logs */ }
   let archiveLogs = [];
   let archiveBackend = null;
   if (hasD1Binding(env)) {
@@ -9766,6 +9918,31 @@ async function handleSupportTicket(request, env) {
   }
 }
 
+async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore) {
+  const safeIp = String(ip || "unknown").trim().slice(0, 100);
+  const windowSec = Math.max(1, Math.floor(windowMs / 1000));
+  try {
+    const cfg = getSupabaseConfig(env);
+    const keyHashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${bucket}:${safeIp}`));
+    const keyHash = Array.from(new Uint8Array(keyHashBuf), b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+    const bucketKey = `${bucket}:${keyHash}`;
+    const res = await callCreditRpc(cfg, "jevexa_rate_limit_check", {
+      p_key: bucketKey,
+      p_window_seconds: windowSec,
+      p_max_hits: limit
+    });
+    if (res.ok) {
+      const data = await readJsonResponse(res);
+      if (typeof data?.allowed === "boolean") {
+        return data.allowed;
+      }
+    }
+  } catch {
+    // Graceful fallback to per-isolate memory limiter if distributed RPC isn't migrated yet
+  }
+  return allowWindowRateLimit(memoryStore, safeIp, windowMs, limit);
+}
+
 function allowWindowRateLimit(store, ip, windowMs, limit) {
   const now = Date.now();
   const timestamps = (store.get(ip) || []).filter(time => now - time < windowMs);
@@ -9885,11 +10062,15 @@ function generateContextualSupportResponse(message, history = []) {
     return "Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans.\n• Request a **refund within 7 days** if less than **10%** of credits have been used (/refund-policy).";
   }
 
+  if (/\blite\b/i.test(q) && !/\b(?:pro|max|ultra|free|all|compare|vs)\b/i.test(q) && /cost|price|pricing|much|include|plan|credit|boost/i.test(q)) {
+    return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Core Engine (1.0x)** & **Pro Engine (2.5x)** unlocked\n• **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 non-expiring credits only** (no renewal, no Pro Engine or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Pro Engine + PDF/ZIP**.\nCompare plans at /pricing.";
+  }
+
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
     return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Core Engine (1.0x)** & **Pro Engine (2.5x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
   }
 
-  if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|safepay|payfast/i.test(q)) {
+  if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
     return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (2.5x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Deep Reasoning (8.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Deep Reasoning, Max Thinking, Web Search (150/day)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
   }
 
@@ -10077,184 +10258,27 @@ function paymentsPausedResponse() {
   }, 503);
 }
 
-function getRapidGatewayConfig(env) {
-  const endpointRaw = String(env?.RAPIDGATEWAY_ENDPOINT_URL || "").trim();
-  const privateCredentials = String(env?.RAPIDGATEWAY_PRIVATE_CREDENTIALS || "").trim();
-  const webhookSecret = String(env?.RAPIDGATEWAY_WEBHOOK_SECRET || "").trim();
-  const explicitEnabled = String(env?.RAPIDGATEWAY_ENABLED || "").trim().toLowerCase() === "true";
-  let endpointUrl = "";
-  if (endpointRaw) {
-    try {
-      const parsed = new URL(endpointRaw);
-      if (parsed.protocol === "https:") {
-        endpointUrl = parsed.toString();
-      }
-    } catch {
-      endpointUrl = "";
-    }
-  }
-  return {
-    explicitEnabled,
-    endpointUrl,
-    privateCredentials,
-    webhookSecret,
-    configured: Boolean(explicitEnabled && endpointUrl && privateCredentials)
-  };
+function retiredGatewayResponse(name = "This payment gateway") {
+  return json({
+    ok: false,
+    code: "gateway_retired",
+    error: `${name} has been retired. Subscriptions and Boost packs are processed securely via Polar.`
+  }, 410);
 }
 
-function isRapidGatewayEnabled(env) {
-  if (isPaymentsPaused(env)) return false;
-  return getRapidGatewayConfig(env).configured;
+function handleRapidGatewayStatus(request) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: JSON_HEADERS });
+  return retiredGatewayResponse("RapidGateway");
 }
 
-function handleRapidGatewayStatus(request, env) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: JSON_HEADERS });
-  }
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    return json({ error: "Method not allowed." }, 405);
-  }
-  const checkoutEnabled = isRapidGatewayEnabled(env);
-  const body = JSON.stringify({
-    provider: "RapidGateway",
-    integrationStatus: checkoutEnabled ? "active" : "pending_provider_documentation",
-    checkoutEnabled
-  });
-  return new Response(request.method === "HEAD" ? null : body, { headers: JSON_HEADERS });
+function handleRapidGatewayCheckout(request) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: JSON_HEADERS });
+  return retiredGatewayResponse("RapidGateway");
 }
 
-async function handleRapidGatewayCheckout(request, env) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: JSON_HEADERS });
-  }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!isRapidGatewayEnabled(env)) {
-    return json({
-      provider: "RapidGateway",
-      code: "provider_setup_incomplete",
-      error: "RapidGateway checkout is unavailable until its official API documentation and merchant configuration are verified."
-    }, 503);
-  }
-
-  let cfg;
-  try { cfg = getSupabaseConfig(env); }
-  catch { return json({ error: "Billing backend is not configured. Add the required Worker secrets." }, 503); }
-
-  const user = await getAuthenticatedUser(request, cfg);
-  if (!user) return json({ error: "Please sign in again before checkout." }, 401);
-
-  const body = await request.json().catch(() => null);
-  const rawPlanKey = typeof body?.plan === "string" ? body.plan.toLowerCase().trim() : "";
-  const rawCycle = typeof body?.cycle === "string" ? body.cycle.toLowerCase().trim() : "";
-  const cycle = (rawCycle === "annual" || rawCycle === "yearly") ? "yearly" : rawCycle;
-  const planKey = rawPlanKey === "lite" ? "starter" : (rawPlanKey === "max" ? "business" : rawPlanKey);
-  const plan = BILLING_PLANS[planKey];
-  if (!plan || !["monthly", "yearly"].includes(cycle)) {
-    return json({ error: "Invalid plan or billing cycle." }, 400);
-  }
-
-  // Prices and credits remain server-owned; never accept client-submitted amounts.
-  const price = cycle === "yearly" ? getAnnualPackagePrice(plan) : plan.monthlyPrice;
-  const credits = plan.monthlyCredits * (cycle === "yearly" ? 12 : 1);
-  const rawReqUrl = new URL(request.url);
-  const origin = rawReqUrl.hostname.toLowerCase() === "www.jevexaai.com" ? "https://jevexaai.com" : rawReqUrl.origin;
-
-  let orderId;
-  try {
-    const orderResponse = await sbRequest(cfg, "/rest/v1/billing_orders", {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        user_id: user.id,
-        plan: planKey,
-        billing_cycle: cycle,
-        amount: price,
-        currency: "USD",
-        credits,
-        provider: "rapidgateway",
-        status: "pending"
-      })
-    });
-    const orderRows = await orderResponse.json().catch(() => []);
-    if (!orderResponse.ok || !Array.isArray(orderRows) || !orderRows[0]?.id) {
-      return json({ error: "Could not create RapidGateway billing order." }, 502);
-    }
-    orderId = orderRows[0].id;
-  } catch (err) {
-    console.error("RapidGateway order creation error:", err?.message || err);
-    return json({ error: "Could not initialize RapidGateway billing order." }, 502);
-  }
-
-  const rgCfg = getRapidGatewayConfig(env);
-  try {
-    const gatewayRes = await fetch(rgCfg.endpointUrl, {
-      method: "POST",
-      signal: AbortSignal.timeout(12000),
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Authorization: `Bearer ${rgCfg.privateCredentials}`
-      },
-      body: JSON.stringify({
-        orderId,
-        plan: planKey,
-        cycle,
-        amount: price,
-        currency: "USD",
-        credits,
-        customerEmail: user.email || undefined,
-        returnUrl: `${origin}/checkout?payment=return&provider=rapidgateway&tracker=${encodeURIComponent(String(orderId))}`,
-        cancelUrl: `${origin}/checkout?payment=cancelled&provider=rapidgateway`,
-        callbackUrl: `${origin}/api/rapidgateway/webhook`
-      })
-    });
-    const gatewayData = await gatewayRes.json().catch(() => ({}));
-    const checkoutUrl = typeof gatewayData?.checkoutUrl === "string"
-      ? gatewayData.checkoutUrl
-      : (typeof gatewayData?.paymentUrl === "string" ? gatewayData.paymentUrl : "");
-    if (!gatewayRes.ok || !checkoutUrl || !checkoutUrl.startsWith("https://")) {
-      return json({ error: "RapidGateway session creation failed. Please try again shortly." }, 502);
-    }
-    return json({ ok: true, provider: "RapidGateway", orderId, checkoutUrl });
-  } catch (err) {
-    console.error("RapidGateway upstream error:", err?.message || err);
-    return json({ error: "RapidGateway service is temporarily unreachable." }, 502);
-  }
-}
-
-function constantTimeStringEqual(a, b) {
-  const enc = new TextEncoder();
-  const bufA = enc.encode(String(a || ""));
-  const bufB = enc.encode(String(b || ""));
-  const maxLen = Math.max(bufA.length, bufB.length);
-  let diff = bufA.length ^ bufB.length;
-  for (let i = 0; i < maxLen; i += 1) {
-    diff |= (bufA[i] || 0) ^ (bufB[i] || 0);
-  }
-  return diff === 0;
-}
-
-async function handleRapidGatewayWebhook(request, env) {
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!isRapidGatewayEnabled(env)) {
-    return json({
-      provider: "RapidGateway",
-      code: "provider_setup_incomplete",
-      error: "RapidGateway webhook is unavailable until provider verification is complete."
-    }, 503);
-  }
-  const rgCfg = getRapidGatewayConfig(env);
-  const expectedSecret = rgCfg.webhookSecret || rgCfg.privateCredentials;
-  const authHeader = String(request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  const sigHeader = String(request.headers.get("x-rapidgateway-signature") || "").trim();
-  if (!expectedSecret || (!constantTimeStringEqual(authHeader, expectedSecret) && !constantTimeStringEqual(sigHeader, expectedSecret))) {
-    return json({ error: "Unauthorized RapidGateway webhook." }, 401);
-  }
-  const payload = await request.json().catch(() => null);
-  if (!payload || typeof payload !== "object") {
-    return json({ error: "Invalid webhook payload." }, 400);
-  }
-  return json({ ok: true, received: true, provider: "RapidGateway" });
+function handleRapidGatewayWebhook(request) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: JSON_HEADERS });
+  return retiredGatewayResponse("RapidGateway");
 }
 
 // ---- Safepay sandbox checkout, manual activation fallback, and signed webhook ----
@@ -10328,6 +10352,12 @@ async function handleAuthTurnstile(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!turnstileFlags(env).turnstileAuthEnabled) {
+    return json({ ok: true, skipped: true });
+  }
+  if (!await allowEdgeRateLimit(env, "auth_turnstile", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20, guestRequests)) {
+    return json({ ok: false, error: "Too many security checks. Please wait a minute and try again." }, 429);
+  }
   const parsed = await readRequestJson(request, 8192);
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
   const check = await verifyTurnstileGraceful(request, env, parsed.body?.token || "", "auth");
@@ -10502,24 +10532,6 @@ function getSupabaseConfig(env) {
   return { ...publicConfig, service };
 }
 
-function isSafepayLiveEnabled(env) {
-  return String(env?.SAFEPAY_ENV || "").trim().toLowerCase() === "live"
-    && [
-      env?.SUPABASE_SERVICE_ROLE_KEY,
-      env?.SAFEPAY_API_KEY,
-      env?.SAFEPAY_SECRET_KEY,
-      env?.SAFEPAY_WEBHOOK_SECRET
-    ].every(value => String(value || "").trim().length > 0);
-}
-
-function isPayfastEnabled(env) {
-  return Boolean(
-    String(env?.PAYFAST_MERCHANT_ID || "").trim()
-    && String(env?.PAYFAST_MERCHANT_KEY || "").trim()
-    && String(env?.SUPABASE_SERVICE_ROLE_KEY || "").trim()
-  );
-}
-
 function handleClientConfig(request, env) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed.", {
@@ -10551,16 +10563,6 @@ function handleClientConfig(request, env) {
 
   const polar = polarEnabled(env);
   const paymentsPaused = !polar && isPaymentsPaused(env);
-  const safepayKeysReady = [
-    env.SUPABASE_SERVICE_ROLE_KEY,
-    env.SAFEPAY_API_KEY,
-    env.SAFEPAY_SECRET_KEY,
-    env.SAFEPAY_WEBHOOK_SECRET
-  ].every(value => String(value || "").trim().length > 0);
-  const safepaySandboxEnabled = !isPaymentsPaused(env) && isStagingSandboxEnabled(env, cfg) && safepayKeysReady;
-  const safepayLiveEnabled = !isPaymentsPaused(env) && isSafepayLiveEnabled(env);
-  const payfastEnabled = !isPaymentsPaused(env) && isPayfastEnabled(env);
-  const rapidgatewayEnabled = isRapidGatewayEnabled(env);
 
   const body = `window.JEVEXA_SUPABASE_CONFIG=${JSON.stringify({
     url: cfg.url,
@@ -10568,45 +10570,31 @@ function handleClientConfig(request, env) {
     ...turnstileFlags(env),
     imageGenerationEnabled: imageGenerationEnabled(env),
     paymentsPaused,
-    safepaySandboxEnabled,
-    safepayLiveEnabled,
-    payfastEnabled,
-    rapidgatewayEnabled,
-    cardCheckoutAvailable: polar || !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled || rapidgatewayEnabled),
+    cardCheckoutAvailable: polar,
     telemetryEnabled: isTelemetryEnabled(env),
     boostPacks: enabledPacks(env),
     paymentProviders: {
-      polar,
-      safepay: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled),
-      payfast: !paymentsPaused && payfastEnabled,
-      rapidgateway: rapidgatewayEnabled
+      polar
     }
   })};`;
 
+  const allowedOrigin = resolveAllowedCorsOrigin(request);
+  const headers = new Headers({
+    "Cache-Control": "no-store",
+    "Content-Type": "application/javascript; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Vary": "Origin"
+  });
+  if (allowedOrigin) {
+    headers.set("Access-Control-Allow-Origin", allowedOrigin);
+  }
+
   return new Response(
     request.method === "HEAD" ? null : body,
-    {
-      headers: {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/javascript; charset=utf-8",
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "strict-origin-when-cross-origin",
-        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-        "Access-Control-Allow-Origin": "*"
-      }
-    }
+    { headers }
   );
-}
-
-function isStagingSandboxEnabled(env, cfg) {
-  let hostname;
-  try {
-    hostname = new URL(cfg.url).hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  return env.JEVEXA_ENVIRONMENT === "staging"
-    && hostname === STAGING_SUPABASE_HOST;
 }
 
 async function sbRequest(cfg, path, options = {}, useService = true) {
@@ -10660,389 +10648,6 @@ async function getAuthenticatedUser(request, cfg) {
   if (!response.ok) return null;
   const user = await response.json().catch(() => null);
   return user && user.id ? user : null;
-}
-
-// Compact RFC 1321 MD5 implementation for PayFast parameter signature verification
-function md5Hex(input) {
-  const bytes = new TextEncoder().encode(String(input || ""));
-  const len = bytes.length;
-  const wordCount = (((len + 8) >>> 6) + 1) * 16;
-  const words = new Uint32Array(wordCount);
-  for (let i = 0; i < len; i++) {
-    words[i >>> 2] |= bytes[i] << ((i % 4) * 8);
-  }
-  words[len >>> 2] |= 0x80 << ((len % 4) * 8);
-  words[wordCount - 2] = (len * 8) >>> 0;
-  words[wordCount - 1] = Math.floor((len * 8) / 0x100000000) >>> 0;
-
-  let a0 = 0x67452301;
-  let b0 = 0xefcdab89;
-  let c0 = 0x98badcfe;
-  let d0 = 0x10325476;
-  const shifts = [
-    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
-    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
-    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
-    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
-  ];
-  const k = new Uint32Array(64);
-  for (let i = 0; i < 64; i++) {
-    k[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
-  }
-
-  for (let offset = 0; offset < wordCount; offset += 16) {
-    let A = a0; let B = b0; let C = c0; let D = d0;
-    for (let i = 0; i < 64; i++) {
-      let f; let g;
-      if (i < 16) { f = (B & C) | ((~B) & D); g = i; }
-      else if (i < 32) { f = (D & B) | ((~D) & C); g = (5 * i + 1) % 16; }
-      else if (i < 48) { f = B ^ C ^ D; g = (3 * i + 5) % 16; }
-      else { f = C ^ (B | (~D)); g = (7 * i) % 16; }
-      const temp = D;
-      D = C;
-      C = B;
-      const sum = (A + f + k[i] + words[offset + g]) >>> 0;
-      const s = shifts[i];
-      B = (B + ((sum << s) | (sum >>> (32 - s)))) >>> 0;
-      A = temp;
-    }
-    a0 = (a0 + A) >>> 0;
-    b0 = (b0 + B) >>> 0;
-    c0 = (c0 + C) >>> 0;
-    d0 = (d0 + D) >>> 0;
-  }
-
-  const out = [];
-  for (const w of [a0, b0, c0, d0]) {
-    for (let b = 0; b < 4; b++) {
-      out.push(((w >>> (b * 8)) & 0xff).toString(16).padStart(2, "0"));
-    }
-  }
-  return out.join("");
-}
-
-function buildPayfastSignature(paramsObj, passphrase = "") {
-  const encodeVal = (v) => encodeURIComponent(String(v ?? "").trim()).replace(/%20/g, "+");
-  const pairs = [];
-  for (const [k, v] of Object.entries(paramsObj)) {
-    if (k === "signature" || v === undefined || v === null || String(v).trim() === "") continue;
-    pairs.push(`${k}=${encodeVal(v)}`);
-  }
-  if (passphrase) {
-    pairs.push(`passphrase=${encodeVal(passphrase)}`);
-  }
-  return md5Hex(pairs.join("&"));
-}
-
-async function createPayfastCheckout({ env, cfg, user, plan, planKey, cycle, price, credits, origin }) {
-  const merchantId = String(env.PAYFAST_MERCHANT_ID || "").trim();
-  const merchantKey = String(env.PAYFAST_MERCHANT_KEY || "").trim();
-  const passphrase = String(env.PAYFAST_PASSPHRASE || "").trim();
-  const isLive = String(env.PAYFAST_ENV || "").trim().toLowerCase() === "live";
-  const checkoutActionUrl = isLive
-    ? "https://www.payfast.co.za/eng/process"
-    : "https://sandbox.payfast.co.za/eng/process";
-
-  const orderResponse = await sbRequest(cfg, "/rest/v1/billing_orders", {
-    method: "POST",
-    headers: { Prefer: "return=representation" },
-    body: JSON.stringify({
-      user_id: user.id,
-      plan: planKey,
-      billing_cycle: cycle,
-      amount: price,
-      currency: "USD",
-      credits,
-      provider: "payfast",
-      status: "pending"
-    })
-  });
-  const orderRows = await orderResponse.json().catch(() => []);
-  if (!orderResponse.ok || !Array.isArray(orderRows) || !orderRows[0]?.id) {
-    console.error("Create PayFast billing order failed:", orderResponse.status, JSON.stringify(orderRows).slice(0, 300));
-    return json({ error: "Could not create billing order. Check the database migration and Worker secrets." }, 502);
-  }
-  const orderId = String(orderRows[0].id);
-
-  await sbRequest(cfg, `/rest/v1/billing_orders?id=eq.${encodeURIComponent(orderId)}`, {
-    method: "PATCH",
-    headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ provider_order_id: orderId })
-  });
-
-  const formFields = {
-    merchant_id: merchantId,
-    merchant_key: merchantKey,
-    return_url: `${origin}/checkout?payment=return&provider=payfast&tracker=${encodeURIComponent(orderId)}`,
-    cancel_url: `${origin}/checkout?payment=cancelled&provider=payfast`,
-    notify_url: `${origin}/api/payfast/webhook`,
-    email_address: user.email || "",
-    m_payment_id: orderId,
-    amount: price.toFixed(2),
-    item_name: `JEVEXA ${plan.name} (${cycle === "yearly" ? "Annual" : "Monthly"})`
-  };
-  formFields.signature = buildPayfastSignature(formFields, passphrase);
-
-  return json({
-    provider: "payfast",
-    mode: isLive ? "live" : "sandbox",
-    checkoutActionUrl,
-    formFields,
-    orderId,
-    tracker: orderId
-  });
-}
-
-async function handlePayfastWebhook(request, env) {
-  if (isPaymentsPaused(env)) return paymentsPausedResponse();
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!isPayfastEnabled(env)) {
-    return json({ error: "PayFast gateway is not configured." }, 403);
-  }
-  let cfg;
-  try { cfg = getSupabaseConfig(env); }
-  catch { return json({ error: "Billing backend is not configured." }, 503); }
-
-  const rawBody = await request.text();
-  if (rawBody.length > 1024 * 64) return json({ error: "Payload too large." }, 413);
-
-  const params = new URLSearchParams(rawBody);
-  const data = Object.fromEntries(params.entries());
-  const receivedSig = String(data.signature || "").trim().toLowerCase();
-  const passphrase = String(env.PAYFAST_PASSPHRASE || "").trim();
-
-  // Verify PayFast ITN parameter signature
-  const computedSig = buildPayfastSignature(data, passphrase);
-  if (!receivedSig || !constantTimeStringEqual(receivedSig, computedSig)) {
-    return json({ error: "Invalid PayFast signature." }, 400);
-  }
-  if (String(data.merchant_id || "").trim() !== String(env.PAYFAST_MERCHANT_ID || "").trim()) {
-    return json({ error: "Merchant ID mismatch." }, 400);
-  }
-  if (String(data.payment_status || "").toUpperCase() !== "COMPLETE") {
-    return json({ received: true, ignored: true });
-  }
-
-  const orderId = String(data.m_payment_id || "").trim();
-  const amountGross = Number(data.amount_gross);
-  if (!orderId || !Number.isFinite(amountGross) || amountGross <= 0) {
-    return json({ error: "Invalid PayFast order fields." }, 400);
-  }
-
-  const amountMinor = Math.round(amountGross * 100);
-  const rpc = await sbRequest(cfg, "/rest/v1/rpc/jevexa_apply_safepay_payment", {
-    method: "POST",
-    body: JSON.stringify({ p_tracker: orderId, p_amount_minor: amountMinor, p_currency: "USD" })
-  });
-  const result = await rpc.json().catch(() => ({}));
-  if (!rpc.ok) {
-    console.error("Applying verified PayFast payment failed:", rpc.status, JSON.stringify(result).slice(0, 400));
-    return json({ error: "Could not apply PayFast payment." }, 500);
-  }
-  return json({ received: true, result });
-}
-
-async function createSafepayCheckout(request, env) {
-  if (isPaymentsPaused(env)) return paymentsPausedResponse();
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  const body = await request.json().catch(() => null);
-  const requestedProvider = typeof body?.provider === "string" ? body.provider.trim().toLowerCase() : "";
-
-  const stagingSandbox = isStagingSandboxEnabled(env, { url: String(env.SUPABASE_URL || "") });
-  const safepayLive = isSafepayLiveEnabled(env);
-  const payfastReady = isPayfastEnabled(env);
-
-  if (requestedProvider === "payfast") {
-    if (!payfastReady) return json({ error: "PayFast checkout is not configured yet." }, 503);
-  } else if (!stagingSandbox && !safepayLive) {
-    if (payfastReady && !requestedProvider) {
-      // Auto-select PayFast when PayFast is configured and Safepay is not
-    } else {
-      return json({ error: "Safepay checkout is restricted to an explicitly configured staging sandbox." }, 403);
-    }
-  }
-
-  let cfg;
-  try { cfg = getSupabaseConfig(env); }
-  catch { return json({ error: "Billing backend is not configured. Add the required Worker secrets." }, 503); }
-
-  const user = await getAuthenticatedUser(request, cfg);
-  if (!user) return json({ error: "Please sign in again before checkout." }, 401);
-
-  const rawPlanKey = typeof body?.plan === "string" ? body.plan.toLowerCase().trim() : "";
-  const rawCycle = typeof body?.cycle === "string" ? body.cycle.toLowerCase().trim() : "";
-  const cycle = (rawCycle === "annual" || rawCycle === "yearly") ? "yearly" : rawCycle;
-  const planKey = rawPlanKey === "lite" ? "starter" : (rawPlanKey === "max" ? "business" : rawPlanKey);
-  const plan = BILLING_PLANS[planKey];
-  if (!plan || !["monthly", "yearly"].includes(cycle)) return json({ error: "Invalid plan or billing cycle." }, 400);
-
-  // Prices and credits are server-owned; never accept client-submitted amounts.
-  const price = cycle === "yearly" ? getAnnualPackagePrice(plan) : plan.monthlyPrice;
-  const credits = plan.monthlyCredits * (cycle === "yearly" ? 12 : 1);
-  const rawReqUrl = new URL(request.url);
-  const origin = rawReqUrl.hostname.toLowerCase() === "www.jevexaai.com" ? "https://jevexaai.com" : rawReqUrl.origin;
-
-  if (requestedProvider === "payfast" || (!stagingSandbox && !safepayLive && payfastReady)) {
-    return createPayfastCheckout({ env, cfg, user, plan, planKey, cycle, price, credits, origin });
-  }
-
-  const secret = env.SAFEPAY_SECRET_KEY;
-  const publicKey = env.SAFEPAY_API_KEY;
-  if (!secret || !publicKey) return json({ error: "Safepay API keys are not configured yet." }, 503);
-
-  let orderId;
-  try {
-    const orderResponse = await sbRequest(cfg, "/rest/v1/billing_orders", {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        user_id: user.id,
-        plan: planKey,
-        billing_cycle: cycle,
-        amount: price,
-        currency: "USD",
-        credits,
-        provider: "safepay",
-        status: "pending"
-      })
-    });
-    const orderRows = await orderResponse.json().catch(() => []);
-    if (!orderResponse.ok || !Array.isArray(orderRows) || !orderRows[0]?.id) {
-      console.error("Create billing order failed:", orderResponse.status, JSON.stringify(orderRows).slice(0, 300));
-      return json({ error: "Could not create billing order. Check the database migration and Worker secrets." }, 502);
-    }
-    orderId = orderRows[0].id;
-
-    const apiBase = safepayLive ? "https://api.getsafepay.com" : "https://sandbox.api.getsafepay.com";
-    const trackerController = new AbortController();
-    const trackerTimeout = setTimeout(() => trackerController.abort(), 8000);
-    let trackerResponse;
-    try {
-      trackerResponse = await fetch(`${apiBase}/order/payments/v3/`, {
-        method: "POST",
-        signal: trackerController.signal,
-        headers: { "Content-Type": "application/json", "X-SFPY-MERCHANT-SECRET": secret },
-        body: JSON.stringify({
-          merchant_api_key: publicKey,
-          intent: "CYBERSOURCE",
-          mode: "payment",
-          entry_mode: "raw",
-          currency: "USD",
-          amount: Math.round(price * 100),
-          include_fees: false
-        })
-      });
-    } finally {
-      clearTimeout(trackerTimeout);
-    }
-    const trackerPayload = await trackerResponse.json().catch(() => ({}));
-    const tracker = trackerPayload?.data?.tracker?.token;
-    if (!trackerResponse.ok || !tracker) {
-      console.error("Safepay tracker failed:", trackerResponse.status, JSON.stringify(trackerPayload).slice(0, 300));
-      return json({ error: "Safepay could not start checkout. Verify your API keys and account settings." }, 502);
-    }
-
-    const trackerUpdate = await sbRequest(cfg, `/rest/v1/billing_orders?id=eq.${encodeURIComponent(orderId)}`, {
-      method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ provider_order_id: tracker })
-    });
-    if (!trackerUpdate.ok) {
-      console.error("Could not link Safepay tracker to order:", trackerUpdate.status);
-      return json({ error: "Checkout order could not be linked. Please retry or contact support." }, 502);
-    }
-
-    const tokenController = new AbortController();
-    const tokenTimeout = setTimeout(() => tokenController.abort(), 8000);
-    let tokenResponse;
-    try {
-      tokenResponse = await fetch(`${apiBase}/client/passport/v1/token`, {
-        method: "POST",
-        signal: tokenController.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "X-SFPY-MERCHANT-SECRET": secret,
-          "X-SFPY-MERCHANT-API-KEY": publicKey
-        },
-        body: JSON.stringify({ merchant_api_key: publicKey })
-      });
-    } finally {
-      clearTimeout(tokenTimeout);
-    }
-
-    const tokenPayload = await tokenResponse.json().catch(() => ({}));
-    const tbt = tokenPayload?.data;
-    if (!tokenResponse.ok || typeof tbt !== "string" || !tbt) {
-      console.error("Safepay auth token failed:", tokenResponse.status, JSON.stringify(tokenPayload).slice(0, 300));
-      return json({ error: "Safepay could not create a checkout token. Check credentials." }, 502);
-    }
-
-    const checkout = new URL(`${apiBase}/embedded`);
-    checkout.searchParams.set("tracker", tracker);
-    checkout.searchParams.set("tbt", tbt);
-    checkout.searchParams.set("environment", safepayLive ? "production" : "sandbox");
-    checkout.searchParams.set("source", "hosted");
-    checkout.searchParams.set("redirect_url", `${origin}/checkout?payment=return&provider=safepay&tracker=${encodeURIComponent(tracker)}`);
-    checkout.searchParams.set("cancel_url", `${origin}/checkout?payment=cancelled&provider=safepay`);
-    return json({ provider: "safepay", mode: safepayLive ? "live" : "sandbox", checkoutUrl: checkout.toString(), orderId, tracker });
-  } catch (error) {
-    console.error("Checkout setup error:", error?.message || "unknown");
-    return json({ error: "Checkout setup failed. Check Worker configuration and try again." }, 502);
-  }
-}
-
-function bytesToHex(bytes) {
-  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function verifySafepaySignature(rawBody, signature, secret) {
-  if (!signature || !secret) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
-  const digest = bytesToHex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody)));
-  const supplied = signature.trim().toLowerCase().replace(/^sha512=/, "");
-  if (digest.length !== supplied.length) return false;
-  let diff = 0;
-  for (let i = 0; i < digest.length; i++) diff |= digest.charCodeAt(i) ^ supplied.charCodeAt(i);
-  return diff === 0;
-}
-
-async function handleSafepayWebhook(request, env) {
-  if (isPaymentsPaused(env)) return paymentsPausedResponse();
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!isStagingSandboxEnabled(env, { url: String(env.SUPABASE_URL || "") }) && !isSafepayLiveEnabled(env)) {
-    return json({ error: "Safepay webhooks are restricted to an explicitly configured staging sandbox." }, 403);
-  }
-  let cfg;
-  try { cfg = getSupabaseConfig(env); }
-  catch { return json({ error: "Billing backend is not configured." }, 503); }
-  const webhookSecret = env.SAFEPAY_WEBHOOK_SECRET;
-  if (!webhookSecret) return json({ error: "Webhook secret is not configured." }, 503);
-  const rawBody = await request.text();
-  if (rawBody.length > 1024 * 128) return json({ error: "Payload too large." }, 413);
-  const signature = request.headers.get("X-SFPY-SIGNATURE") || request.headers.get("x-sfpy-signature");
-  if (!await verifySafepaySignature(rawBody, signature, webhookSecret)) return json({ error: "Invalid webhook signature." }, 400);
-  let event;
-  try { event = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON." }, 400); }
-  if (event?.type !== "payment.succeeded") return json({ received: true, ignored: true });
-
-  const data = event.data || {};
-  const tracker = typeof data.tracker === "string" ? data.tracker : data.tracker?.token;
-  const amountMinor = Number(data.amount);
-  const currency = typeof data.currency === "string" ? data.currency.toUpperCase() : "";
-  if (!tracker || !Number.isSafeInteger(amountMinor) || amountMinor <= 0
-    || !currency || data.state !== "TRACKER_ENDED") {
-    return json({ error: "Missing or invalid successful payment fields." }, 400);
-  }
-
-  const rpc = await sbRequest(cfg, "/rest/v1/rpc/jevexa_apply_safepay_payment", {
-    method: "POST",
-    body: JSON.stringify({ p_tracker: tracker, p_amount_minor: amountMinor, p_currency: currency })
-  });
-  const result = await rpc.json().catch(() => ({}));
-  if (!rpc.ok) {
-    console.error("Applying verified payment failed:", rpc.status, JSON.stringify(result).slice(0, 400));
-    return json({ error: "Could not apply payment. Safepay should retry this webhook." }, 500);
-  }
-  return json({ received: true, result });
 }
 
 async function billingStatus(request, env) {
@@ -11687,12 +11292,12 @@ function buildContentSecurityPolicy({ upgradeInsecure = true } = {}) {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com",
     "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com https://sandbox.api.getsafepay.com https://api.getsafepay.com https://sandbox.payfast.co.za https://www.payfast.co.za",
-    "frame-src 'self' https://challenges.cloudflare.com https://sandbox.api.getsafepay.com https://api.getsafepay.com https://sandbox.payfast.co.za https://www.payfast.co.za",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com",
+    "frame-src 'self' https://challenges.cloudflare.com",
     "frame-ancestors 'self'",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self' https://sandbox.payfast.co.za https://www.payfast.co.za",
+    "form-action 'self'",
     "manifest-src 'self'"
   ];
   if (upgradeInsecure) {
@@ -11711,6 +11316,7 @@ const CANONICAL_PATH_ALIASES = Object.freeze({
   "/shipping-policy": "/service-delivery-policy",
   "/about-us": "/about",
   "/contact-us": "/contact",
+  "/register": "/signup",
   "/tools": "/tools/ai-chatbot"
 });
 
@@ -11980,6 +11586,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
     guideTitle: "Guide: Zero-Fabrication Invoice OCR"
   },
   "/tools/ocr": { alias: "/tools/ocr-extractor" },
+  "/tools/document-ocr": { alias: "/tools/ocr-extractor" },
   "/tools/social-media-assistant": {
     canonical: "/tools/social-media-assistant",
     workspaceSectionId: "socialTool",
@@ -12398,6 +12005,26 @@ export default {
     const cfg = getSupabaseConfig(env);
     const result = await callCreditRpc(cfg, "jevexa_polar", { p: { kind: "tick" } });
     if (!result.ok || !(await result.json()).ok) throw new Error("Polar credit refresh failed");
+    // Sweep expired credit reservations so interrupted/timed-out requests always refund cleanly.
+    try {
+      await callCreditRpc(cfg, "jevexa_credit_sweep_expired", { p_limit: 200 });
+    } catch {
+      // Non-critical before migration 20261221000200 runs.
+    }
+    // Retry any queued R2 object deletions that failed transiently.
+    if (env?.FILES_BUCKET) {
+      try {
+        await sweepPendingR2Deletes({ bucket: env.FILES_BUCKET, cfg, sbRequest, limit: 100 });
+      } catch {
+        // Non-critical before migration 20261221000100 runs.
+      }
+    }
+    // Prune expired distributed rate limit buckets.
+    try {
+      await callCreditRpc(cfg, "jevexa_rate_limits_prune", {});
+    } catch {
+      // Non-critical before migration 20261221000300 runs.
+    }
     if (isTelemetryEnabled(env)) {
       try {
         await callCreditRpc(cfg, "jevexa_telemetry_prune", { p_keep_days: 2 });
@@ -12440,7 +12067,7 @@ export default {
 
     // Handle CORS preflight for API routes only
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
-      return new Response(null, { status: 204, headers: JSON_HEADERS });
+      return applyStrictCors(new Response(null, { status: 204, headers: JSON_HEADERS }), request);
     }
 
     if (url.pathname === "/api/chat" || url.pathname === "/api/ai/chat") {
@@ -12597,15 +12224,27 @@ export default {
       return handleRapidGatewayWebhook(request, env);
     }
 
-    if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/polar/status", "/api/billing/polar/checkout"].includes(url.pathname)
+    if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/polar/status", "/api/billing/polar/checkout", "/api/billing/polar/portal", "/api/admin/billing-alerts"].includes(url.pathname)
         || (url.pathname === "/api/billing/checkout" && env?.POLAR_ENABLED === "true")) {
-      return handlePolar(request, env, {
-        config: getSupabaseConfig, auth: getAuthenticatedUser, rpc: callCreditRpc, read: readRequestJson, json
-      });
+      return applyStrictCors(await handlePolar(request, env, {
+        config: getSupabaseConfig,
+        auth: getAuthenticatedUser,
+        authorizeAdmin: async (req, _cfg, e) => {
+          const authRes = await authorizeAdminRequest(req, e);
+          if (authRes.errorResponse) {
+            const payload = await authRes.errorResponse.json().catch(() => ({}));
+            return { ok: false, status: authRes.errorResponse.status, error: payload.error || "Forbidden." };
+          }
+          return { ok: true, user: authRes.user };
+        },
+        rpc: callCreditRpc,
+        read: readRequestJson,
+        json
+      }), request);
     }
 
     if (url.pathname === "/api/billing/checkout") {
-      return createSafepayCheckout(request, env, ctx);
+      return applyStrictCors(retiredGatewayResponse("Legacy checkout"), request);
     }
 
     if (url.pathname === "/api/billing/request-activation") {
@@ -12621,11 +12260,11 @@ export default {
     }
 
     if (url.pathname === "/api/safepay/webhook") {
-      return handleSafepayWebhook(request, env, ctx);
+      return applyStrictCors(retiredGatewayResponse("Safepay"), request);
     }
 
     if (url.pathname === "/api/payfast/webhook") {
-      return handlePayfastWebhook(request, env, ctx);
+      return applyStrictCors(retiredGatewayResponse("PayFast"), request);
     }
 
     if (url.pathname === "/api/billing/status") {
@@ -12925,5 +12564,6 @@ export {
   calculateUsageCredits,
   sanitizeSessionMessages,
   getGeminiImageModelsForTier,
-  getOpenRouterImageModelsForTier
+  getOpenRouterImageModelsForTier,
+  resolveOpenRouterTierRouting
 };

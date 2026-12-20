@@ -442,22 +442,19 @@ test("browser Supabase configuration needs only public environment values", asyn
   assert.match(script, /production-publishable-key/);
   assert.doesNotMatch(script, /must-not-be-exposed/);
   assert.doesNotMatch(script, /service.?role|private.?key/i);
-  assert.match(script, /"safepaySandboxEnabled":false/);
+  assert.match(script, /"paymentProviders":\{"polar":false\}/);
+  assert.doesNotMatch(script, /safepay|payfast|rapidgateway/i);
 });
 
-test("RapidGateway status and checkout remain fail-closed without exposing configuration", async () => {
+test("RapidGateway status and checkout are retired (410 Gone) without exposing configuration", async () => {
   const gatewayEnv = {
     RAPIDGATEWAY_ENDPOINT_URL: "https://gateway.invalid/private",
     RAPIDGATEWAY_PRIVATE_CREDENTIALS: "test-private-credential"
   };
   const statusResponse = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), gatewayEnv);
   const status = await statusResponse.json();
-  assert.equal(statusResponse.status, 200);
-  assert.deepEqual(status, {
-    provider: "RapidGateway",
-    integrationStatus: "pending_provider_documentation",
-    checkoutEnabled: false
-  });
+  assert.equal(statusResponse.status, 410);
+  assert.equal(status.code, "gateway_retired");
   assert.doesNotMatch(JSON.stringify(status), /gateway\.invalid|test-private-credential/);
 
   const checkoutResponse = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/checkout", {
@@ -466,12 +463,12 @@ test("RapidGateway status and checkout remain fail-closed without exposing confi
     body: JSON.stringify({ plan: "pro", cycle: "monthly" })
   }), gatewayEnv);
   const checkout = await checkoutResponse.json();
-  assert.equal(checkoutResponse.status, 503);
-  assert.equal(checkout.code, "provider_setup_incomplete");
+  assert.equal(checkoutResponse.status, 410);
+  assert.equal(checkout.code, "gateway_retired");
   assert.doesNotMatch(JSON.stringify(checkout), /gateway\.invalid|test-private-credential/);
 
   const methodResponse = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/checkout"));
-  assert.equal(methodResponse.status, 405);
+  assert.equal(methodResponse.status, 410);
 });
 
 test("Pricing and checkout advertise only the configured Polar flow", async () => {
@@ -482,43 +479,24 @@ test("Pricing and checkout advertise only the configured Polar flow", async () =
   }
 });
 
-test("RapidGateway activates only when payments are unpaused and provider credentials are configured", async () => {
-  const pausedWithFlag = {
+test("RapidGateway stays retired (410 Gone) even when legacy credentials are set", async () => {
+  const activeEnv = {
     RAPIDGATEWAY_ENABLED: "true",
     RAPIDGATEWAY_ENDPOINT_URL: "https://gateway.example.com/checkout",
-    RAPIDGATEWAY_PRIVATE_CREDENTIALS: "test-secret"
-  };
-  const pausedStatus = await (await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), pausedWithFlag)).json();
-  assert.equal(pausedStatus.checkoutEnabled, false);
-
-  const activeEnv = {
-    ...pausedWithFlag,
+    RAPIDGATEWAY_PRIVATE_CREDENTIALS: "test-secret",
     JEVEXA_PAYMENTS_ACTIVE: "true",
     JEVEXA_ENVIRONMENT: "production",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "publishable-key",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_fixture"
   };
-  const activeStatus = await (await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), activeEnv)).json();
-  assert.deepEqual(activeStatus, {
-    provider: "RapidGateway",
-    integrationStatus: "active",
-    checkoutEnabled: true
-  });
-
-  const unauthCheckout = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/checkout", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ plan: "pro", cycle: "monthly" })
-  }), activeEnv);
-  assert.equal(unauthCheckout.status, 401);
-
-  const unauthWebhook = await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/webhook", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ event: "payment.succeeded" })
-  }), activeEnv);
-  assert.equal(unauthWebhook.status, 401);
+  assert.equal((await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), activeEnv)).status, 410);
+  assert.equal((await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/checkout", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: "pro", cycle: "monthly" })
+  }), activeEnv)).status, 410);
+  assert.equal((await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/webhook", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: "payment.succeeded" })
+  }), activeEnv)).status, 410);
 });
 
 test("Worker refuses to mix production and staging Supabase configuration", async () => {
@@ -623,8 +601,8 @@ test("Safepay sandbox configuration is restricted to the verified staging projec
     SAFEPAY_SECRET_KEY: "sandbox-secret",
     SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
   });
-  assert.match(await stagingResponse.text(), /"safepaySandboxEnabled":true/);
-  assert.match(await productionResponse.text(), /"safepaySandboxEnabled":false/);
+  assert.doesNotMatch(await stagingResponse.text(), /safepay/i);
+  assert.doesNotMatch(await productionResponse.text(), /safepay/i);
   const missingServiceKeyResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
     SUPABASE_ANON_KEY: "staging-publishable-key",
@@ -633,7 +611,7 @@ test("Safepay sandbox configuration is restricted to the verified staging projec
     SAFEPAY_SECRET_KEY: "sandbox-secret",
     SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
   });
-  assert.match(await missingServiceKeyResponse.text(), /"safepaySandboxEnabled":false/);
+  assert.doesNotMatch(await missingServiceKeyResponse.text(), /safepay/i);
 });
 
 test("browser Supabase configuration fails closed if staging settings are missing", async () => {
@@ -1509,7 +1487,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(css, /left: 16px !important/);
   assert.match(css, /padding: 0 46px 0 48px !important/);
   assert.doesNotMatch(html, /Gemini-powered|Gemini-backed|Gemini provider/i);
-  assert.match(workerSource, /staging sandbox/);
+  assert.match(workerSource, /retiredGatewayResponse\("Safepay"\)/);
 });
 
 test("admin page never queries contact records using the browser Supabase client", async () => {
@@ -1614,10 +1592,10 @@ test("Turnstile requires separate production opt-in and never exposes its secret
   const auth = await config({ ...challengeEnv, TURNSTILE_ENABLED: "false", TURNSTILE_AUTH_ENABLED: "true" });
   assert.equal(auth.turnstileAuthEnabled, true);
   assert.equal(auth.turnstileEnabled, false);
-  const production = { ...challengeEnv, ...env, TURNSTILE_PRODUCTION_ENABLED: "true" };
+  const production = { ...challengeEnv, ...env, TURNSTILE_PRODUCTION_ENABLED: "true", TURNSTILE_AUTH_ENABLED: "true" };
   const enabled = await config(production);
   assert.equal(enabled.turnstileEnabled, true);
-  assert.equal(enabled.turnstileAuthEnabled, false);
+  assert.equal(enabled.turnstileAuthEnabled, true);
   const invalid = await worker.fetch(makeRequest("/api/auth/turnstile", { body: {} }), production);
   assert.equal(invalid.status, 403);
   const missing = await worker.fetch(makeRequest("/api/auth/turnstile", { body: {} }),
@@ -1626,18 +1604,24 @@ test("Turnstile requires separate production opt-in and never exposes its secret
 });
 
 test("Turnstile diagnostic distinguishes a skipped check from a valid staging auth action", async () => {
+  const siteverifyCalls = [];
   const mock = mockFetch((url, options) => {
+    if (url.pathname.includes("jevexa_rate_limit_check")) {
+      return Response.json({ allowed: true });
+    }
     assert.equal(url.hostname, "challenges.cloudflare.com");
+    siteverifyCalls.push(url);
     return Response.json({ success: true, hostname: "jevexa.test", action: options.body.get("response") });
   });
   try {
+    const authChallengeEnv = { ...challengeEnv, TURNSTILE_AUTH_ENABLED: "true" };
     const verify = async (settings, token) =>
       worker.fetch(makeRequest("/api/auth/turnstile", { body: { token } }), settings);
     assert.deepEqual(await (await verify(env, "auth")).json(), { ok: true, skipped: true });
-    assert.equal(mock.calls.length, 0);
-    assert.equal((await verify(challengeEnv, "chat")).status, 403);
-    assert.deepEqual(await (await verify(challengeEnv, "auth")).json(), { ok: true, skipped: false });
-    assert.equal(mock.calls.length, 2);
+    assert.equal(siteverifyCalls.length, 0);
+    assert.equal((await verify(authChallengeEnv, "chat")).status, 403);
+    assert.deepEqual(await (await verify(authChallengeEnv, "auth")).json(), { ok: true, skipped: false });
+    assert.equal(siteverifyCalls.length, 2);
   } finally {
     mock.restore();
   }
@@ -2109,13 +2093,14 @@ test("credit quote safely falls back to tier default pricing when database rpc e
   }
 });
 
-test("production pricing UI pauses active checkout cleanly while preserving non-blocking Safepay hooks", async () => {
+test("production pricing UI pauses active checkout cleanly with Polar-only hooks", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
   assert.match(html, /pricing-checkout-notice/);
   assert.doesNotMatch(html, /id="activationModal"/);
   assert.match(script, /paymentsPaused/);
-  assert.match(script, /sandboxCheckoutAvailable = !paymentsPaused && window\.JEVEXA_SUPABASE_CONFIG\?\.safepaySandboxEnabled === true/);
+  assert.doesNotMatch(script, /safepaySandboxEnabled/);
+  assert.match(script, /cardCheckoutAvailable = !paymentsPaused && window\.JEVEXA_SUPABASE_CONFIG\?\.cardCheckoutAvailable === true/);
   assert.match(html, /data-plan="starter" disabled aria-disabled="true"[^>]*>Select plan/i);
   assert.match(script, /button\.disabled = true/);
 });
@@ -2329,68 +2314,47 @@ test("settlement HTTP success without confirmed charge details is not reported a
   }
 });
 
-test("Safepay webhook rejects fractional minor-unit amounts before database access", async () => {
-  const secret = "unit-test-webhook-secret";
-  const body = JSON.stringify({
-    type: "payment.succeeded",
-    data: {
-      tracker: "tracker-token-123",
-      amount: 100.5,
-      currency: "USD",
-      state: "TRACKER_ENDED"
-    }
-  });
-
-  const signature = createHmac("sha512", secret).update(body).digest("hex");
+test("Retired Safepay webhook returns 410 Gone before database access", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   try {
     const response = await worker.fetch(new Request("https://jevexa.test/api/safepay/webhook", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-SFPY-SIGNATURE": signature },
-      body
-    }), {
-      ...env,
-      JEVEXA_PAYMENTS_ACTIVE: "true",
-      SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
-      JEVEXA_ENVIRONMENT: "staging",
-      SAFEPAY_WEBHOOK_SECRET: secret
-    });
-    assert.equal(response.status, 400);
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }), env);
+    assert.equal(response.status, 410);
     assert.equal(mock.calls.length, 0);
   } finally {
     mock.restore();
   }
 });
 
-test("Safepay sandbox endpoints fail closed outside explicitly configured staging", async () => {
+test("Retired Safepay & legacy checkout endpoints return 410 Gone everywhere", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   try {
     const checkout = await worker.fetch(
       makeRequest("/api/billing/checkout", { body: { plan: "starter", cycle: "monthly" } }),
-      { ...env, JEVEXA_PAYMENTS_ACTIVE: "true", SAFEPAY_API_KEY: "test", SAFEPAY_SECRET_KEY: "test" }
+      { ...env, JEVEXA_PAYMENTS_ACTIVE: "true" }
     );
     const webhook = await worker.fetch(
       makeRequest("/api/safepay/webhook", { body: {} }),
-      { ...env, JEVEXA_PAYMENTS_ACTIVE: "true", SAFEPAY_WEBHOOK_SECRET: "test" }
+      { ...env, JEVEXA_PAYMENTS_ACTIVE: "true" }
     );
-    assert.equal(checkout.status, 403);
-    assert.equal(webhook.status, 403);
+    assert.equal(checkout.status, 410);
+    assert.equal(webhook.status, 410);
     assert.equal(mock.calls.length, 0);
   } finally {
     mock.restore();
   }
 });
 
-test("Safepay sandbox endpoints reject the production project even with a staging flag", async () => {
+test("Retired Safepay endpoints reject misconfigured production too (410 Gone)", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   const misconfiguredProductionEnv = {
     ...env,
     JEVEXA_PAYMENTS_ACTIVE: "true",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
-    JEVEXA_ENVIRONMENT: "staging",
-    SAFEPAY_API_KEY: "test",
-    SAFEPAY_SECRET_KEY: "test",
-    SAFEPAY_WEBHOOK_SECRET: "test"
+    JEVEXA_ENVIRONMENT: "staging"
   };
   try {
     const checkout = await worker.fetch(
@@ -2401,8 +2365,8 @@ test("Safepay sandbox endpoints reject the production project even with a stagin
       makeRequest("/api/safepay/webhook", { body: {} }),
       misconfiguredProductionEnv
     );
-    assert.equal(checkout.status, 403);
-    assert.equal(webhook.status, 403);
+    assert.equal(checkout.status, 410);
+    assert.equal(webhook.status, 410);
     assert.equal(mock.calls.length, 0);
   } finally {
     mock.restore();
@@ -7789,13 +7753,16 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
     assert.equal(res.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
   }
 
-  // 2c. CORS OPTIONS preflight on www.jevexaai.com does not redirect (returns 204)
+  // 2c. CORS OPTIONS preflight on www.jevexaai.com reflects allowed origin (never wildcard *)
   const wwwOptionsRes = await worker.fetch(
-    new Request("https://www.jevexaai.com/api/auth/bootstrap", { method: "OPTIONS" }),
+    new Request("https://www.jevexaai.com/api/auth/bootstrap", {
+      method: "OPTIONS",
+      headers: { Origin: "https://www.jevexaai.com" }
+    }),
     mockAssetsEnv
   );
   assert.equal(wwwOptionsRes.status, 204);
-  assert.equal(wwwOptionsRes.headers.get("Access-Control-Allow-Origin"), "*");
+  assert.equal(wwwOptionsRes.headers.get("Access-Control-Allow-Origin"), "https://www.jevexaai.com");
 
   // 2d. Clean HTML routes follow Cloudflare Assets auto-trailing-slash 307 redirects internally (never loop to browser)
   const cfAutoTrailingAssetsEnv = {

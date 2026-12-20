@@ -323,7 +323,7 @@
             }
         });
     }
-    if (!window.JEVEXA_SAFEPAY_RETURN_HANDLED && window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused === false) {
+    if (!window.JEVEXA_PAYMENT_RETURN_HANDLED && window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused === false) {
         try {
             const params = new URLSearchParams(window.location.search);
             const payment = params.get('payment');

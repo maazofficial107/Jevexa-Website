@@ -65,17 +65,19 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
 
   // Real Worker lifecycle test with metadata fallback persistence (when team_members table returns 404)
   let storedUserMeta = {};
+  let storedAppMeta = {};
   const ownerUser = {
     id: "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb1",
     email: "owner@jevexaai.com",
-    user_metadata: storedUserMeta
+    user_metadata: storedUserMeta,
+    app_metadata: storedAppMeta
   };
 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") {
-      return Response.json({ ...ownerUser, user_metadata: storedUserMeta });
+      return Response.json({ ...ownerUser, user_metadata: storedUserMeta, app_metadata: storedAppMeta });
     }
     if (url.pathname === "/rest/v1/user_credits") {
       return Response.json([{ plan: "free", balance: 100 }]);
@@ -85,8 +87,9 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     }
     if (url.pathname === `/auth/v1/admin/users/${ownerUser.id}` && options.method === "PUT") {
       const body = JSON.parse(options.body);
-      storedUserMeta = body.user_metadata || {};
-      return Response.json({ id: ownerUser.id, user_metadata: storedUserMeta });
+      if (body.app_metadata) storedAppMeta = body.app_metadata;
+      if (body.user_metadata) storedUserMeta = body.user_metadata;
+      return Response.json({ id: ownerUser.id, user_metadata: storedUserMeta, app_metadata: storedAppMeta });
     }
     return new Response("Not Found", { status: 404 });
   };

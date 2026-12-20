@@ -115,73 +115,22 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
   }
 });
 
-test("Release 3: PayFast card checkout and signed ITN webhook verification", async () => {
-  const originalFetch = globalThis.fetch;
-  let capturedRpc = null;
-  globalThis.fetch = async (input, options = {}) => {
-    const url = new URL(input);
-    if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "buyer@jevexaai.com" });
-    if (url.pathname === "/rest/v1/billing_orders" && options.method === "POST") {
-      return Response.json([{ id: "ord_pf_101" }]);
-    }
-    if (url.pathname === "/rest/v1/billing_orders" && options.method === "PATCH") {
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname === "/rest/v1/rpc/jevexa_apply_safepay_payment") {
-      capturedRpc = JSON.parse(options.body);
-      return Response.json({ ok: true, status: "paid" });
-    }
-    return Response.json({}, { status: 404 });
-  };
+test("Release 3: Legacy PayFast checkout and ITN webhook are retired (410 Gone, Polar only)", async () => {
+  const checkoutRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer unit-token" },
+    body: JSON.stringify({ plan: "lite", cycle: "monthly", provider: "payfast" })
+  }), baseEnv);
+  assert.equal(checkoutRes.status, 410);
+  assert.equal((await checkoutRes.json()).code, "gateway_retired");
 
-  const payfastEnv = {
-    ...baseEnv,
-    JEVEXA_PAYMENTS_ACTIVE: "true",
-    PAYFAST_MERCHANT_ID: "10000100",
-    PAYFAST_MERCHANT_KEY: "46f0cd694581a",
-    PAYFAST_PASSPHRASE: "test-passphrase",
-    PAYFAST_ENV: "sandbox"
-  };
-
-  try {
-    // Paused by default when JEVEXA_PAYMENTS_ACTIVE is unset
-    const pausedRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer unit-token" },
-      body: JSON.stringify({ plan: "lite", cycle: "monthly", provider: "payfast" })
-    }), { ...baseEnv, PAYFAST_MERCHANT_ID: "10000100", PAYFAST_MERCHANT_KEY: "46f0cd694581a" });
-    assert.equal(pausedRes.status, 503);
-
-    const res = await worker.fetch(new Request("https://jevexaai.com/api/billing/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer unit-token" },
-      body: JSON.stringify({ plan: "lite", cycle: "monthly", provider: "payfast" })
-    }), payfastEnv);
-    assert.equal(res.status, 200);
-    const data = await res.json();
-    assert.equal(data.provider, "payfast");
-    assert.equal(data.checkoutActionUrl, "https://sandbox.payfast.co.za/eng/process");
-    assert.equal(data.formFields.amount, "5.00");
-    assert.equal(data.formFields.merchant_id, "10000100");
-    assert.ok(typeof data.formFields.signature === "string" && data.formFields.signature.length === 32);
-
-    // Reject invalid signature on PayFast ITN webhook
-    const badWebhook = await worker.fetch(new Request("https://jevexaai.com/api/payfast/webhook", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        merchant_id: "10000100",
-        m_payment_id: "ord_pf_101",
-        payment_status: "COMPLETE",
-        amount_gross: "5.00",
-        signature: "00000000000000000000000000000000"
-      }).toString()
-    }), payfastEnv);
-    assert.equal(badWebhook.status, 400);
-    assert.equal(capturedRpc, null);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  const webhookRes = await worker.fetch(new Request("https://jevexaai.com/api/payfast/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "merchant_id=10000100&payment_status=COMPLETE"
+  }), baseEnv);
+  assert.equal(webhookRes.status, 410);
+  assert.equal((await webhookRes.json()).code, "gateway_retired");
 });
 
 test("Release 4: Auth UI isolation, forgot password flow, scroll preservation, /security route, and tool fixes", async () => {

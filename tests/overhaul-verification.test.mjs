@@ -42,21 +42,25 @@ test("Overhaul 1: Payments are paused by default while keeping backend hooks int
   assert.match(cfgText, /"paymentsPaused":true/);
   assert.match(cfgText, /"cardCheckoutAvailable":false/);
 
-  for (const [route, body] of [
-    ["/api/billing/checkout", { plan: "pro", cycle: "monthly" }],
-    ["/api/billing/request-activation", { email: "user@example.com", plan: "pro" }],
-    ["/api/safepay/webhook", { type: "payment.succeeded" }],
-    ["/api/payfast/webhook", {}]
+  for (const [route, body, expectedStatus] of [
+    ["/api/billing/checkout", { plan: "pro", cycle: "monthly" }, 410],
+    ["/api/billing/request-activation", { email: "user@example.com", plan: "pro" }, 503],
+    ["/api/safepay/webhook", { type: "payment.succeeded" }, 410],
+    ["/api/payfast/webhook", {}, 410]
   ]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
     }), baseEnv);
-    assert.equal(res.status, 503, `${route} must return 503 while payments are paused`);
+    assert.equal(res.status, expectedStatus, `${route} must return ${expectedStatus} while payments are paused/retired`);
     const payload = await res.json();
-    assert.equal(payload.paused, true);
-    assert.equal(payload.code, "payments_temporarily_paused");
+    if (expectedStatus === 503) {
+      assert.equal(payload.paused, true);
+      assert.equal(payload.code, "payments_temporarily_paused");
+    } else {
+      assert.equal(payload.code, "gateway_retired");
+    }
   }
 });
 

@@ -322,7 +322,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     if (rel === "index.html") {
       data = Buffer.from(
         data.toString("utf8")
-          .replace("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js", "/mock-supabase.js")
+          .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2(?:\.\d+\.\d+)?\/dist\/umd\/supabase\.js"(?:\s+integrity="[^"]*")?/, '/mock-supabase.js"')
           .replace(/https:\/\/fonts\.googleapis\.com[^"']*/g, "")
           .replace(/https:\/\/cdnjs\.cloudflare\.com[^"']*/g, "")
           .replace(/https:\/\/unpkg\.com\/aos[^"']*/g, ""),
@@ -691,12 +691,18 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.equal(remoteRestoreState.noBubbleReceipt, true, "No credit receipt pill inside message bubbles after remote restore");
     assert.ok(remoteRestoreState.sidebarRows >= 1, "Remote /api/chat/sessions restore must populate sidebar and canvas");
 
-    // C. Verify Offline -> blocked send notice -> Online recovery across ALL 10 workspaces
+    // C. Verify true Offline (navigator.onLine=false AND /api/health unreachable) -> blocked send notice -> Online recovery across ALL 10 workspaces
     await cdp.eval(`
+      window.__origHealthFetch = window.fetch;
+      window.fetch = (input, init) => {
+        if (String(input).includes('/api/health')) return Promise.reject(new TypeError('Failed to fetch'));
+        return window.__origHealthFetch(input, init);
+      };
       Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
       window.dispatchEvent(new Event('offline'));
+      window.JEVEXA_CONNECTIVITY?.checkNow?.({ notifyToast: false });
     `);
-    await cdp.eval(`new Promise(r => setTimeout(r, 150))`);
+    await cdp.eval(`new Promise(r => setTimeout(r, 200))`);
     await cdp.eval(`
       document.getElementById('chatInput').value = 'Should fail offline';
       document.getElementById('chatSend').click();
@@ -720,6 +726,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
 
     // Restore online
     await cdp.eval(`
+      if (window.__origHealthFetch) { window.fetch = window.__origHealthFetch; delete window.__origHealthFetch; }
       Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
       window.dispatchEvent(new Event('online'));
     `);

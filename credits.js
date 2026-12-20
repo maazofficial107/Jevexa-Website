@@ -5331,7 +5331,7 @@
             return;
         }
 
-        if (!getChatbotOnlineState() || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        if (!getChatbotOnlineState()) {
             setStatus('You are currently offline. Please check your internet connection before sending.', true);
             if (typeof window.showToast === 'function') {
                 window.showToast('⚠️ You are currently offline. Please reconnect to send messages.');

@@ -9,3 +9,7 @@ npm-debug.log*
 .wrangler-dry/
 dist/
 supabase/.temp/
+*.map
+*.js.map
+*.css.map
+*.tsbuildinfo

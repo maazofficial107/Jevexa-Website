@@ -24,7 +24,7 @@ test("A-to-Z Audit 2: worker.js invalid OCR fileData 400, image SSRF & error hyg
   assert.match(workerSrc, /if \(isBlockedSsrfHost\(parsedUrl\)\) return null;/);
   assert.match(workerSrc, /redirect:\s*"error"/);
   assert.ok(!workerSrc.includes('return releaseWithError(lastProviderError?.message || "Image generation failed. Reserved credits were released.", 502);'));
-  assert.match(workerSrc, /!receivedSig \|\| !constantTimeStringEqual\(receivedSig, computedSig\)/);
+  assert.match(workerSrc, /retiredGatewayResponse\("PayFast"\)/);
   assert.match(workerSrc, /subject\.replace\(\/\[\\r\\n\]\+\/g, " "\)\.trim\(\)/);
   assert.ok(!workerSrc.includes("const releaseWithError = async (message, status) => {\n    const released = await releaseChatReservation(cfg, user.id, parsed.requestId);\n    return json({\n      error: released ? message : \"AI Lead Scoring failed"));
 

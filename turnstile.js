@@ -321,7 +321,7 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
 export async function requestTurnstileToken(action, signal) {
     if (signal?.aborted) throw new Error('Security check cancelled.');
     const config = window.JEVEXA_SUPABASE_CONFIG;
-    const enabled = action === 'chat' ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
+    const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
     if (!config.turnstileSiteKey || turnstilePending || document.getElementById('securityCheckDialog')) {
         throw new Error('Security check unavailable. Please try again.');
@@ -330,7 +330,7 @@ export async function requestTurnstileToken(action, signal) {
     try {
         const api = await loadTurnstile();
         if (signal?.aborted) throw new Error('Security check cancelled.');
-        const usePersistentChat = action === 'chat'
+        const usePersistentChat = (action === 'chat' || action === 'content')
             && typeof api.reset === 'function'
             && typeof api.execute === 'function';
         if (usePersistentChat) {

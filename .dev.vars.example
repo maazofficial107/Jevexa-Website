@@ -2,6 +2,9 @@
 GEMINI_API_KEY=
 GROQ_API_KEY=
 OPENROUTER_API_KEY=
+# Keep guest/free OpenRouter traffic on free models while enabling distinct paid models for Pro/Max/Ultra once funded:
+OPENROUTER_FREE_ONLY=true
+OPENROUTER_PAID_TIERS_ENABLED=false
 # Optional server-side model overrides; omit to use the Worker defaults.
 OPENROUTER_MODEL_LITE=
 OPENROUTER_MODEL_PRO=
@@ -26,18 +29,13 @@ JEVEXA_ENVIRONMENT=staging
 # Production canonical admin email (set in Cloudflare Dashboard as secret/var):
 # JEVEXA_ADMIN_EMAIL=maazofficial107@gmail.com
 JEVEXA_ADMIN_EMAIL=
-SAFEPAY_API_KEY=
-SAFEPAY_SECRET_KEY=
-SAFEPAY_WEBHOOK_SECRET=
-# Set SAFEPAY_ENV=live only after Safepay approves production live keys.
-SAFEPAY_ENV=sandbox
-# Optional PayFast card checkout settings
-PAYFAST_MERCHANT_ID=
-PAYFAST_MERCHANT_KEY=
-PAYFAST_PASSPHRASE=
-PAYFAST_ENV=sandbox
 
-# Internal placeholders only; these names and formats are not RapidGateway API requirements.
-# Leave blank until official provider documentation confirms the endpoint and credential format.
-RAPIDGATEWAY_ENDPOINT_URL=
-RAPIDGATEWAY_PRIVATE_CREDENTIALS=
+# Polar Billing (active payment provider — Polar only)
+POLAR_ENABLED=false
+POLAR_ACCESS_TOKEN=
+POLAR_WEBHOOK_SECRET=
+POLAR_PRODUCT_PACK_MINI=
+POLAR_PRODUCT_PACK_STANDARD=
+POLAR_PRODUCT_PACK_POWER=
+# Optional webhook URL for billing/operator alerts (Slack/Discord/JSON endpoint)
+BILLING_ALERT_WEBHOOK_URL=

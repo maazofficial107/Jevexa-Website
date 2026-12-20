@@ -146,16 +146,16 @@ test("Round10 assistant facts: pricing, credits, contact, Polar checkout, no sta
   assert.match(urdu, /Polar/);
 });
 
-test("Round10 webhooks: signature-gated, paused-safe, no fake success", async () => {
+test("Round10 webhooks: legacy SafePay/PayFast retired (410 Gone), Polar signature-gated", async () => {
   for (const route of ["/api/safepay/webhook", "/api/payfast/webhook"]) {
     const get = await worker.fetch(new Request(`https://jevexaai.com${route}`), baseEnv);
-    assert.ok([403, 405, 503].includes(get.status), `${route} GET -> ${get.status}`);
+    assert.equal(get.status, 410, `${route} GET -> ${get.status}`);
     const post = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
     }), baseEnv);
-    assert.ok(post.status !== 200, `${route} unsigned POST must not succeed -> ${post.status}`);
+    assert.equal(post.status, 410, `${route} POST must return 410 Gone -> ${post.status}`);
   }
   const workerJs = await read("worker.js");
-  assert.match(workerJs, /verifySafepaySignature/);
-  assert.match(workerJs, /Invalid webhook signature/);
+  assert.match(workerJs, /retiredGatewayResponse\("Safepay"\)/);
+  assert.match(workerJs, /retiredGatewayResponse\("PayFast"\)/);
 });

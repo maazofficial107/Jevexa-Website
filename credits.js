@@ -3269,7 +3269,15 @@
         info.innerHTML = `<i class="fas fa-image" aria-hidden="true"></i><span>${escapeMarkdownHtml(meta?.imagePrompt ? `Generated image: ${String(meta.imagePrompt).slice(0, 160)}` : (captionText || 'Generated AI image'))}</span>`;
         restored.appendChild(info);
 
-        if (meta?.imagePrompt) {
+        if (meta?.imageDownloadUrl) {
+            const dlBtn = document.createElement('button');
+            dlBtn.type = 'button';
+            dlBtn.className = 'chat-image-download-btn';
+            dlBtn.dataset.chatAction = 'download-image';
+            dlBtn.dataset.downloadUrl = String(meta.imageDownloadUrl);
+            dlBtn.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Download</span>';
+            restored.appendChild(dlBtn);
+        } else if (meta?.imagePrompt) {
             const regenBtn = document.createElement('button');
             regenBtn.type = 'button';
             regenBtn.className = 'chat-image-download-btn';
@@ -4445,6 +4453,27 @@
                     if (result.imageDataUrl) replyMeta.imageDataUrl = result.imageDataUrl;
                     if (result.imageMimeType) replyMeta.imageMimeType = result.imageMimeType;
                     if (result.imagePrompt) replyMeta.imagePrompt = result.imagePrompt;
+                    if (result.imageFileId) replyMeta.imageFileId = result.imageFileId;
+                    if (result.imageObjectKey) replyMeta.imageObjectKey = result.imageObjectKey;
+                    if (result.imageDownloadUrl) replyMeta.imageDownloadUrl = result.imageDownloadUrl;
+                }
+                // Attach only R2 object keys + metadata to the preceding user message (never base64 bytes)
+                if (Array.isArray(result?.uploadedFiles) && result.uploadedFiles.length > 0 && conversation.length > 0) {
+                    const lastUserMsg = conversation[conversation.length - 1];
+                    if (lastUserMsg && lastUserMsg.role === 'user') {
+                        lastUserMsg.meta = {
+                            ...(lastUserMsg.meta && typeof lastUserMsg.meta === 'object' ? lastUserMsg.meta : {}),
+                            attachments: result.uploadedFiles.map(f => ({
+                                id: f.id,
+                                objectKey: f.objectKey,
+                                fileName: f.fileName,
+                                mimeType: f.mimeType,
+                                category: f.category,
+                                sizeBytes: f.sizeBytes,
+                                downloadUrl: f.downloadUrl
+                            }))
+                        };
+                    }
                 }
                 conversation.push({
                     role: 'assistant',
@@ -4914,8 +4943,16 @@
         if (action === 'download-image') {
             const imgMeta = conversation[index]?.meta;
             const imgSrc = imgMeta?.imageDataUrl || row?.querySelector('.chat-generated-image')?.getAttribute('src') || '';
+            const cloudUrl = button.dataset.downloadUrl || imgMeta?.imageDownloadUrl || '';
             try {
-                downloadGeneratedImageDataUrl(imgSrc, imgMeta?.imagePrompt || '');
+                if (imgSrc) {
+                    downloadGeneratedImageDataUrl(imgSrc, imgMeta?.imagePrompt || '');
+                } else if (cloudUrl && typeof window.JEVEXA_DOWNLOAD_CLOUD_FILE === 'function') {
+                    const ext = imgMeta?.imageMimeType === 'image/jpeg' ? 'jpg' : (imgMeta?.imageMimeType === 'image/webp' ? 'webp' : 'png');
+                    await window.JEVEXA_DOWNLOAD_CLOUD_FILE(cloudUrl, `jevexa-image-${imgMeta?.imageFileId || 'download'}.${ext}`);
+                } else {
+                    throw new Error('Image data is unavailable for download.');
+                }
                 if (typeof window.showToast === 'function') {
                     window.showToast('Image downloaded!');
                 }

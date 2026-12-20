@@ -43,6 +43,7 @@
         link.click();
         document.body.removeChild(link);
         setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        void window.JEVEXA_ARCHIVE_EXPORT?.(filename, content, mimeType, 'business_analytics');
     }
 
     function escapeHtml(str) {

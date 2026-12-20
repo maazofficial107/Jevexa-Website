@@ -786,15 +786,18 @@
             csvRows.push(row.join(','));
         });
 
-        const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const csvContent = '\uFEFF' + csvRows.join('\n');
+        const exportFilename = `jevexa-crm-contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `jevexa-crm-contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = exportFilename;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        void window.JEVEXA_ARCHIVE_EXPORT?.(exportFilename, csvContent, 'text/csv', 'mini_crm');
         if (typeof window.showToast === 'function') window.showToast(`Exported ${state.contacts.length} contacts to CSV.`);
     }
 

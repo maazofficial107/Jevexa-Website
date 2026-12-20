@@ -36,6 +36,7 @@
         link.click();
         document.body.removeChild(link);
         setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        void window.JEVEXA_ARCHIVE_EXPORT?.(filename, content, mimeType, 'document_ocr');
     }
 
     const state = {
@@ -970,6 +971,7 @@ Due Date: Upon completion`
             }
 
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
+            state.lastUploadedFile = result.file || null;
             renderExtraction(result.data, text);
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
             const ocrCharged = usage?.used ?? (Number.isFinite(result.charged_credits) ? result.charged_credits : (Number.isFinite(result.credits_used) ? result.credits_used : null));

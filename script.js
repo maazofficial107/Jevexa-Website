@@ -6836,3 +6836,108 @@ const JEVEXA_PLANS = {
         scheduleNextProbe();
     }
 })();
+
+// ===== JEVEXA CLOUD FILE STORAGE HELPERS (R2 /api/files) =====
+(function () {
+    async function getActiveSessionToken() {
+        try {
+            const client = typeof supabaseClient !== 'undefined' ? supabaseClient : null;
+            if (!client?.auth?.getSession) return '';
+            const { data } = await client.auth.getSession();
+            return data?.session?.access_token || '';
+        } catch {
+            return '';
+        }
+    }
+
+    function normalizeExportMime(mimeType = '') {
+        const clean = String(mimeType || '').split(';')[0].trim().toLowerCase();
+        if (['text/csv', 'application/json', 'text/plain', 'text/markdown', 'application/pdf'].includes(clean)) {
+            return clean;
+        }
+        return 'text/plain';
+    }
+
+    function extractFileId(value = '') {
+        const s = String(value || '').trim();
+        const match = s.match(/^\/api\/files\/([A-Za-z0-9_-]{1,128})(?:\/download)?$/);
+        if (match) return match[1];
+        return /^[A-Za-z0-9_-]{1,128}$/.test(s) ? s : '';
+    }
+
+    window.JEVEXA_ARCHIVE_EXPORT = async function archiveExportToR2(filename, content, mimeType = 'text/plain', sourceTool = 'export') {
+        try {
+            if (window.JEVEXA_CONNECTIVITY?.isOnline?.() === false) return null;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+            const token = await getActiveSessionToken();
+            if (!token) return null;
+            const textContent = typeof content === 'string' ? content : String(content ?? '');
+            if (!textContent) return null;
+            const safeMime = normalizeExportMime(mimeType);
+            const res = await fetch('/api/files', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    category: 'export',
+                    fileName: String(filename || 'export.txt').slice(0, 180),
+                    mimeType: safeMime,
+                    content: textContent,
+                    metadata: { sourceTool: String(sourceTool || 'export').slice(0, 64) }
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 403 || res.status === 429) {
+                if (typeof showToast === 'function' && data?.error) {
+                    showToast(data.error);
+                }
+                return null;
+            }
+            return res.ok ? (data.file || null) : null;
+        } catch {
+            return null;
+        }
+    };
+
+    window.JEVEXA_DOWNLOAD_CLOUD_FILE = async function downloadCloudFile(downloadUrlOrId, fallbackFilename = 'download') {
+        const token = await getActiveSessionToken();
+        if (!token) throw new Error('Please sign in to download this file.');
+        const fileId = extractFileId(downloadUrlOrId);
+        if (!fileId) throw new Error('Invalid file reference.');
+        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}/download`, {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data?.error || 'Could not download file.');
+        }
+        const blob = await res.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = String(fallbackFilename || 'download').replace(/[\r\n"]/g, '').slice(0, 180);
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+        return true;
+    };
+
+    window.JEVEXA_DELETE_CLOUD_FILE = async function deleteCloudFile(fileIdOrUrl) {
+        const token = await getActiveSessionToken();
+        if (!token) throw new Error('Please sign in to delete this file.');
+        const fileId = extractFileId(fileIdOrUrl);
+        if (!fileId) throw new Error('Invalid file reference.');
+        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || 'Could not delete file.');
+        return data;
+    };
+})();

@@ -3,6 +3,16 @@ import { PLANS_TRUTH } from "./studio-truth.mjs";
 import { calculateUsageCredits, rates, addOns, estimateTokens } from "./credit-policy.mjs";
 import { enabledPacks, polarEnabled, handlePolar } from "./polar.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression } from "./telemetry.mjs";
+import {
+  handleFilesRequest,
+  storeUserFile,
+  getUserFileObject,
+  checkUserStorageQuota,
+  deleteUserFilesByKeys,
+  extractObjectKeysFromMessages,
+  parseDataUrlOrBase64,
+  sanitizeObjectKeyRef
+} from "./files-storage.mjs";
 function supportMailbox(value) {
   const address = String(value || "").trim();
   return address && !/@jevexa(?:ai)?\./i.test(address) ? address : "support@jevexaai.com";
@@ -3273,12 +3283,13 @@ function parseOcrPayload(body) {
   }
   const documentText = typeof body?.documentText === "string" ? body.documentText.trim() : "";
   const fileData = typeof body?.fileData === "string" ? body.fileData.trim() : "";
+  const fileId = typeof body?.fileId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(body.fileId.trim()) ? body.fileId.trim() : "";
   const fileName = typeof body?.fileName === "string" ? body.fileName.trim().slice(0, 200) : "document.pdf";
   const documentType = typeof body?.documentType === "string" ? body.documentType.trim() : "auto";
   const currency = typeof body?.currency === "string" ? body.currency.trim().toUpperCase() : "USD";
   const fileSizeBytes = Math.max(Number(body?.fileSizeBytes) || 0, fileData ? base64ByteLength(fileData.split(",")[1] || "") : new TextEncoder().encode(documentText).length);
 
-  if (!documentText && !fileData) {
+  if (!documentText && !fileData && !fileId) {
     return { error: "Document text or uploaded file content is required." };
   }
 
@@ -3304,6 +3315,7 @@ function parseOcrPayload(body) {
     requestId: body.requestId,
     documentText: documentText.slice(0, 50000),
     fileData: inlineFilePart ? fileData : "",
+    fileId,
     inlineFilePart,
     fileName,
     documentType,
@@ -3819,6 +3831,69 @@ async function handleChat(request, env, ctx) {
     return json({ error: "AI model configuration needs attention. Please contact support." }, 503);
   }
 
+  // Persist PDF & image chat attachments in Cloudflare R2 (`env.FILES_BUCKET`)
+  // using per-user key prefixes and soft quota checks BEFORE any put() or credit reservation.
+  const uploadedChatFiles = [];
+  if (env?.FILES_BUCKET && Array.isArray(parsed.attachments) && parsed.attachments.length > 0) {
+    const r2Attachments = parsed.attachments.filter(a => a && a.data && (CHAT_IMAGE_TYPES.has(a.type) || a.type === "application/pdf"));
+    if (r2Attachments.length > 0) {
+      const preparedUploads = [];
+      let totalIncomingBytes = 0;
+      for (const att of r2Attachments) {
+        const decoded = parseDataUrlOrBase64(att.data, att.type);
+        if (decoded.error || !decoded.bytes) {
+          return json({ error: `Attachment "${att.name}" has invalid encoding.`, code: "invalid_file_encoding" }, 400);
+        }
+        totalIncomingBytes += decoded.bytes.byteLength;
+        preparedUploads.push({
+          category: att.type === "application/pdf" ? "pdf" : "image",
+          fileName: att.name,
+          mimeType: att.type,
+          bytes: decoded.bytes
+        });
+      }
+      const batchQuota = await checkUserStorageQuota({
+        bucket: env.FILES_BUCKET,
+        cfg,
+        sbRequest,
+        userId: user.id,
+        tier: activePlanKey,
+        incomingBytes: totalIncomingBytes,
+        incomingCount: preparedUploads.length
+      });
+      if (!batchQuota.allowed) {
+        return json({
+          error: batchQuota.error,
+          code: batchQuota.code,
+          quota: batchQuota.quota
+        }, batchQuota.status || 403);
+      }
+      for (const item of preparedUploads) {
+        const saved = await storeUserFile({
+          bucket: env.FILES_BUCKET,
+          cfg,
+          sbRequest,
+          userId: user.id,
+          tier: activePlanKey,
+          category: item.category,
+          fileName: item.fileName,
+          mimeType: item.mimeType,
+          bytes: item.bytes,
+          metadata: { sourceTool: "ai_chat", requestId },
+          skipQuotaCheck: true
+        });
+        if (!saved.ok) {
+          return json({
+            error: saved.error,
+            code: saved.code,
+            ...(saved.quota ? { quota: saved.quota } : {})
+          }, saved.status || 400);
+        }
+        uploadedChatFiles.push(saved.file);
+      }
+    }
+  }
+
   let reservationResponse;
   let reservation;
   try {
@@ -4268,6 +4343,35 @@ async function handleChat(request, env, ctx) {
   };
 
   const settleChatCredits = async () => {
+    let generatedImageFile = null;
+    let fileStorageWarning = null;
+    if (generatedImageResult?.imageDataUrl && env?.FILES_BUCKET) {
+      const decodedImg = parseDataUrlOrBase64(generatedImageResult.imageDataUrl, generatedImageResult.imageMimeType || "image/png");
+      if (!decodedImg.error && decodedImg.bytes) {
+        const savedImg = await storeUserFile({
+          bucket: env.FILES_BUCKET,
+          cfg,
+          sbRequest,
+          userId: user.id,
+          tier: activePlanKey,
+          category: "image",
+          fileName: `jevexa-generated-${requestId.slice(0, 8)}.${(decodedImg.mimeType || "image/png").split("/")[1] === "jpeg" ? "jpg" : ((decodedImg.mimeType || "image/png").split("/")[1] || "png")}`,
+          mimeType: decodedImg.mimeType || generatedImageResult.imageMimeType || "image/png",
+          bytes: decodedImg.bytes,
+          metadata: {
+            sourceTool: "ai_chat_image",
+            requestId,
+            prompt: String(generatedImageResult.imagePrompt || "").slice(0, 300)
+          }
+        });
+        if (savedImg.ok) {
+          generatedImageFile = savedImg.file;
+        } else {
+          fileStorageWarning = savedImg.error || "Generated image could not be archived to cloud storage.";
+        }
+      }
+    }
+
     const appliedWebSearch = searchCount > 0;
     const webSearchSurcharge = searchCount * addOns.search;
     const usage = calculateUsageCredits({
@@ -4328,15 +4432,27 @@ async function handleChat(request, env, ctx) {
         detectedLanguage: languageResolution.language,
         switchedLanguage: languageResolution.switchedNow ? languageResolution.language : null,
         requestId,
+        ...(uploadedChatFiles.length > 0 ? { uploadedFiles: uploadedChatFiles } : {}),
+        ...(fileStorageWarning ? { fileStorageWarning } : {}),
         ...(generatedImageResult ? {
           isImageGeneration: true,
           imageDataUrl: generatedImageResult.imageDataUrl,
           imageMimeType: generatedImageResult.imageMimeType,
           imagePrompt: generatedImageResult.imagePrompt,
+          ...(generatedImageFile ? {
+            imageFileId: generatedImageFile.id,
+            imageObjectKey: generatedImageFile.objectKey,
+            imageDownloadUrl: generatedImageFile.downloadUrl
+          } : {}),
           images: [{
             dataUrl: generatedImageResult.imageDataUrl,
             mimeType: generatedImageResult.imageMimeType,
-            prompt: generatedImageResult.imagePrompt
+            prompt: generatedImageResult.imagePrompt,
+            ...(generatedImageFile ? {
+              fileId: generatedImageFile.id,
+              objectKey: generatedImageFile.objectKey,
+              downloadUrl: generatedImageFile.downloadUrl
+            } : {})
           }]
         } : {})
       }
@@ -7233,6 +7349,74 @@ async function handleOcrExtract(request, env) {
     }, 400);
   }
 
+  let storedOcrFile = null;
+
+  // Support extracting OCR from an already-uploaded R2 file (verified owner prefix)
+  if (!parsed.inlineFilePart && parsed.fileId) {
+    if (!env?.FILES_BUCKET) {
+      return json({ error: "File storage is not configured.", code: "storage_not_configured" }, 503);
+    }
+    const found = await getUserFileObject({
+      bucket: env.FILES_BUCKET,
+      cfg,
+      sbRequest,
+      userId: user.id,
+      fileId: parsed.fileId
+    });
+    if (!found.ok) {
+      return json({ error: found.error || "Uploaded file not found.", ...(found.code ? { code: found.code } : {}) }, found.status || 404);
+    }
+    if (found.record.sizeBytes > maxMb * 1024 * 1024) {
+      return json({
+        error: `File size exceeds your ${userTier.toUpperCase()} plan limit of ${maxMb} MB. Upgrade to process larger files.`,
+        code: "file_too_large",
+        planLimitMb: maxMb
+      }, 400);
+    }
+    const fileBuf = new Uint8Array(await found.object.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < fileBuf.length; i += 0x8000) {
+      binary += String.fromCharCode(...fileBuf.subarray(i, i + 0x8000));
+    }
+    parsed.inlineFilePart = {
+      mimeType: found.record.mimeType,
+      data: btoa(binary)
+    };
+    storedOcrFile = found.record;
+  }
+
+  // Persist new OCR uploads to Cloudflare R2 (`env.FILES_BUCKET`) with validation & soft quota check
+  // BEFORE calling put() or reserving credits.
+  if (parsed.inlineFilePart && !storedOcrFile && env?.FILES_BUCKET) {
+    const decodedOcr = parseDataUrlOrBase64(parsed.inlineFilePart.data, parsed.inlineFilePart.mimeType);
+    if (decodedOcr.error || !decodedOcr.bytes) {
+      return json({ error: decodedOcr.error || "Invalid OCR file encoding.", code: "invalid_file_encoding" }, 400);
+    }
+    const savedOcr = await storeUserFile({
+      bucket: env.FILES_BUCKET,
+      cfg,
+      sbRequest,
+      userId: user.id,
+      tier: userTier,
+      category: "ocr",
+      fileName: parsed.fileName,
+      mimeType: parsed.inlineFilePart.mimeType,
+      bytes: decodedOcr.bytes,
+      metadata: {
+        sourceTool: "document_ocr",
+        requestId: parsed.requestId,
+        documentType: parsed.documentType
+      }
+    });
+    if (!savedOcr.ok) {
+      return json({
+        error: savedOcr.error,
+        code: savedOcr.code,
+        ...(savedOcr.quota ? { quota: savedOcr.quota } : {})
+      }, savedOcr.status || 400);
+    }
+    storedOcrFile = savedOcr.file;
+  }
 
   const reserveResult = await reserveServiceCredits({
     cfg,
@@ -7254,7 +7438,7 @@ async function handleOcrExtract(request, env) {
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
-  const promptText = `Document Type: ${parsed.documentType}\nCurrency: ${parsed.currency}\nDocument File: ${parsed.fileName}\nDocument Text Content:\n${parsed.documentText || "(Extract all fields directly from the attached document file.)"}`;
+  const promptText = `Document Type: ${parsed.documentType}\nCurrency: ${parsed.currency}\nDocument File: ${storedOcrFile?.fileName || parsed.fileName}\nDocument Text Content:\n${parsed.documentText || "(Extract all fields directly from the attached document file.)"}`;
   const geminiParts = parsed.inlineFilePart
     ? [{ text: promptText }, { inlineData: parsed.inlineFilePart }]
     : [{ text: promptText }];
@@ -7358,6 +7542,7 @@ async function handleOcrExtract(request, env) {
     data: extractedResult,
     tier: "lite",
     requestId: parsed.requestId,
+    ...(storedOcrFile ? { file: storedOcrFile } : {}),
     ...buildCreditUsageFields(settlement.chargedCredits, settlement.remainingCredits, usage.totalTokens)
   });
 }
@@ -10643,31 +10828,65 @@ async function handleMemories(request, env) {
   return json({ error: "Method not allowed." }, 405);
 }
 
-function sanitizeSessionMessages(rawMessages) {
+function sanitizeSessionMessages(rawMessages, userId = "") {
   if (!Array.isArray(rawMessages)) return [];
   return rawMessages
     .slice(-100)
     .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string")
     .map(m => {
       const entry = { role: m.role, text: m.text.slice(0, 16000) };
-      if (m.role === "assistant" && m.meta && typeof m.meta === "object") {
+      if (m.meta && typeof m.meta === "object") {
         const cleanMeta = {};
-        if (typeof m.meta.creditsUsed === "number" && Number.isFinite(m.meta.creditsUsed) && m.meta.creditsUsed >= 0) {
-          cleanMeta.creditsUsed = m.meta.creditsUsed;
+        if (m.role === "assistant") {
+          if (typeof m.meta.creditsUsed === "number" && Number.isFinite(m.meta.creditsUsed) && m.meta.creditsUsed >= 0) {
+            cleanMeta.creditsUsed = m.meta.creditsUsed;
+          }
+          if (typeof m.meta.remainingCredits === "number" && Number.isFinite(m.meta.remainingCredits) && m.meta.remainingCredits >= 0) {
+            cleanMeta.remainingCredits = m.meta.remainingCredits;
+          }
+          if (typeof m.meta.tier === "string") cleanMeta.tier = m.meta.tier.slice(0, 24);
+          if (typeof m.meta.modelName === "string") cleanMeta.modelName = m.meta.modelName.slice(0, 64);
+          if (m.meta.webSearch === true) cleanMeta.webSearch = true;
+          if (Number.isInteger(m.meta.webSearchSurcharge) && m.meta.webSearchSurcharge > 0) cleanMeta.webSearchSurcharge = m.meta.webSearchSurcharge;
+          if (m.meta.isImageGeneration === true) cleanMeta.isImageGeneration = true;
+          if (typeof m.meta.imagePrompt === "string" && m.meta.imagePrompt.trim()) {
+            cleanMeta.imagePrompt = m.meta.imagePrompt.trim().slice(0, 500);
+          }
+          if (typeof m.meta.imageMimeType === "string" && CHAT_GENERATED_IMAGE_TYPES.has(m.meta.imageMimeType)) {
+            cleanMeta.imageMimeType = m.meta.imageMimeType;
+          }
+          if (typeof m.meta.imageFileId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(m.meta.imageFileId.trim())) {
+            cleanMeta.imageFileId = m.meta.imageFileId.trim();
+          }
+          if (typeof m.meta.imageObjectKey === "string" && userId) {
+            const safeKey = sanitizeObjectKeyRef(userId, m.meta.imageObjectKey);
+            if (safeKey) cleanMeta.imageObjectKey = safeKey;
+          }
+          if (typeof m.meta.imageDownloadUrl === "string" && /^\/api\/files\/[A-Za-z0-9_-]{1,128}\/download$/.test(m.meta.imageDownloadUrl.trim())) {
+            cleanMeta.imageDownloadUrl = m.meta.imageDownloadUrl.trim();
+          }
         }
-        if (typeof m.meta.remainingCredits === "number" && Number.isFinite(m.meta.remainingCredits) && m.meta.remainingCredits >= 0) {
-          cleanMeta.remainingCredits = m.meta.remainingCredits;
-        }
-        if (typeof m.meta.tier === "string") cleanMeta.tier = m.meta.tier.slice(0, 24);
-        if (typeof m.meta.modelName === "string") cleanMeta.modelName = m.meta.modelName.slice(0, 64);
-        if (m.meta.webSearch === true) cleanMeta.webSearch = true;
-        if (Number.isInteger(m.meta.webSearchSurcharge) && m.meta.webSearchSurcharge > 0) cleanMeta.webSearchSurcharge = m.meta.webSearchSurcharge;
-        if (m.meta.isImageGeneration === true) cleanMeta.isImageGeneration = true;
-        if (typeof m.meta.imagePrompt === "string" && m.meta.imagePrompt.trim()) {
-          cleanMeta.imagePrompt = m.meta.imagePrompt.trim().slice(0, 500);
-        }
-        if (typeof m.meta.imageMimeType === "string" && CHAT_GENERATED_IMAGE_TYPES.has(m.meta.imageMimeType)) {
-          cleanMeta.imageMimeType = m.meta.imageMimeType;
+        // Persist lightweight attachment metadata + object key only (never base64 bytes)
+        if (Array.isArray(m.meta.attachments)) {
+          const cleanAttachments = m.meta.attachments
+            .slice(0, 20)
+            .map(att => {
+              if (!att || typeof att !== "object") return null;
+              const safeKey = userId ? sanitizeObjectKeyRef(userId, att.objectKey) : "";
+              const safeId = typeof att.id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(att.id.trim()) ? att.id.trim() : "";
+              if (!safeKey && !safeId) return null;
+              const out = {};
+              if (safeId) out.id = safeId;
+              if (safeKey) out.objectKey = safeKey;
+              if (typeof att.fileName === "string") out.fileName = att.fileName.trim().slice(0, 180);
+              if (typeof att.mimeType === "string") out.mimeType = att.mimeType.trim().slice(0, 80);
+              if (typeof att.category === "string" && /^(ocr|pdf|image|export)$/.test(att.category)) out.category = att.category;
+              if (typeof att.sizeBytes === "number" && Number.isFinite(att.sizeBytes) && att.sizeBytes > 0) out.sizeBytes = att.sizeBytes;
+              if (safeId) out.downloadUrl = `/api/files/${encodeURIComponent(safeId)}/download`;
+              return out;
+            })
+            .filter(Boolean);
+          if (cleanAttachments.length > 0) cleanMeta.attachments = cleanAttachments;
         }
         if (Object.keys(cleanMeta).length > 0) entry.meta = cleanMeta;
       }
@@ -10711,7 +10930,7 @@ async function handleChatSessions(request, env) {
           title: typeof row.title === "string" ? row.title.slice(0, 48) : "New chat",
           pinned: Boolean(row.pinned),
           languageOverride: row.language_override || null,
-          messages: sanitizeSessionMessages(row.messages),
+          messages: sanitizeSessionMessages(row.messages, user.id),
           updatedAt: typeof row.updated_at === "number"
             ? row.updated_at
             : (row.updated_at ? new Date(row.updated_at).getTime() : Date.now())
@@ -10731,7 +10950,7 @@ async function handleChatSessions(request, env) {
     const title = typeof s.title === "string" && s.title.trim() ? s.title.trim().slice(0, 48) : "New chat";
     const pinned = Boolean(s.pinned);
     const languageOverride = typeof s.languageOverride === "string" ? s.languageOverride.slice(0, 24) : null;
-    const messages = sanitizeSessionMessages(s.messages);
+    const messages = sanitizeSessionMessages(s.messages, user.id);
     const rawUpdatedAt = Number.isFinite(s.updatedAt) ? s.updatedAt : Date.now();
     const safeUpdatedAt = Math.min(Math.max(rawUpdatedAt, 0), Date.now() + 24 * 60 * 60 * 1000);
     const updatedAtIso = new Date(safeUpdatedAt).toISOString();
@@ -10771,8 +10990,31 @@ async function handleChatSessions(request, env) {
       const query = clearAll
         ? `/rest/v1/chat_sessions?user_id=eq.${encodeURIComponent(user.id)}`
         : `/rest/v1/chat_sessions?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}`;
+      let objectKeysToDelete = [];
+      if (env?.FILES_BUCKET) {
+        try {
+          const selectRes = await sbRequest(cfg, `${query}&select=messages`);
+          const rows = await readJsonResponse(selectRes);
+          if (selectRes.ok && Array.isArray(rows)) {
+            for (const row of rows) {
+              objectKeysToDelete.push(...extractObjectKeysFromMessages(user.id, row?.messages));
+            }
+          }
+        } catch (_) {}
+      }
       const result = await sbRequest(cfg, query, { method: "DELETE" });
-      if (result.ok) return json({ ok: true, deleted: clearAll ? "all" : id });
+      if (result.ok) {
+        if (env?.FILES_BUCKET && objectKeysToDelete.length > 0) {
+          await deleteUserFilesByKeys({
+            bucket: env.FILES_BUCKET,
+            cfg,
+            sbRequest,
+            userId: user.id,
+            objectKeys: objectKeysToDelete
+          });
+        }
+        return json({ ok: true, deleted: clearAll ? "all" : id });
+      }
     } catch (_) {}
     return json({ error: "Could not delete the cloud conversation. Please retry." }, 503);
   }
@@ -11616,6 +11858,18 @@ export default {
 
     if (url.pathname === "/api/outreach/sequences" || url.pathname.startsWith("/api/outreach/sequences/")) {
       return handleOutreachSequences(request, env);
+    }
+
+    if (url.pathname === "/api/files" || url.pathname.startsWith("/api/files/")) {
+      return handleFilesRequest(request, env, {
+        config: getSupabaseConfig,
+        auth: getAuthenticatedUser,
+        getUserTier: getUserAccountTier,
+        sbRequest,
+        readRequestJson,
+        json,
+        jsonHeaders: JSON_HEADERS
+      });
     }
 
     if (url.pathname === "/api/ocr/extract") {

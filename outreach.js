@@ -1002,15 +1002,17 @@
         const pComp = companyInput?.value?.trim() || 'Company';
         const seq = state.currentSequence;
         const md = `# JEVEXA OUTREACH SEQUENCE\nProspect: ${pName} (${pComp})\nExported: ${new Date().toISOString()}\n\n---\n\n## Step 1: Initial Outreach Email\n**Subject:** ${seq.initial?.subject || ''}\n${seq.initial?.alternative_subject ? `**Alternative Subject (A/B Test):** ${seq.initial.alternative_subject}\n` : ''}\n${seq.initial?.body || ''}\n\n---\n\n## Step 2: Day 3 Follow-up\n**Subject:** ${seq.followup_1?.subject || `Re: ${seq.initial?.subject || ''}`}\n\n${seq.followup_1?.body || ''}\n\n---\n\n## Step 3: Day 7 Breakup Email\n**Subject:** ${seq.followup_2?.subject || 'Final Check-In'}\n\n${seq.followup_2?.body || ''}\n`;
+        const exportFilename = `Jevexa_Outreach_Sequence_${pName.replace(/\s+/g, '_')}.md`;
         const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `Jevexa_Outreach_Sequence_${pName.replace(/\s+/g, '_')}.md`;
+        a.download = exportFilename;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        void window.JEVEXA_ARCHIVE_EXPORT?.(exportFilename, md, 'text/markdown', 'outreach_ai');
         window.showToast?.('3-step sequence exported as Markdown file!');
     }
 

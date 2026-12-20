@@ -672,7 +672,8 @@
             exportedAt: new Date().toISOString(),
             steps: state.steps
         };
-        const blob = new Blob([JSON.stringify(wf, null, 2)], { type: 'application/json' });
+        const jsonContent = JSON.stringify(wf, null, 2);
+        const blob = new Blob([jsonContent], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -681,6 +682,7 @@
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        void window.JEVEXA_ARCHIVE_EXPORT?.(a.download, jsonContent, 'application/json', 'workflow_automation');
         window.showToast?.('Workflow exported as JSON file!');
     }
 
@@ -699,7 +701,8 @@
             csvCell(r.timestamp)
         ].join(','));
         const csv = [headers.join(','), ...rows].join('\n');
-        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+        const csvContent = '\uFEFF' + csv;
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -708,6 +711,7 @@
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        void window.JEVEXA_ARCHIVE_EXPORT?.(a.download, csvContent, 'text/csv', 'workflow_automation');
         window.showToast?.('Workflow run history exported to CSV!');
     }
 

@@ -729,6 +729,7 @@
             link.click();
             link.remove();
             window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+            void window.JEVEXA_ARCHIVE_EXPORT?.(link.download, text, 'text/plain', 'content_engine');
             setStatus('Content downloaded as a text file.', 'success');
         } catch {
             setStatus('Download failed. Please copy the generated text instead.', 'error');
@@ -750,6 +751,7 @@
                 link.click();
                 link.remove();
                 window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+                void window.JEVEXA_ARCHIVE_EXPORT?.(link.download, text, 'text/markdown', 'content_engine');
                 setStatus('Content downloaded as a Markdown file.', 'success');
             } catch {
                 setStatus('Download failed. Please copy the generated text instead.', 'error');

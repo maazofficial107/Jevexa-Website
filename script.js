@@ -589,7 +589,7 @@ async function requestTurnstileToken(action, signal) {
     const config = window.JEVEXA_SUPABASE_CONFIG;
     const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
-    const moduleUrl = '/assets/js/turnstile.min.js?v=r35-20261220';
+    const moduleUrl = '/assets/js/turnstile.min.js?v=r36-20261221';
     const challenge = await import(moduleUrl).catch(() => {
         throw new Error('Security check unavailable. Please try again.');
     });
@@ -4840,7 +4840,7 @@ const JEVEXA_PLANS = {
         button.classList.remove('is-paused-plan', 'btn-paused-disabled');
         button.style.opacity = '';
         button.style.cursor = '';
-        button.textContent = sandboxCheckoutAvailable ? `Choose ${plan.name} (staging)` : `Upgrade to ${plan.name}`;
+        button.textContent = `Upgrade to ${plan.name}`;
     });
 
     function openActivationModal(planKey, cycle = 'monthly') {
@@ -5354,14 +5354,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r35-20261220', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r35-20261220', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r35-20261220', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r35-20261220', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r35-20261220', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r35-20261220', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r35-20261220', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r35-20261220', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r36-20261221', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r36-20261221', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r36-20261221', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r36-20261221', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r36-20261221', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r36-20261221', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r36-20261221', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r36-20261221', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -6206,16 +6206,7 @@ const JEVEXA_PLANS = {
             const toolId = aliasMap[rawId] || rawId;
             const tool = toolsConfig.find(t => t.id === toolId || t.route === cleanPath || t.route === cleanHash.replace(/^#/, ''));
             if (tool) {
-                if (tool.id === 'chatbot') openChatWorkspace(false);
-                else if (tool.id === 'content-generator') openContentWorkspace(false);
-                else if (tool.id === 'crm') openCrmWorkspace(false);
-                else if (tool.id === 'email-outreach') openOutreachWorkspace(false);
-                else if (tool.id === 'ocr') openOcrWorkspace(false);
-                else if (tool.id === 'social') openSocialWorkspace(false);
-                else if (tool.id === 'analytics') openAnalyticsWorkspace(false);
-                else if (tool.id === 'admin') openTeamAdminWorkspace(false);
-                else if (tool.id === 'workflows') openWorkflowsWorkspace(false);
-                else if (tool.id === 'data') openDataWorkspace(false);
+                openExactServiceWorkspace(tool.id, false);
             } else {
                 returnToStudio();
             }
@@ -6428,16 +6419,16 @@ const JEVEXA_PLANS = {
         if (link?.classList?.contains('crm-tool-link')) return 'crm';
         if (link?.classList?.contains('outreach-tool-link')) return 'outreach';
         const target = el.dataset?.serviceTarget || el.getAttribute?.('data-service-target') || link?.getAttribute?.('href') || el.getAttribute?.('href') || '';
-        if (target === '#chatbotWindow' || target === '#chatTool') return 'chatbot';
-        if (target === '#contentWorkspace' || target === '#contentTool') return 'content';
-        if (target === '#ocrWorkspace' || target === '#ocrTool') return 'ocr';
-        if (target === '#socialWorkspace' || target === '#socialTool') return 'social';
-        if (target === '#analyticsWorkspace' || target === '#analyticsTool') return 'analytics';
-        if (target === '#teamAdminWorkspace' || target === '#teamTool') return 'admin';
-        if (target === '#workflowsWorkspace' || target === '#workflowsTool') return 'workflows';
-        if (target === '#dataWorkspace' || target === '#dataTool') return 'data';
-        if (target === '#crmWorkspace' || target === '#crmTool') return 'crm';
-        if (target === '#outreachWorkspace' || target === '#outreachTool') return 'outreach';
+        if (target === '#chatbotWindow' || target === '#chatTool' || target === '/tools/ai-chatbot' || target === '/tools/ai-chat' || target === '/tools/chatbot') return 'chatbot';
+        if (target === '#contentWorkspace' || target === '#contentTool' || target === '/tools/content-generator' || target === '/tools/content') return 'content';
+        if (target === '#ocrWorkspace' || target === '#ocrTool' || target === '/tools/ocr-extractor' || target === '/tools/ocr' || target === '/tools/document-ocr') return 'ocr';
+        if (target === '#socialWorkspace' || target === '#socialTool' || target === '/tools/social-media-assistant' || target === '/tools/social') return 'social';
+        if (target === '#analyticsWorkspace' || target === '#analyticsTool' || target === '/tools/business-analytics' || target === '/tools/analytics') return 'analytics';
+        if (target === '#teamAdminWorkspace' || target === '#teamTool' || target === '/tools/team-admin' || target === '/tools/admin' || target === '/tools/team') return 'admin';
+        if (target === '#workflowsWorkspace' || target === '#workflowsTool' || target === '/tools/workflow-automation' || target === '/tools/workflows') return 'workflows';
+        if (target === '#dataWorkspace' || target === '#dataTool' || target === '/tools/data-management' || target === '/tools/data') return 'data';
+        if (target === '#crmWorkspace' || target === '#crmTool' || target === '/tools/mini-crm' || target === '/tools/crm') return 'crm';
+        if (target === '#outreachWorkspace' || target === '#outreachTool' || target === '/tools/outreach-generator' || target === '/tools/outreach' || target === '/tools/email-outreach') return 'outreach';
         return null;
     }
 
@@ -6492,6 +6483,9 @@ const JEVEXA_PLANS = {
 
     // Unified immediate execution function for service workspace clicks
     function triggerServiceWorkspace(event, serviceId) {
+        if (event && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button === 1)) {
+            return;
+        }
         if (event) {
             event.preventDefault();
             event.stopPropagation();

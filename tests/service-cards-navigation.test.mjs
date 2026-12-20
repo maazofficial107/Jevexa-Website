@@ -8,16 +8,16 @@ const stylesCss = fs.readFileSync('styles.css', 'utf8');
 const premiumCss = fs.readFileSync('premium.css', 'utf8');
 
 const EXPECTED_SERVICES = [
-  { num: '01', id: 'chatbot', title: 'AI Chat', linkClass: 'chat-tool-link', targetWorkspace: 'chatbotWindow', route: '/tools/chatbot' },
-  { num: '02', id: 'content', title: 'Content Generation', linkClass: 'content-tool-link', targetWorkspace: 'contentWorkspace', route: '/tools/content' },
-  { num: '03', id: 'ocr', title: 'Document AI & OCR', linkClass: 'ocr-tool-link', targetWorkspace: 'ocrWorkspace', route: '/tools/ocr' },
-  { num: '04', id: 'social', title: 'Social Media Assistant', linkClass: 'social-tool-link', targetWorkspace: 'socialWorkspace', route: '/tools/social' },
-  { num: '05', id: 'analytics', title: 'Business Analytics', linkClass: 'analytics-tool-link', targetWorkspace: 'analyticsWorkspace', route: '/tools/analytics' },
-  { num: '06', id: 'admin', title: 'User & Admin Management', linkClass: 'team-tool-link', targetWorkspace: 'teamAdminWorkspace', route: '/tools/admin', requiresAuth: true },
-  { num: '07', id: 'workflows', title: 'Workflow Automation', linkClass: 'workflows-tool-link', targetWorkspace: 'workflowsWorkspace', route: '/tools/workflows', requiresAuth: true },
-  { num: '08', id: 'data', title: 'Data Management', linkClass: 'data-tool-link', targetWorkspace: 'dataWorkspace', route: '/tools/data' },
-  { num: '09', id: 'crm', title: 'Mini CRM', linkClass: 'crm-tool-link', targetWorkspace: 'crmWorkspace', route: '/tools/crm', requiresAuth: true },
-  { num: '10', id: 'outreach', title: 'Email & Outreach AI', linkClass: 'outreach-tool-link', targetWorkspace: 'outreachWorkspace', route: '/tools/outreach', requiresAuth: true }
+  { num: '01', id: 'chatbot', title: 'AI Chat', linkClass: 'chat-tool-link', targetWorkspace: 'chatbotWindow', route: '/tools/chatbot', canonicalRoute: '/tools/ai-chatbot' },
+  { num: '02', id: 'content', title: 'Content Generation', linkClass: 'content-tool-link', targetWorkspace: 'contentWorkspace', route: '/tools/content', canonicalRoute: '/tools/content-generator' },
+  { num: '03', id: 'ocr', title: 'Document AI & OCR', linkClass: 'ocr-tool-link', targetWorkspace: 'ocrWorkspace', route: '/tools/ocr', canonicalRoute: '/tools/ocr-extractor' },
+  { num: '04', id: 'social', title: 'Social Media Assistant', linkClass: 'social-tool-link', targetWorkspace: 'socialWorkspace', route: '/tools/social', canonicalRoute: '/tools/social-media-assistant' },
+  { num: '05', id: 'analytics', title: 'Business Analytics', linkClass: 'analytics-tool-link', targetWorkspace: 'analyticsWorkspace', route: '/tools/analytics', canonicalRoute: '/tools/business-analytics' },
+  { num: '06', id: 'admin', title: 'User & Admin Management', linkClass: 'team-tool-link', targetWorkspace: 'teamAdminWorkspace', route: '/tools/admin', canonicalRoute: '/tools/team-admin', requiresAuth: true },
+  { num: '07', id: 'workflows', title: 'Workflow Automation', linkClass: 'workflows-tool-link', targetWorkspace: 'workflowsWorkspace', route: '/tools/workflows', canonicalRoute: '/tools/workflow-automation', requiresAuth: true },
+  { num: '08', id: 'data', title: 'Data Management', linkClass: 'data-tool-link', targetWorkspace: 'dataWorkspace', route: '/tools/data', canonicalRoute: '/tools/data-management' },
+  { num: '09', id: 'crm', title: 'Mini CRM', linkClass: 'crm-tool-link', targetWorkspace: 'crmWorkspace', route: '/tools/crm', canonicalRoute: '/tools/mini-crm', requiresAuth: true },
+  { num: '10', id: 'outreach', title: 'Email & Outreach AI', linkClass: 'outreach-tool-link', targetWorkspace: 'outreachWorkspace', route: '/tools/outreach', canonicalRoute: '/tools/outreach-generator', requiresAuth: true }
 ];
 
 test('1. Exact 1-to-1 Service Card Declarations in index.html for all 10 Services (01 to 10)', () => {
@@ -51,10 +51,10 @@ test('1. Exact 1-to-1 Service Card Declarations in index.html for all 10 Service
       `Workspace target #${expected.targetWorkspace} for service ${expected.num} must exist in index.html`
     );
 
-    // Verify href points directly to target workspace
+    // Verify href provides a real canonical /tools/* navigation fallback
     assert.ok(
-      linkMatch[0].includes(`href="#${expected.targetWorkspace}"`),
-      `Card ${expected.num} try link must point directly to href="#${expected.targetWorkspace}"`
+      linkMatch[0].includes(`href="${expected.canonicalRoute}"`),
+      `Card ${expected.num} try link must point directly to canonical href="${expected.canonicalRoute}"`
     );
   });
 });

@@ -26,7 +26,12 @@ Always ask for explicit confirmation before:
 * Making major architectural rewrites.
 * Changing production environment/config values, billing/payment settings, or pushing/deploying live changes.
 
-## 5. Verification & Reporting
+## 5. Deployment Rule (Prevent Duplicate Deployments)
+
+* Cloudflare Workers Builds auto-deploys from `origin main`; do **NOT** run `npx wrangler deploy` manually after `git push origin main`.
+* After pushing to `origin main`, verify the single auto-deployed version via `npx wrangler deployments list` instead of triggering a second manual Wrangler deploy.
+
+## 6. Verification & Reporting
 
 * After edits, check syntax/types, run relevant tests, and verify affected flows or UI states.
 * Reply concisely with: (1) what was changed, (2) how it was verified, and (3) any remaining risks or manual checks needed.

@@ -378,3 +378,23 @@ test("Worker telemetry endpoints enforce origin, rate limits, bot filtering, adm
   assert.equal(rpcCalls.at(-1).event, "route_impression");
   assert.equal(rpcCalls.at(-1).path, "/pricing");
 });
+
+test("Client-side page_view telemetry is emitted on both index.html (SPA) and standalone pages", () => {
+  const indexHtml = readFileSync("index.html", "utf8");
+  const pricingHtml = readFileSync("pricing.html", "utf8");
+  const scriptJs = readFileSync("script.js", "utf8");
+  const navAuthJs = readFileSync("nav-auth.js", "utf8");
+
+  assert.match(indexHtml, /\/config\.js/);
+  assert.match(indexHtml, /\/assets\/js\/script\.min\.js/);
+  assert.match(scriptJs, /initSpaTelemetry/);
+  assert.match(scriptJs, /trackTelemetryEvent\('page_view'\)/);
+  assert.match(scriptJs, /window\.JEVEXA_SUPABASE_CONFIG\?\.telemetryEnabled !== true/);
+  assert.match(scriptJs, /navigator\.globalPrivacyControl === true/);
+  assert.match(scriptJs, /sendBeacon\('\/api\/telemetry\/event'/);
+
+  assert.match(pricingHtml, /\/config\.js/);
+  assert.match(pricingHtml, /\/assets\/js\/nav-auth\.min\.js/);
+  assert.match(navAuthJs, /trackTelemetryEvent\('page_view'\)/);
+  assert.match(navAuthJs, /if \(path === '\/pricing'\) trackTelemetryEvent\('pricing_view'\)/);
+});

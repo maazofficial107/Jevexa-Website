@@ -4792,7 +4792,9 @@ const JEVEXA_PLANS = {
         const priceCfg = PRICING_CONFIG.plans[planKey] || PRICING_CONFIG.plans.pro;
         const unitMonthly = priceCfg.monthlyPrice;
         const displayTotal = cycle === 'yearly'
-            ? Number((unitMonthly * 12 * (1 - PRICING_CONFIG.annualDiscountRate)).toFixed(2))
+            ? (Number.isFinite(priceCfg.annualPrice)
+                ? priceCfg.annualPrice
+                : Number((unitMonthly * 12 * (1 - PRICING_CONFIG.annualDiscountRate)).toFixed(2)))
             : unitMonthly;
         const creditsLabel = planCreditMap[planKey] || '3,500';
         const titleEl = document.getElementById('activationModalTitle');

@@ -105,7 +105,8 @@ test("Round11 assistant: contact uses the business email and excludes personal p
   assert.match(ru, /support@jevexaai\.com/);
   assert.doesNotMatch(ru, /7776107/);
   const workerJs = await read("worker.js");
-  assert.match(workerJs, /never deny it or claim no phone number/);
+  assert.match(workerJs, /No public phone or WhatsApp number is listed/);
+  assert.doesNotMatch(workerJs, /JEVEXA DOES list this public phone\/WhatsApp number/);
   const supportJs = await read("support.js");
   assert.doesNotMatch(supportJs, /7776107/);
   assert.doesNotMatch(supportJs, /reach us anytime at support@jevexaai\.com\."/);

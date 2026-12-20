@@ -14381,7 +14381,7 @@ h3[id],
     overflow-wrap: anywhere;
 }
 @media (min-width: 1280px) {
-    /* Five narrow columns: keep the annual amount (e.g. 39.20) inside its card. */
+    /* Five narrow columns: keep the annual amount (e.g. 39.17) inside its card. */
     .price-amount .amount {
         font-size: clamp(28px, 2.4vw, 38px);
     }
@@ -14769,7 +14769,7 @@ body[data-tool-page="true"] #trust {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-muted);
-    font-size: clamp(.625rem, 3vw, .8125rem);
+    font-size: clamp(.5625rem, 3vw, .8125rem);
     line-height: 1.45;
     text-align: center;
 }
@@ -14797,6 +14797,10 @@ body[data-tool-page="true"] #trust {
 .social-profile:is(:hover, :focus-visible) { background: var(--gradient); color: #fff; border-color: transparent; transform: translateY(-3px); }
 .social:focus-visible,
 .social-profile:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+@media (max-width: 360px) {
+    .workspace-scroll-wrap,
+    .workspace-content-scroll { padding-inline: 10px !important; }
+}
 @media (max-width: 480px) {
     .footer-bottom .social-handle { width: 100%; margin-right: 0; }
 }

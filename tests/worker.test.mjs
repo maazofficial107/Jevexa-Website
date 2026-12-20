@@ -5122,19 +5122,19 @@ test("pricing toggle & 20% annual discount calculations across all plans", async
   assert.match(premiumCss, /\.price-card\s*>\s*\*:not\(\.popular-badge\)/);
   assert.match(premiumCss, /\.price-card\.popular\s*\{[^}]*overflow:\s*visible/s);
 
-  // 20% Annual calculations
-  const discountRate = 0.2;
+  // 20% Annual calculations match canonical Polar pricing (rounded to whole dollars for Max/Ultra)
   const plans = [
-    { name: "Lite", monthly: 5, expectedAnnualEq: 4.00, annualPaidOnce: 48 },
-    { name: "Pro", monthly: 12, expectedAnnualEq: 9.60, annualPaidOnce: 115.20 },
-    { name: "Max", monthly: 25, expectedAnnualEq: 20.00, annualPaidOnce: 240 },
-    { name: "Ultra", monthly: 49, expectedAnnualEq: 39.20, annualPaidOnce: 470.40 }
+    { key: "lite", expectedAnnualEq: 4.00, annualPaidOnce: 48 },
+    { key: "pro", expectedAnnualEq: 12.00, annualPaidOnce: 144 },
+    { key: "max", expectedAnnualEq: 23.17, annualPaidOnce: 278 },
+    { key: "ultra", expectedAnnualEq: 39.17, annualPaidOnce: 470 }
   ];
 
   for (const p of plans) {
-    const eq = p.monthly * (1 - discountRate);
-    assert.equal(Number(eq.toFixed(2)), p.expectedAnnualEq);
-    assert.equal(Number((eq * 12).toFixed(2)), p.annualPaidOnce);
+    const truth = PLANS_TRUTH[p.key];
+    assert.equal(truth.annualPrice, p.annualPaidOnce);
+    assert.equal(Number((truth.annualPrice / 12).toFixed(2)), p.expectedAnnualEq);
+    assert.equal(truth.annualMonthlyEquivalent, p.expectedAnnualEq);
   }
 
   // Toggle markup has proper ARIA attributes
@@ -5332,7 +5332,7 @@ test("Fix 2: Clean minimal telemetry status — remove legacy rates and noisy mu
   assert.match(creditsJs, /Remaining credit:/);
 });
 
-test("Fix 3: Pricing toggle cuts prices by 20% (Lite $5->$4, Pro $12->$9.60, Max $25->$20, Ultra $49->$39.20)", async () => {
+test("Fix 3: Pricing toggle applies canonical Polar annual totals (Lite $5->$4, Pro $15->$12, Max $29->$23.17, Ultra $49->$39.17)", async () => {
   const stylesCss = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   const scriptJs = await readFile(new URL("../script.js", import.meta.url), "utf8");
 
@@ -5359,20 +5359,19 @@ test("Fix 3: Pricing toggle cuts prices by 20% (Lite $5->$4, Pro $12->$9.60, Max
   };
 
   const plans = [
-    { name: "Lite", monthly: 5, expectedDiscounted: "4", expectedAnnualTotal: "48" },
-    { name: "Pro", monthly: 12, expectedDiscounted: "9.60", expectedAnnualTotal: "115.20" },
-    { name: "Max", monthly: 25, expectedDiscounted: "20", expectedAnnualTotal: "240" },
-    { name: "Ultra", monthly: 49, expectedDiscounted: "39.20", expectedAnnualTotal: "470.40" }
+    { key: "lite", expectedDiscounted: "4", expectedAnnualTotal: "48" },
+    { key: "pro", expectedDiscounted: "12", expectedAnnualTotal: "144" },
+    { key: "max", expectedDiscounted: "23.17", expectedAnnualTotal: "278" },
+    { key: "ultra", expectedDiscounted: "39.17", expectedAnnualTotal: "470" }
   ];
 
   for (const p of plans) {
-    const discounted = p.monthly * 0.8;
-    const formattedDiscounted = formatPackagePrice(discounted, true);
-    assert.equal(formattedDiscounted, p.expectedDiscounted, `${p.name} discounted price matches`);
+    const truth = PLANS_TRUTH[p.key];
+    const formattedDiscounted = formatPackagePrice(truth.annualPrice / 12, true);
+    assert.equal(formattedDiscounted, p.expectedDiscounted, `${truth.name} discounted price matches`);
 
-    const annualTotal = discounted * 12;
-    const formattedAnnual = formatPackagePrice(annualTotal, true);
-    assert.equal(formattedAnnual, p.expectedAnnualTotal, `${p.name} annual total matches`);
+    const formattedAnnual = formatPackagePrice(truth.annualPrice, true);
+    assert.equal(formattedAnnual, p.expectedAnnualTotal, `${truth.name} annual total matches`);
   }
 
   // Toggle switch and label interaction bindings exist

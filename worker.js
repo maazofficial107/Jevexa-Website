@@ -9244,7 +9244,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
   * Ultra ($49/mo, $470/yr): 15,000 credits/mo, Deep Reasoning, Max Thinking, Web Search (150/day).
 - Credit billing: Token-weighted (1.0x / 2.5x / 8.0x) + Web Search (+2 credits/search) + attachments (+2 Image, +1 PDF, +1 ZIP). Used and remaining credits display after each response. Pending reservations can be checked in credit history. Escalate persistent holds to support.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
-- Human support: Click 'Talk to Human Agent', email support@jevexaai.com (Response within 24 hours, Mon–Sat). JEVEXA DOES list this public phone/WhatsApp number — never deny it or claim no phone number is available. Never claim to be human or invent policies or unverified payment processor names.`;
+- Human support: Click 'Talk to Human Agent', email support@jevexaai.com (Response within 24 hours, Mon–Sat). No public phone or WhatsApp number is listed; direct users to email or the support ticket form. Never claim to be human or invent policies or unverified payment processor names.`;
 
   const executeSupportGroq = async () => {
     if (!groqApiKey) return false;

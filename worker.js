@@ -2,6 +2,7 @@ import { cleanSocialPost, extractSocialCues } from "./social-copy.mjs";
 import { PLANS_TRUTH } from "./studio-truth.mjs";
 import { calculateUsageCredits, rates, addOns, estimateTokens } from "./credit-policy.mjs";
 import { enabledPacks, polarEnabled, handlePolar } from "./polar.mjs";
+import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression } from "./telemetry.mjs";
 function supportMailbox(value) {
   const address = String(value || "").trim();
   return address && !/@jevexa(?:ai)?\./i.test(address) ? address : "support@jevexaai.com";
@@ -9860,6 +9861,7 @@ function handleClientConfig(request, env) {
     payfastEnabled,
     rapidgatewayEnabled,
     cardCheckoutAvailable: polar || !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled || rapidgatewayEnabled),
+    telemetryEnabled: isTelemetryEnabled(env),
     boostPacks: enabledPacks(env),
     paymentProviders: {
       polar,
@@ -10348,17 +10350,15 @@ async function billingStatus(request, env) {
   return json({ status: rows?.[0]?.status || "not_found", plan: rows?.[0]?.plan || null, credits: rows?.[0]?.credits || 0 });
 }
 
-async function handleAdminContacts(request, env) {
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
-
+async function authorizeAdminRequest(request, env) {
   const adminEmail = String(env.JEVEXA_ADMIN_EMAIL || "").trim().toLowerCase();
-  if (!adminEmail) return json({ error: "Admin access is not configured." }, 503);
+  if (!adminEmail) return { errorResponse: json({ error: "Admin access is not configured." }, 503) };
 
   let cfg;
   try {
     cfg = getSupabaseConfig(env);
   } catch {
-    return json({ error: "Admin service is not configured." }, 503);
+    return { errorResponse: json({ error: "Admin service is not configured." }, 503) };
   }
 
   let user;
@@ -10366,14 +10366,23 @@ async function handleAdminContacts(request, env) {
     user = await getAuthenticatedUser(request, cfg);
   } catch (error) {
     console.error("Admin session verification failed:", error?.message || "network");
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
+    return { errorResponse: json({ error: "Could not verify your session. Please sign in again." }, 503) };
   }
-  if (!user) return json({ error: "Please sign in." }, 401);
+  if (!user) return { errorResponse: json({ error: "Please sign in." }, 401) };
 
   const confirmedEmail = user.email_confirmed_at || user.confirmed_at;
   if (!confirmedEmail || String(user.email || "").trim().toLowerCase() !== adminEmail) {
-    return json({ error: "Admin access is not authorized for this account." }, 403);
+    return { errorResponse: json({ error: "Admin access is not authorized for this account." }, 403) };
   }
+  return { cfg, user };
+}
+
+async function handleAdminContacts(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
+
+  const authResult = await authorizeAdminRequest(request, env);
+  if (authResult.errorResponse) return authResult.errorResponse;
+  const { cfg } = authResult;
 
   let response;
   try {
@@ -11494,8 +11503,16 @@ async function serveBranded404(request, env, isLocalhost) {
 export default {
   async scheduled(_controller, env) {
     if (env.JEVEXA_ENVIRONMENT !== "production") return;
-    const result = await callCreditRpc(getSupabaseConfig(env), "jevexa_polar", { p: { kind: "tick" } });
+    const cfg = getSupabaseConfig(env);
+    const result = await callCreditRpc(cfg, "jevexa_polar", { p: { kind: "tick" } });
     if (!result.ok || !(await result.json()).ok) throw new Error("Polar credit refresh failed");
+    if (isTelemetryEnabled(env)) {
+      try {
+        await callCreditRpc(cfg, "jevexa_telemetry_prune", { p_keep_days: 2 });
+      } catch {
+        // Non-critical retention cleanup must never break Polar billing refresh.
+      }
+    }
   },
 
   async fetch(request, env, ctx) {
@@ -11692,6 +11709,26 @@ export default {
     if (url.pathname === "/api/admin/contacts") {
       return handleAdminContacts(request, env);
     }
+
+    if (url.pathname === "/api/admin/telemetry") {
+      return handleAdminTelemetrySummary(request, env, {
+        authorizeAdmin: authorizeAdminRequest,
+        config: getSupabaseConfig,
+        rpc: callCreditRpc,
+        json
+      });
+    }
+
+    if (url.pathname === "/api/telemetry/event") {
+      return handleTelemetryIngest(request, env, {
+        config: getSupabaseConfig,
+        rpc: callCreditRpc,
+        read: readRequestJson,
+        allowRateLimit: allowWindowRateLimit,
+        json,
+        siteUrl: SITE_URL
+      });
+    }
     if (url.pathname === "/api/health") {
       if (request.method === "HEAD") {
         return new Response(null, { status: 200, headers: JSON_HEADERS });
@@ -11801,6 +11838,13 @@ export default {
         if (isAuthPage && request.method !== "HEAD") {
           assetResponse = await applyAuthPageMetadata(assetResponse, normalizedPath);
         }
+        if (!isAdminPage && request.method === "GET" && assetResponse.ok && isTelemetryEnabled(env) && ctx?.waitUntil) {
+          ctx.waitUntil(recordRouteImpression(request, env, normalizedPath, {
+            config: getSupabaseConfig,
+            rpc: callCreditRpc,
+            siteUrl: SITE_URL
+          }));
+        }
         return secureAssetResponse(assetResponse, { isHtml: true, mime: "text/html; charset=utf-8", transformed: isAuthPage, isHead: request.method === "HEAD", isLocalhost, xRobotsTag, cacheControl: "public, max-age=0, must-revalidate" });
       }
 
@@ -11839,6 +11883,13 @@ export default {
           }
           if (request.method !== "HEAD") {
             assetResponse = await applyToolSeoMetadata(assetResponse, toolSeo);
+          }
+          if (request.method === "GET" && assetResponse.ok && isTelemetryEnabled(env) && ctx?.waitUntil) {
+            ctx.waitUntil(recordRouteImpression(request, env, toolSeo.canonical || normalizedPath, {
+              config: getSupabaseConfig,
+              rpc: callCreditRpc,
+              siteUrl: SITE_URL
+            }));
           }
           return secureAssetResponse(assetResponse, {
             isStaticAsset: false,
@@ -11882,6 +11933,13 @@ export default {
       }
       const mime = getAssetMimeType(url.pathname);
       const isHtml = url.pathname.endsWith(".html") || url.pathname === "/" || !url.pathname.includes(".");
+      if (isHtml && request.method === "GET" && assetResponse.ok && isTelemetryEnabled(env) && ctx?.waitUntil && !/^\/admin(?:\.html|\/)?$/i.test(url.pathname)) {
+        ctx.waitUntil(recordRouteImpression(request, env, url.pathname, {
+          config: getSupabaseConfig,
+          rpc: callCreditRpc,
+          siteUrl: SITE_URL
+        }));
+      }
       const isLongCacheMedia = /\.(png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf)$/i.test(url.pathname);
       const isRevalidateAsset = /\.(?:js|css|xml|txt)$/i.test(url.pathname);
       const isSitemapOrRobots = url.pathname === "/sitemap.xml" || url.pathname === "/robots.txt";

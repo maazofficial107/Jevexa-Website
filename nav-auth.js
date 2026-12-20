@@ -564,6 +564,34 @@
         });
     }
 
+    function trackTelemetryEvent(event, detail = {}) {
+        try {
+            if (window.JEVEXA_SUPABASE_CONFIG?.telemetryEnabled !== true) return;
+            if (navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true) return;
+            if (!event || typeof event !== 'string') return;
+            const payload = { event, path: location.pathname || '/' };
+            if (detail.plan) payload.plan = detail.plan;
+            if (detail.cycle) payload.cycle = detail.cycle;
+            if (detail.pack) payload.pack = detail.pack;
+            if (detail.outcome) payload.outcome = detail.outcome;
+            if (detail.source) payload.source = detail.source;
+            if (document.referrer) {
+                try { payload.referrer = new URL(document.referrer).origin; } catch (_) {}
+            }
+            const body = JSON.stringify(payload);
+            if (typeof navigator.sendBeacon === 'function') {
+                const blob = new Blob([body], { type: 'application/json' });
+                if (navigator.sendBeacon('/api/telemetry/event', blob)) return;
+            }
+            void fetch('/api/telemetry/event', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body,
+                keepalive: true
+            }).catch(() => {});
+        } catch (_) {}
+    }
+
     function init() {
         initMobileNav();
         document.querySelectorAll('.footer a[href]').forEach(link => {
@@ -576,6 +604,11 @@
         renderStandaloneNavAuth(sessionInfo);
         if (sessionInfo) {
             void syncLiveWalletBalance(sessionInfo);
+        }
+        const path = (location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+        if (path !== '/admin' && path !== '/admin.html') {
+            trackTelemetryEvent('page_view');
+            if (path === '/pricing') trackTelemetryEvent('pricing_view');
         }
     }
 
@@ -590,6 +623,8 @@
             }
         }
     });
+
+    window.JEVEXA_TELEMETRY = { track: trackTelemetryEvent };
 
     window.JEVEXA_NAV_AUTH = {
         refresh: () => {

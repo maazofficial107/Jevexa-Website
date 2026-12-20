@@ -30,6 +30,17 @@ export const DAILY_LIMITS_TRUTH = Object.freeze({
     "Per-feature daily quotas apply separately where listed (e.g., Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra; Free tier includes 3 cloud OCR runs/day, 5 social runs/day, and 3 analytics reports/day)."
 });
 
+export const BILLING_COPY = Object.freeze({
+  cancelAnytime: "Cancel anytime; support: support@jevexaai.com.",
+  monthlyCreditReset: "Monthly credits reset each billing cycle; unused credits do not roll over.",
+  subscriptionTermsSummary:
+    "Subscriptions renew automatically until canceled. Credits refresh monthly, including on annual plans. Monthly credits reset each billing cycle; unused credits do not roll over.",
+  boostOneTimeSummary:
+    "One-time purchase — no auto-renewal. Plan credits are used first; Boost credits are spent after plan credits and stay available while your account is active.",
+  boostRulesCompact:
+    "One-time payment — no auto-renewal. Boost credits are spent after plan credits, stay available while your account is active, and support is at support@jevexaai.com."
+});
+
 export const BOOST_PACKS = Object.freeze({
   mini: Object.freeze({ name: "Mini Boost", cents: 500, credits: 750 }),
   standard: Object.freeze({ name: "Standard Boost", cents: 1000, credits: 2000 }),
@@ -231,6 +242,7 @@ export const TOOLS_TRUTH = Object.freeze([
 export const JEVEXA_TRUTH = Object.freeze({
   annualDiscountRate: ANNUAL_DISCOUNT_RATE,
   business: BUSINESS_IDENTITY,
+  billingCopy: BILLING_COPY,
   dailyLimits: DAILY_LIMITS_TRUTH,
   plans: PLANS_TRUTH,
   packs: BOOST_PACKS,

@@ -1,0 +1,370 @@
+/**
+ * JEVEXA First-Party Privacy-Safe Telemetry Foundation
+ *
+ * Scope & Privacy Guarantees:
+ * - Zero PII: never stores emails, names, phone numbers, raw IP addresses,
+ *   query strings, OAuth tokens, cookies, or persistent cross-day identifiers.
+ * - Zero demographic inference: explicitly does NOT collect, infer, or claim
+ *   age, gender, ethnicity, or income on anonymous traffic.
+ * - Bot-aware & prefetch-aware: filters crawlers, headless probes, monitors,
+ *   and speculative browser prefetches before counting or hashing.
+ * - Respects DNT (DNT: 1) and Global Privacy Control (Sec-GPC: 1): skips daily
+ *   session uniqueness hashing when either privacy signal is enabled.
+ * - Daily rotating SHA-256 hash: session deduplication is UTC day-scoped only
+ *   and uses a server-side secret salt; raw hashes are stored only in an
+ *   ephemeral dedup table and pruned after 2 days.
+ */
+
+export const TELEMETRY_EVENTS = Object.freeze(new Set([
+  "page_view",
+  "route_impression",
+  "pricing_view",
+  "checkout_view",
+  "checkout_plan_selected",
+  "checkout_pack_selected",
+  "checkout_pack_removed",
+  "checkout_submit",
+  "checkout_redirect",
+  "checkout_returned"
+]));
+
+export const TELEMETRY_ALLOWED_PLANS = Object.freeze(new Set([
+  "free", "lite", "pro", "max", "ultra"
+]));
+
+export const TELEMETRY_ALLOWED_CYCLES = Object.freeze(new Set([
+  "monthly", "annual"
+]));
+
+export const TELEMETRY_ALLOWED_PACKS = Object.freeze(new Set([
+  "mini", "standard", "power"
+]));
+
+export const TELEMETRY_ALLOWED_OUTCOMES = Object.freeze(new Set([
+  "success", "cancelled", "unavailable", "auth_redirect", "error"
+]));
+
+export const TELEMETRY_ALLOWED_SOURCES = Object.freeze(new Set([
+  "tabs", "cycle", "summary_switcher", "pricing", "server", "direct"
+]));
+
+const ALLOWED_BODY_KEYS = Object.freeze(new Set([
+  "event", "path", "referrer", "plan", "cycle", "pack", "outcome", "source"
+]));
+
+export const DEMOGRAPHICS_DISCLOSURE = Object.freeze({
+  collected: false,
+  inferred: false,
+  note: "First-party telemetry does not collect or infer exact age, gender, or personal identity from anonymous traffic."
+});
+
+const KNOWN_EXACT_PATHS = Object.freeze(new Set([
+  "/",
+  "/pricing",
+  "/checkout",
+  "/about",
+  "/security",
+  "/contact",
+  "/blog",
+  "/privacy-policy",
+  "/terms",
+  "/disclaimer",
+  "/refund-policy",
+  "/service-delivery-policy",
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password"
+]));
+
+const BOT_UA_PATTERN = /(?:bot|crawl|spider|slurp|mediapartners|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|pinterest|bingpreview|lighthouse|pagespeed|gtmetrix|headlesschrome|phantomjs|puppeteer|playwright|selenium|curl\/|wget\/|python-requests|python-urllib|axios\/|node-fetch|undici|go-http-client|java\/|ruby\/|php\/|okhttp|uptime|pingdom|statuscake|datadog|newrelic|monitoring|ahrefs|semrush|mj12bot|dotbot|bytespider|gptbot|claudebot|anthropic-ai|ccbot|applebot|amazonbot|petalbot|yandex|baidu|duckduckbot|sogou|exabot|ia_archiver|archive\.org)/i;
+
+const TELEMETRY_RATE_WINDOW_MS = 60_000;
+const TELEMETRY_RATE_LIMIT = 30;
+const telemetryRateStore = new Map();
+
+export function isTelemetryEnabled(env) {
+  return String(env?.JEVEXA_TELEMETRY_ENABLED || "").trim().toLowerCase() === "true";
+}
+
+export function hasPrivacyOptOut(request) {
+  const dnt = String(request?.headers?.get("DNT") || "").trim();
+  const gpc = String(request?.headers?.get("Sec-GPC") || "").trim();
+  return dnt === "1" || gpc === "1";
+}
+
+export function isLikelyBot(request) {
+  const ua = String(request?.headers?.get("User-Agent") || "").trim();
+  if (ua.length < 8 || BOT_UA_PATTERN.test(ua)) return true;
+  const purpose = [
+    request?.headers?.get("Purpose") || "",
+    request?.headers?.get("Sec-Purpose") || "",
+    request?.headers?.get("X-Purpose") || ""
+  ].join(" ").toLowerCase();
+  if (/\b(?:prefetch|preview|prerender)\b/.test(purpose)) return true;
+  const botMgmt = request?.cf?.botManagement;
+  if (botMgmt?.verifiedBot === true) return true;
+  if (typeof botMgmt?.score === "number" && botMgmt.score > 0 && botMgmt.score < 30) return true;
+  return false;
+}
+
+export function detectDeviceClass(userAgent = "") {
+  const ua = String(userAgent || "").toLowerCase();
+  if (!ua) return "unknown";
+  if (/(ipad|tablet|playbook|silk)|(android(?!.*mobi))/i.test(ua)) return "tablet";
+  if (/(mobi|iphone|ipod|android|blackberry|iemobile|opera mini)/i.test(ua)) return "mobile";
+  if (/(windows nt|macintosh|linux x86_64|cros)/i.test(ua)) return "desktop";
+  return "unknown";
+}
+
+export function normalizeTelemetryPath(rawPath = "/") {
+  const raw = String(rawPath || "/").trim();
+  if (!raw) return "/";
+  let pathname = raw;
+  try {
+    pathname = new URL(raw, "https://jevexaai.com").pathname;
+  } catch {
+    pathname = raw.split("?")[0].split("#")[0];
+  }
+  pathname = pathname.toLowerCase().replace(/\/{2,}/g, "/");
+  if (pathname.length > 1) pathname = pathname.replace(/\/+$/, "") || "/";
+  if (pathname.endsWith(".html")) pathname = pathname.slice(0, -5) || "/";
+  if (pathname === "/index") pathname = "/";
+  if (KNOWN_EXACT_PATHS.has(pathname)) return pathname;
+  if (/^\/tools\/[a-z0-9-]{2,64}$/.test(pathname)) return pathname;
+  if (/^\/blog\/[a-z0-9-]{2,80}$/.test(pathname)) return pathname;
+  return "/other";
+}
+
+export function normalizeReferrerHost(rawReferrer = "", siteHost = "jevexaai.com") {
+  const raw = String(rawReferrer || "").trim();
+  if (!raw) return "direct";
+  let host = "";
+  try {
+    host = new URL(raw).hostname.toLowerCase();
+  } catch {
+    return "direct";
+  }
+  if (!host || host === "localhost" || host === "127.0.0.1" || host === "::1") return "internal";
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":")) return "direct";
+  const canonicalSite = String(siteHost || "jevexaai.com").toLowerCase().replace(/^www\./, "");
+  const clean = host.replace(/^www\./, "");
+  if (clean === canonicalSite || clean.endsWith("." + canonicalSite)) return "internal";
+  if (!/^[a-z0-9.-]{1,100}$/.test(clean)) return "direct";
+  return clean;
+}
+
+export function validateTelemetryPayload(body, request, siteHost = "jevexaai.com") {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Invalid telemetry payload." };
+  }
+  for (const key of Object.keys(body)) {
+    if (!ALLOWED_BODY_KEYS.has(key)) {
+      return { error: "Unsupported telemetry field." };
+    }
+  }
+  const event = typeof body.event === "string" ? body.event.trim() : "";
+  if (!TELEMETRY_EVENTS.has(event) || event === "route_impression") {
+    return { error: "Unsupported telemetry event." };
+  }
+  const path = normalizeTelemetryPath(body.path || "/");
+  const referrer = normalizeReferrerHost(
+    body.referrer ?? request?.headers?.get("Referer") ?? "",
+    siteHost
+  );
+  const plan = body.plan === undefined || body.plan === "" ? "" : String(body.plan).trim().toLowerCase();
+  if (plan && !TELEMETRY_ALLOWED_PLANS.has(plan)) return { error: "Invalid plan value." };
+  const cycle = body.cycle === undefined || body.cycle === "" ? "" : String(body.cycle).trim().toLowerCase();
+  if (cycle && !TELEMETRY_ALLOWED_CYCLES.has(cycle)) return { error: "Invalid cycle value." };
+  const pack = body.pack === undefined || body.pack === "" ? "" : String(body.pack).trim().toLowerCase();
+  if (pack && !TELEMETRY_ALLOWED_PACKS.has(pack)) return { error: "Invalid pack value." };
+  const outcome = body.outcome === undefined || body.outcome === "" ? "" : String(body.outcome).trim().toLowerCase();
+  if (outcome && !TELEMETRY_ALLOWED_OUTCOMES.has(outcome)) return { error: "Invalid outcome value." };
+  const source = body.source === undefined || body.source === "" ? "" : String(body.source).trim().toLowerCase();
+  if (source && !TELEMETRY_ALLOWED_SOURCES.has(source)) return { error: "Invalid source value." };
+  const deviceClass = detectDeviceClass(request?.headers?.get("User-Agent") || "");
+  return {
+    record: {
+      event,
+      path,
+      plan,
+      cycle,
+      pack,
+      outcome,
+      referrer_host: referrer,
+      device_class: deviceClass
+    }
+  };
+}
+
+export function getTelemetrySalt(env) {
+  const candidates = [
+    env?.TELEMETRY_HASH_SALT,
+    env?.TURNSTILE_SECRET_KEY,
+    env?.SUPABASE_SERVICE_ROLE_KEY
+  ];
+  for (const val of candidates) {
+    if (typeof val === "string" && val.trim().length >= 8) return val.trim();
+  }
+  return "";
+}
+
+export async function computeDailySessionHash(request, env, dayUtc = new Date().toISOString().slice(0, 10)) {
+  if (hasPrivacyOptOut(request)) return null;
+  const salt = getTelemetrySalt(env);
+  if (!salt) return null;
+  const ip = String(request?.headers?.get("CF-Connecting-IP") || "").trim();
+  if (!ip) return null;
+  const ua = String(request?.headers?.get("User-Agent") || "");
+  const deviceClass = detectDeviceClass(ua);
+  const input = `${salt}:telemetry:${dayUtc}:${ip}:${deviceClass}`;
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
+function isAllowedTelemetryOrigin(request, siteUrl) {
+  const origin = String(request?.headers?.get("Origin") || "").trim();
+  if (!origin) return true;
+  try {
+    const originUrl = new URL(origin);
+    const reqUrl = new URL(request.url);
+    const siteHostname = new URL(siteUrl).hostname.toLowerCase();
+    const host = originUrl.hostname.toLowerCase();
+    if (host === reqUrl.hostname.toLowerCase()) return true;
+    if (host === siteHostname || host === "www." + siteHostname) return true;
+    if (host === "localhost" || host === "127.0.0.1") return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export async function handleTelemetryIngest(request, env, { config, rpc, read, allowRateLimit, json, siteUrl = "https://jevexaai.com" }) {
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!isAllowedTelemetryOrigin(request, siteUrl)) return json({ error: "Forbidden origin." }, 403);
+
+  const ip = String(request.headers.get("CF-Connecting-IP") || "unknown").trim();
+  if (!allowRateLimit(telemetryRateStore, ip, TELEMETRY_RATE_WINDOW_MS, TELEMETRY_RATE_LIMIT)) {
+    return json({ ok: false, error: "Too many telemetry events." }, 429);
+  }
+
+  const parsed = await read(request, 1024);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
+
+  const siteHost = new URL(siteUrl).hostname;
+  const validated = validateTelemetryPayload(parsed.body, request, siteHost);
+  if (validated.error) return json({ ok: false, error: validated.error }, 400);
+
+  const privacySignalRespected = hasPrivacyOptOut(request);
+  if (isLikelyBot(request)) {
+    return json({ ok: true, accepted: false, recorded: false, reason: "bot_filtered", privacySignalRespected }, 202);
+  }
+
+  if (!isTelemetryEnabled(env)) {
+    return json({ ok: true, accepted: true, recorded: false, reason: "telemetry_disabled", privacySignalRespected }, 202);
+  }
+
+  try {
+    const cfg = config(env);
+    const dayUtc = new Date().toISOString().slice(0, 10);
+    const sessionHash = await computeDailySessionHash(request, env, dayUtc);
+    const res = await rpc(cfg, "jevexa_telemetry_record", {
+      p: {
+        day: dayUtc,
+        ...validated.record,
+        session_hash: sessionHash
+      }
+    });
+    if (!res.ok) {
+      return json({ ok: true, accepted: true, recorded: false, reason: "storage_pending", privacySignalRespected }, 202);
+    }
+    return json({ ok: true, accepted: true, recorded: true, privacySignalRespected }, 202);
+  } catch {
+    return json({ ok: true, accepted: true, recorded: false, reason: "storage_pending", privacySignalRespected }, 202);
+  }
+}
+
+export async function recordRouteImpression(request, env, pathname, { config, rpc, siteUrl = "https://jevexaai.com" }) {
+  if (!isTelemetryEnabled(env)) return;
+  if (request.method !== "GET") return;
+  if (isLikelyBot(request)) return;
+  try {
+    const cfg = config(env);
+    const dayUtc = new Date().toISOString().slice(0, 10);
+    const sessionHash = await computeDailySessionHash(request, env, dayUtc);
+    const siteHost = new URL(siteUrl).hostname;
+    await rpc(cfg, "jevexa_telemetry_record", {
+      p: {
+        day: dayUtc,
+        event: "route_impression",
+        path: normalizeTelemetryPath(pathname),
+        plan: "",
+        cycle: "",
+        pack: "",
+        outcome: "",
+        referrer_host: normalizeReferrerHost(request.headers.get("Referer") || "", siteHost),
+        device_class: detectDeviceClass(request.headers.get("User-Agent") || ""),
+        session_hash: sessionHash
+      }
+    });
+  } catch {
+    // Non-blocking best-effort impression counter; never disrupt page serving.
+  }
+}
+
+export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin, config, rpc, json }) {
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
+  const authResult = await authorizeAdmin(request, env);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
+  const url = new URL(request.url);
+  const rawDays = Number.parseInt(url.searchParams.get("days") || "30", 10);
+  const days = Number.isFinite(rawDays) ? Math.min(Math.max(rawDays, 1), 90) : 30;
+  const enabled = isTelemetryEnabled(env);
+
+  if (!enabled) {
+    if (request.method === "HEAD") return new Response(null, { status: 200 });
+    return json({
+      ok: true,
+      enabled: false,
+      available: false,
+      windowDays: days,
+      reason: "telemetry_disabled",
+      demographics: DEMOGRAPHICS_DISCLOSURE
+    });
+  }
+
+  try {
+    const cfg = config(env);
+    const res = await rpc(cfg, "jevexa_telemetry_summary", { p_days: days });
+    if (!res.ok) {
+      return json({
+        ok: true,
+        enabled: true,
+        available: false,
+        windowDays: days,
+        reason: "storage_pending",
+        demographics: DEMOGRAPHICS_DISCLOSURE
+      });
+    }
+    const summary = await res.json();
+    if (request.method === "HEAD") return new Response(null, { status: 200 });
+    return json({
+      ok: true,
+      enabled: true,
+      available: true,
+      windowDays: days,
+      ...summary,
+      demographics: DEMOGRAPHICS_DISCLOSURE
+    });
+  } catch {
+    return json({
+      ok: true,
+      enabled: true,
+      available: false,
+      windowDays: days,
+      reason: "storage_unavailable",
+      demographics: DEMOGRAPHICS_DISCLOSURE
+    });
+  }
+}

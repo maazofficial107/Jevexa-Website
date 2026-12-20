@@ -697,6 +697,29 @@ tbody tr:hover{
 
     </div>
 
+    <!-- PRIVACY-SAFE FIRST-PARTY ANALYTICS -->
+
+    <div class="panel" style="margin-bottom:22px;">
+
+        <div class="panel-head">
+
+            <div>
+                <h2>📊 First-Party Privacy-Safe Analytics</h2>
+                <span>Aggregate views, daily hashed sessions (2-day retention), and checkout funnel · No age/gender inference on anonymous traffic</span>
+            </div>
+
+            <span id="telemetryStatus">
+                Checking…
+            </span>
+
+        </div>
+
+        <div style="padding:20px 25px;" id="telemetrySummaryBody">
+            <p style="color:var(--muted); font-size:13px;">Loading telemetry summary…</p>
+        </div>
+
+    </div>
+
     <!-- CONTACTS -->
 
     <div class="panel">
@@ -835,7 +858,7 @@ loginForm.addEventListener('submit', async (e)=>{
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r34-20261220');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r35-20261220');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };
@@ -862,11 +885,71 @@ loginForm.addEventListener('submit', async (e)=>{
    SHOW DASHBOARD
 ===================================================== */
 
+async function loadTelemetrySummary(accessToken){
+    const statusEl = document.getElementById('telemetryStatus');
+    const bodyEl = document.getElementById('telemetrySummaryBody');
+    if (!statusEl || !bodyEl || !accessToken) return;
+    try {
+        const res = await fetch('/api/admin/telemetry?days=30', {
+            headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+            statusEl.textContent = 'Unavailable';
+            bodyEl.textContent = data.error || 'Telemetry summary is temporarily unavailable.';
+            return;
+        }
+        if (!data.enabled || !data.available) {
+            statusEl.textContent = data.reason === 'telemetry_disabled' ? 'Standby' : 'Migration Pending';
+            bodyEl.textContent = data.reason === 'telemetry_disabled'
+                ? 'Ready in standby. Apply supabase/migrations/first_party_telemetry.sql and set JEVEXA_TELEMETRY_ENABLED="true" to activate persistent aggregate counters.'
+                : 'Telemetry storage is not ready yet. Ensure supabase/migrations/first_party_telemetry.sql has been applied.';
+            return;
+        }
+        const t = data.totals || {};
+        statusEl.textContent = `Last ${data.windowDays || 30}d`;
+        bodyEl.innerHTML = '';
+        const grid = document.createElement('div');
+        grid.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px;';
+        const metrics = [
+            ['Page Views', t.pageViews ?? 0],
+            ['Edge Impressions', t.routeImpressions ?? 0],
+            ['Unique Sessions (2d)', t.uniqueDailySessions ?? 0],
+            ['Pricing Views', t.pricingViews ?? 0],
+            ['Checkout Views', t.checkoutViews ?? 0],
+            ['Checkout Submits', t.checkoutSubmits ?? 0],
+            ['Polar Redirects', t.checkoutRedirects ?? 0],
+            ['Boost Removals', t.checkoutPackRemovals ?? 0]
+        ];
+        metrics.forEach(([label, val]) => {
+            const card = document.createElement('div');
+            card.style.cssText = 'padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:rgba(255,255,255,0.02);';
+            const l = document.createElement('div');
+            l.style.cssText = 'font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em;';
+            l.textContent = label;
+            const v = document.createElement('div');
+            v.style.cssText = 'font-size:22px; font-weight:800; margin-top:4px;';
+            v.textContent = Number(val).toLocaleString();
+            card.append(l, v);
+            grid.appendChild(card);
+        });
+        const note = document.createElement('p');
+        note.style.cssText = 'margin-top:12px; font-size:12px; color:#94a3b8;';
+        note.textContent = data.demographics?.note || 'No age/gender inference on anonymous traffic.';
+        bodyEl.append(grid, note);
+    } catch (_) {
+        statusEl.textContent = 'Unavailable';
+        bodyEl.textContent = 'Could not load telemetry summary.';
+    }
+}
+
 async function showDashboard(session){
     const authorized = await loadContacts(session);
     if (!authorized) return;
     loginSection.style.display='none';
     dashboard.style.display='block';
+    const token = session?.access_token || (await supabaseClient?.auth?.getSession())?.data?.session?.access_token;
+    void loadTelemetrySummary(token);
 }
 
 /* =====================================================

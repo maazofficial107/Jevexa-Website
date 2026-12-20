@@ -37,6 +37,7 @@ const JS_MODULES = [
   "workflows.js",
   "data-mgmt.js",
   "premium.js",
+  "boost.js",
   "nav-auth.js"
 ];
 

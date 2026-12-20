@@ -17,14 +17,14 @@ create extension if not exists pgcrypto;
 create table if not exists public.user_credits (
   user_id uuid primary key references auth.users(id) on delete cascade,
   balance integer not null default 100 check (balance >= 0),
-  monthly_allowance integer not null default 100 check (monthly_allowance >= 0),
+  monthly_allowance integer not null default 0 check (monthly_allowance >= 0),
   plan text not null default 'free',
   updated_at timestamptz not null default now()
 );
 
 -- Ensure all columns exist on user_credits
 alter table public.user_credits add column if not exists balance integer not null default 100;
-alter table public.user_credits add column if not exists monthly_allowance integer not null default 100;
+alter table public.user_credits add column if not exists monthly_allowance integer not null default 0;
 alter table public.user_credits add column if not exists plan text not null default 'free';
 alter table public.user_credits add column if not exists updated_at timestamptz not null default now();
 
@@ -292,7 +292,7 @@ set search_path = ''
 as $$
 begin
   insert into public.user_credits(user_id, balance, monthly_allowance, plan)
-  values (new.id, 100, 100, 'free')
+  values (new.id, 100, 0, 'free')
   on conflict (user_id) do nothing;
 
   insert into public.credit_transactions(user_id, amount, description, type, reference)
@@ -309,7 +309,7 @@ for each row execute procedure public.handle_new_jevexa_user();
 
 -- Backfill any existing users created prior to the trigger
 insert into public.user_credits(user_id, balance, monthly_allowance, plan)
-select id, 100, 100, 'free' from auth.users
+select id, 100, 0, 'free' from auth.users
 on conflict (user_id) do nothing;
 
 -- 8. SERVICE PRICING SEED DATA (CHAT TIERS + LIVE STUDIO SERVICES)

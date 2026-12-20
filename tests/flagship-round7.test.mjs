@@ -56,10 +56,11 @@ test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/sch
   assert.doesNotMatch(await read("terms.html"), /User & Admin Management/);
   assert.doesNotMatch(await read("contact.html"), /7776107/);
   assert.match(await read("pricing.html"), /What credits get you/);
-  // Most Popular inside Pro card only
+  // Most Popular appears on Pro and Standard Boost
   for (const page of ["index.html", "pricing.html"]) {
     const html = await read(page);
-    assert.equal((html.match(/Most Popular/g) || []).length, 1, page);
+    assert.equal((html.match(/Most Popular/g) || []).length, 2, page);
+    assert.match(html, /Standard Boost<\/h3>\s*<span class="boost-badge">Most Popular/);
     const proIdx = Math.max(html.indexOf('data-plan-card="pro"'), html.indexOf('data-pricing-plan="pro"'));
     assert.ok(html.indexOf("Most Popular") > proIdx, `${page} badge in Pro card`);
   }

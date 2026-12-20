@@ -193,13 +193,13 @@
         const countEl = document.getElementById('creditsCount');
         if (!countEl) return;
         if (balance !== null && balance !== undefined && balance !== '' && Number.isFinite(Number(balance))) {
-            const clean = Math.max(0, Math.floor(Number(balance)));
+            const clean = Math.max(0, Number(balance));
             countEl.textContent = clean.toLocaleString();
             try { localStorage.setItem('jevexa_persisted_credits', String(clean)); } catch (_) {}
         } else {
             let cached = '';
             try { cached = localStorage.getItem('jevexa_persisted_credits') || ''; } catch (_) {}
-            countEl.textContent = /^\d+$/.test(cached.trim()) ? Number(cached.trim()).toLocaleString() : '—';
+            countEl.textContent = /^\d+(?:\.\d+)?$/.test(cached.trim()) ? Number(cached.trim()).toLocaleString() : '—';
         }
     }
 
@@ -213,7 +213,7 @@
         const tid = setTimeout(() => controller.abort(), 5000);
         try {
             const res = await fetch(
-                `${cfg.url}/rest/v1/user_credits?select=balance,plan&user_id=eq.${encodeURIComponent(sessionInfo.user.id)}&limit=1`,
+                `${cfg.url}/rest/v1/user_credits?select=*&user_id=eq.${encodeURIComponent(sessionInfo.user.id)}&limit=1`,
                 {
                     signal: controller.signal,
                     headers: {
@@ -227,6 +227,10 @@
             if (rev !== authRevision) return;
             if (Array.isArray(rows) && rows[0] && Number.isFinite(Number(rows[0].balance))) {
                 updateCreditsDisplay(rows[0].balance);
+                const {monthly_credits, topup_credits, plan} = rows[0];
+                const count = document.getElementById('creditsCount');
+                if (count && topup_credits != null) count.title =
+                    (plan === 'free' ? 'Welcome: ' : 'Monthly: ') + monthly_credits + ' | Top-up: ' + topup_credits;
                 if (typeof rows[0].plan === 'string' && rows[0].plan.trim()) {
                     try { localStorage.setItem('jevexa_persisted_plan', rows[0].plan.trim().toLowerCase()); } catch (_) {}
                 }

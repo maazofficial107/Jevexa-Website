@@ -1,4 +1,4 @@
-# Polar subscriptions
+# Polar subscriptions and Boost packs
 
 The Worker serves [pricing](https://jevexaai.com/pricing) and [checkout](https://jevexaai.com/checkout). Compare the eight pinned product IDs in `wrangler.jsonc` with `GET /api/billing/plans`. A complete match reports `ready: true`. Checkout independently reloads Polar's active subscriptions and checks all eight fixed prices, USD currency and billing intervals before creating a session. Amounts below exclude any tax shown by Polar.
 
@@ -6,8 +6,26 @@ The Worker serves [pricing](https://jevexaai.com/pricing) and [checkout](https:/
 | --- | ---: | ---: | ---: | ---: |
 | Lite (starter) | 5 | 48 | 1,000 | 12,000 |
 | Pro | 15 | 144 | 3,500 | 42,000 |
-| Max (business) | 29 | 278.40 | 8,000 | 96,000 |
+| Max (business) | 29 | 278.40 | 7,500 | 90,000 |
 | Ultra | 49 | 470.40 | 15,000 | 180,000 |
+
+## One-time Boosts
+
+Apply `supabase/migrations/boost_credits.sql` after `polar_billing.sql` and `fractional_credits.sql`. This step updates the monthly grant function for existing installations. Until it runs, renewals follow the previous database rules. Free accounts get 100 welcome credits once and have no monthly reset. Existing balances and checkout snapshots are preserved.
+
+Create separate Polar products with one fixed USD price each, no recurring interval, discounts or trials. Set the following Cloudflare Worker bindings to the **product IDs** after applying the migration.
+
+| Binding | Product | USD | Credits |
+| --- | --- | ---: | ---: |
+| `POLAR_PRODUCT_PACK_MINI` | Mini Boost | 5 | 750 |
+| `POLAR_PRODUCT_PACK_STANDARD` | Standard Boost | 10 | 2,000 |
+| `POLAR_PRODUCT_PACK_POWER` | Power Boost | 25 | 5,500 |
+
+A missing binding shows a coming-soon notice for that pack. Keep IDs stable for outstanding purchases. The Worker verifies each product before checkout and links the checkout to an authenticated wallet. Only a signed [Polar paid order](https://polar.sh/docs/api-reference/2026-10/order_paid) matching the stored customer, checkout, product and amount can grant credits. The order and delivery IDs are unique. Redirects and checkout updates grant nothing.
+
+The legacy `balance` remains the spendable total. Available `monthly_credits` include unused welcome and manual grants. `topup_credits` are spent last and persist through subscription renewals and cancellation while the account remains active. A hold temporarily reduces the available total. The settlement ledger trigger accounts for other open holds before spending any Boost credits. Failed requests release their holds. Access and quotas continue to use `user_credits.plan`.
+
+Run `tests/polar-credit.sql` and `tests/boost-credit.sql` in an isolated database with the credit schema, auth fixtures, profiles and all three migrations. The scripts roll back their fixtures.
 
 ## Configuration and delivery
 

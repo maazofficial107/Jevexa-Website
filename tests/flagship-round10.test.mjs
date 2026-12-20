@@ -134,7 +134,7 @@ test("Round10 assistant facts: pricing, credits, contact, Polar checkout, no sta
     return JSON.stringify(data);
   }
   const pricing = await ask("What are your pricing plans?", "198.51.100.251");
-  assert.match(pricing, /1,500/); assert.match(pricing, /25,000/);
+  assert.match(pricing, /1,000/); assert.match(pricing, /15,000/);
   assert.match(pricing, /Polar/);
   assert.doesNotMatch(pricing, /jevexa\.net/);
   const contact = await ask("How can I contact support by phone?", "198.51.100.252");

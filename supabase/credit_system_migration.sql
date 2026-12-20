@@ -7,7 +7,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.user_credits (
   user_id uuid primary key references auth.users(id) on delete cascade,
   balance integer not null default 100 check (balance >= 0),
-  monthly_allowance integer not null default 100 check (monthly_allowance >= 0),
+  monthly_allowance integer not null default 0 check (monthly_allowance >= 0),
   plan text not null default 'free',
   updated_at timestamptz not null default now()
 );

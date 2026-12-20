@@ -115,7 +115,7 @@ test("Round12 assistant: contact+email and general pricing deterministic complet
   assert.doesNotMatch(contact, /7776107/);
   assert.doesNotMatch(contact, /10 tools|Guest-Accessible/);
   const pricing = await supportAsk("What are your pricing plans?", "198.51.100.2");
-  for (const s of ["Free", "Lite", "Pro", "Max", "Ultra", "25,000", "Polar"]) {
+  for (const s of ["Free", "Lite", "Pro", "Max", "Ultra", "15,000", "Polar"]) {
     assert.ok(pricing.includes(s), `pricing includes ${s}`);
   }
   const ru = await supportAsk("Pricing plans kitne ke hain, qimat batao?", "198.51.100.3");

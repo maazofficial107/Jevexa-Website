@@ -16,8 +16,8 @@ const env = {
   POLAR_WEBHOOK_SECRET:"whsec_" + secret.toString("base64")
 };
 const offers = [
-  ["lite",500,4800,1500], ["pro",1500,14400,5000],
-  ["max",2900,27840,12000], ["ultra",4900,47040,25000]
+  ["lite",500,4800,1000], ["pro",1500,14400,3500],
+  ["max",2900,27840,7500], ["ultra",4900,47040,15000]
 ].flatMap(([plan,m,y,credits])=>["monthly","annual"].map((cycle,i)=>({
   plan, cycle, credits, cents:i?y:m, product:{id:randomUUID(), name:"Jevexa " + plan + " " + cycle,
     recurring_interval:i?"year":"month", recurring_interval_count:1, is_archived:false, is_recurring:true,
@@ -198,4 +198,89 @@ test("guest annual Lite selection survives sign-in and creates a single checkout
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls,[["/api/billing/checkout",{plan:"lite",cycle:"annual"}]]);
   assert.equal(url.hostname,"checkout.example.test");
+});
+
+test("Boost checkout validates its own one-time price and never submits a subscription", async t => {
+  let product, checkout, claim;
+  const headers = {Authorization:"Bearer fixture"};
+  t.mock.method(globalThis, "fetch", async (url,init) => {
+    if (url.endsWith("/auth/v1/user")) return Response.json(user);
+    if (url.endsWith("/products/" + product.id)) return Response.json(product);
+    const body = JSON.parse(init.body);
+    if (url.endsWith("/rpc/jevexa_boost")) {
+      if (body.p.kind === "prepare") claim = body.p;
+      return Response.json({ok:true});
+    }
+    assert.equal(url, "https://api.polar.sh/v1/checkouts/");
+    checkout = body;
+    return Response.json({id:randomUUID(),url:"https://polar.sh/checkout/test",
+      currency:"usd",amount:product.prices[0].price_amount,product_id:product.id});
+  });
+  for (const [pack,cents,credits] of [["mini",500,750],["standard",1000,2000],["power",2500,5500]]) {
+    product = {id:randomUUID(), is_recurring:false, prices:[{amount_type:"fixed",price_currency:"usd",price_amount:cents}]};
+    const config = {...env,["POLAR_PRODUCT_PACK_"+pack.toUpperCase()]:product.id};
+    const buy = overrides => post("billing/checkout",{pack,credits:99999,...overrides},headers,config);
+    assert.equal((await (await post("billing/checkout",{pack},headers)).json()).code,"coming_soon");
+    assert.equal((await buy({plan:"ultra"})).status,400);
+    assert.equal((await buy()).status,200);
+    assert.equal(claim.credits,credits);
+    assert.equal(claim.cents,cents);
+    assert.equal(claim.user_id,user.id);
+    assert.equal(checkout.metadata.plan_id,undefined);
+    assert.equal(checkout.metadata.jevexa_pack,pack);
+    assert.equal(new URL(checkout.success_url).searchParams.get("pack"),pack);
+    product.is_recurring = true;
+    assert.equal((await buy()).status,503);
+    product.is_recurring = false;
+    product.prices[0].price_amount++;
+    assert.equal((await buy()).status,503);
+  }
+});
+
+test("Verified pack orders keep stable event and order IDs across retries and reject mismatches", async t => {
+  const id = randomUUID();
+  const config = {...env,POLAR_PRODUCT_PACK_MINI:id};
+  const calls = [];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    assert.ok(url.endsWith("/rpc/jevexa_boost"));
+    calls.push(JSON.parse(init.body).p);
+    return Response.json({ok:true});
+  });
+  const data = {id:randomUUID(),checkout_id:randomUUID(),product_id:id,customer:{external_id:user.id},
+    metadata:{user_id:user.id,jevexa_pack:"mini",credits:999999},currency:"usd",paid:true,subtotal_amount:500};
+  const raw = rawEvent("order.paid",data);
+  const headers = sign(raw);
+  assert.equal((await post("webhooks/polar",raw,{},config)).status,403);
+  for (const change of [{paid:false},{currency:"eur"},{subtotal_amount:1},{subscription_id:randomUUID()},
+    {customer:{external_id:randomUUID()}},{product_id:randomUUID()}]) {
+    const bad = rawEvent("order.paid",{...data,...change});
+    assert.ok((await post("webhooks/polar",bad,sign(bad),config)).status >= 400);
+  }
+  const updated = rawEvent("checkout.updated",data);
+  assert.equal((await post("webhooks/polar",updated,sign(updated),config)).status,202);
+  assert.equal(calls.length,0);
+  for (const h of [headers,headers,sign(raw)]) assert.equal((await post("webhooks/polar",raw,h,config)).status,200);
+  assert.equal(new Set(calls.map(p=>p.order_id)).size,1);
+  assert.equal(new Set(calls.map(p=>p.event_id)).size,2);
+  assert.equal(calls[0].credits,undefined);
+  assert.equal(calls[0].pack,"mini");
+});
+
+test("Boost balances cannot elevate a Free or Lite wallet before reservation", async t => {
+  let plan;
+  const unexpected = [];
+  t.mock.method(globalThis,"fetch",async url=>{
+    if (url.endsWith("/auth/v1/user")) return Response.json(user);
+    if (url.includes("/user_credits?")) return Response.json([{plan,balance:5500,monthly_credits:0,topup_credits:5500}]);
+    unexpected.push(url);
+    return Response.json([{plan:"ultra"}]);
+  });
+  for (plan of ["free","starter","lite"]) {
+    for (const feature of [{tier:"max"},{tier:"ultra"},{thinkingLevel:"high"},{thinkingLevel:"standard"},{webSearch:true}]) {
+      const res = await post("chat",{message:"Hello",tier:"lite",requestId:randomUUID(),...feature},
+        {Authorization:"Bearer fixture"},{...env,GEMINI_API_KEY:"fixture"});
+      assert.equal(res.status,403,await res.text());
+    }
+  }
+  assert.deepEqual(unexpected,[]);
 });

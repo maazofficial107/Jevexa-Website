@@ -230,8 +230,8 @@ begin
       where s.paid_start + make_interval(months => n) <= as_of order by n desc limit 1;
     -- Existing checkouts retain their original purchase snapshot. The next
     -- grant follows current plan limits, including annual monthly resets.
-    allowance := case c.plan when 'starter' then 1500 when 'pro' then 5000
-      when 'business' then 12000 when 'ultra' then 25000 else c.monthly_credits end;
+    allowance := case c.plan when 'starter' then 1000 when 'pro' then 3500
+      when 'business' then 7500 when 'ultra' then 15000 else c.monthly_credits end;
     tier := c.plan;
   end if;
   if boundary is not distinct from s.cycle_start then

@@ -184,7 +184,7 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
     assert.equal(urduSupRes.status, 200);
     const urduSupData = await urduSupRes.json();
     assert.match(urduSupData.reply, /Pro \(\$15\/mo/);
-    assert.match(urduSupData.reply, /100 welcome credits/i);
+    assert.match(urduSupData.reply, /100 one-time welcome credits/i);
 
     const humanRes = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",
@@ -301,7 +301,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     }
     if (pathname === "/api/support/ai" && req.method === "POST") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ reply: "Pro plan is **$15/mo** (5,000 credits). Visit /pricing or click Talk to Human Agent." }));
+      res.end(JSON.stringify({ reply: "Pro plan is **$15/mo** (3,500 credits). Visit /pricing or click Talk to Human Agent." }));
       return;
     }
     if (pathname === "/api/chat" && req.method === "POST") {
@@ -825,7 +825,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       const c = () => {
         const msgs = document.querySelectorAll('#supportAiMessages .support-ai-message:not(.user)');
         const last = msgs[msgs.length - 1];
-        if (last && /5,000 credits/.test(last.textContent)) r();
+        if (last && /3,500 credits/.test(last.textContent)) r();
         else setTimeout(c, 40);
       };
       c();

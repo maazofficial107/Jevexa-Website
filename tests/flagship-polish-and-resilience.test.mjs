@@ -83,7 +83,7 @@ test("1. Support AI sanitizes stray *** artifacts and delivers tailored, polite 
       return Response.json({
         choices: [{
           message: {
-            content: "### Plan Details\n***\n***Great news!*** The **Pro Plan** is **$15/mo**.\n* 5,000 credits/month\n***\nVisit /pricing for details."
+            content: "### Plan Details\n***\n***Great news!*** The **Pro Plan** is **$15/mo**.\n* 3,500 credits/month\n***\nVisit /pricing for details."
           }
         }]
       });
@@ -103,7 +103,7 @@ test("1. Support AI sanitizes stray *** artifacts and delivers tailored, polite 
     assert.doesNotMatch(data.reply, /\*\*\*/, "Support AI reply must strip raw *** artifacts");
     assert.doesNotMatch(data.reply, /^###/m, "Support AI reply must not emit raw ### heading hashes");
     assert.match(data.reply, /\*\*Pro Plan\*\*/);
-    assert.match(data.reply, /• 5,000 credits\/month/);
+    assert.match(data.reply, /• 3,500 credits\/month/);
   } finally {
     globalThis.fetch = origFetch;
   }
@@ -304,7 +304,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     if (pathname === "/api/support/ai" && req.method === "POST") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
-        reply: "### Billing Help\n***\nHere is your ***exact*** Pro Plan answer: **$15/mo** for **5,000 credits** at /pricing."
+        reply: "### Billing Help\n***\nHere is your ***exact*** Pro Plan answer: **$15/mo** for **3,500 credits** at /pricing."
       }));
       return;
     }
@@ -709,7 +709,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
       const check = () => {
         const msgs = document.querySelectorAll('#supportAiMessages .support-ai-message:not(.user)');
         const last = msgs[msgs.length - 1];
-        if (last && /5,000 credits/.test(last.textContent)) return r();
+        if (last && /3,500 credits/.test(last.textContent)) return r();
         if (Date.now() - start > 5000) return rej(new Error('Support timeout'));
         setTimeout(check, 40);
       };

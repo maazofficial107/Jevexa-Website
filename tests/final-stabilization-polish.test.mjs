@@ -173,6 +173,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
         paymentsPaused: paymentsPausedFlag,
         cardCheckoutAvailable: !paymentsPausedFlag && providerReady,
         safepaySandboxEnabled: false,
+        boostPacks: providerReady ? ["standard"] : [],
         paymentProviders: { polar: !paymentsPausedFlag && providerReady },
         payfastEnabled: false
       })};`);
@@ -375,7 +376,15 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     assert.equal(activePricing.proDisabled, false);
     assert.match(activePricing.proText, /Upgrade to Pro/);
 
-    await goto(`${baseUrl}/checkout?plan=pro&cycle=monthly`);
+    assert.equal(await cdp.eval("document.querySelectorAll('[data-boost]').length"), 3);
+    await cdp.eval("document.querySelector('[data-boost=mini]').click()");
+    assert.match(await cdp.eval("document.querySelector('.boost-toast').textContent"), /coming soon/);
+    await goto(baseUrl + "/checkout?pack=standard");
+    assert.equal(await cdp.eval("document.getElementById('summaryCredits').textContent"), "2,000 credits");
+    assert.equal(await cdp.eval("document.getElementById('summaryTotalPrice').textContent"), "$10.00");
+    assert.equal(await cdp.eval("document.getElementById('checkoutProceedBtn').disabled"), false);
+    assert.equal(await cdp.eval("document.querySelector('.checkout-plan-tabs').hidden"), true);
+    await goto(baseUrl + "/checkout?plan=pro&cycle=monthly");
     const activeCheckout = await cdp.eval(`({
       proceedHidden: document.getElementById('checkoutProceedBtn')?.hidden,
       freeHidden: document.getElementById('checkoutFreeCta')?.hidden
@@ -384,8 +393,8 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     assert.equal(activeCheckout.freeHidden, true);
 
     for (const [plan, monthly, annual, credits] of [
-      ["lite", "5.00", "48.00", "1,500"], ["pro", "15.00", "144.00", "5,000"],
-      ["max", "29.00", "278.40", "12,000"], ["ultra", "49.00", "470.40", "25,000"]
+      ["lite", "5.00", "48.00", "1,000"], ["pro", "15.00", "144.00", "3,500"],
+      ["max", "29.00", "278.40", "7,500"], ["ultra", "49.00", "470.40", "15,000"]
     ]) {
       for (const cycle of ["monthly", "annual"]) {
         await cdp.eval(`document.querySelector('[data-checkout-plan="${plan}"]').click();document.querySelector('[data-checkout-cycle="${cycle}"]').click()`);

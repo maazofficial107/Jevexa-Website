@@ -201,7 +201,7 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     const actJson = await actRes.json();
     assert.equal(actJson.ok, true);
     assert.equal(actJson.amountUsd, 15);
-    assert.equal(actJson.credits, 5000);
+    assert.equal(actJson.credits, 3500);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -230,9 +230,9 @@ test("SEO & Trust Cleanup: zero href=# links, zero dev leaks, demo labels presen
   assert.match(indexHtml, /id="teamDemoBanner"[\s\S]*?SAMPLE DATA/);
   assert.match(indexHtml, /Email Support: Response within 24 hours \(Mon–Sat\)/);
   assert.match(pricingHtml, /1,000/);
-  assert.match(pricingHtml, /5,000/);
-  assert.match(pricingHtml, /12,000/);
-  assert.match(pricingHtml, /25,000/);
+  assert.match(pricingHtml, /3,500/);
+  assert.match(pricingHtml, /7,500/);
+  assert.match(pricingHtml, /15,000/);
   assert.match(refundHtml, /7-day|7 Days/i);
   assert.match(refundHtml, /10%/);
 
@@ -285,9 +285,9 @@ test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier p
   for (const html of [indexHtml, pricingHtml]) {
     assert.match(html, /100/);
     assert.match(html, /1,000/);
-    assert.match(html, /5,000/);
-    assert.match(html, /12,000/);
-    assert.match(html, /25,000/);
+    assert.match(html, /3,500/);
+    assert.match(html, /7,500/);
+    assert.match(html, /15,000/);
     assert.match(html, /20%/);
     assert.match(html, /Fast \/ Core Engine/);
     assert.match(html, /Pro Engine/);

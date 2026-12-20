@@ -38,7 +38,7 @@ The studio includes ten workspaces. Some operations require a signed-in account,
 
 ### Premium Chatbot
 - Luxury floating button (glow + rotating ring + gradient core + AI badge)
-- Authenticated OpenRouter chat with Lite/Pro/Max/Ultra tiers, fixed per-message credits, attachments, and browser-local chat history
+- Authenticated OpenRouter chat with Lite/Pro/Max/Ultra tiers, token-weighted credits, attachments, and browser-local chat history
 - Hybrid support dialog: OpenRouter-powered support AI or a public, rate-limited human support ticket form with email notification
 - Authenticated content generation with server-side credit reservations and measured-usage settlement
 - Typing indicator + suggestion chips

@@ -1,7 +1,7 @@
 import { cleanSocialPost, extractSocialCues } from "./social-copy.mjs";
 import { PLANS_TRUTH } from "./studio-truth.mjs";
 import { calculateUsageCredits, rates, addOns, estimateTokens } from "./credit-policy.mjs";
-import { polarEnabled, handlePolar } from "./polar.mjs";
+import { enabledPacks, polarEnabled, handlePolar } from "./polar.mjs";
 function supportMailbox(value) {
   const address = String(value || "").trim();
   return address && !/@jevexa(?:ai)?\./i.test(address) ? address : "support@jevexaai.com";
@@ -115,11 +115,12 @@ ABOUT JEVEXA:
 
 PRICING (facts — quote exactly):
 - Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Fast / Core Engine (1.0x), thinking OFF, web search disabled, 3 Team Admin seats.
-- Lite: $5 monthly package = 1,500 credits (annual package $48 = 18,000 credits, 20% off). Unlocks Pro Engine (2.5x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
-- Pro: $15 monthly package = 5,000 credits (annual $144 = 60,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (2.5x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +2 credits/search), 15 Team Admin seats.
-- Max: $29 monthly package = 12,000 credits (annual $278.40 = 144,000 credits, 20% off). Unlocks Deep Reasoning Engine (8.0x), High thinking, Real-Time Web Search (max 50 searches/day, +2 credits/search), 50 Team Admin seats.
-- Ultra: $49 monthly package = 25,000 credits (annual $470.40 = 300,000 credits, 20% off). Maximum Deep Reasoning, Max thinking depth, Real-Time Web Search (max 150 searches/day, +2 credits/search), 250 Team Admin seats.
+- Lite: $5 monthly package = 1,000 credits (annual package $48 = 12,000 credits, 20% off). Unlocks Pro Engine (2.5x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
+- Pro: $15 monthly package = 3,500 credits (annual $144 = 42,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (2.5x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +2 credits/search), 15 Team Admin seats.
+- Max: $29 monthly package = 7,500 credits (annual $278.40 = 90,000 credits, 20% off). Unlocks Deep Reasoning Engine (8.0x), High thinking, Real-Time Web Search (max 50 searches/day, +2 credits/search), 50 Team Admin seats.
+- Ultra: $49 monthly package = 15,000 credits (annual $470.40 = 180,000 credits, 20% off). Maximum Deep Reasoning, Max thinking depth, Real-Time Web Search (max 150 searches/day, +2 credits/search), 250 Team Admin seats.
 - AI Chat uses transparent token-weighted billing across Jevexa Core Engine (1.0x), Pro Engine (2.5x), and Deep Reasoning Engine (8.0x), with 1 credit per 1,000 Core tokens and a 0.1 credit minimum, plus attachment surcharges (+2 credits Image, +1 credit PDF, +1 credit ZIP) and +2 credits per completed web search.
+- Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage.
 - Support SLA: Email Support: Response within 24 hours (Mon–Sat).
 
@@ -3403,17 +3404,9 @@ async function callCreditRpc(cfg, name, args) {
   });
 }
 
-// Quote and execution must use the same plan, including legacy profile grants.
+// Quote and execution trust the wallet plan. A stale profile cannot raise access.
 async function getChatAccess(cfg, userId) {
   let userPlan = await getUserAccountTier(userId, cfg);
-  if (!userPlan || userPlan === "free") {
-    try {
-      const res = await sbRequest(cfg, '/rest/v1/profiles?select=plan&id=eq.' + encodeURIComponent(userId) + '&limit=1');
-      const rows = await readJsonResponse(res);
-      const plan = rows?.[0]?.plan?.trim().toLowerCase();
-      if (res.ok && Object.hasOwn(ACCOUNT_PLAN_TIER, plan)) userPlan = plan;
-    } catch { /* A missing legacy profile cannot unlock a paid engine. */ }
-  }
   if (!Object.hasOwn(ACCOUNT_PLAN_TIER, userPlan)) userPlan = "free";
   return { userPlan, accountTier: ACCOUNT_PLAN_TIER[userPlan] };
 }
@@ -3428,7 +3421,8 @@ function getRequiredThinkingTier(level) {
   return "lite";
 }
 
-function thinkingLevelIsAllowed(level, accountTier) {
+function thinkingLevelIsAllowed(level, accountTier, userPlan) {
+  if (level === "standard" && ["lite", "starter"].includes(userPlan)) return false;
   return CHAT_TIER_ORDER.indexOf(getRequiredThinkingTier(level))
     <= CHAT_TIER_ORDER.indexOf(accountTier);
 }
@@ -3524,7 +3518,7 @@ async function handleCreditQuote(request, env) {
   }
   if (!user) return json({ error: "Please sign in before using AI chat." }, 401);
 
-  const { accountTier } = await getChatAccess(cfg, user.id);
+  const { userPlan, accountTier } = await getChatAccess(cfg, user.id);
   if (!requestedTierIsAllowed(parsed.tier, accountTier)) {
     return json({
       error: `Your account currently has access to the ${accountTier.toUpperCase()} tier. Upgrade your plan to use ${parsed.tier.toUpperCase()}.`,
@@ -3533,7 +3527,7 @@ async function handleCreditQuote(request, env) {
       requiredTier: parsed.tier
     }, 403);
   }
-  if (!thinkingLevelIsAllowed(parsed.thinkingLevel, accountTier)) {
+  if (!thinkingLevelIsAllowed(parsed.thinkingLevel, accountTier, userPlan)) {
     return thinkingTierError(parsed.thinkingLevel, accountTier);
   }
 
@@ -3684,7 +3678,7 @@ async function handleChat(request, env, ctx) {
       requiredTier: parsed.tier
     }, 403);
   }
-  if (!thinkingLevelIsAllowed(parsed.thinkingLevel, accountTier)) {
+  if (!thinkingLevelIsAllowed(parsed.thinkingLevel, accountTier, userPlan)) {
     return thinkingTierError(parsed.thinkingLevel, accountTier);
   }
 
@@ -9117,6 +9111,7 @@ function sanitizeSupportReply(raw) {
 function generateContextualSupportResponse(message, history = []) {
   const raw = String(message || "").trim();
   const q = raw.toLowerCase();
+  if (/boost|top[ -]?up|extra credits/i.test(q)) return "Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.";
   const detectedLang = detectScriptAndLanguage(raw);
 
   if (detectedLang.code === "roman_urdu") {
@@ -9124,7 +9119,7 @@ function generateContextualSupportResponse(message, history = []) {
       return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• Ya 'Talk to Human Agent' par click karke ticket bhejein.";
     }
     if (/price|pricing|\bplans?\b|ultra|pro|lite|max|cost|kitna|annual|discount/i.test(q)) {
-      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,500 credits/mo, Pro Engine (2.5x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 5,000 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 12,000 credits/mo, Deep Reasoning (8.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 25,000 credits/mo, Deep Reasoning, Web Search (150/day)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
+      return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x)\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Pro Engine (2.5x), PDF/ZIP uploads\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Low/Medium thinking, Web Search (15/day)\n• **Max ($29/mo, $278.40/yr):** 7,500 credits/mo, Deep Reasoning (8.0x), High thinking, Web Search (50/day)\n• **Ultra ($49/mo, $470.40/yr):** 15,000 credits/mo, Deep Reasoning, Web Search (150/day)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
       return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Core 1.0x, Pro 2.5x, Deep Reasoning 8.0x; Web Search +2 credits; Image +2 / PDF +1 / ZIP +1). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
@@ -9149,11 +9144,11 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **5,000 credits/month** with **no wallet-wide daily limit**\n• **Core Engine (1.0x)** & **Pro Engine (2.5x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Core Engine (1.0x)** & **Pro Engine (2.5x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
   }
 
   if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|safepay|payfast/i.test(q)) {
-    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 welcome credits, Core Engine (1.0x), no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,500 credits/month, Pro Engine (2.5x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 5,000 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 12,000 credits/month, Deep Reasoning (8.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 25,000 credits/month, Deep Reasoning, Max Thinking, Web Search (150/day)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
+    return "JEVEXA offers 5 transparent plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Pro Engine (2.5x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Low/Medium Thinking, Live Web Search (15/day)\n• **Max ($29/mo · $278.40/yr):** 7,500 credits/month, Deep Reasoning (8.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470.40/yr):** 15,000 credits/month, Deep Reasoning, Max Thinking, Web Search (150/day)\n*Note:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare specs at /pricing.";
   }
 
   if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
@@ -9240,12 +9235,13 @@ LANGUAGE RULE: Always respond in ${detectedLang.label || "the exact language and
 ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
 - Tool Access: 6 tools work for guests WITHOUT sign-in (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management). 4 tools require a free sign-in (Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI).
 - Welcome Credits & Daily Caps: New accounts get **100 free welcome credits** (no card required). There is **no wallet-wide daily limit** on your wallet balance. Separate per-feature daily limits apply only where specified (e.g., Live Web Search: 15/day Pro, 50/day Max, 150/day Ultra; Free tier cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day). NEVER claim a 15 credits/day wallet cap.
+- Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage (/refund-policy).
-  * Free ($0): 100 welcome credits, Core Engine (1.0x), Thinking Off, Web Search locked, up to 5 images (5 MB).
-  * Lite ($5/mo, $48/yr): 1,500 credits/mo, Pro Engine (2.5x), Thinking Off, Images + PDF + ZIP unlocked.
-  * Pro ($15/mo, $144/yr): 5,000 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +2 credits/search).
-  * Max ($29/mo, $278.40/yr): 12,000 credits/mo, Deep Reasoning Engine (8.0x), High/Max Thinking, Web Search (50/day).
-  * Ultra ($49/mo, $470.40/yr): 25,000 credits/mo, Deep Reasoning, Max Thinking, Web Search (150/day).
+  * Free ($0): 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), Thinking Off, Web Search locked, up to 5 images (5 MB).
+  * Lite ($5/mo, $48/yr): 1,000 credits/mo, Pro Engine (2.5x), Thinking Off, Images + PDF + ZIP unlocked.
+  * Pro ($15/mo, $144/yr): 3,500 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +2 credits/search).
+  * Max ($29/mo, $278.40/yr): 7,500 credits/mo, Deep Reasoning Engine (8.0x), High/Max Thinking, Web Search (50/day).
+  * Ultra ($49/mo, $470.40/yr): 15,000 credits/mo, Deep Reasoning, Max Thinking, Web Search (150/day).
 - Credit billing: Token-weighted (1.0x / 2.5x / 8.0x) + Web Search (+2 credits/search) + attachments (+2 Image, +1 PDF, +1 ZIP). Used and remaining credits display after each response. Pending reservations can be checked in credit history. Escalate persistent holds to support.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
 - Human support: Click 'Talk to Human Agent', email support@jevexaai.com (Response within 24 hours, Mon–Sat). JEVEXA DOES list this public phone/WhatsApp number — never deny it or claim no phone number is available. Never claim to be human or invent policies or unverified payment processor names.`;
@@ -9632,7 +9628,7 @@ async function handleAuthBootstrap(request, env) {
         ok: true,
         provisioned: false,
         balance: Number.isFinite(Number(row.balance)) ? Number(row.balance) : 0,
-        monthly_allowance: Number.isFinite(Number(row.monthly_allowance)) ? Number(row.monthly_allowance) : 100,
+        monthly_allowance: Number.isFinite(Number(row.monthly_allowance)) ? Number(row.monthly_allowance) : 0,
         plan: typeof row.plan === "string" && row.plan.trim() ? row.plan.trim().toLowerCase() : "free"
       });
     }
@@ -9646,7 +9642,7 @@ async function handleAuthBootstrap(request, env) {
       body: JSON.stringify([{
         user_id: user.id,
         balance: 100,
-        monthly_allowance: 100,
+        monthly_allowance: 0,
         plan: "free",
         updated_at: new Date().toISOString()
       }])
@@ -9711,7 +9707,7 @@ async function handleAuthBootstrap(request, env) {
       ok: true,
       provisioned: createdNow,
       balance: Number.isFinite(Number(finalRow.balance)) ? Number(finalRow.balance) : 100,
-      monthly_allowance: Number.isFinite(Number(finalRow.monthly_allowance)) ? Number(finalRow.monthly_allowance) : 100,
+      monthly_allowance: Number.isFinite(Number(finalRow.monthly_allowance)) ? Number(finalRow.monthly_allowance) : 0,
       plan: typeof finalRow.plan === "string" && finalRow.plan.trim() ? finalRow.plan.trim().toLowerCase() : "free"
     });
   } catch (err) {
@@ -9834,6 +9830,7 @@ function handleClientConfig(request, env) {
     payfastEnabled,
     rapidgatewayEnabled,
     cardCheckoutAvailable: polar || !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled || payfastEnabled || rapidgatewayEnabled),
+    boostPacks: enabledPacks(env),
     paymentProviders: {
       polar,
       safepay: !paymentsPaused && (safepaySandboxEnabled || safepayLiveEnabled),

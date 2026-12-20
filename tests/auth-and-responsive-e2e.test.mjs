@@ -145,7 +145,7 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
       return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "existing@jevexaai.com" });
     }
     if (u.pathname === "/rest/v1/user_credits") {
-      return Response.json([{ balance: 42, monthly_allowance: 100, plan: "free" }]);
+      return Response.json([{ balance: 42, monthly_allowance: 0, plan: "free" }]);
     }
     return Response.json([]);
   };
@@ -181,11 +181,11 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
     }
     if (u.pathname === "/rest/v1/user_credits" && method === "GET") {
       userCreditsGetCount += 1;
-      return Response.json(userCreditsGetCount === 1 ? [] : [{ balance: 100, monthly_allowance: 100, plan: "free" }]);
+      return Response.json(userCreditsGetCount === 1 ? [] : [{ balance: 100, monthly_allowance: 0, plan: "free" }]);
     }
     if (u.pathname === "/rest/v1/user_credits" && method === "POST") {
       insertedCredits += 1;
-      return Response.json([{ user_id: "22222222-2222-4222-8222-222222222222", balance: 100, monthly_allowance: 100, plan: "free" }], { status: 201 });
+      return Response.json([{ user_id: "22222222-2222-4222-8222-222222222222", balance: 100, monthly_allowance: 0, plan: "free" }], { status: 201 });
     }
     if (u.pathname === "/rest/v1/credit_transactions" && method === "GET") {
       return Response.json([]);
@@ -515,7 +515,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     if (p === "/api/auth/bootstrap" && req.method === "POST") {
       authCalls.bootstrap += 1;
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, provisioned: true, balance: 100, monthly_allowance: 100, plan: "free" }));
+      res.end(JSON.stringify({ ok: true, provisioned: true, balance: 100, monthly_allowance: 0, plan: "free" }));
       return;
     }
 
@@ -527,7 +527,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
           // Simulate DB trigger missing initially so /api/auth/bootstrap path is also exercised
           res.end(JSON.stringify([]));
         } else {
-          res.end(JSON.stringify([{ balance: activeBalance, plan: activePlan }]));
+          res.end(JSON.stringify([{ balance: activeBalance, plan: activePlan, monthly_credits: activeBalance - 50, topup_credits: 50 }]));
         }
       }, serverDelayMs);
       return;
@@ -731,6 +731,16 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     assert.equal(postLoginUi.visibleLogoutButtons, 0, "Logout must stay hidden inside dropdown until opened on desktop");
     assert.equal(postLoginUi.creditsDisplay, "inline-flex");
     assert.equal(postLoginUi.creditsCount, "250");
+    await cdp.eval("window.JEVEXA_SETTINGS.open()");
+    await cdp.eval("document.querySelector('[data-settings-section=credits]').click()");
+    await cdp.eval(`new Promise(resolve => {
+      const deadline = Date.now() + 3000;
+      const check = () => document.getElementById('settingsBalance')?.textContent === '250' || Date.now() > deadline ? resolve() : setTimeout(check, 30);
+      check();
+    })`);
+    assert.equal(await cdp.eval("document.querySelectorAll('#settingsPanel [data-boost]').length"), 3);
+    assert.match(await cdp.eval("document.getElementById('settingsCreditStatus').textContent"), /200 \| Top-up: 50/);
+    await cdp.eval("document.getElementById('settingsClose').click()");
     assert.equal(postLoginUi.ctaHidden, true);
 
     // =========================================================================

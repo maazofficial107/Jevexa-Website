@@ -564,6 +564,19 @@ window.setTimeout(finishLoading, 2500);
 // JEVEXA Professional Authentication System
 // ===============================
 
+// Older installations lack the split columns until boost_credits.sql runs.
+async function readCreditWallet(userId) {
+    const query = fields => supabaseClient.from('user_credits').select(fields).eq('user_id', userId).maybeSingle();
+    const result = await query('balance, monthly_allowance, monthly_credits, topup_credits, plan');
+    return result.error?.code === '42703' ? query('balance, monthly_allowance, plan') : result;
+}
+
+function walletBreakdown(wallet) {
+    if (wallet.monthly_credits == null || wallet.topup_credits == null) return 'Balance loaded from your account.';
+    const label = wallet.plan === 'free' ? 'Welcome' : 'Monthly';
+    return label + ': ' + wallet.monthly_credits + ' | Top-up: ' + wallet.topup_credits;
+}
+
 const supabaseConfig = window.JEVEXA_SUPABASE_CONFIG;
 const SUPABASE_URL = supabaseConfig?.url;
 const SUPABASE_KEY = supabaseConfig?.anonKey;
@@ -589,7 +602,7 @@ async function authCaptchaOptions() {
     return captchaToken ? { captchaToken } : {};
 }
 
-const checkoutPattern = /^(lite|pro|max|ultra):(monthly|annual)$/;
+const checkoutPattern = /^(?:(lite|pro|max|ultra):(monthly|annual)|pack:(mini|standard|power))$/;
 let checkoutFromUrl = new URLSearchParams(location.search).get('checkout');
 if (checkoutPattern.test(checkoutFromUrl)) {
     try { sessionStorage.setItem('jevexa_resume_checkout', checkoutFromUrl); } catch {}
@@ -610,7 +623,7 @@ function resumePolarCheckout() {
     }
     resumingCheckout = true;
     try { sessionStorage.removeItem('jevexa_resume_checkout'); } catch {}
-    location.replace('/checkout?plan=' + match[1] + '&cycle=' + match[2] + '&resume=1');
+    location.replace(match[3] ? '/checkout?pack=' + match[3] + '&resume=1' : '/checkout?plan=' + match[1] + '&cycle=' + match[2] + '&resume=1');
     return true;
 }
 
@@ -2707,11 +2720,7 @@ function openProfileView(user) {
                 profileCreditsValue.textContent = balance !== null ? String(balance) : 'Unavailable';
             }
             if (profilePlanValue?.isConnected) {
-                let rawPlan = (ucData?.plan || profData?.plan || 'free').trim().toLowerCase();
-                const paidPlans = ['lite', 'starter', 'pro', 'max', 'business', 'ultra'];
-                if (paidPlans.includes((profData?.plan || '').trim().toLowerCase())) {
-                    rawPlan = profData.plan.trim().toLowerCase();
-                }
+                const rawPlan = (ucData?.plan || profData?.plan || 'free').trim().toLowerCase();
                 const planLabels = { free: 'Free', starter: 'Lite', lite: 'Lite', pro: 'Pro', business: 'Max', max: 'Max', ultra: 'Ultra' };
                 const resolvedLabel = planLabels[rawPlan] || (rawPlan ? rawPlan.replace(/[_-]+/g, ' ') : 'Free');
                 profilePlanValue.textContent = resolvedLabel;
@@ -2796,8 +2805,7 @@ function openSettingsView(user) {
       const statusNode = content.querySelector('#settingsCreditStatus');
       if (!balanceNode) return;
       balanceNode.textContent = '…';
-      const { data, error } = await supabaseClient.from('user_credits')
-        .select('balance, monthly_allowance').eq('user_id', user.id).maybeSingle();
+      const { data, error } = await readCreditWallet(user.id);
       if (error) {
         console.error('Credits load error:', error);
         balanceNode.textContent = 'Unavailable';
@@ -2812,7 +2820,7 @@ function openSettingsView(user) {
       }
       balanceNode.textContent = String(data.balance);
       allowanceNode.textContent = String(data.monthly_allowance ?? '—');
-      statusNode.textContent = 'Balance loaded from your account.';
+      statusNode.textContent = walletBreakdown(data);
       const headerCount = document.getElementById('creditsCount');
       if (headerCount) headerCount.textContent = String(data.balance);
       window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
@@ -2902,9 +2910,10 @@ function openSettingsView(user) {
       } else if (section === 'credits') {
         content.innerHTML = `
           ${card('Credit balance','Live values are loaded from your Supabase account.',`
-            <div class="settings-stats"><div><small>Current balance</small><strong id="settingsBalance">…</strong></div><div><small>Plan allocation</small><strong id="settingsAllowance">…</strong></div></div>
+            <div class="settings-stats"><div><small>Current balance</small><strong id="settingsBalance">…</strong></div><div><small>Monthly allowance</small><strong id="settingsAllowance">…</strong></div></div>
             <p id="settingsCreditStatus" class="settings-muted">Loading credit balance…</p>
             ${action('Refresh balance','refresh-credits',true)}`)}
+          ${document.querySelector('#pricing .boost-packs')?.outerHTML || ''}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
         if (window.JEVEXA_CREDITS?.refreshHistory) {
@@ -3438,11 +3447,7 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
     let data = null;
     try {
         let result = await withTimeout(
-            supabaseClient
-                .from('user_credits')
-                .select('balance')
-                .eq('user_id', user.id)
-                .maybeSingle(),
+            readCreditWallet(user.id),
             4500,
             'Credits fetch timed out'
         );
@@ -3492,6 +3497,7 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
     }
 
     creditsCount.textContent = String(data.balance);
+    creditsCount.title = walletBreakdown(data);
     try {
         localStorage.setItem('jevexa_persisted_credits', String(data.balance));
         if (data.plan) {
@@ -4786,7 +4792,7 @@ const JEVEXA_PLANS = {
         const displayTotal = cycle === 'yearly'
             ? Number((unitMonthly * 12 * (1 - PRICING_CONFIG.annualDiscountRate)).toFixed(2))
             : unitMonthly;
-        const creditsLabel = planCreditMap[planKey] || '5,000';
+        const creditsLabel = planCreditMap[planKey] || '3,500';
         const titleEl = document.getElementById('activationModalTitle');
         const descEl = document.getElementById('activationModalDesc');
         const planInput = document.getElementById('activationPlanInput');
@@ -5029,8 +5035,7 @@ const JEVEXA_PLANS = {
         open: () => currentUser ? openSettingsView(currentUser) : openLogin(),
         refreshCredits: async () => {
             if (!currentUser || !supabaseClient) return null;
-            const { data, error } = await supabaseClient.from('user_credits')
-                .select('balance, monthly_allowance').eq('user_id', currentUser.id).maybeSingle();
+            const { data, error } = await readCreditWallet(currentUser.id);
             if (error) {
                 console.error('Credits refresh error:', error);
                 const count = document.getElementById('creditsCount');
@@ -5048,7 +5053,7 @@ const JEVEXA_PLANS = {
                 const status = document.getElementById('settingsCreditStatus');
                 if (balance) balance.textContent = String(data.balance);
                 if (allowance) allowance.textContent = String(data.monthly_allowance ?? '—');
-                if (status) status.textContent = 'Balance loaded from your account.';
+                if (status) status.textContent = walletBreakdown(data);
                 window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
             } else {
                 const balance = document.getElementById('settingsBalance');
@@ -5397,6 +5402,9 @@ const JEVEXA_PLANS = {
 
     function updateCreditBalanceGlobal(newBalance) {
         if (!Number.isFinite(newBalance)) return;
+        const badge = document.getElementById('creditsCount');
+        if (badge) badge.removeAttribute('title');
+        if (document.getElementById('settingsCreditStatus')) void window.JEVEXA_SETTINGS?.refreshCredits();
         const str = String(newBalance);
         const countEl = document.getElementById('creditsCount');
         if (countEl) countEl.textContent = str;

@@ -781,7 +781,7 @@ test("signup and OAuth redirects use getCanonicalAuthRedirectUrl() to isolate en
 test("signup migration grants the welcome balance and ledger entry once per new user", async () => {
   const sql = await readFile(new URL("../supabase/jevexa_saas_setup.sql", import.meta.url), "utf8");
   assert.match(sql, /after insert on auth\.users/i);
-  assert.match(sql, /values \(new\.id, 100, 100, 'free'\)\s+on conflict \(user_id\) do nothing/i);
+  assert.match(sql, /values \(new\.id, 100, 0, 'free'\)\s+on conflict \(user_id\) do nothing/i);
   assert.match(sql, /values \(new\.id, 100, 'Welcome credits', 'welcome', 'signup:' \|\| new\.id::text\)\s+on conflict do nothing/i);
 });
 
@@ -2496,7 +2496,7 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-original-monthly/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-price/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
-  assert.match(html, /25,000 credits monthly \/ 300,000 credits annually/);
+  assert.match(html, /15,000 credits monthly \/ 180,000 credits annually/);
   assert.match(html, /Deep Reasoning with Max Thinking/);
   assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualEligible:\s*true\s*\}\)/);
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
@@ -5104,7 +5104,7 @@ test("pricing toggle & 20% annual discount calculations across all plans", async
   const stylesCss = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   const premiumCss = await readFile(new URL("../premium.css", import.meta.url), "utf8");
 
-  // Free plan card exists and is $0 forever
+  // Free plan card exists and has one welcome grant
   assert.match(indexHtml, /data-pricing-plan="free"/);
   assert.match(indexHtml, /100 free welcome credits/i);
 
@@ -5227,9 +5227,8 @@ test("Fix 1: Free plan allows image uploads without upgrade modal & accurately d
   assert.doesNotMatch(creditsJs, /if\s*\(\s*maximumChatTier\s*===\s*['"]lite['"]\s*\)\s*\{[\s\S]*?Upgrade to Pro Plan to unlock file uploads/);
   assert.doesNotMatch(creditsJs, /window\.showToast\(['"`]Upgrade to \$\{requiredPlan\} Plan to unlock file uploads\.['"`]\)/);
 
-  // Both credits.js, script.js and worker.js reconcile profiles and user_credits plan
-  assert.match(creditsJs, /supabaseClient\.from\(['"]profiles['"]\)/);
-  assert.match(workerJs, /\/rest\/v1\/profiles\?select=plan/);
+  // Profile display is separate from wallet-based authorization.
+  assert.doesNotMatch(workerJs, /\/rest\/v1\/profiles\?select=plan/);
   assert.match(scriptJs, /supabaseClient\.from\(['"]profiles['"]\)/);
 
   // When user has 12077 credits but plan is 'free', plan is NOT misclassified as 'pro'

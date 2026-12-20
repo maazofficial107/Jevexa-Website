@@ -1225,3 +1225,17 @@ html.jevexa-reduce-motion .gated-tool-prompt-dismiss {
     text-decoration: underline;
     text-underline-offset: .18em;
 }
+
+/* One-time credits on the pricing page and in account settings */
+.boost-packs { margin: 36px auto 24px; text-align: center; max-width: 960px; min-width: 0; }
+.boost-packs h2 { font: 700 clamp(1.1rem, 2vw, 1.5rem)/1.4 var(--font-alt); }
+.boost-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 14px; margin: 28px auto 18px; }
+.boost-card { position: relative; padding: 22px 14px 16px; }
+.boost-card h3 { font-size: 1rem; }
+.boost-card p { margin: 8px auto 14px; color: var(--text-secondary); }
+.boost-card strong { color: var(--cyan); font: 700 1.65rem var(--font-alt); }
+.boost-card .btn { padding: 12px 8px; font-size: .9rem; }
+.boost-featured { border-color: var(--primary-light); background: linear-gradient(150deg,#8b5cf626,var(--surface)); }
+.boost-badge { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); border: 1px solid var(--primary-light); background: #2a2048; padding: 2px 12px; border-radius: 20px; white-space: nowrap; font-size: .75rem; }
+.boost-packs > p { color: var(--text-secondary); font-size: .88rem; line-height: 1.65; margin: 4px auto; }
+.boost-toast { margin-top: 10px; padding: 8px; background: #25204a; color: #fff; font-size: .88rem; border-radius: 10px; }

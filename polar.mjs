@@ -1,4 +1,4 @@
-import { PLANS_TRUTH, SITE_URL } from "./studio-truth.mjs";
+import { BOOST_PACKS, PLANS_TRUTH, SITE_URL } from "./studio-truth.mjs";
 
 const VERSION = "2026-10";
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -7,6 +7,19 @@ const plans = Object.values(PLANS_TRUTH).filter(p => p.monthlyPrice > 0);
 const events = new Set(["order.paid", "checkout.updated", "subscription.created",
   "subscription.updated", "subscription.canceled", "subscription.revoked",
   "subscription.uncanceled", "subscription.past_due", "subscription.active"]);
+
+// Pack IDs must be unique, non-subscription products. A missing pin disables
+// only that pack. Keep resolving paid deliveries while checkout is paused.
+function packId(env, key) {
+  const id = env["POLAR_PRODUCT_PACK_" + key.toUpperCase()]?.trim().toLowerCase();
+  if (!UUID.test(id) || Object.values(env.POLAR_PRODUCTS || {}).some(pin => String(pin).toLowerCase() === id)) return null;
+  return Object.keys(BOOST_PACKS).filter(k =>
+    env["POLAR_PRODUCT_PACK_" + k.toUpperCase()]?.trim().toLowerCase() === id).length === 1 ? id : null;
+}
+
+export function enabledPacks(env) {
+  return polarEnabled(env) ? Object.keys(BOOST_PACKS).filter(key => packId(env,key)) : [];
+}
 
 export function polarEnabled(env) {
   return env?.JEVEXA_ENVIRONMENT === "production" && env.POLAR_ENABLED === "true"
@@ -134,8 +147,8 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
   if (webhook ? !env?.POLAR_WEBHOOK_SECRET?.trim() : !status && !polarEnabled(env)) return unavailable();
   try {
     const cfg = config(env);
-    const db = async payload => {
-      const res = await rpc(cfg, "jevexa_polar", {p:payload});
+    const db = async (payload, boost = false) => {
+      const res = await rpc(cfg, boost ? "jevexa_boost" : "jevexa_polar", {p:payload});
       if (!res.ok) throw new Error("Billing database unavailable");
       return res.json();
     };
@@ -149,6 +162,25 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
       catch { return json({error:"Malformed event."}, 400); }
       if (!events.has(event?.type)) return json({ignored:true}, 202);
       if (event.api_version !== VERSION || !event.data) return json({error:"Unexpected event version or data."}, 400);
+      const d = event.data;
+      const pack = Object.keys(BOOST_PACKS).find(key => d.product_id && packId(env,key) === d.product_id);
+      if (pack || d.metadata?.jevexa_pack) {
+        if (event.type !== "order.paid") return json({ignored:true}, 202);
+        if (!pack) return json({error:"Pack mapping unavailable."}, 503);
+        const meta = d.metadata || {};
+        const userId = d.customer?.external_id || meta.user_id;
+        if (d.paid !== true || d.subscription || d.subscription_id || d.product?.is_recurring
+          || (d.billing_reason && d.billing_reason !== "purchase")
+          || d.currency !== "usd" || d.subtotal_amount !== BOOST_PACKS[pack].cents
+          || d.discount_amount > 0 || d.refunded_amount > 0
+          || !UUID.test(d.id) || !UUID.test(d.checkout_id) || !UUID.test(userId)
+          || (meta.user_id && userId !== meta.user_id) || (meta.jevexa_pack && meta.jevexa_pack !== pack))
+          return json({error:"Invalid pack order."}, 422);
+        const result = await db({kind:"order.paid", event_id:request.headers.get("webhook-id"),
+          order_id:d.id, checkout_id:d.checkout_id, product_id:d.product_id, user_id:userId,
+          pack, cents:d.subtotal_amount}, true);
+        return json(result, result.ok ? 200 : 409);
+      }
       if (event.type === "order.paid" && !["subscription_create", "subscription_cycle"].includes(event.data.billing_reason))
         return json({ignored:true}, 202);
       const payload = normalizeEvent(event, request.headers.get("webhook-id"));
@@ -165,22 +197,41 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
     if (status) {
       const attempt = url.searchParams.get("attempt");
       if (!UUID.test(attempt)) return json({error:"Invalid reference."}, 400);
-      return json(await db({kind:"status", user_id:user.id, attempt}));
+      return json(await db({kind:"status", user_id:user.id, attempt}, url.searchParams.has("pack")));
     }
     const parsed = await read(request, 4096);
     if (parsed.error) return json({error:parsed.error}, parsed.status || 400);
     const plan = plans.find(p => p.key === parsed.body?.plan || p.dbKey === parsed.body?.plan);
     const cycle = parsed.body?.cycle === "yearly" ? "annual" : parsed.body?.cycle;
-    if (!plan || !["monthly","annual"].includes(cycle)) return json({error:"Choose a plan and billing interval."}, 400);
-    const products = await catalog(env, true);
-    const offer = products[plan.key + "_" + cycle];
-    if (!offer || Object.keys(products).length !== 8) return unavailable();
+    const pack = parsed.body?.pack;
     const attempt = crypto.randomUUID();
-    const metadata = {user_id:user.id, plan_id:plan.key, billing_interval:cycle,
-      monthly_credits:plan.monthlyCredits, credits:plan[cycle + "Credits"], jevexa_attempt:attempt};
-    const claim = await db({...metadata, kind:"prepare", attempt, ...offer});
-    if (!claim.ok) return json({error:"A subscription or checkout already exists. Check your account or retry in a minute."}, 409);
-    const back = SITE_URL + "/checkout?plan=" + plan.key + "&cycle=" + cycle;
+    let offer, metadata, back;
+    if (pack !== undefined) {
+      if (typeof pack !== "string" || !Object.hasOwn(BOOST_PACKS, pack) || parsed.body.plan || cycle)
+        return json({error:"Choose one credit pack."}, 400);
+      const id = packId(env, pack);
+      if (!id) return json({code:"coming_soon",error:"This Boost pack is coming soon."}, 409);
+      const product = await api(env, "products/" + id);
+      const prices = product.prices?.filter(price => !price.is_archived);
+      const { cents, credits } = BOOST_PACKS[pack];
+      if (product.id !== id || product.is_recurring !== false || product.is_archived
+        || prices?.length !== 1 || prices[0].amount_type !== "fixed"
+        || prices[0].price_currency !== "usd" || prices[0].price_amount !== cents) return unavailable();
+      offer = {product_id:id, cents};
+      metadata = {user_id:user.id, jevexa_pack:pack, credits, jevexa_attempt:attempt};
+      back = SITE_URL + "/checkout?pack=" + pack;
+    } else {
+      if (!plan || !["monthly","annual"].includes(cycle)) return json({error:"Choose a plan and billing interval."}, 400);
+      const products = await catalog(env, true);
+      offer = products[plan.key + "_" + cycle];
+      if (!offer || Object.keys(products).length !== 8) return unavailable();
+      metadata = {user_id:user.id, plan_id:plan.key, billing_interval:cycle,
+        monthly_credits:plan.monthlyCredits, credits:plan[cycle + "Credits"], jevexa_attempt:attempt};
+      back = SITE_URL + "/checkout?plan=" + plan.key + "&cycle=" + cycle;
+    }
+    const claim = await db({...metadata, kind:"prepare", pack, attempt, ...offer}, !!pack);
+    if (!claim.ok) return json({error:pack ? "Check your recent checkout or retry in a minute."
+      : "A subscription or checkout already exists. Check your account or retry in a minute."}, 409);
     const checkout = await api(env, "checkouts/", {
       products:[offer.product_id], customer_email:user.email, external_customer_id:user.id, metadata,
       currency:"usd", allow_discount_codes:false, allow_trial:false,
@@ -190,7 +241,7 @@ export async function handlePolar(request, env, { config, auth, rpc, read, json 
     if (!UUID.test(checkout.id) || checkout.product_id !== offer.product_id
       || checkout.amount !== offer.cents || checkout.currency !== "usd" || target.protocol !== "https:"
       || !["polar.sh","checkout.polar.sh"].includes(target.host) || target.username || target.password) return unavailable();
-    const saved = await db({kind:"link", user_id:user.id, attempt, checkout_id:checkout.id});
+    const saved = await db({kind:"link", user_id:user.id, attempt, checkout_id:checkout.id}, !!pack);
     if (!saved.ok) return unavailable();
     return json({provider:"polar", checkoutUrl:target.href});
   } catch (error) {

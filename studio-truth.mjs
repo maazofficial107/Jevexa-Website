@@ -30,6 +30,12 @@ export const DAILY_LIMITS_TRUTH = Object.freeze({
     "Per-feature daily quotas apply separately where listed (e.g., Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra; Free tier includes 3 cloud OCR runs/day, 5 social runs/day, and 3 analytics reports/day)."
 });
 
+export const BOOST_PACKS = Object.freeze({
+  mini: Object.freeze({ name: "Mini Boost", cents: 500, credits: 750 }),
+  standard: Object.freeze({ name: "Standard Boost", cents: 1000, credits: 2000 }),
+  power: Object.freeze({ name: "Power Boost", cents: 2500, credits: 5500 })
+});
+
 export const PLANS_TRUTH = Object.freeze({
   free: Object.freeze({
     key: "free",
@@ -40,8 +46,8 @@ export const PLANS_TRUTH = Object.freeze({
     annualPrice: 0,
     annualMonthlyEquivalent: 0,
     welcomeCredits: 100,
-    monthlyCredits: 100,
-    annualCredits: 100,
+    monthlyCredits: 0,
+    annualCredits: 0,
     engines: "Core Engine (1.0x)",
     thinking: "Off",
     webSearchDailyLimit: 0,
@@ -57,8 +63,8 @@ export const PLANS_TRUTH = Object.freeze({
     monthlyPrice: 5,
     annualPrice: 48,
     annualMonthlyEquivalent: 4,
-    monthlyCredits: 1500,
-    annualCredits: 18000,
+    monthlyCredits: 1000,
+    annualCredits: 12000,
     engines: "Core (1.0x) & Pro (2.5x)",
     thinking: "Off",
     webSearchDailyLimit: 0,
@@ -74,8 +80,8 @@ export const PLANS_TRUTH = Object.freeze({
     monthlyPrice: 15,
     annualPrice: 144,
     annualMonthlyEquivalent: 12,
-    monthlyCredits: 5000,
-    annualCredits: 60000,
+    monthlyCredits: 3500,
+    annualCredits: 42000,
     engines: "Core (1.0x) & Pro (2.5x)",
     thinking: "Low & Medium",
     webSearchDailyLimit: 15,
@@ -91,8 +97,8 @@ export const PLANS_TRUTH = Object.freeze({
     monthlyPrice: 29,
     annualPrice: 278.4,
     annualMonthlyEquivalent: 23.2,
-    monthlyCredits: 12000,
-    annualCredits: 144000,
+    monthlyCredits: 7500,
+    annualCredits: 90000,
     engines: "Core (1.0x), Pro (2.5x) & Deep Reasoning (8.0x)",
     thinking: "High",
     webSearchDailyLimit: 50,
@@ -108,8 +114,8 @@ export const PLANS_TRUTH = Object.freeze({
     monthlyPrice: 49,
     annualPrice: 470.4,
     annualMonthlyEquivalent: 39.2,
-    monthlyCredits: 25000,
-    annualCredits: 300000,
+    monthlyCredits: 15000,
+    annualCredits: 180000,
     engines: "Core (1.0x), Pro (2.5x) & Deep Reasoning (8.0x)",
     thinking: "Max",
     webSearchDailyLimit: 150,
@@ -227,6 +233,7 @@ export const JEVEXA_TRUTH = Object.freeze({
   business: BUSINESS_IDENTITY,
   dailyLimits: DAILY_LIMITS_TRUTH,
   plans: PLANS_TRUTH,
+  packs: BOOST_PACKS,
   tools: TOOLS_TRUTH,
   guestToolCount: TOOLS_TRUTH.filter((t) => t.guestAccess).length,
   lockedToolCount: TOOLS_TRUTH.filter((t) => !t.guestAccess).length

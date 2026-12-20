@@ -291,18 +291,53 @@ test("credits.js and script.js implement attached image thumbnails, lightbox, bl
   const streamIdx = creditsJs.indexOf("streamChatRequest('/api/chat'", sendIdx);
   const sendPreFlight = creditsJs.slice(sendIdx, streamIdx);
   assert.ok(!sendPreFlight.includes("'/api/credits/quote'"), "handleSend must not block /api/chat behind /api/credits/quote");
+  assert.ok(sendPreFlight.includes("getCachedFreshSession()"), "handleSend must use cached session fast-path");
+  assert.ok(sendPreFlight.includes("hasPendingCreditRequestKey(session.user.id)"), "handleSend must guard reconcile behind pending key check");
+  assert.ok(!sendPreFlight.includes("syncChatSessionToServer('PUT', activeSess)"), "handleSend must not compete with /api/chat using a simultaneous session PUT");
+  assert.ok(sendPreFlight.includes("saveChatSessions({ render: false })"), "handleSend must defer localStorage serialization without double-rendering sidebar");
 });
 
 test("styles.css and premium.js deliver spacious chatbot UI, sleek composer, lightbox styles, and scroll smoothness", async () => {
   const stylesCss = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  const premiumCss = await readFile(new URL("../premium.css", import.meta.url), "utf8");
   const premiumJs = await readFile(new URL("../premium.js", import.meta.url), "utf8");
   const scriptJs = await readFile(new URL("../script.js", import.meta.url), "utf8");
 
   assert.match(stylesCss, /#chatbotWindow \.chat-messages\s*\{[\s\S]*?gap:\s*20px/);
   assert.match(stylesCss, /#chatbotWindow \.chat-composer-dock\s*\{[\s\S]*?border-radius:\s*22px/);
+  assert.match(stylesCss, /#chatbotWindow \.chat-tier-controls \.chat-select-trigger[\s\S]*?height:\s*32px/);
   assert.match(stylesCss, /\.chat-att-image-card\s*\{/);
   assert.match(stylesCss, /\.chat-lightbox\s*\{/);
   assert.match(stylesCss, /env\(safe-area-inset-bottom\)/);
+  assert.match(stylesCss, /\.social-handle-dot\s*\{/);
+  assert.match(stylesCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.footer-bottom \.socials/);
   assert.match(premiumJs, /let cachedScrollMax = 0;/);
+  assert.match(premiumJs, /progress\.style\.transform = 'scaleX\('/);
+  assert.match(premiumCss, /\.scroll-progress\s*\{[\s\S]*?transform:\s*scaleX\(0\)/);
   assert.match(scriptJs, /let lastSpyScrollY = -999;/);
+  assert.match(scriptJs, /function refreshScrollSpyOffsets\(\)/);
+  const scrollStart = scriptJs.indexOf("window.addEventListener('scroll', () => {");
+  const scrollEnd = scriptJs.indexOf("}, { passive: true });", scrollStart);
+  const scrollBody = scriptJs.slice(scrollStart, scrollEnd);
+  assert.ok(!scrollBody.includes("getBoundingClientRect"), "scroll spy must not force layout reads inside scroll handler");
+});
+
+test("footer bottom bar uses clean @jevexaai pill with 5 official channels and zero redundant clutter", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const rootHtml = (await readdir(new URL("../", import.meta.url))).filter(f => f.endsWith(".html") && f !== "admin.html");
+  const blogHtml = (await readdir(new URL("../blog/", import.meta.url))).filter(f => f.endsWith(".html")).map(f => `blog/${f}`);
+  const all = [...rootHtml, ...blogHtml];
+  assert.equal(all.length, 21);
+
+  for (const rel of all) {
+    const html = await readFile(new URL(`../${rel}`, import.meta.url), "utf8");
+    const match = html.match(/<div class="socials"[\s\S]*?<\/div>\s*<\/div>/);
+    assert.ok(match, `${rel} missing redesigned .socials block`);
+    const block = match[0];
+    assert.ok(block.includes("social-handle-dot"), `${rel} missing @jevexaai dot`);
+    assert.ok(block.includes("@jevexaai"), `${rel} missing @jevexaai handle`);
+    const profileLinks = block.match(/class="social social-profile"/g) || [];
+    assert.equal(profileLinks.length, 5, `${rel} must contain exactly 5 official social profile icons`);
+    assert.ok(!block.includes("fa-tags") && !block.includes("fa-headset") && !block.includes("mailto:"), `${rel} must not contain redundant utility icons in .socials`);
+  }
 });

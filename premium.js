@@ -26,8 +26,22 @@
         cachedViewportH = window.innerHeight || 1;
         cachedScrollMax = Math.max(1, document.documentElement.scrollHeight - cachedViewportH);
     };
+    let metricsRaf = 0;
+    const scheduleRefreshScrollMetrics = () => {
+        if (metricsRaf) return;
+        metricsRaf = requestAnimationFrame(() => {
+            metricsRaf = 0;
+            refreshScrollMetrics();
+        });
+    };
     refreshScrollMetrics();
-    window.addEventListener('resize', refreshScrollMetrics, { passive: true });
+    window.addEventListener('resize', scheduleRefreshScrollMetrics, { passive: true });
+    if (typeof ResizeObserver === 'function' && document.body) {
+        try {
+            const docResizeObs = new ResizeObserver(scheduleRefreshScrollMetrics);
+            docResizeObs.observe(document.body);
+        } catch (_) {}
+    }
     function onScroll() {
         if (scrollTicking) return;
         scrollTicking = true;
@@ -39,14 +53,14 @@
             }
             lastScrollY = y;
             if (y <= 0) {
-                if (progress) progress.style.width = '0%';
+                if (progress) progress.style.transform = 'scaleX(0)';
                 if (backTop) backTop.classList.remove('visible');
                 if (orb && motionOK()) orb.style.transform = '';
                 scrollTicking = false;
                 return;
             }
             if (cachedScrollMax <= 1) refreshScrollMetrics();
-            if (progress) progress.style.width = (Math.min(1, y / cachedScrollMax) * 100).toFixed(2) + '%';
+            if (progress) progress.style.transform = 'scaleX(' + Math.min(1, y / cachedScrollMax).toFixed(4) + ')';
             if (backTop) backTop.classList.toggle('visible', y > 600);
             if (orb && motionOK() && y < cachedViewportH * 1.5) orb.style.transform = 'translate3d(0,' + (y * 0.06).toFixed(1) + 'px,0)';
             scrollTicking = false;
@@ -54,7 +68,7 @@
     }
     window.addEventListener('scroll', onScroll, { passive: true });
     if (window.scrollY > 0) onScroll();
-    else if (progress) progress.style.width = '0%';
+    else if (progress) progress.style.transform = 'scaleX(0)';
     bindSafe(backTop, 'click', () => window.scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' }));
 
     const glow = $('#cursorGlow');
@@ -62,7 +76,7 @@
         let gx = innerWidth / 2, gy = innerHeight / 2, tx = gx, ty = gy, glowRaf = null;
         const loop = () => {
             gx += (tx - gx) * 0.12; gy += (ty - gy) * 0.12;
-            glow.style.transform = 'translate(' + (gx - 170) + 'px,' + (gy - 170) + 'px)';
+            glow.style.transform = 'translate3d(' + (gx - 170).toFixed(1) + 'px,' + (gy - 170).toFixed(1) + 'px,0)';
             if (Math.abs(tx - gx) > 0.5 || Math.abs(ty - gy) > 0.5) glowRaf = requestAnimationFrame(loop); else glowRaf = null;
         };
         document.addEventListener('mousemove', (e) => { if (document.hidden) return; tx = e.clientX; ty = e.clientY; glow.classList.add('visible'); if (!glowRaf) glowRaf = requestAnimationFrame(loop); }, { passive: true });

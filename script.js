@@ -3642,11 +3642,37 @@ initializeJevexaAnimations();
 const navbar = document.getElementById('navbar');
 
 const navLinks = document.querySelectorAll('.nav-link');
-const scrollSections = document.querySelectorAll('section[id]');
+const scrollSections = Array.from(document.querySelectorAll('section[id]'));
+let cachedSectionOffsets = [];
+let spyOffsetTimer = null;
+
+function refreshScrollSpyOffsets() {
+    const sy = window.scrollY || 0;
+    const next = [];
+    for (let i = 0; i < scrollSections.length; i++) {
+        const section = scrollSections[i];
+        if (!section.offsetParent && section.style.display === 'none') continue;
+        const rect = section.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        next.push({ id: section.getAttribute('id') || '', top: rect.top + sy });
+    }
+    cachedSectionOffsets = next;
+}
+
+function scheduleRefreshScrollSpyOffsets() {
+    if (spyOffsetTimer) clearTimeout(spyOffsetTimer);
+    spyOffsetTimer = window.setTimeout(refreshScrollSpyOffsets, 120);
+}
+
+if (scrollSections.length > 0) {
+    if (document.readyState === 'complete') refreshScrollSpyOffsets();
+    else window.addEventListener('load', refreshScrollSpyOffsets, { once: true, passive: true });
+    window.addEventListener('resize', scheduleRefreshScrollSpyOffsets, { passive: true });
+}
 
 let ticking = false;
-
 let lastSpyScrollY = -999;
+let lastSpyActiveId = null;
 window.addEventListener('scroll', () => {
     if (!ticking) {
         ticking = true;
@@ -3655,21 +3681,28 @@ window.addEventListener('scroll', () => {
             if (navbar) {
                 navbar.classList.toggle('scrolled', scrollY > 50);
             }
+            if (cachedSectionOffsets.length === 0 && scrollSections.length > 0) {
+                refreshScrollSpyOffsets();
+            }
             if (Math.abs(scrollY - lastSpyScrollY) >= 4) {
                 lastSpyScrollY = scrollY;
                 let current = '';
-                scrollSections.forEach(section => {
-                    if (section.getClientRects().length && section.getBoundingClientRect().top <= 120) {
-                        current = section.getAttribute('id');
+                const probe = scrollY + 120;
+                for (let i = 0; i < cachedSectionOffsets.length; i++) {
+                    if (cachedSectionOffsets[i].top <= probe) {
+                        current = cachedSectionOffsets[i].id;
                     }
-                });
-                navLinks.forEach(link => {
-                    const href = link.getAttribute('href');
-                    const active = href === `#${current}` || (['pricing', 'contact'].includes(current) && href === `/${current}`);
-                    link.classList.toggle('active', active);
-                    if (active) link.setAttribute('aria-current', current === 'home' ? 'page' : 'location');
-                    else link.removeAttribute('aria-current');
-                });
+                }
+                if (current !== lastSpyActiveId) {
+                    lastSpyActiveId = current;
+                    navLinks.forEach(link => {
+                        const href = link.getAttribute('href');
+                        const active = href === `#${current}` || (['pricing', 'contact'].includes(current) && href === `/${current}`);
+                        link.classList.toggle('active', active);
+                        if (active) link.setAttribute('aria-current', current === 'home' ? 'page' : 'location');
+                        else link.removeAttribute('aria-current');
+                    });
+                }
             }
             ticking = false;
         });

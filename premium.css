@@ -20,11 +20,12 @@ section[id] { scroll-margin-top: 92px; }
 ::selection { background: rgba(139, 92, 246, .45); color: #fff; }
 
 .scroll-progress {
-    position: fixed; top: 0; left: 0; height: 2.5px; width: 0%;
+    position: fixed; top: 0; left: 0; height: 2.5px; width: 100%;
+    transform-origin: left center; transform: scaleX(0);
     background: linear-gradient(90deg, var(--px-primary), var(--px-cyan), var(--px-magenta));
     z-index: 10001; border-radius: 0 3px 3px 0;
-    box-shadow: 0 0 12px rgba(139, 92, 246, .75);
-    transition: width .08s linear; pointer-events: none;
+    box-shadow: 0 0 10px rgba(139, 92, 246, .6);
+    pointer-events: none; will-change: transform;
 }
 
 .cursor-glow {
@@ -46,9 +47,9 @@ section[id] { scroll-margin-top: 92px; }
     border-bottom: 1px solid rgba(255, 255, 255, 0.04);
 }
 .navbar.scrolled {
-    background: rgba(6, 7, 18, 0.84);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    background: rgba(6, 7, 18, 0.86);
+    backdrop-filter: blur(12px) saturate(130%);
+    -webkit-backdrop-filter: blur(12px) saturate(130%);
     border-bottom: 1px solid var(--px-hairline);
     box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48), inset 0 -1px 0 rgba(167, 139, 250, 0.12);
 }
@@ -427,14 +428,14 @@ section[id] { scroll-margin-top: 92px; }
    3. OBSIDIAN GLASS QUICK WORKSPACE LAUNCHER CARDS (01-10)
    ========================================================================== */
 .tools-launcher-hub {
-    background: linear-gradient(160deg, rgba(13, 15, 32, 0.9), rgba(7, 8, 19, 0.95));
+    background: linear-gradient(160deg, rgba(13, 15, 32, 0.92), rgba(7, 8, 19, 0.96));
     border: 1px solid var(--px-hairline);
     box-shadow:
         0 24px 60px rgba(0, 0, 0, 0.55),
         0 0 36px rgba(139, 92, 246, 0.08),
         inset 0 1px 0 var(--px-specular);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 }
 .tools-launcher-hub:hover {
     border-color: rgba(167, 139, 250, 0.28);

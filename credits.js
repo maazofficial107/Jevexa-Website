@@ -64,6 +64,7 @@
     let currentUserPlan = 'free';
     let historyUserId = null;
     let activeAuthUserId = null;
+    let cachedAuthSession = null;
     let maximumChatTier = 'lite';
     let currentTier = 'lite';
     let maximumThinkingLevel = 'off';
@@ -576,6 +577,7 @@
         activeChatId = null;
         historyUserId = null;
         activeAuthUserId = null;
+        cachedAuthSession = null;
         ambiguousRequestId = null;
         lastTurnCreditUsage = null;
         currentUserPlan = 'free';
@@ -1300,11 +1302,11 @@
         };
     }
 
-    function saveChatSessions() {
+    function saveChatSessions({ render = true } = {}) {
         if (!historyUserId) return true;
         try {
             localStorage.setItem(conversationKey(historyUserId), JSON.stringify(chatSessions.slice(0, 30)));
-            renderChatHistory();
+            if (render) renderChatHistory();
             return true;
         } catch (error) {
             if (error?.name === 'QuotaExceededError' || (error?.code === 22) || (error?.code === 1014) || error?.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
@@ -1312,20 +1314,20 @@
                 try {
                     const compactOlder = stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 1);
                     localStorage.setItem(conversationKey(historyUserId), JSON.stringify(compactOlder));
-                    renderChatHistory();
+                    if (render) renderChatHistory();
                     return true;
                 } catch {}
                 try {
                     const compactAll = stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 0);
                     localStorage.setItem(conversationKey(historyUserId), JSON.stringify(compactAll));
-                    renderChatHistory();
+                    if (render) renderChatHistory();
                     return true;
                 } catch {}
                 const pruneCount = Math.max(1, Math.ceil(chatSessions.length / 3));
                 chatSessions.splice(-pruneCount, pruneCount);
                 try {
                     localStorage.setItem(conversationKey(historyUserId), JSON.stringify(stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 30), 0)));
-                    renderChatHistory();
+                    if (render) renderChatHistory();
                     console.warn('Chat storage was full; pruned', pruneCount, 'oldest sessions.');
                     return true;
                 } catch {
@@ -1334,7 +1336,7 @@
             } else {
                 console.warn('Chat storage unavailable; keeping session active in memory:', error?.message || error);
             }
-            renderChatHistory();
+            if (render) renderChatHistory();
             return true;
         }
     }
@@ -4072,6 +4074,34 @@
         return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
     }
 
+    function cacheAuthSession(session) {
+        if (session?.access_token && session?.user?.id) {
+            cachedAuthSession = session;
+        } else if (session === null) {
+            cachedAuthSession = null;
+        }
+    }
+
+    function getCachedFreshSession() {
+        const s = cachedAuthSession;
+        if (!s?.access_token || !s?.user?.id) return null;
+        if (activeAuthUserId && s.user.id !== activeAuthUserId) return null;
+        if (Number.isFinite(Number(s.expires_at)) && Number(s.expires_at) > 0) {
+            if (Number(s.expires_at) * 1000 - Date.now() < 30000) return null;
+        }
+        return s;
+    }
+
+    function hasPendingCreditRequestKey(userId) {
+        if (ambiguousRequestId) return true;
+        if (!userId) return false;
+        try {
+            return Boolean(localStorage.getItem(pendingRequestKey(userId)));
+        } catch {
+            return false;
+        }
+    }
+
     async function getSession() {
         if (!window.JEVEXA_SUPABASE_READY) {
             throw new Error('Account and AI chat features are temporarily unavailable. Please try again later.');
@@ -4080,7 +4110,11 @@
             ? await window.JEVEXA_GET_SESSION({ timeoutMs: 4000, maxRetries: 2 })
             : await supabaseClient.auth.getSession();
         if (error) throw new Error('Could not verify your sign-in. Please sign in again.');
-        if (!data?.session?.access_token) return null;
+        if (!data?.session?.access_token) {
+            cachedAuthSession = null;
+            return null;
+        }
+        cacheAuthSession(data.session);
         return data.session;
     }
 
@@ -4462,12 +4496,16 @@
             return;
         }
 
-        // Check authenticated session; allow bounded guest free tries before requiring login/signup
-        let session = null;
-        try {
-            session = await getSession();
-        } catch {
-            session = null;
+        // Fast-path: use cached fresh auth session synchronously so signed-in sends commit
+        // the optimistic user bubble + typing indicator in <5ms instead of stalling behind
+        // Supabase auth lock / session roundtrips.
+        let session = getCachedFreshSession();
+        if (!session) {
+            try {
+                session = await getSession();
+            } catch {
+                session = null;
+            }
         }
 
         if (!session) {
@@ -4495,12 +4533,12 @@
             const guestUserIndex = conversation.length - 1;
             appendMessage(text, true, guestUserIndex);
             if (input) { input.value = ''; input.style.height = 'auto'; }
+            showTyping();
+            setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
 
             sending = true;
             if (sendButton) sendButton.disabled = true;
             if (input) input.disabled = true;
-            showTyping();
-            setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
 
             const guestCtrl = new AbortController();
             const guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
@@ -4572,12 +4610,15 @@
             return;
         }
 
-        // Reconcile any interrupted request BEFORE mutating conversation state
-        try {
-            if (await reconcilePendingRequest(session)) {
-                return;
-            }
-        } catch (_) {}
+        // Only reconcile when a pending/interrupted credit request key actually exists
+        // (avoids an unnecessary async hop before optimistic UI commit on normal sends).
+        if (hasPendingCreditRequestKey(session.user.id)) {
+            try {
+                if (await reconcilePendingRequest(session)) {
+                    return;
+                }
+            } catch (_) {}
+        }
 
         // Verify before clearing the user's draft, uploading history or reserving credit.
         let turnstileToken;
@@ -4671,7 +4712,9 @@
         pendingAttachments.length = 0;
         renderAttachments();
 
-        // Update active session metadata and recent chats list
+        // Defer synchronous localStorage serialization + single sidebar render until after the
+        // optimistic bubble paints and /api/chat dispatches. Competing cloud PUT sync runs on
+        // completion in persistConversation() so it never fights /api/chat for bandwidth.
         const activeSess = chatSessions.find(item => item.id === activeChatId);
         if (activeSess) {
             activeSess.messages = conversation.slice(-100);
@@ -4679,10 +4722,15 @@
             if (!activeSess.title || activeSess.title === 'New chat') {
                 activeSess.title = (text || 'New chat').slice(0, 48);
             }
-            saveChatSessions();
-            void syncChatSessionToServer('PUT', activeSess);
+            const deferPersist = () => {
+                saveChatSessions({ render: false });
+                renderChatHistory();
+            };
+            if (typeof window.setTimeout === 'function') window.setTimeout(deferPersist, 0);
+            else deferPersist();
+        } else {
+            renderChatHistory();
         }
-        renderChatHistory();
 
         if (isLikelyImagePrompt) {
             showImageProgressCard(displayText);
@@ -5050,6 +5098,10 @@
                             input.value = displayText;
                         }
                     }
+                } else if (error.status === 401) {
+                    cachedAuthSession = null;
+                    setStatus(error.message || 'Your session expired. Please sign in again.', true);
+                    appendMessage(error.message || 'Your session expired. Please sign in again.');
                 } else if (error.status === 402) {
                     setStatus(error.message, true);
                     appendMessage(error.message);
@@ -5503,6 +5555,11 @@
         const userId = user?.id || explicitSession?.user?.id || null;
         if (activeAuthUserId && activeAuthUserId !== userId) clearAccountChatState();
         activeAuthUserId = userId;
+        if (userId) {
+            if (explicitSession?.access_token) cacheAuthSession(explicitSession);
+        } else {
+            cachedAuthSession = null;
+        }
         const statusText = document.getElementById('chatbotStatusText') || document.querySelector('.chatbot-info .status');
         setChatHeaderConnLabel(statusText, userId ? 'AI chat • Online' : 'AI chat • Guest preview · Sign in free for full access');
         updateChatWelcome(user || explicitSession?.user || null);

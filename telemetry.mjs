@@ -389,6 +389,29 @@ const ADMIN_NO_STORE_HEADERS = {
   "X-Content-Type-Options": "nosniff"
 };
 
+const TELEMETRY_TOTAL_KEYS = [
+  "pageViews",
+  "routeImpressions",
+  "pricingViews",
+  "checkoutViews",
+  "checkoutPlanSelections",
+  "checkoutPackSelections",
+  "checkoutPackRemovals",
+  "checkoutSubmits",
+  "checkoutRedirects",
+  "uniqueDailySessions"
+];
+
+function mergeTelemetryTotals(primaryTotals, d1Totals) {
+  const base = primaryTotals && typeof primaryTotals === "object" ? primaryTotals : {};
+  const extra = d1Totals && typeof d1Totals === "object" ? d1Totals : {};
+  const merged = { ...base };
+  for (const key of TELEMETRY_TOTAL_KEYS) {
+    merged[key] = (Number(base[key]) || 0) + (Number(extra[key]) || 0);
+  }
+  return merged;
+}
+
 export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin, config, rpc, json }) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
@@ -427,6 +450,7 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
           available: true,
           backend: "d1",
           windowDays: days,
+          totals: d1Archive.totals || {},
           d1Archive,
           demographics: DEMOGRAPHICS_DISCLOSURE
         });
@@ -443,12 +467,18 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
     }
     const summary = await res.json();
     if (request.method === "HEAD") return new Response(null, { status: 200, headers: ADMIN_NO_STORE_HEADERS });
+    const hasD1Summary = Boolean(d1Archive?.available && d1Archive?.totals);
     return json({
       ok: true,
       enabled: true,
       available: true,
       windowDays: days,
       ...summary,
+      ...(hasD1Summary ? {
+        backend: "hybrid",
+        supabaseTotals: summary?.totals || {},
+        totals: mergeTelemetryTotals(summary?.totals, d1Archive.totals)
+      } : {}),
       ...(d1Archive ? { d1Archive } : {}),
       demographics: DEMOGRAPHICS_DISCLOSURE
     });
@@ -461,6 +491,7 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
         available: true,
         backend: "d1",
         windowDays: days,
+        totals: d1Archive.totals || {},
         d1Archive,
         demographics: DEMOGRAPHICS_DISCLOSURE
       });

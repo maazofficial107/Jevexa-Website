@@ -235,7 +235,7 @@ test("D1 telemetry routes writes to env.DB, falls back cleanly on quota/outage, 
     assert.equal(db.telemetryRows.length, 1);
     assert.equal(supabaseTelemetryCalls, 0, "Should not write to Supabase when D1 succeeds");
 
-    // 2. /api/admin/telemetry returns D1 archive summary even when Supabase summary is absent
+    // 2. /api/admin/telemetry returns D1 archive summary AND mapped totals even when Supabase summary is absent
     const adminRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/telemetry?days=30", {
       headers: { Authorization: "Bearer admin-tok" }
     }), env);
@@ -244,6 +244,9 @@ test("D1 telemetry routes writes to env.DB, falls back cleanly on quota/outage, 
     assert.equal(adminJson.available, true);
     assert.equal(adminJson.backend, "d1");
     assert.equal(adminJson.d1Archive.rawEvents, 1);
+    assert.equal(adminJson.totals.checkoutViews, 1);
+    assert.equal(adminJson.totals.pageViews, 0);
+    assert.equal(adminJson.totals.uniqueDailySessions, 1);
 
     // 3. /api/health exposes storage flags without leaking IDs
     const healthRes = await worker.fetch(new Request("https://jevexaai.com/api/health"), env);
@@ -271,6 +274,39 @@ test("D1 telemetry routes writes to env.DB, falls back cleanly on quota/outage, 
     assert.equal(fbJson.reason, "quota_limited");
     assert.equal(supabaseTelemetryCalls, 1);
     assert.equal(getD1ArchiveBufferStats().inCooldown, true);
+
+    // 5. Hybrid summary merges Supabase historical totals + D1 archive totals cleanly
+    resetD1ArchiveStateForTests();
+    const hybridDb = createMockD1();
+    await logTelemetryToD1({ DB: hybridDb }, { event: "pricing_view", path: "/pricing", session_hash: "a".repeat(32) }, { flushImmediately: true });
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.endsWith("/rpc/jevexa_telemetry_summary")) {
+        return Response.json({
+          windowDays: 30,
+          totals: { pageViews: 10, routeImpressions: 5, pricingViews: 3, uniqueDailySessions: 2 }
+        });
+      }
+      if (u.endsWith("/auth/v1/user")) {
+        return Response.json({
+          id: USER_ID,
+          email: "maazofficial107@gmail.com",
+          email_confirmed_at: "2026-01-01T00:00:00Z"
+        });
+      }
+      return Response.json({ ok: true });
+    };
+    const hybridRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/telemetry?days=30", {
+      headers: { Authorization: "Bearer admin-tok" }
+    }), { ...env, DB: hybridDb });
+    assert.equal(hybridRes.status, 200);
+    const hybridJson = await hybridRes.json();
+    assert.equal(hybridJson.backend, "hybrid");
+    assert.equal(hybridJson.totals.pageViews, 10);
+    assert.equal(hybridJson.totals.pricingViews, 4);
+    assert.equal(hybridJson.totals.uniqueDailySessions, 3);
+    assert.equal(hybridJson.supabaseTotals.pricingViews, 3);
+    assert.equal(hybridJson.d1Archive.totals.pricingViews, 1);
   } finally {
     globalThis.fetch = originalFetch;
     resetD1ArchiveStateForTests();

@@ -468,6 +468,18 @@ export async function queryD1TelemetrySummary(db, days = 30) {
       .bind(sinceDay)
       .all();
     const row = totalsRes?.results?.[0] || {};
+    const byEvent = Array.isArray(byEventRes?.results)
+      ? byEventRes.results.map(r => ({
+          event: r.event_type,
+          rawCount: Number(r.raw_count) || 0,
+          weightedCount: Number(r.weighted_count) || 0
+        }))
+      : [];
+    const counts = Object.create(null);
+    for (const item of byEvent) {
+      counts[item.event] = (counts[item.event] || 0) + item.weightedCount;
+    }
+    const uniqueDailySessions = Number(row.unique_daily_sessions) || 0;
     return {
       available: true,
       backend: "d1",
@@ -475,14 +487,20 @@ export async function queryD1TelemetrySummary(db, days = 30) {
       sinceDay,
       rawEvents: Number(row.raw_events) || 0,
       weightedEvents: Number(row.weighted_events) || 0,
-      uniqueDailySessions: Number(row.unique_daily_sessions) || 0,
-      byEvent: Array.isArray(byEventRes?.results)
-        ? byEventRes.results.map(r => ({
-            event: r.event_type,
-            rawCount: Number(r.raw_count) || 0,
-            weightedCount: Number(r.weighted_count) || 0
-          }))
-        : []
+      uniqueDailySessions,
+      byEvent,
+      totals: {
+        pageViews: counts.page_view || 0,
+        routeImpressions: counts.route_impression || 0,
+        pricingViews: counts.pricing_view || 0,
+        checkoutViews: counts.checkout_view || 0,
+        checkoutPlanSelections: counts.checkout_plan_selected || 0,
+        checkoutPackSelections: counts.checkout_pack_selected || 0,
+        checkoutPackRemovals: counts.checkout_pack_removed || 0,
+        checkoutSubmits: counts.checkout_submit || 0,
+        checkoutRedirects: counts.checkout_redirect || 0,
+        uniqueDailySessions
+      }
     };
   } catch (err) {
     return { available: false, backend: "d1", reason: recordFailure(err) };

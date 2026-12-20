@@ -1919,8 +1919,9 @@ async function loadTelemetrySummary(accessToken, days = selectedTelemetryDays) {
             return;
         }
 
-        const t = data.totals || {};
-        telemetryStatus.textContent = `Last ${data.windowDays || days}d`;
+        const t = data.totals || data.d1Archive?.totals || {};
+        const backendLabel = data.backend === 'd1' ? ' · D1' : (data.backend === 'hybrid' ? ' · Hybrid' : '');
+        telemetryStatus.textContent = `Last ${data.windowDays || days}d${backendLabel}`;
         telemetrySummaryBody.innerHTML = '';
 
         const grid = document.createElement('div');

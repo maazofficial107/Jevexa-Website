@@ -9241,7 +9241,7 @@ async function handleContact(request, env) {
         from: supportMailbox(env.CONTACT_FROM_EMAIL),
         to: [supportMailbox(env.CONTACT_TO_EMAIL)],
         reply_to: email,
-        subject: `New JEVEXA Inquiry — ${name}`,
+        subject: `New JEVEXA Inquiry — ${name.replace(/[\r\n]+/g, " ").trim()}`,
         html: `
           <div style="font-family:Arial,sans-serif;line-height:1.7">
             <h2>New JEVEXA Contact Form Submission</h2>

@@ -269,11 +269,22 @@ test("credits.js and script.js implement attached image thumbnails, lightbox, bl
   assert.match(creditsJs, /function buildMessageAttachmentsElement\(/);
   assert.match(creditsJs, /function hydrateCloudImageThumb\(/);
   assert.match(creditsJs, /function openChatImageLightbox\(/);
+  assert.match(creditsJs, /function dataUrlToBlob\(/);
+  assert.match(creditsJs, /chatLightboxOpenToken/);
   assert.match(creditsJs, /function revokeAllChatBlobUrls\(/);
   assert.match(creditsJs, /function stripAttachmentPreviewFields\(/);
   assert.match(creditsJs, /chat-attachment-chip-thumb/);
   assert.match(creditsJs, /chat-generated-thumb-card/);
   assert.match(creditsJs, /phase === 'retrying'/);
+
+  // Admin telemetry dashboard reads D1/hybrid totals cleanly
+  const adminHtml = await readFile(new URL("../admin.html", import.meta.url), "utf8");
+  assert.match(adminHtml, /data\.totals \|\| data\.d1Archive\?\.totals \|\| \{\}/);
+  assert.match(adminHtml, /backend === 'd1'/);
+
+  // worker.js strips CRLF from contact inquiry subject
+  const workerSrc = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+  assert.match(workerSrc, /New JEVEXA Inquiry — \$\{name\.replace\(\/\[\\r\\n\]\+\/g, " "\)\.trim\(\)\}/);
 
   // Fast optimistic send: no blocking /api/credits/quote pre-flight inside handleSend before streamChatRequest
   const sendIdx = creditsJs.indexOf("async function handleSend()");

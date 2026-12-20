@@ -3257,6 +3257,7 @@
     let chatLightboxEl = null;
     let chatLightboxReturnFocus = null;
     let chatLightboxBlobUrl = '';
+    let chatLightboxOpenToken = 0;
 
     function registerChatBlobUrl(url) {
         if (typeof url === 'string' && url.startsWith('blob:')) {
@@ -3298,6 +3299,7 @@
     }
 
     function closeChatImageLightbox() {
+        chatLightboxOpenToken += 1;
         if (!chatLightboxEl) return;
         chatLightboxEl.hidden = true;
         chatLightboxEl.setAttribute('aria-hidden', 'true');
@@ -3364,7 +3366,18 @@
         return el;
     }
 
+    function dataUrlToBlob(dataUrl) {
+        const match = String(dataUrl || '').match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=]+)$/i);
+        if (!match) return null;
+        const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+        const bin = atob(match[2]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: mime });
+    }
+
     async function openChatImageLightbox({ src = '', name = 'image', downloadUrl = '', objectKey = '', mimeType = 'image/png', trigger = null } = {}) {
+        const token = ++chatLightboxOpenToken;
         const lb = ensureChatImageLightbox();
         chatLightboxReturnFocus = trigger || document.activeElement;
         const imgEl = lb.querySelector('#chatLightboxImg');
@@ -3373,25 +3386,42 @@
         const dlBtn = lb.querySelector('#chatLightboxDownload');
         if (titleEl) titleEl.textContent = String(name || 'Image preview').slice(0, 80);
 
+        if (chatLightboxBlobUrl) {
+            try { URL.revokeObjectURL(chatLightboxBlobUrl); } catch (_) {}
+            chatLightboxBlobUrl = '';
+        }
+
         let displaySrc = src;
         if (!displaySrc && (downloadUrl || objectKey) && typeof window.JEVEXA_FETCH_CLOUD_FILE_BLOB === 'function') {
             try {
                 const blob = await window.JEVEXA_FETCH_CLOUD_FILE_BLOB(downloadUrl, { objectKey, inline: true });
+                if (token !== chatLightboxOpenToken) return;
                 chatLightboxBlobUrl = URL.createObjectURL(blob);
                 displaySrc = chatLightboxBlobUrl;
             } catch (err) {
+                if (token !== chatLightboxOpenToken) return;
                 window.showToast?.(err?.message || 'Could not load image preview.');
                 return;
             }
         }
-        if (!displaySrc) return;
+        if (token !== chatLightboxOpenToken || !displaySrc) return;
+        let openHref = displaySrc;
+        if (isValidGeneratedImageDataUrl(displaySrc)) {
+            try {
+                const dataBlob = dataUrlToBlob(displaySrc);
+                if (dataBlob) {
+                    chatLightboxBlobUrl = URL.createObjectURL(dataBlob);
+                    openHref = chatLightboxBlobUrl;
+                }
+            } catch (_) {}
+        }
         if (imgEl) {
             imgEl.src = displaySrc;
             imgEl.alt = String(name || 'Image preview').slice(0, 120);
         }
         if (openEl) {
-            openEl.href = displaySrc;
-            openEl.hidden = !displaySrc;
+            openEl.href = openHref;
+            openEl.hidden = !openHref || isValidGeneratedImageDataUrl(openHref);
         }
         if (dlBtn) {
             dlBtn.onclick = async () => {
@@ -3508,7 +3538,7 @@
                         } else if (curSrc && curSrc.startsWith('blob:')) {
                             const a = document.createElement('a');
                             a.href = curSrc;
-                            a.download = fileName;
+                            a.download = String(fileName || 'jevexa-image.png').replace(/[\r\n"]/g, '').slice(0, 120);
                             document.body.appendChild(a);
                             a.click();
                             a.remove();

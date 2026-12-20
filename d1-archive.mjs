@@ -20,6 +20,7 @@ export const D1_DEFAULT_IMPRESSION_SAMPLE_RATE = 0.25;
 export const D1_DEFAULT_ACTIVITY_SAMPLE_RATE = 1.0;
 
 const D1_COOLDOWN_MS = 60_000;
+const D1_TRANSIENT_COOLDOWN_MS = 15_000;
 const MAX_METADATA_JSON_BYTES = 2048;
 
 const SENSITIVE_META_KEY_PATTERN = /(?:email|pass|token|secret|auth|apikey|api_key|key$|ip$|raw_ip|cookie|session|filedata|base64|content|prompt|message|body)/i;
@@ -31,12 +32,14 @@ const activityQueue = [];
 const telemetryQueue = [];
 let cooldownUntilMs = 0;
 let lastFailureReason = "";
+let lastFailureDetail = "";
 
 export function resetD1ArchiveStateForTests() {
   activityQueue.length = 0;
   telemetryQueue.length = 0;
   cooldownUntilMs = 0;
   lastFailureReason = "";
+  lastFailureDetail = "";
 }
 
 export function getD1ArchiveBufferStats() {
@@ -45,7 +48,8 @@ export function getD1ArchiveBufferStats() {
     telemetryBuffered: telemetryQueue.length,
     inCooldown: Date.now() < cooldownUntilMs,
     cooldownUntilMs,
-    lastFailureReason
+    lastFailureReason,
+    lastFailureDetail
   };
 }
 
@@ -85,11 +89,19 @@ function isQuotaOrUnavailableError(err) {
   return QUOTA_OR_UNAVAILABLE_PATTERN.test(msg);
 }
 
-function recordFailure(err) {
-  const msg = String(err?.message || err || "d1_error").slice(0, 160);
+function recordFailure(err, context = "archive") {
+  const rawMsg = String(err?.message || err || "d1_error")
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .slice(0, 160);
   const isQuota = isQuotaOrUnavailableError(err);
-  lastFailureReason = isQuota ? (/quota|limit|exceeded/i.test(msg) ? "quota_limited" : "unavailable") : "write_error";
-  cooldownUntilMs = Date.now() + D1_COOLDOWN_MS;
+  const isQuotaLimited = /quota|limit|exceeded/i.test(rawMsg);
+  lastFailureReason = isQuota ? (isQuotaLimited ? "quota_limited" : "unavailable") : "write_error";
+  lastFailureDetail = rawMsg;
+  cooldownUntilMs = Date.now() + (isQuota ? D1_COOLDOWN_MS : D1_TRANSIENT_COOLDOWN_MS);
+  try {
+    console.warn(`[d1-archive] ${context} failed (${lastFailureReason}): ${rawMsg}`);
+  } catch { /* ignore logging failure */ }
   return lastFailureReason;
 }
 
@@ -210,7 +222,7 @@ export async function writeActivityBatch(db, rows) {
     await db.batch(batch);
     return { ok: true, written: rows.length };
   } catch (err) {
-    const reason = recordFailure(err);
+    const reason = recordFailure(err, "writeActivityBatch");
     return { ok: false, written: 0, reason };
   }
 }
@@ -246,12 +258,12 @@ export async function writeTelemetryBatch(db, rows) {
     await db.batch(batch);
     return { ok: true, written: rows.length };
   } catch (err) {
-    const reason = recordFailure(err);
+    const reason = recordFailure(err, "writeTelemetryBatch");
     return { ok: false, written: 0, reason };
   }
 }
 
-export async function flushArchiveQueues(db, { force = true } = {}) {
+export async function flushArchiveQueues(db, { force = true, maxBatches = 4 } = {}) {
   if (!db || typeof db.prepare !== "function" || typeof db.batch !== "function") {
     return { ok: false, reason: "no_binding", activityWritten: 0, telemetryWritten: 0 };
   }
@@ -262,25 +274,33 @@ export async function flushArchiveQueues(db, { force = true } = {}) {
   let activityWritten = 0;
   let telemetryWritten = 0;
   let failedReason = "";
+  const safeMaxBatches = Math.min(Math.max(Number(maxBatches) || 1, 1), 10);
 
-  if (activityQueue.length > 0 && (force || activityQueue.length >= D1_BATCH_SIZE)) {
-    const chunk = activityQueue.splice(0, D1_BATCH_SIZE);
-    const res = await writeActivityBatch(db, chunk);
-    if (res.ok) {
-      activityWritten += res.written;
-    } else {
-      failedReason = res.reason || "write_error";
-      // Non-blocking drop on quota/unavailability to prevent unbounded memory growth
+  for (let i = 0; i < safeMaxBatches; i++) {
+    const canFlushAct = activityQueue.length > 0 && (force || activityQueue.length >= D1_BATCH_SIZE);
+    const canFlushTel = telemetryQueue.length > 0 && (force || telemetryQueue.length >= D1_BATCH_SIZE);
+    if (!canFlushAct && !canFlushTel) break;
+
+    if (canFlushAct) {
+      const chunk = activityQueue.splice(0, D1_BATCH_SIZE);
+      const res = await writeActivityBatch(db, chunk);
+      if (res.ok) {
+        activityWritten += res.written;
+      } else {
+        failedReason = res.reason || "write_error";
+        break;
+      }
     }
-  }
 
-  if (telemetryQueue.length > 0 && (force || telemetryQueue.length >= D1_BATCH_SIZE)) {
-    const chunk = telemetryQueue.splice(0, D1_BATCH_SIZE);
-    const res = await writeTelemetryBatch(db, chunk);
-    if (res.ok) {
-      telemetryWritten += res.written;
-    } else {
-      failedReason = failedReason || res.reason || "write_error";
+    if (canFlushTel) {
+      const chunk = telemetryQueue.splice(0, D1_BATCH_SIZE);
+      const res = await writeTelemetryBatch(db, chunk);
+      if (res.ok) {
+        telemetryWritten += res.written;
+      } else {
+        failedReason = failedReason || res.reason || "write_error";
+        break;
+      }
     }
   }
 
@@ -364,8 +384,55 @@ export async function pruneD1Archive(db, { keepDays = D1_DEFAULT_KEEP_DAYS } = {
     ]);
     return { ok: true, cutoffDay };
   } catch (err) {
-    const reason = recordFailure(err);
+    const reason = recordFailure(err, "pruneD1Archive");
     return { ok: false, reason };
+  }
+}
+
+/**
+ * Verifies D1 schema availability and optionally performs an isolated synthetic
+ * write/read/delete probe to confirm end-to-end persistence health.
+ */
+export async function verifyD1Persistence(db, { probeWrite = false } = {}) {
+  if (!db || typeof db.prepare !== "function" || typeof db.batch !== "function") {
+    return { ok: false, reason: "no_binding", activityCount: null, telemetryCount: null };
+  }
+  try {
+    let probeOk = null;
+    if (probeWrite) {
+      const probeId = safeId("probe");
+      const nowIso = new Date().toISOString();
+      const dayUtc = nowIso.slice(0, 10);
+      await db.batch([
+        db.prepare(
+          `INSERT OR IGNORE INTO activity_logs (id, user_id, event_type, source, path, status, metadata_json, day_utc, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(probeId, null, "d1_probe", "healthcheck", "/internal/d1-probe", "ok", "{}", dayUtc, nowIso),
+        db.prepare(
+          `INSERT OR IGNORE INTO telemetry_archive (id, day_utc, event_type, path, plan, cycle, pack, outcome, referrer_host, device_class, session_hash, sample_rate, weight, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(probeId, dayUtc, "d1_probe", "/internal/d1-probe", "", "", "", "success", "internal", "unknown", null, 1.0, 1, nowIso)
+      ]);
+      const readBack = await db.prepare("SELECT id FROM activity_logs WHERE id = ? LIMIT 1").bind(probeId).all();
+      probeOk = Array.isArray(readBack?.results) && readBack.results.length === 1;
+      await db.batch([
+        db.prepare("DELETE FROM activity_logs WHERE id = ?").bind(probeId),
+        db.prepare("DELETE FROM telemetry_archive WHERE id = ?").bind(probeId)
+      ]);
+    }
+    const [actCountRes, telCountRes] = await Promise.all([
+      db.prepare("SELECT COUNT(*) AS cnt FROM activity_logs").all(),
+      db.prepare("SELECT COUNT(*) AS cnt FROM telemetry_archive").all()
+    ]);
+    return {
+      ok: probeWrite ? Boolean(probeOk) : true,
+      probeOk,
+      activityCount: Number(actCountRes?.results?.[0]?.cnt) || 0,
+      telemetryCount: Number(telCountRes?.results?.[0]?.cnt) || 0
+    };
+  } catch (err) {
+    const reason = recordFailure(err, "verifyD1Persistence");
+    return { ok: false, reason, detail: lastFailureDetail, activityCount: null, telemetryCount: null };
   }
 }
 

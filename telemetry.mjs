@@ -295,9 +295,9 @@ export async function handleTelemetryIngest(request, env, { config, rpc, read, a
         outcome: validated.record.outcome,
         device_class: validated.record.device_class
       }
-    }, { flushImmediately: false });
+    }, { flushImmediately: true });
     if (ctx?.waitUntil) ctx.waitUntil(activityTask);
-    else void activityTask;
+    else await activityTask;
 
     if (d1Res.ok) {
       return json({
@@ -368,10 +368,11 @@ export async function recordRouteImpression(request, env, pathname, { config, rp
       session_hash: sessionHash
     };
 
-    // Route high-volume edge impressions to Cloudflare D1 (sampled & batched).
-    // Never fail page serving if D1 is unavailable or quota-limited.
+    // Route high-volume edge impressions to Cloudflare D1 (sampled).
+    // Flush immediately inside waitUntil so rows survive isolate eviction
+    // without blocking page serving.
     if (hasD1Binding(env)) {
-      await logTelemetryToD1(env, record, { flushImmediately: false });
+      await logTelemetryToD1(env, record, { flushImmediately: true });
       return;
     }
 

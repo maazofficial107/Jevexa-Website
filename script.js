@@ -3646,27 +3646,31 @@ const scrollSections = document.querySelectorAll('section[id]');
 
 let ticking = false;
 
+let lastSpyScrollY = -999;
 window.addEventListener('scroll', () => {
     if (!ticking) {
         ticking = true;
         requestAnimationFrame(() => {
             const scrollY = window.scrollY;
-            let current = '';
-            scrollSections.forEach(section => {
-                if (section.getClientRects().length && section.getBoundingClientRect().top <= 120) {
-                    current = section.getAttribute('id');
-                }
-            });
             if (navbar) {
                 navbar.classList.toggle('scrolled', scrollY > 50);
             }
-            navLinks.forEach(link => {
-                const href = link.getAttribute('href');
-                const active = href === `#${current}` || (['pricing', 'contact'].includes(current) && href === `/${current}`);
-                link.classList.toggle('active', active);
-                if (active) link.setAttribute('aria-current', current === 'home' ? 'page' : 'location');
-                else link.removeAttribute('aria-current');
-            });
+            if (Math.abs(scrollY - lastSpyScrollY) >= 4) {
+                lastSpyScrollY = scrollY;
+                let current = '';
+                scrollSections.forEach(section => {
+                    if (section.getClientRects().length && section.getBoundingClientRect().top <= 120) {
+                        current = section.getAttribute('id');
+                    }
+                });
+                navLinks.forEach(link => {
+                    const href = link.getAttribute('href');
+                    const active = href === `#${current}` || (['pricing', 'contact'].includes(current) && href === `/${current}`);
+                    link.classList.toggle('active', active);
+                    if (active) link.setAttribute('aria-current', current === 'home' ? 'page' : 'location');
+                    else link.removeAttribute('aria-current');
+                });
+            }
             ticking = false;
         });
     }
@@ -6901,12 +6905,58 @@ const JEVEXA_PLANS = {
         }
     };
 
-    window.JEVEXA_DOWNLOAD_CLOUD_FILE = async function downloadCloudFile(downloadUrlOrId, fallbackFilename = 'download') {
+    function resolveCloudDownloadUrl(downloadUrlOrId = '', objectKey = '', inline = false) {
+        const raw = String(downloadUrlOrId || '').trim();
+        const key = String(objectKey || '').trim();
+        let target = '';
+        if (/^\/api\/files\/[A-Za-z0-9_-]{1,128}\/download(?:\?|$)/.test(raw)) {
+            target = raw.split('?')[0];
+        } else if (/^\/api\/files\/download\?key=/.test(raw)) {
+            const qIdx = raw.indexOf('?');
+            const params = new URLSearchParams(raw.slice(qIdx + 1));
+            const k = params.get('key') || '';
+            if (/^users\/[A-Za-z0-9_-]{1,128}\/(?:ocr|pdf|image|export)\/[A-Za-z0-9_-]{1,128}\.[a-z0-9]{1,10}$/.test(k)) {
+                target = `/api/files/download?key=${encodeURIComponent(k)}`;
+            }
+        } else {
+            const fileId = extractFileId(raw);
+            if (fileId) target = `/api/files/${encodeURIComponent(fileId)}/download`;
+        }
+        if (!target && /^users\/[A-Za-z0-9_-]{1,128}\/(?:ocr|pdf|image|export)\/[A-Za-z0-9_-]{1,128}\.[a-z0-9]{1,10}$/.test(key)) {
+            target = `/api/files/download?key=${encodeURIComponent(key)}`;
+        }
+        if (!target) return '';
+        if (inline) {
+            target += (target.includes('?') ? '&' : '?') + 'inline=1';
+        }
+        return target;
+    }
+
+    window.JEVEXA_RESOLVE_CLOUD_DOWNLOAD_URL = resolveCloudDownloadUrl;
+
+    window.JEVEXA_FETCH_CLOUD_FILE_BLOB = async function fetchCloudFileBlob(downloadUrlOrId, { objectKey = '', inline = true, signal } = {}) {
+        const token = await getActiveSessionToken();
+        if (!token) throw new Error('Please sign in to view this file.');
+        const target = resolveCloudDownloadUrl(downloadUrlOrId, objectKey, inline);
+        if (!target) throw new Error('Invalid file reference.');
+        const res = await fetch(target, {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${token}` },
+            ...(signal ? { signal } : {})
+        });
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data?.error || 'Could not load file.');
+        }
+        return res.blob();
+    };
+
+    window.JEVEXA_DOWNLOAD_CLOUD_FILE = async function downloadCloudFile(downloadUrlOrId, fallbackFilename = 'download', objectKey = '') {
         const token = await getActiveSessionToken();
         if (!token) throw new Error('Please sign in to download this file.');
-        const fileId = extractFileId(downloadUrlOrId);
-        if (!fileId) throw new Error('Invalid file reference.');
-        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}/download`, {
+        const target = resolveCloudDownloadUrl(downloadUrlOrId, objectKey, false);
+        if (!target) throw new Error('Invalid file reference.');
+        const res = await fetch(target, {
             method: 'GET',
             headers: { 'Authorization': `Bearer ${token}` }
         });

@@ -19,11 +19,25 @@
     const backTop = $('#backToTop');
     const orb = $('#aiOrb');
     let scrollTicking = false;
+    let cachedScrollMax = 0;
+    let cachedViewportH = window.innerHeight || 1;
+    let lastScrollY = -1;
+    const refreshScrollMetrics = () => {
+        cachedViewportH = window.innerHeight || 1;
+        cachedScrollMax = Math.max(1, document.documentElement.scrollHeight - cachedViewportH);
+    };
+    refreshScrollMetrics();
+    window.addEventListener('resize', refreshScrollMetrics, { passive: true });
     function onScroll() {
         if (scrollTicking) return;
         scrollTicking = true;
         requestAnimationFrame(() => {
             const y = window.scrollY;
+            if (y === lastScrollY) {
+                scrollTicking = false;
+                return;
+            }
+            lastScrollY = y;
             if (y <= 0) {
                 if (progress) progress.style.width = '0%';
                 if (backTop) backTop.classList.remove('visible');
@@ -31,10 +45,10 @@
                 scrollTicking = false;
                 return;
             }
-            const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-            if (progress) progress.style.width = (Math.min(1, y / max) * 100).toFixed(2) + '%';
+            if (cachedScrollMax <= 1) refreshScrollMetrics();
+            if (progress) progress.style.width = (Math.min(1, y / cachedScrollMax) * 100).toFixed(2) + '%';
             if (backTop) backTop.classList.toggle('visible', y > 600);
-            if (orb && motionOK() && y < window.innerHeight * 1.5) orb.style.transform = 'translate3d(0,' + (y * 0.06).toFixed(1) + 'px,0)';
+            if (orb && motionOK() && y < cachedViewportH * 1.5) orb.style.transform = 'translate3d(0,' + (y * 0.06).toFixed(1) + 'px,0)';
             scrollTicking = false;
         });
     }
@@ -51,7 +65,7 @@
             glow.style.transform = 'translate(' + (gx - 170) + 'px,' + (gy - 170) + 'px)';
             if (Math.abs(tx - gx) > 0.5 || Math.abs(ty - gy) > 0.5) glowRaf = requestAnimationFrame(loop); else glowRaf = null;
         };
-        document.addEventListener('mousemove', (e) => { tx = e.clientX; ty = e.clientY; glow.classList.add('visible'); if (!glowRaf) glowRaf = requestAnimationFrame(loop); }, { passive: true });
+        document.addEventListener('mousemove', (e) => { if (document.hidden) return; tx = e.clientX; ty = e.clientY; glow.classList.add('visible'); if (!glowRaf) glowRaf = requestAnimationFrame(loop); }, { passive: true });
         document.addEventListener('mouseleave', () => glow.classList.remove('visible'));
     }
 

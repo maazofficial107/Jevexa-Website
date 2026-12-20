@@ -1250,19 +1250,45 @@
     window.addEventListener('resize', closeChatMenu, { passive: true });
     window.addEventListener('scroll', closeChatMenu, { passive: true });
 
+    function stripAttachmentPreviewFields(attachments) {
+        if (!Array.isArray(attachments)) return attachments;
+        return attachments.map(att => {
+            if (!att || typeof att !== 'object') return att;
+            const { data: _d, previewUrl: _p, previewDataUrl: _pd, ...rest } = att;
+            return rest;
+        });
+    }
+
+    function stripMessageTransientMedia(msg) {
+        if (!msg || !msg.meta || typeof msg.meta !== 'object') return msg;
+        let changed = false;
+        let nextMeta = msg.meta;
+        if (nextMeta.imageDataUrl) {
+            const { imageDataUrl: _omit, ...restMeta } = nextMeta;
+            nextMeta = restMeta;
+            changed = true;
+        }
+        if (Array.isArray(nextMeta.attachments) && nextMeta.attachments.some(a => a && (a.data || a.previewUrl || a.previewDataUrl))) {
+            nextMeta = { ...nextMeta, attachments: stripAttachmentPreviewFields(nextMeta.attachments) };
+            changed = true;
+        }
+        return changed ? { ...msg, meta: nextMeta } : msg;
+    }
+
     function stripHeavyImagePayloadsFromSessions(sessionsList, preserveNewestCount = 1) {
         if (!Array.isArray(sessionsList)) return [];
         return sessionsList.map((sess, sIdx) => {
             if (!sess || !Array.isArray(sess.messages)) return sess;
-            if (sIdx < preserveNewestCount) return sess;
-            return {
-                ...sess,
-                messages: sess.messages.map(msg => {
-                    if (!msg?.meta?.imageDataUrl) return msg;
-                    const { imageDataUrl: _omit, ...restMeta } = msg.meta;
-                    return { ...msg, meta: restMeta };
-                })
-            };
+            const cleanedMessages = sess.messages.map(msg => {
+                if (sIdx < preserveNewestCount && msg?.meta?.imageDataUrl) {
+                    if (Array.isArray(msg.meta.attachments) && msg.meta.attachments.some(a => a && (a.data || a.previewUrl || a.previewDataUrl))) {
+                        return { ...msg, meta: { ...msg.meta, attachments: stripAttachmentPreviewFields(msg.meta.attachments) } };
+                    }
+                    return msg;
+                }
+                return stripMessageTransientMedia(msg);
+            });
+            return { ...sess, messages: cleanedMessages };
         });
     }
 
@@ -1270,11 +1296,7 @@
         if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) return payload;
         return {
             ...payload,
-            messages: payload.messages.map(msg => {
-                if (!msg?.meta?.imageDataUrl) return msg;
-                const { imageDataUrl: _omit, ...restMeta } = msg.meta;
-                return { ...msg, meta: restMeta };
-            })
+            messages: payload.messages.map(stripMessageTransientMedia)
         };
     }
 
@@ -1319,6 +1341,7 @@
 
     function hydrateChatSessionToCanvas(session) {
         if (!session) return;
+        revokeAllChatBlobUrls();
         activeChatId = session.id;
         webSearchEnabled = isWebSearchAllowed()
             ? (typeof session.webSearch === 'boolean' ? session.webSearch : getStoredWebSearchPref(historyUserId || activeAuthUserId))
@@ -1348,6 +1371,7 @@
 
     function createChatSession() {
         abortInFlightChatRequest();
+        revokeAllChatBlobUrls();
         activeChatId = null;
         lastTurnCreditUsage = null;
         conversation.length = 0;
@@ -2594,10 +2618,21 @@
         if (!attachmentList) return;
         attachmentList.replaceChildren();
         pendingAttachments.forEach((attachment, index) => {
+            const isImg = typeof attachment.type === 'string' && attachment.type.startsWith('image/') && isValidGeneratedImageDataUrl(attachment.data);
             const chip = document.createElement('span');
-            chip.className = 'chat-attachment-chip';
-            const icon = document.createElement('i');
-            icon.className = `fas ${getFileIcon(attachment.type, attachment.name)}`;
+            chip.className = isImg ? 'chat-attachment-chip is-image' : 'chat-attachment-chip';
+            if (isImg) {
+                const thumb = document.createElement('img');
+                thumb.className = 'chat-attachment-chip-thumb';
+                thumb.src = attachment.data;
+                thumb.alt = String(attachment.name || 'Attached image').slice(0, 80);
+                thumb.decoding = 'async';
+                chip.appendChild(thumb);
+            } else {
+                const icon = document.createElement('i');
+                icon.className = `fas ${getFileIcon(attachment.type, attachment.name)}`;
+                chip.appendChild(icon);
+            }
             const label = document.createElement('span');
             label.className = 'chip-name';
             label.textContent = attachment.name;
@@ -2612,7 +2647,7 @@
                 pendingAttachments.splice(index, 1);
                 renderAttachments();
             });
-            chip.append(icon, label, size, remove);
+            chip.append(label, size, remove);
             attachmentList.appendChild(chip);
         });
         attachmentList.hidden = pendingAttachments.length === 0;
@@ -3217,6 +3252,323 @@
         return typeof url === 'string' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url.trim());
     }
 
+    // ===== Chat Attachment Blob Lifecycle & Lightbox =====
+    const activeChatBlobUrls = new Set();
+    let chatLightboxEl = null;
+    let chatLightboxReturnFocus = null;
+    let chatLightboxBlobUrl = '';
+
+    function registerChatBlobUrl(url) {
+        if (typeof url === 'string' && url.startsWith('blob:')) {
+            activeChatBlobUrls.add(url);
+        }
+        return url;
+    }
+
+    function revokeChatBlobUrl(url) {
+        if (typeof url === 'string' && activeChatBlobUrls.has(url)) {
+            activeChatBlobUrls.delete(url);
+            try { URL.revokeObjectURL(url); } catch (_) {}
+        }
+    }
+
+    function revokeAllChatBlobUrls() {
+        for (const url of activeChatBlobUrls) {
+            try { URL.revokeObjectURL(url); } catch (_) {}
+        }
+        activeChatBlobUrls.clear();
+        if (chatLightboxBlobUrl) {
+            try { URL.revokeObjectURL(chatLightboxBlobUrl); } catch (_) {}
+            chatLightboxBlobUrl = '';
+        }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('pagehide', revokeAllChatBlobUrls, { passive: true });
+        window.addEventListener('beforeunload', revokeAllChatBlobUrls, { passive: true });
+    }
+
+    function isImageAttachmentRecord(att) {
+        if (!att || typeof att !== 'object') return false;
+        const mime = String(att.mimeType || att.type || '').toLowerCase();
+        if (mime.startsWith('image/')) return true;
+        if (att.category === 'image') return true;
+        const name = String(att.fileName || att.name || '').toLowerCase();
+        return /\.(?:png|jpe?g|webp|gif)$/.test(name);
+    }
+
+    function closeChatImageLightbox() {
+        if (!chatLightboxEl) return;
+        chatLightboxEl.hidden = true;
+        chatLightboxEl.setAttribute('aria-hidden', 'true');
+        const img = chatLightboxEl.querySelector('.chat-lightbox-img');
+        if (img) img.removeAttribute('src');
+        if (chatLightboxBlobUrl) {
+            try { URL.revokeObjectURL(chatLightboxBlobUrl); } catch (_) {}
+            chatLightboxBlobUrl = '';
+        }
+        const prev = chatLightboxReturnFocus;
+        chatLightboxReturnFocus = null;
+        if (prev && typeof prev.focus === 'function') {
+            try { prev.focus({ preventScroll: true }); } catch (_) {}
+        }
+    }
+
+    function ensureChatImageLightbox() {
+        if (chatLightboxEl && document.body.contains(chatLightboxEl)) return chatLightboxEl;
+        const el = document.createElement('div');
+        el.id = 'chatImageLightbox';
+        el.className = 'chat-lightbox';
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        el.setAttribute('aria-label', 'Image preview');
+        el.setAttribute('aria-hidden', 'true');
+        el.hidden = true;
+        el.innerHTML = `
+            <div class="chat-lightbox-backdrop" data-lightbox-close></div>
+            <div class="chat-lightbox-panel">
+                <div class="chat-lightbox-header">
+                    <span class="chat-lightbox-title" id="chatLightboxTitle">Image Preview</span>
+                    <div class="chat-lightbox-actions">
+                        <a class="chat-lightbox-btn" id="chatLightboxOpen" target="_blank" rel="noopener noreferrer" aria-label="Open image in new tab">
+                            <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i><span>Open</span>
+                        </a>
+                        <button type="button" class="chat-lightbox-btn" id="chatLightboxDownload" aria-label="Download image">
+                            <i class="fas fa-download" aria-hidden="true"></i><span>Download</span>
+                        </button>
+                        <button type="button" class="chat-lightbox-close" data-lightbox-close aria-label="Close preview">
+                            <i class="fas fa-xmark" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="chat-lightbox-body">
+                    <img class="chat-lightbox-img" id="chatLightboxImg" alt="Attached image preview" />
+                </div>
+            </div>
+        `;
+        el.addEventListener('click', (e) => {
+            if (e.target instanceof Element && e.target.closest('[data-lightbox-close]')) {
+                e.preventDefault();
+                closeChatImageLightbox();
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && chatLightboxEl && !chatLightboxEl.hidden) {
+                e.preventDefault();
+                e.stopPropagation();
+                closeChatImageLightbox();
+            }
+        });
+        document.body.appendChild(el);
+        chatLightboxEl = el;
+        return el;
+    }
+
+    async function openChatImageLightbox({ src = '', name = 'image', downloadUrl = '', objectKey = '', mimeType = 'image/png', trigger = null } = {}) {
+        const lb = ensureChatImageLightbox();
+        chatLightboxReturnFocus = trigger || document.activeElement;
+        const imgEl = lb.querySelector('#chatLightboxImg');
+        const titleEl = lb.querySelector('#chatLightboxTitle');
+        const openEl = lb.querySelector('#chatLightboxOpen');
+        const dlBtn = lb.querySelector('#chatLightboxDownload');
+        if (titleEl) titleEl.textContent = String(name || 'Image preview').slice(0, 80);
+
+        let displaySrc = src;
+        if (!displaySrc && (downloadUrl || objectKey) && typeof window.JEVEXA_FETCH_CLOUD_FILE_BLOB === 'function') {
+            try {
+                const blob = await window.JEVEXA_FETCH_CLOUD_FILE_BLOB(downloadUrl, { objectKey, inline: true });
+                chatLightboxBlobUrl = URL.createObjectURL(blob);
+                displaySrc = chatLightboxBlobUrl;
+            } catch (err) {
+                window.showToast?.(err?.message || 'Could not load image preview.');
+                return;
+            }
+        }
+        if (!displaySrc) return;
+        if (imgEl) {
+            imgEl.src = displaySrc;
+            imgEl.alt = String(name || 'Image preview').slice(0, 120);
+        }
+        if (openEl) {
+            openEl.href = displaySrc;
+            openEl.hidden = !displaySrc;
+        }
+        if (dlBtn) {
+            dlBtn.onclick = async () => {
+                try {
+                    if (isValidGeneratedImageDataUrl(displaySrc)) {
+                        downloadGeneratedImageDataUrl(displaySrc, name);
+                    } else if ((downloadUrl || objectKey) && typeof window.JEVEXA_DOWNLOAD_CLOUD_FILE === 'function') {
+                        await window.JEVEXA_DOWNLOAD_CLOUD_FILE(downloadUrl, name || 'jevexa-image.png', objectKey);
+                    } else if (displaySrc.startsWith('blob:')) {
+                        const a = document.createElement('a');
+                        a.href = displaySrc;
+                        a.download = String(name || 'jevexa-image.png').replace(/[\r\n"]/g, '').slice(0, 120);
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                    }
+                    window.showToast?.('Image downloaded!');
+                } catch (err) {
+                    window.showToast?.(err?.message || 'Could not download image.');
+                }
+            };
+        }
+        lb.hidden = false;
+        lb.setAttribute('aria-hidden', 'false');
+        lb.querySelector('.chat-lightbox-close')?.focus({ preventScroll: true });
+    }
+
+    async function hydrateCloudImageThumb(imgEl, cardEl, { downloadUrl = '', objectKey = '', fileName = 'image' } = {}) {
+        if (!imgEl || !cardEl) return;
+        if (!downloadUrl && !objectKey) return;
+        if (typeof window.JEVEXA_FETCH_CLOUD_FILE_BLOB !== 'function') return;
+        cardEl.classList.add('is-loading');
+        try {
+            const blob = await window.JEVEXA_FETCH_CLOUD_FILE_BLOB(downloadUrl, { objectKey, inline: true });
+            if (!document.body.contains(imgEl)) return;
+            const blobUrl = registerChatBlobUrl(URL.createObjectURL(blob));
+            imgEl.src = blobUrl;
+            imgEl.dataset.resolvedSrc = blobUrl;
+            cardEl.classList.remove('is-loading');
+            cardEl.classList.add('is-loaded');
+        } catch {
+            if (!document.body.contains(cardEl)) return;
+            cardEl.classList.remove('is-loading');
+            cardEl.classList.add('is-error');
+            const fallback = document.createElement('span');
+            fallback.className = 'chat-att-fallback';
+            fallback.innerHTML = `<i class="fas fa-image" aria-hidden="true"></i><span>${escapeMarkdownHtml(String(fileName || 'Image').slice(0, 40))}</span>`;
+            imgEl.replaceWith(fallback);
+        }
+    }
+
+    function buildMessageAttachmentsElement(attachments = [], options = {}) {
+        if (!Array.isArray(attachments) || attachments.length === 0) return null;
+        const wrap = document.createElement('div');
+        wrap.className = options.isUser ? 'chat-msg-attachments is-user' : 'chat-msg-attachments';
+        attachments.forEach((att, idx) => {
+            if (!att || typeof att !== 'object') return;
+            const fileName = String(att.fileName || att.name || 'attachment').slice(0, 120);
+            const mimeType = String(att.mimeType || att.type || '').toLowerCase();
+            const sizeBytes = Number(att.sizeBytes || att.size || 0);
+            const downloadUrl = String(att.downloadUrl || (att.id ? `/api/files/${encodeURIComponent(att.id)}/download` : (att.objectKey ? `/api/files/download?key=${encodeURIComponent(att.objectKey)}` : ''))).trim();
+            const objectKey = String(att.objectKey || '').trim();
+            const inlineSrc = isValidGeneratedImageDataUrl(att.previewUrl || att.previewDataUrl || att.data)
+                ? String(att.previewUrl || att.previewDataUrl || att.data).trim()
+                : '';
+
+            if (isImageAttachmentRecord(att)) {
+                const card = document.createElement('div');
+                card.className = 'chat-att-image-card';
+                card.dataset.attIndex = String(idx);
+                if (att.id) card.dataset.fileId = String(att.id);
+                if (objectKey) card.dataset.objectKey = objectKey;
+                if (downloadUrl) card.dataset.downloadUrl = downloadUrl;
+
+                const openBtn = document.createElement('button');
+                openBtn.type = 'button';
+                openBtn.className = 'chat-att-image-btn';
+                openBtn.setAttribute('aria-label', `Preview ${fileName}`);
+
+                const img = document.createElement('img');
+                img.className = 'chat-att-image-thumb';
+                img.alt = fileName;
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                if (inlineSrc) {
+                    img.src = inlineSrc;
+                    img.dataset.resolvedSrc = inlineSrc;
+                    card.classList.add('is-loaded');
+                }
+                openBtn.appendChild(img);
+
+                const overlay = document.createElement('div');
+                overlay.className = 'chat-att-image-overlay';
+                const cap = document.createElement('span');
+                cap.className = 'chat-att-image-name';
+                cap.textContent = fileName;
+                const dlBtn = document.createElement('button');
+                dlBtn.type = 'button';
+                dlBtn.className = 'chat-att-dl-btn';
+                dlBtn.setAttribute('aria-label', `Download ${fileName}`);
+                dlBtn.title = `Download ${fileName}`;
+                dlBtn.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i>';
+                dlBtn.addEventListener('click', async (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    const curDl = card.dataset.downloadUrl || downloadUrl;
+                    const curKey = card.dataset.objectKey || objectKey;
+                    const curSrc = img.dataset.resolvedSrc || inlineSrc;
+                    try {
+                        if (curSrc && isValidGeneratedImageDataUrl(curSrc)) {
+                            downloadGeneratedImageDataUrl(curSrc, fileName);
+                        } else if ((curDl || curKey) && typeof window.JEVEXA_DOWNLOAD_CLOUD_FILE === 'function') {
+                            await window.JEVEXA_DOWNLOAD_CLOUD_FILE(curDl, fileName, curKey);
+                        } else if (curSrc && curSrc.startsWith('blob:')) {
+                            const a = document.createElement('a');
+                            a.href = curSrc;
+                            a.download = fileName;
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                        } else {
+                            throw new Error('Image is still uploading or unavailable.');
+                        }
+                        window.showToast?.('Image downloaded!');
+                    } catch (err) {
+                        window.showToast?.(err?.message || 'Could not download image.');
+                    }
+                });
+                overlay.append(cap, dlBtn);
+
+                openBtn.addEventListener('click', (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    void openChatImageLightbox({
+                        src: img.dataset.resolvedSrc || inlineSrc,
+                        name: fileName,
+                        downloadUrl: card.dataset.downloadUrl || downloadUrl,
+                        objectKey: card.dataset.objectKey || objectKey,
+                        mimeType,
+                        trigger: openBtn
+                    });
+                });
+
+                card.append(openBtn, overlay);
+                wrap.appendChild(card);
+
+                if (!inlineSrc && (downloadUrl || objectKey)) {
+                    void hydrateCloudImageThumb(img, card, { downloadUrl, objectKey, fileName });
+                }
+            } else {
+                const pill = document.createElement('button');
+                pill.type = 'button';
+                pill.className = 'chat-att-file-pill';
+                pill.dataset.attIndex = String(idx);
+                if (downloadUrl) pill.dataset.downloadUrl = downloadUrl;
+                if (objectKey) pill.dataset.objectKey = objectKey;
+                pill.setAttribute('aria-label', `Download ${fileName}`);
+                pill.innerHTML = `<i class="fas ${getFileIcon(mimeType, fileName)}" aria-hidden="true"></i><span class="chat-att-file-name">${escapeMarkdownHtml(fileName)}</span>${sizeBytes > 0 ? `<span class="chat-att-file-size">${escapeMarkdownHtml(formatFileSize(sizeBytes))}</span>` : ''}<i class="fas fa-download chat-att-file-dl" aria-hidden="true"></i>`;
+                pill.addEventListener('click', async (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    const curDl = pill.dataset.downloadUrl || downloadUrl;
+                    const curKey = pill.dataset.objectKey || objectKey;
+                    if (!curDl && !curKey) return;
+                    try {
+                        await window.JEVEXA_DOWNLOAD_CLOUD_FILE?.(curDl, fileName, curKey);
+                        window.showToast?.('File downloaded!');
+                    } catch (err) {
+                        window.showToast?.(err?.message || 'Could not download file.');
+                    }
+                });
+                wrap.appendChild(pill);
+            }
+        });
+        return wrap.childElementCount > 0 ? wrap : null;
+    }
+
     function buildGeneratedImageElement(meta, captionText) {
         const wrap = document.createElement('div');
         wrap.className = 'chat-generated-image-wrap';
@@ -3264,17 +3616,55 @@
 
         const restored = document.createElement('div');
         restored.className = 'chat-generated-image-restored';
-        const info = document.createElement('div');
-        info.className = 'chat-generated-image-restored-text';
-        info.innerHTML = `<i class="fas fa-image" aria-hidden="true"></i><span>${escapeMarkdownHtml(meta?.imagePrompt ? `Generated image: ${String(meta.imagePrompt).slice(0, 160)}` : (captionText || 'Generated AI image'))}</span>`;
-        restored.appendChild(info);
 
-        if (meta?.imageDownloadUrl) {
+        if (meta?.imageDownloadUrl || meta?.imageObjectKey) {
+            const thumbCard = document.createElement('div');
+            thumbCard.className = 'chat-att-image-card chat-generated-thumb-card';
+            if (meta.imageDownloadUrl) thumbCard.dataset.downloadUrl = String(meta.imageDownloadUrl);
+            if (meta.imageObjectKey) thumbCard.dataset.objectKey = String(meta.imageObjectKey);
+            const openBtn = document.createElement('button');
+            openBtn.type = 'button';
+            openBtn.className = 'chat-att-image-btn';
+            openBtn.setAttribute('aria-label', meta?.imagePrompt ? `Preview generated image: ${String(meta.imagePrompt).slice(0, 80)}` : 'Preview generated image');
+            const img = document.createElement('img');
+            img.className = 'chat-generated-image';
+            img.alt = meta?.imagePrompt ? `AI generated image: ${String(meta.imagePrompt).slice(0, 140)}` : 'AI generated image';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            openBtn.appendChild(img);
+            openBtn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                void openChatImageLightbox({
+                    src: img.dataset.resolvedSrc || '',
+                    name: meta?.imagePrompt ? String(meta.imagePrompt).slice(0, 60) : 'jevexa-generated-image',
+                    downloadUrl: meta.imageDownloadUrl || '',
+                    objectKey: meta.imageObjectKey || '',
+                    mimeType: meta.imageMimeType || 'image/png',
+                    trigger: openBtn
+                });
+            });
+            thumbCard.appendChild(openBtn);
+            restored.appendChild(thumbCard);
+            void hydrateCloudImageThumb(img, thumbCard, {
+                downloadUrl: meta.imageDownloadUrl || '',
+                objectKey: meta.imageObjectKey || '',
+                fileName: meta?.imagePrompt ? String(meta.imagePrompt).slice(0, 40) : 'Generated image'
+            });
+        } else {
+            const info = document.createElement('div');
+            info.className = 'chat-generated-image-restored-text';
+            info.innerHTML = `<i class="fas fa-image" aria-hidden="true"></i><span>${escapeMarkdownHtml(meta?.imagePrompt ? `Generated image: ${String(meta.imagePrompt).slice(0, 160)}` : (captionText || 'Generated AI image'))}</span>`;
+            restored.appendChild(info);
+        }
+
+        if (meta?.imageDownloadUrl || meta?.imageObjectKey) {
             const dlBtn = document.createElement('button');
             dlBtn.type = 'button';
             dlBtn.className = 'chat-image-download-btn';
             dlBtn.dataset.chatAction = 'download-image';
-            dlBtn.dataset.downloadUrl = String(meta.imageDownloadUrl);
+            if (meta.imageDownloadUrl) dlBtn.dataset.downloadUrl = String(meta.imageDownloadUrl);
+            if (meta.imageObjectKey) dlBtn.dataset.objectKey = String(meta.imageObjectKey);
             dlBtn.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Download</span>';
             restored.appendChild(dlBtn);
         } else if (meta?.imagePrompt) {
@@ -3340,7 +3730,19 @@
         if (!user && meta?.isImageGeneration) {
             body.appendChild(buildGeneratedImageElement(meta, text));
         } else {
-            body.innerHTML = renderMarkdown(text);
+            if (user && Array.isArray(meta?.attachments) && meta.attachments.length > 0) {
+                const attGrid = buildMessageAttachmentsElement(meta.attachments, { isUser: true });
+                if (attGrid) body.appendChild(attGrid);
+                const isOnlyFallbackText = typeof text === 'string' && /^Attached:\s+/i.test(text.trim());
+                if (!isOnlyFallbackText && String(text || '').trim()) {
+                    const textWrap = document.createElement('div');
+                    textWrap.className = 'chat-user-text';
+                    textWrap.innerHTML = renderMarkdown(text);
+                    body.appendChild(textWrap);
+                }
+            } else {
+                body.innerHTML = renderMarkdown(text);
+            }
         }
         content.appendChild(body);
         if (user) {
@@ -4210,10 +4612,28 @@
         if (attachButton) attachButton.disabled = true;
 
         // Optimistically record user prompt in conversation and render user bubble immediately
-        conversation.push({ role: 'user', text: displayText });
+        // (with instant local attachment thumbnail previews that are stripped before persistence)
+        const storedAttMeta = attachments.map(att => ({
+            fileName: att.name,
+            mimeType: att.type,
+            sizeBytes: att.size || 0,
+            category: att.type === 'application/pdf' ? 'pdf' : (att.type?.startsWith('image/') ? 'image' : 'export')
+        }));
+        const optimisticAttMeta = attachments.map(att => ({
+            fileName: att.name,
+            mimeType: att.type,
+            sizeBytes: att.size || 0,
+            category: att.type === 'application/pdf' ? 'pdf' : (att.type?.startsWith('image/') ? 'image' : 'export'),
+            ...(att.type?.startsWith('image/') && isValidGeneratedImageDataUrl(att.data) ? { previewUrl: att.data } : {})
+        }));
+        conversation.push({
+            role: 'user',
+            text: displayText,
+            ...(storedAttMeta.length > 0 ? { meta: { attachments: storedAttMeta } } : {})
+        });
         trimConversationToMax(100);
         const userMsgIndex = conversation.length - 1;
-        appendMessage(displayText, true, userMsgIndex);
+        appendMessage(displayText, true, userMsgIndex, optimisticAttMeta.length > 0 ? { attachments: optimisticAttMeta } : null);
         if (input) {
             input.value = '';
             input.style.height = 'auto';
@@ -4239,7 +4659,7 @@
         } else {
             showTyping();
         }
-        setStatus('Checking sign-in, tier access, and credit cost…');
+        setStatus(formatMinimalStatus({ tier: selectedTier, webSearch: Boolean(isWebSearchAllowed() && webSearchEnabled) }));
         const prevCreditsBeforeSend = getCachedRemainingCredits();
 
         try {
@@ -4257,53 +4677,16 @@
                 memories: getActiveMemoriesList()
             };
 
+            // Fast-path: check cached balance synchronously instead of blocking /api/chat
+            // behind serial /api/credits/quote + Supabase wallet roundtrips (~1.2s dead-pause).
+            // The Worker enforces authoritative atomic credit reservation on /api/chat.
             const minRequiredFallback = 0.1;
-            let quote = null;
-            try {
-                const quotePayload = {
-                    ...chatPayload,
-                    attachments: attachments.map(({ name, type, size }) => ({ name, type, size, quoteOnly: true }))
-                };
-                quote = await Promise.race([
-                    requestJson('/api/credits/quote', session, {
-                        method: 'POST',
-                        signal: currentAbortController.signal,
-                        body: JSON.stringify(quotePayload)
-                    }),
-                    new Promise(resolve => setTimeout(resolve, 600))
-                ]);
-            } catch (quoteErr) {
-                console.warn('Credit quote lookup notice:', quoteErr?.message || quoteErr);
-            }
-
-            const estimatedCredits = quote?.minimumCredits || quote?.estimatedCredits || minRequiredFallback;
-
-            let wallet = null;
-            const countEl = document.getElementById('creditsCount');
-            const cachedBalance = countEl ? parseFloat(countEl.textContent.replace(/,/g, '')) : NaN;
-            if (!isNaN(cachedBalance)) {
-                wallet = { balance: cachedBalance };
-            } else {
-                try {
-                    const walletRes = await Promise.race([
-                        supabaseClient
-                            .from('user_credits')
-                            .select('balance')
-                            .eq('user_id', session.user.id)
-                            .maybeSingle(),
-                        new Promise(resolve => setTimeout(() => resolve({ data: null }), 600))
-                    ]);
-                    wallet = walletRes?.data;
-                } catch (wErr) {
-                    console.warn('Wallet balance check notice:', wErr?.message || wErr);
-                }
-            }
-
-            if (wallet && Number(wallet.balance) < estimatedCredits) {
+            const cachedBalance = getCachedRemainingCredits();
+            if (Number.isFinite(cachedBalance) && cachedBalance < minRequiredFallback) {
                 removeTyping();
                 const requiredPlanName = selectedTier === 'lite' ? 'Lite' : selectedTier === 'pro' ? 'Pro' : selectedTier === 'max' ? 'Max' : 'Ultra';
-                const warningMsg = `Not enough credits for this ${selectedTier.toUpperCase()} message. It costs ~${estimatedCredits} credits; your balance is ${wallet.balance}. [View Upgrade Plans](/pricing) to top up.`;
-                setStatus(`This ${selectedTier.toUpperCase()} message costs ~${estimatedCredits} token-weighted credits; your available balance is ${wallet.balance}. Choose a plan to continue.`, true);
+                const warningMsg = `Not enough credits for this ${selectedTier.toUpperCase()} message. Minimum cost is ~${minRequiredFallback} credits; your balance is ${cachedBalance}. [View Upgrade Plans](/pricing) to top up.`;
+                setStatus(`This ${selectedTier.toUpperCase()} message requires at least ${minRequiredFallback} credits; your available balance is ${cachedBalance}. Choose a plan to continue.`, true);
                 conversation.push({ role: 'assistant', text: warningMsg });
                 trimConversationToMax(100);
                 appendMessage(warningMsg, false, conversation.length - 1);
@@ -4313,8 +4696,6 @@
                 }
                 return;
             }
-
-            setStatus(formatMinimalStatus({ tier: selectedTier, webSearch: webSearchEnabled }));
 
             let streamedText = '';
             let streamBubble = null;
@@ -4378,6 +4759,9 @@
                                 showImageProgressCard(displayText);
                             }
                             updateImageProgressStage(statusEvt);
+                        } else if (statusEvt?.phase === 'retrying') {
+                            const statusEl = document.getElementById('liveChatStatusText');
+                            if (statusEl) statusEl.textContent = 'Switching to backup model...';
                         } else if (statusEvt?.phase === 'thinking') {
                             const statusEl = document.getElementById('liveChatStatusText');
                             if (statusEl) statusEl.textContent = 'Thinking...';
@@ -4458,21 +4842,36 @@
                     if (result.imageDownloadUrl) replyMeta.imageDownloadUrl = result.imageDownloadUrl;
                 }
                 // Attach only R2 object keys + metadata to the preceding user message (never base64 bytes)
+                // and patch the live DOM bubble so Download/Lightbox work immediately without reload.
                 if (Array.isArray(result?.uploadedFiles) && result.uploadedFiles.length > 0 && conversation.length > 0) {
-                    const lastUserMsg = conversation[conversation.length - 1];
+                    const lastUserMsg = conversation[userMsgIndex]?.role === 'user'
+                        ? conversation[userMsgIndex]
+                        : conversation[conversation.length - 1];
                     if (lastUserMsg && lastUserMsg.role === 'user') {
+                        const cleanUploaded = result.uploadedFiles.map(f => ({
+                            id: f.id,
+                            objectKey: f.objectKey,
+                            fileName: f.fileName,
+                            mimeType: f.mimeType,
+                            category: f.category,
+                            sizeBytes: f.sizeBytes,
+                            downloadUrl: f.downloadUrl
+                        }));
                         lastUserMsg.meta = {
                             ...(lastUserMsg.meta && typeof lastUserMsg.meta === 'object' ? lastUserMsg.meta : {}),
-                            attachments: result.uploadedFiles.map(f => ({
-                                id: f.id,
-                                objectKey: f.objectKey,
-                                fileName: f.fileName,
-                                mimeType: f.mimeType,
-                                category: f.category,
-                                sizeBytes: f.sizeBytes,
-                                downloadUrl: f.downloadUrl
-                            }))
+                            attachments: cleanUploaded
                         };
+                        const userRowEl = messages?.querySelector(`.message.user[data-message-index="${userMsgIndex}"]`);
+                        if (userRowEl) {
+                            cleanUploaded.forEach((f, idx) => {
+                                const card = userRowEl.querySelector(`[data-att-index="${idx}"]`);
+                                if (card) {
+                                    if (f.id) card.dataset.fileId = String(f.id);
+                                    if (f.objectKey) card.dataset.objectKey = String(f.objectKey);
+                                    if (f.downloadUrl) card.dataset.downloadUrl = String(f.downloadUrl);
+                                }
+                            });
+                        }
                     }
                 }
                 conversation.push({
@@ -4944,12 +5343,13 @@
             const imgMeta = conversation[index]?.meta;
             const imgSrc = imgMeta?.imageDataUrl || row?.querySelector('.chat-generated-image')?.getAttribute('src') || '';
             const cloudUrl = button.dataset.downloadUrl || imgMeta?.imageDownloadUrl || '';
+            const cloudKey = button.dataset.objectKey || imgMeta?.imageObjectKey || '';
             try {
                 if (imgSrc) {
                     downloadGeneratedImageDataUrl(imgSrc, imgMeta?.imagePrompt || '');
-                } else if (cloudUrl && typeof window.JEVEXA_DOWNLOAD_CLOUD_FILE === 'function') {
+                } else if ((cloudUrl || cloudKey) && typeof window.JEVEXA_DOWNLOAD_CLOUD_FILE === 'function') {
                     const ext = imgMeta?.imageMimeType === 'image/jpeg' ? 'jpg' : (imgMeta?.imageMimeType === 'image/webp' ? 'webp' : 'png');
-                    await window.JEVEXA_DOWNLOAD_CLOUD_FILE(cloudUrl, `jevexa-image-${imgMeta?.imageFileId || 'download'}.${ext}`);
+                    await window.JEVEXA_DOWNLOAD_CLOUD_FILE(cloudUrl, `jevexa-image-${imgMeta?.imageFileId || 'download'}.${ext}`, cloudKey);
                 } else {
                     throw new Error('Image data is unavailable for download.');
                 }

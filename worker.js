@@ -10,6 +10,17 @@ import {
   pruneD1Archive,
   queryD1ActivityLogs
 } from "./d1-archive.mjs";
+
+function scheduleD1Activity(ctx, env, entry) {
+  if (!hasD1Binding(env)) return null;
+  const task = logActivityToD1(env, entry, { flushImmediately: true });
+  if (ctx?.waitUntil) {
+    ctx.waitUntil(task);
+  } else {
+    void task;
+  }
+  return task;
+}
 import {
   handleFilesRequest,
   storeUserFile,
@@ -3710,8 +3721,15 @@ async function handleChat(request, env, ctx) {
     return json({ error: "Credit service is not configured." }, 503);
   }
   let user;
+  let turnstileCheck;
+  const hasBearerAuth = /^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "");
+  if (!hasBearerAuth) {
+    return json({ error: "Please sign in before using AI chat." }, 401);
+  }
   try {
-    user = await getAuthenticatedUser(request, cfg);
+    const authPromise = getAuthenticatedUser(request, cfg);
+    const turnstilePromise = verifyTurnstileGraceful(request, env, parsed.turnstileToken);
+    [user, turnstileCheck] = await Promise.all([authPromise, turnstilePromise]);
   } catch {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
@@ -3720,7 +3738,6 @@ async function handleChat(request, env, ctx) {
   if (!allowChatBurstRequest(request, user.id)) {
     return json({ error: "Too many rapid chat requests. Please wait a few seconds and try again.", code: "rate_limited" }, 429);
   }
-  const turnstileCheck = await verifyTurnstileGraceful(request, env, parsed.turnstileToken);
   if (turnstileCheck.unavailable) return json({ error: "Security verification is temporarily unavailable. Please retry." }, 503);
   if (!turnstileCheck.ok) {
     return json({ error: "Security verification expired. Please refresh and try again.", code: "turnstile_failed" }, 403);
@@ -3875,8 +3892,8 @@ async function handleChat(request, env, ctx) {
           quota: batchQuota.quota
         }, batchQuota.status || 403);
       }
-      for (const item of preparedUploads) {
-        const saved = await storeUserFile({
+      const saveResults = await Promise.all(
+        preparedUploads.map(item => storeUserFile({
           bucket: env.FILES_BUCKET,
           cfg,
           sbRequest,
@@ -3888,14 +3905,29 @@ async function handleChat(request, env, ctx) {
           bytes: item.bytes,
           metadata: { sourceTool: "ai_chat", requestId },
           skipQuotaCheck: true
-        });
-        if (!saved.ok) {
-          return json({
-            error: saved.error,
-            code: saved.code,
-            ...(saved.quota ? { quota: saved.quota } : {})
-          }, saved.status || 400);
+        }))
+      );
+      const firstFailure = saveResults.find(r => !r?.ok);
+      if (firstFailure) {
+        const succeededKeys = saveResults
+          .filter(r => r?.ok && r.file?.objectKey)
+          .map(r => r.file.objectKey);
+        if (succeededKeys.length > 0) {
+          await deleteUserFilesByKeys({
+            bucket: env.FILES_BUCKET,
+            cfg,
+            sbRequest,
+            userId: user.id,
+            objectKeys: succeededKeys
+          }).catch(() => {});
         }
+        return json({
+          error: firstFailure.error,
+          code: firstFailure.code,
+          ...(firstFailure.quota ? { quota: firstFailure.quota } : {})
+        }, firstFailure.status || 400);
+      }
+      for (const saved of saveResults) {
         uploadedChatFiles.push(saved.file);
       }
     }
@@ -4323,7 +4355,7 @@ async function handleChat(request, env, ctx) {
     return orResult.aborted ? "aborted" : (orResult.emittedTokens ? "partial_failed" : false);
   };
 
-  const runProviderCascade = async ({ stream = false, onToken = null } = {}) => {
+  const runProviderCascade = async ({ stream = false, onToken = null, onStatus = null } = {}) => {
     const primaryIsGemini = env?.AI_PRIMARY_PROVIDER === "gemini" || parsed.webSearch || parsed.tier !== "lite";
     const cascadeOrder = hasVisualOrPdfAttachments
       ? [
@@ -4335,10 +4367,14 @@ async function handleChat(request, env, ctx) {
           ? [executeGeminiChat, executeGroqChat, executeOpenRouterChat]
           : [executeGroqChat, executeGeminiChat, executeOpenRouterChat]);
 
-    for (const runner of cascadeOrder) {
+    for (let i = 0; i < cascadeOrder.length; i++) {
+      const runner = cascadeOrder[i];
       if (request.signal?.aborted) {
         lastProviderError = { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
         return "aborted";
+      }
+      if (i > 0) {
+        await onStatus?.({ phase: "retrying", tier: parsed.tier, requestId });
       }
       const outcome = await runner({ stream, onToken });
       if (outcome === true) return "ok";
@@ -4411,24 +4447,20 @@ async function handleChat(request, env, ctx) {
     }
     const { chargedCredits, remainingCredits } = settlement;
 
-    if (hasD1Binding(env)) {
-      const chatLogTask = logActivityToD1(env, {
-        userId: user.id,
-        eventType: generatedImageResult ? "chat_image_generation" : "chat_completion",
-        source: "ai_chat",
-        path: "/api/chat",
-        status: "ok",
-        metadata: {
-          tier: parsed.tier,
-          provider: activeProviderName,
-          tokensUsed: totalTokens,
-          attachmentCount: Array.isArray(parsed.attachments) ? parsed.attachments.length : 0,
-          storedInR2: uploadedChatFiles.length > 0 || Boolean(generatedImageFile)
-        }
-      }, { flushImmediately: false });
-      if (ctx?.waitUntil) ctx.waitUntil(chatLogTask);
-      else void chatLogTask;
-    }
+    scheduleD1Activity(ctx, env, {
+      userId: user.id,
+      eventType: generatedImageResult ? "chat_image_generation" : "chat_completion",
+      source: "ai_chat",
+      path: "/api/chat",
+      status: "ok",
+      metadata: {
+        tier: parsed.tier,
+        provider: activeProviderName,
+        tokensUsed: totalTokens,
+        attachmentCount: Array.isArray(parsed.attachments) ? parsed.attachments.length : 0,
+        storedInR2: uploadedChatFiles.length > 0 || Boolean(generatedImageFile)
+      }
+    });
 
     return {
       ok: true,
@@ -4520,6 +4552,9 @@ async function handleChat(request, env, ctx) {
           await writeEvent("status", { phase: "thinking", tier: parsed.tier, model: activeModelName, requestId });
           cascadeStatus = await runProviderCascade({
             stream: true,
+            onStatus: async (evt) => {
+              await writeEvent("status", evt);
+            },
             onToken: async (delta) => {
               await writeEvent("token", { text: delta });
             }
@@ -6042,7 +6077,7 @@ async function handleCrmContacts(request, env) {
   return json({ error: "Method not allowed." }, 405);
 }
 
-async function handleCrmActivities(request, env) {
+async function handleCrmActivities(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -6105,15 +6140,15 @@ async function handleCrmActivities(request, env) {
         })
       });
       const inserted = await readJsonResponse(res);
-      if (res.ok && hasD1Binding(env)) {
-        void logActivityToD1(env, {
+      if (res.ok) {
+        scheduleD1Activity(ctx, env, {
           userId: user.id,
           eventType: "crm_activity",
           source: "crm",
           path: "/api/crm/activities",
           status: "ok",
           metadata: { activityType: type }
-        }, { flushImmediately: false });
+        });
       }
       return json({ ok: res.ok, activity: Array.isArray(inserted) ? inserted[0] : null }, res.ok ? 201 : 500);
     } catch (err) {
@@ -7348,7 +7383,7 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
 }
 
 // ----------------------------------------------------------------------------
-async function handleOcrExtract(request, env) {
+async function handleOcrExtract(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -7573,21 +7608,19 @@ async function handleOcrExtract(request, env) {
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
-  if (hasD1Binding(env)) {
-    void logActivityToD1(env, {
-      userId: user.id,
-      eventType: "ocr_extract",
-      source: "document_ocr",
-      path: "/api/ocr/extract",
-      status: "ok",
-      metadata: {
-        documentType: parsed.documentType,
-        currency: parsed.currency,
-        tokensUsed: usage.totalTokens,
-        storedInR2: Boolean(storedOcrFile)
-      }
-    }, { flushImmediately: false });
-  }
+  scheduleD1Activity(ctx, env, {
+    userId: user.id,
+    eventType: "ocr_extract",
+    source: "document_ocr",
+    path: "/api/ocr/extract",
+    status: "ok",
+    metadata: {
+      documentType: parsed.documentType,
+      currency: parsed.currency,
+      tokensUsed: usage.totalTokens,
+      storedInR2: Boolean(storedOcrFile)
+    }
+  });
 
   return json({
     ok: true,
@@ -7602,7 +7635,7 @@ async function handleOcrExtract(request, env) {
 // ----------------------------------------------------------------------------
 // HANDLER: Social Media Assistant (/api/social/generate)
 // ----------------------------------------------------------------------------
-async function handleSocialGenerate(request, env) {
+async function handleSocialGenerate(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -7763,19 +7796,17 @@ async function handleSocialGenerate(request, env) {
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
-  if (hasD1Binding(env)) {
-    void logActivityToD1(env, {
-      userId: user.id,
-      eventType: "social_generate",
-      source: "social_assistant",
-      path: "/api/social/generate",
-      status: "ok",
-      metadata: {
-        platform: parsed.platform,
-        tokensUsed: usage.totalTokens
-      }
-    }, { flushImmediately: false });
-  }
+  scheduleD1Activity(ctx, env, {
+    userId: user.id,
+    eventType: "social_generate",
+    source: "social_assistant",
+    path: "/api/social/generate",
+    status: "ok",
+    metadata: {
+      platform: parsed.platform,
+      tokensUsed: usage.totalTokens
+    }
+  });
 
   return json({
     ok: true,
@@ -7789,7 +7820,7 @@ async function handleSocialGenerate(request, env) {
 // ----------------------------------------------------------------------------
 // HANDLER: Business Analytics (/api/analytics/report & /api/analytics/forecast)
 // ----------------------------------------------------------------------------
-async function handleAnalyticsReport(request, env) {
+async function handleAnalyticsReport(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -7971,20 +8002,18 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
-  if (hasD1Binding(env)) {
-    void logActivityToD1(env, {
-      userId: user.id,
-      eventType: "analytics_report",
-      source: "business_analytics",
-      path: "/api/analytics/report",
-      status: "ok",
-      metadata: {
-        businessType: parsed.businessType,
-        timeframe: parsed.timeframe,
-        tokensUsed: usage.totalTokens
-      }
-    }, { flushImmediately: false });
-  }
+  scheduleD1Activity(ctx, env, {
+    userId: user.id,
+    eventType: "analytics_report",
+    source: "business_analytics",
+    path: "/api/analytics/report",
+    status: "ok",
+    metadata: {
+      businessType: parsed.businessType,
+      timeframe: parsed.timeframe,
+      tokensUsed: usage.totalTokens
+    }
+  });
 
   return json({
     ok: true,
@@ -8907,7 +8936,7 @@ async function handleTeamAudit(request, env) {
 // ----------------------------------------------------------------------------
 // HANDLER: Workflow Automation (/api/workflows/run)
 // ----------------------------------------------------------------------------
-async function handleWorkflowsRun(request, env) {
+async function handleWorkflowsRun(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -8975,20 +9004,18 @@ async function handleWorkflowsRun(request, env) {
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
-  if (hasD1Binding(env)) {
-    void logActivityToD1(env, {
-      userId: user.id,
-      eventType: "workflow_run",
-      source: "workflow_automation",
-      path: "/api/workflows/run",
-      status: "ok",
-      metadata: {
-        durationMs: runResult.workflowDurationMs,
-        stepsExecuted: Array.isArray(runResult.stepsExecuted) ? runResult.stepsExecuted.length : Number(runResult.stepsExecuted) || 0,
-        tokensUsed: usage.totalTokens
-      }
-    }, { flushImmediately: false });
-  }
+  scheduleD1Activity(ctx, env, {
+    userId: user.id,
+    eventType: "workflow_run",
+    source: "workflow_automation",
+    path: "/api/workflows/run",
+    status: "ok",
+    metadata: {
+      durationMs: runResult.workflowDurationMs,
+      stepsExecuted: Array.isArray(runResult.stepsExecuted) ? runResult.stepsExecuted.length : Number(runResult.stepsExecuted) || 0,
+      tokensUsed: usage.totalTokens
+    }
+  });
 
   return json({
     ok: true,
@@ -9005,7 +9032,7 @@ async function handleWorkflowsRun(request, env) {
 // ----------------------------------------------------------------------------
 // HANDLER: Data Management (/api/data/clean)
 // ----------------------------------------------------------------------------
-async function handleDataClean(request, env) {
+async function handleDataClean(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -9071,20 +9098,18 @@ async function handleDataClean(request, env) {
   });
   if (settlement.errorResponse) return settlement.errorResponse;
 
-  if (hasD1Binding(env)) {
-    void logActivityToD1(env, {
-      userId: user.id,
-      eventType: "data_clean",
-      source: "data_management",
-      path: "/api/data/clean",
-      status: "ok",
-      metadata: {
-        originalCount: cleanResult.summary?.originalCount || 0,
-        cleanedCount: cleanResult.summary?.cleanedCount || 0,
-        tokensUsed: usage.totalTokens
-      }
-    }, { flushImmediately: false });
-  }
+  scheduleD1Activity(ctx, env, {
+    userId: user.id,
+    eventType: "data_clean",
+    source: "data_management",
+    path: "/api/data/clean",
+    status: "ok",
+    metadata: {
+      originalCount: cleanResult.summary?.originalCount || 0,
+      cleanedCount: cleanResult.summary?.cleanedCount || 0,
+      tokensUsed: usage.totalTokens
+    }
+  });
 
   return json({
     ok: true,
@@ -10983,8 +11008,10 @@ function sanitizeSessionMessages(rawMessages, userId = "") {
             const safeKey = sanitizeObjectKeyRef(userId, m.meta.imageObjectKey);
             if (safeKey) cleanMeta.imageObjectKey = safeKey;
           }
-          if (typeof m.meta.imageDownloadUrl === "string" && /^\/api\/files\/[A-Za-z0-9_-]{1,128}\/download$/.test(m.meta.imageDownloadUrl.trim())) {
+          if (typeof m.meta.imageDownloadUrl === "string" && /^\/api\/files\/(?:[A-Za-z0-9_-]{1,128}\/download|download\?key=[^&\s]+)$/.test(m.meta.imageDownloadUrl.trim())) {
             cleanMeta.imageDownloadUrl = m.meta.imageDownloadUrl.trim();
+          } else if (cleanMeta.imageObjectKey && !cleanMeta.imageFileId) {
+            cleanMeta.imageDownloadUrl = `/api/files/download?key=${encodeURIComponent(cleanMeta.imageObjectKey)}`;
           }
         }
         // Persist lightweight attachment metadata + object key only (never base64 bytes)
@@ -11004,6 +11031,7 @@ function sanitizeSessionMessages(rawMessages, userId = "") {
               if (typeof att.category === "string" && /^(ocr|pdf|image|export)$/.test(att.category)) out.category = att.category;
               if (typeof att.sizeBytes === "number" && Number.isFinite(att.sizeBytes) && att.sizeBytes > 0) out.sizeBytes = att.sizeBytes;
               if (safeId) out.downloadUrl = `/api/files/${encodeURIComponent(safeId)}/download`;
+              else if (safeKey) out.downloadUrl = `/api/files/download?key=${encodeURIComponent(safeKey)}`;
               return out;
             })
             .filter(Boolean);
@@ -11974,7 +12002,7 @@ export default {
     }
 
     if (url.pathname === "/api/crm/activities") {
-      return handleCrmActivities(request, env);
+      return handleCrmActivities(request, env, ctx);
     }
 
     if (url.pathname === "/api/crm/leads" || url.pathname.startsWith("/api/crm/leads/")) {
@@ -12000,29 +12028,27 @@ export default {
         jsonHeaders: JSON_HEADERS
       });
       if (hasD1Binding(env) && (request.method === "POST" || request.method === "DELETE") && filesRes.ok) {
-        const archiveTask = logActivityToD1(env, {
+        scheduleD1Activity(ctx, env, {
           eventType: request.method === "POST" ? "file_upload" : "file_delete",
           source: "files",
           path: url.pathname.startsWith("/api/files/") ? "/api/files/:id" : "/api/files",
           status: "ok",
           metadata: { method: request.method, statusCode: filesRes.status }
-        }, { flushImmediately: false });
-        if (ctx?.waitUntil) ctx.waitUntil(archiveTask);
-        else void archiveTask;
+        });
       }
       return filesRes;
     }
 
     if (url.pathname === "/api/ocr/extract") {
-      return handleOcrExtract(request, env);
+      return handleOcrExtract(request, env, ctx);
     }
 
     if (url.pathname === "/api/social/generate") {
-      return handleSocialGenerate(request, env);
+      return handleSocialGenerate(request, env, ctx);
     }
 
     if (url.pathname === "/api/analytics/report" || url.pathname === "/api/analytics/forecast") {
-      return handleAnalyticsReport(request, env);
+      return handleAnalyticsReport(request, env, ctx);
     }
 
     if (url.pathname === "/api/analytics/fetch-url") {
@@ -12042,11 +12068,11 @@ export default {
     }
 
     if (url.pathname === "/api/workflows/run") {
-      return handleWorkflowsRun(request, env);
+      return handleWorkflowsRun(request, env, ctx);
     }
 
     if (url.pathname === "/api/data/clean") {
-      return handleDataClean(request, env);
+      return handleDataClean(request, env, ctx);
     }
 
     if (url.pathname === "/api/credits/quote") {

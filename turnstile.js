@@ -7,18 +7,44 @@ let turnstileLoader;
 let turnstilePending = false;
 let persistentChatState = null;
 let pageshowBound = false;
+let prewarmToken = null;
+let prewarmTokenSiteKey = null;
+let prewarmTokenExpiresAt = 0;
+let prewarmInFlight = null;
+
+const TURNSTILE_SCRIPT_TIMEOUT_MS = 3000;
+const TURNSTILE_PASSIVE_TIMEOUT_MS = 3000;
+const TURNSTILE_INTERACTIVE_TIMEOUT_MS = 120000;
+const TURNSTILE_PREWARM_TTL_MS = 240000;
+
+function clearPrewarmToken() {
+    prewarmToken = null;
+    prewarmTokenSiteKey = null;
+    prewarmTokenExpiresAt = 0;
+}
+
+function consumePrewarmToken(siteKey) {
+    if (!prewarmToken || prewarmTokenSiteKey !== siteKey) return null;
+    if (Date.now() >= prewarmTokenExpiresAt) {
+        clearPrewarmToken();
+        return null;
+    }
+    const token = prewarmToken;
+    clearPrewarmToken();
+    return token;
+}
 
 function loadTurnstile() {
     if (window.turnstile?.render) return Promise.resolve(window.turnstile);
     if (!turnstileLoader) {
         turnstileLoader = new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            const timer = setTimeout(fail, 15000);
+            const timer = setTimeout(fail, TURNSTILE_SCRIPT_TIMEOUT_MS);
             function fail() {
                 clearTimeout(timer);
                 script.remove();
                 turnstileLoader = null;
-                reject(new Error('Security check unavailable. Please try again.'));
+                reject(new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.'));
             }
             script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
             script.async = true;
@@ -53,6 +79,8 @@ function hideDialogSafely(dialog, previousFocus) {
 
 /** @param {{ remove?: boolean }} [options] */
 export function resetChatTurnstile({ remove = false } = {}) {
+    clearPrewarmToken();
+    prewarmInFlight = null;
     if (!persistentChatState) return;
     const state = persistentChatState;
     if (state.activeCallbacks) {
@@ -79,6 +107,7 @@ export function resetChatTurnstile({ remove = false } = {}) {
 if (typeof window !== 'undefined') {
     window.JEVEXA_IS_TURNSTILE_ACTIVE = isTurnstilePending;
     window.JEVEXA_RESET_TURNSTILE = resetChatTurnstile;
+    window.JEVEXA_PREWARM_TURNSTILE = prewarmChatTurnstile;
     if (!pageshowBound) {
         pageshowBound = true;
         window.addEventListener('pageshow', event => {
@@ -127,18 +156,25 @@ function ensurePersistentChatDialog() {
     return persistentChatState;
 }
 
-async function requestPersistentChatToken(api, siteKey, signal) {
+async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm = false } = {}) {
     if (persistentChatState && persistentChatState.siteKey && persistentChatState.siteKey !== siteKey) {
         resetChatTurnstile({ remove: true });
     }
     const state = ensurePersistentChatDialog();
     state.siteKey = siteKey;
-    state.previousFocus = document.activeElement;
+    if (!silentPrewarm) state.previousFocus = document.activeElement;
     let interactiveShown = false;
+    let timer;
 
     const showInteractive = () => {
+        if (silentPrewarm) {
+            state.activeCallbacks?.fail('Security check requires interaction.');
+            return;
+        }
         if (!state.dialog.isConnected) return;
         interactiveShown = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => state.activeCallbacks?.fail('Security check timed out. Please try again.'), TURNSTILE_INTERACTIVE_TIMEOUT_MS);
         state.dialog.classList.remove('is-turnstile-stealth');
         state.dialog.removeAttribute('aria-hidden');
         if (!state.dialog.open) {
@@ -164,7 +200,13 @@ async function requestPersistentChatToken(api, siteKey, signal) {
         'response-field': false,
         callback: token => state.activeCallbacks?.onToken(token),
         'before-interactive-callback': () => state.activeCallbacks?.showInteractive(),
-        'after-interactive-callback': () => state.activeCallbacks?.hideInteractive(),
+        'after-interactive-callback': () => {
+            state.activeCallbacks?.hideInteractive();
+            if (!silentPrewarm) {
+                clearTimeout(timer);
+                timer = setTimeout(() => state.activeCallbacks?.fail('Security check timed out. Please try again.'), 5000);
+            }
+        },
         'error-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.'),
         'expired-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.'),
         'timeout-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.'),
@@ -173,7 +215,6 @@ async function requestPersistentChatToken(api, siteKey, signal) {
 
     return await new Promise((resolve, reject) => {
         let settled = false;
-        let timer;
 
         const settle = (fn, value) => {
             if (settled) return;
@@ -219,7 +260,10 @@ async function requestPersistentChatToken(api, siteKey, signal) {
 
         if (signal?.aborted) return cancel();
         signal?.addEventListener('abort', cancel, { once: true });
-        timer = setTimeout(() => fail(), 120000);
+        timer = setTimeout(
+            () => fail('Security check timed out. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.'),
+            TURNSTILE_PASSIVE_TIMEOUT_MS
+        );
         state.activeCallbacks = { onToken, showInteractive, hideInteractive, fail, cancel };
 
         try {
@@ -317,13 +361,56 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
     }
 }
 
+export async function prewarmChatTurnstile() {
+    const config = window.JEVEXA_SUPABASE_CONFIG;
+    if (config?.turnstileEnabled !== true || !config.turnstileSiteKey) return;
+    if (turnstilePending || prewarmInFlight || document.getElementById('securityCheckDialog')) return;
+    if (prewarmToken && prewarmTokenSiteKey === config.turnstileSiteKey && Date.now() < prewarmTokenExpiresAt) return;
+    if (persistentChatState?.rendered) return;
+
+    prewarmInFlight = (async () => {
+        try {
+            const api = await loadTurnstile();
+            if (typeof api.reset !== 'function' || typeof api.execute !== 'function') return;
+            if (turnstilePending || persistentChatState?.rendered) return;
+            turnstilePending = true;
+            try {
+                const token = await requestPersistentChatToken(api, config.turnstileSiteKey, undefined, { silentPrewarm: true });
+                if (typeof token === 'string' && token.trim() && token.length <= 2048) {
+                    prewarmToken = token;
+                    prewarmTokenSiteKey = config.turnstileSiteKey;
+                    prewarmTokenExpiresAt = Date.now() + TURNSTILE_PREWARM_TTL_MS;
+                }
+            } finally {
+                turnstilePending = false;
+            }
+        } catch {
+            // Silent pre-warm failure; interactive Send will run normally with explicit error feedback.
+        } finally {
+            prewarmInFlight = null;
+        }
+    })();
+    return prewarmInFlight;
+}
+
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 export async function requestTurnstileToken(action, signal) {
     if (signal?.aborted) throw new Error('Security check cancelled.');
     const config = window.JEVEXA_SUPABASE_CONFIG;
     const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
-    if (!config.turnstileSiteKey || turnstilePending || document.getElementById('securityCheckDialog')) {
+    if (!config.turnstileSiteKey || document.getElementById('securityCheckDialog')) {
+        throw new Error('Security check unavailable. Please try again.');
+    }
+    if (action === 'chat') {
+        if (prewarmInFlight) {
+            try { await prewarmInFlight; } catch { /* fall through */ }
+            if (signal?.aborted) throw new Error('Security check cancelled.');
+        }
+        const readyToken = consumePrewarmToken(config.turnstileSiteKey);
+        if (readyToken) return readyToken;
+    }
+    if (turnstilePending) {
         throw new Error('Security check unavailable. Please try again.');
     }
     turnstilePending = true;

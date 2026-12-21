@@ -5613,8 +5613,26 @@
             ...(att.type?.startsWith('image/') && isValidGeneratedImageDataUrl(att.data) ? { previewUrl: att.data } : {})
         }));
         const requestId = createRequestId();
-        const timing = {};
+        const timing = { submitMs: 0 };
         const elapsed = () => Math.round(performance.now() - started);
+        const debugTimingEnabled = (() => {
+            try {
+                return Boolean(
+                    window.JEVEXA_DEBUG_CHAT === true
+                    || localStorage.getItem('jevexa_debug') === '1'
+                    || /[?&]debug=1\b/.test(location.search)
+                );
+            } catch {
+                return false;
+            }
+        })();
+        const logPhase = (phase, ms = elapsed()) => {
+            timing[phase] = ms;
+            try { window.__JEVEXA_LAST_CHAT_TIMING = { ...timing }; } catch (_) {}
+            if (debugTimingEnabled) {
+                console.debug('[jevexa-chat-timing]', phase, `${ms}ms`, { requestId });
+            }
+        };
         const preferences = { thinkingLevel: thinkingSelect?.value || 'off', webSearch: webSearchEnabled, stream: chatCustomSettings.streamReplies !== false };
         const userMeta = {
             clientId: requestId,
@@ -5667,11 +5685,14 @@
         const showDispatch = () => {
             const pill = messages?.querySelector('.is-sending .chat-send-status-pill');
             if (pill) pill.textContent = 'Sending…';
-            timing.dispatchMs = elapsed();
+            setStatus('Sending…');
+            logPhase('fetchStart');
+            timing.dispatchMs = timing.fetchStart;
         };
         const acknowledge = () => {
             if (conversation[userMsgIndex]?.meta?.clientId !== requestId) return;
-            timing.headersMs = elapsed() - timing.dispatchMs;
+            logPhase('firstByte');
+            timing.headersMs = timing.firstByte - timing.dispatchMs;
             setUserMessageSendStatus(userMsgIndex, 'sent');
         };
         const reportTiming = server => {
@@ -5940,11 +5961,19 @@
             }
             const verification = new AbortController();
             activeChatAbortController = verification;
+            let verifyStatusTimer = null;
             try {
-                setStatus('Waiting for security verification…');
+                verifyStatusTimer = setTimeout(() => {
+                    if (activeChatRequestId === requestId && !verification.signal.aborted) {
+                        setStatus('Waiting for security verification…');
+                    }
+                }, 120);
                 const verificationStart = elapsed();
                 turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE('chat', verification.signal);
-                timing.verificationMs = elapsed() - verificationStart;
+                clearTimeout(verifyStatusTimer);
+                verifyStatusTimer = null;
+                logPhase('tokenReady');
+                timing.verificationMs = timing.tokenReady - verificationStart;
                 if (activeChatRequestId !== requestId) return;
                 if (!turnstileToken || verification.signal.aborted) {
                     removeTyping();
@@ -5981,6 +6010,7 @@
                 releaseComposerLock();
                 return;
             } finally {
+                if (verifyStatusTimer) clearTimeout(verifyStatusTimer);
                 if (activeChatAbortController === verification) activeChatAbortController = null;
             }
         }
@@ -6107,7 +6137,8 @@
                     onToken: (delta) => {
                         if (currentAbortController.signal.aborted) return;
                         if (!streamBubble) {
-                            timing.firstTokenMs = elapsed();
+                            logPhase('firstToken');
+                            timing.firstTokenMs = timing.firstToken;
                             timing.requestToFirstTokenMs = timing.firstTokenMs - timing.dispatchMs;
                             removeTyping();
                             if (conversation[userMsgIndex]?.meta?.sendStatus === 'sending') {
@@ -6521,9 +6552,15 @@
         updateComposerCreditEstimate();
     });
 
-    // Warm the same static resources as the loader. Verification still runs once per send.
-    input?.addEventListener('input', () => {
-        if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true || window.turnstile?.render) return;
+    // Warm Turnstile script and pre-execute a single-use passive token on focus/input
+    // so Send never blocks on cold widget boot.
+    const triggerTurnstilePrewarm = () => {
+        if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return;
+        if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
+            void window.JEVEXA_PREWARM_TURNSTILE();
+            return;
+        }
+        if (window.turnstile?.render) return;
         for (const [rel, href] of [
             ['modulepreload', '/assets/js/turnstile.min.js?v=r36-20261221'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
@@ -6534,7 +6571,9 @@
             link.href = href;
             document.head.appendChild(link);
         }
-    }, { once: true });
+    };
+    input?.addEventListener('focus', triggerTurnstilePrewarm, { once: true });
+    input?.addEventListener('input', triggerTurnstilePrewarm, { once: true });
 
     function resizeChatInput() {
         if (!input || !input.clientWidth) return;

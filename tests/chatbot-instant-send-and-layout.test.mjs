@@ -70,6 +70,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
   let guestMode = false;
   let guestRequests = 0;
   let shouldFailNext = false;
+  let shouldFailTurnstileNext = false;
   let currentBalance = 1500;
 
   const mockSupabase = `
@@ -115,7 +116,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     if (u.pathname === "/api/guest/chat") {
       guestRequests++;
       res.writeHead(200, { "Content-Type": "application/json" });
-      return res.end(JSON.stringify(guestRequests === 1 ? { reply: "Guest verified", triesUsed: 1 } : {}));
+      return res.end(JSON.stringify(guestRequests === 2 ? {} : { reply: "Guest verified", triesUsed: guestRequests }));
     }
     if (u.pathname === "/api/chat/sessions" || u.pathname === "/api/chat/memories") {
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -141,6 +142,11 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         shouldFailNext = false;
         res.writeHead(503, { "Content-Type": "application/json" });
         return res.end(JSON.stringify({ error: "Upstream temporarily busy", released: true }));
+      }
+      if (shouldFailTurnstileNext) {
+        shouldFailTurnstileNext = false;
+        res.writeHead(403, { "Content-Type": "application/json" });
+        return res.end(JSON.stringify({ error: "Security verification expired. Please refresh and try again.", code: "turnstile_failed" }));
       }
       currentBalance = Number((currentBalance - 0.1).toFixed(1));
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
@@ -229,6 +235,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       [768, 1024, false],
       [1024, 768, false],
       [1280, 720, false],
+      [1440, 900, false],
       [1366, 768, false],
       [1600, 900, false],
       [1920, 1080, false]
@@ -244,10 +251,16 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         const dr = dock.getBoundingClientRect();
         const tr = input.getBoundingClientRect();
         const controls = [...toolbar.querySelectorAll('button')].filter(b => b.offsetParent !== null);
+        const tabs = win.querySelector('.studio-tabs');
+        const tabsVisible = getComputedStyle(tabs).display !== 'none';
+        const tabRects = [...tabs.children].filter(el => getComputedStyle(el).display !== 'none')
+          .map(el => el.getBoundingClientRect());
         const minTouch = Math.min(...controls.map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height)));
         return {
           overflowX: document.documentElement.scrollWidth > window.innerWidth + 1 || win.scrollWidth > win.clientWidth + 1 || main.scrollWidth > main.clientWidth + 1,
           controlOverflow: toolbar.scrollWidth > toolbar.clientWidth + 1,
+          tabsFit: !tabsVisible || (tabs.scrollWidth <= tabs.clientWidth + 1 &&
+            tabRects.every(r => r.left >= tabs.getBoundingClientRect().left - 1 && r.right <= tabs.getBoundingClientRect().right + 1)),
           sidebarW: Math.round(document.getElementById('chatSidebar').getBoundingClientRect().width),
           dockH: Math.round(dr.height),
           toolbarRow: Math.round(toolbar.getBoundingClientRect().height),
@@ -286,6 +299,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       assert.equal(m.hiddenSend, false);
       assert.equal(m.overflowX, false, `No horizontal overflow at ${w}x${h}`);
       assert.equal(m.controlOverflow, false, `No toolbar overflow at ${w}x${h}`);
+      assert.equal(m.tabsFit, true, `Workspace tabs fit in one row at ${w}x${h}`);
       assert.ok(m.textareaH >= 40 && m.textareaH <= 54, `Compact textarea height at ${w}x${h}: got ${m.textareaH}px`);
       assert.ok(m.bottomGap <= 56, `Lower composer dock gap at ${w}x${h}: got ${m.bottomGap}px`);
       if (mobile) {
@@ -358,7 +372,10 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       let tFetch = null;
       const origFetch = window.fetch;
       window.fetch = function(url) {
-        if (String(url).includes('/api/chat') && tFetch === null) tFetch = performance.now() - t0;
+        if (String(url).includes('/api/chat') && tFetch === null) {
+          tFetch = performance.now() - t0;
+          window.__sendPillAtFetch = document.querySelector('#chatMessages .is-sending .chat-send-status-pill')?.textContent || null;
+        }
         return origFetch.apply(this, arguments);
       };
       inp.value = 'Hello instant send!';
@@ -381,6 +398,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       window.fetch = origFetch;
       return {
         ...syncSnap,
+        pillAtFetch: window.__sendPillAtFetch,
         fetchMs: tFetch !== null ? Number(tFetch.toFixed(2)) : null,
         bubbleCountAfter: document.querySelectorAll('#chatMessages .message.user').length,
         stopped: !document.getElementById('chatSend').classList.contains('chat-stop-btn'),
@@ -394,6 +412,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.equal(sendRes.typingVisibleSync, true, "Thinking indicator must show synchronously on Enter");
     assert.ok(sendRes.bubbleSyncMs < 50, `Bubble rendered synchronously without blocking (got ${sendRes.bubbleSyncMs}ms; headless jitter budget 50ms)`);
     assert.ok(sendRes.fetchMs !== null && sendRes.fetchMs < 35, `fetch('/api/chat') dispatched promptly without blocking awaits (got ${sendRes.fetchMs}ms)`);
+    assert.equal(sendRes.pillAtFetch, "Sending…", "Preparing state clears as soon as the fetch starts");
     console.log("INSTANT_SEND_METRICS:", JSON.stringify({
       bubbleSyncMs: sendRes.bubbleSyncMs,
       fetchMs: sendRes.fetchMs,
@@ -445,6 +464,30 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.equal(retryRes.userCountAfter, retryRes.userCountBefore, "Retry must not duplicate the failed user message");
     assert.equal(retryRes.lastUserText, "Retry me after 503");
     assert.equal(retryRes.lastStatus, "sent", "Retried message settles as sent");
+
+    shouldFailTurnstileNext = true;
+    const securityFail = await cdp.eval(`(async () => {
+      const input = document.getElementById('chatInput');
+      input.value = 'Retry an expired security token';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await new Promise(r => setTimeout(r, 180));
+      const notice = document.getElementById('chatTurnstileNotice');
+      return {
+        visible: !notice.hidden,
+        text: document.getElementById('chatTurnstileNoticeText').textContent,
+        retry: document.getElementById('chatTurnstileRetry').textContent.trim(),
+        failed: Boolean(document.querySelector('#chatMessages .message.user.is-failed'))
+      };
+    })()`);
+    assert.equal(securityFail.visible, true);
+    assert.match(securityFail.text, /security verification expired/i);
+    assert.equal(securityFail.retry, 'Retry');
+    assert.equal(securityFail.failed, true);
+    await cdp.eval(`(async () => {
+      document.getElementById('chatTurnstileRetry').click();
+      await new Promise(r => setTimeout(r, 350));
+    })()`);
+    assert.equal(await cdp.eval(`document.getElementById('chatTurnstileNotice').hidden`), true);
 
     // 4. Slow Turnstile (250ms) still renders optimistic bubble synchronously in <16ms
     const slowTsRes = await cdp.eval(`(async () => {
@@ -559,6 +602,39 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.deepEqual(guest, { earlyTimer:false, apiTimer:true, delivered:true,
       draft:'Recover incomplete response', failed:true, stuck:false });
     assert.equal(guestRequests, 2);
+
+    const guestSecurity = await cdp.eval(`(async () => {
+      const input = document.getElementById('chatInput');
+      document.getElementById('toast')?.classList.remove('show');
+      window.JEVEXA_REQUEST_TURNSTILE = async () => {
+        throw new Error('Security check timed out. Please try again.');
+      };
+      input.value = 'Guest security retry';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await new Promise(r => setTimeout(r, 180));
+      const notice = document.getElementById('chatTurnstileNotice');
+      const beforeRetry = {
+        visible: !notice.hidden,
+        message: document.getElementById('chatTurnstileNoticeText').textContent,
+        restoredDraft: input.value,
+        toastVisible: document.getElementById('toast')?.classList.contains('show') || false
+      };
+      window.JEVEXA_REQUEST_TURNSTILE = async () => 'guest-retry-token';
+      document.getElementById('chatTurnstileRetry').click();
+      await new Promise(r => setTimeout(r, 350));
+      return {
+        ...beforeRetry,
+        clearedAfterRetry: document.getElementById('chatTurnstileNotice').hidden,
+        replyShown: document.getElementById('chatMessages').textContent.includes('Guest verified')
+      };
+    })()`);
+    assert.equal(guestSecurity.visible, true);
+    assert.match(guestSecurity.message, /security check timed out/i);
+    assert.equal(guestSecurity.restoredDraft, 'Guest security retry');
+    assert.equal(guestSecurity.toastVisible, false);
+    assert.equal(guestSecurity.clearedAfterRetry, true);
+    assert.equal(guestSecurity.replyShown, true);
+    assert.equal(guestRequests, 3);
   } finally {
     cdp.close();
     chrome.kill();

@@ -44,6 +44,9 @@
     const fileInput = document.getElementById('chatFileInput');
     const attachButton = document.getElementById('chatAttachButton');
     const attachmentList = document.getElementById('chatAttachmentList');
+    const turnstileNotice = document.getElementById('chatTurnstileNotice');
+    const turnstileNoticeText = document.getElementById('chatTurnstileNoticeText');
+    const turnstileRetryButton = document.getElementById('chatTurnstileRetry');
     const warmingMessage = 'AI assistant is warming up — please try again shortly.';
     // Only application-generated notices are filtered. Never rewrite a user's prompt or an answer.
     function publicChatNotice(value) {
@@ -61,6 +64,19 @@
             return 'Could not connect to Jevexa AI. Your message is back in the composer; check your connection and try again.';
         }
         return publicChatNotice(detail) || fallback;
+    }
+    function isTurnstileError(error) {
+        return error?.payload?.code === 'turnstile_failed'
+            || /security (?:check|verification)/i.test(String(error?.message || ''));
+    }
+    function showTurnstileNotice(message) {
+        if (!turnstileNotice || !turnstileNoticeText) return;
+        turnstileNoticeText.textContent = message;
+        turnstileNotice.hidden = false;
+    }
+    function clearTurnstileNotice() {
+        if (turnstileNotice) turnstileNotice.hidden = true;
+        if (turnstileNoticeText) turnstileNoticeText.textContent = '';
     }
     const maxRenderedMessages = 32;
     let sending = false;
@@ -5594,6 +5610,8 @@
             }
         }
 
+        clearTurnstileNotice();
+
         // --- SYNCHRONOUS OPTIMISTIC SEND COMMIT (same tick, zero awaits) ---
         const attachments = rawAttachments;
         const displayText = text || `Attached: ${attachments.map(item => item.name).join(', ')}`;
@@ -5683,6 +5701,7 @@
         timing.insertMs = elapsed();
         requestAnimationFrame(() => { timing.frameMs = elapsed(); });
         const showDispatch = () => {
+            clearTurnstileNotice();
             const pill = messages?.querySelector('.is-sending .chat-send-status-pill');
             if (pill) pill.textContent = 'Sending…';
             setStatus('Sending…');
@@ -5850,8 +5869,10 @@
                 const recoveryMessage = getChatRecoveryMessage(err, 'Guest preview unavailable. Please try again.');
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: recoveryMessage, retryPrompt: retryPromptText });
                 restoreDraftIfEmpty();
-                setStatus(recoveryMessage, true);
-                window.showToast?.(recoveryMessage);
+                const turnstileFailure = isTurnstileError(err);
+                setStatus(recoveryMessage, !turnstileFailure);
+                if (turnstileFailure) showTurnstileNotice(recoveryMessage);
+                else window.showToast?.(recoveryMessage);
             } finally {
                 clearTimeout(guestTimer);
                 if (activeChatAbortController === guestCtrl) {
@@ -5998,9 +6019,10 @@
                 if (activeChatRequestId !== requestId) return;
                 if (!verification.signal.aborted) {
                     const secMsg = error?.message?.startsWith('Security check ') ? error.message : 'Security check unavailable. Please try again.';
-                    setStatus(secMsg, true);
+                    setStatus(secMsg);
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: secMsg, retryPrompt: retryPromptText });
                     restoreDraftIfEmpty();
+                    showTurnstileNotice(secMsg);
                 } else {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Security check cancelled.', retryPrompt: retryPromptText });
                     restoreDraftIfEmpty();
@@ -6425,6 +6447,14 @@
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Insufficient credits.', retryPrompt: retryPromptText });
                     setStatus(error.message, true);
                     appendMessage(error.message);
+                } else if (isTurnstileError(error)) {
+                    const message = error.payload?.code === 'turnstile_failed'
+                        ? 'Security verification expired. Please retry the security check.'
+                        : (error.message || 'Security verification is temporarily unavailable. Please try again.');
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
+                    setStatus(message);
+                    showTurnstileNotice(message);
+                    restoreDraftIfEmpty();
                 } else if (error.status === 403 && error.payload?.code === 'tier_required') {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Plan upgrade required.', retryPrompt: retryPromptText });
                     setStatus(error.message, true);
@@ -6528,6 +6558,13 @@
         listenerOptions: true
     });
 
+    bindSafe(turnstileRetryButton, 'click', () => {
+        const failedRow = [...(messages?.querySelectorAll('.message.user.is-failed') || [])].pop();
+        const retryButton = failedRow?.querySelector('[data-chat-action="retry-user"]');
+        if (retryButton) retryButton.click();
+        else if (input?.value.trim()) handleSend();
+    });
+
     document.addEventListener('keydown', event => {
         if (event.target !== input || event.key !== 'Enter') return;
         if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229) return;
@@ -6562,7 +6599,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r36-20261221'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r37-20261221'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

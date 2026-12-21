@@ -1353,7 +1353,7 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
       redirect: "error",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ secret, response: provided, ...(ip ? { remoteip: ip } : {}) }),
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(10000)
     });
     if (!verifyRes.ok) return { ok: false, unavailable: true };
     const result = await verifyRes.json().catch(() => null);

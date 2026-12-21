@@ -380,7 +380,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
             } else {
               storedOpts.callback('fresh-tok-' + current);
             }
-          }, 15);
+          }, window.__tsEvents.delayMs || 15);
         },
         remove() {
           window.__tsEvents.removes++;
@@ -444,6 +444,17 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
     assert.match(afterThree.statusText, /^Core Engine\s+Used credit:\s*0\.1\s+Remaining credit:\s*149\.7$/);
     assert.deepEqual(sentTokens, ["fresh-tok-1", "fresh-tok-2", "fresh-tok-3"]);
 
+    const delayedToken = await cdp.eval(`(async () => {
+      window.__tsEvents.mode = 'delayed';
+      window.__tsEvents.delayMs = 3250;
+      const started = Date.now();
+      const token = await window.JEVEXA_REQUEST_TURNSTILE('chat');
+      return { token, elapsed: Date.now() - started };
+    })()`);
+    assert.equal(delayedToken.token, "fresh-tok-4", "A valid challenge taking longer than 3 seconds remains usable");
+    assert.ok(delayedToken.elapsed >= 3000);
+    await cdp.eval(`window.__tsEvents.delayMs = 15`);
+
     // 3. Trigger genuine interactive challenge via before-interactive-callback -> opens modal, then closes on completion
     const interactiveRes = await cdp.eval(`(async () => {
       window.__tsEvents.mode = 'interactive';
@@ -455,7 +466,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
         closedAfter: !dlg.open && dlg.classList.contains('is-turnstile-stealth')
       };
     })()`);
-    assert.equal(interactiveRes.tok, "fresh-tok-4");
+    assert.equal(interactiveRes.tok, "fresh-tok-5");
     assert.equal(interactiveRes.openedInteractively, 1);
     assert.equal(interactiveRes.closedAfter, true);
 
@@ -470,7 +481,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
       return { expiredRejected, nextTok, tokenLeaked: storageDump.includes('fresh-tok-') };
     })()`);
     assert.equal(recoveryRes.expiredRejected, true);
-    assert.equal(recoveryRes.nextTok, "fresh-tok-6");
+    assert.equal(recoveryRes.nextTok, "fresh-tok-7");
     assert.equal(recoveryRes.tokenLeaked, false);
   } finally {
     cdp.close();

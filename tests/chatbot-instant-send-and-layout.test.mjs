@@ -248,6 +248,11 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         return {
           overflowX: document.documentElement.scrollWidth > window.innerWidth + 1 || win.scrollWidth > win.clientWidth + 1 || main.scrollWidth > main.clientWidth + 1,
           controlOverflow: toolbar.scrollWidth > toolbar.clientWidth + 1,
+          sidebarW: Math.round(document.getElementById('chatSidebar').getBoundingClientRect().width),
+          dockH: Math.round(dr.height),
+          cardCount: document.querySelectorAll('#chatWelcomeChips .studio-card').length,
+          logoLoaded: document.querySelector('.studio-logo')?.naturalWidth > 0,
+          hiddenSend: document.getElementById('chatSend').getBoundingClientRect().right > innerWidth,
           textareaH: Math.round(tr.height),
           bottomGap: Math.round(window.innerHeight - dr.bottom),
           minTouch: Math.round(minTouch)
@@ -265,6 +270,11 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         })()`);
         assert.ok(fits, name + ' selector at ' + w);
       }
+      if (w >= 1024) assert.equal(m.sidebarW, 260, 'Default sidebar at ' + w);
+      if (w >= 1280) assert.ok(m.dockH >= 110 && m.dockH <= 145, 'Composer at ' + w + ': ' + m.dockH);
+      assert.equal(m.cardCount, 5);
+      assert.equal(m.logoLoaded, true);
+      assert.equal(m.hiddenSend, false);
       assert.equal(m.overflowX, false, `No horizontal overflow at ${w}x${h}`);
       assert.equal(m.controlOverflow, false, `No toolbar overflow at ${w}x${h}`);
       assert.ok(m.textareaH >= 44 && m.textareaH <= 54, `Compact textarea height at ${w}x${h}: got ${m.textareaH}px`);
@@ -273,6 +283,32 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         assert.ok(m.minTouch >= 44, `Touch targets >= 44px on mobile ${w}x${h}: got ${m.minTouch}px`);
       }
     }
+
+    const studio = await cdp.eval(`(() => {
+      const get = selector => document.querySelector(selector);
+      get('.studio-card[data-studio="build"]').click();
+      const input = get('#chatInput');
+      const draft = input.value;
+      input.value = '';
+      get('.studio-card[data-studio="research"]').click();
+      const research = input.value;
+      input.value = '';
+      get('[data-selector="tier"]').click();
+      const menu = get('#chatTierOptions');
+      const rect = menu.getBoundingClientRect();
+      const anchored = rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+      get('#chatTierOptions [data-value="pro"]').click();
+      const tier = get('#chatTier').value;
+      const selected = get('#chatTierValue').textContent;
+      const mirror = get('[data-selector="tier"]').textContent;
+      return { draft, research, anchored, tier, selected, mirror };
+    })()`);
+    assert.match(studio.draft, /application/);
+    assert.match(studio.research, /Research/);
+    assert.equal(studio.anchored, true);
+    assert.equal(studio.tier, 'pro');
+    assert.match(studio.selected, /Pro Engine/);
+    assert.match(studio.mirror, /Jevexa Pro/);
 
     // 2. Signed-in instant optimistic send, Shift+Enter, IME guard, double-submit guard
     await loadChat(1366, 768, false);
@@ -465,6 +501,18 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.equal(settings.thinking, 'low');
     assert.ok(settings.reply, 'Request honors the persisted thinking and streaming settings');
     assert.match(settings.timing, /headers/);
+
+    const recent = await cdp.eval(`(async () => {
+      document.getElementById('chatNewConversation').click();
+      await new Promise(r => setTimeout(r, 150));
+      const entry = document.querySelector('#studioRecentList .studio-row');
+      if (!entry) return null;
+      entry.querySelector('[aria-haspopup]').click();
+      const menu = Boolean(document.querySelector('.chat-history-dropdown-menu'));
+      entry.querySelector('button').click();
+      return {menu, restored:document.getElementById('chatMessages').textContent.includes('Check settings')};
+    })()`);
+    assert.deepEqual(recent, { menu:true, restored:true });
 
     guestMode = true;
     await cdp.eval("localStorage.clear()");

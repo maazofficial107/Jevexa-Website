@@ -535,13 +535,19 @@
                 value.dataset.compact = selected?.dataset.shortLabel || value.textContent;
             }
         }
+        const mirror = document.querySelector('[data-selector="' + name + '"] span');
+        if (mirror) mirror.textContent = name === 'tier'
+            ? selected?.querySelector('.chat-option-sub')?.textContent.split(' · ')[0] || 'Core Engine'
+            : 'Thinking · ' + value.textContent;
+        const engine = document.getElementById('studioEngine');
+        if (name === 'tier' && engine) engine.textContent = value.textContent;
         control.trigger.setAttribute('aria-label', `${control.label}: ${selected?.dataset.label || 'Choose'}`);
     }
 
     function positionChatSelectMenu(name) {
         const control = selectorControls[name];
         if (!control?.menu || !control.trigger || control.menu.hidden) return;
-        const triggerRect = control.trigger.getBoundingClientRect();
+        const triggerRect = (control.anchor || control.trigger).getBoundingClientRect();
         const vw = (window.visualViewport ? window.visualViewport.width : window.innerWidth) || 360;
         const vh = (window.visualViewport ? window.visualViewport.height : window.innerHeight) || 640;
         const vTop = (window.visualViewport ? window.visualViewport.offsetTop : 0) || 0;
@@ -604,7 +610,10 @@
         if (!control?.menu || !control.trigger) return;
         control.menu.hidden = true;
         control.trigger.setAttribute('aria-expanded', 'false');
-        if (returnFocus) control.trigger.focus({ preventScroll: true });
+        const anchor = control.anchor || control.trigger;
+        anchor.setAttribute('aria-expanded', 'false');
+        control.anchor = null;
+        if (returnFocus) anchor.focus({ preventScroll: true });
     }
 
     function closeOtherSelectors(exceptName) {
@@ -613,10 +622,12 @@
         });
     }
 
-    function openSelector(name, focusSelected = true) {
+    function openSelector(name, focusSelected = true, anchor = null) {
         const control = selectorControls[name];
         if (!control?.menu || !control.trigger) return;
         closeOtherSelectors(name);
+        control.anchor = anchor;
+        anchor?.setAttribute('aria-expanded', 'true');
         control.menu.hidden = false;
         control.trigger.setAttribute('aria-expanded', 'true');
         positionChatSelectMenu(name);
@@ -721,7 +732,7 @@
     Object.keys(selectorControls).forEach(wireCustomSelector);
     function handleOutsideSelectClick(event) {
         const target = event.target instanceof Element ? event.target : null;
-        if (target?.closest('.chat-select, .chat-select-menu')) return;
+        if (target?.closest('.chat-select, .chat-select-menu, [data-selector]')) return;
         Object.keys(selectorControls).forEach(name => closeSelector(name));
     }
     document.addEventListener('pointerdown', handleOutsideSelectClick, { capture: true, passive: true });
@@ -767,14 +778,6 @@
     }
 
     function updateChatWelcome(user = (typeof currentUser !== 'undefined' ? currentUser : null)) {
-        const title = document.getElementById('chatWelcomeTitle');
-        if (!title || conversation.length) return;
-        const fullName = typeof user?.user_metadata?.full_name === 'string'
-            ? user.user_metadata.full_name.trim()
-            : '';
-        const emailPrefix = typeof user?.email === 'string' ? user.email.split('@')[0].trim() : '';
-        const name = fullName.split(/\s+/)[0] || emailPrefix || 'there';
-        title.textContent = user ? 'Welcome, ' + name : 'Welcome to Jevexa AI';
         updateSidebarProfile(user);
     }
 
@@ -1192,6 +1195,11 @@
             e.preventDefault();
             e.stopPropagation();
             closeChatMenu();
+            if (triggerBtn.closest('.studio-row')) {
+                showHistorySearch();
+                document.getElementById('chatHistorySearch').value = '';
+                document.querySelector('#chatSidebarViewTabs [data-chat-view="active"]')?.click();
+            }
             renamingSessionId = session.id;
             renderChatHistory();
         }, { debounceMs: 0 });
@@ -1338,7 +1346,66 @@
         });
     }
 
+    function showHistorySearch() {
+        const win = document.getElementById('chatbotWindow');
+        if (win.dataset.sidebarMinimized === 'true') document.getElementById('chatSidebarExpandBtn').click();
+        if (window.innerWidth < 768 && !win.classList.contains('chat-history-open')) {
+            document.getElementById('chatSidebarDrawerBtn').click();
+        }
+        document.getElementById('chatHistorySearch')?.focus();
+    }
+
+    function renderRecentConversations() {
+        const list = document.getElementById('studioRecentList');
+        if (!list) return;
+        const recent = chatSessions.filter(s => !s.archived && s.messages?.length)
+            .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
+        list.replaceChildren();
+        if (!recent.length) {
+            const empty = document.createElement('p');
+            empty.textContent = activeAuthUserId ? 'Start a chat to see your conversations here.'
+                : 'Sign in to save your conversations and pick up where you left off.';
+            list.append(empty);
+            return;
+        }
+        for (const session of recent) {
+            const row = document.createElement('div');
+            row.className = 'studio-row chat-history-menu-wrap';
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.innerHTML = '<i class="fas fa-message" aria-hidden="true"></i><span><strong></strong><small></small></span><time></time>';
+            open.querySelector('strong').textContent = session.title || 'New chat';
+            open.querySelector('small').textContent = session.messages.at(-1)?.text?.slice(0, 120) || '';
+            const date = new Date(session.updatedAt);
+            if (Number.isFinite(date.getTime())) {
+                const time = open.querySelector('time');
+                time.dateTime = date.toISOString();
+                time.textContent = formatMessageTimestamp(date.getTime());
+            }
+            open.addEventListener('click', () => selectChatSession(session.id));
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'chat-history-menu-btn';
+            more.setAttribute('aria-label', 'Chat actions for ' + (session.title || 'chat'));
+            more.setAttribute('aria-haspopup', 'menu');
+            more.setAttribute('aria-expanded', 'false');
+            more.innerHTML = '<i class="fas fa-ellipsis" aria-hidden="true"></i>';
+            more.addEventListener('click', e => {
+                e.stopPropagation();
+                const wasOpen = openMenuSessionId === session.id;
+                closeChatMenu();
+                if (wasOpen) return;
+                openMenuSessionId = session.id;
+                more.setAttribute('aria-expanded', 'true');
+                renderDropdownMenu(session, more, row);
+            });
+            row.append(open, more);
+            list.append(row);
+        }
+    }
+
     function renderChatHistory() {
+        renderRecentConversations();
         // Clean up any stale floating portal menus
         document.querySelectorAll('.chat-history-dropdown-menu').forEach(el => el.remove());
 
@@ -2459,7 +2526,7 @@
         if (!resizer || !chatbotWin) return;
 
         const MIN_WIDTH = 220;
-        const DEFAULT_WIDTH = 290;
+        const DEFAULT_WIDTH = 260;
         const getMaxWidth = () => Math.min(480, Math.floor(window.innerWidth * 0.45));
 
         const applyWidth = value => {
@@ -2663,6 +2730,62 @@
         }
 
         updateViewport();
+    }
+
+    function initStudioNavigation() {
+        const win = document.getElementById('chatbotWindow');
+        const full = win.querySelector('[data-studio="fullscreen"]');
+        if (full) full.hidden = !document.fullscreenEnabled;
+        const starters = {
+            build: 'Help me build an application. Start with the requirements, then propose a working prototype. My idea is ',
+            research: 'Research this topic, separate evidence from assumptions and identify sources to verify: ',
+            project: 'Create a project brief with requirements, milestones and acceptance tests for ',
+            agent: 'Design an AI agent with tools, safeguards and a test plan for '
+        };
+        win.querySelectorAll('[data-selector]').forEach(button => {
+            button.addEventListener('click', () => {
+                const name = button.dataset.selector;
+                if (selectorControls[name].menu.hidden) openSelector(name, true, button);
+                else closeSelector(name, true);
+            });
+        });
+        win.querySelectorAll('[data-studio]').forEach(button => {
+            button.addEventListener('click', async event => {
+                const action = button.dataset.studio;
+                if (action === 'history') {
+                    event.stopPropagation();
+                    showHistorySearch();
+                    return;
+                }
+                if (win.classList.contains('chat-history-open')) document.getElementById('chatSidebarClose').click();
+                if (action === 'fullscreen') {
+                    try {
+                        if (document.fullscreenElement) await document.exitFullscreen();
+                        else await win.requestFullscreen();
+                    } catch { notifyChat('Fullscreen is unavailable in this browser.', { isError: true }); }
+                } else if (action === 'models') {
+                    openSelector('tier');
+                } else if (action === 'knowledge') {
+                    document.getElementById('chatToolPanel')?.showPopover();
+                } else if (action === 'attach') {
+                    button.closest('[popover]')?.hidePopover();
+                    attachButton?.click();
+                } else if (action === 'memory') {
+                    button.closest('[popover]')?.hidePopover();
+                    document.getElementById('chatHeaderSettingsBtn')?.click();
+                    document.querySelector('.chat-custom-tab[data-tab="memory"]')?.click();
+                } else {
+                    const starter = starters[action];
+                    if (starter && !input.value.startsWith(starter)) {
+                        input.value = starter + input.value;
+                        input.dispatchEvent(new Event('input'));
+                    }
+                    input.focus({ preventScroll: true });
+                }
+            });
+        });
+        document.getElementById('chatEmptyState')?.addEventListener('scroll', closeChatMenu, { passive: true });
+        renderRecentConversations();
     }
 
     function initChatSidebarDrawer() {
@@ -4060,7 +4183,17 @@
 
     function applyBotMetaStatus(content, meta) {
         if (!content || !meta) return;
-        content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip').forEach(el => el.remove());
+        content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip, .studio-route, .chat-capability-notice').forEach(el => el.remove());
+        // Provider routing is automatic. Only label the route the Worker actually reported.
+        if (meta.providerUsed || meta.actualModelUsed) {
+            const route = document.createElement('small');
+            route.className = 'studio-route';
+            const depth = selectorOptions('thinking').find(option => option.dataset.value === meta.thinkingLevel);
+            route.textContent = [meta.modelName, meta.providerUsed, meta.actualModelUsed,
+                depth && 'Thinking ' + depth.dataset.label, meta.fallbackUsed && 'Fallback']
+                .filter(value => typeof value === 'string' && value).join(' · ');
+            content.append(route);
+        }
 
         const extracted = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(meta, {
             fallbackToLiveBalance: !meta._fromHistory
@@ -5651,7 +5784,7 @@
                 const guestNote = rem > 0
                     ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
                     : 'Last free guest try used · Sign up for 100 free credits';
-                const botMeta = { tier: 'lite', modelName: 'Core Engine', creditsUsed: 0, note: guestNote };
+                const botMeta = { tier: 'lite', modelName: 'Core Engine', providerUsed: payload.providerUsed, creditsUsed: 0, note: guestNote };
                 conversation.push({ role: 'assistant', text: replyText, meta: botMeta });
                 trimConversationToMax(100);
                 appendMessage(replyText, false, conversation.length - 1, botMeta);
@@ -6002,6 +6135,8 @@
                 if (usedCreditsMeta !== null && usedCreditsMeta >= 0) replyMeta.creditsUsed = usedCreditsMeta;
                 if (remaining !== null && remaining >= 0) replyMeta.remainingCredits = remaining;
                 if (resolvedMeta.tier) replyMeta.tier = resolvedMeta.tier;
+                if (typeof result?.providerUsed === 'string') replyMeta.providerUsed = result.providerUsed;
+                if (typeof result?.thinkingLevel === 'string') replyMeta.thinkingLevel = result.thinkingLevel;
                 if (result?.modelName || result?.model) replyMeta.modelName = String(result.modelName || result.model);
                 if (result?.webSearch) {
                     replyMeta.webSearch = true;
@@ -6290,7 +6425,7 @@
 
     bindSafe(document, 'click', event => {
         const target = event.target instanceof Element ? event.target : null;
-        const button = target?.closest('#chatSend, #chatWelcomeChips .chat-welcome-chip');
+        const button = target?.closest('#chatSend, #chatWelcomeChips .chat-welcome-chip, #chatToolPanel .chat-welcome-chip');
         if (!button || button.matches('a, [popovertarget]')) return;
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -6307,14 +6442,16 @@
             return;
         }
         if (button.matches('.chat-welcome-chip') && input) {
+            if (sending) return;
+            button.closest('[popover]')?.hidePopover();
             input.value = button.dataset.prompt || button.textContent.trim();
         }
         handleSend();
     }, {
         matches: event => event.target instanceof Element
-            && Boolean(event.target.closest('#chatSend, #chatWelcomeChips .chat-welcome-chip')),
+            && Boolean(event.target.closest('#chatSend, #chatWelcomeChips .chat-welcome-chip, #chatToolPanel .chat-welcome-chip')),
         getKey: event => event.target instanceof Element
-            ? event.target.closest('#chatSend, #chatWelcomeChips .chat-welcome-chip') || document
+            ? event.target.closest('#chatSend, #chatWelcomeChips .chat-welcome-chip, #chatToolPanel .chat-welcome-chip') || document
             : document,
         debounceMs: 100,
         listenerOptions: true
@@ -6969,6 +7106,7 @@
         if (heavyChatInitDone) return;
         heavyChatInitDone = true;
         initChatSidebarDrawer();
+        initStudioNavigation();
         initChatSidebarResizer();
         const toggleSidebarMin = initChatSidebarMinimize();
         initChatCustomizationSuite();
@@ -7013,8 +7151,7 @@
             const key = e.key.toLowerCase();
             if (key === 'k' && !e.shiftKey) {
                 e.preventDefault();
-                if (win.getAttribute('data-sidebar-minimized') === 'true') toggleSidebarMin?.();
-                document.getElementById('chatHistorySearch')?.focus();
+                showHistorySearch();
             } else if (key === 'n' && e.shiftKey) {
                 e.preventDefault();
                 createChatSession();

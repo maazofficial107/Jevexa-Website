@@ -5696,7 +5696,7 @@ test("Chatbot upgrade: Luxury spacious interface & resizable divider handle with
   assert.match(credits, /localStorage\.getItem\('jevexa_chat_sidebar_width'\)/);
   assert.match(credits, /localStorage\.setItem\('jevexa_chat_sidebar_width'/);
   assert.match(credits, /MIN_WIDTH\s*=\s*220/);
-  assert.match(credits, /DEFAULT_WIDTH\s*=\s*290/);
+  assert.match(credits, /DEFAULT_WIDTH\s*=\s*260/);
   assert.match(credits, /dblclick/);
 
   // Resizer styles in styles.css

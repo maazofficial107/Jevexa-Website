@@ -5135,12 +5135,16 @@
             const iconEl = document.getElementById('liveChatIcon');
             if (textEl && iconEl && liveStates[idx]) {
                 textEl.classList.add('fade-out');
-                setTimeout(() => {
-                    textEl.textContent = liveStates[idx].text;
-                    iconEl.className = `fas ${liveStates[idx].icon}`;
-                    textEl.classList.remove('fade-out');
-                    textEl.classList.add('fade-in');
+                const fadeTimer = setTimeout(() => {
+                    const liveText = document.getElementById('liveChatStatusText');
+                    const liveIcon = document.getElementById('liveChatIcon');
+                    if (!liveText || !liveIcon) return;
+                    liveText.textContent = liveStates[idx].text;
+                    liveIcon.className = `fas ${liveStates[idx].icon}`;
+                    liveText.classList.remove('fade-out');
+                    liveText.classList.add('fade-in');
                 }, 140);
+                typingPhaseTimeouts.push(fadeTimer);
             }
         }
 
@@ -6106,6 +6110,13 @@
                             timing.firstTokenMs = elapsed();
                             timing.requestToFirstTokenMs = timing.firstTokenMs - timing.dispatchMs;
                             removeTyping();
+                            if (conversation[userMsgIndex]?.meta?.sendStatus === 'sending') {
+                                setUserMessageSendStatus(userMsgIndex, 'sent');
+                            }
+                            setStatus(formatMinimalStatus({
+                                tier: selectedTier,
+                                webSearch: Boolean(isWebSearchAllowed() && preferences.webSearch)
+                            }));
                             streamBubble = createStreamingMessageRow(conversation.length);
                             streamedText = delta;
                             flushStreamRender();

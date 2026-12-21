@@ -1353,7 +1353,7 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
       redirect: "error",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ secret, response: provided, ...(ip ? { remoteip: ip } : {}) }),
-      signal: AbortSignal.timeout(5000)
+      signal: AbortSignal.timeout(4000)
     });
     if (!verifyRes.ok) return { ok: false, unavailable: true };
     const result = await verifyRes.json().catch(() => null);
@@ -1593,14 +1593,14 @@ function createStreamTimeoutController({
 
 function getProviderTimeoutProfile(tier = "lite", thinkingLevel = "low", hasAttachments = false, provider = "default") {
   const deep = tier === "max" || tier === "ultra" || thinkingLevel === "max";
-  let ttfbMs = (deep || hasAttachments) ? 18000 : 12000;
+  let ttfbMs = (deep || hasAttachments) ? 14000 : 8500;
   if (provider === "groq" && !deep && !hasAttachments) {
-    ttfbMs = 5500;
+    ttfbMs = 4000;
   }
   return {
     ttfbMs,
-    idleMs: 18000,
-    totalMs: deep ? 60000 : 45000
+    idleMs: deep ? 18000 : (provider === "groq" && !hasAttachments ? 12000 : 15000),
+    totalMs: deep ? 55000 : (provider === "groq" && !hasAttachments ? 35000 : 40000)
   };
 }
 
@@ -1679,7 +1679,7 @@ function getGeminiModelsForTier(tier, env = {}) {
     return Array.from(new Set([custom, GEMINI_PRIMARY_MODEL, GEMINI_FALLBACK_MODEL]));
   }
   if (tier === "max" || tier === "ultra") {
-    return [...GEMINI_FLAGSHIP_MODELS, GEMINI_STANDARD_MODELS[1], GEMINI_PRIMARY_MODEL];
+    return [...new Set([...GEMINI_FLAGSHIP_MODELS, GEMINI_STANDARD_MODELS[1], GEMINI_PRIMARY_MODEL])];
   }
   if (tier === "pro") {
     return [...new Set([...GEMINI_STANDARD_MODELS, GEMINI_FALLBACK_MODEL, GEMINI_PRIMARY_MODEL])];
@@ -2249,7 +2249,7 @@ async function executeGeminiWithFallback({
         lastErrorMsg = errorMsg;
         console.error(`Gemini ${model} request error: ${errorMsg} (${requestId})`);
 
-        if (hasNext && !emittedTokens) {
+        if (hasNext && !emittedTokens && !isTimeout) {
           console.warn(`Gemini model ${model} failed, failing over to ${nextModel} (${requestId})`);
           break;
         }
@@ -2461,7 +2461,7 @@ async function executeGroqWithFallback({
       lastErrorMsg = errorMsg;
       console.error(`Groq ${model} request error: ${errorMsg} (${requestId})`);
 
-      if (hasNext && !emittedTokens) {
+      if (hasNext && !emittedTokens && !isTimeout) {
         console.warn(`Groq ${model} failed, failing over to ${nextModel} (${requestId})`);
         continue;
       }
@@ -5858,11 +5858,13 @@ async function handleGuestChat(request, env) {
   }
 
   const allowanceStart = Date.now();
-  // ME-03: Verify Turnstile and read-only quota BEFORE inference; consume try ONLY after provider succeeds.
-  const turnstileErr = await verifyGuestTurnstile(request, env, "chat", body.turnstileToken);
-  if (turnstileErr) return turnstileErr;
-  const preStatus = await guestAllowance(request, env, "status");
+  // ME-03: Verify Turnstile and read-only quota in parallel BEFORE inference; consume try ONLY after provider succeeds.
+  const [turnstileErr, preStatus] = await Promise.all([
+    verifyGuestTurnstile(request, env, "chat", body.turnstileToken),
+    guestAllowance(request, env, "status")
+  ]);
   const allowanceMs = Date.now() - allowanceStart;
+  if (turnstileErr) return turnstileErr;
   if (preStatus.error) return preStatus.error;
   if (preStatus.chat >= GUEST_FREE_TRIES_LIMIT) {
     return json({

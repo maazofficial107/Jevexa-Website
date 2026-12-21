@@ -291,7 +291,13 @@ async function main() {
       challengeScripts: performance.getEntriesByType('resource')
         .filter(entry => entry.name.includes('challenges.cloudflare.com/turnstile/v0/api.js'))
         .map(entry => ({ url: entry.name, completeMs: Math.round(entry.responseEnd) })),
+      turnstileEnabled: window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true,
+      prewarmAvailable: typeof window.JEVEXA_PREWARM_TURNSTILE === 'function',
       turnstileActive: window.JEVEXA_IS_TURNSTILE_ACTIVE?.() || false,
+      activeElement: document.activeElement?.id || document.activeElement?.tagName || '',
+      inputValue: document.getElementById('chatInput')?.value || '',
+      sendDisabled: Boolean(document.getElementById('chatSend')?.disabled),
+      sendClass: document.getElementById('chatSend')?.className || '',
       status: document.getElementById('chatCreditStatus')?.textContent?.trim() || ''
     })`);
 
@@ -307,7 +313,10 @@ async function main() {
         bubbleSyncMs: Number((performance.now() - started).toFixed(2)),
         bubbleAddedSynchronously: bubbles.length - before,
         bubbleStatus: last?.dataset?.sendStatus || '',
-        bubbleText: last?.innerText?.trim() || ''
+        bubbleText: last?.innerText?.trim() || '',
+        inputValue: document.getElementById('chatInput')?.value || '',
+        sendDisabled: Boolean(document.getElementById('chatSend')?.disabled),
+        sendClass: document.getElementById('chatSend')?.className || ''
       };
     })()`);
 

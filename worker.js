@@ -421,8 +421,8 @@ function buildChatSystemPrompt(tier = "lite", thinkingLevel = "off", options = {
       instruction: "THINKING DEPTH = MAX / DEEP: Perform deep first-principles step-by-step analysis. Evaluate trade-offs, failure modes, edge cases, and security/performance implications, then deliver a thorough, executive-grade final answer."
     },
     high: {
-      label: "Max reasoning depth",
-      instruction: "THINKING DEPTH = MAX / DEEP: Perform deep first-principles step-by-step analysis. Evaluate trade-offs, failure modes, edge cases, and security/performance implications, then deliver a thorough, executive-grade final answer."
+      label: "High reasoning depth",
+      instruction: "THINKING DEPTH = HIGH: Think systematically through steps, constraints, trade-offs, and key edge cases. Produce a rigorous, well-structured, production-ready answer."
     }
   };
   const thinkingProfile = thinkingProfiles[normThinking] || thinkingProfiles.off;
@@ -592,6 +592,10 @@ function resolveOpenRouterTierRouting(tier = "lite", env = {}, { hasVisualOrPdfA
 }
 const OPENROUTER_VISION_MODEL = "google/gemini-3.5-flash-lite";
 const OPENROUTER_VISION_FALLBACK = "openai/gpt-4o-mini";
+// LO-06 Image catalog migration note: `gemini-2.5-flash-image` / `google/gemini-2.5-flash-image`
+// is scheduled for retirement on March 15, 2027. Keep active fallback aliases intact while
+// public image generation remains disabled by default; migrate remaining lite defaults to
+// `gemini-3.1-flash-lite-image` / `gemini-3.1-flash-image` before retirement.
 const GEMINI_IMAGE_MODELS_BY_TIER = Object.freeze({
   lite: Object.freeze(["gemini-2.5-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"]),
   pro: Object.freeze(["gemini-3.1-flash-image", "gemini-2.5-flash-image", "gemini-3.1-flash-lite-image"]),
@@ -675,7 +679,8 @@ const PRODUCTION_SUPABASE_HOST = "byopcuspgnhwsrmsxqvm.supabase.co";
 const GEMINI_PRIMARY_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
 const GEMINI_STANDARD_MODELS = Object.freeze(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
-const GEMINI_FLAGSHIP_MODELS = Object.freeze(["gemini-4-argon", "gemini-4-carbon"]);
+// HI-06: Route flagship tiers away from deprecated `gemini-4-argon` toward active `gemini-4-carbon`.
+const GEMINI_FLAGSHIP_MODELS = Object.freeze(["gemini-4-carbon", "gemini-3.8-flash"]);
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
 const GROQ_PRIMARY_MODEL = "openai/gpt-oss-120b";
@@ -1007,6 +1012,115 @@ async function enforceWebSearchQuota(cfg, userId, activePlanKey) {
   } catch (_) {}
   return { allowed: false, status: 503, code: "search_quota_unavailable", dailyLimit,
     error: "Could not verify the search allowance. Please retry or turn off Web Search." };
+}
+
+// HI-03: Server-side daily/monthly feature quota enforcement (OCR, Social, Analytics, Workflows).
+function getUtcMonthStartIso() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)).toISOString();
+}
+
+async function enforceFeatureQuota(cfg, userId, serviceKey, limit, {
+  window = "day",
+  label = "feature",
+  code = "feature_quota_exceeded",
+  activePlanKey = "free"
+} = {}) {
+  const safeLimit = Number.isInteger(limit) ? limit : 0;
+  if (safeLimit <= 0) return { allowed: true, limit: 0, used: 0 };
+  const sinceIso = window === "month" ? getUtcMonthStartIso() : getUtcDayStartIso();
+  const windowLabel = window === "month" ? "this month" : "today";
+  try {
+    const [txRes, holdRes] = await Promise.all([
+      sbRequest(
+        cfg,
+        `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(userId)}&type=eq.usage&service=eq.${encodeURIComponent(serviceKey)}&created_at=gte.${encodeURIComponent(sinceIso)}`
+      ),
+      sbRequest(
+        cfg,
+        `/rest/v1/credit_reservations?select=id&user_id=eq.${encodeURIComponent(userId)}&status=eq.reserved&service=eq.${encodeURIComponent(serviceKey)}&created_at=gte.${encodeURIComponent(sinceIso)}`
+      )
+    ]);
+    const [txRows, holdRows] = await Promise.all([readJsonResponse(txRes), readJsonResponse(holdRes)]);
+    if (txRes.ok && Array.isArray(txRows)) {
+      const usedCount = txRows.length + (holdRes.ok && Array.isArray(holdRows) ? holdRows.length : 0);
+      if (usedCount >= safeLimit) {
+        return {
+          allowed: false,
+          status: 429,
+          code,
+          limit: safeLimit,
+          used: usedCount,
+          error: `${label} limit reached (${safeLimit} per ${window} on your ${activePlanKey.toUpperCase()} plan). Try again after reset or upgrade your plan.`
+        };
+      }
+      return { allowed: true, limit: safeLimit, used: usedCount };
+    }
+    if (txRes.status === 404) {
+      return { allowed: true, limit: safeLimit, used: 0 };
+    }
+  } catch (err) {
+    console.warn(`[quota] ${serviceKey} check unavailable (${windowLabel}):`, err?.message || err);
+  }
+  return {
+    allowed: false,
+    status: 503,
+    code: `${serviceKey}_quota_unavailable`,
+    limit: safeLimit,
+    error: `Could not verify your ${label} quota ${windowLabel}. Please retry shortly.`
+  };
+}
+
+// ME-15: Non-PII estimated provider USD cost / margin logging hook.
+const PROVIDER_USD_PER_1M = Object.freeze({
+  gemini: Object.freeze({ in: 0.15, out: 0.60, search: 0.035 }),
+  groq: Object.freeze({ in: 0.15, out: 0.60, search: 0 }),
+  openrouter: Object.freeze({ in: 0.50, out: 1.50, search: 0 }),
+  default: Object.freeze({ in: 0.25, out: 1.00, search: 0.035 })
+});
+
+function logProviderCostEvent({
+  requestId = "",
+  service = "ai_chat",
+  tier = "lite",
+  provider = "unknown",
+  model = "unknown",
+  promptTokens = 0,
+  completionTokens = 0,
+  thinkingTokens = 0,
+  searchCount = 0,
+  attempts = 1,
+  failed = false,
+  creditsCharged = 0,
+  fallbackUsed = false,
+  fallbackReason = ""
+} = {}) {
+  const pKey = String(provider || "").toLowerCase();
+  const unit = PROVIDER_USD_PER_1M[pKey] || PROVIDER_USD_PER_1M.default;
+  const inTok = Math.max(0, Number(promptTokens) || 0);
+  const outTok = Math.max(0, Number(completionTokens) || 0) + Math.max(0, Number(thinkingTokens) || 0);
+  const sCnt = Math.max(0, Number(searchCount) || 0);
+  const estCostUsd = Number(((inTok / 1e6) * unit.in + (outTok / 1e6) * unit.out + sCnt * unit.search).toFixed(6));
+  try {
+    console.log(JSON.stringify({
+      type: "provider_cost",
+      requestId,
+      service,
+      tier,
+      provider: pKey || "unknown",
+      model: String(model || "unknown").slice(0, 80),
+      promptTokens: inTok,
+      completionTokens: Math.max(0, Number(completionTokens) || 0),
+      thinkingTokens: Math.max(0, Number(thinkingTokens) || 0),
+      searchCount: sCnt,
+      attempts: Math.max(1, Number(attempts) || 1),
+      failed: Boolean(failed),
+      fallbackUsed: Boolean(fallbackUsed),
+      ...(fallbackReason ? { fallbackReason: String(fallbackReason).slice(0, 80) } : {}),
+      creditsCharged: Number(creditsCharged) || 0,
+      estCostUsd
+    }));
+  } catch { /* never disrupt request path */ }
 }
 
 function decodeXmlEntities(str) {
@@ -1581,13 +1695,16 @@ function buildGeminiGenerationConfig(baseConfig, model, thinkingLevel = "off") {
     const levels = { off: lowest, low: "LOW", standard: "MEDIUM", medium: "MEDIUM", high: "HIGH", max: "HIGH" };
     config.thinkingConfig = { thinkingLevel: levels[normThinking] || lowest };
   } else if (typeof model === "string" && model.startsWith("gemini-2.5")) {
-    const budget = (normThinking === "max" || normThinking === "high")
-      ? 4096
-      : (normThinking === "standard" || normThinking === "medium")
-        ? 1536
-        : (normThinking === "low")
-          ? 512
-          : 0;
+    // ME-05: Distinct reasoning token budgets for high vs max thinking.
+    const budget = normThinking === "max"
+      ? 6144
+      : normThinking === "high"
+        ? 3072
+        : (normThinking === "standard" || normThinking === "medium")
+          ? 1536
+          : (normThinking === "low")
+            ? 512
+            : 0;
     // gemini-2.5-pro requires thinkingBudget >= 128 when thinkingConfig is provided
     if (model.includes("pro") && budget === 0) {
       config.thinkingConfig = { thinkingBudget: 128 };
@@ -4387,7 +4504,27 @@ async function handleChat(request, env, ctx) {
   let reservationResponse;
   let reservation;
   const reserveStart = Date.now();
-  const estimatedChatTokens = Math.max(1, estimateTokens(parsed.message));
+  // CR-03: Pre-execution reservation covers message, conversation history, saved
+  // memories, bounded output allowance, thinking budget, attachments, and search.
+  const historyText = Array.isArray(parsed.history)
+    ? parsed.history.map(h => (typeof h?.content === "string" ? h.content : (typeof h?.text === "string" ? h.text : ""))).join("\n")
+    : "";
+  const memoriesText = Array.isArray(parsed.memories)
+    ? parsed.memories.map(m => (typeof m === "string" ? m : (typeof m?.content === "string" ? m.content : ""))).join("\n")
+    : "";
+  const thinkingBudgetTokens = effectiveThinkingLevel === "max" ? 4096
+    : (effectiveThinkingLevel === "high" ? 2048
+      : (effectiveThinkingLevel === "medium" || effectiveThinkingLevel === "standard" ? 1024
+        : (effectiveThinkingLevel === "low" ? 512 : 0)));
+  const estimatedChatTokens = Math.min(
+    200000,
+    Math.max(
+      1,
+      estimateTokens(parsed.message, historyText, memoriesText)
+        + Math.min(Number(parsed.maxOutputTokens) || 550, 2400)
+        + thinkingBudgetTokens
+    )
+  );
   const reservedSearchCount = parsed.webSearch ? 1 : 0;
   const reservedAttachmentCredits = Array.isArray(parsed.attachments)
     ? parsed.attachments.reduce((sum, f) => sum + (CHAT_IMAGE_TYPES.has(f?.type) ? addOns.image : addOns.document), 0)
@@ -4545,6 +4682,11 @@ async function handleChat(request, env, ctx) {
   /** @type {{ok: boolean, aborted?: boolean, message?: string, timedOut?: boolean, status?: number, isRateLimit?: boolean, zeroQuota?: boolean, isAuthError?: boolean, networkError?: boolean} | null} */
   let lastProviderError = null;
   let activeProviderName = "AI";
+  let activeModelUsed = "";
+  let providerAttempts = 0;
+  let fallbackUsed = false;
+  let fallbackReason = "";
+  const degradedCapabilities = [];
   let generatedImageResult = null;
 
   const effectiveTemperature = effectiveThinkingLevel === "max"
@@ -4720,6 +4862,7 @@ async function handleChat(request, env, ctx) {
       groundingSources = [];
       replyTruncated = Boolean(groqResult.truncated);
       activeProviderName = "Groq";
+      activeModelUsed = groqResult.model || "";
       return true;
     }
     console.warn(`Groq chat failed (${groqResult.status || groqResult.message || "error"}), checking failover provider (${requestId})`);
@@ -4768,6 +4911,7 @@ async function handleChat(request, env, ctx) {
       groundingSources = parsed.webSearch && Array.isArray(geminiResult.sources) ? geminiResult.sources : [];
       replyTruncated = Boolean(geminiResult.truncated);
       activeProviderName = "Gemini";
+      activeModelUsed = geminiResult.model || "";
       return true;
     }
     console.warn(`Gemini chat failed (${geminiResult.status || geminiResult.message || "error"}), checking failover provider (${requestId})`);
@@ -4823,6 +4967,11 @@ async function handleChat(request, env, ctx) {
       groundingSources = [];
       replyTruncated = Boolean(orResult.truncated);
       activeProviderName = "OpenRouter";
+      activeModelUsed = orResult.model || orRouting.model || "";
+      if (orRouting.freeOnlyFallbackActive && !degradedCapabilities.includes("paid_model_tier")) {
+        degradedCapabilities.push("paid_model_tier");
+        if (!fallbackReason) fallbackReason = "openrouter_free_only_active";
+      }
       return true;
     }
     console.error(`OpenRouter chat failed: ${orResult.message} (${requestId})`);
@@ -4848,11 +4997,28 @@ async function handleChat(request, env, ctx) {
         lastProviderError = { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
         return "aborted";
       }
+      providerAttempts++;
       if (i > 0) {
+        fallbackUsed = true;
+        if (!fallbackReason) {
+          fallbackReason = lastProviderError?.timedOut
+            ? "primary_timeout"
+            : (lastProviderError?.isRateLimit ? "primary_rate_limited" : "primary_provider_error");
+        }
         await onStatus?.({ phase: "retrying", tier: parsed.tier, requestId });
       }
       const outcome = await runner({ stream, onToken });
-      if (outcome === true) return "ok";
+      if (outcome === true) {
+        if (parsed.webSearch && activeProviderName !== "Gemini" && !degradedCapabilities.includes("web_search")) {
+          degradedCapabilities.push("web_search");
+          fallbackUsed = true;
+          fallbackReason = fallbackReason || "web_search_unavailable_on_fallback";
+        }
+        if (effectiveThinkingLevel !== "off" && activeProviderName === "Groq" && !degradedCapabilities.includes("thinking")) {
+          degradedCapabilities.push("thinking");
+        }
+        return "ok";
+      }
       if (outcome === "safety_blocked" || outcome === "aborted" || outcome === "partial_failed") {
         return outcome;
       }
@@ -4915,8 +5081,17 @@ async function handleChat(request, env, ctx) {
     const settleStart = Date.now();
     const settlement = await settleServiceCredits({
       cfg, user, requestId, usage, signal: request.signal,
-      metadata: { web_search: appliedWebSearch, web_search_surcharge: webSearchSurcharge,
-        search_count: searchCount, image_generation: Boolean(generatedImageResult) }
+      metadata: {
+        web_search: appliedWebSearch,
+        web_search_surcharge: webSearchSurcharge,
+        search_count: searchCount,
+        image_generation: Boolean(generatedImageResult),
+        provider: activeProviderName,
+        ...(activeModelUsed ? { model_used: activeModelUsed } : {}),
+        fallback_used: fallbackUsed,
+        ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
+        ...(degradedCapabilities.length ? { degraded_capabilities: degradedCapabilities } : {})
+      }
     });
     if (settlement.errorResponse) {
       const payload = await settlement.errorResponse.json();
@@ -4927,6 +5102,35 @@ async function handleChat(request, env, ctx) {
     timing.backendMs = Date.now() - startedAt;
     const { chargedCredits, remainingCredits } = settlement;
 
+    logProviderCostEvent({
+      requestId,
+      service: parsed.service,
+      tier: parsed.tier,
+      provider: activeProviderName,
+      model: activeModelUsed || activeModelName,
+      promptTokens: usage.promptTokens || 0,
+      completionTokens: usage.completionTokens || 0,
+      thinkingTokens: usage.thinkingTokens || 0,
+      searchCount,
+      attempts: providerAttempts || 1,
+      failed: false,
+      creditsCharged: chargedCredits,
+      fallbackUsed,
+      fallbackReason
+    });
+
+    const capabilityNoticeParts = [];
+    if (degradedCapabilities.includes("web_search")) {
+      capabilityNoticeParts.push("Live Web Search was unavailable on the fallback provider; no search fee was charged.");
+    }
+    if (degradedCapabilities.includes("thinking")) {
+      capabilityNoticeParts.push("Deep reasoning mode fell back to standard inference.");
+    }
+    if (degradedCapabilities.includes("paid_model_tier")) {
+      capabilityNoticeParts.push("Paid OpenRouter routing is disabled on this environment; fallback ran on a free-tier model.");
+    }
+    const capabilityNotice = capabilityNoticeParts.length ? capabilityNoticeParts.join(" ") : null;
+
     scheduleD1Activity(ctx, env, {
       userId: user.id,
       eventType: generatedImageResult ? "chat_image_generation" : "chat_completion",
@@ -4936,6 +5140,7 @@ async function handleChat(request, env, ctx) {
       metadata: {
         tier: parsed.tier,
         provider: activeProviderName,
+        fallbackUsed,
         tokensUsed: totalTokens,
         attachmentCount: Array.isArray(parsed.attachments) ? parsed.attachments.length : 0,
         storedInR2: uploadedChatFiles.length > 0 || Boolean(generatedImageFile)
@@ -4949,12 +5154,17 @@ async function handleChat(request, env, ctx) {
         tier: parsed.tier,
         model: activeModelName,
         modelName: activeModelName,
+        ...(activeModelUsed ? { actualModelUsed: activeModelUsed } : {}),
         thinkingLevel: effectiveThinkingLevel,
         thinkingTokens: usage.thinkingTokens,
         webSearch: appliedWebSearch,
         webSearchSurcharge,
         ...(appliedWebSearch && groundingSources.length > 0 ? { sources: groundingSources } : {}),
         ...(replyTruncated ? { truncated: true } : {}),
+        ...(fallbackUsed ? { fallbackUsed: true } : {}),
+        ...(fallbackReason ? { fallbackReason } : {}),
+        ...(degradedCapabilities.length ? { degradedCapabilities } : {}),
+        ...(capabilityNotice ? { notice: capabilityNotice } : {}),
         modelMultiplier: usage.modelMultiplier,
         creditsCharged: chargedCredits,
         charged_credits: chargedCredits,
@@ -5122,6 +5332,18 @@ async function handleChat(request, env, ctx) {
   }
 
   if (!executionSuccess) {
+    logProviderCostEvent({
+      requestId,
+      service: parsed.service,
+      tier: parsed.tier,
+      provider: activeProviderName,
+      model: activeModelUsed || activeModelName,
+      attempts: providerAttempts || 1,
+      failed: true,
+      creditsCharged: 0,
+      fallbackUsed,
+      fallbackReason: fallbackReason || (lastProviderError?.timedOut ? "timeout" : "provider_error")
+    });
     if (imageIntent.isImageRequest) {
       if (lastProviderError?.timedOut) {
         return releaseWithError("Image generation timed out. Reserved credits were released; please try again.", 504);
@@ -5517,9 +5739,9 @@ async function handleContent(request, env) {
 const GUEST_FREE_TRIES_LIMIT = 3;
 const GUEST_TRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-async function guestAllowance(request, env, tool, token) {
+async function guestAllowance(request, env, tool, token, { skipTurnstile = false } = {}) {
   const ip = request.headers.get("CF-Connecting-IP");
-  if (tool !== "status") {
+  if (tool !== "status" && !skipTurnstile) {
     const check = await verifyTurnstileGraceful(request, env, token, tool === "content" ? "content" : "chat");
     if (check.skipped) {
       return {
@@ -5554,6 +5776,27 @@ async function guestAllowance(request, env, tool, token) {
   } catch {
     return { error: json({ error: "Guest limits are temporarily unavailable. Please retry shortly." }, 503) };
   }
+}
+
+async function verifyGuestTurnstile(request, env, action, token) {
+  const check = await verifyTurnstileGraceful(request, env, token, action);
+  if (check.skipped) {
+    return json({
+      error: "Guest verification is not enabled on this deployment. Sign in for 100 free welcome credits or contact support@jevexaai.com.",
+      code: "turnstile_not_configured"
+    }, 503);
+  }
+  if (check.unavailable) {
+    return json({ error: "Guest verification unavailable. Please try again in a moment.", code: "turnstile_unavailable" }, 503);
+  }
+  if (!check.ok) {
+    return json({
+      error: "Please complete the security check.",
+      code: "turnstile_failed",
+      ...(Array.isArray(check.codes) && check.codes.length ? { reason: check.codes[0] } : {})
+    }, 403);
+  }
+  return null;
 }
 
 async function handleGuestStatus(request, env) {
@@ -5615,17 +5858,20 @@ async function handleGuestChat(request, env) {
   }
 
   const allowanceStart = Date.now();
-  const tryState = await guestAllowance(request, env, "chat", body.turnstileToken);
+  // ME-03: Verify Turnstile and read-only quota BEFORE inference; consume try ONLY after provider succeeds.
+  const turnstileErr = await verifyGuestTurnstile(request, env, "chat", body.turnstileToken);
+  if (turnstileErr) return turnstileErr;
+  const preStatus = await guestAllowance(request, env, "status");
   const allowanceMs = Date.now() - allowanceStart;
-  if (tryState.error) return tryState.error;
-  if (tryState.denied) {
+  if (preStatus.error) return preStatus.error;
+  if (preStatus.chat >= GUEST_FREE_TRIES_LIMIT) {
     return json({
       error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
       code: "guest_limit_reached",
       triesUsed: GUEST_FREE_TRIES_LIMIT,
       triesLimit: GUEST_FREE_TRIES_LIMIT,
       remainingTries: 0,
-      resetAt: guestTryResetAt(tryState)
+      resetAt: guestTryResetAt(preStatus)
     }, 403);
   }
 
@@ -5717,6 +5963,19 @@ async function handleGuestChat(request, env) {
     return json({ error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access." }, 503);
   }
 
+  const tryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+  if (tryState.error) return tryState.error;
+  if (tryState.denied) {
+    return json({
+      error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
+      code: "guest_limit_reached",
+      triesUsed: GUEST_FREE_TRIES_LIMIT,
+      triesLimit: GUEST_FREE_TRIES_LIMIT,
+      remainingTries: 0,
+      resetAt: guestTryResetAt(tryState)
+    }, 403);
+  }
+
   const triesUsed = tryState.chat;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
 
@@ -5764,16 +6023,19 @@ async function handleGuestContent(request, env) {
   const parsed = parseContentPayload({ ...body, requestId: fallbackReqId });
   if (parsed.error) return json({ error: parsed.error }, 400);
 
-  const tryState = await guestAllowance(request, env, "content", body.turnstileToken);
-  if (tryState.error) return tryState.error;
-  if (tryState.denied) {
+  // ME-03: Verify Turnstile and read-only quota BEFORE inference; consume try ONLY after provider succeeds.
+  const turnstileErr = await verifyGuestTurnstile(request, env, "content", body.turnstileToken);
+  if (turnstileErr) return turnstileErr;
+  const preStatus = await guestAllowance(request, env, "status");
+  if (preStatus.error) return preStatus.error;
+  if (preStatus.content >= GUEST_FREE_TRIES_LIMIT) {
     return json({
       error: "You have used all 3 free guest content tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and save your drafts!",
       code: "guest_limit_reached",
       triesUsed: GUEST_FREE_TRIES_LIMIT,
       triesLimit: GUEST_FREE_TRIES_LIMIT,
       remainingTries: 0,
-      resetAt: guestTryResetAt(tryState)
+      resetAt: guestTryResetAt(preStatus)
     }, 403);
   }
 
@@ -5846,6 +6108,19 @@ async function handleGuestContent(request, env) {
 
   if (!content) {
     return json({ error: "Content generation is temporarily busy. Please try again in a moment." }, 503);
+  }
+
+  const tryState = await guestAllowance(request, env, "content", body.turnstileToken, { skipTurnstile: true });
+  if (tryState.error) return tryState.error;
+  if (tryState.denied) {
+    return json({
+      error: "You have used all 3 free guest content tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and save your drafts!",
+      code: "guest_limit_reached",
+      triesUsed: GUEST_FREE_TRIES_LIMIT,
+      triesLimit: GUEST_FREE_TRIES_LIMIT,
+      remainingTries: 0,
+      resetAt: guestTryResetAt(tryState)
+    }, 403);
   }
 
   const triesUsed = tryState.content;
@@ -7921,6 +8196,15 @@ async function handleOcrExtract(request, env, ctx) {
   const userTier = await getUserAccountTier(user.id, cfg);
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
   const maxMb = planCaps.ocrMaxFileMb || 2;
+  const ocrQuota = await enforceFeatureQuota(cfg, user.id, "document_ocr", planCaps.ocrMaxDocsPerDay, {
+    window: "day",
+    label: "Cloud OCR",
+    code: "ocr_daily_limit",
+    activePlanKey: userTier
+  });
+  if (!ocrQuota.allowed) {
+    return json({ error: ocrQuota.error, code: ocrQuota.code, dailyLimit: ocrQuota.limit, usedToday: ocrQuota.used }, ocrQuota.status);
+  }
   if (parsed.fileSizeBytes > maxMb * 1024 * 1024) {
     return json({
       error: `File size exceeds your ${userTier.toUpperCase()} plan limit of ${maxMb} MB. Upgrade to process larger files.`,
@@ -8171,6 +8455,16 @@ async function handleSocialGenerate(request, env, ctx) {
   if (!user) return json({ error: "Please sign in before generating social posts." }, 401);
 
   const userTier = await getUserAccountTier(user.id, cfg);
+  const socialCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
+  const socialQuota = await enforceFeatureQuota(cfg, user.id, "social_assistant", socialCaps.socialGensPerDay, {
+    window: "day",
+    label: "Social Media generation",
+    code: "social_daily_limit",
+    activePlanKey: userTier
+  });
+  if (!socialQuota.allowed) {
+    return json({ error: socialQuota.error, code: socialQuota.code, dailyLimit: socialQuota.limit, usedToday: socialQuota.used }, socialQuota.status);
+  }
 
   const reserveResult = await reserveServiceCredits({
     cfg,
@@ -8356,6 +8650,16 @@ async function handleAnalyticsReport(request, env, ctx) {
   if (!user) return json({ error: "Please sign in before generating analytics reports." }, 401);
 
   const userTier = await getUserAccountTier(user.id, cfg);
+  const analyticsCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
+  const analyticsQuota = await enforceFeatureQuota(cfg, user.id, "business_analytics", analyticsCaps.analyticsReportsPerDay, {
+    window: "day",
+    label: "Analytics report",
+    code: "analytics_daily_limit",
+    activePlanKey: userTier
+  });
+  if (!analyticsQuota.allowed) {
+    return json({ error: analyticsQuota.error, code: analyticsQuota.code, dailyLimit: analyticsQuota.limit, usedToday: analyticsQuota.used }, analyticsQuota.status);
+  }
 
   const reserveResult = await reserveServiceCredits({
     cfg,
@@ -9045,29 +9349,19 @@ async function saveTeamAuditLogRow(cfg, userId, entry) {
 }
 
 async function saveMetadataTeamStore(user, cfg, store) {
-  // Never store team roles/members in client-writable user_metadata.
-  // Use server-only app_metadata strictly as legacy fallback if team_members table is missing.
-  const existingAppMeta = (user?.app_metadata && typeof user.app_metadata === "object")
-    ? user.app_metadata
-    : {};
-  const nextStore = {
-    members: Array.isArray(store.members) ? store.members.slice(0, 250) : [],
-    auditLogs: Array.isArray(store.auditLogs) ? store.auditLogs.slice(0, 200) : []
-  };
-  const latestLog = nextStore.auditLogs[0];
+  // ME-07: Never persist team/audit operational records in Auth metadata
+  // (neither user_metadata nor app_metadata). Write authoritative audit entries
+  // strictly to public.team_audit_logs; callers must require public.team_members.
+  const latestLog = Array.isArray(store?.auditLogs) ? store.auditLogs[0] : null;
   if (latestLog?.action) {
     await saveTeamAuditLogRow(cfg, user.id, latestLog);
   }
-  const res = await sbRequest(cfg, `/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
-    method: "PUT",
-    body: JSON.stringify({
-      app_metadata: {
-        ...existingAppMeta,
-        jevexa_team: nextStore
-      }
-    })
-  });
-  return res.ok;
+  console.warn(JSON.stringify({
+    type: "team_store_fallback_blocked",
+    reason: "auth_metadata_disabled",
+    userId: user?.id || null
+  }));
+  return false;
 }
 
 function appendTeamAuditEntry(store, entry) {
@@ -9184,10 +9478,13 @@ async function handleTeamMembers(request, env) {
               ? `Assigned role ${updates.role} to ${rows[0].email || targetEmail}`
               : `Set ${rows[0].email || targetEmail} status to ${updates.status}`
           });
+          await saveTeamAuditLogRow(cfg, user.id, nextLogs[0]);
           const retained = metaStore.members.filter(m => m.email.toLowerCase() !== String(rows[0].email).toLowerCase());
-          const saved = await saveMetadataTeamStore(user, cfg, { members: retained, auditLogs: nextLogs }).catch(() => false);
-          if (!saved && retained.length !== metaStore.members.length) {
-            return json({ error: "Could not synchronize the legacy team entry. Refresh the roster." }, 503);
+          if (retained.length !== metaStore.members.length) {
+            const saved = await saveMetadataTeamStore(user, cfg, { members: retained, auditLogs: nextLogs }).catch(() => false);
+            if (!saved) {
+              return json({ error: "Could not synchronize the legacy team entry. Refresh the roster." }, 503);
+            }
           }
           return json({ ok: true, ...receipt, member: rows[0], message: "Member updated successfully." });
         }
@@ -9248,10 +9545,13 @@ async function handleTeamMembers(request, env) {
             actor: defaultOwner.email,
             details: `Removed directory entry for ${rows[0].email || targetEmail}`
           });
+          await saveTeamAuditLogRow(cfg, user.id, nextLogs[0]);
           const retained = metaStore.members.filter(m => m.email.toLowerCase() !== String(rows[0].email).toLowerCase());
-          const saved = await saveMetadataTeamStore(user, cfg, { members: retained, auditLogs: nextLogs }).catch(() => false);
-          if (!saved && retained.length !== metaStore.members.length) {
-            return json({ error: "Could not synchronize the legacy team entry. Refresh the roster." }, 503);
+          if (retained.length !== metaStore.members.length) {
+            const saved = await saveMetadataTeamStore(user, cfg, { members: retained, auditLogs: nextLogs }).catch(() => false);
+            if (!saved) {
+              return json({ error: "Could not synchronize the legacy team entry. Refresh the roster." }, 503);
+            }
           }
           return json({ ok: true, message: "Member removed successfully." });
         }
@@ -9401,10 +9701,14 @@ async function handleTeamInvite(request, env) {
     actor: defaultOwner.email,
     details: `Recorded pending membership for ${email} as ${role}`
   });
-  const nextMembers = persisted ? metaStore.members : [...metaStore.members, newMember];
-  const metaSaved = await saveMetadataTeamStore(user, cfg, { members: nextMembers, auditLogs: nextLogs }).catch(() => false);
-  if (!persisted && !metaSaved) {
-    return json({ error: "Could not persist team invitation. Please try again." }, 503);
+  if (persisted) {
+    await saveTeamAuditLogRow(cfg, user.id, nextLogs[0]);
+  } else {
+    const nextMembers = [...metaStore.members, newMember];
+    const metaSaved = await saveMetadataTeamStore(user, cfg, { members: nextMembers, auditLogs: nextLogs }).catch(() => false);
+    if (!metaSaved) {
+      return json({ error: "Could not persist team invitation. Please try again." }, 503);
+    }
   }
 
   return json({
@@ -9523,6 +9827,16 @@ async function handleWorkflowsRun(request, env, ctx) {
       code: "workflow_steps_exceeded",
       maxSteps
     }, 400);
+  }
+
+  const wfQuota = await enforceFeatureQuota(cfg, user.id, "workflow_automation", planCaps.workflowMonthlyRuns, {
+    window: "month",
+    label: "Workflow run",
+    code: "workflow_monthly_limit",
+    activePlanKey: userTier
+  });
+  if (!wfQuota.allowed) {
+    return json({ error: wfQuota.error, code: wfQuota.code, monthlyLimit: wfQuota.limit, usedThisMonth: wfQuota.used }, wfQuota.status);
   }
 
   const reserveResult = await reserveServiceCredits({
@@ -9955,8 +10269,13 @@ async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore)
         return data.allowed;
       }
     }
-  } catch {
-    // Graceful fallback to per-isolate memory limiter if distributed RPC isn't migrated yet
+  } catch (err) {
+    // ME-08: Log structured fallback visibility so degraded distributed rate limiting is observable.
+    console.warn(JSON.stringify({
+      type: "rate_limit_fallback",
+      bucket,
+      reason: String(err?.message || "rpc_unavailable").slice(0, 80)
+    }));
   }
   return allowWindowRateLimit(memoryStore, safeIp, windowMs, limit);
 }
@@ -10408,6 +10727,23 @@ async function handleAuthBootstrap(request, env) {
   if (!user) return json({ error: "Authentication required." }, 401);
 
   try {
+    // ME-01: Prefer atomic RPC so wallet + welcome ledger commit together.
+    try {
+      const atomicRes = await callCreditRpc(cfg, "jevexa_provision_welcome_wallet", { p_user_id: user.id });
+      if (atomicRes.ok) {
+        const atomicData = await readJsonResponse(atomicRes);
+        if (atomicData?.ok === true && Number.isFinite(Number(atomicData.balance))) {
+          return json({
+            ok: true,
+            provisioned: Boolean(atomicData.provisioned),
+            balance: Number(atomicData.balance),
+            monthly_allowance: Number.isFinite(Number(atomicData.monthly_allowance)) ? Number(atomicData.monthly_allowance) : 0,
+            plan: typeof atomicData.plan === "string" && atomicData.plan.trim() ? atomicData.plan.trim().toLowerCase() : "free"
+          });
+        }
+      }
+    } catch { /* Fall back to pre-migration REST check/provision path */ }
+
     const existingRes = await sbRequest(
       cfg,
       `/rest/v1/user_credits?select=balance,monthly_allowance,plan&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
@@ -10456,26 +10792,28 @@ async function handleAuthBootstrap(request, env) {
 
     const createdNow = insertRes.ok && Array.isArray(insertedRows) && insertedRows.length > 0;
     if (createdNow) {
-      try {
-        const ref = `signup:${user.id}`;
-        const ledgerCheck = await sbRequest(
-          cfg,
-          `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(user.id)}&reference=eq.${encodeURIComponent(ref)}&limit=1`
-        );
-        const ledgerRows = await readJsonResponse(ledgerCheck);
-        if (ledgerCheck.ok && (!Array.isArray(ledgerRows) || ledgerRows.length === 0)) {
-          await sbRequest(cfg, "/rest/v1/credit_transactions", {
-            method: "POST",
-            body: JSON.stringify([{
-              user_id: user.id,
-              amount: 100,
-              description: "Welcome credits",
-              type: "welcome",
-              reference: ref
-            }])
-          });
+      const ref = `signup:${user.id}`;
+      const ledgerCheck = await sbRequest(
+        cfg,
+        `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(user.id)}&reference=eq.${encodeURIComponent(ref)}&limit=1`
+      );
+      const ledgerRows = await readJsonResponse(ledgerCheck);
+      if (ledgerCheck.ok && (!Array.isArray(ledgerRows) || ledgerRows.length === 0)) {
+        const ledgerWrite = await sbRequest(cfg, "/rest/v1/credit_transactions", {
+          method: "POST",
+          body: JSON.stringify([{
+            user_id: user.id,
+            amount: 100,
+            description: "Welcome credits",
+            type: "welcome",
+            reference: ref
+          }])
+        });
+        if (!ledgerWrite.ok) {
+          console.error(JSON.stringify({ type: "welcome_ledger_write_failed", status: ledgerWrite.status, userId: user.id }));
+          return json({ error: "Account wallet initialized pending ledger sync. Please retry shortly." }, 503);
         }
-      } catch (_) {}
+      }
     }
 
     // Best-effort profile row initialization if profiles table is present
@@ -12021,43 +12359,59 @@ export default {
   async scheduled(_controller, env) {
     if (env.JEVEXA_ENVIRONMENT !== "production") return;
     const cfg = getSupabaseConfig(env);
-    const result = await callCreditRpc(cfg, "jevexa_polar", { p: { kind: "tick" } });
-    if (!result.ok || !(await result.json()).ok) throw new Error("Polar credit refresh failed");
-    // Sweep expired credit reservations so interrupted/timed-out requests always refund cleanly.
-    try {
+    // HI-10 & LO-05: Isolate every cron task so a Polar refresh failure never blocks
+    // reservation sweeps, R2 retry deletes, rate-limit pruning, telemetry pruning, or D1 maintenance.
+    const report = [];
+    let polarError = null;
+    const runTask = async (task, fn, { critical = false } = {}) => {
+      try {
+        await fn();
+        report.push({ task, ok: true });
+      } catch (err) {
+        const reason = String(err?.message || "error").replace(/Bearer\s+\S+/gi, "Bearer [redacted]").slice(0, 120);
+        report.push({ task, ok: false, error: reason });
+        if (critical) polarError = err instanceof Error ? err : new Error(reason);
+      }
+    };
+
+    await runTask("polar_tick", async () => {
+      const result = await callCreditRpc(cfg, "jevexa_polar", { p: { kind: "tick" } });
+      if (!result.ok || !(await result.json()).ok) throw new Error("Polar credit refresh failed");
+    }, { critical: true });
+
+    await runTask("credit_sweep_expired", async () => {
       await callCreditRpc(cfg, "jevexa_credit_sweep_expired", { p_limit: 200 });
-    } catch {
-      // Non-critical before migration 20261221000200 runs.
-    }
-    // Retry any queued R2 object deletions that failed transiently.
+    });
+
     if (env?.FILES_BUCKET) {
-      try {
+      await runTask("r2_pending_deletes", async () => {
         await sweepPendingR2Deletes({ bucket: env.FILES_BUCKET, cfg, sbRequest, limit: 100 });
-      } catch {
-        // Non-critical before migration 20261221000100 runs.
-      }
+      });
     }
-    // Prune expired distributed rate limit buckets.
-    try {
+
+    await runTask("rate_limits_prune", async () => {
       await callCreditRpc(cfg, "jevexa_rate_limits_prune", {});
-    } catch {
-      // Non-critical before migration 20261221000300 runs.
-    }
+    });
+
     if (isTelemetryEnabled(env)) {
-      try {
+      await runTask("telemetry_prune", async () => {
         await callCreditRpc(cfg, "jevexa_telemetry_prune", { p_keep_days: 2 });
-      } catch {
-        // Non-critical retention cleanup must never break Polar billing refresh.
-      }
+      });
     }
+
     if (hasD1Binding(env)) {
-      try {
+      await runTask("d1_archive_maintenance", async () => {
         await flushArchiveQueues(env.DB, { force: true });
         await pruneD1Archive(env.DB, { keepDays: 90 });
-      } catch {
-        // Non-critical D1 flush/retention must never break Polar billing refresh.
-      }
+      });
     }
+
+    const hasFailures = report.some(entry => !entry.ok);
+    const logPayload = JSON.stringify({ type: "cron_summary", ok: !hasFailures, tasks: report });
+    if (hasFailures) console.error(logPayload);
+    else console.log(logPayload);
+
+    if (polarError) throw polarError;
   },
 
   async fetch(request, env, ctx) {

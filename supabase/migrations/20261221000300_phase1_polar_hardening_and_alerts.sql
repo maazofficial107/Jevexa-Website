@@ -104,6 +104,31 @@ declare
   v_reverse numeric := 0;
   v_ref text;
 begin
+  if v_kind = 'list_open_alerts' then
+    return pg_catalog.jsonb_build_object(
+      'ok', true,
+      'alerts', coalesce((
+        select jsonb_agg(row_to_json(a)) from (
+          select id, severity, category, event_id, user_id, subscription_id, order_id, summary, status, created_at
+          from public.polar_alert_queue
+          where status = 'open'
+          order by created_at desc
+          limit 50
+        ) a
+      ), '[]'::jsonb)
+    );
+  end if;
+
+  if v_kind = 'alert_only' then
+    perform public.jevexa_polar_enqueue_alert(
+      coalesce(p->>'severity', 'warning'),
+      coalesce(p->>'category', 'polar_anomaly'),
+      coalesce(p->>'summary', 'Polar billing event requires review'),
+      v_event_id, v_uid, v_sub_id, v_order_id, p
+    );
+    return pg_catalog.jsonb_build_object('ok', true, 'alerted', true);
+  end if;
+
   if v_event_id is null then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'missing_event_id');
   end if;

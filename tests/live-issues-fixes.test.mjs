@@ -63,33 +63,77 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
   assert.match(teamJs, /setAdminStatus\(/);
   assert.match(teamJs, /if\s*\(res\.error\s*&&\s*res\.status\s*&&\s*res\.status\s*>=\s*400\)/);
 
-  // Real Worker lifecycle test with metadata fallback persistence (when team_members table returns 404)
-  let storedUserMeta = {};
-  let storedAppMeta = {};
+  // Real Worker lifecycle test against authoritative team_members + team_audit_logs tables
+  // (ME-07: verifies operational team records are NEVER written to Auth metadata)
+  let authMetadataWrites = 0;
+  const membersTable = [];
+  const auditLogsTable = [];
   const ownerUser = {
     id: "9f6d10a8-e03a-4f6b-8aa2-5b7da1c42fb1",
     email: "owner@jevexaai.com",
-    user_metadata: storedUserMeta,
-    app_metadata: storedAppMeta
+    user_metadata: {},
+    app_metadata: {}
   };
 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    const method = options.method || "GET";
     if (url.pathname === "/auth/v1/user") {
-      return Response.json({ ...ownerUser, user_metadata: storedUserMeta, app_metadata: storedAppMeta });
+      return Response.json(ownerUser);
     }
     if (url.pathname === "/rest/v1/user_credits") {
       return Response.json([{ plan: "free", balance: 100 }]);
     }
-    if (url.pathname.startsWith("/rest/v1/team_members")) {
-      return Response.json({ message: "relation does not exist" }, { status: 404 });
+    if (url.pathname === "/rest/v1/team_members") {
+      if (method === "GET") {
+        return Response.json([...membersTable]);
+      }
+      if (method === "POST") {
+        const body = JSON.parse(options.body || "{}");
+        const row = Array.isArray(body) ? body[0] : body;
+        const created = { id: `mem_${membersTable.length + 1}`, created_at: new Date().toISOString(), ...row };
+        membersTable.push(created);
+        return Response.json([created], { status: 201 });
+      }
+      if (method === "PATCH") {
+        const patch = JSON.parse(options.body || "{}");
+        const idFilter = (url.searchParams.get("id") || "").replace(/^eq\./, "");
+        const emailFilter = (url.searchParams.get("email") || "").replace(/^eq\./, "").toLowerCase();
+        const target = membersTable.find(m =>
+          (idFilter && String(m.id) === idFilter) || (emailFilter && String(m.email || "").toLowerCase() === emailFilter)
+        );
+        if (!target) return Response.json([]);
+        Object.assign(target, patch);
+        return Response.json([target]);
+      }
+      if (method === "DELETE") {
+        const idFilter = (url.searchParams.get("id") || "").replace(/^eq\./, "");
+        const emailFilter = (url.searchParams.get("email") || "").replace(/^eq\./, "").toLowerCase();
+        const idx = membersTable.findIndex(m =>
+          (idFilter && String(m.id) === idFilter) || (emailFilter && String(m.email || "").toLowerCase() === emailFilter)
+        );
+        if (idx >= 0) {
+          const [removed] = membersTable.splice(idx, 1);
+          return Response.json([removed]);
+        }
+        return Response.json([]);
+      }
     }
-    if (url.pathname === `/auth/v1/admin/users/${ownerUser.id}` && options.method === "PUT") {
-      const body = JSON.parse(options.body);
-      if (body.app_metadata) storedAppMeta = body.app_metadata;
-      if (body.user_metadata) storedUserMeta = body.user_metadata;
-      return Response.json({ id: ownerUser.id, user_metadata: storedUserMeta, app_metadata: storedAppMeta });
+    if (url.pathname === "/rest/v1/team_audit_logs") {
+      if (method === "GET") {
+        return Response.json([...auditLogsTable]);
+      }
+      if (method === "POST") {
+        const body = JSON.parse(options.body || "{}");
+        const row = Array.isArray(body) ? body[0] : body;
+        auditLogsTable.unshift({ id: `aud_${auditLogsTable.length + 1}`, created_at: new Date().toISOString(), ...row });
+        return new Response(null, { status: 201 });
+      }
+    }
+    if (url.pathname === `/auth/v1/admin/users/${ownerUser.id}` && method === "PUT") {
+      authMetadataWrites++;
+      return Response.json({ id: ownerUser.id });
     }
     return new Response("Not Found", { status: 404 });
   };
@@ -165,6 +209,7 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     }), env);
     const afterDelData = await afterDelRes.json();
     assert.equal(afterDelData.members.length, 1);
+    assert.equal(authMetadataWrites, 0, "ME-07: team records must never be written to auth metadata");
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -150,7 +150,7 @@ test("FinOps: Flagship 8.0x multiplier & Max thinking locked on Pro, allowed on 
     const maxRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "max" }), baseEnv);
     assert.equal(maxRes.status, 200);
     const maxData = await maxRes.json();
-    assert.match(capturedModel, /gemini-4-argon/);
+    assert.match(capturedModel, /gemini-4-carbon/);
     assert.equal(maxData.modelMultiplier, 8.0);
     assert.equal(maxData.thinkingTokens, 500);
     assert.equal(maxData.creditsCharged, 8);

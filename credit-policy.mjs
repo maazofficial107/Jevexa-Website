@@ -1,8 +1,23 @@
 // The Worker and composer use this same function. Only a successful execution
 // supplies billable actions. Estimates never reserve or deduct credits.
 export const rates = Object.freeze({ lite: 1, pro: 2.5, max: 8, ultra: 8 });
+const rateTenths = Object.freeze({ lite: 10n, pro: 25n, max: 80n, ultra: 80n });
 export const addOns = Object.freeze({ search: 2, image: 2, document: 1 });
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+
+// Exact integer-scaled half-away-from-zero rounding to 0.01 credits (matches
+// PostgreSQL numeric round(..., 2) and avoids binary floating-point drift).
+export function computeCreditsExact(tokens, tier = "lite", addOnCredits = 0) {
+  const safeTokens = count(tokens);
+  const safeAddOns = count(addOnCredits);
+  const multTenths = Object.hasOwn(rateTenths, tier) ? rateTenths[tier] : rateTenths.lite;
+  // (tokens / 1000) * (multTenths / 10) * 100 hundredths = (tokens * multTenths) / 100 hundredths.
+  const numerator = BigInt(safeTokens) * multTenths;
+  const tokenHundredths = (numerator + 50n) / 100n;
+  const totalHundredths = tokenHundredths + BigInt(safeAddOns) * 100n;
+  const clampedHundredths = totalHundredths < 10n ? 10n : totalHundredths;
+  return Number(clampedHundredths) / 100;
+}
 
 export const estimateTokens = (...parts) => Math.ceil(parts.reduce((n, text) => n + text.length, 0) / 4);
 
@@ -25,7 +40,7 @@ export function calculateUsageCredits({
   const attachmentSurcharge = getAttachmentSurcharge(attachments) + count(documents) * addOns.document;
   const extraSurcharge = count(searches) * addOns.search + count(generatedImages) * addOns.image;
   const addOnCredits = attachmentSurcharge + extraSurcharge;
-  const credits = executed ? Math.max(0.1, Number(((tokens / 1000) * modelMultiplier + addOnCredits).toFixed(2))) : 0;
+  const credits = executed ? computeCreditsExact(tokens, tier, addOnCredits) : 0;
   return { credits, totalTokens: tokens, promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),
     measured, tier, thinkingLevel, modelMultiplier, attachmentSurcharge, extraSurcharge };
 }

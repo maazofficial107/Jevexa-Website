@@ -3322,7 +3322,7 @@
         }
         const prepared = [];
         let runningBatchBytes = pendingAttachments.reduce((sum, item) => sum + (item.size || 0), 0);
-        const maxTransportRawBytes = Math.min(planConfig.maxBatchSize || (25 * 1024 * 1024), 75 * 1024 * 1024);
+        const maxTransportRawBytes = Math.min(planConfig.maxBatchSize || (24 * 1024 * 1024), 24 * 1024 * 1024);
         const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
         const paidFileTypes = [
             'application/pdf', 'application/zip', 'application/x-zip-compressed',
@@ -3391,7 +3391,7 @@
             }
             if (runningBatchBytes + file.size > maxTransportRawBytes) {
                 const batchMb = Math.round(maxTransportRawBytes / (1024 * 1024));
-                setStatus(`Total attachment batch size exceeds the ${batchMb} MB per-message upload limit. Remove a file or split into multiple messages.`);
+                setStatus(`Total inline chat attachment size exceeds the ${batchMb} MB transport limit (~32 MiB JSON/Base64 payload). Compress, remove a file, or split into multiple messages.`);
                 return;
             }
             runningBatchBytes += file.size;
@@ -4092,6 +4092,14 @@
             webBadge.title = `Real-time web grounding applied (+${webSurcharge} credits)`;
             webBadge.innerHTML = `<i class="fas fa-globe" aria-hidden="true"></i><span>Web Grounded</span>`;
             content.appendChild(webBadge);
+        }
+        if (meta?.notice) {
+            const noticeEl = document.createElement('div');
+            noticeEl.className = 'chat-capability-notice';
+            noticeEl.setAttribute('role', 'status');
+            noticeEl.style.cssText = 'margin-top:8px;padding:7px 10px;border-radius:8px;font-size:0.78rem;line-height:1.4;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.32);color:#fde68a;';
+            noticeEl.textContent = String(meta.notice);
+            content.appendChild(noticeEl);
         }
         const sourcesEl = buildSourcesStrip(meta.sources);
         if (sourcesEl) content.appendChild(sourcesEl);
@@ -6003,9 +6011,14 @@
                     }
                 }
                 if (result?.truncated === true) replyMeta.truncated = true;
+                if (typeof result?.notice === 'string' && result.notice.trim()) replyMeta.notice = result.notice.trim();
+                if (result?.fallbackUsed === true) replyMeta.fallbackUsed = true;
+                if (typeof result?.fallbackReason === 'string' && result.fallbackReason.trim()) replyMeta.fallbackReason = result.fallbackReason.trim();
+                if (typeof result?.actualModelUsed === 'string' && result.actualModelUsed.trim()) replyMeta.actualModelUsed = result.actualModelUsed.trim();
                 resolvedMeta.createdAt = replyMeta.createdAt;
                 if (replyMeta.sources) resolvedMeta.sources = replyMeta.sources;
                 if (replyMeta.truncated) resolvedMeta.truncated = true;
+                if (replyMeta.notice) resolvedMeta.notice = replyMeta.notice;
                 if (result?.isImageGeneration) {
                     replyMeta.isImageGeneration = true;
                     if (result.imageDataUrl) replyMeta.imageDataUrl = result.imageDataUrl;

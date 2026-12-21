@@ -1102,10 +1102,10 @@ Due Date: Upon completion`
             || /\.(pdf|png|jpe?g|webp|gif)$/i.test(nameLower);
         if (isBinary && file.size > 3.5 * 1024 * 1024) {
             if (statusEl) {
-                statusEl.textContent = 'Images & PDFs must be under 3.5 MB for cloud Vision OCR. Compress the file or paste text below.';
+                statusEl.textContent = 'Images & PDFs must be under 3.5 MB for inline cloud Vision OCR (5 MB encoded JSON limit). Compress the file, split pages, or paste text below.';
                 statusEl.className = 'ocr-status-msg error';
             }
-            window.showToast?.('Image/PDF too large (max 3.5 MB for Vision OCR).');
+            window.showToast?.('Image/PDF too large (max 3.5 MB for inline Vision OCR).');
             return;
         }
         state.uploadedFileName = file.name;

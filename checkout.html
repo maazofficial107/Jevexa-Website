@@ -645,7 +645,23 @@
                 (async () => {
                     const access = await token();
                     if (!access) { show('Sign in to check your wallet.'); return; }
-                    const attempt = params.get('attempt') || '';
+                    let attempt = params.get('attempt') || '';
+                    if (attempt) {
+                        try {
+                            sessionStorage.setItem('jevexa_last_checkout_attempt', JSON.stringify({
+                                attempt,
+                                pack: pack ? packKey : null,
+                                savedAt: Date.now()
+                            }));
+                        } catch {}
+                    } else {
+                        try {
+                            const cached = JSON.parse(sessionStorage.getItem('jevexa_last_checkout_attempt') || 'null');
+                            if (cached?.attempt && Date.now() - Number(cached.savedAt || 0) < 30 * 60 * 1000) {
+                                attempt = cached.attempt;
+                            }
+                        } catch {}
+                    }
                     if (!attempt) { show('Missing payment reference. Check your wallet or email support@jevexaai.com.'); return; }
                     for (let n = 0; n < 8; n++) {
                         try {
@@ -654,6 +670,7 @@
                             });
                             const data = await res.json().catch(() => ({}));
                             if (res.ok && data.paid && (pack ? data.pack === packKey : data.active)) {
+                                try { sessionStorage.removeItem('jevexa_last_checkout_attempt'); } catch {}
                                 show(pack ? 'Payment confirmed. Added ' + fmt(data.credits) + ' top-up credits.' : 'Payment confirmed. Your plan includes ' + fmt(data.credits) + ' credits per month.');
                                 track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' });
                                 window.JEVEXA_NAV_AUTH?.refresh?.();
@@ -662,7 +679,7 @@
                         } catch (_) {}
                         await new Promise(resolve => setTimeout(resolve, 2000));
                     }
-                    show('Still confirming. Check your wallet shortly or email support@jevexaai.com.');
+                    show('Still confirming (reference saved). Refresh shortly to re-check or email support@jevexaai.com.');
                 })().catch(() => show('Check your wallet or email support@jevexaai.com before retrying.'))
                     .finally(() => { button.hidden = true; button.style.display = 'none'; });
             }

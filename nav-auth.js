@@ -243,6 +243,35 @@
         }
     }
 
+    async function openBillingPortal() {
+        const sessionInfo = await getSession();
+        if (!sessionInfo?.token) {
+            window.location.assign('/login');
+            return;
+        }
+        try {
+            const res = await fetch('/api/billing/polar/portal', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${sessionInfo.token}` }
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.portalUrl) {
+                const target = new URL(data.portalUrl);
+                if (target.protocol === 'https:' && ['polar.sh', 'checkout.polar.sh', 'portal.polar.sh'].some(h => target.host === h || target.host.endsWith('.' + h))) {
+                    window.location.assign(target.href);
+                    return;
+                }
+            }
+            const msg = data?.error || 'Subscription portal is unavailable for this account yet. Email support@jevexaai.com for billing help.';
+            if (typeof window.showToast === 'function') window.showToast(msg);
+            else window.alert?.(msg);
+        } catch {
+            const msg = 'Could not open the subscription portal. Please retry or email support@jevexaai.com.';
+            if (typeof window.showToast === 'function') window.showToast(msg);
+            else window.alert?.(msg);
+        }
+    }
+
     async function performLogout() {
         if (typeof window.logoutUser === 'function') {
             return window.logoutUser();
@@ -469,6 +498,7 @@
                 <div style="padding:10px 6px 4px;font-size:11px;opacity:.6;text-transform:uppercase;letter-spacing:.08em;">Account</div>
                 <a href="/" role="menuitem" class="jevexa-account-menu-item">🏠 Studio &amp; Wallet</a>
                 <a href="/pricing" role="menuitem" class="jevexa-account-menu-item">⚡ Plans &amp; Credits</a>
+                <button type="button" role="menuitem" data-account-action="manage-billing" class="jevexa-account-menu-item">💳 Manage Subscription</button>
                 <div style="height:1px;background:rgba(255,255,255,.08);margin:8px 0;"></div>
                 <button type="button" role="menuitem" data-account-action="logout" class="jevexa-account-menu-item is-danger">↪ Logout</button>
             `;
@@ -489,6 +519,8 @@
                     closeAccountDropdown(false);
                     if (action === 'logout') {
                         void performLogout();
+                    } else if (action === 'manage-billing') {
+                        void openBillingPortal();
                     }
                     return;
                 }

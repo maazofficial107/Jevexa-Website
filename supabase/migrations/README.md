@@ -25,10 +25,20 @@ Do NOT skip versions or run legacy root-level SQL scripts out of order.
 17. `supabase/migrations/20261221000100_phase1_rls_and_storage_integrity.sql`
 18. `supabase/migrations/20261221000200_phase1_atomic_credits_and_quotas.sql`
 19. `supabase/migrations/20261221000300_phase1_polar_hardening_and_alerts.sql`
+20. `supabase/migrations/20261221000400_phase1_rounding_refunds_disputes_and_hygiene.sql`
 
-## Verification Query (read-only)
+> **Fresh / restored environments note:** Legacy baseline #2 (`supabase/credit_system_migration.sql`) only seeds legacy keys; migration #20 (`20261221000400_phase1_rounding_refunds_disputes_and_hygiene.sql`) idempotently upserts all 12 canonical `public.jevexa_service_pricing` keys expected by `worker.js` (`ai_chat`, `ai_chat_pro`, `ai_chat_max`, `ai_chat_ultra`, `content_generation`, `email_outreach`, `mini_crm`, `document_ocr`, `social_assistant`, `business_analytics`, `workflow_automation`, `data_management`).
+
+## Supabase SQL Editor / CLI Checklist
+Apply migrations 16 → 20 in exact order, then run these read-only checks:
 ```sql
 select version, filename, applied_at, notes
 from public.applied_migrations
 order by version asc;
+
+select service_key, fixed_credits, credits_per_1000_tokens, integration_status, enabled
+from public.jevexa_service_pricing
+order by service_key asc;
+
+select public.jevexa_check_workspace_fk_integrity();
 ```

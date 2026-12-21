@@ -28,4 +28,8 @@ This document defines the exact environment toggles that ensure paid tiers (`Lit
 
 - **Lite / Free:** `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite`
 - **Pro:** `gemini-3.5-flash-lite` → `gemini-3.8-flash` → `gemini-3.1-flash-lite`
-- **Max / Ultra:** `gemini-4-argon` → `gemini-4-carbon` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`
+- **Max / Ultra:** `gemini-4-carbon` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`
+
+## Image Generation Catalog Retirement Notice (`LO-06`)
+
+Public image generation remains disabled unless explicitly enabled via Worker config. When enabled, `gemini-2.5-flash-image` / `google/gemini-2.5-flash-image` is scheduled for retirement on **March 15, 2027**; plan migration of remaining Lite image defaults to `gemini-3.1-flash-lite-image` / `gemini-3.1-flash-image` before that date.

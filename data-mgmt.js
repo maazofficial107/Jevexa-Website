@@ -561,6 +561,30 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             dedupKey
         };
 
+        // ME-06: Match Worker /api/data/clean 1 MiB JSON transport cap cleanly on client.
+        const payloadBytes = new Blob([JSON.stringify(payload)]).size;
+        if (payloadBytes > 1048576) {
+            const localLarge = cleanDatasetLocally(text, operations, dedupKey);
+            renderResults(localLarge, text);
+            const dataPreviewContainer = document.querySelector('#dataWorkspace .tool-pane-preview');
+            window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(dataPreviewContainer, 0, {
+                id: 'dataCreditReceipt',
+                allowZero: true,
+                note: 'Local batch engine (>1 MiB cloud cap)'
+            });
+            state.isProcessing = false;
+            if (processBtn) {
+                processBtn.disabled = false;
+                processBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Clean & Normalize Dataset';
+            }
+            if (statusEl) {
+                statusEl.textContent = `Dataset exceeds the 1 MiB Cloud API batch limit — cleaned ${localLarge.summary.cleanedCount} records locally (0 credits charged).`;
+                statusEl.className = 'data-status-msg info';
+            }
+            window.showToast?.('Dataset > 1 MiB cleaned locally (0 credits charged).');
+            return;
+        }
+
         const dataController = new AbortController();
         const dataTimeoutId = setTimeout(() => dataController.abort(), 35000);
         const dataPreviewContainer = document.querySelector('#dataWorkspace .tool-pane-preview');

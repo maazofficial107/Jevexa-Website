@@ -3843,7 +3843,8 @@ test("short Core chat reserves the input estimate and settles at the minimum", a
     assert.equal(data.tier, "lite");
     assert.equal(data.creditsCharged, 0.1);
     assert.equal(data.remaining_credits, 99.9);
-    assert.equal(reserveTokensPassed, 1);
+    // CR-03: pre-execution hold includes message + history + output allowance (550)
+    assert.ok(reserveTokensPassed >= 550 && reserveTokensPassed <= 200000, `Expected bounded pre-execution token hold, got ${reserveTokensPassed}`);
     assert.equal(reservedCredits, 0.1);
   } finally {
     globalThis.fetch = originalFetch;
@@ -3913,7 +3914,8 @@ test("short Pro chat uses the measured tokens and minimum", async () => {
     assert.equal(data.tier, "pro");
     assert.equal(data.creditsCharged, 0.1);
     assert.equal(data.remaining_credits, 499.9);
-    assert.equal(reserveTokensPassed, 3);
+    // CR-03: pre-execution hold includes message + output allowance (1000) + thinking budget (1024)
+    assert.ok(reserveTokensPassed >= 2000 && reserveTokensPassed <= 200000, `Expected bounded pre-execution Pro hold, got ${reserveTokensPassed}`);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -6808,6 +6810,9 @@ test("Credit system uses shared input estimates and measured settlement paramete
 test("OCR reports the same weighted token count to the ledger and the user", async () => {
   let recorded = 0;
   const mock = mockFetch((url, options) => {
+    if (url.pathname === "/rest/v1/credit_transactions" || url.pathname === "/rest/v1/credit_reservations") {
+      return Response.json([]);
+    }
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
       return Response.json({ ok: true, status: "reserved", reserved_credits: 2, balance: 98 });
     }
@@ -6837,6 +6842,9 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, release soci
   let releasedSocialRequestId = null;
 
   const mock = mockFetch(async (url, options) => {
+    if (url.pathname === "/rest/v1/credit_transactions" || url.pathname === "/rest/v1/credit_reservations") {
+      return Response.json([]);
+    }
     if (url.hostname === "openrouter.ai" && url.pathname === "/api/v1/chat/completions") {
       // Exercise deterministic engines (OCR/Analytics/Workflow/Data) and honest 503 release on Social.
       return Response.json({ error: { message: "Fixture provider unavailable" } }, { status: 503 });
@@ -7994,6 +8002,9 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
   const reservedEstimates = [];
   const settleCalls = [];
   const mock = mockFetch((url, options) => {
+    if (url.pathname === "/rest/v1/credit_transactions" || url.pathname === "/rest/v1/credit_reservations") {
+      return Response.json([]);
+    }
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
       const args = JSON.parse(options.body);
       reservedEstimates.push({ service: args.p_service, tokens: args.p_estimated_tokens });

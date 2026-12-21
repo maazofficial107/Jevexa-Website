@@ -38,6 +38,9 @@ function createAuthEnv({ aiFetch = null, creditReleaseTracker = null } = {}) {
     if (url.pathname === "/rest/v1/user_credits" && (!init.method || init.method === "GET")) {
       return Response.json([{ credits_balance: 100, balance: 100, plan: "pro", is_admin: false }]);
     }
+    if ((url.pathname === "/rest/v1/credit_transactions" || url.pathname === "/rest/v1/credit_reservations") && (!init.method || init.method === "GET")) {
+      return Response.json([]);
+    }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, status: "reserved", reserved_credits: 2, balance: 98, account_tier: "pro" });
     }

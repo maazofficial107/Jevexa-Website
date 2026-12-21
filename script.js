@@ -2335,6 +2335,7 @@ function renderUserAccount(user) {
         <div style="padding:10px 6px 4px;font-size:11px;opacity:.6;text-transform:uppercase;letter-spacing:.08em;">Account</div>
         <button type="button" role="menuitem" data-account-action="profile" class="jevexa-account-menu-item">👤 Profile</button>
         <button type="button" role="menuitem" data-account-action="settings" class="jevexa-account-menu-item">⚙ Settings</button>
+        <button type="button" role="menuitem" data-account-action="manage-billing" class="jevexa-account-menu-item">💳 Manage Subscription</button>
         <div style="height:1px;background:rgba(255,255,255,.08);margin:8px 0;"></div>
         <button type="button" role="menuitem" data-account-action="logout" class="jevexa-account-menu-item is-danger">↪ Logout</button>
     `;
@@ -2362,6 +2363,7 @@ function renderUserAccount(user) {
         if (action === 'logout') await logoutUser();
         if (action === 'profile') openProfileView(user);
         if (action === 'settings') openSettingsView(user);
+        if (action === 'manage-billing') await openPolarBillingPortal();
     }, { getKey: event => event.target instanceof Element ? event.target.closest('[data-account-action]') || menu : menu });
 
     menu.addEventListener('keydown', event => {
@@ -2433,6 +2435,33 @@ function ensureAccountOverlay() {
         });
     }
     return backdrop;
+}
+
+async function openPolarBillingPortal() {
+    try {
+        const session = await supabaseClient?.auth?.getSession?.();
+        const token = session?.data?.session?.access_token;
+        if (!token) {
+            showToast('Please sign in to manage your subscription.');
+            openLogin();
+            return;
+        }
+        const res = await fetch('/api/billing/polar/portal', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.portalUrl) {
+            const target = new URL(data.portalUrl);
+            if (target.protocol === 'https:' && ['polar.sh', 'checkout.polar.sh', 'portal.polar.sh'].some(h => target.host === h || target.host.endsWith('.' + h))) {
+                window.location.assign(target.href);
+                return;
+            }
+        }
+        showToast(data?.error || 'Subscription portal is unavailable for this account yet. Email support@jevexaai.com.');
+    } catch {
+        showToast('Could not open the subscription portal. Please retry or email support@jevexaai.com.');
+    }
 }
 
 function openProfileView(user) {
@@ -2944,7 +2973,7 @@ function openSettingsView(user) {
           ${card('Credit balance','Live values are loaded from your Supabase account.',`
             <div class="settings-stats"><div><small>Current balance</small><strong id="settingsBalance">…</strong></div><div><small>Monthly allowance</small><strong id="settingsAllowance">…</strong></div></div>
             <p id="settingsCreditStatus" class="settings-muted">Loading credit balance…</p>
-            ${action('Refresh balance','refresh-credits',true)}`)}
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">${action('Refresh balance','refresh-credits',true)}${action('Manage Subscription','manage-billing',false)}</div>`)}
           ${document.querySelector('#pricing .boost-packs')?.outerHTML || ''}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
@@ -2999,6 +3028,7 @@ function openSettingsView(user) {
       }
 
       if (actionName === 'refresh-credits') { await loadCredits(); return; }
+      if (actionName === 'manage-billing') { await openPolarBillingPortal(); return; }
       if (actionName === 'refresh-transactions') {
         if (window.JEVEXA_CREDITS?.refreshHistory) await window.JEVEXA_CREDITS.refreshHistory();
         else showToast('Transaction history is unavailable right now.');

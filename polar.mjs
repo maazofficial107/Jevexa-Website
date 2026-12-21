@@ -5,7 +5,7 @@ const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const utf8 = new TextEncoder();
 const plans = Object.values(PLANS_TRUTH).filter(p => p.monthlyPrice > 0);
 const events = new Set(["order.paid", "order.refunded", "chargeback.created", "dispute.created",
-  "checkout.updated", "subscription.created", "subscription.updated", "subscription.canceled",
+  "dispute.updated", "checkout.updated", "subscription.created", "subscription.updated", "subscription.canceled",
   "subscription.revoked", "subscription.uncanceled", "subscription.past_due", "subscription.active"]);
 
 async function enqueuePolarAlert(env, dbAdjust, alert) {
@@ -181,7 +181,9 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       if (typeof authorizeAdmin !== "function") return json({error:"Unauthorized."}, 401);
       const adminAuth = await authorizeAdmin(request, cfg, env);
       if (!adminAuth?.ok) return json({error: adminAuth?.error || "Forbidden."}, adminAuth?.status || 403);
-      return json(await dbAdjust({kind:"list_open_alerts"}));
+      const rawLimit = Number.parseInt(url.searchParams.get("limit") || "50", 10);
+      const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 50;
+      return json(await dbAdjust({kind:"list_open_alerts", limit}));
     }
     if (webhook) {
       const parsed = await read(request, 524288, true);
@@ -195,12 +197,13 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       if (event.api_version !== VERSION || !event.data) return json({error:"Unexpected event version or data."}, 400);
       const eventId = request.headers.get("webhook-id");
       const d = event.data;
-      if (["order.refunded", "chargeback.created", "dispute.created"].includes(event.type)) {
+      if (["order.refunded", "chargeback.created", "dispute.created", "dispute.updated"].includes(event.type)) {
         const orderId = event.type === "order.refunded" ? d.id : (d.order_id || d.order?.id || null);
         const subId = d.subscription_id || d.subscription?.id || d.order?.subscription_id || null;
         const userId = d.customer?.external_id || d.external_customer_id || d.metadata?.user_id || null;
         const refundedAmount = Number.isInteger(d.refunded_amount) ? d.refunded_amount
           : (Number.isInteger(d.amount) ? d.amount : 0);
+        const disputeStatus = typeof d.status === "string" ? d.status.trim().toLowerCase().slice(0, 40) : "";
         const adjusted = await dbAdjust({
           kind: event.type,
           event_id: eventId,
@@ -208,17 +211,21 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           subscription_id: UUID.test(subId) ? subId : "",
           user_id: UUID.test(userId) ? userId : "",
           refunded_amount: refundedAmount,
+          dispute_status: disputeStatus,
           occurred: event.timestamp
         });
-        if (event.type !== "order.refunded" || refundedAmount >= (d.subtotal_amount || 1)) {
+        const isPartialRefund = event.type === "order.refunded"
+          && Number.isInteger(d.subtotal_amount) && d.subtotal_amount > 0
+          && refundedAmount > 0 && refundedAmount < d.subtotal_amount;
+        if (event.type !== "order.refunded" || isPartialRefund || refundedAmount >= (d.subtotal_amount || 1)) {
           await enqueuePolarAlert(env, dbAdjust, {
-            severity: event.type === "order.refunded" ? "warning" : "critical",
+            severity: (event.type === "order.refunded" || (event.type === "dispute.updated" && ["won", "closed_won", "dismissed"].includes(disputeStatus))) ? "warning" : "critical",
             category: event.type,
             event_id: eventId,
             user_id: UUID.test(userId) ? userId : null,
             subscription_id: UUID.test(subId) ? subId : null,
             order_id: UUID.test(orderId) ? orderId : null,
-            summary: `Polar ${event.type} received (refunded=${refundedAmount})`
+            summary: `Polar ${event.type} received (refunded=${refundedAmount}${disputeStatus ? `, status=${disputeStatus}` : ""}${isPartialRefund ? ", partial" : ""})`
           });
         }
         return json(adjusted, adjusted.ok ? 200 : 409);
@@ -341,7 +348,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       if (!plan || !["monthly","annual"].includes(cycle)) return json({error:"Choose a plan and billing interval."}, 400);
       const products = await catalog(env, true);
       offer = products[plan.key + "_" + cycle];
-      if (!offer || Object.keys(products).length !== 8) return unavailable();
+      if (!offer) return unavailable();
       metadata = {user_id:user.id, plan_id:plan.key, billing_interval:cycle,
         monthly_credits:plan.monthlyCredits, credits:plan[cycle + "Credits"], jevexa_attempt:attempt};
       back = SITE_URL + "/checkout?plan=" + plan.key + "&cycle=" + cycle;

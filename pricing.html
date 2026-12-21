@@ -179,9 +179,9 @@
                 <h1>Simple, Predictable <span class="text-gradient">SaaS Pricing</span></h1>
                 <p>Start free with 100 welcome credits, or compare Lite ($5/mo), Pro ($15/mo), Max ($29/mo), and Ultra ($49/mo) across Jevexa Core, Pro, and Deep Reasoning engines (20% annual discount).</p>
 
-                <div class="billing-toggle">
-                    <button type="button" class="billing-btn active" data-billing="monthly">Monthly Plan</button>
-                    <button type="button" class="billing-btn" data-billing="annual">Annual Plan <span class="save-badge">Save 20%</span></button>
+                <div class="billing-toggle" role="group" aria-label="Billing interval">
+                    <button type="button" class="billing-btn active" data-billing="monthly" aria-pressed="true">Monthly Plan</button>
+                    <button type="button" class="billing-btn" data-billing="annual" aria-pressed="false">Annual Plan <span class="save-badge">Save 20%</span></button>
                 </div>
 
                 <div class="pricing-pause-notice" role="status" style="max-width:740px; margin:20px auto 0; padding:14px 18px; border-radius:14px; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.32); color:#fde68a; font-size:0.92rem; line-height:1.55;">
@@ -267,7 +267,7 @@
                         <div class="pricing-price">
                             <span class="amount" data-monthly="$29" data-annual="$23.17">$29</span><span class="period" data-monthly="/ mo" data-annual="/ mo equiv.">/ mo</span>
                         </div>
-                        <div class="annual-note" data-monthly="7,500 credits/mo · $29 (~PKR 8,120 est.)" data-annual="90,000 credits/yr · $278 billed/yr (~PKR 77,840 est.)">7,500 credits/mo · $29 (~PKR 8,120 est.)</div>
+                        <div class="annual-note" data-monthly="7,500 credits/mo · $29 (~PKR 8,120 est.)" data-annual="90,000 credits/yr · $278 billed/yr (rounded from $278.40 · ~PKR 77,840 est.)">7,500 credits/mo · $29 (~PKR 8,120 est.)</div>
                         <ul class="pricing-features">
                             <li><i class="fas fa-check"></i> <span><strong>7,500</strong> credits / month (90,000/yr)</span></li>
                             <li><i class="fas fa-check"></i> <span>Unlocks <strong>Deep Reasoning Engine (8.0x)</strong> + High Thinking</span></li>
@@ -288,7 +288,7 @@
                         <div class="pricing-price">
                             <span class="amount" data-monthly="$49" data-annual="$39.17">$49</span><span class="period" data-monthly="/ mo" data-annual="/ mo equiv.">/ mo</span>
                         </div>
-                        <div class="annual-note" data-monthly="15,000 credits/mo · $49 (~PKR 13,720 est.)" data-annual="180,000 credits/yr · $470 billed/yr (~PKR 131,600 est.)">15,000 credits/mo · $49 (~PKR 13,720 est.)</div>
+                        <div class="annual-note" data-monthly="15,000 credits/mo · $49 (~PKR 13,720 est.)" data-annual="180,000 credits/yr · $470 billed/yr (rounded from $470.40 · ~PKR 131,600 est.)">15,000 credits/mo · $49 (~PKR 13,720 est.)</div>
                         <ul class="pricing-features">
                             <li><i class="fas fa-check"></i> <span><strong>15,000</strong> credits / month (180,000/yr)</span></li>
                             <li><i class="fas fa-check"></i> <span><strong>Deep Reasoning (8.0x)</strong> + Max Thinking Depth</span></li>
@@ -334,7 +334,7 @@
                 </div>
                 <div class="checkout-notice-banner" role="note" style="margin-top:24px; padding:16px 20px; border-radius:12px; background:rgba(6,182,212,0.08); border:1px solid rgba(6,182,212,0.28); color:var(--text-secondary); font-size:0.92rem; line-height:1.6;">
                     <i class="fas fa-gauge-high" style="color:var(--cyan);"></i>
-                    <span><strong>Daily Credit Spend Cap vs. Feature Quotas:</strong> Every plan has <strong>no wallet-wide daily limit</strong> on your available balance. Separate <strong>per-feature daily quotas</strong> apply where listed (e.g., Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra; Free cloud runs have daily rate guards for OCR, Social, and Analytics).</span>
+                    <span><strong>Daily Credit Spend Cap vs. Feature Quotas:</strong> Every plan has <strong>no wallet-wide daily limit</strong> on your available balance. Separate <strong>per-feature daily quotas</strong> apply where listed (e.g., Live Web Search: 15/day on Pro, 50/day on Max, 150/day on Ultra; Free cloud runs have daily rate guards for OCR, Social, and Analytics). <strong>Upload transport note:</strong> Inline AI Chat JSON/Base64 requests cap at ~24 MB raw per message (32 MiB encoded), and inline Vision OCR binaries cap at 3.5 MB (5 MB encoded). Larger files up to your plan's R2 storage quota require storage-backed upload or splitting.</span>
                 </div>
 
                 <div class="pricing-catalog-wrap">
@@ -514,7 +514,11 @@
             toggleBtns.forEach(btn => {
                 btn.addEventListener('click', () => {
                     billingCycle = btn.getAttribute('data-billing') === 'annual' ? 'annual' : 'monthly';
-                    toggleBtns.forEach(b => b.classList.toggle('active', b === btn));
+                    toggleBtns.forEach(b => {
+                        const isActive = b === btn;
+                        b.classList.toggle('active', isActive);
+                        b.setAttribute('aria-pressed', String(isActive));
+                    });
                     amounts.forEach(el => { el.textContent = el.getAttribute(`data-${billingCycle}`); });
                     periods.forEach(el => { el.textContent = el.getAttribute(`data-${billingCycle}`); });
                     notes.forEach(el => { el.textContent = el.getAttribute(`data-${billingCycle}`); });

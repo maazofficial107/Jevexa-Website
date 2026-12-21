@@ -250,6 +250,10 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
           controlOverflow: toolbar.scrollWidth > toolbar.clientWidth + 1,
           sidebarW: Math.round(document.getElementById('chatSidebar').getBoundingClientRect().width),
           dockH: Math.round(dr.height),
+          toolbarRow: Math.round(toolbar.getBoundingClientRect().height),
+          dashboardBottom: win.querySelector('.studio-dashboard').getBoundingClientRect().bottom,
+          dockTop: dr.top,
+          mainOverflow: main.scrollHeight > main.clientHeight + 1,
           cardCount: document.querySelectorAll('#chatWelcomeChips .studio-card').length,
           logoLoaded: document.querySelector('.studio-logo')?.naturalWidth > 0,
           hiddenSend: document.getElementById('chatSend').getBoundingClientRect().right > innerWidth,
@@ -271,7 +275,12 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         assert.ok(fits, name + ' selector at ' + w);
       }
       if (w >= 1024) assert.equal(m.sidebarW, 260, 'Default sidebar at ' + w);
-      if (w >= 1280) assert.ok(m.dockH >= 110 && m.dockH <= 145, 'Composer at ' + w + ': ' + m.dockH);
+      if (w >= 1280) {
+        assert.ok(m.dockH >= 100 && m.dockH <= 115, 'Composer at ' + w + ': ' + m.dockH);
+        assert.ok(m.toolbarRow >= 38 && m.toolbarRow <= 42, 'Toolbar controls at ' + w);
+        assert.ok(m.dashboardBottom <= m.dockTop, 'Dashboard above composer at ' + w);
+      }
+      assert.equal(m.mainOverflow, false, 'Only welcome or messages should scroll at ' + w);
       assert.equal(m.cardCount, 5);
       assert.equal(m.logoLoaded, true);
       assert.equal(m.hiddenSend, false);

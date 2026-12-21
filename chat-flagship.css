@@ -1663,6 +1663,7 @@ html.jevexa-reduce-motion *::after {
         radial-gradient(ellipse at 15% 48%,#220e584d,transparent 40%),#030616;
 }
 #chatbotWindow[data-chat-theme="dark"] .chat-sidebar {
+    scrollbar-color:#444565 #080a1c;
     background: radial-gradient(ellipse at 0 0,#19124977,transparent 45%),#080a1c;
     border-right:1px solid var(--studio-line);
 }
@@ -1901,13 +1902,13 @@ html.jevexa-reduce-motion *::after {
 #chatbotWindow .studio-card .chat-empty-emblem .chat-ai-emblem {background:none;box-shadow:none;border:0}
 #chatbotWindow .studio-card .chat-empty-emblem::after {opacity:.25}
 @container composer (min-width:800px) {
-    #chatbotWindow .chat-tier-controls .chat-send {width:44px!important;height:44px!important;flex-basis:44px!important}
-    #chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn,.chat-web-search-btn,.chat-select-trigger) {min-height:36px!important}
-    #chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn) {width:36px!important;flex-basis:36px!important}
+    #chatbotWindow .chat-tier-controls .chat-send {width:40px!important;height:40px!important;min-height:40px!important;min-width:40px!important;flex-basis:40px!important}
+    #chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn,.chat-web-search-btn,.chat-select-trigger) {height:34px!important;min-height:34px!important}
+    #chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn) {width:34px!important;flex-basis:34px!important}
     #chatbotWindow .chat-tier-controls .chat-select[data-chat-select=tier] {margin-left:auto}
     #chatbotWindow .chat-tier-controls .chat-select {order:2}
     #chatbotWindow .chat-tier-controls .chat-send {order:3;margin-left:4px}
-    #chatbotWindow .chat-tier-controls {padding:6px 15px 11px!important;gap:10px!important}
+    #chatbotWindow .chat-tier-controls {padding:0 13px 1px!important;margin-bottom:7px;gap:8px!important}
 }
 .studio-card strong { margin:clamp(9px,1.4vh,16px) 0 5px; font-size:clamp(15px,1.1vw,21px);font-weight:600;letter-spacing:-.02em }
 .studio-card small { font-size:clamp(12px,.86vw,16px); color:var(--studio-muted); line-height:1.38; padding-right:29px }
@@ -1971,12 +1972,11 @@ html.jevexa-reduce-motion *::after {
 #chatbotWindow .chat-select-option.is-locked {opacity:.78}
 #chatbotWindow .chat-select-menu .chat-option-sub {white-space:normal}
 @container chat (min-width: 940px) {
-    #chatbotWindow .chat-input-area {padding-top:8px}
     #chatbotWindow .chat-tier-controls .chat-select-trigger {font-size:13px}
     #chatbotWindow .chat-tier-controls .chat-attach::after,
     #chatbotWindow .chat-tier-controls .chat-voice-btn::after {font-size:13px;color:inherit}
     #chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn) {
-        width:auto!important;flex-basis:auto!important;padding:0 13px!important;display:flex;gap:8px;border-radius:30px;
+        width:auto!important;flex-basis:auto!important;padding:0 11px!important;display:flex;gap:6px;border-radius:30px;
     }
     #chatbotWindow .chat-tier-controls .chat-attach::after {content:"Attach"}
     #chatbotWindow .chat-tier-controls #chatToolButton::after {content:"Tools"}
@@ -1997,8 +1997,11 @@ html.jevexa-reduce-motion *::after {
     #chatbotWindow .studio-side :is(a,button) {min-height:29px}
     #chatbotWindow .chat-sidebar-top-bar img {width:35px;height:35px}
     #chatbotWindow .chat-history-list {min-height:35px;flex-basis:35px}
-    .studio-hero {min-height:144px}
-    .studio-logo {width:clamp(124px,21vh,174px)}
+    #chatEmptyState {padding-block:8px}
+    #chatEmptyState #chatWelcomeTitle {margin-block:6px}
+    #chatbotWindow .studio-hero .studio-ready {margin-top:7px}
+    .studio-hero {min-height:136px}
+    .studio-logo {width:clamp(124px,19vh,160px)}
     .studio-row {padding-block:2px}
     .studio-row small {font-size:10px;line-height:1.1}
     .studio-recent,#chatbotWindow .studio-dashboard .studio-upgrade {min-height:116px;padding-block:9px}
@@ -2032,10 +2035,13 @@ html.jevexa-reduce-motion *::after {
     #chatEmptyState .studio-heading p {font-size:13px}
     .studio-card strong {margin:10px 0 0;font-size:14px}
 }
+/* Let the drawer own scrolling when there is too little space for a history pane. */
+@media(max-width:767px), (max-height:800px) {
+    #chatbotWindow .chat-history-list {flex:1 0 auto;overflow:visible;scrollbar-gutter:auto}
+}
 @media(max-width:767px) {
     #chatbotWindow {--chat-width:calc(100% - 16px);--studio-gap:12px}
     #chatbotWindow .studio-side :is(a,button) {min-height:44px}
-    #chatbotWindow .chat-history-list {min-height:130px}
     #chatbotWindow .chat-sidebar {gap:9px}
     #chatbotWindow .chat-input-area textarea::placeholder {font-size:14px}
     #chatbotWindow .chat-input-area textarea:placeholder-shown {line-height:20px;padding-block:5px;height:52px!important}

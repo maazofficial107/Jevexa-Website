@@ -69,6 +69,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
   let chatRequests = 0;
   let guestMode = false;
   let guestRequests = 0;
+  const guestStreamAccepts = [];
   let shouldFailNext = false;
   let shouldFailTurnstileNext = false;
   let shouldFailTurnstileOnce = false;
@@ -117,6 +118,14 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     }
     if (u.pathname === "/api/guest/chat") {
       guestRequests++;
+      guestStreamAccepts.push(req.headers.accept?.includes("text/event-stream") === true);
+      if (guestRequests !== 2 && req.headers.accept?.includes("text/event-stream")) {
+        res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform" });
+        res.write(`event: token\ndata: ${JSON.stringify({ text: "Guest " })}\n\n`);
+        res.write(`event: token\ndata: ${JSON.stringify({ text: "verified" })}\n\n`);
+        res.write(`event: done\ndata: ${JSON.stringify({ reply: "Guest verified", triesUsed: guestRequests })}\n\n`);
+        return res.end();
+      }
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify(guestRequests === 2 ? {} : { reply: "Guest verified", triesUsed: guestRequests }));
     }
@@ -634,6 +643,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.deepEqual(guest, { delivered:true,
       draft:'Recover incomplete response', failed:true, stuck:false });
     assert.equal(guestRequests, 2);
+    assert.deepEqual(guestStreamAccepts.slice(0, 2), [true, true]);
 
     const guestSecurity = await cdp.eval(`(async () => {
       const input = document.getElementById('chatInput');
@@ -651,6 +661,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     })()`);
     assert.equal(guestSecurity.replyShown, true);
     assert.equal(guestRequests, 3);
+    assert.equal(guestStreamAccepts[2], true);
   } finally {
     cdp.close();
     chrome.kill();

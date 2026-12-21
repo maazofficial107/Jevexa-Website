@@ -16,6 +16,66 @@ const baseEnv = {
   JEVEXA_ENVIRONMENT: "production"
 };
 
+test("Guest chat SSE opens immediately and fast-fails over when the first model stalls", async () => {
+  const originalFetch = globalThis.fetch;
+  const guard = guestGuard();
+  const requestedModels = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.pathname.endsWith("/jevexa_guest_limit")) {
+      await new Promise(resolve => setTimeout(resolve, 120));
+    }
+    const guarded = guard(url, options);
+    if (guarded) return guarded;
+    if (url.hostname === "api.groq.com") {
+      const requestBody = JSON.parse(options.body);
+      requestedModels.push(requestBody.model);
+      assert.equal(requestBody.stream, true);
+      if (requestBody.model === "llama-3.1-8b-instant") {
+        return new Promise((_, reject) => {
+          options.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+        });
+      }
+      return new Response([
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "Fast " }, finish_reason: null }] })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "reply." }, finish_reason: "stop" }], usage: { prompt_tokens: 15, completion_tokens: 2, total_tokens: 17 } })}\n\n`,
+        "data: [DONE]\n\n"
+      ].join(""), { headers: { "Content-Type": "text/event-stream" } });
+    }
+    return Response.json({}, { status: 500 });
+  };
+
+  try {
+    const request = new Request("https://jevexa.test/api/guest/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+        "CF-Connecting-IP": "203.0.113.204"
+      },
+      body: JSON.stringify({ message: "hey", stream: true, turnstileToken: "valid-token", requestId })
+    });
+    const responsePromise = worker.fetch(request, { ...baseEnv, ...verification, GROQ_API_KEY: "unit-groq" });
+    const response = await Promise.race([
+      responsePromise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("SSE headers were blocked by guest preflight")), 100))
+    ]);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("Content-Type"), /text\/event-stream/);
+    assert.equal(response.headers.get("Cache-Control"), "no-cache, no-transform");
+    assert.equal(response.headers.get("X-Accel-Buffering"), "no");
+
+    const streamText = await response.text();
+    assert.ok(streamText.includes('event: token\n'));
+    assert.ok(streamText.includes('"text":"Fast "'));
+    assert.ok(streamText.includes('event: done\n'));
+    assert.ok(streamText.includes('"reply":"Fast reply."'));
+    assert.deepEqual(requestedModels.slice(0, 2), ["llama-3.1-8b-instant", "openai/gpt-oss-120b"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Release 1: Zero daily credit spend cap lets Free users spend freely from balance", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {

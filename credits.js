@@ -5801,26 +5801,124 @@
             activeChatAbortController = guestCtrl;
             activeChatRequestId = requestId;
             let guestTimer = null;
+            let guestStreamBubble = null;
+            let guestStreamText = '';
+            let guestStreamRaf = null;
             const clearGuestTimer = () => {
                 if (guestTimer !== null) {
                     clearTimeout(guestTimer);
                     guestTimer = null;
                 }
             };
+            const clearGuestStream = (removeBubble = false) => {
+                if (guestStreamRaf !== null) {
+                    cancelAnimationFrame(guestStreamRaf);
+                    guestStreamRaf = null;
+                }
+                if (removeBubble && guestStreamBubble?.row?.isConnected) guestStreamBubble.row.remove();
+                guestStreamBubble = null;
+                guestStreamText = '';
+            };
+            const finalizeGuestStream = () => {
+                clearGuestStream(true);
+                if (activeStreamFinalizeFn === finalizeGuestStream) activeStreamFinalizeFn = null;
+            };
+            activeStreamFinalizeFn = finalizeGuestStream;
+            const renderGuestStream = (final = false) => {
+                if (!guestStreamBubble) return;
+                guestStreamBubble.body.innerHTML = renderMarkdown(guestStreamText, { streaming: !final });
+                if (chatCustomSettings.autoScroll !== false && !userScrolledUpDuringStream) scrollChatToBottom(false);
+            };
+            const readGuestResponse = async (response) => {
+                const contentType = (response.headers.get('Content-Type') || '').toLowerCase();
+                if (!contentType.includes('text/event-stream') || !response.body) {
+                    return { payload: await response.json().catch(() => ({})), streamError: false };
+                }
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let currentEvent = 'message';
+                let payload = null;
+                let streamError = false;
+                const dispatch = (eventName, rawData) => {
+                    if (!rawData || payload) return;
+                    let data;
+                    try { data = JSON.parse(rawData); } catch { return; }
+                    if (eventName === 'token' && typeof data.text === 'string' && data.text) {
+                        if (!guestStreamBubble) {
+                            removeTyping();
+                            setUserMessageSendStatus(userMsgIndex, 'sent');
+                            setStatus(formatMinimalStatus({ tier: 'lite' }));
+                            guestStreamBubble = createStreamingMessageRow(conversation.length);
+                        }
+                        guestStreamText += data.text;
+                        if (guestStreamText === data.text) renderGuestStream();
+                        else if (guestStreamRaf === null) {
+                            guestStreamRaf = requestAnimationFrame(() => {
+                                guestStreamRaf = null;
+                                renderGuestStream();
+                            });
+                        }
+                    } else if (eventName === 'done') {
+                        payload = data;
+                    } else if (eventName === 'error') {
+                        payload = data;
+                        streamError = true;
+                    }
+                };
+
+                try {
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) {
+                            buffer += decoder.decode();
+                            if (buffer.trim()) buffer += '\n';
+                        } else {
+                            buffer += decoder.decode(value, { stream: true });
+                        }
+                        let newline;
+                        while ((newline = buffer.indexOf('\n')) !== -1) {
+                            const line = buffer.slice(0, newline).replace(/\r$/, '');
+                            buffer = buffer.slice(newline + 1);
+                            if (!line) {
+                                currentEvent = 'message';
+                            } else if (line.startsWith('event:')) {
+                                currentEvent = line.slice(6).trim() || 'message';
+                            } else if (line.startsWith('data:')) {
+                                dispatch(currentEvent, line.slice(5).trim());
+                            }
+                        }
+                        if (payload || done) {
+                            if (!done) void reader.cancel().catch(() => {});
+                            break;
+                        }
+                    }
+                } finally {
+                    reader.releaseLock();
+                }
+                if (!payload) throw new Error('The AI response was incomplete. Please try again.');
+                return { payload, streamError };
+            };
             try {
                 const needsCheck = window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true;
                 // Synchronously consume prewarmed in-memory token without awaiting a challenge.
                 let turnstileToken = needsCheck ? window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.() : undefined;
                 const postGuest = async (token) => {
+                    clearGuestTimer();
                     guestTimer = setTimeout(() => guestCtrl.abort(), 60000);
                     showDispatch();
                     const response = await fetch('/api/guest/chat', {
                         method: 'POST',
                         signal: guestCtrl.signal,
-                        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
-                        body: JSON.stringify({ message: text, history: guestHistory, requestId, ...(token ? { turnstileToken: token } : {}) })
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'text/event-stream, application/json',
+                            'Idempotency-Key': requestId
+                        },
+                        body: JSON.stringify({ message: text, history: guestHistory, requestId, stream: true, ...(token ? { turnstileToken: token } : {}) })
                     });
-                    clearGuestTimer();
+                    if (response.ok) acknowledge();
                     return response;
                 };
                 if (needsCheck && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function' && !turnstileToken) {
@@ -5828,27 +5926,29 @@
                 }
                 let res = await postGuest(turnstileToken);
                 if (activeChatRequestId !== requestId) return;
-                let payload = await res.json().catch(() => ({}));
+                let { payload, streamError } = await readGuestResponse(res);
                 // Single silent retry ONLY if the server actually returns 403 turnstile_failed.
-                if (res.status === 403 && payload?.code === 'turnstile_failed' && needsCheck && !guestCtrl.signal.aborted) {
+                if ((res.status === 403 || streamError) && payload?.code === 'turnstile_failed' && needsCheck && !guestCtrl.signal.aborted) {
+                    clearGuestTimer();
                     const freshToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal);
                     if (guestCtrl.signal.aborted || activeChatRequestId !== requestId) return;
                     if (freshToken) {
+                        clearGuestStream(true);
                         res = await postGuest(freshToken);
                         if (activeChatRequestId !== requestId) return;
-                        payload = await res.json().catch(() => ({}));
+                        ({ payload, streamError } = await readGuestResponse(res));
                     }
                 }
                 if (needsCheck && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
                     void window.JEVEXA_PREWARM_TURNSTILE();
                 }
-                if (res.ok) acknowledge();
                 if (activeChatRequestId !== requestId) return;
                 reportTiming(payload?.timing);
                 removeTyping();
                 removeImageProgressCard();
-                if (!res.ok) {
+                if (!res.ok || streamError) {
                     if (payload?.code === 'guest_limit_reached') {
+                        clearGuestStream(true);
                         setGuestChatTriesUsed(GUEST_CHAT_MAX_TRIES);
                         window.JEVEXA_SET_GUEST_TOOL_COUNT?.('chat', GUEST_CHAT_MAX_TRIES);
                         if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('chatbot');
@@ -5860,11 +5960,11 @@
                         return;
                     }
                     const guestErr = new Error(publicChatNotice(payload.error) || 'Could not reach AI assistant right now.');
-                    guestErr.status = res.status;
+                    guestErr.status = Number.isInteger(payload?.status) ? payload.status : res.status;
                     guestErr.payload = payload;
                     throw guestErr;
                 }
-                const replyText = typeof payload?.reply === 'string' ? payload.reply.trim() : '';
+                const replyText = typeof payload?.reply === 'string' ? payload.reply.trim() : guestStreamText.trim();
                 if (!replyText) throw new Error('The AI response was incomplete. Please try again.');
                 setUserMessageSendStatus(userMsgIndex, 'sent');
                 const nextUsed = setGuestChatTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
@@ -5876,14 +5976,31 @@
                 const botMeta = { tier: 'lite', modelName: 'Core Engine', thinkingLevel: 'off', creditsUsed: 0, note: guestNote };
                 conversation.push({ role: 'assistant', text: replyText, meta: botMeta });
                 trimConversationToMax(100);
-                appendMessage(replyText, false, conversation.length - 1, botMeta);
+                if (guestStreamBubble) {
+                    if (guestStreamRaf !== null) {
+                        cancelAnimationFrame(guestStreamRaf);
+                        guestStreamRaf = null;
+                    }
+                    guestStreamBubble.row.classList.remove('is-streaming');
+                    guestStreamBubble.row.dataset.messageIndex = String(conversation.length - 1);
+                    guestStreamBubble.body.innerHTML = renderMarkdown(replyText, { streaming: false });
+                    applyBotMetaStatus(guestStreamBubble.content, botMeta);
+                    (guestStreamBubble.col || guestStreamBubble.content).appendChild(buildBotActionButtons(botMeta));
+                    if (chatCustomSettings.autoScroll !== false && !userScrolledUpDuringStream) scrollChatToBottom(false);
+                } else {
+                    appendMessage(replyText, false, conversation.length - 1, botMeta);
+                }
                 setStatus(guestNote);
             } catch (err) {
                 if (activeChatRequestId !== requestId) return;
                 removeTyping();
                 removeImageProgressCard();
                 reportTiming();
-                if (err?.name === 'AbortError' || guestCtrl.signal.aborted) return;
+                if (err?.name === 'AbortError' || guestCtrl.signal.aborted) {
+                    clearGuestStream(true);
+                    return;
+                }
+                clearGuestStream(true);
                 const recoveryMessage = getChatRecoveryMessage(err, 'Guest preview unavailable. Please try again.');
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: recoveryMessage, retryPrompt: retryPromptText });
                 restoreDraftIfEmpty();
@@ -5893,6 +6010,8 @@
                 else window.showToast?.(recoveryMessage);
             } finally {
                 clearGuestTimer();
+                clearGuestStream(false);
+                if (activeStreamFinalizeFn === finalizeGuestStream) activeStreamFinalizeFn = null;
                 if (activeChatAbortController === guestCtrl) {
                     activeChatAbortController = null;
                     activeChatRequestId = null;
@@ -6570,7 +6689,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r39-20261221'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r40-20261221'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

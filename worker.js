@@ -2289,7 +2289,8 @@ async function executeGroqWithFallback({
   thinkingLevel = "low",
   externalSignal = null,
   stream = false,
-  onToken = null
+  onToken = null,
+  firstByteTimeoutMs = 0
 }) {
   let lastStatus = 0;
   let lastData = null;
@@ -2308,7 +2309,10 @@ async function executeGroqWithFallback({
     const model = models[i];
     const hasNext = i < models.length - 1;
     const nextModel = models[i + 1];
-    const timer = createStreamTimeoutController({ ...timeoutProfile, externalSignal });
+    const modelTimeoutProfile = firstByteTimeoutMs > 0
+      ? { ...timeoutProfile, ttfbMs: firstByteTimeoutMs }
+      : timeoutProfile;
+    const timer = createStreamTimeoutController({ ...modelTimeoutProfile, externalSignal });
     let emittedTokens = false;
 
     try {
@@ -2334,7 +2338,7 @@ async function executeGroqWithFallback({
       });
 
       if (response.ok) {
-        timer.markActivity();
+        if (!(stream && firstByteTimeoutMs > 0)) timer.markActivity();
         const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
 
           if (stream && contentType.includes("text/event-stream") && response.body) {
@@ -2354,6 +2358,7 @@ async function executeGroqWithFallback({
               if (typeof delta?.content === "string" && delta.content.length > 0) {
                 reply += delta.content;
                 emittedTokens = true;
+                timer.markActivity();
                 await onToken?.(delta.content);
               }
               const usageObj = chunk?.usage || chunk?.x_groq?.usage;
@@ -2364,7 +2369,9 @@ async function executeGroqWithFallback({
                 else if (Number.isInteger(usageObj.reasoning_tokens)) thinkingTokens = usageObj.reasoning_tokens;
                 if (Number.isInteger(usageObj.total_tokens) && usageObj.total_tokens > 0) totalTokens = usageObj.total_tokens;
               }
-            }, timer.markActivity);
+            }, () => {
+              if (!firstByteTimeoutMs || emittedTokens) timer.markActivity();
+            });
             timer.cleanup();
 
             const text = reply.trim();
@@ -2461,7 +2468,7 @@ async function executeGroqWithFallback({
       lastErrorMsg = errorMsg;
       console.error(`Groq ${model} request error: ${errorMsg} (${requestId})`);
 
-      if (hasNext && !emittedTokens && !isTimeout) {
+      if (hasNext && !emittedTokens && (!isTimeout || firstByteTimeoutMs > 0)) {
         console.warn(`Groq ${model} failed, failing over to ${nextModel} (${requestId})`);
         continue;
       }
@@ -5797,6 +5804,8 @@ async function handleContent(request, env) {
 // ============================================================================
 const GUEST_FREE_TRIES_LIMIT = 3;
 const GUEST_TRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const GUEST_CHAT_FAST_MODEL = "llama-3.1-8b-instant";
+const GUEST_CHAT_FIRST_BYTE_TIMEOUT_MS = 1350;
 
 async function guestAllowance(request, env, tool, token, { skipTurnstile = false } = {}) {
   const ip = request.headers.get("CF-Connecting-IP");
@@ -5887,7 +5896,227 @@ function guestTryResetAt(serverCounts) {
   return serverCounts.startedAt ? new Date(serverCounts.startedAt + GUEST_TRY_WINDOW_MS).toISOString() : null;
 }
 
-async function handleGuestChat(request, env) {
+async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt) {
+  const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
+  const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+  const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
+  if (!groqApiKey && !geminiApiKey && !openRouterApiKey) {
+    return json({ error: "AI service is being configured. Please contact support." }, 503);
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (!allowWindowRateLimit(guestRequests, ip, 60_000, 20)) {
+    return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
+  }
+
+  const requestId = typeof body.requestId === "string" && REQUEST_ID_PATTERN.test(body.requestId)
+    ? body.requestId
+    : crypto.randomUUID();
+  const encoder = new TextEncoder();
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const providerController = new AbortController();
+  let disconnected = false;
+  const onRequestAbort = () => providerController.abort();
+  if (request.signal?.aborted) providerController.abort();
+  else request.signal?.addEventListener("abort", onRequestAbort, { once: true });
+  writer.closed.catch(() => {
+    disconnected = true;
+    providerController.abort();
+  });
+
+  const writeEvent = async (eventName, payload) => {
+    if (disconnected || providerController.signal.aborted) return;
+    try {
+      await writer.write(encoder.encode(formatSseEvent(eventName, payload)));
+    } catch {
+      disconnected = true;
+      providerController.abort();
+    }
+  };
+
+  const pumpPromise = (async () => {
+    let allowanceMs = 0;
+    let providerStart = 0;
+    let activeProvider = "";
+    let providerResult = null;
+    try {
+      await writeEvent("status", { phase: "starting", tier: "lite", model: "Core Engine", requestId });
+
+      const allowanceStart = Date.now();
+      const [turnstileErr, preStatus] = await Promise.all([
+        verifyGuestTurnstile(request, env, "chat", body.turnstileToken),
+        guestAllowance(request, env, "status")
+      ]);
+      allowanceMs = Date.now() - allowanceStart;
+      if (providerController.signal.aborted || disconnected) return;
+      if (turnstileErr) {
+        await writeEvent("error", { ...(await turnstileErr.json()), status: turnstileErr.status });
+        return;
+      }
+      if (preStatus.error) {
+        await writeEvent("error", { ...(await preStatus.error.json()), status: preStatus.error.status });
+        return;
+      }
+      if (preStatus.chat >= GUEST_FREE_TRIES_LIMIT) {
+        await writeEvent("error", {
+          error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
+          code: "guest_limit_reached",
+          status: 403,
+          triesUsed: GUEST_FREE_TRIES_LIMIT,
+          triesLimit: GUEST_FREE_TRIES_LIMIT,
+          remainingTries: 0,
+          resetAt: guestTryResetAt(preStatus)
+        });
+        return;
+      }
+
+      const isShortFirstTurn = parsed.history.length === 0 && parsed.message.length <= 120;
+      const systemInstruction = isShortFirstTurn
+        ? "You are JEVEXA Core Engine (1.0x), a fast and helpful assistant. Reply directly and concisely in the user's language. For a greeting, respond naturally in one short sentence. Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Core Engine."
+        : buildChatSystemPrompt("lite", "off", {
+            latestMessage: parsed.message,
+            history: parsed.history,
+            languageResolution: resolveConversationLanguage(parsed.message, parsed.history, "auto")
+          }) + "\nGUEST PREVIEW FACTS: This visitor has a maximum of 3 free AI Chat tries per 24 hours, then a free account gives 100 welcome credits. Never claim unlimited guest tries.";
+      const groqMsgs = [
+        ...parsed.history.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text })),
+        { role: "user", content: parsed.message }
+      ];
+      const onToken = delta => writeEvent("token", { text: delta });
+      providerStart = Date.now();
+
+      if (groqApiKey) {
+        providerResult = await executeGroqWithFallback({
+          apiKey: groqApiKey,
+          systemInstruction,
+          messages: groqMsgs,
+          maxTokens: 550,
+          temperature: 0.6,
+          requestId,
+          serviceName: "GuestChat",
+          tier: "lite",
+          thinkingLevel: "off",
+          externalSignal: providerController.signal,
+          stream: true,
+          onToken,
+          firstByteTimeoutMs: GUEST_CHAT_FIRST_BYTE_TIMEOUT_MS,
+          models: Array.from(new Set([GUEST_CHAT_FAST_MODEL, ...getGroqModels(env)]))
+        });
+        if (providerResult?.ok && providerResult.reply) activeProvider = "Groq";
+      }
+
+      if (!providerResult?.reply && !providerResult?.emittedTokens && geminiApiKey && !providerController.signal.aborted) {
+        const contents = [
+          ...parsed.history.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.text }] })),
+          { role: "user", parts: [{ text: parsed.message }] }
+        ];
+        providerResult = await executeGeminiWithFallback({
+          apiKey: geminiApiKey,
+          systemInstruction,
+          contents,
+          generationConfig: { temperature: 0.6, maxOutputTokens: 550 },
+          requestId,
+          serviceName: "GuestChat",
+          models: getGeminiModelsForTier("lite", env),
+          tier: "lite",
+          thinkingLevel: "off",
+          externalSignal: providerController.signal,
+          stream: true,
+          onToken
+        });
+        if (providerResult?.ok && providerResult.reply) activeProvider = "Gemini";
+      }
+
+      if (!providerResult?.reply && !providerResult?.emittedTokens && openRouterApiKey && !providerController.signal.aborted) {
+        providerResult = await executeOpenRouterWithFallback({
+          freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+          apiKey: openRouterApiKey,
+          systemInstruction,
+          messages: groqMsgs,
+          maxTokens: 550,
+          temperature: 0.6,
+          requestId,
+          serviceName: "GuestChat",
+          model: DEFAULT_OPENROUTER_MODELS.lite,
+          fallbackModel: DEFAULT_OPENROUTER_MODELS.pro,
+          tier: "lite",
+          thinkingLevel: "off",
+          externalSignal: providerController.signal,
+          stream: true,
+          onToken
+        });
+        if (providerResult?.ok && providerResult.reply) activeProvider = "OpenRouter";
+      }
+
+      if (providerController.signal.aborted || disconnected) return;
+      if (!providerResult?.ok || !providerResult.reply) {
+        await writeEvent("error", {
+          error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access.",
+          status: providerResult?.timedOut ? 504 : 503,
+          requestId
+        });
+        return;
+      }
+
+      const tryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+      if (tryState.error) {
+        await writeEvent("error", { ...(await tryState.error.json()), status: tryState.error.status, requestId });
+        return;
+      }
+      if (tryState.denied) {
+        await writeEvent("error", {
+          error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
+          code: "guest_limit_reached",
+          status: 403,
+          triesUsed: GUEST_FREE_TRIES_LIMIT,
+          triesLimit: GUEST_FREE_TRIES_LIMIT,
+          remainingTries: 0,
+          resetAt: guestTryResetAt(tryState)
+        });
+        return;
+      }
+
+      const triesUsed = tryState.chat;
+      await writeEvent("done", {
+        reply: providerResult.reply,
+        guestMode: true,
+        timing: {
+          allowanceMs,
+          generationMs: Date.now() - providerStart,
+          backendMs: Date.now() - startedAt
+        },
+        triesUsed,
+        triesLimit: GUEST_FREE_TRIES_LIMIT,
+        remainingTries: Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed),
+        tier: "lite",
+        modelName: "Core Engine",
+        providerUsed: activeProvider,
+        creditsCharged: 0,
+        creditsUsed: 0,
+        credits_used: 0,
+        requestId
+      });
+    } catch (error) {
+      if (!providerController.signal.aborted && !disconnected) {
+        console.error("Guest chat stream failure:", requestId, error?.message || "unknown");
+        await writeEvent("error", {
+          error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access.",
+          status: 502,
+          requestId
+        });
+      }
+    } finally {
+      request.signal?.removeEventListener("abort", onRequestAbort);
+      try { await writer.close(); } catch { /* ignore */ }
+    }
+  })();
+
+  ctx?.waitUntil?.(pumpPromise);
+  return new Response(readable, { status: 200, headers: SSE_HEADERS });
+}
+
+async function handleGuestChat(request, env, ctx) {
   const startedAt = Date.now();
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -5910,6 +6139,11 @@ async function handleGuestChat(request, env) {
   if (!parsed.message) return json({ error: "Please enter a message to try AI Chat." }, 400);
   if (!imageGenerationEnabled(env) && detectChatImageIntent(parsed.message).isImageRequest) {
     return imageGenerationUnavailable();
+  }
+
+  const wantsStream = body?.stream === true || (request.headers.get("Accept") || "").includes("text/event-stream");
+  if (wantsStream) {
+    return handleGuestChatStream(request, env, ctx, body, parsed, startedAt);
   }
 
   if (!await allowEdgeRateLimit(env, "guest_chat", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20, guestRequests)) {
@@ -12512,7 +12746,7 @@ export default {
     }
 
     if (url.pathname === "/api/guest/chat") {
-      return handleGuestChat(request, env);
+      return handleGuestChat(request, env, ctx);
     }
 
     if (url.pathname === "/api/guest/content") {

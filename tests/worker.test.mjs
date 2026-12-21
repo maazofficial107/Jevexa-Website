@@ -5627,7 +5627,7 @@ test("Active Model Identity: /api/chat passes active Jevexa tier identity, syste
   // Frontend status bar incorporates active model tag (chat-receipt-tier is CSS class, not in credits.js DOM anymore)
   assert.match(creditsCode, /getActiveEngineLabel/);
   assert.doesNotMatch(creditsCode, /generateChatbotGuestReply/);
-  assert.match(creditsCode, /const replyText = typeof payload\?\.reply === 'string' \? payload\.reply\.trim\(\) : ''/);
+  assert.match(creditsCode, /const replyText = typeof payload\?\.reply === 'string' \? payload\.reply\.trim\(\) : guestStreamText\.trim\(\)/);
 });
 
 test("Response Quality & Markdown: Structured headings, bullet points, fenced code blocks with copy action, and non-intrusive auto-scrolling", async () => {

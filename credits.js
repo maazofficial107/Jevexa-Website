@@ -268,6 +268,8 @@
         defaultTier: 'lite',
         showWelcomePrompts: true,
         enterToSend: true,
+        streamReplies: true,
+        defaultThinking: 'off',
         autoScroll: true,
         showTimestamps: true,
         markdownEnabled: true,
@@ -554,12 +556,13 @@
         control.menu.style.position = 'fixed';
         control.menu.style.zIndex = '100005';
         control.menu.style.maxWidth = `calc(${Math.round(vw)}px - 16px)`;
-        control.menu.style.maxHeight = `calc(${Math.round(Math.min(vh * 0.65, 320))}px)`;
+        control.menu.style.maxHeight = `calc(${Math.round(Math.min(vh * 0.72, 460))}px)`;
         control.menu.style.overflowY = 'auto';
         control.menu.style.overscrollBehavior = 'contain';
         control.menu.style.webkitOverflowScrolling = 'touch';
 
-        const menuWidth = Math.min(290, Math.max(220, control.menu.offsetWidth || 235));
+        control.menu.style.width = Math.min(400, vw - 2 * margin) + 'px';
+        const menuWidth = control.menu.offsetWidth;
         const menuHeight = Math.max(120, control.menu.offsetHeight || 180);
 
         const spaceAbove = triggerRect.top - vTop - margin;
@@ -771,8 +774,20 @@
             : '';
         const emailPrefix = typeof user?.email === 'string' ? user.email.split('@')[0].trim() : '';
         const name = fullName.split(/\s+/)[0] || emailPrefix || 'there';
-        title.textContent = `👋 Welcome, ${name}! Ready to automate?`;
+        title.textContent = user ? 'Welcome, ' + name : 'Welcome to Jevexa AI';
         updateSidebarProfile(user);
+    }
+
+    function syncChatDefaults() {
+        for (const [id, order, max, current] of [
+            ['chatDefaultTierSelect', tierOrder, maximumChatTier, chatCustomSettings.defaultTier],
+            ['chatDefaultThinking', thinkingOrder, maximumThinkingLevel, currentThinkingLevel]
+        ]) {
+            const select = document.getElementById(id);
+            if (!select) continue;
+            for (const option of select.options) option.disabled = order.indexOf(option.value) > order.indexOf(max);
+            select.value = order.includes(current) && order.indexOf(current) <= order.indexOf(max) ? current : order[0];
+        }
     }
 
     function lockChatTiers() {
@@ -2028,12 +2043,14 @@
                     const locked = optionIndex > thinkingMaximumIndex;
                     option.dataset.locked = String(locked);
                 });
+                thinkingSelect.value = chatCustomSettings.defaultThinking || 'off';
                 if (thinkingOrder.indexOf(thinkingSelect.value) > thinkingMaximumIndex || thinkingOrder.indexOf(thinkingSelect.value) < 0) {
                     thinkingSelect.value = 'off';
                 }
                 currentThinkingLevel = thinkingSelect.value;
                 updateSelectorDisplay('thinking');
             }
+            syncChatDefaults();
             const activeSess = activeChatId ? chatSessions.find(item => item.id === activeChatId) : null;
             if (isWebSearchAllowed()) {
                 webSearchEnabled = typeof activeSess?.webSearch === 'boolean'
@@ -2173,7 +2190,7 @@
         setVal('chatCodeDepthSelect', chatCustomSettings.codeDepth || 'full');
         setVal('chatModalThemeSelect', chatCustomSettings.theme || 'dark');
         setVal('chatGeneralThemeMirror', chatCustomSettings.theme || 'dark');
-        setVal('chatDefaultTierSelect', chatCustomSettings.defaultTier || 'lite');
+        syncChatDefaults();
         setVal('chatModalDensitySelect', chatCustomSettings.density || 'comfortable');
         setVal('chatFontSizeSelect', chatCustomSettings.fontSize || 'md');
         setVal('chatVoiceRateRange', String(Number(chatCustomSettings.voiceRate) || 1));
@@ -2185,6 +2202,7 @@
         setChk('chatA11yReducedMotionMirror', chatCustomSettings.reducedMotion);
         setChk('chatReducedMotion', chatCustomSettings.reducedMotion);
         setChk('chatShowWelcomePromptsToggle', chatCustomSettings.showWelcomePrompts !== false);
+        setChk('chatStreamToggle', chatCustomSettings.streamReplies !== false);
         setChk('chatEnterToSendToggle', chatCustomSettings.enterToSend !== false);
         setChk('chatAutoScrollToggle', chatCustomSettings.autoScroll !== false);
         setChk('chatShowTimestampsToggle', chatCustomSettings.showTimestamps !== false);
@@ -2869,6 +2887,7 @@
                 chatCustomSettings.reducedMotion = Boolean(document.getElementById('chatModalReducedMotion')?.checked);
             }
             chatCustomSettings.showWelcomePrompts = document.getElementById('chatShowWelcomePromptsToggle')?.checked !== false;
+            chatCustomSettings.streamReplies = document.getElementById('chatStreamToggle')?.checked !== false;
             chatCustomSettings.enterToSend = document.getElementById('chatEnterToSendToggle')?.checked !== false;
             chatCustomSettings.autoScroll = document.getElementById('chatAutoScrollToggle')?.checked !== false;
             chatCustomSettings.showTimestamps = document.getElementById('chatShowTimestampsToggle')?.checked !== false;
@@ -2914,6 +2933,7 @@
             'chatModalReducedMotion',
             'chatA11yReducedMotionMirror',
             'chatShowWelcomePromptsToggle',
+            'chatStreamToggle',
             'chatEnterToSendToggle',
             'chatAutoScrollToggle',
             'chatShowTimestampsToggle',
@@ -3888,7 +3908,8 @@
             retry.innerHTML = '<i class="fas fa-arrow-rotate-left" aria-hidden="true"></i><span>Retry</span>';
             actions.append(pill, retry);
         }
-        const ts = buildTimestampElement(meta);
+        // The acknowledgement rebuilds these actions. Avoid initializing locale formatters on submit.
+        const ts = meta?.sendStatus === 'sending' ? null : buildTimestampElement(meta);
         if (ts) actions.appendChild(ts);
         const copy = document.createElement('button');
         copy.type = 'button';
@@ -4874,6 +4895,12 @@
     }
 
     function abortInFlightChatRequest() {
+        const pendingIndex = conversation.findIndex(m => m.meta?.clientId && m.meta.clientId === activeChatRequestId && m.meta.sendStatus === 'sending');
+        if (pendingIndex >= 0) {
+            const prompt = conversation[pendingIndex].text;
+            setUserMessageSendStatus(pendingIndex, 'failed', { errorText: 'Cancelled', retryPrompt: prompt });
+            if (input && !input.value) input.value = prompt;
+        }
         if (typeof activeStreamFinalizeFn === 'function') {
             try { activeStreamFinalizeFn(); } catch {}
             activeStreamFinalizeFn = null;
@@ -5187,7 +5214,7 @@
     }
     // generateChatbotGuestReply(displayText) reference for offline/fallback compatibility
 
-    async function streamChatRequest(url, session, bodyObj, { signal, requestId, onStatus, onToken } = {}) {
+    async function streamChatRequest(url, session, bodyObj, { signal, requestId, onStatus, onToken, onHeaders, stream = true } = {}) {
         const controller = new AbortController();
         let idleTimer = null;
         const resetIdle = () => {
@@ -5209,11 +5236,11 @@
                     signal: controller.signal,
                     headers: {
                         'Content-Type': 'application/json',
-                        'Accept': 'text/event-stream, application/json',
+                        'Accept': stream ? 'text/event-stream, application/json' : 'application/json',
                         'Idempotency-Key': requestId,
                         Authorization: session?.access_token ? `Bearer ${session.access_token}` : ''
                     },
-                    body: JSON.stringify({ ...bodyObj, requestId, stream: true })
+                    body: JSON.stringify({ ...bodyObj, requestId, stream })
                 });
             } catch (netErr) {
                 // The first request may already have redeemed a single-use token.
@@ -5228,11 +5255,11 @@
                     signal: controller.signal,
                     headers: {
                         'Content-Type': 'application/json',
-                        'Accept': 'text/event-stream, application/json',
+                        'Accept': stream ? 'text/event-stream, application/json' : 'application/json',
                         'Idempotency-Key': requestId,
                         Authorization: session?.access_token ? `Bearer ${session.access_token}` : ''
                     },
-                    body: JSON.stringify({ ...bodyObj, requestId, stream: true })
+                    body: JSON.stringify({ ...bodyObj, requestId, stream })
                 });
             }
             resetIdle();
@@ -5246,6 +5273,7 @@
                 throw error;
             }
 
+            onHeaders?.();
             if (contentType.includes('text/event-stream') && response.body) {
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
@@ -5314,10 +5342,13 @@
             }
 
             const jsonPayload = await response.json().catch(() => ({}));
-            if (jsonPayload?.reply && !jsonPayload?.isImageGeneration) {
-                onToken?.(String(jsonPayload.reply));
-            }
+            if (!jsonPayload?.reply && !jsonPayload?.imageDataUrl) throw new Error('The response was incomplete.');
             return jsonPayload;
+        } catch (error) {
+            if (controller.signal.aborted && !signal?.aborted) {
+                throw new Error('The response timed out. Checking credit status.');
+            }
+            throw error;
         } finally {
             if (idleTimer) clearTimeout(idleTimer);
             if (signal) signal.removeEventListener('abort', onExternalAbort);
@@ -5381,6 +5412,7 @@
     if (!getPersistedUserId()) void syncGuestChatIndicator();
 
     async function handleSend() {
+        const started = performance.now();
         if (isSendingRef.current || sending) {
             return;
         }
@@ -5409,7 +5441,7 @@
         // in the SAME synchronous tick (<16ms) before any async auth/Turnstile work.
         let session = getCachedFreshSession();
         const rawAttachments = pendingAttachments.map(item => ({ ...item }));
-        const hasPersistedUser = Boolean(getPersistedUserId());
+        const hasPersistedUser = Boolean(session || getPersistedUserId());
 
         // Synchronous pre-flight gates before committing an optimistic bubble:
         if (session) {
@@ -5457,7 +5489,12 @@
             category: att.type === 'application/pdf' ? 'pdf' : (att.type?.startsWith('image/') ? 'image' : 'export'),
             ...(att.type?.startsWith('image/') && isValidGeneratedImageDataUrl(att.data) ? { previewUrl: att.data } : {})
         }));
+        const requestId = createRequestId();
+        const timing = {};
+        const elapsed = () => Math.round(performance.now() - started);
+        const preferences = { thinkingLevel: thinkingSelect?.value || 'off', webSearch: webSearchEnabled, stream: chatCustomSettings.streamReplies !== false };
         const userMeta = {
+            clientId: requestId,
             createdAt: Date.now(),
             sendStatus: 'sending',
             retryPrompt: retryPromptText,
@@ -5466,6 +5503,7 @@
 
         // Lock synchronously right away so rapid double-Enter never double-submits
         setSendingLock(true);
+        activeChatRequestId = requestId;
         userScrolledUpDuringStream = false;
         if (sendButton) {
             sendButton.disabled = false;
@@ -5474,7 +5512,7 @@
             sendButton.title = 'Stop generation';
             sendButton.innerHTML = '<i class="fas fa-square" aria-hidden="true"></i>';
         }
-        if (input) input.disabled = true;
+        // Keep focus and allow drafting while the submission lock guards Enter.
         if (attachButton) attachButton.disabled = true;
 
         // Clear composer & reset textarea height immediately
@@ -5483,7 +5521,8 @@
             input.style.height = '';
         }
         pendingAttachments.length = 0;
-        renderAttachments();
+        if (rawAttachments.length) renderAttachments();
+        // setStatus below updates the estimate even for text-only messages.
 
         // Append optimistic user message bubble immediately with status: "sending"
         conversation.push({
@@ -5499,6 +5538,21 @@
             retryPrompt: retryPromptText,
             ...(optimisticAttMeta.length > 0 ? { attachments: optimisticAttMeta } : {})
         }, { skipScroll: true });
+
+        timing.insertMs = elapsed();
+        requestAnimationFrame(() => { timing.frameMs = elapsed(); });
+        const acknowledge = () => {
+            if (conversation[userMsgIndex]?.meta?.clientId !== requestId) return;
+            timing.headersMs = elapsed() - timing.dispatchMs;
+            setUserMessageSendStatus(userMsgIndex, 'sent');
+        };
+        const reportTiming = server => {
+            timing.totalMs = elapsed();
+            const el = document.getElementById('chatLatency');
+            if (el) el.textContent = Object.entries({ ...timing, ...server })
+                .filter(([, value]) => Number.isFinite(value))
+                .map(([key, value]) => key.replace(/Ms$/, '').replace(/[A-Z]/g, c => ' ' + c.toLowerCase()) + ' ' + value + ' ms').join(' ? ');
+        };
 
         // Show lightweight thinking / image-progress indicator in the same tick
         if (isLikelyImagePrompt) {
@@ -5524,6 +5578,8 @@
         };
 
         const releaseComposerLock = () => {
+            if (activeChatRequestId && activeChatRequestId !== requestId) return;
+            activeChatRequestId = null;
             setSendingLock(false);
             if (sendButton) {
                 sendButton.disabled = false;
@@ -5539,6 +5595,11 @@
             if (attachButton) attachButton.disabled = false;
         };
 
+        // Finish the input event before preparing history, serialization and network I/O.
+        // A microtask runs before paint without adding a timer or a network round trip.
+        await Promise.resolve();
+        if (activeChatRequestId !== requestId) return;
+
         // Resolve session asynchronously ONLY if cache was cold (bubble is already painted!)
         if (!session) {
             try {
@@ -5548,6 +5609,7 @@
             }
         }
 
+        if (activeChatRequestId !== requestId) return;
         if (!session) {
             const triesUsed = getGuestChatTriesUsed();
             const isPaidFeature = (selectedTier !== 'lite') || attachments.length > 0 || Boolean(webSearchEnabled);
@@ -5571,7 +5633,6 @@
             }
 
             // Bounded guest preview request via /api/guest/chat (no credits charged)
-            const requestId = createRequestId();
             const guestHistory = conversation.slice(0, userMsgIndex).slice(-4).map(m => ({ role: m.role, text: m.text }));
             setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
 
@@ -5581,13 +5642,18 @@
             const guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
             try {
                 const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal);
+                timing.dispatchMs = elapsed();
                 const res = await fetch('/api/guest/chat', {
                     method: 'POST',
                     signal: guestCtrl.signal,
                     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
                     body: JSON.stringify({ message: text, history: guestHistory, requestId, turnstileToken })
                 });
+                if (activeChatRequestId !== requestId) return;
+                if (res.ok) acknowledge();
                 const payload = await res.json().catch(() => ({}));
+                if (activeChatRequestId !== requestId) return;
+                reportTiming();
                 removeTyping();
                 removeImageProgressCard();
                 if (!res.ok) {
@@ -5618,6 +5684,7 @@
                 appendMessage(replyText, false, conversation.length - 1, botMeta);
                 setStatus(guestNote);
             } catch (err) {
+                if (activeChatRequestId !== requestId) return;
                 removeTyping();
                 removeImageProgressCard();
                 const recoveryMessage = getChatRecoveryMessage(err, 'Guest preview unavailable. Please try again.');
@@ -5658,7 +5725,7 @@
         try {
             localStorage.removeItem(explicitNewChatKey(historyUserId));
         } catch (_) {}
-        clearChatDraft(historyUserId);
+        if (!input?.value) clearChatDraft(historyUserId);
         if (!activeChatId) {
             activeChatId = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
             chatSessions.unshift({
@@ -5706,7 +5773,9 @@
         // (avoids an unnecessary async hop before /api/chat dispatch on normal sends).
         if (hasPendingCreditRequestKey(session.user.id)) {
             try {
-                if (await reconcilePendingRequest(session)) {
+                const pending = await reconcilePendingRequest(session);
+                if (activeChatRequestId !== requestId) return;
+                if (pending) {
                     removeTyping();
                     removeImageProgressCard();
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Previous request still reconciling.', retryPrompt: retryPromptText });
@@ -5717,6 +5786,7 @@
             } catch (_) {}
         }
 
+        if (activeChatRequestId !== requestId) return;
         // Verify Turnstile (bubble & thinking indicator are ALREADY painted on screen!).
         // Never deduct credits if security verification fails or is cancelled.
         let turnstileToken;
@@ -5733,14 +5803,17 @@
             activeChatAbortController = verification;
             try {
                 turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE('chat', verification.signal);
+                if (activeChatRequestId !== requestId) return;
                 if (!turnstileToken || verification.signal.aborted) {
                     removeTyping();
                     removeImageProgressCard();
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Security check cancelled.', retryPrompt: retryPromptText });
                     restoreDraftIfEmpty();
+                    releaseComposerLock();
                     return;
                 }
                 const fresh = getCachedFreshSession() || await getSession();
+                if (activeChatRequestId !== requestId) return;
                 if (verification.signal.aborted || fresh?.user?.id !== session.user.id) {
                     removeTyping();
                     removeImageProgressCard();
@@ -5751,6 +5824,7 @@
                 }
                 session = fresh;
             } catch (error) {
+                if (activeChatRequestId !== requestId) return;
                 if (!verification.signal.aborted) {
                     const secMsg = error?.message?.startsWith('Security check ') ? error.message : 'Security check unavailable. Please try again.';
                     setStatus(secMsg, true);
@@ -5772,18 +5846,19 @@
         // Setup unique AbortController and RequestId for this exact send
         const currentAbortController = new AbortController();
         activeChatAbortController = currentAbortController;
-        const requestId = createRequestId();
         activeChatRequestId = requestId;
         const prevCreditsBeforeSend = getCachedRemainingCredits();
 
         try {
             const planLimits = getUserPlanMemoryLimits();
-            const historyForApi = conversation.slice(0, -1).slice(-planLimits.maxHistoryMessages);
-            const effectiveWebSearch = isWebSearchAllowed() && Boolean(webSearchEnabled);
+            const historyForApi = conversation.slice(0, -1).slice(-planLimits.maxHistoryMessages)
+                .filter(m => m.meta?.sendStatus !== 'failed')
+                .map(({ role, text }) => ({ role, text }));
+            const effectiveWebSearch = isWebSearchAllowed() && Boolean(preferences.webSearch);
             const chatPayload = {
                 message: text,
                 tier: selectedTier,
-                thinkingLevel: thinkingSelect?.value || 'off',
+                thinkingLevel: preferences.thinkingLevel,
                 webSearch: effectiveWebSearch,
                 attachments,
                 history: historyForApi,
@@ -5866,7 +5941,10 @@
 
             try {
                 if (turnstileToken) chatPayload.turnstileToken = turnstileToken;
+                timing.dispatchMs = elapsed();
                 const result = await streamChatRequest('/api/chat', session, chatPayload, {
+                    stream: preferences.stream,
+                    onHeaders: acknowledge,
                     signal: currentAbortController.signal,
                     requestId,
                     onStatus: (statusEvt) => {
@@ -5886,6 +5964,7 @@
                     onToken: (delta) => {
                         if (currentAbortController.signal.aborted) return;
                         if (!streamBubble) {
+                            timing.firstTokenMs = elapsed();
                             removeTyping();
                             streamBubble = createStreamingMessageRow(conversation.length);
                         }
@@ -5905,6 +5984,7 @@
                     return;
                 }
 
+                reportTiming(result?.timing);
                 if (result?.isImageGeneration && result?.imageDataUrl) {
                     await completeImageProgressCard();
                 } else {
@@ -6099,6 +6179,7 @@
                     cancelAnimationFrame(rafId);
                     rafId = null;
                 }
+                if (activeChatRequestId !== requestId) return;
                 activeStreamFinalizeFn = null;
 
                 if (error?.name === 'AbortError' || currentAbortController.signal.aborted || (activeChatRequestId && activeChatRequestId !== requestId)) {
@@ -6215,22 +6296,27 @@
             appendMessage(message);
             restoreDraftIfEmpty();
         } finally {
-            activeStreamFinalizeFn = null;
             if (activeChatAbortController === currentAbortController) {
+                activeStreamFinalizeFn = null;
                 activeChatAbortController = null;
-                activeChatRequestId = null;
+                removeTyping();
+                releaseComposerLock();
             }
-            removeTyping();
-            releaseComposerLock();
         }
     }
 
     bindSafe(document, 'click', event => {
         const target = event.target instanceof Element ? event.target : null;
         const button = target?.closest('#chatSend, #chatWelcomeChips .chat-welcome-chip');
-        if (!button) return;
+        if (!button || button.matches('a, [popovertarget]')) return;
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (button.dataset.starter) {
+            input.value = input.value || button.dataset.starter;
+            input.dispatchEvent(new Event('input'));
+            input.focus();
+            return;
+        }
         if (button.id === 'chatSend' && sending) {
             abortInFlightChatRequest();
             setStatus('Generation stopped.');
@@ -6619,6 +6705,27 @@
             : messages
     });
 
+    const toolPanel = document.getElementById('chatToolPanel');
+    const imagePicker = document.getElementById('chatImagePicker');
+    const createImage = document.getElementById('chatCreateImage');
+    toolPanel?.addEventListener('beforetoggle', () => {
+        imagePicker.disabled = sending;
+        createImage.hidden = window.JEVEXA_SUPABASE_CONFIG?.imageGenerationEnabled !== true;
+        createImage.disabled = sending;
+    });
+    imagePicker?.addEventListener('click', () => {
+        toolPanel.hidePopover();
+        const accept = fileInput.accept;
+        fileInput.accept = 'image/jpeg,image/png,image/webp,image/gif';
+        try { attachButton.click(); } finally { fileInput.accept = accept; }
+    });
+    createImage?.addEventListener('click', () => {
+        toolPanel.hidePopover();
+        if (!input.value.startsWith('/image ')) input.value = '/image ' + input.value;
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+    });
+
     bindSafe(attachButton, 'click', async () => {
         try {
             fileInput?.click();
@@ -6884,6 +6991,8 @@
         initChatCustomizationSuite();
         initVoiceInput();
         initVirtualViewportTracking();
+        // Compile the multilingual intent patterns off the first keypress path.
+        window.requestIdleCallback?.(() => detectClientImageIntent('Chat'));
         loadCustomSettings(historyUserId || null);
         loadMemories(historyUserId || null);
         updateSidebarProfile();
@@ -7055,7 +7164,15 @@
             return;
         }
         currentThinkingLevel = selected;
+        chatCustomSettings.defaultThinking = selected;
+        syncChatDefaults();
+        saveCustomSettings(historyUserId);
         updateSelectorDisplay('thinking');
+    });
+    document.getElementById('chatDefaultThinking')?.addEventListener('change', event => {
+        thinkingSelect.value = event.target.value;
+        thinkingSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        syncChatDefaults();
     });
     function handleWebSearchButtonActivation(event) {
         if (event) {

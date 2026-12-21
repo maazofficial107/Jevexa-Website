@@ -1046,7 +1046,7 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<pre id="contentOutput"/);
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
-  const creditsIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/credits\.min\.js\?v=[\w-]+|credits\.js)"><\/script>/);
+  const creditsIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/credits\.min\.js\?v=[\w-]+(?:&amp;chat=\d+)?|credits\.js)"><\/script>/);
   const contentIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/content\.min\.js\?v=[\w-]+|content\.js)"><\/script>/);
   assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
   assert.match(script, /fetch\('\/api\/content'/);

@@ -120,6 +120,16 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     }
     if (u.pathname === "/api/chat" && req.method === "POST") {
       chatRequests += 1;
+      if (req.headers.accept === "application/json") {
+        let raw = "";
+        req.on("data", chunk => { raw += chunk; });
+        req.on("end", () => {
+          const body = JSON.parse(raw);
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ reply: "Preview " + body.thinkingLevel + " " + body.stream, tier: body.tier, creditsUsed: 0.1, remainingCredits: currentBalance }));
+        });
+        return;
+      }
       if (shouldFailNext) {
         shouldFailNext = false;
         res.writeHead(503, { "Content-Type": "application/json" });
@@ -200,12 +210,17 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       `);
     };
 
-    // 1. Responsive checks across all 5 requested viewports
+    // 1. Responsive checks across the supported viewport range
     const viewports = [
       [320, 568, true],
+      [360, 800, true],
       [390, 844, true],
+      [430, 932, true],
       [768, 1024, false],
+      [1024, 768, false],
+      [1280, 720, false],
       [1366, 768, false],
+      [1600, 900, false],
       [1920, 1080, false]
     ];
     for (const [w, h, mobile] of viewports) {
@@ -228,6 +243,18 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
           minTouch: Math.round(minTouch)
         };
       })()`);
+      for (const name of ['Tier', 'Thinking']) {
+        const fits = await cdp.eval(`(() => {
+          const trigger = document.getElementById('chat${name}Trigger');
+          trigger.click();
+          const menu = document.getElementById('chat${name}Options');
+          const r = menu.getBoundingClientRect();
+          trigger.click();
+          return r.width >= Math.min(innerWidth - 18, 350) && r.left >= 0 &&
+            r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+        })()`);
+        assert.ok(fits, name + ' selector at ' + w);
+      }
       assert.equal(m.overflowX, false, `No horizontal overflow at ${w}x${h}`);
       assert.equal(m.controlOverflow, false, `No toolbar overflow at ${w}x${h}`);
       assert.ok(m.textareaH >= 44 && m.textareaH <= 54, `Compact textarea height at ${w}x${h}: got ${m.textareaH}px`);
@@ -241,7 +268,8 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     await loadChat(1366, 768, false);
     // Warm up auth session cache cleanly via SDK mock hook
     await cdp.eval(`(async () => {
-      if (window.JEVEXA_SYNC_CHAT_AUTH) await window.JEVEXA_SYNC_CHAT_AUTH();
+      if (window.JEVEXA_SYNC_CHAT_AUTH) window.JEVEXA_SYNC_CHAT_AUTH({ id: '${USER_ID}' });
+      await new Promise(r => setTimeout(r, 100));
       await new Promise(r => setTimeout(r, 150));
     })()`);
 
@@ -384,6 +412,47 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.equal(slowTsRes.typingNow, true, "Typing indicator renders immediately while Turnstile runs");
     assert.ok(slowTsRes.syncMs < 16, `Bubble rendered in <16ms under slow Turnstile (got ${slowTsRes.syncMs}ms)`);
     console.log("SLOW_TURNSTILE_SYNC_MS:", slowTsRes.syncMs);
+    const countBeforeStop = chatRequests;
+    const cancelled = await cdp.eval(`(async () => {
+      const cfg = window.JEVEXA_SUPABASE_CONFIG;
+      const verify = window.JEVEXA_REQUEST_TURNSTILE;
+      window.JEVEXA_SUPABASE_CONFIG = { ...cfg, turnstileEnabled: true };
+      window.JEVEXA_REQUEST_TURNSTILE = () => new Promise(r => setTimeout(() => r('late'), 250));
+      const input = document.getElementById('chatInput');
+      input.value = 'Cancel during verification';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      document.getElementById('chatSend').click();
+      await new Promise(r => setTimeout(r, 350));
+      window.JEVEXA_SUPABASE_CONFIG = cfg;
+      window.JEVEXA_REQUEST_TURNSTILE = verify;
+      return !input.disabled && input.value === 'Cancel during verification';
+    })()`);
+    assert.ok(cancelled, 'Stop restores the draft');
+    assert.equal(chatRequests, countBeforeStop, 'Late verification cannot submit a stopped request');
+    await cdp.eval(`(() => {
+      const thinking = document.getElementById('chatDefaultThinking');
+      thinking.value = 'low';
+      thinking.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('chatStreamToggle').click();
+    })()`);
+    await loadChat(390, 844, true);
+    const settings = await cdp.eval(`(async () => {
+      window.JEVEXA_SYNC_CHAT_AUTH({ id: '${USER_ID}' });
+      await new Promise(r => setTimeout(r, 100));
+      document.getElementById('chatInput').value = 'Check settings';
+      document.getElementById('chatSend').click();
+      await new Promise(r => setTimeout(r, 500));
+      return {
+        stream: document.getElementById('chatStreamToggle').checked,
+        thinking: document.getElementById('chatThinking').value,
+        reply: document.getElementById('chatMessages').textContent.includes('Preview low false'),
+        timing: document.getElementById('chatLatency').textContent
+      };
+    })()`);
+    assert.equal(settings.stream, false);
+    assert.equal(settings.thinking, 'low');
+    assert.ok(settings.reply, 'Request honors the persisted thinking and streaming settings');
+    assert.match(settings.timing, /headers/);
   } finally {
     cdp.close();
     chrome.kill();

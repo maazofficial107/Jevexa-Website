@@ -4130,6 +4130,8 @@ async function releaseChatReservation(cfg, userId, requestId, receipt = false) {
 }
 
 async function handleChat(request, env, ctx) {
+  const startedAt = Date.now();
+  const timing = {};
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -4384,6 +4386,7 @@ async function handleChat(request, env, ctx) {
 
   let reservationResponse;
   let reservation;
+  const reserveStart = Date.now();
   const estimatedChatTokens = Math.max(1, estimateTokens(parsed.message));
   const reservedSearchCount = parsed.webSearch ? 1 : 0;
   const reservedAttachmentCredits = Array.isArray(parsed.attachments)
@@ -4442,6 +4445,7 @@ async function handleChat(request, env, ctx) {
       requestId
     }, 503);
   }
+  timing.reserveMs = Date.now() - reserveStart;
   if (!reservation || typeof reservation !== "object" || Array.isArray(reservation)) {
     console.error("Credit reservation returned an invalid response:", requestId);
     return json({
@@ -4856,7 +4860,9 @@ async function handleChat(request, env, ctx) {
     return "failed";
   };
 
+  let providerStart;
   const settleChatCredits = async () => {
+    timing.generationMs = Date.now() - providerStart;
     let generatedImageFile = null;
     let fileStorageWarning = null;
     if (generatedImageResult?.imageDataUrl && env?.FILES_BUCKET) {
@@ -4906,6 +4912,7 @@ async function handleChat(request, env, ctx) {
     totalTokens = usage.totalTokens;
     tokenCountMeasured = usage.measured;
 
+    const settleStart = Date.now();
     const settlement = await settleServiceCredits({
       cfg, user, requestId, usage, signal: request.signal,
       metadata: { web_search: appliedWebSearch, web_search_surcharge: webSearchSurcharge,
@@ -4916,6 +4923,8 @@ async function handleChat(request, env, ctx) {
       if (payload.unconfirmedSettlement) payload.reply = reply;
       return { ok: false, status: settlement.errorResponse.status, payload };
     }
+    timing.settleMs = Date.now() - settleStart;
+    timing.backendMs = Date.now() - startedAt;
     const { chargedCredits, remainingCredits } = settlement;
 
     scheduleD1Activity(ctx, env, {
@@ -4990,6 +4999,8 @@ async function handleChat(request, env, ctx) {
     };
   };
 
+  timing.preflightMs = Date.now() - startedAt;
+  providerStart = Date.now();
   if (wantsStream) {
     const { readable, writable } = new TransformStream();
     const writer = writable.getWriter();
@@ -5023,12 +5034,14 @@ async function handleChat(request, env, ctx) {
           });
         } else {
           await writeEvent("status", { phase: "thinking", tier: parsed.tier, model: activeModelName, requestId });
+          providerStart = Date.now();
           cascadeStatus = await runProviderCascade({
             stream: true,
             onStatus: async (evt) => {
               await writeEvent("status", evt);
             },
             onToken: async (delta) => {
+              timing.providerFirstMs ??= Date.now() - providerStart;
               await writeEvent("token", { text: delta });
             }
           });
@@ -5073,7 +5086,7 @@ async function handleChat(request, env, ctx) {
           await writeEvent("error", { ...settled.payload, status: settled.status });
           return;
         }
-        await writeEvent("done", settled.payload);
+        await writeEvent("done", { ...settled.payload, timing });
       } catch {
         console.error("Chat SSE stream failure:", requestId);
         const released = await releaseReservationSafe();
@@ -5152,7 +5165,7 @@ async function handleChat(request, env, ctx) {
   if (!settled.ok) {
     return json(settled.payload, settled.status);
   }
-  return json(settled.payload);
+  return json({ ...settled.payload, timing });
 }
 
 async function handleContent(request, env) {

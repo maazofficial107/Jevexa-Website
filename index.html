@@ -3527,8 +3527,8 @@
                         </svg>
                     </span>
                 </div>
-                <h2 id="chatWelcomeTitle">👋 Welcome! Ready to automate?</h2>
-                <p>Ask anything, attach documents or images, speak your prompt, or pick a quick starter below.</p>
+                <h2 id="chatWelcomeTitle">Welcome to Jevexa AI</h2>
+                <p>Think, write, research and build in one workspace.</p>
                 <div class="chat-welcome-chips" id="chatWelcomeChips" aria-label="Quick-start prompts">
                     <button type="button" class="chat-welcome-chip" data-prompt="Write a clear, engaging blog post outline about AI workflow automation for small businesses.">
                         <i class="fas fa-pen-nib" aria-hidden="true"></i>
@@ -3545,6 +3545,22 @@
                     <button type="button" class="chat-welcome-chip" data-prompt="Explain how JEVEXA credits, plan tiers, and per-feature quotas work.">
                         <i class="fas fa-bolt" aria-hidden="true"></i>
                         <span class="chat-chip-text"><strong>Explain credits</strong><small>Plans, engines &amp; usage</small></span>
+                    </button>
+                    <button type="button" class="chat-welcome-chip" data-starter="Summarize the key findings and open questions in this source: ">
+                        <i class="fas fa-book-open" aria-hidden="true"></i>
+                        <span class="chat-chip-text"><strong>Research</strong><small>Summarize a source</small></span>
+                    </button>
+                    <a class="chat-welcome-chip" href="/tools/business-analytics">
+                        <i class="fas fa-chart-line" aria-hidden="true"></i>
+                        <span class="chat-chip-text"><strong>Analyze data</strong><small>Explore business metrics</small></span>
+                    </a>
+                    <a class="chat-welcome-chip" href="/tools/workflow-automation">
+                        <i class="fas fa-diagram-project" aria-hidden="true"></i>
+                        <span class="chat-chip-text"><strong>Automate</strong><small>Connect workflow steps</small></span>
+                    </a>
+                    <button type="button" class="chat-welcome-chip" popovertarget="chatToolPanel">
+                        <i class="fas fa-layer-group" aria-hidden="true"></i>
+                        <span class="chat-chip-text"><strong>More tools</strong><small>Open a workspace</small></span>
                     </button>
                 </div>
             </div>
@@ -3625,6 +3641,16 @@
                     <span class="chat-web-search-pill" aria-hidden="true"><i class="fas fa-lock"></i></span>
                 </button>
                 <span id="chatComposerWebBadge" class="chat-composer-web-badge visually-hidden" role="status" aria-live="polite" hidden>Live Web Search active (+2 credits/search)</span>
+                <button type="button" class="chat-attach" id="chatToolButton" popovertarget="chatToolPanel" title="Tools" aria-label="Tools"><i class="fas fa-layer-group" aria-hidden="true"></i></button>
+                <nav id="chatToolPanel" popover aria-label="Chat tools">
+                    <strong>Tools</strong>
+                    <button type="button" id="chatImagePicker">Upload an image</button>
+                    <button type="button" id="chatCreateImage" hidden>Create an image</button>
+                    <a href="/tools/ocr-extractor">Extract text from a file</a>
+                    <a href="/tools/content-generator">Write and edit content</a>
+                    <a href="/tools/business-analytics">Analyze data</a>
+                    <a href="/tools/workflow-automation">Automate a workflow</a>
+                </nav>
                 <button type="button" id="chatSend" class="chat-send" aria-label="Send message"><i class="fas fa-paper-plane"></i></button>
             </div>
             </div>
@@ -3687,7 +3713,16 @@
                                     <option value="max">Deep Reasoning (8.0x) — Strategy &amp; code (Max+)</option>
                                     <option value="ultra">Deep Reasoning · Ultra — Maximum depth (Ultra)</option>
                                 </select>
-                                <p class="chat-form-hint">Automatically applies when your account plan permits that engine.</p>
+                                <p class="chat-form-hint">Available engines depend on your plan.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label for="chatDefaultThinking"><strong>Thinking for this and future chats</strong></label>
+                                <select class="chat-input-select" id="chatDefaultThinking">
+                                    <option value="off">Off · Fast</option>
+                                    <option value="low">Low · Pro+</option>
+                                    <option value="standard">Medium · Pro+</option>
+                                    <option value="max">High · Max+</option>
+                                </select>
                             </div>
                             <div class="chat-form-group">
                                 <label class="chat-checkbox-label">
@@ -3854,6 +3889,13 @@
                                     <span>Enter to send (Shift+Enter inserts a new line)</span>
                                 </label>
                                 <p class="chat-form-hint">When disabled, press Ctrl+Enter (or Cmd+Enter) or click Send to submit.</p>
+                            </div>
+                            <div class="chat-form-group">
+                                <label class="chat-checkbox-label">
+                                    <input type="checkbox" id="chatStreamToggle" checked>
+                                    <span>Stream signed-in replies as they arrive</span>
+                                </label>
+                                <p class="chat-form-hint"><strong>Last request on this page</strong><br><output id="chatLatency">No timing data yet</output></p>
                             </div>
                             <div class="chat-form-group">
                                 <label class="chat-checkbox-label">
@@ -4078,8 +4120,8 @@
     </div>
 <style id="critical-upgrade-modal-state">#upgradeModal.is-open{display:grid!important}</style>
 <link rel="stylesheet" href="/assets/bundle.min.css?v=r36-20261221" media="print" fetchpriority="low" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r36-20261221" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r36-20261221"><link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r36-20261221"></noscript>
+<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r36-20261221&amp;chat=2" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r36-20261221"><link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r36-20261221&amp;chat=2"></noscript>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet" media="print" fetchpriority="low" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet"></noscript>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
@@ -4095,7 +4137,7 @@
  <script defer src="/config.js" onerror="this.remove()"></script>
  <script defer src="/assets/js/studio-truth.min.js?v=r36-20261221"></script>
  <script defer src="/assets/js/script.min.js?v=r36-20261221"></script>
- <script defer src="/assets/js/credits.min.js?v=r36-20261221"></script>
+ <script defer src="/assets/js/credits.min.js?v=r36-20261221&amp;chat=2"></script>
  <script defer src="/assets/js/content.min.js?v=r36-20261221"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================

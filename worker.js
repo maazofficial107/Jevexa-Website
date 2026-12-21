@@ -4311,6 +4311,59 @@ async function handleChat(request, env, ctx) {
     return json({ error: "Security verification expired. Please refresh and try again.", code: "turnstile_failed" }, 403);
   }
 
+  // Fast Worker path for Core Engine 1.0x (lite, thinking off, no web search/attachments/image):
+  // every account tier allows lite + thinking off, so overlap getChatAccess() with credit reserve
+  // to eliminate an extra sequential Supabase round-trip before flushing SSE headers.
+  const isFastCorePath = parsed.tier === "lite"
+    && parsed.thinkingLevel === "off"
+    && !parsed.webSearch
+    && !(Array.isArray(parsed.attachments) && parsed.attachments.length > 0)
+    && !imageIntent.isImageRequest
+    && Boolean(geminiApiKey || groqApiKey || getOpenRouterModel(env, parsed.tier));
+
+  const estimatedFastCoreTokens = Math.min(
+    200000,
+    Math.max(
+      1,
+      estimateTokens(
+        parsed.message,
+        Array.isArray(parsed.history)
+          ? parsed.history.map(h => (typeof h?.content === "string" ? h.content : (typeof h?.text === "string" ? h.text : ""))).join("\n")
+          : "",
+        Array.isArray(parsed.memories)
+          ? parsed.memories.map(m => (typeof m === "string" ? m : (typeof m?.content === "string" ? m.content : ""))).join("\n")
+          : ""
+      ) + Math.min(Number(parsed.maxOutputTokens) || 550, 2400)
+    )
+  );
+  const reserveStart = Date.now();
+  const fastReservePromise = isFastCorePath
+    ? (async () => {
+        try {
+          let rRes = await callCreditRpc(cfg, "jevexa_credit_reserve", {
+            p_user_id: user.id,
+            p_request_id: requestId,
+            p_service: parsed.service,
+            p_estimated_tokens: estimatedFastCoreTokens,
+            p_extra_credits: 0,
+            p_search_count: 0
+          });
+          if (!rRes.ok && (rRes.status === 404 || rRes.status === 400)) {
+            rRes = await callCreditRpc(cfg, "jevexa_credit_reserve", {
+              p_user_id: user.id,
+              p_request_id: requestId,
+              p_service: parsed.service,
+              p_estimated_tokens: estimatedFastCoreTokens
+            });
+          }
+          const rBody = await readJsonResponse(rRes);
+          return { ok: true, response: rRes, body: rBody };
+        } catch (error) {
+          return { ok: false, error };
+        }
+      })()
+    : null;
+
   const { userPlan, accountTier } = await getChatAccess(cfg, user.id);
   if (!requestedTierIsAllowed(parsed.tier, accountTier)) {
     return json({
@@ -4503,7 +4556,6 @@ async function handleChat(request, env, ctx) {
 
   let reservationResponse;
   let reservation;
-  const reserveStart = Date.now();
   // CR-03: Pre-execution reservation covers message, conversation history, saved
   // memories, bounded output allowance, thinking budget, attachments, and search.
   const historyText = Array.isArray(parsed.history)
@@ -4530,24 +4582,31 @@ async function handleChat(request, env, ctx) {
     ? parsed.attachments.reduce((sum, f) => sum + (CHAT_IMAGE_TYPES.has(f?.type) ? addOns.image : addOns.document), 0)
     : 0;
   try {
-    reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
-      p_user_id: user.id,
-      p_request_id: requestId,
-      p_service: parsed.service,
-      p_estimated_tokens: estimatedChatTokens,
-      p_extra_credits: reservedAttachmentCredits,
-      p_search_count: reservedSearchCount
-    });
-    // Backwards-compatibility fallback when live DB has not yet applied 20261221000200 (4-arg signature).
-    if (!reservationResponse.ok && (reservationResponse.status === 404 || reservationResponse.status === 400)) {
+    if (fastReservePromise) {
+      const fastOutcome = await fastReservePromise;
+      if (!fastOutcome.ok) throw fastOutcome.error;
+      reservationResponse = fastOutcome.response;
+      reservation = fastOutcome.body;
+    } else {
       reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
         p_user_id: user.id,
         p_request_id: requestId,
         p_service: parsed.service,
-        p_estimated_tokens: estimatedChatTokens
+        p_estimated_tokens: estimatedChatTokens,
+        p_extra_credits: reservedAttachmentCredits,
+        p_search_count: reservedSearchCount
       });
+      // Backwards-compatibility fallback when live DB has not yet applied 20261221000200 (4-arg signature).
+      if (!reservationResponse.ok && (reservationResponse.status === 404 || reservationResponse.status === 400)) {
+        reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
+          p_user_id: user.id,
+          p_request_id: requestId,
+          p_service: parsed.service,
+          p_estimated_tokens: estimatedChatTokens
+        });
+      }
+      reservation = await readJsonResponse(reservationResponse);
     }
-    reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
     console.error("Credit reservation failed:", error?.message || "network", requestId);
     return json({

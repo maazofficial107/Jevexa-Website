@@ -307,7 +307,13 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     if (pathname === "/api/chat" && req.method === "POST") {
       let body = "";
       for await (const chunk of req) body += chunk;
-      chatProofs.push(JSON.parse(body).turnstileToken);
+      const parsedChat = JSON.parse(body);
+      if (!parsedChat.turnstileToken) {
+        res.writeHead(403, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Security verification expired.", code: "turnstile_failed" }));
+        return;
+      }
+      chatProofs.push(parsedChat.turnstileToken);
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
       res.write(`event: token\ndata: ${JSON.stringify({ text: "Clean AI response without footer pollution." })}\n\n`);
       res.write(`event: done\ndata: ${JSON.stringify({
@@ -629,7 +635,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       const input = document.getElementById('chatInput');
       input.value = 'Keep this draft';
       document.getElementById('chatSend').click();
-      for (let i = 0; i < 100 && window.__checks.length < 4; i++) await new Promise(r => setTimeout(r, 25));
+      for (let i = 0; i < 100 && (window.__checks.length < 4 || !input.value); i++) await new Promise(r => setTimeout(r, 25));
       return { disabled, cancelled, draft: input.value, closed: !document.getElementById('securityCheckDialog'),
         checks: window.__checks };
     })()`);

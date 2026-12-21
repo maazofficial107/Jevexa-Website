@@ -585,25 +585,33 @@ const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (locat
 
 // Never download a verification module or widget while the relevant switch is off.
 const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r39-20261221';
+let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
     const config = window.JEVEXA_SUPABASE_CONFIG;
     const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
-    const challenge = await import(TURNSTILE_MODULE_URL).catch(() => {
+    const challenge = loadedTurnstileModule || await import(TURNSTILE_MODULE_URL).catch(() => {
         throw new Error('Security check unavailable. Please try again.');
     });
+    loadedTurnstileModule = challenge;
     return challenge.requestTurnstileToken(action, signal);
 }
 window.JEVEXA_REQUEST_TURNSTILE = requestTurnstileToken;
 
+window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN = () => {
+    if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
+    return loadedTurnstileModule?.consumeCachedTurnstileToken?.();
+};
+
 window.JEVEXA_PREWARM_TURNSTILE = async () => {
     if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return;
     try {
-        const challenge = await import(TURNSTILE_MODULE_URL);
+        const challenge = loadedTurnstileModule || await import(TURNSTILE_MODULE_URL);
+        loadedTurnstileModule = challenge;
         await challenge.prewarmChatTurnstile();
     } catch {
-        // The active send retries loading and reports errors through the chat UI.
+        // Silent background prewarm; a real server 403 triggers a single retry.
     }
 };
 

@@ -4049,14 +4049,7 @@
         const meta = arguments[0] || null;
         const actions = document.createElement('div');
         actions.className = 'chat-message-actions chat-user-actions';
-        if (meta?.sendStatus === 'sending') {
-            const pill = document.createElement('span');
-            pill.className = 'chat-send-status-pill is-sending';
-            pill.setAttribute('role', 'status');
-            pill.setAttribute('aria-live', 'polite');
-            pill.textContent = 'Preparing…';
-            actions.appendChild(pill);
-        } else if (meta?.sendStatus === 'failed') {
+        if (meta?.sendStatus === 'failed') {
             const pill = document.createElement('span');
             pill.className = 'chat-send-status-pill is-failed';
             pill.setAttribute('role', 'alert');
@@ -5347,17 +5340,20 @@
 
     async function streamChatRequest(url, session, bodyObj, { signal, requestId, onStatus, onToken, onHeaders, stream = true } = {}) {
         const controller = new AbortController();
-        let idleTimer = null;
-        const resetIdle = () => {
-            if (idleTimer) clearTimeout(idleTimer);
-            idleTimer = setTimeout(() => controller.abort(), 35000);
+        // Bound strictly to pre-header connection only; cleared immediately on response
+        // headers or first SSE chunk so a slow upstream first token never times out.
+        let preHeaderTimer = setTimeout(() => controller.abort(), 60000);
+        const clearPreHeaderTimer = () => {
+            if (preHeaderTimer !== null) {
+                clearTimeout(preHeaderTimer);
+                preHeaderTimer = null;
+            }
         };
         const onExternalAbort = () => controller.abort();
         if (signal) {
             if (signal.aborted) controller.abort();
             else signal.addEventListener('abort', onExternalAbort, { once: true });
         }
-        resetIdle();
 
         try {
             let response;
@@ -5380,7 +5376,6 @@
                     throw netErr;
                 }
                 await new Promise(r => setTimeout(r, 350));
-                resetIdle();
                 response = await fetch(url, {
                     method: 'POST',
                     signal: controller.signal,
@@ -5393,7 +5388,8 @@
                     body: JSON.stringify({ ...bodyObj, requestId, stream })
                 });
             }
-            resetIdle();
+            // Headers received: permanently cancel all fallback timers for this stream.
+            clearPreHeaderTimer();
 
             const contentType = (response.headers.get('Content-Type') || '').toLowerCase();
             if (!response.ok) {
@@ -5441,7 +5437,7 @@
                                 buffer += '\n';
                             }
                         } else {
-                            resetIdle();
+                            clearPreHeaderTimer();
                             buffer += decoder.decode(value, { stream: true });
                         }
                         let nlIdx;
@@ -5484,11 +5480,11 @@
             return jsonPayload;
         } catch (error) {
             if (controller.signal.aborted && !signal?.aborted) {
-                throw new Error('The response timed out. Checking credit status.');
+                throw new Error('Could not reach Jevexa AI in time. Please try again.');
             }
             throw error;
         } finally {
-            if (idleTimer) clearTimeout(idleTimer);
+            clearPreHeaderTimer();
             if (signal) signal.removeEventListener('abort', onExternalAbort);
         }
     }
@@ -5700,14 +5696,8 @@
 
         timing.insertMs = elapsed();
         requestAnimationFrame(() => { timing.frameMs = elapsed(); });
-        const setUserMessageProgress = label => {
-            const pill = messages?.querySelector(`.message.user[data-message-index="${userMsgIndex}"] .chat-send-status-pill`);
-            if (pill) pill.textContent = label;
-        };
         const showDispatch = () => {
             clearTurnstileNotice();
-            setUserMessageProgress('Sending…');
-            setStatus('Sending…');
             logPhase('fetchStart');
             timing.dispatchMs = timing.fetchStart;
         };
@@ -5773,7 +5763,6 @@
 
         // Resolve session asynchronously ONLY if cache was cold (bubble is already painted!)
         if (!session) {
-            setUserMessageProgress('Checking session…');
             try {
                 session = await getSession();
             } catch {
@@ -5811,31 +5800,49 @@
             const guestCtrl = new AbortController();
             activeChatAbortController = guestCtrl;
             activeChatRequestId = requestId;
-            let guestTimer;
-            try {
-                // Turnstile owns its interactive deadline. Start the API budget only after verification.
-                const needsCheck = window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true;
-                if (needsCheck) {
-                    setUserMessageProgress('Verifying security…');
-                    setStatus('Waiting for security verification…');
+            let guestTimer = null;
+            const clearGuestTimer = () => {
+                if (guestTimer !== null) {
+                    clearTimeout(guestTimer);
+                    guestTimer = null;
                 }
-                const verificationStart = elapsed();
-                const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal);
-                if (guestCtrl.signal.aborted || activeChatRequestId !== requestId) return;
-                if (needsCheck && !turnstileToken) throw new Error('Security check unavailable. Please try again.');
-                timing.verificationMs = elapsed() - verificationStart;
-                setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
-                guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
-                showDispatch();
-                const res = await fetch('/api/guest/chat', {
-                    method: 'POST',
-                    signal: guestCtrl.signal,
-                    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
-                    body: JSON.stringify({ message: text, history: guestHistory, requestId, turnstileToken })
-                });
+            };
+            try {
+                const needsCheck = window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true;
+                // Synchronously consume prewarmed in-memory token without awaiting a challenge.
+                let turnstileToken = needsCheck ? window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.() : undefined;
+                const postGuest = async (token) => {
+                    guestTimer = setTimeout(() => guestCtrl.abort(), 60000);
+                    showDispatch();
+                    const response = await fetch('/api/guest/chat', {
+                        method: 'POST',
+                        signal: guestCtrl.signal,
+                        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
+                        body: JSON.stringify({ message: text, history: guestHistory, requestId, ...(token ? { turnstileToken: token } : {}) })
+                    });
+                    clearGuestTimer();
+                    return response;
+                };
+                if (needsCheck && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function' && !turnstileToken) {
+                    void window.JEVEXA_PREWARM_TURNSTILE();
+                }
+                let res = await postGuest(turnstileToken);
                 if (activeChatRequestId !== requestId) return;
+                let payload = await res.json().catch(() => ({}));
+                // Single silent retry ONLY if the server actually returns 403 turnstile_failed.
+                if (res.status === 403 && payload?.code === 'turnstile_failed' && needsCheck && !guestCtrl.signal.aborted) {
+                    const freshToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal);
+                    if (guestCtrl.signal.aborted || activeChatRequestId !== requestId) return;
+                    if (freshToken) {
+                        res = await postGuest(freshToken);
+                        if (activeChatRequestId !== requestId) return;
+                        payload = await res.json().catch(() => ({}));
+                    }
+                }
+                if (needsCheck && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
+                    void window.JEVEXA_PREWARM_TURNSTILE();
+                }
                 if (res.ok) acknowledge();
-                const payload = await res.json().catch(() => ({}));
                 if (activeChatRequestId !== requestId) return;
                 reportTiming(payload?.timing);
                 removeTyping();
@@ -5852,7 +5859,10 @@
                         window.openAuthModal?.('signup');
                         return;
                     }
-                    throw new Error(publicChatNotice(payload.error) || 'Could not reach AI assistant right now.');
+                    const guestErr = new Error(publicChatNotice(payload.error) || 'Could not reach AI assistant right now.');
+                    guestErr.status = res.status;
+                    guestErr.payload = payload;
+                    throw guestErr;
                 }
                 const replyText = typeof payload?.reply === 'string' ? payload.reply.trim() : '';
                 if (!replyText) throw new Error('The AI response was incomplete. Please try again.');
@@ -5873,6 +5883,7 @@
                 removeTyping();
                 removeImageProgressCard();
                 reportTiming();
+                if (err?.name === 'AbortError' || guestCtrl.signal.aborted) return;
                 const recoveryMessage = getChatRecoveryMessage(err, 'Guest preview unavailable. Please try again.');
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: recoveryMessage, retryPrompt: retryPromptText });
                 restoreDraftIfEmpty();
@@ -5881,7 +5892,7 @@
                 if (turnstileFailure) showTurnstileNotice(recoveryMessage);
                 else window.showToast?.(recoveryMessage);
             } finally {
-                clearTimeout(guestTimer);
+                clearGuestTimer();
                 if (activeChatAbortController === guestCtrl) {
                     activeChatAbortController = null;
                     activeChatRequestId = null;
@@ -5975,75 +5986,11 @@
         }
 
         if (activeChatRequestId !== requestId) return;
-        // Verify Turnstile (bubble & thinking indicator are ALREADY painted on screen!).
-        // Never deduct credits if security verification fails or is cancelled.
-        let turnstileToken;
-        if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true) {
-            if (window.JEVEXA_IS_TURNSTILE_ACTIVE?.() || document.getElementById('securityCheckDialog')) {
-                removeTyping();
-                removeImageProgressCard();
-                setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Security check already in progress.', retryPrompt: retryPromptText });
-                restoreDraftIfEmpty();
-                releaseComposerLock();
-                return;
-            }
-            setUserMessageProgress('Verifying security…');
-            const verification = new AbortController();
-            activeChatAbortController = verification;
-            let verifyStatusTimer = null;
-            try {
-                verifyStatusTimer = setTimeout(() => {
-                    if (activeChatRequestId === requestId && !verification.signal.aborted) {
-                        setStatus('Waiting for security verification…');
-                    }
-                }, 120);
-                const verificationStart = elapsed();
-                turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE('chat', verification.signal);
-                clearTimeout(verifyStatusTimer);
-                verifyStatusTimer = null;
-                logPhase('tokenReady');
-                timing.verificationMs = timing.tokenReady - verificationStart;
-                if (activeChatRequestId !== requestId) return;
-                if (!turnstileToken || verification.signal.aborted) {
-                    removeTyping();
-                    removeImageProgressCard();
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Security check cancelled.', retryPrompt: retryPromptText });
-                    restoreDraftIfEmpty();
-                    releaseComposerLock();
-                    return;
-                }
-                const fresh = getCachedFreshSession() || await getSession();
-                if (activeChatRequestId !== requestId) return;
-                if (verification.signal.aborted || fresh?.user?.id !== session.user.id) {
-                    removeTyping();
-                    removeImageProgressCard();
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Session changed. Please retry.', retryPrompt: retryPromptText });
-                    restoreDraftIfEmpty();
-                    releaseComposerLock();
-                    return;
-                }
-                session = fresh;
-            } catch (error) {
-                if (activeChatRequestId !== requestId) return;
-                if (!verification.signal.aborted) {
-                    const secMsg = error?.message?.startsWith('Security check ') ? error.message : 'Security check unavailable. Please try again.';
-                    setStatus(secMsg);
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: secMsg, retryPrompt: retryPromptText });
-                    restoreDraftIfEmpty();
-                    showTurnstileNotice(secMsg);
-                } else {
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Security check cancelled.', retryPrompt: retryPromptText });
-                    restoreDraftIfEmpty();
-                }
-                removeTyping();
-                removeImageProgressCard();
-                releaseComposerLock();
-                return;
-            } finally {
-                if (verifyStatusTimer) clearTimeout(verifyStatusTimer);
-                if (activeChatAbortController === verification) activeChatAbortController = null;
-            }
-        }
+        // Consume any prewarmed in-memory Turnstile token synchronously (0ms) without
+        // awaiting a challenge or displaying pre-send security stages on normal sends.
+        // If the server actually returns 403 turnstile_failed, we perform one silent retry.
+        const turnstileEnabledNow = window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true;
+        let turnstileToken = turnstileEnabledNow ? window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.() : undefined;
 
         // Setup unique AbortController and RequestId for this exact send
         const currentAbortController = new AbortController();
@@ -6143,9 +6090,7 @@
 
             try {
                 if (turnstileToken) chatPayload.turnstileToken = turnstileToken;
-                if (turnstileToken) setStatus('Connecting to Jevexa AI…');
-                showDispatch();
-                const result = await streamChatRequest('/api/chat', session, chatPayload, {
+                const callChatStream = (payloadObj) => streamChatRequest('/api/chat', session, payloadObj, {
                     stream: preferences.stream,
                     onHeaders: acknowledge,
                     signal: currentAbortController.signal,
@@ -6158,7 +6103,7 @@
                             updateImageProgressStage(statusEvt);
                         } else if (statusEvt?.phase === 'retrying') {
                             const statusEl = document.getElementById('liveChatStatusText');
-                            if (statusEl) statusEl.textContent = 'Retrying with Jevexa AI…';
+                            if (statusEl) statusEl.textContent = 'Thinking...';
                         } else if (statusEvt?.phase === 'thinking') {
                             const statusEl = document.getElementById('liveChatStatusText');
                             if (statusEl) statusEl.textContent = 'Thinking...';
@@ -6187,6 +6132,25 @@
                         scheduleStreamRender();
                     }
                 });
+                showDispatch();
+                let result;
+                try {
+                    result = await callChatStream(chatPayload);
+                } catch (firstErr) {
+                    const isExpiredTurnstile = firstErr?.status === 403 && firstErr?.payload?.code === 'turnstile_failed';
+                    if (isExpiredTurnstile && turnstileEnabledNow && !currentAbortController.signal.aborted && activeChatRequestId === requestId) {
+                        const freshToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', currentAbortController.signal);
+                        if (currentAbortController.signal.aborted || activeChatRequestId !== requestId) return;
+                        if (!freshToken) throw firstErr;
+                        result = await callChatStream({ ...chatPayload, turnstileToken: freshToken });
+                    } else {
+                        throw firstErr;
+                    }
+                } finally {
+                    if (turnstileEnabledNow && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
+                        void window.JEVEXA_PREWARM_TURNSTILE();
+                    }
+                }
 
                 if (rafId !== null) {
                     cancelAnimationFrame(rafId);
@@ -6428,7 +6392,15 @@
                     await refreshDisplayedCredits();
                     return;
                 }
-                if (!Number.isInteger(error.status)) {
+                if (isTurnstileError(error)) {
+                    const message = error.payload?.code === 'turnstile_failed'
+                        ? 'Security verification expired. Please retry the security check.'
+                        : (error.message || 'Security verification is temporarily unavailable. Please try again.');
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
+                    setStatus(message);
+                    showTurnstileNotice(message);
+                    restoreDraftIfEmpty();
+                } else if (!Number.isInteger(error.status)) {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Connection interrupted.', retryPrompt: retryPromptText });
                     window.JEVEXA_CONNECTIVITY?.reportNetworkFailure?.();
                     rememberPendingRequest(session, requestId);
@@ -6455,14 +6427,6 @@
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Insufficient credits.', retryPrompt: retryPromptText });
                     setStatus(error.message, true);
                     appendMessage(error.message);
-                } else if (isTurnstileError(error)) {
-                    const message = error.payload?.code === 'turnstile_failed'
-                        ? 'Security verification expired. Please retry the security check.'
-                        : (error.message || 'Security verification is temporarily unavailable. Please try again.');
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
-                    setStatus(message);
-                    showTurnstileNotice(message);
-                    restoreDraftIfEmpty();
                 } else if (error.status === 403 && error.payload?.code === 'tier_required') {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Plan upgrade required.', retryPrompt: retryPromptText });
                     setStatus(error.message, true);
@@ -6618,6 +6582,13 @@
     };
     input?.addEventListener('focus', triggerTurnstilePrewarm, { once: true });
     input?.addEventListener('input', triggerTurnstilePrewarm, { once: true });
+    if (document.getElementById('chatbotWindow')?.classList.contains('open')) {
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(triggerTurnstilePrewarm, { timeout: 1500 });
+        } else {
+            window.setTimeout(triggerTurnstilePrewarm, 250);
+        }
+    }
 
     function resizeChatInput() {
         if (!input || !input.clientWidth) return;

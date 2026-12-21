@@ -6589,8 +6589,7 @@
         updateComposerCreditEstimate();
     });
 
-    // Warm Turnstile script and pre-execute a single-use passive token on focus/input
-    // so Send never blocks on cold widget boot.
+    // Warm the Turnstile module and script on focus; token acquisition belongs to Send.
     const triggerTurnstilePrewarm = () => {
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return;
         if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
@@ -6599,7 +6598,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r37-20261221'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r38-20261221'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

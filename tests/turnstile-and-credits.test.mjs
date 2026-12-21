@@ -388,6 +388,17 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
       };
     })()`);
 
+    const prewarmState = await cdp.eval(`(async () => {
+      await window.JEVEXA_PREWARM_TURNSTILE();
+      return {
+        active: window.JEVEXA_IS_TURNSTILE_ACTIVE(),
+        renders: window.__tsEvents.renders,
+        executes: window.__tsEvents.executes
+      };
+    })()`);
+    assert.deepEqual(prewarmState, { active: false, renders: 0, executes: 0 },
+      "Focus preloads the script without starting a challenge that can block the first send");
+
     // 1. Open chat workspace & verify live pre-send composer estimate updates cleanly
     const estCheck = await cdp.eval(`(() => {
       window.openExactServiceWorkspace('ai-chatbot', true);

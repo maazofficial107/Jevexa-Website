@@ -5700,10 +5700,13 @@
 
         timing.insertMs = elapsed();
         requestAnimationFrame(() => { timing.frameMs = elapsed(); });
+        const setUserMessageProgress = label => {
+            const pill = messages?.querySelector(`.message.user[data-message-index="${userMsgIndex}"] .chat-send-status-pill`);
+            if (pill) pill.textContent = label;
+        };
         const showDispatch = () => {
             clearTurnstileNotice();
-            const pill = messages?.querySelector('.is-sending .chat-send-status-pill');
-            if (pill) pill.textContent = 'Sending…';
+            setUserMessageProgress('Sending…');
             setStatus('Sending…');
             logPhase('fetchStart');
             timing.dispatchMs = timing.fetchStart;
@@ -5770,6 +5773,7 @@
 
         // Resolve session asynchronously ONLY if cache was cold (bubble is already painted!)
         if (!session) {
+            setUserMessageProgress('Checking session…');
             try {
                 session = await getSession();
             } catch {
@@ -5811,7 +5815,10 @@
             try {
                 // Turnstile owns its interactive deadline. Start the API budget only after verification.
                 const needsCheck = window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true;
-                if (needsCheck) setStatus('Waiting for security verification…');
+                if (needsCheck) {
+                    setUserMessageProgress('Verifying security…');
+                    setStatus('Waiting for security verification…');
+                }
                 const verificationStart = elapsed();
                 const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal);
                 if (guestCtrl.signal.aborted || activeChatRequestId !== requestId) return;
@@ -5980,6 +5987,7 @@
                 releaseComposerLock();
                 return;
             }
+            setUserMessageProgress('Verifying security…');
             const verification = new AbortController();
             activeChatAbortController = verification;
             let verifyStatusTimer = null;
@@ -6598,7 +6606,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r38-20261221'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r39-20261221'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

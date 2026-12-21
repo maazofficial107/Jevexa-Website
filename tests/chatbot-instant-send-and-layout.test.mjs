@@ -503,13 +503,16 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       const syncMs = Number((performance.now() - t0).toFixed(2));
       const afterSyncCount = document.querySelectorAll('#chatMessages .message.user').length;
       const typingNow = Boolean(document.getElementById('typingMsg'));
+      await new Promise(r => setTimeout(r, 50));
+      const progressLabel = document.querySelector('#chatMessages .message.user.is-sending .chat-send-status-pill')?.textContent || '';
       await new Promise(r => setTimeout(r, 500));
       window.JEVEXA_SUPABASE_CONFIG = origCfg;
       window.JEVEXA_REQUEST_TURNSTILE = origTs;
-      return { syncMs, addedSync: afterSyncCount - beforeCount, typingNow };
+      return { syncMs, addedSync: afterSyncCount - beforeCount, typingNow, progressLabel };
     })()`);
     assert.equal(slowTsRes.addedSync, 1, "Bubble renders immediately even when Turnstile takes 250ms");
     assert.equal(slowTsRes.typingNow, true, "Typing indicator renders immediately while Turnstile runs");
+    assert.equal(slowTsRes.progressLabel, 'Verifying security…', "Bubble explains the pre-fetch Turnstile wait");
     assert.ok(slowTsRes.syncMs < 16, `Bubble rendered in <16ms under slow Turnstile (got ${slowTsRes.syncMs}ms)`);
     console.log("SLOW_TURNSTILE_SYNC_MS:", slowTsRes.syncMs);
     const countBeforeStop = chatRequests;

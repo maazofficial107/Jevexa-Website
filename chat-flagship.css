@@ -1568,7 +1568,7 @@ html.jevexa-reduce-motion *::after {
 #chatbotWindow .chat-input-area textarea {
     font-size: 16px;
     line-height: 1.5;
-    max-height: min(180px, 30dvh);
+    max-height: min(160px, 30dvh);
     overflow-y: auto;
 }
 #chatbotWindow .chat-tier-controls {
@@ -1694,8 +1694,39 @@ html.jevexa-reduce-motion *::after {
     color:white;
 }
 #chatbotWindow .chat-new-button { min-height:42px; padding:8px 12px; text-align:left; border-radius:12px }
-#chatbotWindow .chat-history-list { min-height:52px; flex:1 0 62px }
-#chatbotWindow .chat-history-list:empty { min-height:0; flex-basis:0 }
+#chatbotWindow .chat-history-list { min-height: 52px; max-height: 220px; flex: 0 1 auto; overflow-y: auto; scrollbar-gutter: stable; }
+#chatbotWindow .chat-history-list:empty { min-height: 0; max-height: 0; flex-basis: 0; }
+#chatbotWindow .chat-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#chatbotWindow .chat-history-view-all {
+    appearance: none;
+    background: none;
+    border: 0;
+    padding: 2px 4px;
+    margin: 0;
+    color: var(--studio-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    cursor: pointer;
+    border-radius: 6px;
+}
+#chatbotWindow .chat-history-view-all:hover,
+#chatbotWindow .chat-history-view-all:focus-visible {
+    color: #fff;
+    background: #976aff26;
+}
+#chatbotWindow .chat-history-row.active,
+#chatbotWindow .chat-history-select[aria-current="true"] {
+    background: rgba(135, 117, 255, 0.16);
+    border-color: rgba(135, 117, 255, 0.42);
+}
+#chatbotWindow .chat-history-select time {
+    flex: none;
+    font-size: 11px;
+    color: var(--studio-muted);
+    margin-left: 6px;
+}
 #chatbotWindow .chat-sidebar-footer { margin-top:auto; padding-top:8px; gap:6px }
 #chatbotWindow .chat-sidebar-profile, #chatbotWindow .chat-personalize-trigger { padding:8px; min-height:40px }
 #chatbotWindow :is(.studio-tabs,.studio-actions,.studio-side,.studio-hero,.studio-dashboard) :is(button,a),
@@ -1902,13 +1933,15 @@ html.jevexa-reduce-motion *::after {
 #chatbotWindow .studio-card .chat-empty-emblem .chat-ai-emblem {background:none;box-shadow:none;border:0}
 #chatbotWindow .studio-card .chat-empty-emblem::after {opacity:.25}
 @container composer (min-width:800px) {
-    #chatbotWindow .chat-tier-controls .chat-send {width:40px!important;height:40px!important;min-height:40px!important;min-width:40px!important;flex-basis:40px!important}
+    #chatbotWindow .chat-input-area {padding:2px 12px 0!important}
+    #chatbotWindow .chat-input-area textarea {min-height:40px!important;height:40px;padding-block:7px!important;line-height:24px}
+    #chatbotWindow .chat-tier-controls .chat-send {width:36px!important;height:36px!important;min-height:36px!important;min-width:36px!important;flex-basis:36px!important}
     #chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn,.chat-web-search-btn,.chat-select-trigger) {height:34px!important;min-height:34px!important}
     #chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn) {width:34px!important;flex-basis:34px!important}
     #chatbotWindow .chat-tier-controls .chat-select[data-chat-select=tier] {margin-left:auto}
     #chatbotWindow .chat-tier-controls .chat-select {order:2}
     #chatbotWindow .chat-tier-controls .chat-send {order:3;margin-left:4px}
-    #chatbotWindow .chat-tier-controls {padding:0 13px 1px!important;margin-bottom:7px;gap:8px!important}
+    #chatbotWindow .chat-tier-controls {padding:0 12px 5px!important;margin-bottom:0;gap:8px!important;min-height:36px}
 }
 .studio-card strong { margin:clamp(9px,1.4vh,16px) 0 5px; font-size:clamp(15px,1.1vw,21px);font-weight:600;letter-spacing:-.02em }
 .studio-card small { font-size:clamp(12px,.86vw,16px); color:var(--studio-muted); line-height:1.38; padding-right:29px }

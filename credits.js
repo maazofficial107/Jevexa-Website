@@ -45,6 +45,14 @@
     const attachButton = document.getElementById('chatAttachButton');
     const attachmentList = document.getElementById('chatAttachmentList');
     const warmingMessage = 'AI assistant is warming up — please try again shortly.';
+    // Only application-generated notices are filtered. Never rewrite a user's prompt or an answer.
+    function publicChatNotice(value) {
+        const text = String(value || '');
+        return /\b(?:groq|openrouter|gemini|openai|gpt-oss|llama|mistral|anthropic|deepseek|qwen)\b|[\w.-]+\/[\w.-]+-[\w.-]+/i.test(text)
+            ? 'Jevexa AI could not complete this request as configured. Please try again.'
+            : text;
+    }
+
     function getChatRecoveryMessage(error, fallback) {
         if (error?.name === 'AbortError') return 'The request timed out. Your message is back in the composer; please try again.';
         const detail = String(error?.message || '');
@@ -52,7 +60,7 @@
             || (typeof navigator !== 'undefined' && !navigator.onLine)) {
             return 'Could not connect to Jevexa AI. Your message is back in the composer; check your connection and try again.';
         }
-        return detail || fallback;
+        return publicChatNotice(detail) || fallback;
     }
     const maxRenderedMessages = 32;
     let sending = false;
@@ -107,9 +115,19 @@
             lite: 'Core Engine',
             pro: 'Pro Engine',
             max: 'Deep Reasoning',
-            ultra: 'Deep Reasoning · Ultra'
+            ultra: 'Deep Reasoning Ultra'
         };
         return labels[(tier || 'lite').toLowerCase()] || 'Core Engine';
+    }
+
+    function getPublicResponseBrandLabel(tier = currentTier) {
+        const labels = {
+            lite: 'Jevexa Core',
+            pro: 'Jevexa Pro',
+            max: 'Jevexa Deep Reasoning',
+            ultra: 'Jevexa Deep Reasoning Ultra'
+        };
+        return labels[(tier || 'lite').toLowerCase()] || 'Jevexa Core';
     }
 
     function updateComposerCreditEstimate() {
@@ -492,7 +510,7 @@
         const exported = new Date().toISOString();
         const lines = [`# ${title}`, '', `_Exported from JEVEXA AI Studio on ${exported}_`, ''];
         for (const msg of (Array.isArray(session?.messages) ? session.messages : [])) {
-            const who = msg.role === 'user' ? 'You' : (msg.meta?.modelName || 'Jevexa AI');
+            const who = msg.role === 'user' ? 'You' : (msg.meta?.tier ? getActiveEngineLabel(msg.meta.tier) : 'Jevexa AI');
             const ts = msg.meta?.createdAt ? ` · ${new Date(msg.meta.createdAt).toLocaleString()}` : '';
             lines.push(`## ${who}${ts}`, '', String(msg.text || ''), '');
             if (Array.isArray(msg.meta?.sources) && msg.meta.sources.length) {
@@ -537,7 +555,7 @@
         }
         const mirror = document.querySelector('[data-selector="' + name + '"] span');
         if (mirror) mirror.textContent = name === 'tier'
-            ? selected?.querySelector('.chat-option-sub')?.textContent.split(' · ')[0] || 'Core Engine'
+            ? getPublicResponseBrandLabel(selected?.dataset.value)
             : 'Thinking · ' + value.textContent;
         const engine = document.getElementById('studioEngine');
         if (name === 'tier' && engine) engine.textContent = value.textContent;
@@ -1564,6 +1582,13 @@
             title.appendChild(titleText);
 
             select.appendChild(title);
+            const activity = formatMessageTimestamp(session.updatedAt);
+            if (activity) {
+                const time = document.createElement('time');
+                time.dateTime = new Date(Number(session.updatedAt)).toISOString();
+                time.textContent = activity;
+                select.appendChild(time);
+            }
             bindSafe(select, 'click', () => selectChatSession(session.id));
 
             // Three-dots menu actions container
@@ -4013,14 +4038,14 @@
             pill.className = 'chat-send-status-pill is-sending';
             pill.setAttribute('role', 'status');
             pill.setAttribute('aria-live', 'polite');
-            pill.textContent = 'Sending…';
+            pill.textContent = 'Preparing…';
             actions.appendChild(pill);
         } else if (meta?.sendStatus === 'failed') {
             const pill = document.createElement('span');
             pill.className = 'chat-send-status-pill is-failed';
             pill.setAttribute('role', 'alert');
             pill.textContent = meta?.sendError ? 'Failed' : 'Not sent';
-            if (meta?.sendError) pill.title = String(meta.sendError).slice(0, 200);
+            if (meta?.sendError) pill.title = publicChatNotice(meta.sendError).slice(0, 200);
             const retry = document.createElement('button');
             retry.type = 'button';
             retry.className = 'chat-action-btn chat-user-retry-btn';
@@ -4184,14 +4209,12 @@
     function applyBotMetaStatus(content, meta) {
         if (!content || !meta) return;
         content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip, .studio-route, .chat-capability-notice').forEach(el => el.remove());
-        // Provider routing is automatic. Only label the route the Worker actually reported.
-        if (meta.providerUsed || meta.actualModelUsed) {
+        if (tierOrder.includes(meta.tier)) {
             const route = document.createElement('small');
             route.className = 'studio-route';
             const depth = selectorOptions('thinking').find(option => option.dataset.value === meta.thinkingLevel);
-            route.textContent = [meta.modelName, meta.providerUsed, meta.actualModelUsed,
-                depth && 'Thinking ' + depth.dataset.label, meta.fallbackUsed && 'Fallback']
-                .filter(value => typeof value === 'string' && value).join(' · ');
+            route.textContent = [getPublicResponseBrandLabel(meta.tier), depth && 'Thinking ' + depth.dataset.label]
+                .filter(Boolean).join(' · ');
             content.append(route);
         }
 
@@ -4231,7 +4254,7 @@
             noticeEl.className = 'chat-capability-notice';
             noticeEl.setAttribute('role', 'status');
             noticeEl.style.cssText = 'margin-top:8px;padding:7px 10px;border-radius:8px;font-size:0.78rem;line-height:1.4;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.32);color:#fde68a;';
-            noticeEl.textContent = String(meta.notice);
+            noticeEl.textContent = publicChatNotice(meta.notice);
             content.appendChild(noticeEl);
         }
         const sourcesEl = buildSourcesStrip(meta.sources);
@@ -5009,7 +5032,7 @@
             image_preparing: { text: 'Preparing prompt...', floor: 8 },
             image_connecting: { text: 'Connecting visual model...', floor: 24 },
             image_rendering: { text: 'Rendering image...', floor: 46 },
-            image_failover: { text: 'Switching to backup visual engine...', floor: 62 },
+            image_failover: { text: 'Retrying image generation…', floor: 62 },
             image_credits: { text: 'Calculating credits...', floor: 94 }
         };
         const info = phaseMap[statusEvt.phase];
@@ -5273,7 +5296,7 @@
                 clearTimeout(timeoutId);
                 const payload = await response.json().catch(() => ({}));
                 if (!response.ok) {
-                    const error = new Error(payload.error || 'The request could not be completed.');
+                    const error = new Error(publicChatNotice(payload.error) || 'The request could not be completed.');
                     error.status = response.status;
                     error.payload = payload;
                     if (response.status >= 400 && response.status < 500) {
@@ -5355,7 +5378,7 @@
             const contentType = (response.headers.get('Content-Type') || '').toLowerCase();
             if (!response.ok) {
                 const payload = await response.json().catch(() => ({}));
-                const error = new Error(payload.error || 'The request could not be completed.');
+                const error = new Error(publicChatNotice(payload.error) || 'The request could not be completed.');
                 error.status = response.status;
                 error.payload = payload;
                 throw error;
@@ -5425,7 +5448,7 @@
                 }
 
                 if (streamErrorPayload) {
-                    const err = new Error(streamErrorPayload.error || 'Streaming error occurred.');
+                    const err = new Error(publicChatNotice(streamErrorPayload.error) || 'Streaming error occurred.');
                     err.status = Number.isInteger(streamErrorPayload.status) ? streamErrorPayload.status : 502;
                     err.payload = streamErrorPayload;
                     throw err;
@@ -5637,6 +5660,11 @@
 
         timing.insertMs = elapsed();
         requestAnimationFrame(() => { timing.frameMs = elapsed(); });
+        const showDispatch = () => {
+            const pill = messages?.querySelector('.is-sending .chat-send-status-pill');
+            if (pill) pill.textContent = 'Sending…';
+            timing.dispatchMs = elapsed();
+        };
         const acknowledge = () => {
             if (conversation[userMsgIndex]?.meta?.clientId !== requestId) return;
             timing.headersMs = elapsed() - timing.dispatchMs;
@@ -5747,7 +5775,7 @@
                 timing.verificationMs = elapsed() - verificationStart;
                 setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
                 guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
-                timing.dispatchMs = elapsed();
+                showDispatch();
                 const res = await fetch('/api/guest/chat', {
                     method: 'POST',
                     signal: guestCtrl.signal,
@@ -5766,14 +5794,14 @@
                         setGuestChatTriesUsed(GUEST_CHAT_MAX_TRIES);
                         window.JEVEXA_SET_GUEST_TOOL_COUNT?.('chat', GUEST_CHAT_MAX_TRIES);
                         if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('chatbot');
-                        const limitMsg = payload.error || 'Free guest tries used! Sign up free for 100 welcome credits.';
+                        const limitMsg = publicChatNotice(payload.error) || 'Free guest tries used! Sign up free for 100 welcome credits.';
                         setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: limitMsg, retryPrompt: retryPromptText });
                         restoreDraftIfEmpty();
                         setStatus(limitMsg, true);
                         window.openAuthModal?.('signup');
                         return;
                     }
-                    throw new Error(payload.error || 'Could not reach AI assistant right now.');
+                    throw new Error(publicChatNotice(payload.error) || 'Could not reach AI assistant right now.');
                 }
                 const replyText = typeof payload?.reply === 'string' ? payload.reply.trim() : '';
                 if (!replyText) throw new Error('The AI response was incomplete. Please try again.');
@@ -5784,7 +5812,7 @@
                 const guestNote = rem > 0
                     ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
                     : 'Last free guest try used · Sign up for 100 free credits';
-                const botMeta = { tier: 'lite', modelName: 'Core Engine', providerUsed: payload.providerUsed, creditsUsed: 0, note: guestNote };
+                const botMeta = { tier: 'lite', modelName: 'Core Engine', thinkingLevel: 'off', creditsUsed: 0, note: guestNote };
                 conversation.push({ role: 'assistant', text: replyText, meta: botMeta });
                 trimConversationToMax(100);
                 appendMessage(replyText, false, conversation.length - 1, botMeta);
@@ -6052,7 +6080,7 @@
             try {
                 if (turnstileToken) chatPayload.turnstileToken = turnstileToken;
                 if (turnstileToken) setStatus('Connecting to Jevexa AI…');
-                timing.dispatchMs = elapsed();
+                showDispatch();
                 const result = await streamChatRequest('/api/chat', session, chatPayload, {
                     stream: preferences.stream,
                     onHeaders: acknowledge,
@@ -6066,7 +6094,7 @@
                             updateImageProgressStage(statusEvt);
                         } else if (statusEvt?.phase === 'retrying') {
                             const statusEl = document.getElementById('liveChatStatusText');
-                            if (statusEl) statusEl.textContent = 'Switching to backup model...';
+                            if (statusEl) statusEl.textContent = 'Retrying with Jevexa AI…';
                         } else if (statusEvt?.phase === 'thinking') {
                             const statusEl = document.getElementById('liveChatStatusText');
                             if (statusEl) statusEl.textContent = 'Thinking...';
@@ -6076,8 +6104,12 @@
                         if (currentAbortController.signal.aborted) return;
                         if (!streamBubble) {
                             timing.firstTokenMs = elapsed();
+                            timing.requestToFirstTokenMs = timing.firstTokenMs - timing.dispatchMs;
                             removeTyping();
                             streamBubble = createStreamingMessageRow(conversation.length);
+                            streamedText = delta;
+                            flushStreamRender();
+                            return;
                         }
                         streamedText += delta;
                         scheduleStreamRender();
@@ -6135,9 +6167,8 @@
                 if (usedCreditsMeta !== null && usedCreditsMeta >= 0) replyMeta.creditsUsed = usedCreditsMeta;
                 if (remaining !== null && remaining >= 0) replyMeta.remainingCredits = remaining;
                 if (resolvedMeta.tier) replyMeta.tier = resolvedMeta.tier;
-                if (typeof result?.providerUsed === 'string') replyMeta.providerUsed = result.providerUsed;
                 if (typeof result?.thinkingLevel === 'string') replyMeta.thinkingLevel = result.thinkingLevel;
-                if (result?.modelName || result?.model) replyMeta.modelName = String(result.modelName || result.model);
+                replyMeta.modelName = getPublicResponseBrandLabel(resolvedMeta.tier);
                 if (result?.webSearch) {
                     replyMeta.webSearch = true;
                     replyMeta.webSearchSurcharge = Number(result.webSearchSurcharge) || 2;
@@ -6146,10 +6177,8 @@
                     }
                 }
                 if (result?.truncated === true) replyMeta.truncated = true;
-                if (typeof result?.notice === 'string' && result.notice.trim()) replyMeta.notice = result.notice.trim();
+                if (typeof result?.notice === 'string' && result.notice.trim()) replyMeta.notice = publicChatNotice(result.notice.trim());
                 if (result?.fallbackUsed === true) replyMeta.fallbackUsed = true;
-                if (typeof result?.fallbackReason === 'string' && result.fallbackReason.trim()) replyMeta.fallbackReason = result.fallbackReason.trim();
-                if (typeof result?.actualModelUsed === 'string' && result.actualModelUsed.trim()) replyMeta.actualModelUsed = result.actualModelUsed.trim();
                 resolvedMeta.createdAt = replyMeta.createdAt;
                 if (replyMeta.sources) resolvedMeta.sources = replyMeta.sources;
                 if (replyMeta.truncated) resolvedMeta.truncated = true;
@@ -6323,7 +6352,7 @@
                     appendMessage(replyText, false, conversation.length - 1, replyMeta);
                     persistConversation(session.user.id);
                     rememberPendingRequest(session, requestId);
-                    setStatus(`Reply saved. Credit settlement is pending for ${requestId}.`);
+                    setStatus(`Reply saved. Credit settlement is pending.`);
                     await refreshDisplayedCredits();
                     return;
                 }
@@ -6366,7 +6395,7 @@
                 } else if (error.status === 409 && error.payload?.status === 'reserved') {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Still processing.', retryPrompt: retryPromptText });
                     rememberPendingRequest(session, requestId);
-                    const message = `Request ${requestId} is still processing. Do not submit it again.`;
+                    const message = `Your request is still processing. Do not submit it again.`;
                     setStatus(message);
                     appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
                 } else if (error.payload?.code === 'image_generation_unavailable') {
@@ -6481,10 +6510,25 @@
         updateComposerCreditEstimate();
     });
 
+    // Warm the same static resources as the loader. Verification still runs once per send.
+    input?.addEventListener('input', () => {
+        if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true || window.turnstile?.render) return;
+        for (const [rel, href] of [
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r36-20261221'],
+            ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
+        ]) {
+            const link = document.createElement('link');
+            link.rel = rel;
+            link.as = 'script';
+            link.href = href;
+            document.head.appendChild(link);
+        }
+    }, { once: true });
+
     function resizeChatInput() {
         if (!input || !input.clientWidth) return;
         input.style.height = 'auto';
-        input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+        input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
     }
 
     async function writeClipboardText(text) {

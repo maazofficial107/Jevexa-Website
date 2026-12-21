@@ -276,8 +276,8 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       }
       if (w >= 1024) assert.equal(m.sidebarW, 260, 'Default sidebar at ' + w);
       if (w >= 1280) {
-        assert.ok(m.dockH >= 100 && m.dockH <= 115, 'Composer at ' + w + ': ' + m.dockH);
-        assert.ok(m.toolbarRow >= 38 && m.toolbarRow <= 42, 'Toolbar controls at ' + w);
+        assert.ok(m.dockH >= 80 && m.dockH <= 95, 'Composer at ' + w + ': ' + m.dockH);
+        assert.ok(m.toolbarRow >= 34 && m.toolbarRow <= 42, 'Toolbar controls at ' + w + ': ' + m.toolbarRow);
         assert.ok(m.dashboardBottom <= m.dockTop, 'Dashboard above composer at ' + w);
       }
       assert.equal(m.mainOverflow, false, 'Only welcome or messages should scroll at ' + w);
@@ -286,7 +286,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       assert.equal(m.hiddenSend, false);
       assert.equal(m.overflowX, false, `No horizontal overflow at ${w}x${h}`);
       assert.equal(m.controlOverflow, false, `No toolbar overflow at ${w}x${h}`);
-      assert.ok(m.textareaH >= 44 && m.textareaH <= 54, `Compact textarea height at ${w}x${h}: got ${m.textareaH}px`);
+      assert.ok(m.textareaH >= 40 && m.textareaH <= 54, `Compact textarea height at ${w}x${h}: got ${m.textareaH}px`);
       assert.ok(m.bottomGap <= 56, `Lower composer dock gap at ${w}x${h}: got ${m.bottomGap}px`);
       if (mobile) {
         assert.ok(m.minTouch >= 44, `Touch targets >= 44px on mobile ${w}x${h}: got ${m.minTouch}px`);

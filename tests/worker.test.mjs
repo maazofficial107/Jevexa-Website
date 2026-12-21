@@ -2528,7 +2528,8 @@ test("reservation status lookup, endpoint routing and resilient chat response", 
   assert.match(html, /id="chatbotStatusText"/);
   assert.match(credits, /showTyping\(/);
   assert.match(credits, /appendMessage\(displayText, true/);
-  assert.match(credits, /generateChatbotGuestReply\(displayText\)/);
+  assert.match(credits, /fetch\('\/api\/guest\/chat'/);
+  assert.match(credits, /if \(!replyText\) throw new Error\('The AI response was incomplete/);
 
   // Test /api/credits/reconcile route with mock
   const mock = mockFetch((url, options) => {
@@ -5623,8 +5624,8 @@ test("Active Model Identity: /api/chat passes active Jevexa tier identity, syste
 
   // Frontend status bar incorporates active model tag (chat-receipt-tier is CSS class, not in credits.js DOM anymore)
   assert.match(creditsCode, /getActiveEngineLabel/);
-  assert.match(creditsCode, /generateChatbotGuestReply/);
-  assert.match(creditsCode, /I am currently operating as \*\*.*?\*\* in JEVEXA AI Studio/);
+  assert.doesNotMatch(creditsCode, /generateChatbotGuestReply/);
+  assert.match(creditsCode, /const replyText = typeof payload\?\.reply === 'string' \? payload\.reply\.trim\(\) : ''/);
 });
 
 test("Response Quality & Markdown: Structured headings, bullet points, fenced code blocks with copy action, and non-intrusive auto-scrolling", async () => {

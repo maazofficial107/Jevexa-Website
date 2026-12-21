@@ -87,6 +87,9 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
 
       const data = await res.json();
       assert.equal(data.guestMode, true);
+      assert.ok(data.timing.backendMs >= data.timing.generationMs);
+      assert.ok(data.timing.allowanceMs >= 0);
+      assert.equal(data.creditsCharged, 0);
       assert.equal(data.triesUsed, i);
       assert.equal(data.remainingTries, 3 - i);
     }

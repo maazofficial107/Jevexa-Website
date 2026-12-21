@@ -5586,6 +5586,7 @@ function guestTryResetAt(serverCounts) {
 }
 
 async function handleGuestChat(request, env) {
+  const startedAt = Date.now();
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -5613,7 +5614,9 @@ async function handleGuestChat(request, env) {
     return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
   }
 
+  const allowanceStart = Date.now();
   const tryState = await guestAllowance(request, env, "chat", body.turnstileToken);
+  const allowanceMs = Date.now() - allowanceStart;
   if (tryState.error) return tryState.error;
   if (tryState.denied) {
     return json({
@@ -5642,6 +5645,7 @@ async function handleGuestChat(request, env) {
 
   let reply = "";
   let activeProvider = "Groq";
+  const providerStart = Date.now();
   const groqMsgs = [
     ...parsed.history.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text })),
     { role: "user", content: parsed.message }
@@ -5719,6 +5723,7 @@ async function handleGuestChat(request, env) {
   return json({
     reply,
     guestMode: true,
+    timing: { allowanceMs, generationMs: Date.now() - providerStart, backendMs: Date.now() - startedAt },
     triesUsed,
     triesLimit: GUEST_FREE_TRIES_LIMIT,
     remainingTries,

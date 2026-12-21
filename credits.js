@@ -5161,59 +5161,6 @@
         throw lastError;
     }
 
-    function generateChatbotGuestReply(queryText) {
-        const raw = String(queryText || '').trim();
-        const q = raw.toLowerCase();
-        if (/boost|top[ -]?up|extra credits/i.test(q)) return "Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.";
-        const activeTier = tierSelect?.value || 'lite';
-        const modelNames = { lite: 'Jevexa Lite', pro: 'Jevexa Pro', max: 'Jevexa Max', ultra: 'Jevexa Ultra' };
-        const activeModelName = modelNames[activeTier] || 'Jevexa Lite';
-        if (/[\u0600-\u06FF]/.test(raw)) {
-            const isUrdu = /[\u0679\u0688\u0691\u06BA\u06C1\u06BE\u06CC\u06D2\u06AF\u0686\u067E\u06A9]/.test(raw);
-            return isUrdu
-                ? `میں اس وقت ${activeModelName} کے طور پر کام کر رہا ہوں۔ مکمل AI چیٹ استعمال کرنے اور 100 مفت کریڈٹس حاصل کرنے کے لیے براہِ کرم سائن ان کریں۔`
-                : `أنا أعمل الآن بنموذج ${activeModelName}. يُرجى تسجيل الدخول لفتح المحادثة الكاملة والحصول على 100 رصيد مجاني.`;
-        }
-        if (/[\u0900-\u097F]/.test(raw)) {
-            return `मैं अभी ${activeModelName} पर चल रहा हूँ। पूरा AI चैट इस्तेमाल करने और 100 मुफ्त क्रेडिट पाने के लिए कृपया साइन इन करें।`;
-        }
-        if (/\b(?:kya|kaise|kese|hai|hain|hoon|mujhe|batao|samjhao|karo|kardo|kar\s+do|shukriya|salam|bhai|yaar)\b/i.test(q)) {
-            return `Main abhi ${activeModelName} par kaam kar raha hoon. Poora AI chat aur 100 free welcome credits istemal karne ke liye barah-e-karam sign in karein.`;
-        }
-        if (/guest|free tries|free try|how many tries|try limit/i.test(q)) {
-            return "Guest preview is limited to 3 free AI Chat tries per 24 hours (Content Generation has its own separate 3 guest tries). After that, create a free account for 100 welcome credits. Guest tries are not unlimited.";
-        }
-        if (/which model|what model|model are you|model is working|active model|current model|who is running/i.test(q)) {
-            return `I am currently operating as **${activeModelName}** in JEVEXA AI Studio. My reasoning depth and responses are powered by active ${activeModelName} configuration with transparent token-weighted credit accounting.`;
-        }
-        if (/^(hi|hello|hey|greetings|howdy|salam|aoa)\b/i.test(q)) {
-            return `Hello! I am ${activeModelName}, your intelligent workspace assistant. Ready to help you draft content, organize project ideas, explain our AI tools, or streamline daily workflows. What would you like to work on today?`;
-        }
-        if (/who are you|what can you do|what is jevexa/i.test(q)) {
-            return `I am ${activeModelName}, the core assistant for JEVEXA AI Studio. I help teams organize operations, draft clear documentation & business notes, analyze documents (PDF & ZIP on Paid plans), write image prompts, and streamline workflows with dedicated AI tools.`;
-        }
-        if (detectClientImageIntent(raw)) {
-            return `I can generate that image for you right here in JEVEXA AI Chat! Please sign in to get 100 free welcome credits and start creating images immediately.`;
-        }
-        if (/blog|write a blog/i.test(q)) {
-            return "Here is a high-converting blog outline you can use right away:\n\n1. **Hook:** State the industry challenge and why previous solutions fall short.\n2. **The Core Shift:** Introduce AI-driven automation as the competitive edge.\n3. **Practical Framework:** Step-by-step implementation guide with tangible metrics.\n4. **Call to Action:** Direct readers to test the workflow.\n\n*Tip:* Our live **Content Generation** tool drafts complete articles with customizable tone and length! Sign in to get 100 free credits to generate yours.";
-        }
-        if (/draft an email|email/i.test(q)) {
-            return "Here is a professional outreach email template:\n\n**Subject:** Streamlining workflows at [Company Name]\n\nHi [First Name],\n\nI noticed your team is scaling operations and thought you might want a simpler way to organize customer outreach and document workflows.\n\nOur **Email & Outreach AI** workspace helps draft structured 3-step email sequences from your notes. Would you be open to a quick 5-minute chat this week?\n\nBest regards,\n[Your Name]\n\n*Tip:* Sign in free with your **100 welcome credits** to use **Email & Outreach AI**!";
-        }
-        if (/credit|token|balance|cost|quota/i.test(q)) {
-            return "JEVEXA credits start at **100 free welcome credits** upon sign-up with **no wallet-wide daily limit** on your wallet balance:\n• **Token-Weighted Chat:** Fast / Core Engine (1.0x), Pro Engine (2.5x), Deep Reasoning Engine (8.0x) + attachment surcharges.\n• **Separate Per-Feature Quotas:** Live Web Search (+2 credits/search) allows **15/day** on Pro, **50/day** on Max, **150/day** on Ultra.\n• **Polar subscriptions:** Lite ($5/mo · $48/yr), Pro ($15/mo · $144/yr), Max ($29/mo · $278/yr), Ultra ($49/mo · $470/yr).";
-        }
-        if (/price|pricing|plan|ultra|pro|lite|max|annual|discount/i.test(q)) {
-            return "JEVEXA offers 5 transparent plans (20% annual discount on paid tiers, monthly credit resets through Polar):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), zero overall daily spend cap (available now)\n• **Lite:** $5/mo ($48/yr) — 1,000 monthly credits, Pro Engine (2.5x), PDF + ZIP unlocked\n• **Pro:** $15/mo ($144/yr) — 3,500 monthly credits, Low/Medium thinking, Web Search (15/day, +2 credits/search)\n• **Max:** $29/mo ($278/yr) — 7,500 monthly credits, Deep Reasoning Engine (8.0x), High thinking, Web Search (50/day)\n• **Ultra:** $49/mo ($470/yr) — 15,000 monthly credits, Deep Reasoning, Max thinking, Web Search (150/day).";
-        }
-        if (/tool|feature|capabilities|model|ocr|crm|outreach/i.test(q)) {
-            return "JEVEXA Studio offers **6 guest-accessible tools** without sign-in (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management) and **4 free sign-in required tools** (Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI) unlocked with your 100 free welcome credits.";
-        }
-        return "I can help with that! As your JEVEXA AI Assistant, I can draft comprehensive responses, analyze technical topics, explore business automation strategies, or guide you through our studio tools. Let me know what specific focus or format you prefer!";
-    }
-    // generateChatbotGuestReply(displayText) reference for offline/fallback compatibility
-
     async function streamChatRequest(url, session, bodyObj, { signal, requestId, onStatus, onToken, onHeaders, stream = true } = {}) {
         const controller = new AbortController();
         let idleTimer = null;
@@ -5281,15 +5228,17 @@
                 let currentEvent = 'message';
                 let finalResult = null;
                 let streamErrorPayload = null;
+                let receivedText = false;
 
                 const dispatchEvent = (evtName, rawData) => {
-                    if (!rawData) return;
+                    if (!rawData || finalResult || streamErrorPayload) return;
                     let parsedData;
                     try { parsedData = JSON.parse(rawData); } catch { return; }
                     if (evtName === 'status') {
                         onStatus?.(parsedData);
                     } else if (evtName === 'token') {
                         if (typeof parsedData.text === 'string' && parsedData.text.length > 0) {
+                            receivedText ||= Boolean(parsedData.text.trim());
                             onToken?.(parsedData.text);
                         }
                     } else if (evtName === 'done') {
@@ -5323,6 +5272,11 @@
                                 dispatchEvent(currentEvent, line.slice(5).trim());
                             }
                         }
+                        // The terminal SSE event is authoritative even if a proxy keeps the connection open.
+                        if (finalResult || streamErrorPayload) {
+                            if (!done) void reader.cancel().catch(() => {});
+                            break;
+                        }
                         if (done) break;
                     }
                 } finally {
@@ -5335,7 +5289,7 @@
                     err.payload = streamErrorPayload;
                     throw err;
                 }
-                if (finalResult) {
+                if (finalResult && (receivedText || finalResult.reply?.trim() || finalResult.imageDataUrl)) {
                     return finalResult;
                 }
                 throw new Error('Stream ended before completion.');
@@ -5386,6 +5340,7 @@
         const used = getGuestChatTriesUsed();
         const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - used);
         if (promptText) {
+            promptText.title = 'Guest preview is limited to 3 free AI Chat tries per 24 hours. The timer starts with the first try.';
             promptText.textContent = rem > 0
                 ? `Free preview: ${rem} of ${GUEST_CHAT_MAX_TRIES} guest tries left · Sign up for 100 free credits`
                 : 'Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits';
@@ -5551,7 +5506,7 @@
             const el = document.getElementById('chatLatency');
             if (el) el.textContent = Object.entries({ ...timing, ...server })
                 .filter(([, value]) => Number.isFinite(value))
-                .map(([key, value]) => key.replace(/Ms$/, '').replace(/[A-Z]/g, c => ' ' + c.toLowerCase()) + ' ' + value + ' ms').join(' ? ');
+                .map(([key, value]) => key.replace(/Ms$/, '').replace(/[A-Z]/g, c => ' ' + c.toLowerCase()) + ' ' + value + ' ms').join(' · ');
         };
 
         // Show lightweight thinking / image-progress indicator in the same tick
@@ -5633,15 +5588,24 @@
             }
 
             // Bounded guest preview request via /api/guest/chat (no credits charged)
-            const guestHistory = conversation.slice(0, userMsgIndex).slice(-4).map(m => ({ role: m.role, text: m.text }));
-            setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
+            const guestHistory = conversation.slice(0, userMsgIndex).filter(m => !m.meta?.sendStatus)
+                .slice(-4).map(m => ({ role: m.role, text: m.text }));
 
             const guestCtrl = new AbortController();
             activeChatAbortController = guestCtrl;
             activeChatRequestId = requestId;
-            const guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
+            let guestTimer;
             try {
+                // Turnstile owns its interactive deadline. Start the API budget only after verification.
+                const needsCheck = window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true;
+                if (needsCheck) setStatus('Waiting for security verification…');
+                const verificationStart = elapsed();
                 const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal);
+                if (guestCtrl.signal.aborted || activeChatRequestId !== requestId) return;
+                if (needsCheck && !turnstileToken) throw new Error('Security check unavailable. Please try again.');
+                timing.verificationMs = elapsed() - verificationStart;
+                setStatus(`Running free guest preview (${GUEST_CHAT_MAX_TRIES - triesUsed} tries left)…`);
+                guestTimer = setTimeout(() => guestCtrl.abort(), 25000);
                 timing.dispatchMs = elapsed();
                 const res = await fetch('/api/guest/chat', {
                     method: 'POST',
@@ -5653,7 +5617,7 @@
                 if (res.ok) acknowledge();
                 const payload = await res.json().catch(() => ({}));
                 if (activeChatRequestId !== requestId) return;
-                reportTiming();
+                reportTiming(payload?.timing);
                 removeTyping();
                 removeImageProgressCard();
                 if (!res.ok) {
@@ -5670,11 +5634,12 @@
                     }
                     throw new Error(payload.error || 'Could not reach AI assistant right now.');
                 }
+                const replyText = typeof payload?.reply === 'string' ? payload.reply.trim() : '';
+                if (!replyText) throw new Error('The AI response was incomplete. Please try again.');
                 setUserMessageSendStatus(userMsgIndex, 'sent');
                 const nextUsed = setGuestChatTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
                 window.JEVEXA_SET_GUEST_TOOL_COUNT?.('chat', nextUsed);
                 const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - nextUsed);
-                const replyText = String(payload.reply || generateChatbotGuestReply(text)).trim();
                 const guestNote = rem > 0
                     ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
                     : 'Last free guest try used · Sign up for 100 free credits';
@@ -5687,6 +5652,7 @@
                 if (activeChatRequestId !== requestId) return;
                 removeTyping();
                 removeImageProgressCard();
+                reportTiming();
                 const recoveryMessage = getChatRecoveryMessage(err, 'Guest preview unavailable. Please try again.');
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: recoveryMessage, retryPrompt: retryPromptText });
                 restoreDraftIfEmpty();
@@ -5802,7 +5768,10 @@
             const verification = new AbortController();
             activeChatAbortController = verification;
             try {
+                setStatus('Waiting for security verification…');
+                const verificationStart = elapsed();
                 turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE('chat', verification.signal);
+                timing.verificationMs = elapsed() - verificationStart;
                 if (activeChatRequestId !== requestId) return;
                 if (!turnstileToken || verification.signal.aborted) {
                     removeTyping();
@@ -5941,6 +5910,7 @@
 
             try {
                 if (turnstileToken) chatPayload.turnstileToken = turnstileToken;
+                if (turnstileToken) setStatus('Connecting to Jevexa AI…');
                 timing.dispatchMs = elapsed();
                 const result = await streamChatRequest('/api/chat', session, chatPayload, {
                     stream: preferences.stream,

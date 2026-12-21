@@ -67,6 +67,8 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
   };
 
   let chatRequests = 0;
+  let guestMode = false;
+  let guestRequests = 0;
   let shouldFailNext = false;
   let currentBalance = 1500;
 
@@ -108,7 +110,12 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     }
     if (u.pathname === "/vendor/supabase.js") {
       res.writeHead(200, { "Content-Type": "application/javascript" });
-      return res.end(mockSupabase);
+      return res.end(guestMode ? mockSupabase.replace('session: sess', 'session: null').replace('{ user }', '{ user: null }') : mockSupabase);
+    }
+    if (u.pathname === "/api/guest/chat") {
+      guestRequests++;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify(guestRequests === 1 ? { reply: "Guest verified", triesUsed: 1 } : {}));
     }
     if (u.pathname === "/api/chat/sessions" || u.pathname === "/api/chat/memories") {
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -140,7 +147,10 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       setTimeout(() => {
         res.write(`event: token\ndata: ${JSON.stringify({ text: "Instant reply." })}\n\n`);
         res.write(`event: done\ndata: ${JSON.stringify({ reply: "Instant reply.", tier: "lite", creditsUsed: 0.1, remainingCredits: currentBalance, modelName: "Core Engine" })}\n\n`);
-        res.end();
+        // A proxy may keep the transport open after the final SSE event.
+        // The composer must be available before this delayed EOF.
+        const close = setTimeout(() => res.end(), 1500);
+        res.once('close', () => clearTimeout(close));
       }, 60);
       return;
     }
@@ -328,6 +338,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         ...syncSnap,
         fetchMs: tFetch !== null ? Number(tFetch.toFixed(2)) : null,
         bubbleCountAfter: document.querySelectorAll('#chatMessages .message.user').length,
+        stopped: !document.getElementById('chatSend').classList.contains('chat-stop-btn'),
         finalStatus: document.querySelector('#chatMessages .message.user')?.dataset?.sendStatus || 'sent'
       };
     })()`);
@@ -346,6 +357,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.equal(sendRes.bubbleCountAfter, 1, "Rapid double-Enter must not create duplicate bubble");
     assert.equal(chatRequests - reqsBefore, 1, "Rapid double-Enter must dispatch exactly 1 /api/chat request");
     assert.equal(sendRes.finalStatus, "sent", "Bubble transitions to sent after success");
+    assert.ok(sendRes.stopped, "A terminal event must unlock the composer before transport EOF");
 
     // 3. Failed send rollback/retry without losing message or leaking credits
     const balanceBeforeFail = currentBalance;
@@ -453,6 +465,43 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.equal(settings.thinking, 'low');
     assert.ok(settings.reply, 'Request honors the persisted thinking and streaming settings');
     assert.match(settings.timing, /headers/);
+
+    guestMode = true;
+    await cdp.eval("localStorage.clear()");
+    await loadChat(390, 844, true);
+    const guest = await cdp.eval(`(async () => {
+      const input = document.getElementById('chatInput');
+      window.JEVEXA_SUPABASE_CONFIG.turnstileEnabled = true;
+      let verify, verifying = true, earlyTimer = false, apiTimer = false;
+      const schedule = window.setTimeout;
+      window.setTimeout = (fn, ms, ...args) => {
+        if (ms === 25000) {
+          if (verifying) earlyTimer = true;
+          else apiTimer = true;
+        }
+        return schedule(fn, ms, ...args);
+      };
+      window.JEVEXA_REQUEST_TURNSTILE = () => new Promise(resolve => { verify = resolve; });
+      const send = text => {
+        input.value = text;
+        input.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
+      };
+      send('Guest test');
+      await new Promise(r => schedule(r, 150));
+      verifying = false;
+      verify('fixture');
+      await new Promise(r => schedule(r, 300));
+      window.setTimeout = schedule;
+      const delivered = document.getElementById('chatMessages').textContent.includes('Guest verified');
+      window.JEVEXA_REQUEST_TURNSTILE = async () => 'second-fixture';
+      send('Recover incomplete response');
+      await new Promise(r => schedule(r, 300));
+      return { earlyTimer, apiTimer, delivered, draft:input.value,
+        failed:!!document.querySelector('.message.user.is-failed'), stuck:!!document.querySelector('#typingMsg') };
+    })()`);
+    assert.deepEqual(guest, { earlyTimer:false, apiTimer:true, delivered:true,
+      draft:'Recover incomplete response', failed:true, stuck:false });
+    assert.equal(guestRequests, 2);
   } finally {
     cdp.close();
     chrome.kill();

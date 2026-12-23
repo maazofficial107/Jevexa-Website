@@ -30,6 +30,20 @@ test("r58 preserves 44px targets and accessible names", () => {
 });
 
 test("r58 asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r58-20261224"/);
-  assert.ok(index.includes("r58-20261224"));
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r59-20261224"/);
+  assert.ok(index.includes("r59-20261224"));
+});
+
+test("r59 voice icon: glyph sized by font-size, mic optically compensated", () => {
+  // Owner screenshot 2026-12-24: mic tiny beside paperclip. FA glyphs scale
+  // with font-size, not the r58 18px box; narrow fa-microphone needs 22px
+  // to match fa-paperclip/fa-layer-group at 19px.
+  const block = css.slice(css.indexOf("r59 composer voice icon size"));
+  assert.ok(block.length > 0, "r59 block present at end of chat-flagship.css");
+  assert.match(block, /:is\(\.chat-attach,\.chat-voice-btn\) :is\(i,svg\)\{\s*width:auto;height:auto;line-height:1;/);
+  assert.match(block, /\.chat-attach :is\(i,svg\)\{font-size:19px\}/);
+  assert.match(block, /\.chat-voice-btn :is\(i,svg\)\{font-size:22px\}/);
+  assert.doesNotMatch(block, /@media|@container/);
+  // r58 centering + 44px targets still in force above the r59 block
+  assert.match(css, /display:inline-flex;align-items:center;justify-content:center/);
 });

@@ -2565,3 +2565,14 @@ html.jevexa-reduce-motion *::after {
 #chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn){
   border-radius:12px;overflow:hidden;
 }
+/* ===== r59 composer voice icon size (owner screenshot 2026-12-24) =====
+   r58 centred the icons but set an 18px box on the <i>; Font Awesome
+   glyphs render via font, so the box never scaled the glyph and the
+   narrow fa-microphone (~0.625em) looked tiny beside fa-paperclip
+   (~0.875em). Size glyphs with font-size; mic gets optical compensation
+   so Attach/Voice/Tools share one visual weight in their 44px boxes. */
+#chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn) :is(i,svg){
+  width:auto;height:auto;line-height:1;
+}
+#chatbotWindow .chat-tier-controls .chat-attach :is(i,svg){font-size:19px}
+#chatbotWindow .chat-tier-controls .chat-voice-btn :is(i,svg){font-size:22px}

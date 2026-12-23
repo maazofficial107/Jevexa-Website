@@ -2617,3 +2617,32 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
 .support-modal,.login-modal,.upgrade-modal{top:var(--vvh-top);left:var(--vv-left);width:var(--vv-width);height:var(--vvh)}
 @media(max-width:768px){.support-modal-card{max-height:calc(var(--vvh) - 16px)!important;display:flex;flex-direction:column}.support-ai-phase{flex:1;min-height:0!important}.support-ai-messages{flex:1;min-height:0;max-height:none!important}}
 .crm-record-drawer{width:min(100%,100vw)!important}
+
+/* r49: trust strip never clips; every social icon gets full brand hover. */
+.hero-stage-telemetry{
+  width:max-content;
+  max-width:calc(100% - 16px);
+  flex-wrap:wrap;
+  justify-content:center;
+  white-space:normal;
+  overflow:visible;
+  row-gap:2px;
+  column-gap:8px;
+  padding:8px 16px;
+  font-size:12px;
+  line-height:1.45;
+  text-align:center;
+  transform:translateX(calc(-50% - 36px));
+}
+.hero-stage-telemetry .telemetry-item{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.hero-stage-telemetry .telemetry-sep{display:inline}
+@media(max-width:1100px){.hero-stage-telemetry{transform:translateX(calc(-50% - 28px));max-width:calc(100% - 12px)}}
+@media(max-width:768px){.hero-stage-telemetry{left:12px;right:auto;transform:none;max-width:calc(100% - 24px);justify-content:flex-start;text-align:left}}
+@media(max-width:480px){.hero-stage-telemetry{max-width:calc(100% - 24px);padding:7px 13px;font-size:11.5px;border-radius:18px}}
+.footer-bottom .social-profile svg{fill:currentColor}
+.footer-bottom .social-profile[data-brand="youtube"]:hover,.footer-bottom .social-profile[data-brand="youtube"]:focus-visible{color:#fff;border-color:#FF3355;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.35),transparent 46%),linear-gradient(145deg,#FF3355,#CC0000 78%);box-shadow:0 16px 32px -14px #FF0033,0 0 26px -6px #FF0033}
+.footer-bottom .social-profile[data-brand="facebook"]:hover,.footer-bottom .social-profile[data-brand="facebook"]:focus-visible{color:#fff;border-color:#2D88FF;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.35),transparent 46%),linear-gradient(145deg,#2D88FF,#0F5FCC 78%);box-shadow:0 16px 32px -14px #1877F2,0 0 26px -6px #1877F2}
+.footer-bottom .social-profile[data-brand="instagram"]:hover,.footer-bottom .social-profile[data-brand="instagram"]:focus-visible{color:#fff;border-color:#D62976;background:linear-gradient(45deg,#FEDA75,#FA7E1E 28%,#D62976 55%,#962FBF 80%,#4F5BD5);box-shadow:0 16px 32px -14px #D62976,0 0 26px -6px #962FBF}
+.footer-bottom .social-profile[data-brand="tiktok"]:hover,.footer-bottom .social-profile[data-brand="tiktok"]:focus-visible{color:#fff;border-color:rgba(37,244,238,.85);background:linear-gradient(145deg,#16161C,#050507);box-shadow:-4px 0 18px -6px #25F4EE,4px 0 18px -6px #FE2C55,0 16px 30px -16px rgba(0,0,0,.95)}
+.footer-bottom .social-profile[data-brand="x"]:hover,.footer-bottom .social-profile[data-brand="x"]:focus-visible{color:#fff;border-color:rgba(231,233,234,.9);background:linear-gradient(145deg,#2A2A2E,#000);box-shadow:0 16px 32px -14px rgba(231,233,234,.55),0 0 24px -8px rgba(231,233,234,.8)}
+@media(hover:hover) and (pointer:fine){.footer-bottom .social-profile:hover{transform:translateY(-5px) scale(1.1)}}

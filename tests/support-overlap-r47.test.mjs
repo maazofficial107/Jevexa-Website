@@ -6,13 +6,13 @@ const flagship = readFileSync(new URL("../flagship.css", import.meta.url), "utf8
 const build = readFileSync(new URL("../scripts/build-assets.mjs", import.meta.url), "utf8");
 
 test("hero telemetry strip reserves room for the fixed Support pill", () => {
-  assert.match(flagship, /\.hero-stage-telemetry \{\s*transform: translateX\(calc\(-50% - 86px\)\);\s*max-width: calc\(100% - 184px\);/);
-  assert.match(flagship, /@media \(max-width: 768px\) \{\s*\.hero-stage-telemetry \{\s*left: 12px;/);
-  assert.match(flagship, /@media \(max-width: 480px\) \{[^}]*\.hero-stage-telemetry \{ max-width: calc\(100% - 76px\); \}/s);
+  assert.match(flagship, /\.hero-stage-telemetry\{[^}]*flex-wrap:wrap[^}]*overflow:visible/);
+  assert.match(flagship, /@media\(max-width:768px\)\{\.hero-stage-telemetry\{left:12px/);
+  assert.match(flagship, /@media\(max-width:480px\)\{\.hero-stage-telemetry\{max-width:calc\(100% - 24px\)/);
 });
 
-test("asset version bumped to r48", () => {
-  assert.match(build, /ASSET_VERSION = "r48-20261223"/);
+test("asset version bumped to r49", () => {
+  assert.match(build, /ASSET_VERSION = "r49-20261223"/);
 });
 
 test("pricing popular card has no rotating sweep over text", () => {

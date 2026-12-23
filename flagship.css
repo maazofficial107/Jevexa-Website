@@ -2646,3 +2646,27 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
 .footer-bottom .social-profile[data-brand="tiktok"]:hover,.footer-bottom .social-profile[data-brand="tiktok"]:focus-visible{color:#fff;border-color:rgba(37,244,238,.85);background:linear-gradient(145deg,#16161C,#050507);box-shadow:-4px 0 18px -6px #25F4EE,4px 0 18px -6px #FE2C55,0 16px 30px -16px rgba(0,0,0,.95)}
 .footer-bottom .social-profile[data-brand="x"]:hover,.footer-bottom .social-profile[data-brand="x"]:focus-visible{color:#fff;border-color:rgba(231,233,234,.9);background:linear-gradient(145deg,#2A2A2E,#000);box-shadow:0 16px 32px -14px rgba(231,233,234,.55),0 0 24px -8px rgba(231,233,234,.8)}
 @media(hover:hover) and (pointer:fine){.footer-bottom .social-profile:hover{transform:translateY(-5px) scale(1.1)}}
+
+/* r50: social icons brand-coloured by default; hover = animation. */
+.footer-bottom .social-profile{color:#fff}
+.footer-bottom .social-profile svg{position:relative;z-index:1}
+.footer-bottom .social-profile::before{content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.5) 50%,transparent 68%);background-size:260% 100%;background-position:130% 0;opacity:0;pointer-events:none}
+.footer-bottom .social-profile[data-brand="youtube"]{border-color:#FF3355;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.32),transparent 46%),linear-gradient(145deg,#FF3355,#CC0000 80%);box-shadow:0 10px 22px -12px #FF0033,0 0 16px -8px #FF0033,inset 0 1px 0 rgba(255,255,255,.35)}
+.footer-bottom .social-profile[data-brand="facebook"]{border-color:#2D88FF;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.32),transparent 46%),linear-gradient(145deg,#2D88FF,#0F5FCC 80%);box-shadow:0 10px 22px -12px #1877F2,0 0 16px -8px #1877F2,inset 0 1px 0 rgba(255,255,255,.35)}
+.footer-bottom .social-profile[data-brand="instagram"]{border-color:#D62976;background:linear-gradient(45deg,#FEDA75,#FA7E1E 28%,#D62976 55%,#962FBF 80%,#4F5BD5);box-shadow:0 10px 22px -12px #D62976,0 0 16px -8px #962FBF,inset 0 1px 0 rgba(255,255,255,.35)}
+.footer-bottom .social-profile[data-brand="tiktok"]{border-color:rgba(37,244,238,.7);background:linear-gradient(145deg,#16161C,#050507);box-shadow:-3px 0 14px -6px #25F4EE,3px 0 14px -6px #FE2C55,inset 0 1px 0 rgba(255,255,255,.25)}
+.footer-bottom .social-profile[data-brand="tiktok"] svg{filter:drop-shadow(-1.5px 0 0 rgba(37,244,238,.85)) drop-shadow(1.5px 0 0 rgba(254,44,85,.85))}
+.footer-bottom .social-profile[data-brand="x"]{border-color:rgba(231,233,234,.75);background:linear-gradient(145deg,#2A2A2E,#000);box-shadow:0 10px 22px -12px rgba(231,233,234,.5),0 0 16px -8px rgba(231,233,234,.7),inset 0 1px 0 rgba(255,255,255,.3)}
+@keyframes jvSocialPop{0%{transform:translateY(0) scale(1)}45%{transform:translateY(-7px) scale(1.14)}72%{transform:translateY(-4px) scale(1.09)}100%{transform:translateY(-6px) scale(1.12)}}
+@keyframes jvSocialShine{0%{background-position:130% 0;opacity:0}25%{opacity:1}100%{background-position:-130% 0;opacity:0}}
+@media(hover:hover) and (pointer:fine){
+ .footer-bottom .social-profile:hover,.footer-bottom .social-profile:focus-visible{animation:jvSocialPop .45s var(--jv-ease) forwards;filter:brightness(1.12) saturate(1.15)}
+ .footer-bottom .social-profile:hover::before,.footer-bottom .social-profile:focus-visible::before{animation:jvSocialShine .7s ease forwards}
+ .footer-bottom .social-profile:hover svg,.footer-bottom .social-profile:focus-visible svg{transform:scale(1.16) rotate(-6deg)}
+}
+.footer-bottom .social-profile:active{transform:scale(.92);filter:brightness(1.2)}
+@media(prefers-reduced-motion:reduce){
+ .footer-bottom .social-profile:hover,.footer-bottom .social-profile:focus-visible{animation:none;transform:none}
+ .footer-bottom .social-profile::before{display:none}
+ .footer-bottom .social-profile:hover svg{transform:none}
+}

@@ -1,8 +1,17 @@
 // The Worker and composer use this same function. Only a successful execution
 // supplies billable actions. Estimates never reserve or deduct credits.
-export const rates = Object.freeze({ lite: 1, pro: 2.5, max: 8, ultra: 8 });
-const rateTenths = Object.freeze({ lite: 10n, pro: 25n, max: 80n, ultra: 80n });
-export const addOns = Object.freeze({ search: 2, image: 2, document: 1 });
+// Rates/add-ons derive from platform-config.mjs (single source of truth);
+// values are unchanged: Core 1 / Pro 2.5 / Deep 8 / Deep Ultra 8,
+// search +2, image +2, document +1.
+import { ACTIVE_ENGINES, CREDIT_FORMULA } from "./platform-config.mjs";
+
+export const rates = Object.freeze(Object.fromEntries(
+  ACTIVE_ENGINES.map(engine => [engine.tier, engine.multiplier])
+));
+const rateTenths = Object.freeze(Object.fromEntries(
+  ACTIVE_ENGINES.map(engine => [engine.tier, BigInt(Math.round(engine.multiplier * 10))])
+));
+export const addOns = CREDIT_FORMULA.addOns;
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
 
 // Exact integer-scaled half-away-from-zero rounding to 0.01 credits (matches

@@ -48,7 +48,7 @@ test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/sch
   assert.doesNotMatch(index, /No reviews yet/);
   assert.doesNotMatch(index, /Neural Core Active|Scroll to explore|orders_export\.csv/);
   const sitemap = await read("sitemap.xml");
-  assert.equal((sitemap.match(/<url>/g) || []).length, 29);
+  assert.equal((sitemap.match(/<url>/g) || []).length, 30); // +/media-kit (2026-12-24)
   assert.doesNotMatch(sitemap, /jevexa\.net/);
   const robots = await read("robots.txt");
   assert.match(robots, /Sitemap: https:\/\/jevexaai\.com\/sitemap\.xml/);
@@ -163,7 +163,7 @@ test("Round7 technical: owner reaches /admin login, admin data stays protected, 
   const dataRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/contacts"), env);
   assert.equal(dataRes.status, 503);
   const index = await read("index.html");
-  assert.match(index, /\?v=r59-20261224/);
+  assert.match(index, /\?v=r60-20261224/);
   assert.doesNotMatch(index, /\?v=r[67]-20261210/);
   assert.match(await read("worker.js"), /const SITE_URL = "https:\/\/jevexaai\.com"/);
   assert.match(await read("studio-truth.mjs"), /export const SITE_URL = "https:\/\/jevexaai\.com"/);

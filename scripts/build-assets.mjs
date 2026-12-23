@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r59-20261224";
+const ASSET_VERSION = "r60-20261224";
 
 async function loadEsbuild() {
   const candidates = [
@@ -173,10 +173,14 @@ async function buildAssets() {
   }
 
   const { JEVEXA_TRUTH } = await import(pathToFileURL(path.join(rootDir, "studio-truth.mjs")).href);
+  const { publicPlatformConfig } = await import(pathToFileURL(path.join(rootDir, "platform-config.mjs")).href);
+  // Public frontend config: ACTIVE engines/thinking/formula only; staged
+  // target entitlements are never published as available.
+  const truthWithPlatform = { ...JEVEXA_TRUTH, platform: publicPlatformConfig() };
   const truthBrowserEntry = path.join(assetsJsDir, ".studio-truth-entry.js");
   fs.writeFileSync(
     truthBrowserEntry,
-    `window.JEVEXA_TRUTH = ${JSON.stringify(JEVEXA_TRUTH)};\n`,
+    `window.JEVEXA_TRUTH = ${JSON.stringify(truthWithPlatform)};\n`,
     "utf8"
   );
   try {

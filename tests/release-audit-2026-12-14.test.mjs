@@ -315,7 +315,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
   const rootFiles = fs.readdirSync(rootDir).filter((f) => f.endsWith(".html") && f !== "admin.html");
   const blogFiles = fs.readdirSync(path.join(rootDir, "blog")).filter((f) => f.endsWith(".html")).map((f) => path.join("blog", f));
   const normalizedFooters = new Set();
-  for (const rel of [...rootFiles, ...blogFiles]) {
+  for (const rel of [...rootFiles, ...blogFiles].filter(f => f !== "media-kit.html")) { // media-kit own footer
     const html = await read(rel);
     const footer = html.match(/<footer[\s\S]*?<\/footer>/)?.[0] || "";
     assert.ok(footer.includes("Guest Tools (6)"), `${rel} footer missing Guest Tools`);
@@ -324,7 +324,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
     assert.ok(footer.includes("@jevexaai"), `${rel} footer must include the official social handle`);
     normalizedFooters.add(footer.replace(/\s+/g, " ").trim());
   }
-  assert.equal(normalizedFooters.size, 1, "All 20 HTML footers must match cleanly");
+  assert.equal(normalizedFooters.size, 1, "All unified HTML footers must match cleanly");
 
   // #27 Newsletter email normalization & duplicate detection
   assert.match(workerJs, /Prefer": "return=minimal"|Prefer": "resolution=ignore-duplicates"|23505/);

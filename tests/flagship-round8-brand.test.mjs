@@ -86,14 +86,14 @@ test("Round8 keywords: homepage and tool titles/meta aligned, lengths ok", async
   }
 });
 
-test("Round8 content: 2 new guides, blog index, sitemap 29 URLs / 8 posts", async () => {
+test("Round8 content: 2 new guides, blog index, sitemap 30 URLs / 8 posts", async () => {
   const guides = [
     "blog/ai-automation-tools-small-businesses-pakistan.html",
     "blog/ai-workflow-automation-practical-guide-small-teams.html",
   ];
   const blogIndex = await read("blog.html");
   const sitemap = await read("sitemap.xml");
-  assert.equal((sitemap.match(/<loc>/g) || []).length, 29);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 30); // +/media-kit (2026-12-24)
   assert.equal((sitemap.match(/\/blog\//g) || []).length, 8);
   for (const g of guides) {
     const html = await read(g);

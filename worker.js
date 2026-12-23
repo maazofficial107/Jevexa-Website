@@ -1,6 +1,11 @@
 import { cleanSocialPost, extractSocialCues } from "./social-copy.mjs";
 import { PLANS_TRUTH } from "./studio-truth.mjs";
 import { calculateUsageCredits, rates, addOns, estimateTokens } from "./credit-policy.mjs";
+import {
+  ACTIVE_ENGINES, ACTIVE_THINKING, ACTIVE_PLAN_TIER_CEILING,
+  FEATURE_FLAGS, reserveThinkingTokens, CONFIG_VERSION
+} from "./platform-config.mjs";
+import { TARGET_ENGINES, TARGET_REASONING } from "./platform-target.mjs";
 import { enabledPacks, polarEnabled, handlePolar } from "./polar.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression } from "./telemetry.mjs";
 import {
@@ -530,31 +535,20 @@ ACTIVE JEVEXA MODEL IDENTITY:
   return prompt;
 }
 
-const CHAT_TIERS = Object.freeze({
-  lite: { service: "ai_chat", maxOutputTokens: 550 },
-  pro: { service: "ai_chat_pro", maxOutputTokens: 1000 },
-  max: { service: "ai_chat_max", maxOutputTokens: 1600 },
-  ultra: { service: "ai_chat_ultra", maxOutputTokens: 2400 }
-});
+// Derived from platform-config.mjs ACTIVE values (single source of truth);
+// identical to the previous hardcoded tables.
+const CHAT_TIERS = Object.freeze(Object.fromEntries(
+  ACTIVE_ENGINES.map(engine => [engine.tier, {
+    service: engine.service, maxOutputTokens: engine.maxOutputTokens
+  }])
+));
 const CHAT_THINKING_LEVELS = Object.freeze({
-  off: "off",
+  ...Object.fromEntries(ACTIVE_THINKING.map(level => [level.id, level.effort])),
   none: "off",
-  low: "low",
-  standard: "medium",
-  medium: "medium",
-  max: "high",
-  high: "high"
+  medium: "medium"
 });
-const CHAT_TIER_ORDER = ["lite", "pro", "max", "ultra"];
-const ACCOUNT_PLAN_TIER = Object.freeze({
-  free: "lite",
-  starter: "pro",
-  lite: "pro",
-  pro: "pro",
-  business: "max",
-  max: "max",
-  ultra: "ultra"
-});
+const CHAT_TIER_ORDER = ACTIVE_ENGINES.map(engine => engine.tier);
+const ACCOUNT_PLAN_TIER = ACTIVE_PLAN_TIER_CEILING;
 /** @type {Readonly<Record<"lite" | "pro" | "max" | "ultra", string>>} */
 const DEFAULT_OPENROUTER_MODELS = Object.freeze({
   lite: "meta-llama/llama-3.1-8b-instruct",
@@ -1527,7 +1521,8 @@ async function settleServiceCredits({ cfg, user, requestId, usage, signal, metad
   const payload = {
     p_user_id: user.id, p_request_id: requestId, p_usage_tokens: usage.totalTokens,
     p_metadata: { ...metadata, charged_credits: usage.credits, model_multiplier: usage.modelMultiplier,
-      attachment_surcharge: usage.attachmentSurcharge, thinking_tokens: usage.thinkingTokens,
+      attachment_surcharge: usage.attachmentSurcharge, extra_surcharge: usage.extraSurcharge,
+      config_version: CONFIG_VERSION, thinking_tokens: usage.thinkingTokens,
       tier: usage.tier, estimated: !usage.measured }
   };
   // Settlement is idempotent by request ID. Never cap measured usage to a hold.
@@ -3365,12 +3360,23 @@ function parseChatPayload(body, options = {}) {
   const rawTier = typeof body?.tier === "string" ? body.tier.toLowerCase().trim() : "lite";
   const tierAliases = { economy: "lite", standard: "pro", flagship: "max" };
   const tier = tierAliases[rawTier] || rawTier;
+  // Staged target engines are not available while the feature flag is off;
+  // reject explicitly instead of silently mapping to an active engine.
+  if (!FEATURE_FLAGS.targetArchitecture
+    && TARGET_ENGINES.some(engine => engine.id === rawTier)) {
+    return { error: "That AI engine is not available yet.", status: 403, code: "engine_staged_disabled" };
+  }
   if (!Object.hasOwn(CHAT_TIERS, tier)) return { error: "Choose an available AI chat tier." };
   const rawThinking = typeof body?.thinkingLevel === "string"
     ? body.thinkingLevel.toLowerCase().trim()
     : "off";
   const thinkingAliases = { none: "off", medium: "standard" };
   const thinkingLevel = thinkingAliases[rawThinking] || rawThinking;
+  if (!FEATURE_FLAGS.targetArchitecture
+    && TARGET_REASONING.some(level => level.id === rawThinking)
+    && !Object.hasOwn(CHAT_THINKING_LEVELS, rawThinking)) {
+    return { error: "That reasoning level is not available yet.", status: 403, code: "reasoning_staged_disabled" };
+  }
   if (!Object.hasOwn(CHAT_THINKING_LEVELS, thinkingLevel)) {
     return { error: "Choose an available thinking level." };
   }
@@ -4637,10 +4643,10 @@ async function handleChat(request, env, ctx) {
   const memoriesText = Array.isArray(parsed.memories)
     ? parsed.memories.map(m => (typeof m === "string" ? m : (typeof m?.content === "string" ? m.content : ""))).join("\n")
     : "";
-  const thinkingBudgetTokens = effectiveThinkingLevel === "max" ? 4096
-    : (effectiveThinkingLevel === "high" ? 2048
-      : (effectiveThinkingLevel === "medium" || effectiveThinkingLevel === "standard" ? 1024
-        : (effectiveThinkingLevel === "low" ? 512 : 0)));
+  // Reserve allowance must cover the full provider thinking budget
+  // (platform-config ACTIVE_THINKING.reserveTokens >= providerBudgetTokens),
+  // otherwise settle can exceed the hold and provider cost goes unbilled.
+  const thinkingBudgetTokens = reserveThinkingTokens(effectiveThinkingLevel);
   const estimatedChatTokens = Math.min(
     200000,
     Math.max(
@@ -4693,11 +4699,17 @@ async function handleChat(request, env, ctx) {
   // If tier-specific service key failed in DB, fallback to base service ai_chat
   if (!reservationResponse.ok && parsed.service !== "ai_chat") {
     try {
+      // Hold the same credit amount as the tier reservation would: ai_chat
+      // bills at 1x, so scale estimated tokens by the tier multiplier and
+      // keep attachment/search surcharges (previously message-only at 1x
+      // under-held premium requests).
       const fallbackResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
         p_user_id: user.id,
         p_request_id: requestId,
         p_service: "ai_chat",
-        p_estimated_tokens: Math.max(1, estimateTokens(parsed.message))
+        p_estimated_tokens: Math.max(1, Math.ceil(estimatedChatTokens * (rates[parsed.tier] || 1))),
+        p_extra_credits: reservedAttachmentCredits,
+        p_search_count: reservedSearchCount
       });
       const fallbackReservation = await readJsonResponse(fallbackResponse);
       if (fallbackResponse.ok && fallbackReservation?.ok) {
@@ -13295,6 +13307,8 @@ export default {
         service: "jevexa-worker",
         database: databaseStatus,
         pricing: pricingStatus,
+        configVersion: CONFIG_VERSION,
+        targetArchitectureEnabled: FEATURE_FLAGS.targetArchitecture,
         storage: {
           r2: Boolean(env?.FILES_BUCKET),
           d1: hasD1Binding(env)
@@ -13332,6 +13346,7 @@ export default {
         "/security": "/security.html",
         "/contact": "/contact.html",
         "/pricing": "/pricing.html",
+        "/media-kit": "/media-kit.html",
         "/blog": "/blog.html",
         "/blog/invoice-ocr-without-invented-totals": "/blog/invoice-ocr-without-invented-totals.html",
         "/blog/small-business-social-content-workflow": "/blog/small-business-social-content-workflow.html",

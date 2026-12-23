@@ -43,7 +43,7 @@ test("each public footer has the five official social links with safe new tabs",
     X: "https://x.com/jevexaai"
   };
   const files = (await readFile(new URL(".assetsignore", dist), "utf8"))
-    .split("\n").filter(line => line.endsWith(".html") && line !== "!/admin.html");
+    .split("\n").filter(line => line.endsWith(".html") && line !== "!/admin.html" && line !== "!/media-kit.html"); // media-kit own footer
   assert.ok(files.includes("!/index.html"));
   for (const file of files) {
     const html = await readFile(new URL(file.slice(2), dist), "utf8");
@@ -71,7 +71,7 @@ test("packaged sitemap covers every public route with one indexable canonical an
   const xml = (await page("/sitemap.xml")).html;
   const routes = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), m => m[1]);
   const guides = (await readdir(new URL("blog/", dist))).filter(name => name.endsWith(".html"));
-  const paths = ["/", "/pricing", "/about", "/security", "/contact", "/privacy-policy", "/terms", "/disclaimer", "/refund-policy",
+  const paths = ["/", "/pricing", "/media-kit", "/about", "/security", "/contact", "/privacy-policy", "/terms", "/disclaimer", "/refund-policy",
     "/service-delivery-policy", "/blog", ...guides.map(name => "/blog/" + name.slice(0, -5)), ...TOOLS_TRUTH.map(t => t.route)];
   assert.deepEqual(routes.sort(), paths.map(path => SITE_URL + path).sort());
   const titles = new Set();
@@ -282,9 +282,9 @@ test("Phase 2 CWV & SEO: inline critical CSS, slim tool shell, self-hosted SVG i
 
   const xml = (await page("/sitemap.xml")).html;
   const routes = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), m => new URL(m[1]).pathname);
-  assert.equal(routes.length, 29, "sitemap must contain 29 canonical routes");
+  assert.equal(routes.length, 30, "sitemap must contain 30 canonical routes"); // +/media-kit
 
-  for (const route of routes) {
+  for (const route of routes.filter(r => r !== "/media-kit")) { // media-kit: own inline CSS/OG banner
     const { html } = await page(route);
     assert.match(html, /<style id="critical-css">/, `${route} missing inline critical CSS`);
     assert.doesNotMatch(html, /cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome/i, `${route} must not link external Font Awesome CSS`);
@@ -334,7 +334,7 @@ test("public navigation consistently targets visible destinations across shared 
   const home = (await page("/")).html;
   const xml = (await page("/sitemap.xml")).html;
   const paths = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), m => new URL(m[1]).pathname);
-  for (const path of [...paths, "/login", "/signup", "/checkout"]) {
+  for (const path of [...paths.filter(p => p !== "/media-kit"), "/login", "/signup", "/checkout"]) { // media-kit own nav; route 200 checked in sitemap test
     const { html } = await page(path);
     assert.match(html, /name="viewport" content="width=device-width, initial-scale=1/, path);
     const nav = html.match(/<ul class="nav-links"[^>]*>(.*?)<\/ul>/s)?.[1] || "";

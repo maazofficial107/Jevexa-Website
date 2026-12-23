@@ -60,7 +60,7 @@ test("Round5 sitemap/robots: served no-store so plain URL is never stale", async
   const headers = await read("_headers");
   assert.match(headers, /\/sitemap\.xml\s*\n\s*Cache-Control: no-store/);
   const sitemap = await read("sitemap.xml");
-  assert.equal((sitemap.match(/<url>/g) || []).length, 29);
+  assert.equal((sitemap.match(/<url>/g) || []).length, 30); // +/media-kit (2026-12-24)
   assert.equal((sitemap.match(/\/blog\//g) || []).length, 8);
 });
 
@@ -118,7 +118,7 @@ test("Round5 polish: neutral placeholder, aria labels, r6 assets, scroll spacing
   const index = await read("index.html");
   assert.match(index, /id="crmDrawerEditBtn"[^>]*aria-label="Edit Contact"/);
   assert.match(index, /id="crmDrawerDeleteBtn"[^>]*aria-label="Delete Contact"/);
-  assert.match(index, /\?v=r59-20261224/);
+  assert.match(index, /\?v=r60-20261224/);
   assert.doesNotMatch(index, /\?v=r4-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /\.scroll-indicator \{\s*grid-column: 1 \/ -1;\s*justify-self: center;\s*margin: 72px auto 0;/);

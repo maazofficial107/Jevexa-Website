@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+// Phase 3+4 contract: app rail shell, overview, settings presentation,
+// responsive + reduced-motion behaviour, r43 cache-bust, flagship-token
+// critical CSS, and unchanged plan prices/credits.
+
+test("flagship.css has the Phase 3+4 app shell selectors", () => {
+  const css = read("flagship.css");
+  for (const marker of [".jv-app-rail", ".jv-rail-link", ".jv-rail-collapsed",
+    ".jv-overview", "flagship-settings"]) {
+    assert.ok(css.includes(marker), `flagship.css missing ${marker}`);
+  }
+});
+
+test("flagship.css shell is responsive and honours reduced motion", () => {
+  const css = read("flagship.css");
+  for (const bp of [1024, 768, 480]) {
+    assert.match(css, new RegExp(`max-width:\\s*${bp}px`), `missing ${bp}px breakpoint`);
+  }
+  assert.match(css, /prefers-reduced-motion/);
+});
+
+test("script.js injects the app rail and wires nav, overview, collapse state", () => {
+  const script = read("script.js");
+  for (const marker of ["jv-app-rail", "data-jv-nav", "jvOverview",
+    "jevexa_rail_collapsed"]) {
+    assert.ok(script.includes(marker), `script.js missing ${marker}`);
+  }
+  // Rail nav must route through the existing exact-workspace opener.
+  assert.match(script, /openExactServiceWorkspace\s*\(/);
+  assert.ok(script.split("openExactServiceWorkspace").length > 2,
+    "openExactServiceWorkspace must be defined and called from the shell wiring");
+});
+
+test("new shell code carries no showcase fake numbers", () => {
+  for (const file of ["flagship.css", "script.js"]) {
+    const src = read(file);
+    assert.doesNotMatch(src, /50K|12,750|Unlimited credits/, file);
+    assert.doesNotMatch(src, /\$19(?![\d.])|\$99(?![\d.])/, file);
+  }
+});
+
+test("asset version is r43 and critical CSS uses flagship tokens", () => {
+  const build = read("scripts/build-assets.mjs");
+  assert.match(build, /ASSET_VERSION = "r44-20261223"/);
+  const critical = read("critical.css");
+  for (const token of ["#070916", "#0D1024", "#121831", "#8B5CF6", "#315BFF",
+    "#22D3EE", "#F8FAFC", "#A5B0CC", "#252D50"]) {
+    assert.ok(critical.includes(token), `critical.css missing ${token}`);
+  }
+  assert.doesNotMatch(critical, /#05050f|#0a0a1a/i, "old critical palette must be gone");
+});
+
+test("plan prices and credits are unchanged", () => {
+  const truth = read("studio-truth.mjs");
+  for (const marker of ["monthlyPrice: 5", "monthlyCredits: 1000",
+    "monthlyPrice: 15", "monthlyCredits: 3500",
+    "monthlyPrice: 29", "monthlyCredits: 7500",
+    "monthlyPrice: 49", "monthlyCredits: 15000"]) {
+    assert.ok(truth.includes(marker), `studio-truth.mjs missing ${marker}`);
+  }
+});
+
+test("pricing page annual and Boost values match single-source truth", () => {
+  const pricing = read("pricing.html");
+  for (const marker of ["$48 billed/yr", "$144 billed/yr", "$278 billed/yr",
+    "$470 billed/yr", "Renews annually ($48/yr)", "Renews annually ($144/yr)",
+    "Renews annually ($278/yr)", "Renews annually ($470/yr)"]) {
+    assert.ok(pricing.includes(marker), `pricing.html missing ${marker}`);
+  }
+  for (const marker of ["<strong>750</strong> credits", "<strong>2,000</strong> credits",
+    "<strong>5,500</strong> credits", "Buy Mini Boost for $5",
+    "Buy Standard Boost for $10", "Buy Power Boost for $25"]) {
+    assert.ok(pricing.includes(marker), `pricing.html missing ${marker}`);
+  }
+  assert.doesNotMatch(pricing, /\$50\/yr|\$150\/yr|\$290\/yr|\$490\/yr/);
+  const truth = read("studio-truth.mjs");
+  for (const marker of ["annualPrice: 48", "annualPrice: 144",
+    "annualPrice: 278", "annualPrice: 470", "credits: 750",
+    "credits: 2000", "credits: 5500"]) {
+    assert.ok(truth.includes(marker), `studio-truth.mjs missing ${marker}`);
+  }
+});
+
+test("blog index lists all 8 posts and legal dates are current", () => {
+  const blog = read("blog.html");
+  const links = new Set([...blog.matchAll(/href="\/blog\/([a-z0-9-]+)"/g)].map(m => m[1]));
+  assert.equal(links.size, 8, `expected 8 blog links, got ${links.size}`);
+  assert.match(read("privacy-policy.html"), /Last Updated: December 21, 2026/);
+  assert.match(read("terms.html"), /Last Updated: December 20, 2026/);
+  assert.doesNotMatch(read("privacy-policy.html"), /July 8, 2026/);
+});
+
+test("visual defect fixes are present (FAQ, footer, icons)", () => {
+  const css = read("flagship.css");
+  assert.match(css, /\.faq-item:not\(\.active\):not\(\.open\) \.faq-answer/);
+  assert.match(css, /\.footer-links, \.footer-links-group \{\s*display: grid;/);
+  assert.match(css, /\.feature-icon[^{]*\{[^}]*color: #FFFFFF;/s);
+  assert.match(css, /\.fa-bell::before \{ content:/);
+});

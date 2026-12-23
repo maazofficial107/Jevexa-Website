@@ -584,7 +584,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r42-20261223';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r44-20261223';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -2957,7 +2957,7 @@ function openSettingsView(user) {
 
     backdrop.style.display = 'flex';
     backdrop.innerHTML = `
-      <section id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <section id="settingsPanel" class="flagship-settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <aside>
           <div class="settings-brand"><span>JEVEXA</span><strong>Settings</strong><small>Manage your account</small></div>
           <nav id="settingsNav" aria-label="Settings sections">
@@ -2982,8 +2982,8 @@ function openSettingsView(user) {
     const userKey = `jevexa_${user.id}_`;
     const stored = (key, fallback='') => localStorage.getItem(userKey + key) ?? fallback;
     const escape = value => escapeHtml(String(value ?? ''));
-    const card = (title, description, body) => `
-      <section class="settings-card"><div class="settings-card-heading"><h3>${title}</h3><p>${description}</p></div>${body}</section>`;
+    const card = (title, description, body, extraClass = '') => `
+      <section class="settings-card${extraClass ? ' ' + extraClass : ''}"><div class="settings-card-heading"><h3>${title}</h3><p>${description}</p></div>${body}</section>`;
     const action = (label, actionName, secondary=false) => `<button type="button" class="${secondary ? 'settings-secondary-btn' : 'settings-action-btn'}" data-settings-action="${actionName}">${label}</button>`;
 
     async function loadCredits() {
@@ -3007,6 +3007,10 @@ function openSettingsView(user) {
       }
       balanceNode.textContent = String(data.balance);
       allowanceNode.textContent = String(data.monthly_allowance ?? '—');
+      const planNode = content.querySelector('#settingsPlanName');
+      if (planNode && typeof data.plan === 'string' && /^[a-z][a-z0-9 _-]{0,24}$/i.test(data.plan.trim())) {
+        planNode.textContent = data.plan.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+      }
       statusNode.textContent = walletBreakdown(data);
       const headerCount = document.getElementById('creditsCount');
       if (headerCount) headerCount.textContent = String(data.balance);
@@ -3095,11 +3099,20 @@ function openSettingsView(user) {
             <p class="settings-muted">These settings affect the current browser. They are not cloud-synced yet.</p>`)}
           ${card('Reset preferences','Restore the interface preferences to their defaults.',action('Reset appearance and preferences','reset-preferences',true))}`;
       } else if (section === 'credits') {
+        const persistedPlan = (() => {
+          try {
+            const raw = String(localStorage.getItem('jevexa_persisted_plan') || '').trim().toLowerCase();
+            return /^[a-z][a-z0-9 _-]{0,24}$/.test(raw)
+              ? raw.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+              : null;
+          } catch (_) { return null; }
+        })();
         content.innerHTML = `
           ${card('Credit balance','Live values are loaded from your Supabase account.',`
             <div class="settings-stats"><div><small>Current balance</small><strong id="settingsBalance">…</strong></div><div><small>Monthly allowance</small><strong id="settingsAllowance">…</strong></div></div>
+            <p class="jv-wallet-plan settings-muted">Current plan: <strong id="settingsPlanName">${escape(persistedPlan || 'Free')}</strong></p>
             <p id="settingsCreditStatus" class="settings-muted">Loading credit balance…</p>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">${action('Refresh balance','refresh-credits',true)}${action('Manage Subscription','manage-billing',false)}</div>`)}
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">${action('Refresh balance','refresh-credits',true)}${action('Manage Subscription','manage-billing',false)}</div>`,'jv-wallet-card')}
           ${document.querySelector('#pricing .boost-packs')?.outerHTML || ''}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
@@ -5517,14 +5530,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r42-20261223', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r42-20261223', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r42-20261223', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r42-20261223', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r42-20261223', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r42-20261223', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r42-20261223', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r42-20261223', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r44-20261223', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r44-20261223', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r44-20261223', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r44-20261223', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r44-20261223', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r44-20261223', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r44-20261223', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r44-20261223', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -6559,6 +6572,448 @@ const JEVEXA_PLANS = {
         return true;
     }
     window.openExactServiceWorkspace = openExactServiceWorkspace;
+
+    // ======================================================================
+    // FLAGSHIP APP SHELL (Phase 3+4) — presentation + navigation wiring only.
+    // Injects an app rail + breadcrumb into each tool workspace and a
+    // dashboard overview on the studio page. Every action routes through the
+    // existing openExactServiceWorkspace / returnToStudio / settings / auth /
+    // support flows; credits and plan are mirrored from #creditsCount and
+    // localStorage, never invented. All injection is guarded + idempotent.
+    // ======================================================================
+    const JV_SHELL_WORKSPACES = [
+        { id: 'contentWorkspace', key: 'content', label: 'Content', fullLabel: 'Content Generation' },
+        { id: 'ocrWorkspace', key: 'ocr', label: 'OCR', fullLabel: 'Document AI & OCR' },
+        { id: 'socialWorkspace', key: 'social', label: 'Social', fullLabel: 'Social Media Assistant' },
+        { id: 'analyticsWorkspace', key: 'analytics', label: 'Analytics', fullLabel: 'Business Analytics' },
+        { id: 'dataWorkspace', key: 'data', label: 'Data', fullLabel: 'Data Management' },
+        { id: 'crmWorkspace', key: 'crm', label: 'CRM', fullLabel: 'Mini CRM', locked: true },
+        { id: 'outreachWorkspace', key: 'outreach', label: 'Email Outreach', fullLabel: 'Email & Outreach AI', locked: true },
+        { id: 'teamAdminWorkspace', key: 'admin', label: 'Team Admin', fullLabel: 'Team Admin', locked: true },
+        { id: 'workflowsWorkspace', key: 'workflows', label: 'Workflows', fullLabel: 'Workflow Automation', locked: true }
+    ];
+    const JV_RAIL_GROUPS = [
+        { label: 'Main', links: [
+            { key: 'overview', label: 'Overview', icon: 'fas fa-house' },
+            { key: 'chatbot', label: 'AI Assistant', icon: 'fas fa-comments' },
+            { key: 'tools', label: 'AI Tools', icon: 'fas fa-shapes' }
+        ] },
+        { label: 'Tools', links: [
+            { key: 'content', label: 'Content', icon: 'fas fa-pen-nib' },
+            { key: 'ocr', label: 'OCR', icon: 'fas fa-file-lines' },
+            { key: 'social', label: 'Social', icon: 'fas fa-hashtag' },
+            { key: 'analytics', label: 'Analytics', icon: 'fas fa-chart-line' },
+            { key: 'data', label: 'Data', icon: 'fas fa-database' },
+            { key: 'crm', label: 'CRM', icon: 'fas fa-address-book', locked: true },
+            { key: 'outreach', label: 'Email Outreach', icon: 'fas fa-envelope-open-text', locked: true },
+            { key: 'admin', label: 'Team Admin', icon: 'fas fa-users-gear', locked: true },
+            { key: 'workflows', label: 'Workflows', icon: 'fas fa-diagram-project', locked: true }
+        ] },
+        { label: 'Account', links: [
+            { key: 'wallet', label: 'Credit Wallet & Billing', icon: 'fas fa-wallet' },
+            { key: 'settings', label: 'Settings', icon: 'fas fa-gear' },
+            { key: 'support', label: 'Help & Support', icon: 'fas fa-headset' }
+        ] }
+    ];
+    const JV_LOCKED_KEYS = new Set(JV_RAIL_GROUPS.flatMap(group => group.links.filter(link => link.locked).map(link => link.key)));
+
+    function jvShellSignedIn() {
+        return typeof currentUser !== 'undefined' && Boolean(currentUser);
+    }
+
+    function jvShellStored(key) {
+        try { return localStorage.getItem(key); } catch (_) { return null; }
+    }
+
+    function jvShellPlanLabel() {
+        const raw = String(jvShellStored('jevexa_persisted_plan') || '').trim().toLowerCase();
+        if (!/^[a-z][a-z0-9 _-]{0,24}$/.test(raw)) return null;
+        return raw.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+    }
+
+    function jvShellCreditsText() {
+        const headerText = document.getElementById('creditsCount')?.textContent?.trim() || '';
+        if (headerText && headerText !== '—' && headerText !== '…' && headerText !== '...') return headerText;
+        const persisted = String(jvShellStored('jevexa_persisted_credits') || '').trim();
+        return /^\d+(?:\.\d+)?$/.test(persisted) ? persisted : null;
+    }
+
+    function jvShellScrollTo(element) {
+        if (!element) return;
+        window.setTimeout(() => {
+            try {
+                const top = Math.max(0, Math.round(element.getBoundingClientRect().top + window.scrollY - 96));
+                window.scrollTo({ top, left: 0, behavior: 'auto' });
+            } catch (_) {}
+        }, 60);
+    }
+
+    // Single navigation dispatcher shared by rail links, breadcrumb and
+    // overview quick actions. Tool keys go through openExactServiceWorkspace
+    // so the existing guest sign-in gate fires for locked tools.
+    function jvShellNavigate(key) {
+        try {
+            switch (key) {
+                case 'overview':
+                    returnToStudio(false);
+                    jvShellScrollTo(document.getElementById('jvOverview'));
+                    break;
+                case 'tools':
+                    returnToStudio(true);
+                    // returnToStudio restores saved scroll before honouring
+                    // scrollToFeatures, so land on #features explicitly.
+                    jvShellScrollTo(document.getElementById('features'));
+                    break;
+                case 'wallet':
+                    if (jvShellSignedIn()) {
+                        openSettingsView(currentUser);
+                        document.querySelector('#settingsPanel [data-settings-section="credits"]')?.click();
+                    } else if (typeof openAuthModal === 'function') {
+                        openAuthModal('signup');
+                    }
+                    break;
+                case 'settings':
+                    if (jvShellSignedIn()) openSettingsView(currentUser);
+                    else if (typeof openLogin === 'function') openLogin();
+                    else if (typeof openAuthModal === 'function') openAuthModal('login');
+                    break;
+                case 'support':
+                    if (typeof openJevexaSupport === 'function') openJevexaSupport();
+                    break;
+                default:
+                    openExactServiceWorkspace(key, true);
+                    break;
+            }
+        } catch (_) { /* navigation must never break the workspace */ }
+    }
+
+    function jvShellEl(tag, className, text) {
+        const element = document.createElement(tag);
+        if (className) element.className = className;
+        if (text != null) element.textContent = text;
+        return element;
+    }
+
+    function jvShellBuildRail(workspaceMeta) {
+        const rail = jvShellEl('nav', 'jv-app-rail');
+        rail.setAttribute('aria-label', 'JEVEXA Studio navigation');
+
+        const brand = jvShellEl('div', 'jv-rail-brand');
+        brand.append(
+            jvShellEl('span', 'jv-rail-brand-mark', 'J'),
+            jvShellEl('span', 'jv-rail-brand-text', 'JEVEXA Studio')
+        );
+        rail.appendChild(brand);
+
+        const searchWrap = jvShellEl('div', 'jv-rail-search-wrap');
+        const search = jvShellEl('input', 'jv-rail-search');
+        search.type = 'search';
+        search.placeholder = 'Search tools…';
+        search.setAttribute('aria-label', 'Search studio navigation');
+        search.autocomplete = 'off';
+        searchWrap.appendChild(search);
+        rail.appendChild(searchWrap);
+
+        JV_RAIL_GROUPS.forEach(group => {
+            const groupEl = jvShellEl('div', 'jv-rail-group');
+            groupEl.dataset.jvRailGroup = group.label.toLowerCase();
+            groupEl.appendChild(jvShellEl('p', 'jv-rail-group-label', group.label));
+            group.links.forEach(link => {
+                const button = jvShellEl('button', 'jv-rail-link');
+                button.type = 'button';
+                button.dataset.jvNav = link.key;
+                button.title = link.label;
+                const icon = jvShellEl('i', `jv-rail-link-icon ${link.icon}`);
+                icon.setAttribute('aria-hidden', 'true');
+                button.append(icon, jvShellEl('span', 'jv-rail-link-label', link.label));
+                if (link.locked) {
+                    const lock = jvShellEl('i', 'jv-rail-lock fas fa-lock');
+                    lock.setAttribute('aria-hidden', 'true');
+                    lock.hidden = true;
+                    button.appendChild(lock);
+                }
+                if (link.key === workspaceMeta.key) {
+                    button.classList.add('is-active');
+                    button.setAttribute('aria-current', 'page');
+                }
+                groupEl.appendChild(button);
+            });
+            rail.appendChild(groupEl);
+        });
+
+        const wallet = jvShellEl('button', 'jv-rail-wallet');
+        wallet.type = 'button';
+        wallet.dataset.jvNav = 'wallet';
+        wallet.title = 'Credit Wallet & Billing';
+        wallet.append(
+            jvShellEl('span', 'jv-rail-wallet-label', 'Credit wallet'),
+            jvShellEl('strong', 'jv-rail-wallet-value', '—'),
+            jvShellEl('span', 'jv-rail-wallet-plan', '')
+        );
+        rail.appendChild(wallet);
+
+        const collapse = jvShellEl('button', 'jv-rail-collapse');
+        collapse.type = 'button';
+        collapse.title = 'Collapse navigation';
+        collapse.setAttribute('aria-label', 'Collapse navigation');
+        const collapseIcon = jvShellEl('i', 'fas fa-angles-left');
+        collapseIcon.setAttribute('aria-hidden', 'true');
+        collapse.append(collapseIcon, jvShellEl('span', 'jv-rail-collapse-label', 'Collapse'));
+        rail.appendChild(collapse);
+
+        search.addEventListener('input', () => {
+            const query = search.value.trim().toLowerCase();
+            rail.querySelectorAll('.jv-rail-group').forEach(groupEl => {
+                let visible = 0;
+                groupEl.querySelectorAll('.jv-rail-link').forEach(linkEl => {
+                    const match = !query || linkEl.textContent.toLowerCase().includes(query);
+                    linkEl.hidden = !match;
+                    if (match) visible += 1;
+                });
+                groupEl.hidden = visible === 0;
+            });
+        });
+        search.addEventListener('keydown', event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                rail.querySelector('.jv-rail-link:not([hidden])')?.click();
+            } else if (event.key === 'Escape' && search.value) {
+                // Clear the filter instead of letting the workspace Escape
+                // handler close the tool.
+                event.preventDefault();
+                event.stopPropagation();
+                search.value = '';
+                search.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        });
+
+        rail.addEventListener('click', event => {
+            const collapseButton = event.target.closest?.('.jv-rail-collapse');
+            if (collapseButton) {
+                const collapsed = document.body.classList.toggle('jv-rail-collapsed');
+                try { localStorage.setItem('jevexa_rail_collapsed', String(collapsed)); } catch (_) {}
+                jvShellSyncCollapse();
+                return;
+            }
+            const navButton = event.target.closest?.('[data-jv-nav]');
+            if (navButton) jvShellNavigate(navButton.dataset.jvNav);
+        });
+
+        return rail;
+    }
+
+    function jvShellBuildBreadcrumb(workspaceMeta) {
+        const breadcrumb = jvShellEl('nav', 'jv-breadcrumb');
+        breadcrumb.setAttribute('aria-label', 'Breadcrumb');
+        const root = jvShellEl('button', 'jv-breadcrumb-link', 'Studio');
+        root.type = 'button';
+        root.dataset.jvNav = 'overview';
+        const separator = jvShellEl('span', 'jv-breadcrumb-sep', '/');
+        separator.setAttribute('aria-hidden', 'true');
+        const current = jvShellEl('span', 'jv-breadcrumb-current', workspaceMeta.fullLabel);
+        current.setAttribute('aria-current', 'page');
+        breadcrumb.append(root, separator, current);
+        breadcrumb.addEventListener('click', event => {
+            const navButton = event.target.closest?.('[data-jv-nav]');
+            if (navButton) jvShellNavigate(navButton.dataset.jvNav);
+        });
+        return breadcrumb;
+    }
+
+    function jvShellBuildOverview() {
+        if (document.getElementById('jvOverview')) return;
+        const trustStrip = document.querySelector('.flagship-trust-strip');
+        const features = document.getElementById('features');
+        if (!trustStrip && !(features && document.querySelector('.tool-workspace'))) return;
+
+        const section = jvShellEl('section', 'jv-overview');
+        section.id = 'jvOverview';
+        section.setAttribute('aria-labelledby', 'jvOverviewTitle');
+
+        const head = jvShellEl('div', 'jv-overview-head');
+        const title = jvShellEl('h2', 'jv-overview-title', 'Your AI workspace');
+        title.id = 'jvOverviewTitle';
+        const cta = jvShellEl('button', 'jv-overview-cta', 'Create free account — 100 welcome credits');
+        cta.type = 'button';
+        cta.dataset.jvNav = 'wallet';
+        head.append(
+            jvShellEl('p', 'jv-overview-eyebrow', 'JEVEXA Studio'),
+            title,
+            jvShellEl('p', 'jv-overview-sub', ''),
+            cta
+        );
+        section.appendChild(head);
+
+        const cards = jvShellEl('div', 'jv-overview-cards');
+        const cardSpecs = [
+            { key: 'credits', label: 'Credit balance', valueClass: 'jv-overview-credits', noteClass: 'jv-overview-credits-note' },
+            { key: 'plan', label: 'Current plan', valueClass: 'jv-overview-plan', noteClass: 'jv-overview-plan-note' },
+            { key: 'tools', label: 'Tools available', valueClass: 'jv-overview-tools', noteClass: 'jv-overview-tools-note', value: '10 tools', note: '6 guest · 4 sign-in' }
+        ];
+        cardSpecs.forEach(spec => {
+            const card = jvShellEl('div', `jv-overview-card jv-overview-card-${spec.key}`);
+            card.append(
+                jvShellEl('span', 'jv-overview-card-label', spec.label),
+                jvShellEl('strong', `jv-overview-card-value ${spec.valueClass}`, spec.value || '—'),
+                jvShellEl('span', `jv-overview-card-note ${spec.noteClass}`, spec.note || '')
+            );
+            cards.appendChild(card);
+        });
+        section.appendChild(cards);
+
+        const quickActions = jvShellEl('div', 'jv-quick-actions');
+        quickActions.setAttribute('role', 'group');
+        quickActions.setAttribute('aria-label', 'Quick actions');
+        [
+            { key: 'chatbot', label: 'AI Assistant', icon: 'fas fa-comments' },
+            { key: 'content', label: 'Content', icon: 'fas fa-pen-nib' },
+            { key: 'social', label: 'Social', icon: 'fas fa-hashtag' },
+            { key: 'analytics', label: 'Analytics', icon: 'fas fa-chart-line' },
+            { key: 'settings', label: 'Settings', icon: 'fas fa-gear', authOnly: true },
+            { key: 'wallet', label: 'Credit Wallet & Billing', icon: 'fas fa-wallet', authOnly: true }
+        ].forEach(action => {
+            const button = jvShellEl('button', 'jv-quick-action');
+            button.type = 'button';
+            button.dataset.jvNav = action.key;
+            if (action.authOnly) button.dataset.jvAuthOnly = 'true';
+            const icon = jvShellEl('i', action.icon);
+            icon.setAttribute('aria-hidden', 'true');
+            button.append(icon, jvShellEl('span', 'jv-quick-action-label', action.label));
+            quickActions.appendChild(button);
+        });
+        section.appendChild(quickActions);
+
+        section.addEventListener('click', event => {
+            const navButton = event.target.closest?.('[data-jv-nav]');
+            if (navButton) jvShellNavigate(navButton.dataset.jvNav);
+        });
+
+        if (trustStrip) trustStrip.after(section);
+        else features.before(section);
+    }
+
+    function jvShellSyncCollapse() {
+        const collapsed = document.body.classList.contains('jv-rail-collapsed');
+        document.querySelectorAll('.jv-rail-collapse').forEach(button => {
+            button.setAttribute('aria-expanded', String(!collapsed));
+            button.setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
+            button.title = collapsed ? 'Expand navigation' : 'Collapse navigation';
+        });
+    }
+
+    // Mirror real auth / credit / plan state into rail + overview. Text-only
+    // updates; safe to call repeatedly and for guests.
+    function jvShellSync() {
+        try {
+            const signedIn = jvShellSignedIn();
+            const credits = signedIn ? jvShellCreditsText() : null;
+            const plan = signedIn ? (jvShellPlanLabel() || 'Free') : null;
+
+            document.querySelectorAll('.jv-rail-wallet').forEach(wallet => {
+                wallet.classList.toggle('is-guest', !signedIn);
+                const value = wallet.querySelector('.jv-rail-wallet-value');
+                const planEl = wallet.querySelector('.jv-rail-wallet-plan');
+                if (value) value.textContent = credits || '—';
+                if (planEl) planEl.textContent = signedIn ? `${plan} plan` : 'Guest — sign in free';
+            });
+
+            document.querySelectorAll('.jv-rail-link[data-jv-nav]').forEach(linkEl => {
+                const locked = JV_LOCKED_KEYS.has(linkEl.dataset.jvNav) && !signedIn;
+                linkEl.classList.toggle('is-locked', locked);
+                const lock = linkEl.querySelector('.jv-rail-lock');
+                if (lock) lock.hidden = !locked;
+                const label = linkEl.querySelector('.jv-rail-link-label')?.textContent || '';
+                linkEl.title = locked ? `${label} — free sign-in required` : label;
+                if (locked) linkEl.setAttribute('aria-label', `${label} (free sign-in required)`);
+                else linkEl.removeAttribute('aria-label');
+            });
+
+            const overview = document.getElementById('jvOverview');
+            if (overview) {
+                const title = overview.querySelector('.jv-overview-title');
+                const sub = overview.querySelector('.jv-overview-sub');
+                const cta = overview.querySelector('.jv-overview-cta');
+                if (signedIn) {
+                    const name = typeof getUserName === 'function' ? getUserName(currentUser) : '';
+                    const firstName = name && name !== 'User' ? name.trim().split(/\s+/)[0] : '';
+                    if (title) title.textContent = firstName ? `Welcome back, ${firstName}` : 'Welcome back';
+                    if (sub) sub.textContent = 'Your AI workspace — pick a tool, or check your credit wallet and plan.';
+                } else {
+                    if (title) title.textContent = 'Your AI workspace';
+                    if (sub) sub.textContent = 'Try 6 tools right away with no sign-in, or create a free account for 100 welcome credits and all 10 tools.';
+                }
+                if (cta) cta.hidden = signedIn;
+
+                const creditsValue = overview.querySelector('.jv-overview-credits');
+                const creditsNote = overview.querySelector('.jv-overview-credits-note');
+                if (creditsValue) creditsValue.textContent = credits || '—';
+                if (creditsNote) creditsNote.textContent = signedIn ? 'Credits remaining in your wallet.' : 'Sign in to see your wallet.';
+
+                const planValue = overview.querySelector('.jv-overview-plan');
+                const planNote = overview.querySelector('.jv-overview-plan-note');
+                if (planValue) planValue.textContent = signedIn ? plan : 'Guest';
+                if (planNote) planNote.textContent = signedIn
+                    ? 'Manage your subscription from Settings → Credits & Usage.'
+                    : 'Free account includes 100 welcome credits.';
+
+                overview.querySelectorAll('[data-jv-auth-only]').forEach(button => {
+                    button.hidden = !signedIn;
+                });
+            }
+            jvShellSyncCollapse();
+        } catch (_) { /* shell sync must never break the page */ }
+    }
+
+    function jvShellInit() {
+        try {
+            if (jvShellStored('jevexa_rail_collapsed') === 'true') {
+                document.body.classList.add('jv-rail-collapsed');
+            }
+            JV_SHELL_WORKSPACES.forEach(meta => {
+                const workspace = document.getElementById(meta.id);
+                if (!workspace) return;
+                if (!workspace.querySelector(':scope > .jv-app-rail')) {
+                    workspace.prepend(jvShellBuildRail(meta));
+                }
+                if (!workspace.querySelector('.jv-breadcrumb')) {
+                    const header = workspace.querySelector('.workspace-header, .workspace-top-bar');
+                    const breadcrumb = jvShellBuildBreadcrumb(meta);
+                    if (header) header.prepend(breadcrumb);
+                    else workspace.querySelector(':scope > .jv-app-rail')?.after(breadcrumb);
+                }
+            });
+            jvShellBuildOverview();
+            jvShellSync();
+        } catch (_) { /* app shell is progressive enhancement only */ }
+    }
+
+    jvShellInit();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', jvShellInit, { once: true });
+    }
+    window.addEventListener('jevexa:auth-changed', jvShellSync);
+    window.addEventListener('jevexa:credits-updated', jvShellSync);
+    window.addEventListener('storage', event => {
+        if (['jevexa_persisted_credits', 'jevexa_persisted_plan', 'jevexa_persisted_session'].includes(event.key)) {
+            jvShellSync();
+        } else if (event.key === 'jevexa_rail_collapsed') {
+            document.body.classList.toggle('jv-rail-collapsed', event.newValue === 'true');
+            jvShellSyncCollapse();
+        }
+    });
+    const jvShellCreditsCount = document.getElementById('creditsCount');
+    if (jvShellCreditsCount && typeof MutationObserver === 'function') {
+        let jvShellSyncQueued = false;
+        new MutationObserver(() => {
+            if (jvShellSyncQueued) return;
+            jvShellSyncQueued = true;
+            requestAnimationFrame(() => { jvShellSyncQueued = false; jvShellSync(); });
+        }).observe(jvShellCreditsCount, { characterData: true, childList: true, subtree: true });
+    }
+    // Light text-only resync catches same-tab plan changes that arrive
+    // without an auth/credit event. No network, skipped while tab hidden.
+    window.setInterval(() => { if (!document.hidden) jvShellSync(); }, 20000);
+    window.JEVEXA_APP_SHELL = { sync: jvShellSync, navigate: jvShellNavigate, init: jvShellInit };
 
     // Helper to determine service identifier from a card or link element
     function getServiceIdFromElement(el) {

@@ -6,7 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r42-20261223";
+const ASSET_VERSION = "r44-20261223";
 
 async function loadEsbuild() {
   const candidates = [
@@ -38,6 +38,7 @@ const JS_MODULES = [
   "workflows.js",
   "data-mgmt.js",
   "premium.js",
+  "flagship-anim.js",
   "boost.js",
   "nav-auth.js"
 ];
@@ -53,7 +54,7 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "flagship-anim.min.css"].map(name => `assets/${name}`),
     ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
   ];
   // Wrangler also checks this exact allowlist on reused build directories.
@@ -122,6 +123,10 @@ async function buildAssets() {
   const flagshipCss = fs.existsSync(flagshipCssPath)
     ? fs.readFileSync(flagshipCssPath, "utf8")
     : "";
+  const flagshipAnimCssPath = path.join(rootDir, "flagship-anim.css");
+  const flagshipAnimCss = fs.existsSync(flagshipAnimCssPath)
+    ? fs.readFileSync(flagshipAnimCssPath, "utf8")
+    : "";
 
   fs.writeFileSync(stylesEntryPath, `${stylesCss}\n${premiumCss}\n${iconsCss}\n${flagshipCss}\n`, "utf8");
   try {
@@ -137,6 +142,19 @@ async function buildAssets() {
     if (fs.existsSync(stylesEntryPath)) {
       fs.unlinkSync(stylesEntryPath);
     }
+  }
+
+  // Emit flagship animation stylesheet separately (homepage-only, async
+  // loaded) so the shared bundle stays within its size budget.
+  if (flagshipAnimCss) {
+    await esbuild.build({
+      entryPoints: [flagshipAnimCssPath],
+      outfile: path.join(assetsDir, "flagship-anim.min.css"),
+      bundle: false,
+      minify: true,
+      charset: "utf8",
+      legalComments: "none"
+    });
   }
 
   // Emit flagship chatbot stylesheet separately so non-chat pages stay under the CWV bundle budget.

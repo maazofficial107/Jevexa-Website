@@ -7,7 +7,7 @@ const index = read("index.html"), css = read("chat-flagship.css");
 test("r58 composer icons: Attach/Voice/Tools centred in their boxes", () => {
   // Owner screenshot 2026-12-24: icons stuck top-left, half outside the box.
   // The r58 block must centre them unconditionally (no media/container gate).
-  const block = css.slice(css.indexOf("r58 composer icon centering"));
+  const block = css.slice(css.indexOf("r58 composer icon centering"), css.indexOf("r59 composer voice icon size"));
   assert.ok(block.length > 0, "r58 block present at end of chat-flagship.css");
   assert.match(block, /\.chat-tier-controls :is\(\.chat-attach,\.chat-voice-btn,\.chat-send\)/);
   assert.match(block, /display:inline-flex;align-items:center;justify-content:center/);
@@ -30,15 +30,15 @@ test("r58 preserves 44px targets and accessible names", () => {
 });
 
 test("r58 asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r61-20261224"/);
-  assert.ok(index.includes("r61-20261224"));
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r62-20261224"/);
+  assert.ok(index.includes("r62-20261224"));
 });
 
 test("r59 voice icon: glyph sized by font-size, mic optically compensated", () => {
   // Owner screenshot 2026-12-24: mic tiny beside paperclip. FA glyphs scale
   // with font-size, not the r58 18px box; narrow fa-microphone needs 22px
   // to match fa-paperclip/fa-layer-group at 19px.
-  const block = css.slice(css.indexOf("r59 composer voice icon size"));
+  const block = css.slice(css.indexOf("r59 composer voice icon size"), css.indexOf("r62 composer icons permanent fix"));
   assert.ok(block.length > 0, "r59 block present at end of chat-flagship.css");
   assert.match(block, /:is\(\.chat-attach,\.chat-voice-btn\) :is\(i,svg\)\{\s*width:auto;height:auto;line-height:1;/);
   assert.match(block, /\.chat-attach :is\(i,svg\)\{font-size:19px\}/);

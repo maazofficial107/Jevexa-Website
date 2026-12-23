@@ -51,7 +51,7 @@ test("A-to-Z Audit 3: worker.js CRM PATCH 404 on missing row, social release che
     JEVEXA_ENVIRONMENT: "production",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: fakeAnonJwt,
-    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
+    SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key-placeholder-1234567890",
     GEMINI_API_KEY: "fake-gemini-key"
   };
 
@@ -170,7 +170,7 @@ test("A-to-Z Audit 5: All indexable HTML pages carry unified WebSite JSON-LD, co
     assert.ok(foundWebSite, `${rel} missing WebSite JSON-LD node`);
     assert.ok(!/WhatsApp\/Email|or WhatsApp\./i.test(html), `${rel} has stale WhatsApp support text`);
     if (html.includes("nav-auth.min.js")) {
-      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r61-20261224"), `${rel} nav-auth version mismatch`);
+      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r62-20261224"), `${rel} nav-auth version mismatch`);
     }
   }
 });

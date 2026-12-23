@@ -2500,38 +2500,9 @@ html[data-jevexa-theme="light"] .jevexa-account-menu {
     line-height: 1;
 }
 
-/* Missing FA glyph fallbacks (icons.css has no definition for these) */
-.fa-bell::before, .fa-message::before, .fa-microphone::before,
-.fa-volume-high::before, .fa-volume-xmark::before, .fa-thumbs-up::before,
-.fa-thumbs-down::before, .fa-stop::before, .fa-forward::before,
-.fa-angles-left::before, .fa-arrow-up-right-from-square::before,
-.fa-arrows-rotate::before, .fa-box-archive::before, .fa-calendar-day::before,
-.fa-keyboard::before, .fa-panel-left::before, .fa-universal-access::before {
-    -webkit-mask-image: none;
-    mask-image: none;
-    background: none;
-    width: auto;
-    height: auto;
-    font-family: "Segoe UI Symbol", "Apple Color Emoji", system-ui, sans-serif;
-    line-height: 1;
-}
-.fa-bell::before { content: "🔔"; }
-.fa-message::before { content: "💬"; }
-.fa-microphone::before { content: "🎙"; }
-.fa-volume-high::before { content: "🔊"; }
-.fa-volume-xmark::before { content: "🔇"; }
-.fa-thumbs-up::before { content: "👍"; }
-.fa-thumbs-down::before { content: "👎"; }
-.fa-stop::before { content: "⏹"; }
-.fa-forward::before { content: "⏩"; }
-.fa-angles-left::before { content: "«"; }
-.fa-arrow-up-right-from-square::before { content: "↗"; }
-.fa-arrows-rotate::before { content: "↻"; }
-.fa-box-archive::before { content: "🗄"; }
-.fa-calendar-day::before { content: "📅"; }
-.fa-keyboard::before { content: "⌨"; }
-.fa-panel-left::before { content: "◧"; }
-.fa-universal-access::before { content: "♿"; }
+/* r62: emoji glyph fallbacks removed — icons.css now defines real mask SVGs
+   for microphone/bell/message/volume/thumbs/stop/panel-left/etc., so no
+   composer or sidebar icon depends on an emoji font again. */
 
 /* Auth modal: keep Create Account reachable on short viewports */
 .login-box, .auth-modal-card {

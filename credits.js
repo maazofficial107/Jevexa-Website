@@ -436,7 +436,7 @@
             btn.classList.remove('is-listening');
             btn.setAttribute('aria-pressed', 'false');
             btn.setAttribute('aria-label', 'Voice input (speech to text)');
-            btn.innerHTML = '<i class="fas fa-microphone" aria-hidden="true"></i>';
+            btn.innerHTML = '<svg class="jv-composer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>';
         }
         if (bar) bar.hidden = true;
     }
@@ -6653,7 +6653,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r61-20261224'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r62-20261224'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7248,7 +7248,7 @@
                     voiceBtn.classList.add('is-listening');
                     voiceBtn.setAttribute('aria-pressed', 'true');
                     voiceBtn.setAttribute('aria-label', 'Stop voice recording');
-                    voiceBtn.innerHTML = '<i class="fas fa-stop" aria-hidden="true"></i>';
+                    voiceBtn.innerHTML = '<svg class="jv-composer-icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
                     if (bar) bar.hidden = false;
                     if (textEl) textEl.textContent = 'Listening… speak your prompt';
                 };

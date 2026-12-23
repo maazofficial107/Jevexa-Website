@@ -2576,3 +2576,32 @@ html.jevexa-reduce-motion *::after {
 }
 #chatbotWindow .chat-tier-controls .chat-attach :is(i,svg){font-size:19px}
 #chatbotWindow .chat-tier-controls .chat-voice-btn :is(i,svg){font-size:22px}
+
+/* ===== r62 composer icons permanent fix (owner screenshot 2026-12-24) =====
+   Root cause of the empty Attach/Tools boxes: these icons are CSS mask
+   glyphs (icons.css .fas::before, width/height 100% of the <i> box), and
+   the r59 rule set width:auto;height:auto on that <i>, collapsing the mask
+   to 0x0. The mic had no icons.css definition at all and rendered as an
+   emoji fallback. Fix: inline SVG icons in the composer (index.html /
+   credits.js voice toggle) with explicit size + currentColor, so they
+   render instantly with zero font/mask dependency. */
+#chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn,.chat-send,.chat-web-search-btn,.chat-select-trigger) svg.jv-composer-icon{
+  display:block;width:20px;height:20px;flex:0 0 auto;pointer-events:none;
+}
+#chatbotWindow .chat-tier-controls .chat-web-search-btn svg.jv-composer-icon{width:16px;height:16px}
+#chatbotWindow .chat-tier-controls svg.jv-composer-icon-sm{width:12px;height:12px}
+#chatbotWindow .chat-tier-controls svg.jv-composer-icon-chevron{width:14px;height:14px;opacity:.75}
+#chatbotWindow .chat-tier-controls .chat-send svg.jv-composer-icon{width:18px;height:18px}
+/* clearly visible in the default state (not grey-until-hover) */
+#chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn){color:#dbe4f3}
+#chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn):hover:not([disabled]){color:#ffffff}
+#chatbotWindow .chat-tier-controls .chat-voice-btn.is-listening{color:#fecaca}
+/* welcome chips must not sit half-clipped behind the sign-in bar on
+   shorter desktop windows: compact the welcome stack when height is tight */
+@media(max-height:980px){
+  #chatEmptyState{padding-top:clamp(14px,3vh,32px)}
+  #chatEmptyState .studio-logo{width:52px;height:52px}
+  #chatEmptyState #chatWelcomeTitle{font-size:clamp(26px,3.4vw,34px)}
+  #chatEmptyState .studio-cards{margin-top:20px}
+  #chatbotWindow .studio-ready{margin-top:6px}
+}

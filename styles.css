@@ -804,27 +804,7 @@ html[data-jevexa-theme="light"] .jevexa-account-menu-item.is-danger { color: #dc
     }
 }
 
-/* Trust Marquee */
-.trust-marquee {
-    padding: 20px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
-    background: rgba(10, 10, 26, 0.6); overflow: hidden; position: relative;
-}
-.marquee-track {
-    display: flex; width: max-content; animation: marquee 35s linear infinite;
-}
-.trust-marquee:hover .marquee-track { animation-play-state: paused; }
-.marquee-content {
-    display: flex; flex: 0 0 auto; gap: 40px; width: max-content; padding-right: 40px;
-}
-.marquee-content span {
-    font-size: 14px; font-weight: 600; color: var(--text-muted);
-    white-space: nowrap; display: flex; align-items: center; gap: 10px;
-}
-.marquee-content span i { color: var(--primary-light); }
-@keyframes marquee {
-    0% { transform: translateX(0); }
-    100% { transform: translateX(-50%); }
-}
+/* r62: dead trust-marquee CSS removed (zero HTML/JS references; homepage uses .jv-marquee-track) to keep bundle within size budget. */
 
 /* Sections */
 section { padding: 100px 0; position: relative; }
@@ -2415,10 +2395,6 @@ html[data-jevexa-theme="light"] body {
 
 html[data-jevexa-theme="light"] .navbar.scrolled {
     background: rgba(246, 247, 251, 0.88);
-}
-
-html[data-jevexa-theme="light"] .trust-marquee {
-    background: rgba(238, 241, 247, 0.75);
 }
 
 html[data-jevexa-theme="light"] .footer {

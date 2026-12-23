@@ -11,8 +11,8 @@ test("hero telemetry strip reserves room for the fixed Support pill", () => {
   assert.match(flagship, /@media \(max-width: 480px\) \{[^}]*\.hero-stage-telemetry \{ max-width: calc\(100% - 76px\); \}/s);
 });
 
-test("asset version bumped to r47", () => {
-  assert.match(build, /ASSET_VERSION = "r47-20261223"/);
+test("asset version bumped to r48", () => {
+  assert.match(build, /ASSET_VERSION = "r48-20261223"/);
 });
 
 test("pricing popular card has no rotating sweep over text", () => {
@@ -23,4 +23,13 @@ test("pricing popular card has no rotating sweep over text", () => {
   assert.match(rule, /mask-composite:exclude/);
   assert.match(anim, /\.price-card\{[^}]*overflow:hidden/);
   assert.match(anim, /\.tool-launcher-card\{[^}]*overflow:hidden/);
+});
+
+test("social pill brand hover flagship, touch and reduced-motion safe", () => {
+  assert.match(flagship, /data-brand="instagram"\]:hover \{[^}]*#D62976/);
+  assert.match(flagship, /data-brand="tiktok"\]:hover \{[^}]*#25F4EE[^}]*#FE2C55/);
+  assert.match(flagship, /jvSocialDotPulse/);
+  assert.match(flagship, /jvSocialBorderSheen/);
+  assert.match(flagship, /@media \(hover: none\)/);
+  assert.match(flagship, /prefers-reduced-motion: reduce\) \{\s*\.social-handle-dot/);
 });

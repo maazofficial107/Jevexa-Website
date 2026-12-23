@@ -1144,6 +1144,63 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
     .social-links-row { justify-content: center; }
     .social, .social-profile { width: 44px; height: 44px; flex-basis: 44px; min-width: 44px; min-height: 44px; }
 }
+/* Social pill flagship hover: per-brand fill/glow, animated border sheen. */
+@keyframes jvSocialDotPulse {
+    0%, 100% { box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14), 0 0 10px rgba(34, 211, 238, 0.7); }
+    50% { box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.05), 0 0 18px rgba(34, 211, 238, 1); }
+}
+@keyframes jvSocialBorderSheen {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+.social-handle-dot { animation: jvSocialDotPulse 2.4s ease-in-out infinite; }
+.footer-bottom .socials::before {
+    background: linear-gradient(115deg, rgba(196,181,253,.9), rgba(139,92,246,.25) 30%, rgba(34,211,238,.9) 55%, rgba(232,121,249,.55) 78%, rgba(196,181,253,.9));
+    background-size: 220% 220%;
+    animation: jvSocialBorderSheen 7s ease-in-out infinite;
+}
+.social-profile svg { transition: transform 0.28s var(--jv-ease), filter 0.25s ease; }
+@media (hover: hover) and (pointer: fine) {
+    .social-profile:hover, .social-profile:focus-visible {
+        transform: translateY(-5px) scale(1.1);
+    }
+    .social-profile:hover svg, .social-profile:focus-visible svg {
+        transform: scale(1.14);
+        filter: drop-shadow(0 3px 7px rgba(0, 0, 0, 0.45));
+    }
+    .social-profile[data-brand="youtube"]:hover {
+        background: radial-gradient(circle at 32% 26%, rgba(255,255,255,.35), transparent 46%), linear-gradient(145deg, #FF3355, #CC0000 78%);
+        box-shadow: 0 16px 32px -14px #FF0033, 0 0 26px -6px #FF0033, inset 0 1px 0 rgba(255,255,255,.4);
+    }
+    .social-profile[data-brand="facebook"]:hover {
+        background: radial-gradient(circle at 32% 26%, rgba(255,255,255,.35), transparent 46%), linear-gradient(145deg, #2D88FF, #0F5FCC 78%);
+        box-shadow: 0 16px 32px -14px #1877F2, 0 0 26px -6px #1877F2, inset 0 1px 0 rgba(255,255,255,.4);
+    }
+    .social-profile[data-brand="instagram"]:hover {
+        background: linear-gradient(45deg, #FEDA75, #FA7E1E 28%, #D62976 55%, #962FBF 80%, #4F5BD5);
+        box-shadow: 0 16px 32px -14px #D62976, 0 0 26px -6px #962FBF, inset 0 1px 0 rgba(255,255,255,.4);
+    }
+    .social-profile[data-brand="tiktok"]:hover {
+        background: linear-gradient(145deg, #16161C, #050507);
+        border-color: rgba(37, 244, 238, 0.75);
+        box-shadow: -4px 0 18px -6px #25F4EE, 4px 0 18px -6px #FE2C55, 0 16px 30px -16px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.28);
+    }
+    .social-profile[data-brand="x"]:hover {
+        background: linear-gradient(145deg, #2A2A2E, #000000);
+        border-color: rgba(231, 233, 234, 0.85);
+        box-shadow: 0 16px 32px -14px rgba(231,233,234,.55), 0 0 24px -8px rgba(231,233,234,.8), inset 0 1px 0 rgba(255,255,255,.35);
+    }
+}
+@media (hover: none) {
+    /* Touch: no stuck hover fill; press feedback only. */
+    .social-profile:hover { transform: none; }
+    .social-profile:active { transform: scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .social-handle-dot, .footer-bottom .socials::before { animation: none; }
+    .social-profile, .social-profile svg { transition: none; }
+}
 .newsletter-form {
     background: rgba(13, 16, 36, 0.72);
     border: 1px solid rgba(37, 45, 80, 0.85);

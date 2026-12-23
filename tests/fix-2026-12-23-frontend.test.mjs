@@ -52,7 +52,7 @@ test("FIX1: summary text is whitelist-only with unchanged prices/credits", () =>
 
   // Invalid / hostile params show nothing (no XSS via plan name).
   for (const bad of [
-    null, undefined, "", "pack:mini", "lite:yearly", "LITE:monthly",
+    null, undefined, "", "pack:unknown", "lite:yearly", "LITE:monthly",
     "lite:monthly:extra", "<script>alert(1)</script>:monthly",
     "lite:<img src=x onerror=alert(1)>", "free:monthly", " lite:monthly ",
   ]) {
@@ -165,11 +165,11 @@ test("FIX5a: sitemap core pages refreshed, blog dates not fabricated", () => {
     assert.ok(m, `sitemap entry for ${loc}`);
     return m[1];
   };
-  assert.equal(lastmod("https://jevexaai.com/"), "2026-12-23");
-  assert.equal(lastmod("https://jevexaai.com/pricing"), "2026-12-23");
+  assert.equal(lastmod("https://jevexaai.com/"), "2026-12-24");
+  assert.equal(lastmod("https://jevexaai.com/pricing"), "2026-12-24");
   for (const tool of ["ai-chatbot", "content-generator", "ocr-extractor", "social-media-assistant",
     "business-analytics", "team-admin", "workflow-automation", "data-management", "mini-crm", "outreach-generator"]) {
-    assert.equal(lastmod(`https://jevexaai.com/tools/${tool}`), "2026-12-23", tool);
+    assert.equal(lastmod(`https://jevexaai.com/tools/${tool}`), "2026-12-24", tool);
   }
   // Blog lastmod = article dateModified (r54 F13), not fabricated.
   assert.equal(lastmod("https://jevexaai.com/blog/invoice-ocr-without-invented-totals"), "2026-12-10");

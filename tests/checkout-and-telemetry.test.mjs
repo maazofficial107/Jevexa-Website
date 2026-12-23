@@ -151,7 +151,7 @@ test("Checkout Switch Plan and Remove Boost Pack controls transition cleanly bet
   assert.ok(h.nodes.summaryBillingTermsText.textContent.includes(CANCEL_LINE));
   assert.equal(h.nodes.summaryResetPolicyText.textContent, RESET_LINE);
   assert.equal(h.nodes.checkoutProceedBtn.disabled, false);
-  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Continue to Polar");
+  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Sign in / create account to continue");
   assert.equal(h.getUrl().search, "?plan=max&cycle=annual");
   assert.ok(h.events.some(e => e.ev === "checkout_pack_removed" && e.detail.pack === "mini" && e.detail.plan === "max"));
 

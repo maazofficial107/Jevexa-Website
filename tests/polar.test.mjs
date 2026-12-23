@@ -187,7 +187,7 @@ test("guest annual Lite selection survives sign-in and creates a single checkout
   const guest = context(null);
   vm.runInNewContext(checkout,guest);
   await guest.document.getElementById("checkoutProceedBtn").click();
-  assert.equal(url.pathname,"/login");
+  assert.equal(url.pathname,"/signup");
   assert.equal(url.searchParams.get("checkout"),"lite:annual");
   assert.equal(calls.length,0);
   const loggedIn = context({access_token:"test"});

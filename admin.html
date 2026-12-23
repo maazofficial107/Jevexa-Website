@@ -1330,6 +1330,28 @@ tbody tr:hover{
         </div>
     </div>
 
+    <!-- SUPPORT TICKETS + BILLING ALERTS -->
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Support Tickets</h2>
+                <span class="panel-sub">Latest saved support requests — reply by email</span>
+            </div>
+            <div class="panel-controls"><span class="status-chip" id="supportTicketsStatus">Checking…</span></div>
+        </div>
+        <div class="telemetry-body" id="supportTicketsBody"><p style="color:var(--muted); font-size:13px;">Loading support tickets…</p></div>
+    </div>
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Billing Alerts</h2>
+                <span class="panel-sub">Refunds, chargebacks and discount orders needing review</span>
+            </div>
+            <div class="panel-controls"><span class="status-chip" id="billingAlertsStatus">Checking…</span></div>
+        </div>
+        <div class="telemetry-body" id="billingAlertsBody"><p style="color:var(--muted); font-size:13px;">Loading billing alerts…</p></div>
+    </div>
+
     <!-- CONTACTS -->
 
     <div class="panel">
@@ -1749,7 +1771,7 @@ loginForm.addEventListener('submit', async (e) => {
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r54-20261224');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r55-20261224');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };
@@ -1823,7 +1845,7 @@ resetForm.addEventListener('submit', async (e) => {
 
         const options = { redirectTo: getCanonicalResetRedirectUrl() };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r54-20261224');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r55-20261224');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             options.captchaToken = captchaToken;
@@ -1998,7 +2020,7 @@ async function loadRevenueSummary(accessToken) {
         grid.className = 'telemetry-grid';
         const usd = cents => '$' + (Number(cents || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const metrics = [
-            ['MRR', usd(data.mrrCents)],
+            ['Gross MRR (list)', usd(data.mrrCents)],
             ['ARR (MRR x 12)', usd(data.arrCents)],
             ['Active Subscriptions', Number(data.activeSubscriptions || 0).toLocaleString()],
             ['Cancel at Period End', Number(data.cancelAtPeriodEnd || 0).toLocaleString()],
@@ -2020,12 +2042,63 @@ async function loadRevenueSummary(accessToken) {
         const note = document.createElement('p');
         note.className = 'telemetry-note';
         const planText = Object.entries(data.byPlan || {}).map(([plan, count]) => `${plan}: ${count}`).join(' · ');
-        note.textContent = (planText ? `Active by plan — ${planText}. ` : '') + (data.note || '');
+        const warnings = [];
+        if (Number(data.unmatchedSubscriptions || 0) > 0) warnings.push(`${data.unmatchedSubscriptions} active subscription(s) could not be matched to a checkout and contribute $0 — investigate before trusting MRR.`);
+        if (data.truncated) warnings.push('Results truncated at 1,000 rows — totals may undercount.');
+        note.textContent = (planText ? `Active by plan — ${planText}. ` : '') + (warnings.join(' ') ? warnings.join(' ') + ' ' : '') + (data.note || '');
         revenueBody.append(grid, note);
     } catch (_) {
         revenueStatus.textContent = 'Unavailable';
         revenueBody.textContent = 'Could not load revenue summary.';
     }
+}
+
+async function loadAdminList(accessToken, path, statusId, bodyId, render) {
+    const statusEl = document.getElementById(statusId);
+    const bodyEl = document.getElementById(bodyId);
+    if (!statusEl || !bodyEl || !accessToken) return;
+    statusEl.textContent = 'Syncing…';
+    try {
+        const res = await fetch(path, { headers: { Authorization: `Bearer ${accessToken}` } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+            statusEl.textContent = 'Unavailable';
+            bodyEl.textContent = data.error || 'Temporarily unavailable.';
+            return;
+        }
+        statusEl.textContent = 'Live';
+        bodyEl.innerHTML = '';
+        render(bodyEl, data);
+    } catch (_) {
+        statusEl.textContent = 'Unavailable';
+        bodyEl.textContent = 'Could not load.';
+    }
+}
+function adminListLine(bodyEl, title, detail) {
+    const p = document.createElement('p');
+    p.className = 'telemetry-note';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    p.append(strong, document.createTextNode(detail ? ' — ' + detail : ''));
+    bodyEl.appendChild(p);
+}
+async function loadSupportTickets(accessToken) {
+    return loadAdminList(accessToken, '/api/admin/support-tickets', 'supportTicketsStatus', 'supportTicketsBody', (bodyEl, data) => {
+        const tickets = Array.isArray(data.tickets) ? data.tickets : [];
+        if (!tickets.length) { bodyEl.textContent = 'No support tickets yet.'; return; }
+        tickets.slice(0, 20).forEach(t => adminListLine(bodyEl,
+            `${t.subject || 'Support request'} (${t.email || 'no email'})`,
+            `${t.created_at ? new Date(t.created_at).toLocaleString() : ''} · ${String(t.message || '').slice(0, 240)}`));
+    });
+}
+async function loadBillingAlerts(accessToken) {
+    return loadAdminList(accessToken, '/api/admin/billing-alerts', 'billingAlertsStatus', 'billingAlertsBody', (bodyEl, data) => {
+        const alerts = Array.isArray(data.alerts) ? data.alerts : (Array.isArray(data) ? data : []);
+        if (!alerts.length) { bodyEl.textContent = 'No billing alerts.'; return; }
+        alerts.slice(0, 20).forEach(a => adminListLine(bodyEl,
+            String(a.type || a.kind || a.event || 'Billing alert'),
+            String(a.message || a.detail || a.id || '').slice(0, 240)));
+    });
 }
 
 async function showDashboard(session) {
@@ -2043,7 +2116,7 @@ async function showDashboard(session) {
     const token = await getAccessToken(session);
     updateLastUpdated();
     void loadTelemetrySummary(token, selectedTelemetryDays);
-    void loadRevenueSummary(token);
+    void loadRevenueSummary(token); void loadSupportTickets(token); void loadBillingAlerts(token);
 }
 
 /* =====================================================
@@ -2270,7 +2343,7 @@ windowButtons.forEach(btn => {
         windowButtons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
         const token = await getAccessToken(activeSession);
         if (token) void loadTelemetrySummary(token, selectedTelemetryDays);
-    void loadRevenueSummary(token);
+    void loadRevenueSummary(token); void loadSupportTickets(token); void loadBillingAlerts(token);
     });
 });
 

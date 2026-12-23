@@ -197,7 +197,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
   assert.match(captured[0].systemInstruction.parts[0].text, /THINKING DEPTH = OFF/);
   assert.match(captured[1].systemInstruction.parts[0].text, /THINKING DEPTH = LOW/);
   assert.match(captured[2].systemInstruction.parts[0].text, /THINKING DEPTH = MEDIUM/);
-  assert.match(captured[3].systemInstruction.parts[0].text, /THINKING DEPTH = MAX/);
+  assert.match(captured[3].systemInstruction.parts[0].text, /THINKING DEPTH = HIGH/);
 
   // Verify expanded concise Roman Urdu detection triggers language guidance
   const romanCaptured = [];

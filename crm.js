@@ -1418,7 +1418,7 @@
 
         bindSafe(freeTierUpgradeBtn, 'click', () => {
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'unlimited CRM contacts');
+                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)');
             }
         });
 

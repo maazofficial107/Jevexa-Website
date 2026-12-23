@@ -323,7 +323,7 @@
             return "JEVEXA includes **100 free welcome credits** on new accounts (no card required) with **no wallet-wide daily limit** on your wallet.\n• **Engines:** Core (1.0x), Pro (2.5x), Deep Reasoning (8.0x)\n• **Add-ons & Feature Quotas:** Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day), Image (+2 credits), PDF (+1 credit), ZIP (+1 credit)\nEvery response displays **Used credit** and **Remaining credit** underneath.";
         }
         if (/think|reasoning|model|search|upload|attachment|pdf|zip|file/i.test(q)) {
-            return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Core (1.0x, Free+), Pro (2.5x, Lite+), Deep Reasoning (8.0x, Max/Ultra)\n• **Thinking Mode:** Off on Free/Lite · Low/Medium on Pro · High/Max on Max & Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+2 credits/search)\n• **Uploads:** Free allows 5 images (5 MB); Lite+ unlocks PDF & ZIP archives.";
+            return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Core (1.0x, Free+), Pro (2.5x, Lite+), Deep Reasoning (8.0x, Max/Ultra)\n• **Thinking Mode:** Off on Free/Lite · Low/Medium on Pro · High on Max · Max on Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+2 credits/search)\n• **Uploads:** Free allows 5 images (5 MB); Lite+ unlocks PDF & ZIP archives.";
         }
         if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
             return "Our team is happy to help! **Email Support:** Response within 24 hours (Mon–Sat).\n• Click **Talk to Human Agent** below to send a support ticket.\n• Email: support@jevexaai.com";
@@ -481,7 +481,7 @@
             }
             form.hidden = true;
             document.getElementById('supportSuccess').hidden = false;
-            setTicketStatus(result.notified === true ? `Message sent. Ticket ${result.ticketId} was saved and Maaz was notified.` : `Message sent. Ticket ${result.ticketId} was saved.`, 'success');
+            setTicketStatus(result.notified === true ? `Message sent. Ticket ${result.ticketId} was saved and Maaz was notified.` : `Message sent. Ticket ${result.ticketId} was saved, but the email notification could not be confirmed — for urgent billing help, also email support@jevexaai.com with your ticket ID.`, 'success');
         } catch (error) {
             console.error('Support ticket submission failed:', error);
             setTicketStatus(

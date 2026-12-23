@@ -103,6 +103,11 @@ function mockFetch(handler, authHandler, accountPlan = "free", servicePricing = 
       });
       return Response.json(pricing ? [pricing] : []);
     }
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check" ||
+        url.pathname === "/rest/v1/rpc/jevexa_feature_quota_claim" ||
+        url.pathname === "/rest/v1/rpc/jevexa_web_search_claim") {
+      return Response.json({ allowed: true, used: 0, count: 1, remaining: 99 });
+    }
     const result = await handler(url, options, calls);
     if (result) return result;
     assert.fail(`Unexpected request to ${url.pathname}`);
@@ -751,7 +756,7 @@ test("signup does not log Supabase user response data", async () => {
 
 test("signup and OAuth redirects use getCanonicalAuthRedirectUrl() to isolate environments and canonicalize www", async () => {
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
-  assert.match(script, /emailRedirectTo:\s*getCanonicalAuthRedirectUrl\(\)/);
+  assert.match(script, /emailRedirectTo:\s*getAuthEmailRedirectUrl\(\)/);
   assert.equal((script.match(/redirectTo:\s*getCanonicalAuthRedirectUrl\(\)/g) || []).length, 3);
   assert.doesNotMatch(script, /(?:email)?redirectTo:\s*['"]https:\/\/jevexaai\.com['"]/);
 });
@@ -1026,7 +1031,7 @@ test("public support AI uses a guarded Jevexa support prompt and returns the Ope
     const payload = await response.json();
     assert.equal(response.status, 200);
     assert.equal(payload.reply, answer);
-    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls.filter(c => c.url.hostname === "openrouter.ai").length, 1);
   } finally {
     mock.restore();
   }
@@ -4681,7 +4686,7 @@ test("monetization & trust compliance: public pages exist with SEO tags and foot
   assert.match(privacyHtml, /<title>Privacy Policy \| JEVEXA<\/title>/);
   assert.match(termsHtml, /<title>Terms of Service \| JEVEXA<\/title>/);
   assert.match(aboutHtml, /<title>About JEVEXA AI Automation Studio \| JEVEXA<\/title>/);
-  assert.match(contactHtml, /<title>Contact JEVEXA \| JEVEXA<\/title>/);
+  assert.match(contactHtml, /<title>Contact Support & Billing \| JEVEXA<\/title>/);
 
   // Modal backdrop dismissal
   assert.match(scriptCode, /loginModalBackdropTarget/);
@@ -6626,7 +6631,7 @@ test("Mobile UX & Ergonomics: Model & Thinking Selectors, Viewport Safety, Z-Ind
   assert.match(html, /data-value="off"[^>]*data-label="Off"/);
   assert.match(html, /data-value="low"[^>]*data-label="Low"/);
   assert.match(html, /data-value="standard"[^>]*data-label="Medium"/);
-  assert.match(html, /data-value="max"[^>]*data-label="Max \(High\)"/);
+  assert.match(html, /data-value="high"[^>]*data-label="High"/);
   assert.match(html, /id="chatWebSearchBtn"/);
 
   // 2. credits.js: Viewport-aware positioning & portal mounting to guarantee zero clipping
@@ -6798,7 +6803,7 @@ test("Credit system uses shared input estimates and measured settlement paramete
 
   for (const parser of ["Ocr", "Social", "Analytics", "Workflow", "DataClean"]) {
     const body = workerJs.split("function parse" + parser + "Payload(")[1].split("\n}")[0];
-    assert.match(body, /estimatedTokens = estimateTokens\(/);
+    assert.match(body, /estimatedTokens = (?:Math\.max\(\d+, )?estimateTokens\(/);
   }
   assert.doesNotMatch(workerJs, /platformWeight|timeframeMultiplier|stepFactor|opMultiplier/);
 
@@ -7076,7 +7081,7 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
 
   // 1. Stats Grid: Rendered defaults never stuck at 0
-  assert.match(html, /<span class="stat-number" data-count="3">3<\/span>[\s\S]*?<span class="stat-label">Free Guest Tries per AI Preview<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="3">3<\/span>[\s\S]*?<span class="stat-label">Free Guest Tries — AI Chat &amp; Content<\/span>/);
   assert.match(html, /<span class="stat-number" data-count="20">20<\/span>[\s\S]*?<span class="stat-label">% Annual Plan Saving<\/span>/);
   assert.match(html, /<span class="stat-number" data-count="24">24<\/span>[\s\S]*?<span class="stat-label">Hour Email Support Response/);
   assert.doesNotMatch(html, /<span class="stat-label">AI Tools<\/span>/);
@@ -8043,9 +8048,9 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
     assert.equal(analyticsRes.status, 200);
 
     assert.deepEqual(reservedEstimates, [
-      { service: "document_ocr", tokens: Math.ceil("Invoice 100 Total 4800".length / 4) },
-      { service: "social_assistant", tokens: 3 },
-      { service: "business_analytics", tokens: Math.ceil(JSON.stringify({revenue:1000, expenses:400}).length / 4) }
+      { service: "document_ocr", tokens: 6600 },
+      { service: "social_assistant", tokens: 1603 },
+      { service: "business_analytics", tokens: Math.ceil(JSON.stringify({revenue:1000, expenses:400}).length / 4) + 1800 }
     ]);
   } finally {
     mock.restore();

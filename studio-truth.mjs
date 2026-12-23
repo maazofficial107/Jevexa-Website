@@ -36,9 +36,9 @@ export const BILLING_COPY = Object.freeze({
   subscriptionTermsSummary:
     "Subscriptions renew automatically until canceled. Credits refresh monthly, including on annual plans. Monthly credits reset each billing cycle; unused credits do not roll over.",
   boostOneTimeSummary:
-    "One-time purchase — no auto-renewal. Plan credits are used first; Boost credits are spent after plan credits and stay available while your account is active.",
+    "One-time purchase — no auto-renewal. Plan credits are used first; Boost credits are spent after plan credits and stay available while your account is active. Boost is non-refundable once delivered, except billing errors or where law requires.",
   boostRulesCompact:
-    "One-time payment — no auto-renewal. Boost credits are spent after plan credits, stay available while your account is active, and support is at support@jevexaai.com."
+    "One-time payment — no auto-renewal. Boost credits are spent after plan credits, stay available while your account is active, and are non-refundable once delivered (except billing errors/law). Support: support@jevexaai.com."
 });
 
 export const BOOST_PACKS = Object.freeze({

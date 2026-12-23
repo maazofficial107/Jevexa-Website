@@ -340,11 +340,30 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
     const message = document.getElementById('upgradeModalMessage');
     const planLabel = document.getElementById('upgradeModalPlan');
     const plansLink = document.getElementById('upgradeModalPlans');
-    const normalizedPlan = (plan || 'lite').toLowerCase().trim();
+    let normalizedPlan = (plan || 'lite').toLowerCase().trim();
+    // Earning fix: never upsell a plan the user already has (or a downgrade).
+    // Credit-balance / limit hits resolve to the next tier up from the
+    // persisted current plan; Ultra users get a one-time Boost instead.
+    const planOrder = ['free', 'lite', 'pro', 'max', 'ultra'];
+    const planAlias = { starter: 'lite', business: 'max', welcome: 'free' };
+    normalizedPlan = planAlias[normalizedPlan] || normalizedPlan;
+    let currentPlan = 'free';
+    try { currentPlan = (localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase().trim(); } catch (_) {}
+    currentPlan = planAlias[currentPlan] || currentPlan;
+    const isCreditHit = /credits?\b/i.test(feature || '');
+    const currentIdx = planOrder.indexOf(currentPlan);
+    if (currentIdx >= 0 && planOrder.indexOf(normalizedPlan) <= currentIdx) {
+        normalizedPlan = planOrder[Math.min(currentIdx + 1, planOrder.length - 1)];
+    }
+    if (isCreditHit && currentIdx >= 0 && planOrder.indexOf(normalizedPlan) > currentIdx + 1) {
+        normalizedPlan = planOrder[currentIdx + 1];
+    }
+    const boostLink = document.getElementById('upgradeModalBoost');
+    if (boostLink) boostLink.hidden = !isCreditHit;
     const pricingPlanKey = normalizedPlan === 'max' ? 'business' : (normalizedPlan === 'starter' ? 'lite' : normalizedPlan);
     modal.returnFocusElement = returnFocusElement;
     modal.dataset.requiredPlan = normalizedPlan;
-    const cleanPlan = plan || 'Lite';
+    const cleanPlan = normalizedPlan.charAt(0).toUpperCase() + normalizedPlan.slice(1);
     if (title) title.textContent = `Unlock ${feature}`;
     const paymentsPaused = window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false;
     if (message) {
@@ -356,9 +375,15 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
         } else if (/web\s*search/i.test(feature || '')) {
             message.textContent = 'Live Web Search is locked on your current plan: Pro ($15/mo · 15 searches/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day; +2 credits/search).' + pauseSuffix;
         } else if (/thinking/i.test(feature || '')) {
-            message.textContent = (normalizedPlan === 'max'
-                ? 'High / Max thinking depth requires Max ($29/mo) or Ultra ($49/mo).'
+            message.textContent = (normalizedPlan === 'ultra'
+                ? 'Max thinking depth requires Ultra ($49/mo). High thinking is included on Max ($29/mo).'
+                : normalizedPlan === 'max'
+                ? 'High thinking depth requires Max ($29/mo) or Ultra ($49/mo).'
                 : 'Low and Medium thinking depth requires Pro ($15/mo), Max ($29/mo), or Ultra ($49/mo).') + pauseSuffix;
+        } else if (isCreditHit) {
+            message.textContent = (currentPlan === 'ultra'
+                ? 'You are on Ultra, our highest plan. Add a one-time Boost top-up to keep working — no subscription change, no auto-renewal.'
+                : `Your credit balance is too low for this run. Upgrade to ${cleanPlan} for a bigger monthly allowance, or add a one-time Boost top-up (from $5, no auto-renewal).`) + pauseSuffix;
         } else {
             message.textContent = `Jevexa ${cleanPlan} unlocks ${feature} and higher engine capacity in your AI workspace.` + pauseSuffix;
         }
@@ -373,7 +398,14 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
         }
     }
     if (plansLink) {
-        plansLink.setAttribute('href', `/pricing?plan=${encodeURIComponent(pricingPlanKey)}`);
+        if (isCreditHit && currentPlan === 'ultra') {
+            plansLink.setAttribute('href', '/checkout?pack=standard');
+            plansLink.textContent = 'Top up with Boost';
+            if (boostLink) boostLink.hidden = true;
+        } else {
+            plansLink.setAttribute('href', `/pricing?plan=${encodeURIComponent(pricingPlanKey)}`);
+            plansLink.textContent = 'View Plans & Upgrade';
+        }
     }
     modal.hidden = false;
     modal.setAttribute('aria-hidden', 'false');
@@ -584,7 +616,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r54-20261224';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r55-20261224';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -624,6 +656,27 @@ const checkoutPattern = /^(?:(lite|pro|max|ultra):(monthly|annual)|pack:(mini|st
 let checkoutFromUrl = new URLSearchParams(location.search).get('checkout');
 if (checkoutPattern.test(checkoutFromUrl)) {
     try { sessionStorage.setItem('jevexa_resume_checkout', checkoutFromUrl); } catch {}
+    try {
+        localStorage.setItem('jevexa_resume_checkout', checkoutFromUrl);
+        localStorage.setItem('jevexa_resume_checkout_ts', String(Date.now()));
+    } catch {}
+} else {
+    // Email-verification links open in a new tab/app where sessionStorage is
+    // empty; restore a recent intent from localStorage (24h expiry).
+    try {
+        const savedIntent = localStorage.getItem('jevexa_resume_checkout');
+        const savedTs = Number(localStorage.getItem('jevexa_resume_checkout_ts') || '0');
+        if (checkoutPattern.test(savedIntent) && Date.now() - savedTs < 24 * 60 * 60 * 1000) {
+            checkoutFromUrl = savedIntent;
+            sessionStorage.setItem('jevexa_resume_checkout', savedIntent);
+        }
+    } catch {}
+}
+function getAuthEmailRedirectUrl() {
+    const base = getCanonicalAuthRedirectUrl();
+    return checkoutPattern.test(checkoutFromUrl)
+        ? base + '/?checkout=' + encodeURIComponent(checkoutFromUrl)
+        : base;
 }
 
 // [fix-2026-12-23:checkout-plan-summary:start]
@@ -636,7 +689,17 @@ const JEVEXA_CHECKOUT_PLAN_CATALOG = Object.freeze({
     max: Object.freeze({ name: 'Max', credits: '7,500', monthlyPrice: '$29.00/month', annualPrice: '$278.00/year' }),
     ultra: Object.freeze({ name: 'Ultra', credits: '15,000', monthlyPrice: '$49.00/month', annualPrice: '$470.00/year' })
 });
+const JEVEXA_CHECKOUT_PACK_CATALOG = Object.freeze({
+    mini: Object.freeze({ name: 'Mini Boost', credits: '750', price: '$5.00' }),
+    standard: Object.freeze({ name: 'Standard Boost', credits: '2,000', price: '$10.00' }),
+    power: Object.freeze({ name: 'Power Boost', credits: '5,500', price: '$25.00' })
+});
 function getCheckoutPlanSummaryText(intent) {
+    const packMatch = /^pack:(mini|standard|power)$/.exec(typeof intent === 'string' ? intent : '');
+    if (packMatch) {
+        const pack = JEVEXA_CHECKOUT_PACK_CATALOG[packMatch[1]];
+        return `${pack.name} — One-time · ${pack.price} · ${pack.credits} top-up credits · no subscription, no auto-renewal`;
+    }
     const match = /^(lite|pro|max|ultra):(monthly|annual)$/.exec(typeof intent === 'string' ? intent : '');
     if (!match) return '';
     const plan = JEVEXA_CHECKOUT_PLAN_CATALOG[match[1]];
@@ -672,6 +735,7 @@ function resumePolarCheckout() {
     }
     resumingCheckout = true;
     try { sessionStorage.removeItem('jevexa_resume_checkout'); } catch {}
+    try { localStorage.removeItem('jevexa_resume_checkout'); localStorage.removeItem('jevexa_resume_checkout_ts'); } catch {}
     location.replace(match[3] ? '/checkout?pack=' + match[3] + '&resume=1' : '/checkout?plan=' + match[1] + '&cycle=' + match[2] + '&resume=1');
     return true;
 }
@@ -1680,7 +1744,7 @@ async function loginWithEmail() {
                             const { error: resendErr } = await supabaseClient.auth.resend({
                                 type: 'signup',
                                 email,
-                                options: { emailRedirectTo: getCanonicalAuthRedirectUrl() }
+                                options: { emailRedirectTo: getAuthEmailRedirectUrl() }
                             });
                             if (resendErr) throw resendErr;
                             showAuthMessage('Verification email sent! Please check your inbox and spam folder.', 'success');
@@ -1774,7 +1838,7 @@ async function createAccountWithEmail() {
                         full_name: name,
                         name: name
                     },
-                    emailRedirectTo: getCanonicalAuthRedirectUrl()
+                    emailRedirectTo: getAuthEmailRedirectUrl()
                 }
             }),
             15000,
@@ -3115,7 +3179,13 @@ function openSettingsView(user) {
             <div class="settings-stats"><div><small>Current balance</small><strong id="settingsBalance">…</strong></div><div><small>Monthly allowance</small><strong id="settingsAllowance">…</strong></div></div>
             <p class="jv-wallet-plan settings-muted">Current plan: <strong id="settingsPlanName">${escape(persistedPlan || 'Free')}</strong></p>
             <p id="settingsCreditStatus" class="settings-muted">Loading credit balance…</p>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">${action('Refresh balance','refresh-credits',true)}${action('Manage Subscription','manage-billing',false)}</div>`,'jv-wallet-card')}
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">${action('Refresh balance','refresh-credits',true)}${(() => {
+              const rawPlan = String(persistedPlan || 'Free').toLowerCase();
+              const nextPlan = { free: 'lite', lite: 'pro', starter: 'pro', pro: 'max', max: 'ultra', business: 'ultra' }[rawPlan];
+              const upgrade = nextPlan ? `<a class="settings-action-btn" href="/checkout?plan=${nextPlan}&cycle=monthly" style="text-decoration:none;display:inline-flex;align-items:center;">Upgrade to ${nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)}</a>` : `<a class="settings-action-btn" href="/checkout?pack=standard" style="text-decoration:none;display:inline-flex;align-items:center;">Top up with Boost</a>`;
+              const manage = rawPlan === 'free' ? '' : action('Manage Subscription','manage-billing',false);
+              return upgrade + manage;
+            })()}</div>`,'jv-wallet-card')}
           ${document.querySelector('#pricing .boost-packs')?.outerHTML || ''}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
@@ -5046,7 +5116,7 @@ const JEVEXA_PLANS = {
         const emailInput = document.getElementById('activationEmail');
         const statusEl = document.getElementById('activationStatus');
         if (titleEl) titleEl.textContent = `Buy ${planMeta.name} (${cycle === 'yearly' ? 'Annual' : 'Monthly'})`;
-        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${formatPackagePrice(displayTotal, cycle === 'yearly')}${cycle === 'yearly' ? '/yr' : '/mo'} (${cycle === 'yearly' ? (Number(creditsLabel.replace(/,/g, '')) * 12).toLocaleString('en-US') : creditsLabel} credits · recurring subscription).`;
+        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${formatPackagePrice(displayTotal, cycle === 'yearly')}${cycle === 'yearly' ? '/yr' : '/mo'} (${creditsLabel} credits/month, reset monthly${cycle === 'yearly' ? ` (${(Number(creditsLabel.replace(/,/g, '')) * 12).toLocaleString('en-US')} over a year, not upfront)` : ''} · recurring subscription).`;
         if (planInput) planInput.value = normalizedPlan;
         if (cycleInput) cycleInput.value = cycle;
         if (checkoutLink) checkoutLink.href = `/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${billingParam}`;
@@ -5534,14 +5604,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r54-20261224', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r54-20261224', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r54-20261224', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r54-20261224', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r54-20261224', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r54-20261224', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r54-20261224', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r54-20261224', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r55-20261224', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r55-20261224', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r55-20261224', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r55-20261224', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r55-20261224', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r55-20261224', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r55-20261224', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r55-20261224', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

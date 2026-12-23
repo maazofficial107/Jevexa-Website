@@ -10,7 +10,7 @@
             const resetLine = copy.monthlyCreditReset || 'Monthly credits reset each billing cycle; unused credits do not roll over.';
             const subPaymentLine = copy.subscriptionTermsSummary || ('Subscriptions renew automatically until canceled. Credits refresh monthly, including on annual plans. ' + resetLine);
             const boostPaymentLine = copy.boostOneTimeSummary || 'One-time purchase — no auto-renewal. Plan credits are used first; Boost credits are spent after plan credits and stay available while your account is active.';
-            const boostRulesLine = copy.boostRulesCompact || 'One-time payment — no auto-renewal. Boost credits are spent after plan credits, stay available while your account is active, and support is at support@jevexaai.com.';
+            const boostRulesLine = copy.boostRulesCompact || 'One-time payment — no auto-renewal. Boost credits are spent after plan credits, stay available while your account is active, and are non-refundable once delivered (except billing errors/law). Support: support@jevexaai.com.';
             const pendingTelemetry = [];
             const track = (event, detail = {}) => {
                 try {
@@ -83,6 +83,9 @@
             const boostRulesItemEl = document.getElementById('summaryBoostRulesItem');
             const defaultPageTitle = pageTitleEl?.innerHTML || 'Plan Summary &amp; <span class="gradient-text">Checkout</span>';
             let busy = false;
+            let hasSession = null;
+            const invalidPlan = params.has('plan') && !Object.hasOwn(plans, params.get('plan')) && !['starter','business'].includes(params.get('plan'));
+            let intentConfirmed = !invalidPlan && !invalidPack;
             let switcherOpen = false;
             function syncSwitcherUi() {
                 setHidden(planSwitcherEl, !switcherOpen);
@@ -135,11 +138,11 @@
                     text('summaryTotalLabel', 'One-time price');
                     text('summaryTotalPrice', '$' + (pack.cents / 100).toFixed(2));
                     text('summaryRenewalNote', 'No auto-renewal');
-                    button.disabled = !ready || busy;
+                    button.disabled = !ready || busy || !intentConfirmed;
                     button.setAttribute('aria-disabled', String(button.disabled));
                     button.hidden = false;
                     button.style.display = 'inline-flex';
-                    button.textContent = !ready ? 'Coming soon' : busy ? 'Opening Polar…' : 'Continue to Polar';
+                    button.textContent = !ready ? 'Coming soon' : busy ? 'Opening Polar…' : hasSession === false ? 'Sign in / create account to continue' : 'Continue to Polar';
                     free.hidden = true;
                     free.style.display = 'none';
                     return;
@@ -187,17 +190,17 @@
                 text('summaryTotalPrice', '$' + price.toFixed(2) + (paid ? annual ? '/yr' : '/mo' : ''));
                 text('summaryRenewalNote', paid ? 'Renews ' + (annual ? 'annually' : 'monthly') +
                     ' · ~PKR ' + fmt(Math.round(price * 280)) + ' estimated, before tax' : 'No card required');
-                button.disabled = !ready || !paid || busy;
+                button.disabled = !ready || !paid || busy || !intentConfirmed;
                 button.setAttribute('aria-disabled', String(button.disabled));
                 button.hidden = !paid;
                 button.style.display = paid ? 'inline-flex' : 'none';
-                button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : 'Continue to Polar';
+                button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Sign in / create account to continue' : 'Continue to Polar';
                 free.hidden = paid && ready;
                 free.style.display = free.hidden ? 'none' : 'inline-flex';
             }
             function selectPlan(nextKey, nextCycle, source = 'tabs') {
                 const clearedPack = Boolean(pack);
-                if (Object.hasOwn(plans, nextKey)) key = nextKey;
+                if (Object.hasOwn(plans, nextKey)) { key = nextKey; intentConfirmed = true; }
                 if (nextCycle === 'monthly' || nextCycle === 'annual') cycle = nextCycle;
                 if (clearedPack) {
                     packKey = null;
@@ -208,8 +211,16 @@
                 render();
                 track('checkout_plan_selected', { plan: key, cycle, source });
             }
-            if (invalidPack) {
-                show('Choose a valid Boost pack on the pricing page, or switch to a subscription plan.');
+            if (invalidPack || invalidPlan) {
+                show('That checkout link was not valid, so nothing is selected for payment yet. Choose a valid plan or valid Boost pack below to continue.');
+            }
+            if (client) {
+                client.auth.getSession().then(({ data }) => {
+                    hasSession = Boolean(data?.session?.access_token);
+                    render();
+                }).catch(() => { hasSession = false; render(); });
+            } else {
+                hasSession = false;
             }
             choices.forEach(el => el.addEventListener('click', () => {
                 if (el.dataset.checkoutPlan) selectPlan(el.dataset.checkoutPlan, cycle, 'tabs');
@@ -262,7 +273,7 @@
                     if (!access) {
                         track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'auth_redirect' });
                         try { sessionStorage.setItem('jevexa_resume_checkout', pack ? 'pack:' + packKey : key + ':' + cycle); } catch {}
-                        location.assign('/login?checkout=' + encodeURIComponent(pack ? 'pack:' + packKey : key + ':' + cycle));
+                        location.assign('/signup?checkout=' + encodeURIComponent(pack ? 'pack:' + packKey : key + ':' + cycle));
                         return;
                     }
                     show('Creating your secure checkout…');
@@ -275,7 +286,7 @@
                     if (res.status === 409 && (data.code === 'plan_change_via_portal' || data.code === 'subscription_already_active')) {
                         // Existing subscriber: plan changes happen in the Polar
                         // customer portal — never a duplicate subscription.
-                        track('checkout_returned', { plan: key, cycle, outcome: data.code });
+                        track('checkout_returned', { plan: key, cycle, outcome: (['success','cancelled','error','unavailable','auth_redirect'].includes(data.code) ? data.code : 'unavailable') });
                         show(data.message || data.error || 'You already have an active subscription. Manage or change your plan in the billing portal.');
                         let portalBtn = document.getElementById('checkoutPortalBtn');
                         if (!portalBtn) {
@@ -297,7 +308,7 @@
                                 });
                                 const portalData = await portalRes.json().catch(() => ({}));
                                 const portalUrl = portalData.portalUrl || portalData.url;
-                                if (!portalRes.ok || !portalUrl || !/^https:\/\/[^/]*polar\.sh\//.test(portalUrl))
+                                if (!portalRes.ok || !portalUrl || !/^https:\/\/(?:[a-z0-9-]+\.)*polar\.sh\//i.test(portalUrl))
                                     throw new Error(portalData.error || 'Could not open the billing portal. Please retry.');
                                 location.assign(portalUrl);
                             } catch (portalError) {

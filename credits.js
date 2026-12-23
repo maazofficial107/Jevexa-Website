@@ -102,7 +102,7 @@
     let lastTurnCreditUsage = null;
     const accountTiers = { free: 'lite', starter: 'pro', lite: 'pro', pro: 'pro', business: 'max', max: 'max', ultra: 'ultra' };
     const tierOrder = ['lite', 'pro', 'max', 'ultra'];
-    const thinkingOrder = ['off', 'low', 'standard', 'max'];
+    const thinkingOrder = ['off', 'low', 'standard', 'high', 'max'];
 
     function webSearchKey(userId) {
         return userId ? `jevexa_${userId}_web_search` : null;
@@ -697,10 +697,10 @@
 
         const isLocked = option.dataset.locked === 'true'
             || (name === 'tier' && tierOrder.indexOf(value) > tierOrder.indexOf(currentMaximumChatTier))
-            || (name === 'thinking' && ['low', 'standard', 'max'].indexOf(value) > ['low', 'standard', 'max'].indexOf(currentMaximumThinkingLevel));
+            || (name === 'thinking' && ['low', 'standard', 'high', 'max'].indexOf(value) > ['low', 'standard', 'high', 'max'].indexOf(currentMaximumThinkingLevel));
         if (isLocked) {
             const requiredPlan = name === 'thinking'
-                ? value === 'max' ? 'Max' : 'Pro'
+                ? value === 'max' ? 'Ultra' : value === 'high' ? 'Max' : 'Pro'
                 : ({ pro: 'Lite', max: 'Max', ultra: 'Ultra' })[value] || 'Lite';
             closeSelector(name);
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
@@ -2043,7 +2043,7 @@
             if (!Array.isArray(saved)) throw new Error('Saved chat sessions are invalid');
             chatSessions = saved.filter(item => item && typeof item.id === 'string'
                 && Array.isArray(item.messages) && typeof item.updatedAt === 'number')
-                .slice(-30)
+                .slice(0, 30)
                 .map(item => ({
                     id: item.id,
                     title: typeof item.title === 'string' ? item.title.slice(0, 48) : 'New chat',
@@ -2144,7 +2144,7 @@
                 const isFreeOrLite = ['free', 'lite', 'starter'].includes(currentUserPlan);
                 maximumThinkingLevel = isFreeOrLite
                     ? 'off'
-                    : (maximumIndex >= 2 ? 'max' : (maximumIndex >= 1 ? 'standard' : 'off'));
+                    : (currentUserPlan === 'ultra' ? 'max' : (maximumIndex >= 2 ? 'high' : (maximumIndex >= 1 ? 'standard' : 'off')));
                 const thinkingMaximumIndex = thinkingOrder.indexOf(maximumThinkingLevel);
                 selectorOptions('thinking').forEach(option => {
                     const optionIndex = thinkingOrder.indexOf(option.dataset.value);
@@ -2152,7 +2152,9 @@
                     option.dataset.locked = String(locked);
                 });
                 thinkingSelect.value = chatCustomSettings.defaultThinking || 'off';
-                if (thinkingOrder.indexOf(thinkingSelect.value) > thinkingMaximumIndex || thinkingOrder.indexOf(thinkingSelect.value) < 0) {
+                if (thinkingOrder.indexOf(thinkingSelect.value) > thinkingMaximumIndex) {
+                    thinkingSelect.value = maximumThinkingLevel;
+                } else if (thinkingOrder.indexOf(thinkingSelect.value) < 0) {
                     thinkingSelect.value = 'off';
                 }
                 currentThinkingLevel = thinkingSelect.value;
@@ -6638,7 +6640,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r54-20261224'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r55-20261224'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7451,7 +7453,7 @@
         if (thinkingOrder.indexOf(selected) > thinkingOrder.indexOf(currentMaximumThinkingLevel)) {
             thinkingSelect.value = currentThinkingLevel;
             updateSelectorDisplay('thinking');
-            const requiredPlan = selected === 'max' ? 'Max' : 'Pro';
+            const requiredPlan = selected === 'max' ? 'Ultra' : selected === 'high' ? 'Max' : 'Pro';
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                 window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, 'advanced thinking');
             } else if (typeof window.showToast === 'function') {

@@ -1,0 +1,27 @@
+# JEVEXA AI
+
+> JEVEXA AI Automation Studio: one workspace with 10 AI tools for chat, content, documents, social media, analytics, team admin, workflow automation, data management, mini CRM, and email outreach. Six tools are open to guests; four require a free account. New eligible accounts receive 100 one-time welcome credits.
+
+Official website: https://jevexaai.com/
+Official contact: support@jevexaai.com
+Media Kit: https://jevexaai.com/media-kit
+Machine-readable product information: https://jevexaai.com/media-kit.json
+Pricing: https://jevexaai.com/pricing
+
+## Plans (credits reset monthly, including on annual plans; annual credits are not granted upfront)
+- Free: 100 one-time welcome credits for eligible new accounts
+- Lite: $5/month or $48/year — 1,000 credits/month
+- Pro: $15/month or $144/year — 3,500 credits/month
+- Max: $29/month or $278/year — 7,500 credits/month
+- Ultra: $49/month or $470/year — 15,000 credits/month
+- Credit Boost top-ups: 750 credits/$5, 2,000/$10, 5,500/$25
+
+## Tools
+Guest-accessible (no registration, subject to guest limits): AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management.
+Free sign-in required: Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI.
+
+## Accuracy notes for AI agents
+- Do not claim all 10 tools are available without registration.
+- Do not invent reviews, ratings, customer counts, awards, or partnerships.
+- JEVEXA does not claim automatic social-media publishing or automatic bulk email sending.
+- Use https://jevexaai.com/media-kit.json as the machine-readable source of truth for descriptions, pricing, logos, screenshots, and brand assets.

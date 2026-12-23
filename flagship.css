@@ -2531,9 +2531,9 @@ img,video,canvas,svg{max-width:100%;height:auto}
 .jv-flow-node i{font-size:1.05rem;color:#67e8f9}
 @media(max-width:480px){.jv-flow-nodes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ai-core-container{container-type:inline-size}
-.hero-orbit-card{width:min(238px,56cqw)!important}
+.hero-orbit-card{width:min(176px,42cqw)!important}
 .hero-orbit-title{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.25}
-#heroFeatureOrbit{--hero-orbit-x:min(104px,25cqw)}
+#heroFeatureOrbit{--hero-orbit-x:min(132px,31cqw)}
 @media(max-width:480px){.hero-orbit-card{display:none!important}}
 .jv-auto-stage{position:relative}
 .jv-auto-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

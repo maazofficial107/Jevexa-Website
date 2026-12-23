@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r62-20261224";
+const ASSET_VERSION = "r63-20261224";
 
 async function loadEsbuild() {
   const candidates = [
@@ -53,7 +53,7 @@ function stagePublicSite() {
     "pricing", "privacy-policy", "disclaimer", "refund-policy", "security", "service-delivery-policy", "terms", "media-kit"];
   const files = [
     ...fixedPages.map(page => `${page}.html`),
-    "site.webmanifest", "robots.txt", "sitemap.xml", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
+    "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
       "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "flagship-anim.min.css"].map(name => `assets/${name}`),

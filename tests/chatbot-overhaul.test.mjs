@@ -10,7 +10,7 @@ const userId = "22222222-2222-4222-8222-222222222222";
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-anon",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
 
@@ -252,7 +252,7 @@ test("Phase 2: Real-time SSE token streaming settles credits on completion and r
   }
 });
 
-test("Phase 3: Groq full 4-model failover chain reaches alternate models then falls through to Gemini & OpenRouter", async () => {
+test("Phase 3: Groq gpt-oss failover chain (enterprise llama models removed) then falls through to Gemini & OpenRouter", async () => {
   const groqModelsTried = [];
   const geminiModelsTried = [];
   const originalFetch = globalThis.fetch;
@@ -294,7 +294,7 @@ test("Phase 3: Groq full 4-model failover chain reaches alternate models then fa
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.reply, "Recovered on Gemini 3.1 Flash-Lite!");
-    assert.equal(groqModelsTried.length, 4, "Groq must try primary, fallback, and both alternate models");
+    assert.equal(groqModelsTried.length, 2, "Groq must try gpt-oss primary and fallback only");
     assert.equal(groqModelsTried[0], "openai/gpt-oss-120b");
     assert.equal(groqModelsTried[1], "openai/gpt-oss-20b");
     assert.equal(geminiModelsTried.some(p => p.includes("gemini-3.5-flash-lite")), true);

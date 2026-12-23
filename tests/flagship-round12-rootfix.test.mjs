@@ -12,7 +12,7 @@ const EXACT = "Invoice\n1. Blue Notebook - Qty: 1 - Unit Price: Rs 900 - Total: 
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-anon",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production",
   GROQ_API_KEY: "unit-groq",
   GEMINI_API_KEY: "unit-gemini"

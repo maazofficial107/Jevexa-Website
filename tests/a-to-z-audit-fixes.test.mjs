@@ -51,7 +51,7 @@ test("A-to-Z Audit 3: worker.js CRM PATCH 404 on missing row, social release che
     JEVEXA_ENVIRONMENT: "production",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: fakeAnonJwt,
-    SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key-placeholder-1234567890",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     GEMINI_API_KEY: "fake-gemini-key"
   };
 

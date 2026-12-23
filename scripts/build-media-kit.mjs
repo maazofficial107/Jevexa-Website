@@ -174,7 +174,7 @@ const ZIP_FOLDER_BY_ASSET = [
   [/^assets\/guidelines\//, "09-Brand-Guidelines/"],
   [/^assets\/banners\//, "08-Promotional-Banners/"],
   [/^assets\/screenshots\//, "07-Product-Screenshots/"],
-  [/^downloads\/directory-submission-profile\./, "03-Directory-Submission/"]
+  [/^downloads\/directory-submission-profile\.(txt|md|json|csv)$/, "03-Directory-Submission/"]
 ];
 
 export function buildMediaKit(rootDir, distDir) {
@@ -200,6 +200,13 @@ export function buildMediaKit(rootDir, distDir) {
     }
     staged.push(publicRel);
   }
+  // The production worker returns 404 for .md paths (docs-leak guard), so
+  // also stage the Markdown directory profile with a .md.txt alias that
+  // serves as text/plain. The ZIP keeps the proper .md filename.
+  const mdProfile = "media-kit/downloads/directory-submission-profile.md";
+  const mdAlias = mdProfile + ".txt";
+  fs.copyFileSync(path.join(distDir, mdProfile), path.join(distDir, mdAlias));
+  staged.push(mdAlias);
   fs.copyFileSync(path.join(rootDir, "media-kit.json"), path.join(distDir, "media-kit.json"));
   staged.push("media-kit.json");
 
@@ -207,6 +214,7 @@ export function buildMediaKit(rootDir, distDir) {
   const manifestAssets = [];
   for (const rel of staged) {
     if (!rel.startsWith("media-kit/assets/") && !rel.startsWith("media-kit/downloads/")) continue;
+    if (rel.endsWith(".md")) continue; // .md alias (.md.txt) is the served URL
     const buf = fs.readFileSync(path.join(distDir, rel));
     const ext = rel.split(".").pop().toLowerCase();
     const dims = imageDimensions(buf, ext);

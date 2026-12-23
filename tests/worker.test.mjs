@@ -6937,7 +6937,7 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, release soci
     const analyticsReq = makeRequest("/api/analytics/report", {
       body: {
         requestId: "00000000-0000-4000-8000-000000000103",
-        metrics: ["mrr", "churn", "cac", "ltv"],
+        metrics: { mrr: 48500, revenue: 145500, expenses: 61110, growth_spend: 25200, customers: 340, cac: 240, ltv: 1850, churn: 2.1, mom_growth: 14.5 },
         businessType: "saas",
         timeframe: "quarter"
       }
@@ -7535,7 +7535,7 @@ test("Architectural & Service Modernization: (Jevexa AI) removal, edge 304 handl
 
   // 3. E.164 phone formatting & anomaly detection
   assert.match(workerJs, /operations\.formatPhones/);
-  assert.match(workerJs, /str = `\+1\${digits}`/);
+  assert.match(workerJs, /Ambiguous 10-digit phone number/);
   assert.match(workerJs, /Negative monetary value/);
 
   // 4. Edge 304 & bodyless response handling in secureAssetResponse

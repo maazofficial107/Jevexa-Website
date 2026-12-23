@@ -297,7 +297,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
   assert.ok(publishedMatches.some((d) => /^Oct /.test(d)), "Blog should start in October");
   assert.ok(publishedMatches.some((d) => /^Nov /.test(d)), "Blog should span November");
   assert.ok(publishedMatches.some((d) => /^Dec /.test(d)), "Blog should continue in December");
-  assert.match(sitemapXml, /<lastmod>2026-10-/);
+  assert.match(sitemapXml, /<lastmod>2026-12-10<\/lastmod>/); // blog lastmod = dateModified (r54)
 
   // #21 Security plain-language rewrite + collapsible technical details
   assert.match(securityHtml, /class="security-tech-details"/);

@@ -81,10 +81,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r53-20261223" media="print" fetchpriority="high" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r53-20261223" media="print" fetchpriority="low" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r53-20261223&amp;chat=5" media="print" fetchpriority="low" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r53-20261223"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r53-20261223"><link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r53-20261223"></noscript></head>
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r54-20261224" media="print" fetchpriority="high" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r54-20261224" media="print" fetchpriority="low" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r54-20261224&amp;chat=5" media="print" fetchpriority="low" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r54-20261224"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r54-20261224"><link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r54-20261224"></noscript></head>
 
 <body data-page="home" class="flagship-home">
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -1871,7 +1871,7 @@
                                         </div>
                                     </div>
                                     <div class="manual-field">
-                                        <label for="analyticsInputExpenses">Monthly Expenses / COGS</label>
+                                        <label for="analyticsInputExpenses">Monthly Expenses / COGS (excluding growth spend)</label>
                                         <div class="input-with-symbol">
                                             <span class="input-currency-symbol">$</span>
                                             <input type="number" id="analyticsInputExpenses" class="crm-input" placeholder="20370" min="0" step="any" />
@@ -1881,7 +1881,7 @@
                                         <label for="analyticsInputAdSpend">Growth / Operations Spend</label>
                                         <div class="input-with-symbol">
                                             <span class="input-currency-symbol">$</span>
-                                            <input type="number" id="analyticsInputAdSpend" class="crm-input" placeholder="8500" min="0" step="any" />
+                                            <input type="number" id="analyticsInputAdSpend" class="crm-input" placeholder="8400" min="0" step="any" />
                                         </div>
                                     </div>
                                     <div class="manual-field">
@@ -1958,7 +1958,7 @@
                         </div>
                         <div class="analytics-kpi-card glass">
                             <span class="kpi-label">Net Profit Margin</span>
-                            <strong class="kpi-val" id="analyticsMetricMargin">58.1%</strong>
+                            <strong class="kpi-val" id="analyticsMetricMargin">40.7%</strong>
                             <span class="kpi-trend positive" id="analyticsTrendMargin"><i class="fas fa-shield"></i> Healthy</span>
                         </div>
                         <div class="analytics-kpi-card glass">
@@ -2897,7 +2897,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r53-20261223"></script>
+            <script defer src="/assets/js/boost.min.js?v=r54-20261224"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2>Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -2929,7 +2929,7 @@
             <div class="glass" style="margin:24px auto; padding:20px 24px; border-radius:14px; max-width:860px;">
                     <h3 style="margin-bottom:8px;">What credits get you</h3>
                     <p style="color:var(--text-secondary); line-height:1.65;"><strong>1 credit = 1,000 tokens</strong> · Core 1.0x · Pro 2.5x · Deep Reasoning 8.0x · minimum 0.1 credit per successful run · web search +2 credits · image +2 · document +1.<br>
-                    <strong>Usage examples (actual length varies):</strong> 100 welcome credits = 100,000 Core tokens — roughly 100 short Core replies of about 1,000 tokens each (input + output) before add-ons. Lite's 1,000 credits/month = 1,000,000 Core tokens, or about 400 such replies on the Pro engine (2.5 credits each) and about 125 on Deep Reasoning (8 credits each), before search/image/document add-ons. Failed runs cost 0 credits.</p>
+                    <strong>Usage examples (actual length varies):</strong> 100 welcome credits = 100,000 Core tokens — roughly 100 short Core replies of about 1,000 tokens each (input + output) before add-ons. Lite's 1,000 credits/month = 1,000,000 Core tokens, or about 400 such replies on the Pro engine (2.5 credits each), before search/image/document add-ons. Deep Reasoning (8.0x) is Max/Ultra only: Max's 7,500 credits/month = about 937 such Deep Reasoning replies (8 credits each), before add-ons. Failed runs cost 0 credits.</p>
                 </div>
                 <p class="pricing-terms">Subscriptions renew automatically until canceled. Credits reset monthly, including on annual plans. Eligible purchases follow our <a href="/refund-policy" style="color:var(--cyan); text-decoration:underline;">7-day refund policy</a> (less than 10% of the monthly allowance used) and <a href="/service-delivery-policy" style="color:var(--cyan); text-decoration:underline;">Service Delivery Policy</a>. <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Compare full pricing matrix →</a></p>
                 <p class="pricing-internal-links">Compare <a href="/pricing">JEVEXA plans &amp; credits</a> · read <a href="/blog/understanding-jevexa-credits">how JEVEXA credits work</a> · try <a href="/tools/workflow-automation">Workflow Automation</a> · <a href="/contact">contact JEVEXA support</a>.</p>
@@ -3315,7 +3315,7 @@
                         <label for="newsletterEmail" class="newsletter-label">Get automation tips &amp; product updates</label>
                         <div class="newsletter-row"><input id="newsletterEmail" type="email" placeholder="you@company.com" autocomplete="email" required aria-label="Email for newsletter"><button type="submit" class="btn btn-primary" aria-label="Subscribe"><i class="fas fa-arrow-right"></i></button></div>
                         <p id="newsletterStatus" class="newsletter-status" role="status" aria-live="polite" hidden></p>
-                        <p class="newsletter-note">No spam. Unsubscribe anytime.</p>
+                        <p class="newsletter-note">No spam. Unsubscribe anytime by emailing support@jevexaai.com.</p>
                     </form>
                 </div>
                 <div class="footer-links">
@@ -4263,10 +4263,10 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/studio-truth.min.js?v=r53-20261223"></script>
- <script defer src="/assets/js/script.min.js?v=r53-20261223"></script>
- <script defer src="/assets/js/credits.min.js?v=r53-20261223&amp;chat=4"></script>
- <script defer src="/assets/js/content.min.js?v=r53-20261223"></script>
+ <script defer src="/assets/js/studio-truth.min.js?v=r54-20261224"></script>
+ <script defer src="/assets/js/script.min.js?v=r54-20261224"></script>
+ <script defer src="/assets/js/credits.min.js?v=r54-20261224&amp;chat=4"></script>
+ <script defer src="/assets/js/content.min.js?v=r54-20261224"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4620,7 +4620,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r53-20261223"></script>
+<script defer src="/assets/js/premium.min.js?v=r54-20261224"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4668,8 +4668,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r53-20261223"></script>
-<script defer src="/assets/js/support.min.js?v=r53-20261223"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r54-20261224"></script>
+<script defer src="/assets/js/support.min.js?v=r54-20261224"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

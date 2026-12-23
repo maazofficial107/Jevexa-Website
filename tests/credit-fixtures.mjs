@@ -19,6 +19,12 @@ export function guestGuard(hostname = "jevexa.test") {
     if (url.hostname === "challenges.cloudflare.com") {
       return Response.json({success: true, action: "chat", hostname});
     }
+    if (url.pathname.endsWith("/jevexa_guest_release")) {
+      const {p_hash, p_tool} = JSON.parse(options.body);
+      const counts = buckets.get(p_hash);
+      if (counts && counts[p_tool] > 0) counts[p_tool]--;
+      return Response.json({ok: true, released: true});
+    }
     if (url.pathname.endsWith("/jevexa_guest_limit")) {
       const {p_hash, p_tool} = JSON.parse(options.body);
       assert.match(p_hash, /^[0-9a-f]{64}$/);

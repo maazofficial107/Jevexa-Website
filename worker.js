@@ -188,10 +188,10 @@ ABOUT JEVEXA:
 
 PRICING (facts — quote exactly):
 - Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Fast / Core Engine (1.0x), thinking OFF, web search disabled, 3 Team Admin seats.
-- Lite: $5 monthly package = 1,000 credits (annual package $48 = 12,000 credits, 20% off). Unlocks Pro Engine (2.5x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
-- Pro: $15 monthly package = 3,500 credits (annual $144 = 42,000 credits, 20% off). Core Engine (1.0x) + Pro Engine (2.5x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +2 credits/search), 15 Team Admin seats.
-- Max: $29 monthly package = 7,500 credits (annual $278 = 90,000 credits, 20% off). Unlocks Deep Reasoning Engine (8.0x), High thinking, Real-Time Web Search (max 50 searches/day, +2 credits/search), 50 Team Admin seats.
-- Ultra: $49 monthly package = 15,000 credits (annual $470 = 180,000 credits, 20% off). Maximum Deep Reasoning, Max thinking depth, Real-Time Web Search (max 150 searches/day, +2 credits/search), 250 Team Admin seats.
+- Lite: $5 monthly package = 1,000 credits (annual $48 = 1,000 credits/month reset monthly, 12,000 over a year not upfront, 20% off). Unlocks Pro Engine (2.5x), thinking OFF, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
+- Pro: $15 monthly package = 3,500 credits (annual $144 = 3,500 credits/month reset monthly, 42,000 over a year not upfront, 20% off). Core Engine (1.0x) + Pro Engine (2.5x), Low/Medium thinking, Real-Time Web Search (max 15 searches/day, +2 credits/search), 15 Team Admin seats.
+- Max: $29 monthly package = 7,500 credits (annual $278 = 7,500 credits/month reset monthly, 90,000 over a year not upfront, 20% off). Unlocks Deep Reasoning Engine (8.0x), High thinking, Real-Time Web Search (max 50 searches/day, +2 credits/search), 50 Team Admin seats.
+- Ultra: $49 monthly package = 15,000 credits (annual $470 = 15,000 credits/month reset monthly, 180,000 over a year not upfront, 20% off). Maximum Deep Reasoning, Max thinking depth, Real-Time Web Search (max 150 searches/day, +2 credits/search), 250 Team Admin seats.
 - AI Chat uses transparent token-weighted billing across Jevexa Core Engine (1.0x), Pro Engine (2.5x), and Deep Reasoning Engine (8.0x), with 1 credit per 1,000 Core tokens and a 0.1 credit minimum, plus attachment surcharges (+2 credits Image, +1 credit PDF, +1 credit ZIP) and +2 credits per completed web search.
 - Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage.
@@ -3720,7 +3720,7 @@ JSON Schema:
   "followup_1": {
     "day": "Day 3",
     "subject": "follow-up subject or Re: initial subject",
-    "body": "quick bump/value-add follow-up: 50-90 words, sharing a brief perspective, social proof or metric"
+    "body": "quick bump/value-add follow-up: 50-90 words, sharing a brief perspective. Do not invent metrics, clients, results or social proof; use only facts supplied by the user"
   },
   "followup_2": {
     "day": "Day 7",
@@ -4157,6 +4157,12 @@ async function readRequestJson(request, maxBytes = 65536, raw = false) {
 async function handleCreditQuote(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
+  if (!/^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "")) {
+    return json({ error: "Please sign in before using AI chat." }, 401);
+  }
+  if (request.headers.get("CF-Connecting-IP") && !allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP"), 60_000, 60)) {
+    return json({ error: "Too many chat requests. Please wait a minute and try again.", code: "rate_limited" }, 429);
+  }
   const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body;
@@ -4290,6 +4296,12 @@ async function handleChat(request, env, ctx) {
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
   if (!geminiApiKey && !groqApiKey && !openRouterApiKey) return json({ error: "AI service is being configured. Please contact support." }, 503);
 
+  if (!/^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "")) {
+    return json({ error: "Please sign in before using AI chat." }, 401);
+  }
+  if (request.headers.get("CF-Connecting-IP") && !allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP"), 60_000, 60)) {
+    return json({ error: "Too many chat requests. Please wait a minute and try again.", code: "rate_limited" }, 429);
+  }
   const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body;
@@ -5867,6 +5879,21 @@ async function guestAllowance(request, env, tool, token, { skipTurnstile = false
   }
 }
 
+// Best-effort release of a claimed guest try when the provider fails
+// before producing any answer. Requires migration 20261224000100
+// (jevexa_guest_release); until the owner applies it this is a no-op and
+// the claimed try simply stays counted — never a bypass.
+async function guestReleaseTry(request, env, tool) {
+  try {
+    const ip = request.headers.get("CF-Connecting-IP");
+    if (!ip) return;
+    const cfg = getSupabaseConfig(env);
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.TURNSTILE_SECRET_KEY + ":guest:" + ip));
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    await callCreditRpc(cfg, "jevexa_guest_release", { p_hash: hash, p_tool: tool });
+  } catch { /* release is best-effort; claim-before-inference is the guard */ }
+}
+
 async function verifyGuestTurnstile(request, env, action, token) {
   const check = await verifyTurnstileGraceful(request, env, token, action);
   if (check.skipped) {
@@ -5958,6 +5985,14 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
 
   const pumpPromise = (async () => {
     let allowanceMs = 0;
+    let claimedTryState = null;
+    let tryReleased = false;
+    const releaseClaimedTry = async () => {
+      if (claimedTryState && !tryReleased) {
+        tryReleased = true;
+        await guestReleaseTry(request, env, "chat");
+      }
+    };
     let providerStart = 0;
     let activeProvider = "";
     let providerResult = null;
@@ -5988,6 +6023,27 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           triesLimit: GUEST_FREE_TRIES_LIMIT,
           remainingTries: 0,
           resetAt: guestTryResetAt(preStatus)
+        });
+        return;
+      }
+
+      // Claim the guest try atomically BEFORE inference so parallel
+      // requests cannot bypass the 3-try limit. Released only if the
+      // provider fails before emitting any token.
+      claimedTryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+      if (claimedTryState.error) {
+        await writeEvent("error", { ...(await claimedTryState.error.json()), status: claimedTryState.error.status, requestId });
+        return;
+      }
+      if (claimedTryState.denied) {
+        await writeEvent("error", {
+          error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
+          code: "guest_limit_reached",
+          status: 403,
+          triesUsed: GUEST_FREE_TRIES_LIMIT,
+          triesLimit: GUEST_FREE_TRIES_LIMIT,
+          remainingTries: 0,
+          resetAt: guestTryResetAt(claimedTryState)
         });
         return;
       }
@@ -6070,8 +6126,12 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         if (providerResult?.ok && providerResult.reply) activeProvider = "OpenRouter";
       }
 
-      if (providerController.signal.aborted || disconnected) return;
+      if (providerController.signal.aborted || disconnected) {
+        if (!providerResult?.emittedTokens) await releaseClaimedTry();
+        return;
+      }
       if (!providerResult?.ok || !providerResult.reply) {
+        if (!providerResult?.emittedTokens) await releaseClaimedTry();
         await writeEvent("error", {
           error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access.",
           status: providerResult?.timedOut ? 504 : 503,
@@ -6080,25 +6140,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         return;
       }
 
-      const tryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
-      if (tryState.error) {
-        await writeEvent("error", { ...(await tryState.error.json()), status: tryState.error.status, requestId });
-        return;
-      }
-      if (tryState.denied) {
-        await writeEvent("error", {
-          error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
-          code: "guest_limit_reached",
-          status: 403,
-          triesUsed: GUEST_FREE_TRIES_LIMIT,
-          triesLimit: GUEST_FREE_TRIES_LIMIT,
-          remainingTries: 0,
-          resetAt: guestTryResetAt(tryState)
-        });
-        return;
-      }
-
-      const triesUsed = tryState.chat;
+      const triesUsed = claimedTryState.chat;
       await writeEvent("done", {
         reply: providerResult.reply,
         guestMode: true,
@@ -6119,6 +6161,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         requestId
       });
     } catch (error) {
+      if (!providerResult?.emittedTokens) await releaseClaimedTry();
       if (!providerController.signal.aborted && !disconnected) {
         console.error("Guest chat stream failure:", requestId, error?.message || "unknown");
         await writeEvent("error", {
@@ -6172,22 +6215,22 @@ async function handleGuestChat(request, env, ctx) {
   }
 
   const allowanceStart = Date.now();
-  // ME-03: Verify Turnstile and read-only quota in parallel BEFORE inference; consume try ONLY after provider succeeds.
-  const [turnstileErr, preStatus] = await Promise.all([
-    verifyGuestTurnstile(request, env, "chat", body.turnstileToken),
-    guestAllowance(request, env, "status")
-  ]);
+  // Verify Turnstile, then claim the guest try atomically BEFORE
+  // inference so parallel requests cannot bypass the 3-try limit.
+  // The claim is released if every provider fails (no answer produced).
+  const turnstileErr = await verifyGuestTurnstile(request, env, "chat", body.turnstileToken);
   const allowanceMs = Date.now() - allowanceStart;
   if (turnstileErr) return turnstileErr;
-  if (preStatus.error) return preStatus.error;
-  if (preStatus.chat >= GUEST_FREE_TRIES_LIMIT) {
+  const claimedTryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
+  if (claimedTryState.error) return claimedTryState.error;
+  if (claimedTryState.denied) {
     return json({
       error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
       code: "guest_limit_reached",
       triesUsed: GUEST_FREE_TRIES_LIMIT,
       triesLimit: GUEST_FREE_TRIES_LIMIT,
       remainingTries: 0,
-      resetAt: guestTryResetAt(preStatus)
+      resetAt: guestTryResetAt(claimedTryState)
     }, 403);
   }
 
@@ -6276,23 +6319,11 @@ async function handleGuestChat(request, env, ctx) {
   }
 
   if (!reply) {
+    await guestReleaseTry(request, env, "chat");
     return json({ error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access." }, 503);
   }
 
-  const tryState = await guestAllowance(request, env, "chat", body.turnstileToken, { skipTurnstile: true });
-  if (tryState.error) return tryState.error;
-  if (tryState.denied) {
-    return json({
-      error: "You have used all 3 free guest chat tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and keep chatting!",
-      code: "guest_limit_reached",
-      triesUsed: GUEST_FREE_TRIES_LIMIT,
-      triesLimit: GUEST_FREE_TRIES_LIMIT,
-      remainingTries: 0,
-      resetAt: guestTryResetAt(tryState)
-    }, 403);
-  }
-
-  const triesUsed = tryState.chat;
+  const triesUsed = claimedTryState.chat;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
 
   return json({
@@ -6339,19 +6370,20 @@ async function handleGuestContent(request, env) {
   const parsed = parseContentPayload({ ...body, requestId: fallbackReqId });
   if (parsed.error) return json({ error: parsed.error }, 400);
 
-  // ME-03: Verify Turnstile and read-only quota BEFORE inference; consume try ONLY after provider succeeds.
+  // Verify Turnstile, then claim the guest try atomically BEFORE
+  // inference so parallel requests cannot bypass the 3-try limit.
   const turnstileErr = await verifyGuestTurnstile(request, env, "content", body.turnstileToken);
   if (turnstileErr) return turnstileErr;
-  const preStatus = await guestAllowance(request, env, "status");
-  if (preStatus.error) return preStatus.error;
-  if (preStatus.content >= GUEST_FREE_TRIES_LIMIT) {
+  const claimedTryState = await guestAllowance(request, env, "content", body.turnstileToken, { skipTurnstile: true });
+  if (claimedTryState.error) return claimedTryState.error;
+  if (claimedTryState.denied) {
     return json({
       error: "You have used all 3 free guest content tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and save your drafts!",
       code: "guest_limit_reached",
       triesUsed: GUEST_FREE_TRIES_LIMIT,
       triesLimit: GUEST_FREE_TRIES_LIMIT,
       remainingTries: 0,
-      resetAt: guestTryResetAt(preStatus)
+      resetAt: guestTryResetAt(claimedTryState)
     }, 403);
   }
 
@@ -6423,23 +6455,11 @@ async function handleGuestContent(request, env) {
   }
 
   if (!content) {
+    await guestReleaseTry(request, env, "content");
     return json({ error: "Content generation is temporarily busy. Please try again in a moment." }, 503);
   }
 
-  const tryState = await guestAllowance(request, env, "content", body.turnstileToken, { skipTurnstile: true });
-  if (tryState.error) return tryState.error;
-  if (tryState.denied) {
-    return json({
-      error: "You have used all 3 free guest content tries. Tries reset 24 hours after your first try — or create a free account to get 100 welcome credits and save your drafts!",
-      code: "guest_limit_reached",
-      triesUsed: GUEST_FREE_TRIES_LIMIT,
-      triesLimit: GUEST_FREE_TRIES_LIMIT,
-      remainingTries: 0,
-      resetAt: guestTryResetAt(tryState)
-    }, 403);
-  }
-
-  const triesUsed = tryState.content;
+  const triesUsed = claimedTryState.content;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
 
   return json({
@@ -8175,7 +8195,10 @@ function deterministicSocialGenerate(topic, platform, tone, goal, cta) {
 
 function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
   const isObjMetrics = Boolean(metrics && typeof metrics === "object" && !Array.isArray(metrics) && Object.keys(metrics).length > 0);
-  const srcMetrics = isObjMetrics ? metrics : { mrr: 48500, revenue: 145500, expenses: 61110, customers: 320, cac: 245, ltv: 1890, churn: 2.1, growth: 12.8 };
+  // Never invent a business: empty metrics stay empty (handler rejects
+  // empty reports before charging). Missing values are unknown, not
+  // fabricated percentages.
+  const srcMetrics = isObjMetrics ? metrics : {};
   const numOrZero = (val) => {
     const n = Number(val);
     return Number.isFinite(n) ? n : 0;
@@ -8187,8 +8210,11 @@ function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
   const totalRevenue = hasRevenue ? numOrZero(srcMetrics.revenue) : (hasMrr ? numOrZero(srcMetrics.mrr) * 3 : 0);
   const mrr = hasMrr ? numOrZero(srcMetrics.mrr) : Math.round(totalRevenue / 3);
   const arr = mrr * 12;
-  const totalExpenses = hasExpenses ? numOrZero(srcMetrics.expenses) : Math.round(totalRevenue * 0.42);
-  const netProfit = totalRevenue - totalExpenses;
+  const totalExpenses = hasExpenses ? numOrZero(srcMetrics.expenses) : 0;
+  const growthSpend = Math.max(0, numOrZero(srcMetrics.growth_spend ?? srcMetrics.adSpend ?? srcMetrics.ad_spend));
+  const feeDeduction = Math.max(0, numOrZero(srcMetrics.fee_deduction));
+  const totalCosts = totalExpenses + growthSpend + feeDeduction;
+  const netProfit = totalRevenue - totalCosts;
   const netMargin = totalRevenue > 0
     ? Math.round((netProfit / totalRevenue) * 1000) / 10
     : (netProfit < 0 ? -100 : 0);
@@ -8196,11 +8222,13 @@ function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
   const cac = srcMetrics.cac !== undefined && Number.isFinite(Number(srcMetrics.cac)) ? Number(srcMetrics.cac) : null;
   const ltv = srcMetrics.ltv !== undefined && Number.isFinite(Number(srcMetrics.ltv)) ? Number(srcMetrics.ltv) : null;
   const ltvCac = (ltv !== null && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
-  const churn = srcMetrics.churn !== undefined && Number.isFinite(Number(srcMetrics.churn)) ? Number(srcMetrics.churn) : (srcMetrics.churn_rate !== undefined && Number.isFinite(Number(srcMetrics.churn_rate)) ? Number(srcMetrics.churn_rate) : null);
+  const churnRaw = srcMetrics.churn !== undefined && Number.isFinite(Number(srcMetrics.churn)) ? Number(srcMetrics.churn) : (srcMetrics.churn_rate !== undefined && Number.isFinite(Number(srcMetrics.churn_rate)) ? Number(srcMetrics.churn_rate) : null);
+  const churn = churnRaw !== null && churnRaw >= 0 && churnRaw <= 100 ? churnRaw : null;
   const isLoss = netProfit < 0 || netMargin < 0;
-  const momGrowth = srcMetrics.growth !== undefined && Number.isFinite(Number(srcMetrics.growth))
-    ? Number(srcMetrics.growth)
-    : (isLoss ? Math.max(-25, Math.round(netMargin * 0.25 * 10) / 10) : (totalRevenue > 0 ? 12.8 : 0));
+  const momGrowthRaw = srcMetrics.mom_growth ?? srcMetrics.growth;
+  const momGrowth = momGrowthRaw !== undefined && momGrowthRaw !== null && momGrowthRaw !== "" && Number.isFinite(Number(momGrowthRaw))
+    ? Number(momGrowthRaw)
+    : null;
 
   const conservativeGrowth = isLoss ? 0.96 : 1.06;
   const expectedGrowth = isLoss ? 1.02 : 1.15;
@@ -8215,6 +8243,9 @@ function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
       arr,
       revenue: totalRevenue,
       expenses: totalExpenses,
+      growth_spend: growthSpend,
+      fee_deduction: feeDeduction,
+      total_costs: totalCosts,
       net_profit: netProfit,
       net_margin: netMargin,
       customers: activeCustomers,
@@ -8226,7 +8257,7 @@ function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
     },
     report: {
       executive_summary: isLoss
-        ? `Over the last ${timeframe || "90 days"}, gross revenue stands at $${totalRevenue.toLocaleString()} against $${totalExpenses.toLocaleString()} in operating expenses, resulting in a net deficit of $${Math.abs(netProfit).toLocaleString()} (${netMargin}% net margin). Prioritize expense reduction and margin recovery before scaling spend.`
+        ? `Over the last ${timeframe || "90 days"}, gross revenue stands at $${totalRevenue.toLocaleString()} against $${totalCosts.toLocaleString()} in total costs (expenses $${totalExpenses.toLocaleString()} + growth spend $${growthSpend.toLocaleString()}${feeDeduction ? ` + fees $${feeDeduction.toLocaleString()}` : ""}), resulting in a net deficit of $${Math.abs(netProfit).toLocaleString()} (${netMargin}% net margin). Prioritize expense reduction and margin recovery before scaling spend.`
         : `Your business recorded $${totalRevenue.toLocaleString()} in revenue over the last ${timeframe || "90 days"}, generating $${netProfit.toLocaleString()} in net operating profit (${netMargin}% margin)${ltvCac ? ` with an LTV/CAC ratio of ${ltvCac}x` : ""}.`,
       health_score: healthScore,
       top_strengths: isLoss
@@ -8243,7 +8274,7 @@ function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
       top_risks: [
         isLoss
           ? `Negative net margin (${netMargin}%) with a period deficit of $${Math.abs(netProfit).toLocaleString()} requires immediate cost control.`
-          : `Operating expenses total $${totalExpenses.toLocaleString()} and should remain monitored relative to revenue growth.`,
+          : `Total costs are $${totalCosts.toLocaleString()} (expenses $${totalExpenses.toLocaleString()} + growth spend $${growthSpend.toLocaleString()}${feeDeduction ? ` + fees $${feeDeduction.toLocaleString()}` : ""}) and should remain monitored relative to revenue growth.`,
         churn !== null && churn > 5
           ? `Churn at ${churn}% is elevated and erodes recurring retention.`
           : `Channel concentration and customer payback timing should be tracked monthly.`
@@ -8372,7 +8403,11 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
           } else if (/^00923\d{9}$/.test(digits)) {
             str = `+92 ${digits.slice(4, 7)} ${digits.slice(7)}`;
           } else if (digits.length === 10) {
-            str = `+1${digits}`;
+            // Ambiguous: could be US without country code or a truncated
+            // local number. Flag for review instead of silently adding +1.
+            anomaliesDetected++;
+            anomalies.push({ row: i + 1, column: col, value: str, reason: "Ambiguous 10-digit phone number (no country code) — kept original for review" });
+            str = str;
           } else if (digits.length === 11 && digits.startsWith("1")) {
             str = `+${digits}`;
           } else if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith("0")) {
@@ -8412,6 +8447,8 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
             const year = slashMatch[3].length === 2 ? "20" + slashMatch[3] : slashMatch[3];
             const yrNum = parseInt(year, 10);
             if (monthNum > 12 && dayNum >= 1 && dayNum <= 12) {
+              anomaliesDetected++;
+              anomalies.push({ row: i + 1, column: col, value: str, reason: "Date looks like MM/DD/YYYY; converted to DD/MM/YYYY — verify" });
               const tmp = dayNum;
               dayNum = monthNum;
               monthNum = tmp;
@@ -8931,6 +8968,7 @@ async function handleSocialGenerate(request, env, ctx) {
 
   return json({
     ok: true,
+    generation_mode: hasAiProvider ? "ai" : "deterministic",
     data: socialResult,
     tier: "lite",
     requestId: parsed.requestId,
@@ -8951,6 +8989,10 @@ async function handleAnalyticsReport(request, env, ctx) {
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const parsed = parseAnalyticsPayload(parsedBody.body);
   if (parsed.error) return json({ error: parsed.error }, 400);
+  const metricValues = [parsed.metrics?.revenue, parsed.metrics?.mrr];
+  if (!metricValues.some(v => v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v)))) {
+    return json({ error: "Add revenue or MRR data before generating a report — JEVEXA does not invent business numbers.", code: "analytics_empty_metrics" }, 400);
+  }
 
   let cfg;
   try {
@@ -9008,15 +9050,17 @@ Computed Real KPIs:
 - Revenue: $${analyticsBase.kpis.revenue}
 - MRR: $${analyticsBase.kpis.mrr}
 - ARR: $${analyticsBase.kpis.arr}
-- Expenses: $${analyticsBase.kpis.expenses}
-- Net Profit: $${analyticsBase.kpis.net_profit}
+- Expenses (excluding growth spend): $${analyticsBase.kpis.expenses}
+- Growth Spend: $${analyticsBase.kpis.growth_spend}
+- Fees: $${analyticsBase.kpis.fee_deduction}
+- Net Profit (revenue - expenses - growth spend - fees): $${analyticsBase.kpis.net_profit}
 - Net Profit Margin: ${analyticsBase.kpis.net_margin}%
 - Active Customers: ${analyticsBase.kpis.customers}
 - CAC: $${analyticsBase.kpis.cac}
 - LTV: $${analyticsBase.kpis.ltv}
 - LTV/CAC Ratio: ${analyticsBase.kpis.ltv_cac_ratio}x
 - Churn Rate: ${analyticsBase.kpis.churn_rate}%
-- MoM Growth Rate: ${analyticsBase.kpis.mom_growth}%
+- MoM Growth Rate: ${analyticsBase.kpis.mom_growth === null ? "unknown (do not invent)" : analyticsBase.kpis.mom_growth + "%"}
 ${parsed.topSegments ? `Top Performing Segments: ${JSON.stringify(parsed.topSegments)}` : ""}
 ${parsed.anomalies ? `Detected Margin Leaks / Anomalies: ${JSON.stringify(parsed.anomalies)}` : ""}
 ${parsed.datasetSummary ? `Dataset Summary: ${JSON.stringify(parsed.datasetSummary)}` : ""}
@@ -9148,6 +9192,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
 
   return json({
     ok: true,
+    generation_mode: finalReport === analyticsBase.report ? "deterministic" : "ai",
     kpis: analyticsBase.kpis,
     report: finalReport,
     tier: "lite",
@@ -9268,7 +9313,7 @@ async function handleAnalyticsFetchUrl(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!allowWindowRateLimit(fetchUrlRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+  if (!allowWindowRateLimit(fetchUrlRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 10)) {
     return json({ error: "Too many URL fetch requests. Please wait a minute and try again." }, 429);
   }
 
@@ -9291,7 +9336,22 @@ async function handleAnalyticsFetchUrl(request, env) {
   }
 
   if (isBlockedSsrfHost(targetUrl)) {
-    return json({ error: "Blocked URL target. Only public http/https websites and Google Sheets links are allowed." }, 400);
+    return json({ error: "Blocked URL target. Only public https websites and Google Sheets links are allowed." }, 400);
+  }
+  if (targetUrl.protocol !== "https:" || (targetUrl.port && targetUrl.port !== "443")) {
+    return json({ error: "Blocked URL target. Only public https websites on port 443 are allowed." }, 400);
+  }
+  // Fetching arbitrary URLs server-side requires a signed-in account
+  // (abuse/SSRF surface); guest demo, CSV upload and manual KPIs stay free.
+  if (!await allowEdgeRateLimit(env, "analytics_fetch_url", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 10, fetchUrlRequests)) {
+    return json({ error: "Too many URL fetch requests. Please wait a minute and try again." }, 429);
+  }
+  let fetchUser = null;
+  try {
+    fetchUser = await getAuthenticatedUser(request, getSupabaseConfig(env));
+  } catch { fetchUser = null; }
+  if (!fetchUser) {
+    return json({ error: "Please sign in (free) to import from a URL or Google Sheet. Demo data, CSV upload and manual KPIs work without sign-in.", code: "sign_in_required" }, 401);
   }
 
   // 1. Google Sheets Detection & Automated CSV Export Conversion
@@ -10364,6 +10424,38 @@ async function handleNewsletter(request, env) {
   return json({ success: true, message: "Thank you for subscribing to Jevexa updates!" }, 200);
 }
 
+async function newsletterUnsubscribeToken(env, email) {
+  const secret = String(env?.TURNSTILE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || "");
+  if (!secret) return "";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret + ":newsletter-unsubscribe:" + email));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function handleNewsletterUnsubscribe(request, env) {
+  const url = new URL(request.url);
+  const email = String(url.searchParams.get("email") || "").trim().toLowerCase();
+  const token = String(url.searchParams.get("token") || "").trim().toLowerCase();
+  const page = (title, body) => new Response(
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} — JEVEXA</title></head><body style="font-family:Arial,sans-serif;background:#0b1020;color:#e5e7eb;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0"><main style="max-width:480px;padding:32px;text-align:center"><h1 style="font-size:22px">${title}</h1><p style="line-height:1.6">${body}</p><p><a href="https://jevexaai.com/" style="color:#22d3ee">Back to JEVEXA</a></p></main></body></html>`,
+    { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } }
+  );
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !token) {
+    return page("Unsubscribe", "This unsubscribe link is incomplete. Email support@jevexaai.com and we will remove you manually.");
+  }
+  const expected = await newsletterUnsubscribeToken(env, email);
+  if (!expected || token.length !== expected.length || token !== expected) {
+    return page("Unsubscribe", "This unsubscribe link is not valid. Email support@jevexaai.com and we will remove you manually.");
+  }
+  try {
+    const cfg = getSupabaseConfig(env);
+    const delRes = await sbRequest(cfg, `/rest/v1/newsletter_subscribers?email=eq.${encodeURIComponent(email)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    if (!delRes.ok) throw new Error("unsubscribe delete failed");
+  } catch {
+    return page("Unsubscribe", "We could not process that right now. Email support@jevexaai.com and we will remove you manually.");
+  }
+  return page("Unsubscribed", "You have been removed from JEVEXA product updates. Sorry to see you go.");
+}
+
 async function handleContact(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -10510,6 +10602,7 @@ async function handleSupportTicket(request, env) {
   }
 
   let createdTicketId = null;
+  let notified = false;
   try {
     const response = await sbRequest(cfg, "/rest/v1/support_tickets?select=id", {
       method: "POST",
@@ -10549,7 +10642,9 @@ async function handleSupportTicket(request, env) {
             html: `<div style="font-family:Arial,sans-serif;line-height:1.7"><h2>New JEVEXA support ticket</h2><p><strong>Ticket:</strong> ${escapeHtml(ticketId)}</p><p><strong>Name:</strong> ${escapeHtml(name)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Subject:</strong> ${escapeHtml(subject)}</p><p><strong>Message:</strong></p><p>${escapeHtml(message).replace(/\r?\n/g, "<br>")}</p></div>`
           })
         });
-        if (!emailResponse.ok) {
+        if (emailResponse.ok) {
+          notified = true;
+        } else {
           console.warn("Support ticket notification email notice:", emailResponse.status, ticketId);
         }
       } catch (emailErr) {
@@ -10558,11 +10653,11 @@ async function handleSupportTicket(request, env) {
         clearTimeout(emailTimeoutId);
       }
     }
-    return json({ success: true, ticketId }, 201);
+    return json({ success: true, ticketId, notified }, 201);
   } catch (error) {
     console.error("Support ticket persistence failed:", error?.message || "database");
     if (createdTicketId) {
-      return json({ success: true, ticketId: createdTicketId }, 201);
+      return json({ success: true, ticketId: createdTicketId, notified }, 201);
     }
     return json({ error: "Your support request could not be saved. Please try again later." }, 502);
   }
@@ -11007,7 +11102,7 @@ async function handleActivationRequest(request, env) {
       body: JSON.stringify({
         name: `Plan Activation Request (${plan.name})`,
         email: email || "support@jevexaai.com",
-        message: `[${referenceId}] Plan: ${plan.name} (${cycle}) - $${amountUsd} USD (${credits.toLocaleString()} credits) | WhatsApp: ${whatsapp || "N/A"}${notes ? ` | Notes: ${notes}` : ""}`,
+        message: `[${referenceId}] Plan: ${plan.name} (${cycle}) - $${amountUsd} USD (${plan.monthlyCredits.toLocaleString()} credits/month, reset monthly${cycle === "yearly" ? `; ${credits.toLocaleString()} over a year, not upfront` : ""}) | WhatsApp: ${whatsapp || "N/A"}${notes ? ` | Notes: ${notes}` : ""}`,
         source: "billing_activation_request"
       })
     });
@@ -11023,7 +11118,7 @@ async function handleActivationRequest(request, env) {
     amountUsd,
     credits,
     supportSla: "Email Support: Response within 24 hours (Mon–Sat)",
-    message: `Activation request ${referenceId} received for JEVEXA ${plan.name} ($${amountUsd} USD, ${credits.toLocaleString()} credits). Invoice and instant activation instructions will arrive within 24 hours (Mon–Sat).`
+    message: `Activation request ${referenceId} received for JEVEXA ${plan.name} ($${amountUsd} USD, ${plan.monthlyCredits.toLocaleString()} credits/month, reset monthly${cycle === "yearly" ? ` — ${credits.toLocaleString()} over a year, not upfront` : ""}). Invoice and instant activation instructions will arrive within 24 hours (Mon–Sat).`
   }, 201);
 }
 
@@ -11443,6 +11538,65 @@ async function handleAdminContacts(request, env) {
     return new Response(null, { status: 200, headers: JSON_HEADERS });
   }
   return json({ ok: true, contacts });
+}
+
+async function handleAdminRevenue(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+  }
+  const authResult = await authorizeAdminRequest(request, env);
+  if (authResult.errorResponse) return authResult.errorResponse;
+  const { cfg } = authResult;
+  try {
+    const nowIso = new Date().toISOString();
+    const [subsRes, boostRes] = await Promise.all([
+      sbRequest(cfg, `/rest/v1/polar_subscriptions?select=attempt,status,revoked,paid_end,cancel_at_end&revoked=eq.false&paid_end=gt.${encodeURIComponent(nowIso)}&limit=1000`),
+      sbRequest(cfg, `/rest/v1/polar_boost_checkouts?select=pack,cents,paid_at&paid_at=not.is.null&limit=1000`)
+    ]);
+    const subs = await readJsonResponse(subsRes);
+    const boosts = await readJsonResponse(boostRes);
+    if (!subsRes.ok || !Array.isArray(subs)) throw new Error("subscriptions query failed");
+    if (!boostRes.ok || !Array.isArray(boosts)) throw new Error("boost query failed");
+    const attempts = subs.map(s => s.attempt).filter(Boolean);
+    let checkouts = [];
+    if (attempts.length) {
+      const coRes = await sbRequest(cfg, `/rest/v1/polar_checkouts?select=attempt,plan,billing_interval,cents&attempt=in.(${attempts.join(",")})&limit=1000`);
+      checkouts = await readJsonResponse(coRes);
+      if (!coRes.ok || !Array.isArray(checkouts)) throw new Error("checkouts query failed");
+    }
+    const byAttempt = new Map(checkouts.map(c => [c.attempt, c]));
+    let mrrCents = 0;
+    const byPlan = {};
+    for (const subRow of subs) {
+      const co = byAttempt.get(subRow.attempt);
+      if (!co || !Number.isFinite(Number(co.cents))) continue;
+      const monthlyCents = co.billing_interval === "annual" ? Number(co.cents) / 12 : Number(co.cents);
+      mrrCents += monthlyCents;
+      byPlan[co.plan] = (byPlan[co.plan] || 0) + 1;
+    }
+    const boostRows = boosts;
+    const matchedSubs = subs.filter(s2 => byAttempt.has(s2.attempt)).length;
+    const truncated = subs.length >= 1000 || boostRows.length >= 1000 || checkouts.length >= 1000;
+    const boostRevenueCents = boostRows.reduce((sum, b) => sum + (Number(b.cents) || 0), 0);
+    if (request.method === "HEAD") return new Response(null, { status: 200, headers: JSON_HEADERS });
+    return json({
+      ok: true,
+      currency: "USD",
+      activeSubscriptions: subs.length,
+      cancelAtPeriodEnd: subs.filter(s => s.cancel_at_end).length,
+      mrrCents: Math.round(mrrCents),
+      arrCents: Math.round(mrrCents * 12),
+      byPlan,
+      boostOrders: boostRows.length,
+      boostRevenueCents,
+      unmatchedSubscriptions: subs.length - matchedSubs,
+      truncated,
+      note: "MRR normalises annual plans as annual/12. Boost is one-time revenue, excluded from MRR. Refunds/chargebacks are tracked in Polar and credit ledger, not netted here."
+    });
+  } catch (error) {
+    console.error("Admin revenue query failed:", error?.message || "network");
+    return json({ ok: false, code: "revenue_unavailable", error: "Revenue summary is temporarily unavailable." }, 502);
+  }
 }
 
 async function handleCreditReconcile(request, env) {
@@ -11987,8 +12141,8 @@ function isLocalDevelopmentHost(hostname = "") {
 function buildContentSecurityPolicy({ upgradeInsecure = true } = {}) {
   const directives = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://challenges.cloudflare.com https://static.cloudflareinsights.com",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com",
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
     "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
     "img-src 'self' data: blob: https:",
     "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com",
@@ -12918,6 +13072,9 @@ export default {
       return handleCreditPricing(request, env);
     }
 
+    if (url.pathname === "/api/newsletter/unsubscribe") {
+      return handleNewsletterUnsubscribe(request, env);
+    }
     if (url.pathname === "/api/newsletter") {
       return handleNewsletter(request, env);
     }
@@ -12995,6 +13152,10 @@ export default {
 
     if (url.pathname === "/api/admin/contacts") {
       return handleAdminContacts(request, env);
+    }
+
+    if (url.pathname === "/api/admin/revenue") {
+      return handleAdminRevenue(request, env);
     }
 
     if (url.pathname === "/api/admin/telemetry") {

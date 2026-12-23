@@ -297,7 +297,12 @@ export function normalizeEvent(event, id, env) {
     });
     const pending = offerForProduct(env, sub?.pending_update?.product_id);
     if (pending && pending.key !== offer.key)
-      Object.assign(out, { pending_plan_id: pending.plan, pending_billing_interval: pending.cycle });
+      Object.assign(out, {
+        pending_plan_id: pending.plan, pending_billing_interval: pending.cycle,
+        pending_product_id: sub.pending_update.product_id,
+        pending_monthly_credits: pending.monthlyCredits,
+        pending_list_cents: pending.cents
+      });
   }
   if (!order && sub) {
     const start = sub.current_period_start;
@@ -574,7 +579,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       const portalUrl = session?.customer_portal_url;
       if (typeof portalUrl !== "string") return unavailable();
       const target = new URL(portalUrl);
-      if (target.protocol !== "https:" || !["polar.sh", "checkout.polar.sh", "portal.polar.sh"].some(h => target.host === h || target.host.endsWith("." + h))) {
+      if (target.protocol !== "https:" || !["polar.sh", "checkout.polar.sh", "portal.polar.sh"].includes(target.host)) {
         return unavailable();
       }
       return json({ ok: true, provider: "polar", portalUrl: target.href });

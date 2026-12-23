@@ -515,10 +515,10 @@
 
         const subject1 = `Quick question regarding ${pComp}'s growth`;
         const altSubject = `Idea for ${pName} & ${pComp}`;
-        const body1 = `Hi ${pName},\n\nI noticed your work as ${pRole} at ${pComp}${website ? ' (' + website + ')' : ''} and wanted to reach out directly.\n\nTeams in your space typically spend 15+ hours weekly juggling manual workflows. We developed an integrated AI Automation Studio that solves this by unifying CRM, outreach, and document extraction under one predictable credit wallet.\n\nOur clients typically see measurable efficiency gains within their first two weeks.\n\n${pCta} — would you have 10 minutes this Thursday afternoon?\n\nBest regards,\n[Your Name]`;
+        const body1 = `Hi ${pName},\n\nI noticed your work as ${pRole} at ${pComp}${website ? ' (' + website + ')' : ''} and wanted to reach out directly.\n\nManual workflows across CRM, outreach, and document extraction can eat up a team's week. JEVEXA unifies those tools in one workspace under one predictable credit wallet.\n\nHappy to share exactly how it would fit your current process — no invented metrics, just a walkthrough of the tools.\n\n${pCta} — would you have 10 minutes this Thursday afternoon?\n\nBest regards,\n[Your Name]`;
 
         const subject2 = `Re: ${subject1}`;
-        const body2 = `Hi ${pName},\n\nFollowing up on my previous note. I know how busy scaling ${pComp} can be.\n\nTo share a quick example: a growing SaaS team recently automated their lead qualification and outreach pipeline, reducing response time across their funnel.\n\nWould you be open to a brief 10-minute preview this week?\n\nBest,\n[Your Name]`;
+        const body2 = `Hi ${pName},\n\nFollowing up on my previous note. I know how busy scaling ${pComp} can be.\n\nTo be concrete: the workspace covers lead records, outreach drafts you review before sending, and document extraction in one place.\n\nWould you be open to a brief 10-minute preview this week?\n\nBest,\n[Your Name]`;
 
         const subject3 = `Permission to close your file, ${pName}?`;
         const body3 = `Hi ${pName},\n\nI realize you are likely heads-down scaling ${pComp}, so I will pause my outreach here.\n\nIf you ever look to streamline customer data extraction and automated outreach without managing multiple disjointed tools, feel free to reach out anytime at jevexaai.com.\n\nWishing you and ${pComp} continued growth!\n\nBest,\n[Your Name]`;

@@ -1314,6 +1314,22 @@ tbody tr:hover{
 
     </div>
 
+    <!-- REVENUE -->
+    <div class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Revenue (Polar)</h2>
+                <span class="panel-sub">Active subscriptions, MRR (annual normalised /12), Boost one-time revenue · USD</span>
+            </div>
+            <div class="panel-controls">
+                <span class="status-chip" id="revenueStatus">Checking…</span>
+            </div>
+        </div>
+        <div class="telemetry-body" id="revenueSummaryBody">
+            <p style="color:var(--muted); font-size:13px;">Loading revenue summary…</p>
+        </div>
+    </div>
+
     <!-- CONTACTS -->
 
     <div class="panel">
@@ -1733,7 +1749,7 @@ loginForm.addEventListener('submit', async (e) => {
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r53-20261223');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r54-20261224');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };
@@ -1807,7 +1823,7 @@ resetForm.addEventListener('submit', async (e) => {
 
         const options = { redirectTo: getCanonicalResetRedirectUrl() };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r53-20261223');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r54-20261224');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             options.captchaToken = captchaToken;
@@ -1963,6 +1979,55 @@ async function loadTelemetrySummary(accessToken, days = selectedTelemetryDays) {
     }
 }
 
+async function loadRevenueSummary(accessToken) {
+    const revenueStatus = document.getElementById('revenueStatus');
+    const revenueBody = document.getElementById('revenueSummaryBody');
+    if (!revenueStatus || !revenueBody || !accessToken) return;
+    revenueStatus.textContent = 'Syncing…';
+    try {
+        const res = await fetch('/api/admin/revenue', { headers: { Authorization: `Bearer ${accessToken}` } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+            revenueStatus.textContent = 'Unavailable';
+            revenueBody.textContent = data.error || 'Revenue summary is temporarily unavailable.';
+            return;
+        }
+        revenueStatus.textContent = 'Live';
+        revenueBody.innerHTML = '';
+        const grid = document.createElement('div');
+        grid.className = 'telemetry-grid';
+        const usd = cents => '$' + (Number(cents || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const metrics = [
+            ['MRR', usd(data.mrrCents)],
+            ['ARR (MRR x 12)', usd(data.arrCents)],
+            ['Active Subscriptions', Number(data.activeSubscriptions || 0).toLocaleString()],
+            ['Cancel at Period End', Number(data.cancelAtPeriodEnd || 0).toLocaleString()],
+            ['Boost Orders (one-time)', Number(data.boostOrders || 0).toLocaleString()],
+            ['Boost Revenue (one-time)', usd(data.boostRevenueCents)]
+        ];
+        metrics.forEach(([label, val]) => {
+            const card = document.createElement('div');
+            card.className = 'telemetry-card';
+            const l = document.createElement('div');
+            l.className = 'telemetry-card-label';
+            l.textContent = label;
+            const v = document.createElement('div');
+            v.className = 'telemetry-card-val';
+            v.textContent = val;
+            card.append(l, v);
+            grid.appendChild(card);
+        });
+        const note = document.createElement('p');
+        note.className = 'telemetry-note';
+        const planText = Object.entries(data.byPlan || {}).map(([plan, count]) => `${plan}: ${count}`).join(' · ');
+        note.textContent = (planText ? `Active by plan — ${planText}. ` : '') + (data.note || '');
+        revenueBody.append(grid, note);
+    } catch (_) {
+        revenueStatus.textContent = 'Unavailable';
+        revenueBody.textContent = 'Could not load revenue summary.';
+    }
+}
+
 async function showDashboard(session) {
     const authorized = await loadContacts(session, { showToastOnLoad: true });
     if (authorized) void loadPlatformHealth();
@@ -1978,6 +2043,7 @@ async function showDashboard(session) {
     const token = await getAccessToken(session);
     updateLastUpdated();
     void loadTelemetrySummary(token, selectedTelemetryDays);
+    void loadRevenueSummary(token);
 }
 
 /* =====================================================
@@ -2204,6 +2270,7 @@ windowButtons.forEach(btn => {
         windowButtons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
         const token = await getAccessToken(activeSession);
         if (token) void loadTelemetrySummary(token, selectedTelemetryDays);
+    void loadRevenueSummary(token);
     });
 });
 

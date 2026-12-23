@@ -377,14 +377,31 @@
                             if (res.ok && data.paid && (pack ? data.pack === packKey : data.active)) {
                                 try { sessionStorage.removeItem('jevexa_last_checkout_attempt'); } catch {}
                                 show(pack ? 'Payment confirmed. Added ' + fmt(data.credits) + ' top-up credits.' : 'Payment confirmed. Your plan includes ' + fmt(data.credits) + ' credits per month.');
-                                track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' });
+                                try {
+                                    const countedKey = 'jevexa_checkout_counted_' + attempt;
+                                    if (!sessionStorage.getItem(countedKey)) {
+                                        sessionStorage.setItem(countedKey, '1');
+                                        track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' });
+                                    }
+                                } catch { track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' }); }
                                 window.JEVEXA_NAV_AUTH?.refresh?.();
                                 return;
                             }
                         } catch (_) {}
                         await new Promise(resolve => setTimeout(resolve, 2000));
                     }
-                    show('Still confirming (reference saved). Refresh shortly to re-check or email support@jevexaai.com.');
+                    show('Still confirming (reference saved). Re-check below or email support@jevexaai.com before retrying payment.');
+                    const recheckBtn = document.createElement('button');
+                    recheckBtn.type = 'button';
+                    recheckBtn.className = 'btn btn-outline';
+                    recheckBtn.textContent = 'Re-check payment';
+                    recheckBtn.addEventListener('click', () => {
+                        const next = new URLSearchParams(location.search);
+                        next.set('payment', 'success');
+                        next.set('attempt', attempt);
+                        location.search = next.toString();
+                    });
+                    status.after(recheckBtn);
                 })().catch(() => show('Check your wallet or email support@jevexaai.com before retrying.'))
                     .finally(() => { button.hidden = true; button.style.display = 'none'; });
             }

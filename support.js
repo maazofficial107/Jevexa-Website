@@ -481,7 +481,7 @@
             }
             form.hidden = true;
             document.getElementById('supportSuccess').hidden = false;
-            setTicketStatus(`Message sent. Ticket ${result.ticketId} was saved and Maaz was notified.`, 'success');
+            setTicketStatus(result.notified === true ? `Message sent. Ticket ${result.ticketId} was saved and Maaz was notified.` : `Message sent. Ticket ${result.ticketId} was saved.`, 'success');
         } catch (error) {
             console.error('Support ticket submission failed:', error);
             setTicketStatus(

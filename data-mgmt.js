@@ -195,7 +195,9 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     } else if (/^00923\d{9}$/.test(digits)) {
                         val = `+92 ${digits.slice(4, 7)} ${digits.slice(7)}`;
                     } else if (digits.length === 10) {
-                        val = `+1${digits}`;
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Ambiguous 10-digit phone number (no country code) — kept original for review' });
+                        anomaliesDetected++;
+                        isAnomaly = true;
                     } else if (digits.length === 11 && digits.startsWith('1')) {
                         val = `+${digits}`;
                     } else if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith('0')) {
@@ -236,6 +238,9 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                         const yrNum = parseInt(yr, 10);
                         // Swap only when second segment exceeds 12 (unambiguous MM/DD/YYYY input)
                         if (mNum > 12 && dNum >= 1 && dNum <= 12) {
+                            anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Date looks like MM/DD/YYYY; converted to DD/MM/YYYY — verify' });
+                            anomaliesDetected++;
+                            isAnomaly = true;
                             const tmp = dNum;
                             dNum = mNum;
                             mNum = tmp;

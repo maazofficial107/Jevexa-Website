@@ -134,7 +134,7 @@
             ],
             strengths: [
                 "Exceptional unit economics with 7.7x LTV/CAC ratio exceeding the 3.0x industry benchmark",
-                "Strong gross margin (58%+) providing sufficient cash flow for customer acquisition reinvestment",
+                "Gross margin before growth spend is 58.0%; net margin after growth spend is 40.7% (sample data)",
                 "Low logo churn at 2.1% indicating strong product-market fit and recurring software retention"
             ],
             risks: [
@@ -171,7 +171,7 @@
             strengths: [
                 "Strong customer lifetime value ($12,500) yielding a 10.4x LTV/CAC ratio",
                 "Top-tier client retention with monthly churn contained at 1.2%",
-                "Lean operational model generating healthy 60% net profit margins"
+                "Lean operational model generating a healthy 49.7% net profit margin after growth spend (sample data)"
             ],
             risks: [
                 "Revenue concentration in top 3 client accounts represents potential vulnerability",
@@ -315,11 +315,11 @@
             const norm = h.toLowerCase().replace(/[^a-z0-9]/g, '');
             if (!mapping.date && /(date|timestamp|day|time|period|createdat|orderdate)/.test(norm)) mapping.date = h;
             if (!mapping.revenue && /(revenue|sales|gross|gmv|amount|price|subtotal|totalrevenue|incometotal)/.test(norm)) mapping.revenue = h;
-            if (!mapping.expenses && /(expense|cogs|cost|spend|fees|costofgoods|operationalcost)/.test(norm)) mapping.expenses = h;
             if (!mapping.adSpend && /(adspend|adcost|marketing|advertising|adbudget|fbads|gads)/.test(norm)) mapping.adSpend = h;
+            if (!mapping.expenses && h !== mapping.adSpend && /(expense|cogs|cost|spend|fees|costofgoods|operationalcost)/.test(norm)) mapping.expenses = h;
             if (!mapping.orders && /(order|orders|transactions|salescount|quantity|units)/.test(norm)) mapping.orders = h;
             if (!mapping.customers && /(customer|customers|users|clients|accounts|subscribers)/.test(norm)) mapping.customers = h;
-            if (!mapping.churn && /(churn|churned|refund|refunds|returns|cancellations)/.test(norm)) mapping.churn = h;
+            if (!mapping.churn && /(churn|churned|cancellations)/.test(norm)) mapping.churn = h;
             if (!mapping.channel && /(channel|source|medium|initiative|category|product|item|brand|segment)/.test(norm)) mapping.channel = h;
         });
 
@@ -652,7 +652,8 @@
         }
 
         const cac = (totalAdSpend > 0 && totalOrders > 0) ? Math.round(totalAdSpend / (totalOrders * 0.4 || 1)) : null;
-        const churnRate = (totalChurn > 0 && totalOrders > 0) ? Math.round((totalChurn / totalOrders) * 1000) / 10 : null;
+        const churnRateRaw = (totalChurn > 0 && totalOrders > 0) ? Math.round((totalChurn / totalOrders) * 1000) / 10 : null;
+        const churnRate = churnRateRaw !== null && churnRateRaw <= 100 ? churnRateRaw : null;
         const isLoss = netProfit < 0 || netMargin < 0;
         // Loss-making dataset: LTV is not meaningful, show a dash instead.
         const ltv = (aov && !isLoss) ? Math.round(aov * 2.8) : null;
@@ -686,10 +687,10 @@
                 arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
                 revenue: `Sum of ${records.length} ingested rows`,
                 net_margin: `(Rev ${formatCurrency(totalRev, state.activeCurrency)} - Exp ${formatCurrency(totalExp, state.activeCurrency)} - Growth ${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ Rev`,
-                cac: cac !== null ? `Ad Spend (${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ est. new buyers` : 'No ad spend column detected',
+                cac: cac !== null ? `Ad Spend (${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ est. new buyers (assumes 40% of orders are new buyers)` : 'No ad spend column detected',
                 ltv: ltv !== null ? `AOV (${formatCurrency(aov, state.activeCurrency)}) × 2.8 repeat factor` : 'Needs AOV > 0',
                 ltv_cac_ratio: ltvCac !== null ? `LTV (${formatCurrency(ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(cac, state.activeCurrency)})` : 'Needs both LTV & CAC',
-                churn_rate: churnRate !== null ? `Refunds/Churn (${totalChurn}) ÷ Orders (${totalOrders}) × 100` : 'No churn/refunds column detected',
+                churn_rate: churnRate !== null ? `Churn (${totalChurn}) ÷ Orders (${totalOrders}) × 100` : 'No churn column detected',
                 health_score: isLoss
                     ? `Deficit score: max(20, 45 + max(-35, ${netMargin}%))`
                     : `Profit score from Net Margin (${netMargin}%)`,
@@ -1039,7 +1040,7 @@
             for (let i = 0; i < records.length; i += step) {
                 const r = records[i];
                 const rev = cols.revenue ? parseNum(r[cols.revenue]) : 0;
-                const exp = cols.expenses ? parseNum(r[cols.expenses]) : Math.round(rev * 0.45);
+                const exp = (cols.expenses ? parseNum(r[cols.expenses]) : 0) + (cols.adSpend ? parseNum(r[cols.adSpend]) : 0); // expenses + growth spend, matching KPI cards; missing stays 0
                 const dateLabel = cols.date ? String(r[cols.date]).slice(0, 10) : `P${i + 1}`;
                 points.push({
                     revenue: rev,
@@ -1066,7 +1067,7 @@
         const isSimulatedHistory = !points.length;
         if (isSimulatedHistory) {
             const baseRev = Number(kpis.revenue) || 120000;
-            const baseExp = (Number(kpis.expenses) || Math.round(baseRev * 0.45)) + (Number(kpis.growth_spend) || 0) + (Number(kpis.fee_deduction) || 0); // incl. growth+fees
+            const baseExp = (Number(kpis.expenses) || 0) + (Number(kpis.growth_spend) || 0) + (Number(kpis.fee_deduction) || 0); // incl. growth+fees; missing expenses stay 0, never invented
             const intervals = ['Est. -5 mo', 'Est. -4 mo', 'Est. -3 mo', 'Est. -2 mo', 'Est. -1 mo', 'Current (input)'];
             const mults = [0.72, 0.78, 0.84, 0.91, 0.96, 1.0];
             points = intervals.map((lbl, idx) => {
@@ -1708,10 +1709,14 @@
         const fetchController = new AbortController();
         const fetchTimeoutId = setTimeout(() => fetchController.abort(), 20000);
         try {
+            const fetchSession = await getSession().catch(() => null);
             const res = await fetch('/api/analytics/fetch-url', {
                 method: 'POST',
                 signal: fetchController.signal,
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(fetchSession?.access_token ? { 'Authorization': `Bearer ${fetchSession.access_token}` } : {})
+                },
                 body: JSON.stringify({ url })
             });
 
@@ -2479,8 +2484,10 @@
                 ['Monthly Recurring Revenue (MRR)', formatCurrency(state.kpis?.mrr, curr), tf],
                 ['Annual Run Rate (ARR)', formatCurrency(state.kpis?.arr, curr), tf],
                 ['Trailing Revenue', formatCurrency(state.kpis?.revenue, curr), tf],
-                ['Operating Expenses', formatCurrency(state.kpis?.expenses, curr), tf],
-                ['Net Profit', formatCurrency(state.kpis?.net_profit, curr), tf],
+                ['Operating Expenses (excl. growth spend)', formatCurrency(state.kpis?.expenses, curr), tf],
+                ['Growth / Operations Spend', formatCurrency(state.kpis?.growth_spend, curr), tf],
+                ['Fee Deduction', formatCurrency(state.kpis?.fee_deduction, curr), tf],
+                ['Net Profit (revenue - expenses - growth - fees)', formatCurrency(state.kpis?.net_profit, curr), tf],
                 ['Net Profit Margin', `${state.kpis?.net_margin}%`, tf],
                 ['Active Paying Customers', state.kpis?.customers || '—', tf],
                 ['Customer Acquisition Cost (CAC)', typeof state.kpis?.cac === 'number' ? formatCurrency(state.kpis.cac, curr) : '—', tf],
@@ -2493,7 +2500,8 @@
                 ['Scenario: Aggressive', formatCurrency(state.report?.forecast?.aggressive, curr), tf]
             ].map(r => r.map(escCsv).join(','));
 
-            const csv = [headers.join(','), ...rows].join('\n');
+            const sourceStamp = state.isDemoLoaded || state.activeTab === 'demo' ? 'Source: sample/demo dataset (not your real business data)' : 'Source: your entered/imported data';
+            const csv = [headers.join(','), ...rows, ['Data Source', sourceStamp, tf].map(escCsv).join(',')].join('\n');
             downloadFile(`Jevexa_KPI_Export_${new Date().toISOString().split('T')[0]}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8;');
             window.showToast?.('KPI metrics exported to CSV!');
             if (el.status) {

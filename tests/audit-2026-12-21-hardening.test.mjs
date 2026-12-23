@@ -251,7 +251,7 @@ test("HI-10: scheduled cleanup runs reservation sweep, R2 deletes, and rate-limi
   assert.equal(d1Batched, true);
 });
 
-test("ME-03: failed guest chat/content provider inference does not burn guest trial counters", async t => {
+test("ME-03/F5: guest try claimed before inference and released on provider failure (net zero)", async t => {
   const rpcTools = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const u = new URL(url);
@@ -264,7 +264,12 @@ test("ME-03: failed guest chat/content provider inference does not burn guest tr
     if (u.pathname === "/rest/v1/rpc/jevexa_guest_limit") {
       const { p_tool } = JSON.parse(init.body || "{}");
       rpcTools.push(p_tool);
-      return Response.json({ chat: 0, content: 0, startedAt: Date.now() });
+      return Response.json({ chat: 1, content: 0, startedAt: Date.now() });
+    }
+    if (u.pathname === "/rest/v1/rpc/jevexa_guest_release") {
+      const { p_tool } = JSON.parse(init.body || "{}");
+      rpcTools.push(`release:${p_tool}`);
+      return Response.json({ ok: true, released: true });
     }
     return Response.json({ error: { message: "provider down" } }, { status: 503 });
   });
@@ -275,7 +280,7 @@ test("ME-03: failed guest chat/content provider inference does not burn guest tr
     body: JSON.stringify({ message: "hello", turnstileToken: "valid-token" })
   }), baseEnv);
   assert.equal(res.status, 503);
-  assert.deepEqual(rpcTools, ["status"], "Failed guest inference must only read status, never increment chat");
+  assert.deepEqual(rpcTools, ["chat", "release:chat"], "Claim before inference, release on provider failure: net zero tries burned");
 });
 
 test("ME-09: matchProducts isolates drifted products without dropping healthy plans", () => {

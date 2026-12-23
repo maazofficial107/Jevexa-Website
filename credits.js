@@ -2676,7 +2676,7 @@
             const widthBucket = Math.round(v.w / 40);
             if (widthBucket !== baselineW) { baselineW = widthBucket; baselineH = v.h; }
             const isEditable = !!editable();
-            if (!isEditable && v.scale <= 1.01) baselineH = Math.max(baselineH, v.h);
+            if (!isEditable && v.scale <= 1.01 && v.h >= baselineH * 0.9) baselineH = Math.max(baselineH, v.h);
             if (!baselineH) baselineH = v.h;
             const kb = isEditable && v.scale <= 1.01 ? Math.min(Math.max(baselineH - v.h, 0), baselineH * 0.75) : 0;
             const kbOpen = kb > 80 || kb > baselineH * 0.15;
@@ -2719,7 +2719,7 @@
         window.addEventListener('resize', scheduleViewportUpdate, { passive: true });
         window.addEventListener('orientationchange', () => { baselineH = 0; [0,150,350].forEach(ms => setTimeout(scheduleViewportUpdate, ms)); });
         document.addEventListener('focusin', scheduleViewportUpdate, { passive: true });
-        document.addEventListener('focusout', () => { clearTimeout(settleTimer); settleTimer = setTimeout(scheduleViewportUpdate, 250); }, { passive: true });
+        document.addEventListener('focusout', () => { clearTimeout(settleTimer); settleTimer = setTimeout(() => { [0, 180, 450].forEach(ms => setTimeout(scheduleViewportUpdate, ms)); }, 60); }, { passive: true });
         window.addEventListener('pageshow', scheduleViewportUpdate, { passive: true });
         updateViewport();
     }
@@ -2786,19 +2786,31 @@
         const sidebar = document.getElementById('chatSidebar');
         const chatbotWin = document.getElementById('chatbotWindow');
 
+        const syncDrawerA11y = (isOpen) => {
+            toggleBtn?.setAttribute('aria-expanded', String(!!isOpen));
+            if (sidebar) {
+                if (window.innerWidth <= 767 && !isOpen) sidebar.setAttribute('inert', '');
+                else sidebar.removeAttribute('inert');
+            }
+        };
         const toggleSidebar = () => {
             if (window.innerWidth <= 767) {
                 const isOpen = sidebar?.classList.toggle('open') || false;
                 chatbotWin?.classList.toggle('chat-history-open', isOpen);
+                syncDrawerA11y(isOpen);
+                if (isOpen) closeBtn?.focus({ preventScroll: true });
             }
         };
 
-        const closeSidebar = () => {
+        const closeSidebar = (restoreFocus = false) => {
             if (window.innerWidth <= 767) {
                 sidebar?.classList.remove('open');
                 chatbotWin?.classList.remove('chat-history-open');
+                syncDrawerA11y(false);
+                if (restoreFocus) toggleBtn?.focus({ preventScroll: true });
             }
         };
+        syncDrawerA11y(false);
 
         bindSafe(toggleBtn, 'click', toggleSidebar);
         bindSafe(closeBtn, 'click', closeSidebar);
@@ -2810,6 +2822,7 @@
                 if (window.innerWidth > 767) {
                     sidebar?.classList.remove('open');
                     chatbotWin?.classList.remove('chat-history-open');
+                    syncDrawerA11y(false);
                 }
             });
         }, { passive: true });
@@ -2826,7 +2839,7 @@
             if ((e.key === 'Escape' || e.key === 'Esc') && chatbotWin?.classList.contains('chat-history-open')) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                closeSidebar();
+                closeSidebar(true);
             }
         });
     }
@@ -6640,7 +6653,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r56-20261224'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r57-20261224'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

@@ -160,11 +160,14 @@ test("genuine product screenshots are listed with correct dimensions", () => {
 
 test("media kit font loading cannot swap-shift the page (CLS guard)", () => {
   // Root cause of CLS 0.315 (Lighthouse, 2026-12-24): render-blocking
-  // Google Fonts CSS with display=swap; the Inter woff2 swap shifted
-  // <main> once. The rest of the site loads fonts async with
-  // display=optional; the media kit must keep that pattern.
-  assert.ok(!page.includes("display=swap"), "no font swap");
-  assert.ok(page.includes("display=optional"), "optional font display");
+  // Google Fonts CSS; when Inter arrived, the mobile header nav wrapped
+  // (Contact dropped to a second row), the header grew 45px and <main>
+  // shifted. Fix: load font CSS async (display=swap keeps the Orbitron/
+  // Inter identity) and compact the mobile header nav so it fits one
+  // row in both fallback and Inter metrics. Measured CLS 0.0007 after.
+  assert.ok(page.includes("display=swap"), "swap keeps brand fonts");
+  assert.ok(page.includes(".mk-top nav a{padding:8px 7px;font-size:13px}"),
+            "compact mobile header nav cannot wrap-shift");
   assert.ok(page.includes('rel="stylesheet" media="print" fetchpriority="low"'),
             "font CSS loads async, not render-blocking");
   assert.ok(page.includes("<noscript>"), "noscript font fallback");

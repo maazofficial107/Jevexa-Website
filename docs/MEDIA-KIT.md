@@ -69,10 +69,13 @@ mock interface images.
 
 ## Performance / CLS guard
 
-The page loads Google Fonts async with `display=optional` (same pattern
-as the rest of the site). Do not switch back to render-blocking
-`display=swap`: the Inter swap caused a single 0.315 layout shift of
-`<main>` in Lighthouse mobile (2026-12-24), fixed by the optional/async
-pattern with CLS 0 measured after. `tests/media-kit.test.mjs` enforces
+The page loads Google Fonts async with `display=swap` so the Orbitron/
+Inter identity always applies. The original CLS 0.315 (Lighthouse
+mobile, 2026-12-24) was one shift: when Inter arrived, the mobile
+header nav wrapped, the header grew 45px and `<main>` moved. The fix
+is async font CSS plus a compact mobile header nav that fits one row
+in fallback and Inter metrics (measured CLS 0.0007), and
+`content-visibility:auto` on sections for TBT. Do not make the font
+CSS render-blocking again or widen the mobile nav links. `tests/media-kit.test.mjs` enforces
 the pattern, descriptive tool link text, accessible-name prefixes on
 Copy URL buttons, and reserved image dimensions.

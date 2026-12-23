@@ -118,7 +118,7 @@ https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1200x630.png
 
 ## Product screenshot URLs
 
-Not included in this release — see the screenshots note in the media kit. Live product: https://jevexaai.com/tools/ai-chatbot
+https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-desktop-1440x900.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-mobile-390x844.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-desktop-1440x900.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-mobile-390x844.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-desktop-1440x900.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-mobile-390x844.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-content-generator-desktop-1440x900.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-business-analytics-desktop-1440x900.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-document-ocr-desktop-1440x900.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-workflow-automation-desktop-1440x900.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-social-media-assistant-desktop-1440x900.png; https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-data-management-desktop-1440x900.png
 
 ## Privacy Policy URL
 

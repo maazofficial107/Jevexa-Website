@@ -709,8 +709,105 @@
       "1500x500_png": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1500x500.png",
       "1500x500_webp": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1500x500.webp"
     },
-    "screenshots": [],
-    "screenshots_note": "No product screenshots are included in this release because genuine screenshot capture was unavailable in the build environment; no fabricated screenshots are substituted. The live product can be viewed at https://jevexaai.com/tools/ai-chatbot and promotional banners are provided instead.",
+    "screenshots": [
+      {
+        "title": "Homepage — desktop",
+        "description": "JEVEXA AI homepage hero with the ten-tool workspace positioning and credit wallet, captured as a guest.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-desktop-1440x900.webp"
+      },
+      {
+        "title": "Homepage — mobile",
+        "description": "JEVEXA AI homepage on a mobile viewport, guest view.",
+        "width": 390,
+        "height": 844,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-mobile-390x844.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-homepage-mobile-390x844.webp"
+      },
+      {
+        "title": "AI Studio / AI Chat — desktop",
+        "description": "AI Studio chat workspace with sidebar, engine selector and composer, guest preview state.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-desktop-1440x900.webp"
+      },
+      {
+        "title": "AI Studio / AI Chat — mobile",
+        "description": "AI Studio chat workspace on a mobile viewport, guest preview state.",
+        "width": 390,
+        "height": 844,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-mobile-390x844.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-ai-studio-chat-mobile-390x844.webp"
+      },
+      {
+        "title": "Pricing — desktop",
+        "description": "Subscription pricing page showing Free, Lite, Pro, Max and Ultra plans.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-desktop-1440x900.webp"
+      },
+      {
+        "title": "Pricing — mobile",
+        "description": "Subscription pricing page on a mobile viewport.",
+        "width": 390,
+        "height": 844,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-mobile-390x844.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-pricing-mobile-390x844.webp"
+      },
+      {
+        "title": "Content Generation — desktop",
+        "description": "Content Generation workspace with writing controls, guest view.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-content-generator-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-content-generator-desktop-1440x900.webp"
+      },
+      {
+        "title": "Business Analytics — desktop",
+        "description": "Business Analytics workspace with the labelled demo dataset loaded.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-business-analytics-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-business-analytics-desktop-1440x900.webp"
+      },
+      {
+        "title": "Document AI & OCR — desktop",
+        "description": "Document AI and OCR workspace with the labelled sample invoice.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-document-ocr-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-document-ocr-desktop-1440x900.webp"
+      },
+      {
+        "title": "Workflow Automation — desktop",
+        "description": "Workflow Automation overview with the free sign-in prompt shown to guests.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-workflow-automation-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-workflow-automation-desktop-1440x900.webp"
+      },
+      {
+        "title": "Social Media Assistant — desktop",
+        "description": "Social Media Assistant workspace with post parameters and draft area.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-social-media-assistant-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-social-media-assistant-desktop-1440x900.webp"
+      },
+      {
+        "title": "Data Management — desktop",
+        "description": "Data Management workspace with the labelled sample contact dataset.",
+        "width": 1440,
+        "height": 900,
+        "png_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-data-management-desktop-1440x900.png",
+        "webp_url": "https://jevexaai.com/media-kit/assets/screenshots/jevexa-screenshot-data-management-desktop-1440x900.webp"
+      }
+    ],
+    "screenshots_note": "Genuine screenshots of the live jevexaai.com website captured 2026-12-24 in a clean guest browser state (no login, no private data; sample/demo datasets are labelled as such in the interfaces). Desktop captures are 1440x900 and mobile captures are 390x844, at their actual viewport dimensions.",
     "brand_colors_json": "https://jevexaai.com/media-kit/assets/guidelines/brand-colors.json",
     "brand_guidelines_pdf": "https://jevexaai.com/media-kit/assets/guidelines/jevexa-brand-guidelines.pdf",
     "brand_guidelines_txt": "https://jevexaai.com/media-kit/assets/guidelines/brand-guidelines.txt",

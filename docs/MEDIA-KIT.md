@@ -54,13 +54,15 @@ Directory profile downloads live in `media-kit-src/downloads/`
 6. Verify https://jevexaai.com/media-kit, `/media-kit.json`, the ZIP and
    a sample asset URL return 200.
 
-## Known limitation
+## Screenshots
 
-Product screenshots are not included yet: genuine capture was unavailable
-in the build environment and fabricated screenshots must not be
-substituted. When real desktop/mobile screenshots of jevexaai.com are
-captured (clean guest state, no private data), add them under
-`media-kit-src/assets/screenshots/` as `.b64`, list them in
-`media-kit.json` (`assets.screenshots`), add preview cards to the
-screenshots section of `media-kit.html`, and extend the ZIP folder mapping
-in `scripts/build-media-kit.mjs` if needed.
+`media-kit-src/assets/screenshots/` holds 12 genuine screenshots of the
+live site captured 2026-12-24 in a clean guest browser state (desktop
+1440x900, mobile 390x844; PNG originals + WebP previews, base64 like the
+other binary assets). They are listed in `media-kit.json`
+(`assets.screenshots`), shown as preview cards in the screenshots
+section of `media-kit.html`, and included in the ZIP under
+`07-Product-Screenshots/`. To refresh them, recapture the live pages in
+a guest browser at the same viewports, replace the `.b64` files, update
+sizes/descriptions if they changed, and never substitute fabricated or
+mock interface images.

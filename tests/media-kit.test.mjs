@@ -139,3 +139,21 @@ test("staged media kit ZIP and manifest are valid when dist exists", (t) => {
   const staged = read("dist/media-kit.html");
   assert.ok(!staged.includes("__MK_ZIP_"), "ZIP size injected");
 });
+
+test("genuine product screenshots are listed with correct dimensions", () => {
+  const shots = data.assets.screenshots;
+  assert.equal(shots.length, 12);
+  for (const shot of shots) {
+    const pngName = shot.png_url.split("/").pop();
+    const webpName = shot.webp_url.split("/").pop();
+    assert.deepEqual(imageDimensions(decodeB64(`assets/screenshots/${pngName}`), "png"),
+                     { width: shot.width, height: shot.height }, pngName);
+    assert.deepEqual(imageDimensions(decodeB64(`assets/screenshots/${webpName}`), "webp"),
+                     { width: shot.width, height: shot.height }, webpName);
+    assert.ok(page.includes(`/media-kit/assets/screenshots/${webpName}`), webpName);
+    assert.ok(page.includes(`/media-kit/assets/screenshots/${pngName}`), pngName);
+  }
+  assert.ok(!page.includes("Screenshots not included"), "limitation notice removed");
+  assert.ok(read("media-kit-src/downloads/directory-submission-profile.txt")
+    .includes("jevexa-screenshot-homepage-desktop-1440x900.png"));
+});

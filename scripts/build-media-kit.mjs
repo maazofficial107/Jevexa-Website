@@ -153,7 +153,7 @@ function textFilesForZip(data) {
     ["03-Directory-Submission/Categories-and-Tags.txt",
       `Primary category: ${B.primary_category}\nSecondary categories: ${B.secondary_categories.join(", ")}\nAlternative categories: ${B.alternative_categories.join(", ")}\nTags: ${data.tags.join(", ")}\n`],
     ["07-Product-Screenshots/README-Screenshots.txt",
-      "Product screenshots are not included in this media-kit release because genuine screenshot capture was unavailable in the build environment. No fabricated screenshots are substituted. View/capture the live product at https://jevexaai.com/tools/ai-chatbot, https://jevexaai.com/ and https://jevexaai.com/pricing.\n"],
+      "Genuine screenshots of the live jevexaai.com website captured 2026-12-24 in a clean guest browser state (no login, no private data; sample/demo datasets are labelled in the interfaces). Desktop captures are 1440x900, mobile captures 390x844, at actual viewport dimensions. PNG files are the original captures; WebP files are optimized previews at the same dimensions.\n"],
     ["10-SEO-and-Marketing/SEO-Content.txt",
       `SEO title: ${SEO.suggested_title}\nMeta description: ${SEO.suggested_meta_description}\nPrimary keywords: ${SEO.primary_keywords.join(", ")}\nSecondary keywords: ${SEO.secondary_keywords.join(", ")}\nLong-tail keywords: ${SEO.long_tail_keywords.join(", ")}\nBrand keywords: ${SEO.brand_keywords.join(", ")}\n`],
     ["10-SEO-and-Marketing/Marketing-Descriptions.txt",
@@ -164,7 +164,7 @@ function textFilesForZip(data) {
     ["12-Business-Contact/Contact-Information.txt",
       `JEVEXA AI\nWebsite: ${BASE}/\nMedia kit: ${BASE}/media-kit\nEmail (support, business, media, press, directory, partnership): support@jevexaai.com\nContact page: ${BASE}/contact\nLast updated: ${data.last_updated}\n`],
     ["README.txt",
-      `JEVEXA AI — Official Media Kit\n==============================\n\nLast updated: ${data.last_updated}\nWebsite: ${BASE}/\nMedia kit: ${BASE}/media-kit\nMachine-readable JSON: ${BASE}/media-kit.json\nContact: support@jevexaai.com\n\nContents: brand information, product descriptions for directory character limits, directory submission profile (TXT/Markdown/JSON/CSV), official logos (SVG/PNG/WebP), brand icons, brand colours, promotional banners, brand guidelines (PDF/TXT), SEO and marketing copy, machine-readable data and contact information.\n\nAccuracy: six of the ten tools can be tried without sign-in; four require a free account. Do not claim automatic social publishing, automatic email sending, user counts, ratings or awards. Pricing source: ${BASE}/pricing.\n`]
+      `JEVEXA AI — Official Media Kit\n==============================\n\nLast updated: ${data.last_updated}\nWebsite: ${BASE}/\nMedia kit: ${BASE}/media-kit\nMachine-readable JSON: ${BASE}/media-kit.json\nContact: support@jevexaai.com\n\nContents: brand information, product descriptions for directory character limits, directory submission profile (TXT/Markdown/JSON/CSV), official logos (SVG/PNG/WebP), brand icons, brand colours, product screenshots, promotional banners, brand guidelines (PDF/TXT), SEO and marketing copy, machine-readable data and contact information.\n\nAccuracy: six of the ten tools can be tried without sign-in; four require a free account. Do not claim automatic social publishing, automatic email sending, user counts, ratings or awards. Pricing source: ${BASE}/pricing.\n`]
   ];
 }
 
@@ -173,6 +173,7 @@ const ZIP_FOLDER_BY_ASSET = [
   [/^assets\/icons\//, "05-Brand-Icons/"],
   [/^assets\/guidelines\//, "09-Brand-Guidelines/"],
   [/^assets\/banners\//, "08-Promotional-Banners/"],
+  [/^assets\/screenshots\//, "07-Product-Screenshots/"],
   [/^downloads\/directory-submission-profile\./, "03-Directory-Submission/"]
 ];
 

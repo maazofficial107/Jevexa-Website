@@ -6,7 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r44-20261223";
+const ASSET_VERSION = "r45-20261223";
 
 async function loadEsbuild() {
   const candidates = [

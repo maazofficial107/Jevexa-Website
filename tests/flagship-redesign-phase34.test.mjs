@@ -5,7 +5,7 @@ import fs from "node:fs";
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 // Phase 3+4 contract: app rail shell, overview, settings presentation,
-// responsive + reduced-motion behaviour, r43 cache-bust, flagship-token
+// responsive + reduced-motion behaviour, r45 cache-bust, flagship-token
 // critical CSS, and unchanged plan prices/credits.
 
 test("flagship.css has the Phase 3+4 app shell selectors", () => {
@@ -44,9 +44,9 @@ test("new shell code carries no showcase fake numbers", () => {
   }
 });
 
-test("asset version is r43 and critical CSS uses flagship tokens", () => {
+test("asset version is r45 and critical CSS uses flagship tokens", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r44-20261223"/);
+  assert.match(build, /ASSET_VERSION = "r45-20261223"/);
   const critical = read("critical.css");
   for (const token of ["#070916", "#0D1024", "#121831", "#8B5CF6", "#315BFF",
     "#22D3EE", "#F8FAFC", "#A5B0CC", "#252D50"]) {

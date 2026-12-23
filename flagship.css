@@ -300,20 +300,44 @@ main a:not(.btn):not(.nav-link):not(.logo):not(.tool-launcher-card) {
 .feature-card, .about-card, .showcase-card, .guide-card-mini,
 .contact-detail-card, .contact-card-box, .business-contact-card,
 .review-card, .hero-orbit-card, .stat, .data-stat-card,
-.analytics-kpi-card, .crm-metric-card {
-    background: linear-gradient(160deg, rgba(24, 31, 62, 0.72), rgba(13, 16, 36, 0.84));
-    border: 1px solid var(--jv-border-soft);
+.analytics-kpi-card, .crm-metric-card, .login-feature, .info-item {
+    background:
+        radial-gradient(320px 180px at var(--jv-mx, 88%) var(--jv-my, -12%), rgba(34, 211, 238, 0.13), transparent 66%),
+        linear-gradient(160deg, rgba(26, 34, 70, 0.86), rgba(11, 14, 32, 0.94));
+    border: 1px solid rgba(139, 92, 246, 0.34);
     border-radius: var(--jv-radius);
-    box-shadow: var(--jv-shadow-card);
+    box-shadow: var(--jv-shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
+/* Icon tiles always carry a visible glyph: compact, rounded, glowing —
+   never a big empty gradient square. */
 .about-card-icon, .contact-detail-icon, .tool-card-icon, .info-icon,
-.crm-metric-icon, .login-brand-icon, .feature-icon {
-    background: linear-gradient(145deg, rgba(139, 92, 246, 0.28), rgba(49, 91, 255, 0.22));
-    border: 1px solid rgba(139, 92, 246, 0.38);
-    color: #C4B5FD;
+.crm-metric-icon, .login-brand-icon, .feature-icon, .step-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 46px;
+    height: 46px;
     border-radius: 14px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    color: #FFFFFF;
+    -webkit-text-fill-color: #FFFFFF;
+    background:
+        radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.34), transparent 42%),
+        linear-gradient(140deg, #8B5CF6, #315BFF 58%, #22D3EE);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    box-shadow: 0 14px 30px -14px rgba(99, 102, 241, 0.95), 0 0 22px -8px rgba(34, 211, 238, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
+.about-card-icon i, .contact-detail-icon i, .tool-card-icon i, .info-icon i,
+.crm-metric-icon i, .login-brand-icon i, .feature-icon i, .step-icon i {
+    display: block;
+    width: 1em;
+    height: 1em;
+    color: #FFFFFF;
+    font-size: 20px;
+    line-height: 1;
+    filter: drop-shadow(0 2px 6px rgba(7, 9, 22, 0.55));
+}
+.login-feature .feature-icon { width: 40px; height: 40px; border-radius: 12px; }
+.login-feature .feature-icon i { font-size: 17px; }
 
 /* Tool launcher cards — hover lift + glow (transform only, no reflow) */
 .tool-launcher-card {
@@ -406,13 +430,52 @@ section[id] { scroll-margin-top: 96px; }
     font-weight: 700;
 }
 .stat-label, .kpi-label, .crm-metric-label { color: var(--jv-muted); }
-.step-number {
-    background: var(--jv-gradient);
-    color: #FFFFFF;
-    box-shadow: 0 10px 26px -10px rgba(99, 102, 241, 0.8);
+.jv-process-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+    max-width: 1120px;
 }
-.step-content h3 { color: var(--jv-text); }
-.step-content p { color: var(--jv-muted); }
+.jv-process-step {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+    padding: 26px 24px;
+    overflow: visible;
+    border-radius: 22px;
+}
+@media (max-width: 1024px) {
+    .jv-process-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .jv-process-steps { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .jv-process-step { padding: 22px 20px; }
+}
+.step-visual { position: relative; flex: 0 0 auto; width: 54px; height: 54px; }
+.step-icon { width: 54px; height: 54px; border-radius: 16px; }
+.step-icon i { font-size: 22px; }
+.step-number {
+    position: absolute;
+    top: -9px;
+    right: -11px;
+    display: grid;
+    place-items: center;
+    min-width: 30px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: linear-gradient(120deg, #F8FAFC, #A5F3FC);
+    border: 1px solid rgba(34, 211, 238, 0.75);
+    color: #0B1026;
+    -webkit-text-fill-color: #0B1026;
+    font-family: var(--font-alt);
+    font-size: 12px;
+    font-weight: 850;
+    letter-spacing: 0.04em;
+    box-shadow: 0 10px 24px -10px rgba(34, 211, 238, 0.95), inset 0 1px 0 #FFFFFF;
+}
+.step-content h3 { color: var(--jv-text); font-size: 1.08rem; letter-spacing: -0.01em; }
+.step-content p { color: var(--jv-muted); line-height: 1.65; }
 
 /* --------------------------------------------------------------------------
    7. BADGES & PILLS
@@ -756,30 +819,58 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 .auth-inline-status { color: var(--jv-muted); }
 .auth-spinner, .support-spinner { border-top-color: var(--jv-cyan); }
 
-/* Support widget shell */
+/* Support widget: compact flagship pill + glass panel. Hooks unchanged. */
 .jevexa-support-btn {
-    background: var(--jv-gradient);
-    color: #FFFFFF;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 16px 38px -14px rgba(99, 102, 241, 0.9);
+    right: max(18px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    height: 48px;
     min-height: 48px;
+    padding: 0 18px 0 8px;
+    gap: 9px;
+    overflow: visible;
+    background: linear-gradient(120deg, #8B5CF6, #315BFF 55%, #22D3EE 118%);
+    color: #FFFFFF;
+    border: 1.5px solid rgba(165, 243, 252, 0.65);
+    box-shadow: 0 18px 42px -16px rgba(99, 102, 241, 0.95), 0 0 30px -10px rgba(34, 211, 238, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    font-size: 13.5px;
+    font-weight: 750;
+    letter-spacing: 0.01em;
 }
-.jevexa-support-btn:hover { transform: translateY(-2px); }
-.support-channel-pill, .support-human-button {
-    border: 1px solid var(--jv-border-soft);
-    background: rgba(18, 24, 49, 0.8);
-    color: var(--jv-text);
-    border-radius: 999px;
-    min-height: 44px;
+.jevexa-support-btn .support-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: #FFFFFF;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    font-size: 16px;
 }
-.support-channel-pill:hover, .support-human-button:hover { border-color: var(--jv-border-strong); }
-.support-ai-messages {
-    background: rgba(10, 13, 30, 0.7);
-    border: 1px solid rgba(37, 45, 80, 0.8);
-    border-radius: var(--jv-radius);
+.jevexa-support-btn .support-icon i { display: block; width: 1em; height: 1em; filter: drop-shadow(0 2px 5px rgba(7, 9, 22, 0.5)); }
+.jevexa-support-btn:hover { transform: translateY(-3px); }
+.jevexa-support-btn:active { transform: translateY(-1px) scale(0.98); }
+.jevexa-support-btn:focus-visible { outline: 3px solid #22D3EE; outline-offset: 3px; }
+@media (max-width: 768px) {
+    /* Keep the pill clear of the mobile bottom navigation in workspaces. */
+    body.workspace-open .jevexa-support-btn,
+    body.chat-modal-open .jevexa-support-btn {
+        bottom: calc(88px + env(safe-area-inset-bottom));
+    }
 }
-.support-ai-message { color: var(--text-body); border-radius: 14px; }
-.support-success { color: #6EE7B7; }
+@media (max-width: 480px) {
+    .jevexa-support-btn {
+        width: 48px;
+        height: 48px;
+        min-height: 48px;
+        padding: 0;
+        justify-content: center;
+        right: max(14px, env(safe-area-inset-right));
+        bottom: max(14px, env(safe-area-inset-bottom));
+    }
+    .jevexa-support-btn .support-label { display: none; }
+}
 .chatbot-toggle {
     background: var(--jv-gradient);
     box-shadow: 0 16px 38px -14px rgba(99, 102, 241, 0.9);
@@ -877,7 +968,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 .contact-grid { gap: clamp(18px, 3vw, 28px); }
 .contact-card-box, .business-contact-card { padding: clamp(24px, 3.5vw, 34px); }
 .business-contact-list li, .contact-detail-text { color: var(--text-body); }
-.info-item { color: var(--text-body); }
+.info-item { color: var(--text-body); padding: 16px 18px; }
 
 /* Blog article pages reuse .legal-wrapper/.about-card shells; keep prose
    measure comfortable without inventing blog-specific classes. */
@@ -904,21 +995,131 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 .footer-links a { transition: color 0.2s ease; padding: 4px 0; display: inline-block; }
 .footer-links a:hover { color: var(--jv-cyan); }
 .footer-bottom { border-top: 1px solid rgba(37, 45, 80, 0.75); }
+/* Official social pill: glass, gradient edge, brand-tinted icon buttons. */
+.footer-bottom .socials {
+    position: relative;
+    isolation: isolate;
+    overflow: visible;
+    gap: 8px 12px;
+    padding: 7px 9px 7px 15px;
+    border: 1px solid rgba(139, 92, 246, 0.42);
+    background:
+        radial-gradient(220px 90px at 88% -30%, rgba(34, 211, 238, 0.18), transparent 68%),
+        linear-gradient(140deg, rgba(28, 36, 72, 0.86), rgba(10, 13, 30, 0.92));
+    box-shadow: 0 20px 44px -24px rgba(0, 0, 0, 0.92), 0 0 30px -14px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+}
+.footer-bottom .socials::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(115deg, rgba(196, 181, 253, 0.85), rgba(139, 92, 246, 0.2) 38%, rgba(34, 211, 238, 0.8) 72%, rgba(49, 91, 255, 0.3));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+}
+.footer-bottom .socials::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.13) 48%, transparent 64%);
+    transform: translateX(-130%) skewX(-18deg);
+    transition: transform 0.8s var(--jv-ease);
+}
+.footer-bottom .socials:hover::after { transform: translateX(130%) skewX(-18deg); }
+.social-handle {
+    color: #F1F5F9;
+    font-weight: 750;
+    letter-spacing: 0.015em;
+    border-right-color: rgba(148, 163, 184, 0.24);
+}
+.social-handle-dot {
+    width: 7px;
+    height: 7px;
+    box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14), 0 0 14px rgba(34, 211, 238, 0.9);
+}
+.social-links-row { gap: 7px; flex-wrap: wrap; }
 .social, .social-profile {
-    border: 1px solid var(--jv-border-soft);
-    background: rgba(18, 24, 49, 0.78);
-    color: var(--jv-muted);
-    border-radius: 12px;
-    min-width: 44px;
-    min-height: 44px;
-    transition: color 0.2s ease, border-color 0.2s ease, transform 0.2s var(--jv-ease);
+    --brand: #8B5CF6;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    min-width: 42px;
+    min-height: 42px;
+    padding: 0;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.075), rgba(18, 24, 49, 0.72));
+    color: #CBD5E1;
+    border-radius: 50%;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    transition: transform 0.24s var(--jv-ease), color 0.2s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.24s ease;
 }
-.social:hover, .social-profile:hover {
+.social-profile[data-brand="youtube"] { --brand: #FF0033; }
+.social-profile[data-brand="facebook"] { --brand: #1877F2; }
+.social-profile[data-brand="instagram"] { --brand: #E1306C; }
+.social-profile[data-brand="tiktok"] { --brand: #25F4EE; }
+.social-profile[data-brand="x"] { --brand: #E7E9EA; }
+.social-profile svg { width: 17px; height: 17px; }
+.social:hover, .social-profile:hover, .social-profile:focus-visible {
     color: #FFFFFF;
-    border-color: var(--jv-border-strong);
-    transform: translateY(-2px);
+    border-color: var(--brand);
+    background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.28), transparent 44%), linear-gradient(145deg, var(--brand), rgba(18, 24, 49, 0.9) 82%);
+    box-shadow: 0 14px 28px -14px var(--brand), 0 0 22px -6px var(--brand), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    transform: translateY(-4px) scale(1.06);
 }
-.social-handle { color: var(--jv-muted); }
+.social-profile:active { transform: translateY(-1px) scale(0.94); }
+.social-profile:focus-visible { outline: 2px solid #22D3EE; outline-offset: 3px; }
+.social-profile[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 10px);
+    z-index: 5;
+    padding: 5px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(103, 232, 249, 0.42);
+    background: rgba(8, 11, 26, 0.96);
+    color: #F8FAFC;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate(-50%, 5px) scale(0.94);
+    transition: opacity 0.2s ease, transform 0.24s var(--jv-ease), visibility 0.2s;
+    box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.9);
+}
+.social-profile[data-tooltip]:hover::after,
+.social-profile[data-tooltip]:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0) scale(1);
+}
+@media (max-width: 560px) {
+    .footer-bottom .socials {
+        width: 100%;
+        justify-content: center;
+        border-radius: 22px;
+        padding: 10px 12px;
+        margin-right: 0;
+    }
+    .social-handle { border-right: 0; padding-right: 0; }
+    .social-links-row { justify-content: center; }
+    .social, .social-profile { width: 44px; height: 44px; flex-basis: 44px; min-width: 44px; min-height: 44px; }
+}
 .newsletter-form {
     background: rgba(13, 16, 36, 0.72);
     border: 1px solid rgba(37, 45, 80, 0.85);
@@ -1084,7 +1285,9 @@ img, video, canvas, svg { max-width: 100%; }
     .cursor-glow { animation: none !important; }
     .btn, .tool-launcher-card, .feature-card, .about-card, .showcase-card,
     .guide-card-mini, .price-card, .pricing-card, .social, .social-profile,
-    .jevexa-support-btn, .nav-link, .faq-item {
+    .jevexa-support-btn, .nav-link, .faq-item, .footer-bottom .socials::after,
+    .social-profile[data-tooltip]::after, .support-channel-pill,
+    .support-human-button, .support-ai-input button {
         transition: none !important;
     }
     .btn-primary:hover, .btn-secondary:hover, .tool-launcher-card:hover,
@@ -1578,9 +1781,9 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     background: rgba(10, 13, 30, 0.66);
 }
 .workflow-steps-container .step, .workflow-steps-container .step-content { min-width: 0; }
-.step-num, .step-number {
-    background: var(--jv-gradient); color: #FFFFFF; border-radius: 50%;
-    box-shadow: 0 8px 20px -8px rgba(99, 102, 241, 0.9);
+.step-num {
+    background: var(--jv-gradient); color: #FFFFFF; -webkit-text-fill-color: #FFFFFF;
+    border-radius: 50%; box-shadow: 0 8px 20px -8px rgba(99, 102, 241, 0.9);
 }
 .team-seat-bar, .crm-tier-bar { border-radius: 999px; overflow: hidden; background: rgba(37, 45, 80, 0.85); }
 
@@ -2212,17 +2415,13 @@ html[data-jevexa-theme="light"] .jevexa-account-menu {
     .footer-links a, .footer-links-group a { min-height: 44px; }
 }
 
-/* Icon tiles: unicode glyphs must be visible on the gradient */
+/* Icon tiles: glyphs stay crisp and visible on the gradient */
 .feature-icon, .about-card-icon, .tool-card-icon, .info-icon,
-.crm-metric-icon, .login-brand-icon, .contact-detail-icon {
+.crm-metric-icon, .login-brand-icon, .contact-detail-icon, .step-icon {
     color: #FFFFFF;
-    font-size: 26px;
+    -webkit-text-fill-color: #FFFFFF;
     line-height: 1;
-    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Color Emoji", "Segoe UI Emoji", system-ui, sans-serif;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-    background: linear-gradient(145deg, rgba(139, 92, 246, 0.55), rgba(49, 91, 255, 0.45));
 }
-.feature-icon i, .tool-card-icon i { color: #FFFFFF; font-size: 24px; }
 
 /* Missing FA glyph fallbacks (icons.css has no definition for these) */
 .fa-bell::before, .fa-message::before, .fa-microphone::before,

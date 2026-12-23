@@ -66,7 +66,7 @@
     // Auto-tag flagship blocks for stagger reveal. Tagging happens in JS
     // only, so no-JS visitors always see content (no hidden markup state).
     document.querySelectorAll(
-      '.tool-launcher-card, .step, .price-card, .faq-item, .jv-auto-node, .hero-stats .stat'
+      '.tool-launcher-card, .step, .price-card, .faq-item, .jv-auto-node, .hero-stats .stat, .showcase-card, .about-card, .guide-card-mini'
     ).forEach(function (el) {
       if (!el.hasAttribute('data-jv-reveal')) el.setAttribute('data-jv-reveal', '');
     });
@@ -123,7 +123,9 @@
   function initPointer() {
     if (matches(REDUCED) || !matches(FINE_POINTER)) return;
 
-    var targets = document.querySelectorAll('.tool-launcher-card, .flagship-preview');
+    var targets = document.querySelectorAll(
+      '.tool-launcher-card, .flagship-preview, #how .step, .showcase-card, .about-card, .guide-card-mini, .login-feature, .info-item'
+    );
     targets.forEach(function (el) {
       var tilt = el.classList.contains('flagship-preview');
       var frame = 0;

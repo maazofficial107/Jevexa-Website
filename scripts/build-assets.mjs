@@ -51,7 +51,14 @@ function stagePublicSite() {
   const output = path.join(rootDir, "dist");
   const fixedPages = ["index", "404", "about", "admin", "blog", "checkout", "contact",
     "pricing", "privacy-policy", "disclaimer", "refund-policy", "security", "service-delivery-policy", "terms", "media-kit"];
+  // Root-level copies whose source lives elsewhere in the repo.
+  const extraCopies = {
+    "favicon.ico": "assets/favicon.ico",
+    "security.txt": ".well-known/security.txt",
+    ".well-known/security.txt": ".well-known/security.txt"
+  };
   const files = [
+    ...Object.keys(extraCopies),
     ...fixedPages.map(page => `${page}.html`),
     "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
@@ -62,7 +69,7 @@ function stagePublicSite() {
   // Wrangler also checks this exact allowlist on reused build directories.
   fs.mkdirSync(output, { recursive: true });
   fs.copyFileSync(path.join(rootDir, "_headers"), path.join(output, "_headers"));
-  const directories = ["assets", "assets/js", "blog"];
+  const directories = ["assets", "assets/js", "blog", ".well-known"];
   fs.writeFileSync(path.join(output, ".assetsignore"),
     ["**", ...directories.map(dir => `!/${dir}/`), ...files.map(file => `!/${file}`)].join("\n") + "\n");
   for (const file of files) {
@@ -92,7 +99,7 @@ function stagePublicSite() {
         }
       }
     } else {
-      fs.copyFileSync(path.join(rootDir, file), target);
+      fs.copyFileSync(path.join(rootDir, extraCopies[file] || file), target);
       if (file === "assets/js/script.min.js") {
         const scriptOut = fs.readFileSync(target, "utf8");
         for (const [, found] of scriptOut.matchAll(/\/assets\/[^"'&\s)]+\?v=([^"'&\s)]+)/g)) {

@@ -9,7 +9,9 @@ const index = read("index.html"), pricing = read("pricing.html"),
 
 test("r55 orbital cards: full tool names fit, never clipped", () => {
   const flagship = read("flagship.css"), styles = read("styles.css");
-  assert.match(flagship, /\.hero-orbit-card\{width:min\(238px,56cqw\)!important\}/);
+  // r63 overlap fix superseded the 238px card: 176px/42cqw + orbit-x 132px/31cqw
+  // is geometry-proven zero-overlap (tests/final-r63-orbital-llms.test.mjs).
+  assert.match(flagship, /\.hero-orbit-card\{width:min\(176px,42cqw\)!important\}/);
   assert.match(flagship, /\.hero-orbit-title\{white-space:normal!important;overflow:visible!important/);
   assert.match(styles, /\.hero-orbit-title \{ overflow: visible;[^}]*white-space: normal;/);
   assert.doesNotMatch(styles, /\.hero-orbit-title \{[^}]*text-overflow: ellipsis/);

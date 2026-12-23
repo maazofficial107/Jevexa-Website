@@ -12373,6 +12373,7 @@ const CANONICAL_PATH_ALIASES = Object.freeze({
   "/about-us": "/about",
   "/contact-us": "/contact",
   "/register": "/signup",
+  "/cookie-policy": "/privacy-policy#cookies",
   "/tools": "/tools/ai-chatbot"
 });
 
@@ -12387,6 +12388,7 @@ const CANONICAL_HTML_PAGES = new Set([
   "/disclaimer",
   "/refund-policy",
   "/service-delivery-policy",
+  "/media-kit",
   "/blog",
   "/checkout",
   "/blog/invoice-ocr-without-invented-totals",
@@ -12457,7 +12459,8 @@ function buildCanonicalPathRedirect(request, url) {
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   const targetPath = resolveCanonicalPathTarget(url);
   if (!targetPath) return null;
-  const targetUrl = new URL(`${targetPath}${url.search}`, request.url).toString();
+  const [targetBase, targetFragment] = targetPath.split("#");
+  const targetUrl = new URL(`${targetBase}${url.search}${targetFragment ? `#${targetFragment}` : ""}`, request.url).toString();
   return new Response(null, {
     status: 301,
     headers: {
@@ -13141,7 +13144,7 @@ export default {
     decodedPath = decodedPath.replace(/\/{2,}/g, "/");
     if (/^\/(worker\.js|wrangler\.jsonc|package(-lock)?\.json|\.dev\.vars.*|\.env.*|\.assetsignore|\.gitignore|_headers)$/i.test(decodedPath)
         || /^\/(supabase|tests|scripts|\.wrangler-dry|\.git|\.vscode|node_modules)\//i.test(decodedPath)
-        || /^\/\./.test(decodedPath)
+        || (/^\/\./.test(decodedPath) && decodedPath !== "/.well-known/security.txt")
         || /\.(map|md|sql|mjs)$/i.test(decodedPath)) {
       return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
     }

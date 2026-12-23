@@ -79,5 +79,5 @@ test("r55 trust/SEO: Boost refund disclosure, guest stat, offers schema, sitemap
 });
 
 test("r55 asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r57-20261224"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r58-20261224"/);
 });

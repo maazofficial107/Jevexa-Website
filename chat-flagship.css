@@ -2548,3 +2548,20 @@ html.jevexa-reduce-motion *::after {
   #chatbotWindow[data-chat-theme="system"] .chat-composer-dock{background:#fff}
   #chatbotWindow[data-chat-theme="system"] .studio-card{background:#fff;color:var(--jv-text)}
 }
+/* ===== r58 composer icon centering (owner screenshot 2026-12-24) =====
+   r57 sized Attach/Voice/Tools to 44x44 and removed their ::after labels
+   but never centred the icon glyph, so it sat top-left, half outside the
+   box. Centre every composer/header icon button unconditionally (no
+   media/container dependency) so desktop and mobile render identically. */
+#chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn,.chat-send),
+#chatbotWindow :is(.chatbot-close,.chat-scroll-bottom-btn){
+  display:inline-flex;align-items:center;justify-content:center;
+  line-height:1;text-align:center;
+}
+#chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn) :is(i,svg),
+#chatbotWindow :is(.chatbot-close,.chat-scroll-bottom-btn) :is(i,svg){
+  display:block;width:18px;height:18px;margin:0;flex:0 0 auto;vertical-align:0;
+}
+#chatbotWindow .chat-tier-controls :is(.chat-attach,.chat-voice-btn){
+  border-radius:12px;overflow:hidden;
+}

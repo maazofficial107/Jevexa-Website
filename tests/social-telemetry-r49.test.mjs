@@ -14,5 +14,5 @@ test("every social icon has explicit brand hover fill, glow and tooltip", () => 
 test("trust strip wraps instead of clipping and keeps all items", () => {
   assert.match(flagship, /\.hero-stage-telemetry\{[^}]*width:max-content[^}]*flex-wrap:wrap[^}]*white-space:normal[^}]*overflow:visible/);
   assert.match(flagship, /\.hero-stage-telemetry \.telemetry-item\{white-space:nowrap/);
-  assert.match(index, /Automation Studio[\s\S]*One Wallet[\s\S]*Polar Billing/);
+  assert.match(index, /JEVEXA AI Studio[\s\S]*One Wallet[\s\S]*Secure Checkout/);
 });

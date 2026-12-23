@@ -1,0 +1,21 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = f => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+test("hero wallet has no duplicate plan boxes, one clear summary line", () => {
+  const index = read("index.html");
+  assert.ok(!index.includes("jv-wallet-plans"));
+  assert.match(index, /Paid plans go up to <strong>15,000 credits\/month<\/strong>/);
+  assert.match(index, /jv-wallet-ring-num">100</);
+});
+test("marketing surfaces carry JEVEXA branding, no Polar promotion", () => {
+  for (const f of ["index.html","pricing.html","about.html","contact.html","blog/understanding-jevexa-credits.html"]) {
+    const html = read(f).replace(/paymentProviders\?\.polar/g, "");
+    assert.doesNotMatch(html, /Polar/, `${f} still promotes Polar`);
+  }
+  assert.match(read("index.html"), /JEVEXA AI Studio[\s\S]*One Wallet[\s\S]*Secure Checkout/);
+});
+test("processor disclosure kept where legally necessary", () => {
+  for (const f of ["checkout.html","terms.html","refund-policy.html","privacy-policy.html","service-delivery-policy.html"])
+    assert.match(read(f), /Polar/, `${f} must disclose payment processor`);
+});

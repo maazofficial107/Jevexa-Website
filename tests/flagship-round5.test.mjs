@@ -118,7 +118,7 @@ test("Round5 polish: neutral placeholder, aria labels, r6 assets, scroll spacing
   const index = await read("index.html");
   assert.match(index, /id="crmDrawerEditBtn"[^>]*aria-label="Edit Contact"/);
   assert.match(index, /id="crmDrawerDeleteBtn"[^>]*aria-label="Delete Contact"/);
-  assert.match(index, /\?v=r51-20261223/);
+  assert.match(index, /\?v=r52-20261223/);
   assert.doesNotMatch(index, /\?v=r4-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /\.scroll-indicator \{\s*grid-column: 1 \/ -1;\s*justify-self: center;\s*margin: 72px auto 0;/);

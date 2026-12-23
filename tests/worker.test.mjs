@@ -1467,7 +1467,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /data-pricing-plan="ultra"/);
   assert.match(html, /data-original-monthly/);
   assert.match(html, /data-annual-price/);
-  assert.match(html, /Subscriptions renew through Polar/);
+  assert.match(html, /Subscriptions renew automatically until canceled/);
   assert.match(script, /monthlyPrice: 49, annualPrice: 470, annualEligible: true/);
   assert.match(html, /Start free with 100 credits/);
   assert.match(html, /src="\/?assets\/logo\.svg" alt="JEVEXA AI"/);

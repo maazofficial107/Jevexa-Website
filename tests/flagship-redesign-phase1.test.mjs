@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+test("flagship design system tokens and layer are in the bundle pipeline", () => {
+  const css = read("flagship.css");
+  for (const token of ["--jv-bg:#070916", "--jv-bg2:#0D1024", "--jv-surface:#121831",
+    "--jv-purple:#8B5CF6", "--jv-blue:#315BFF", "--jv-cyan:#22D3EE",
+    "--jv-text:#F8FAFC", "--jv-muted:#A5B0CC", "--jv-border:#252D50"]) {
+    assert.ok(css.replace(/\s+/g, "").includes(token.replace(/\s+/g, "")), token);
+  }
+  assert.match(css, /prefers-reduced-motion/);
+  assert.match(css, /:focus-visible/);
+  const build = read("scripts/build-assets.mjs");
+  assert.match(build, /ASSET_VERSION = "r42-20261223"/);
+  assert.match(build, /flagshipCss/);
+  assert.ok(build.indexOf("${iconsCss}") < build.indexOf("${flagshipCss}"), "flagship layer must load last");
+});
+
+test("homepage flagship hero is truthful and hooks are preserved", () => {
+  const index = read("index.html");
+  assert.match(index, /<body data-page="home" class="flagship-home">/);
+  assert.match(index, /One Platform\.<br>/);
+  assert.match(index, /Endless Possibilities\./);
+  assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
+  assert.match(index, /flagship-preview/);
+  assert.match(index, /flagship-trust-strip/);
+  for (const href of ["/tools/ai-chatbot", "/tools/content-generator", "/tools/ocr-extractor",
+    "/tools/social-media-assistant", "/tools/business-analytics", "/tools/data-management",
+    "/tools/team-admin", "/tools/workflow-automation", "/tools/mini-crm", "/tools/outreach-generator"]) {
+    assert.ok(index.includes(`href="${href}"`), href);
+  }
+  assert.doesNotMatch(index, /50K\+|Trusted by 50|Unlimited credits|GPT-4o|Claude 3\.5|Gemini 1\.5/);
+  assert.match(index, /id="toolsLauncherGrid"/);
+  assert.match(index, /id="authCheckoutPlanSummary"/);
+  assert.match(index, /id="supportModal"/);
+});

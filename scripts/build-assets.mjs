@@ -6,7 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r41-20261223";
+const ASSET_VERSION = "r42-20261223";
 
 async function loadEsbuild() {
   const candidates = [
@@ -118,8 +118,12 @@ async function buildAssets() {
   const iconsCss = fs.existsSync(iconsCssPath)
     ? fs.readFileSync(iconsCssPath, "utf8")
     : "";
+  const flagshipCssPath = path.join(rootDir, "flagship.css");
+  const flagshipCss = fs.existsSync(flagshipCssPath)
+    ? fs.readFileSync(flagshipCssPath, "utf8")
+    : "";
 
-  fs.writeFileSync(stylesEntryPath, `${stylesCss}\n${premiumCss}\n${iconsCss}\n`, "utf8");
+  fs.writeFileSync(stylesEntryPath, `${stylesCss}\n${premiumCss}\n${iconsCss}\n${flagshipCss}\n`, "utf8");
   try {
     await esbuild.build({
       entryPoints: [stylesEntryPath],

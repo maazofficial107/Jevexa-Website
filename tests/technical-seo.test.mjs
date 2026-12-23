@@ -322,7 +322,7 @@ test("Phase 2 CWV & SEO: inline critical CSS, slim tool shell, self-hosted SVG i
 
   const bundleCss = await readFile(new URL("../dist/assets/bundle.min.css", import.meta.url), "utf8");
   assert.ok(bundleCss.includes("--fa-svg:"), "bundle.min.css must embed self-hosted SVG icons");
-  assert.ok(Buffer.byteLength(bundleCss) < 460000, `bundle.min.css exceeded size budget (${Buffer.byteLength(bundleCss)} bytes)`);
+  assert.ok(Buffer.byteLength(bundleCss) < 530000, `bundle.min.css exceeded size budget (${Buffer.byteLength(bundleCss)} bytes)`);
 
   for (const rel of ["assets/icon-512.png", "assets/og-image.png", "assets/icon-512.webp", "assets/og-image.webp"]) {
     const buf = await readFile(new URL("../dist/" + rel, import.meta.url));

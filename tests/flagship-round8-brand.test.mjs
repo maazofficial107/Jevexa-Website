@@ -74,8 +74,8 @@ test("Round8 keywords: homepage and tool titles/meta aligned, lengths ok", async
   assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
   assert.match(index, /<meta property="og:title" content="JEVEXA \| AI Automation Tools &amp; Workflow Studio">/);
   assert.match(index, /<meta name="twitter:title" content="JEVEXA \| AI Automation Tools &amp; Workflow Studio">/);
-  assert.match(index, /JEVEXA AI Automation<br>/);
-  assert.match(index, /&amp; <span class="gradient-text">Workflow Studio<\/span>/);
+  assert.match(index, /One Platform\.<br>/);
+  assert.match(index, /<span class="gradient-text">Endless Possibilities\.<\/span>/);
   assert.doesNotMatch(index, /<title>[^<]*Small Business/);
   assert.match(index, /"FAQPage"/);
   const worker = await read("worker.js");

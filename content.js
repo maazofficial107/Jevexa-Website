@@ -322,7 +322,7 @@
             if (!trimmedGuestTopic) {
                 requestInFlight = false;
                 generateButton.disabled = false;
-                topicInput.focus();
+                if (window.matchMedia('(pointer:fine)').matches) topicInput.focus({preventScroll:true});
                 setStatus('Please enter a topic or brief before generating content.', 'error');
                 return;
             }
@@ -444,7 +444,7 @@
         if (!trimmedTopic) {
             requestInFlight = false;
             generateButton.disabled = false;
-            topicInput.focus();
+            if (window.matchMedia('(pointer:fine)').matches) topicInput.focus({preventScroll:true});
             setStatus('Please enter a topic or brief before generating content.', 'error');
             return;
         }

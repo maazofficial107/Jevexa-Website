@@ -2645,131 +2645,80 @@
     }
 
     function initVirtualViewportTracking() {
+        if (window.__jvViewportInit) return;
+        window.__jvViewportInit = true;
         const chatbotWin = document.getElementById('chatbotWindow');
         const chatInput = document.getElementById('chatInput');
         const chatMessages = document.getElementById('chatMessages');
-
-        function scrollToBottom(smooth = true) {
-            if (chatMessages) {
-                const target = chatMessages.scrollHeight - chatMessages.clientHeight;
-                if (target > 0) {
-                    if (smooth && typeof chatMessages.scrollTo === 'function') {
-                        chatMessages.scrollTo({ top: target, behavior: 'smooth' });
-                    } else {
-                        chatMessages.scrollTop = target;
-                    }
-                }
-            }
-            if (chatInput && typeof chatInput.scrollIntoView === 'function') {
-                const isFixedOpen = chatbotWin && chatbotWin.classList.contains('open') && window.getComputedStyle(chatbotWin).position === 'fixed';
-                if (isFixedOpen) {
-                    try {
-                        chatInput.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
-                    } catch (_) {}
-                }
-            }
+        const root = document.documentElement;
+        let nearBottom = true;
+        chatMessages?.addEventListener('scroll', () => {
+            nearBottom = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 120;
+        }, { passive: true });
+        function scrollToBottom(smooth = false) {
+            if (!chatMessages) return;
+            const target = chatMessages.scrollHeight - chatMessages.clientHeight;
+            if (target > 0) chatMessages.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
+            nearBottom = true;
         }
-        if (typeof window !== 'undefined') {
-            window.JEVEXA_SCROLL_TO_BOTTOM = scrollToBottom;
+        window.JEVEXA_SCROLL_TO_BOTTOM = scrollToBottom;
+        let baselineH = 0, baselineW = 0, lastKey = '', frame = 0, settleTimer = 0;
+        const editable = () => document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]');
+        function readVV() {
+            const vv = window.visualViewport;
+            return vv ? { h: vv.height, top: vv.offsetTop || 0, left: vv.offsetLeft || 0, w: vv.width, scale: vv.scale || 1 }
+                      : { h: window.innerHeight, top: 0, left: 0, w: window.innerWidth, scale: 1 };
         }
-
-        let viewportUpdateFrame = 0;
-        let composerWidth = 0;
-        let maxViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
         function updateViewport() {
-            if (!chatbotWin) return;
-            let keyboardInset = 0;
-            if (typeof window !== 'undefined' && window.visualViewport) {
-                const vv = window.visualViewport;
-                const height = Math.round(vv.height);
-                const offsetTop = Math.round(vv.offsetTop || 0);
-                const winH = window.innerHeight;
-                keyboardInset = Math.max(0, winH - height - offsetTop);
-
-                document.documentElement.style.setProperty('--vvh', `${height}px`);
-                document.documentElement.style.setProperty('--vvh-top', `${offsetTop}px`);
-                document.documentElement.style.setProperty('--keyboard-inset-bottom', `${keyboardInset}px`);
-
-                if (chatbotWin.classList.contains('open')) {
-                    chatbotWin.style.setProperty('--vvh', `${height}px`);
-                    chatbotWin.style.setProperty('--vvh-top', `${offsetTop}px`);
-                    chatbotWin.style.setProperty('--keyboard-inset-bottom', `${keyboardInset}px`);
-                    chatbotWin.style.height = `${height}px`;
-                    chatbotWin.style.top = `${offsetTop}px`;
-                }
-            } else if (typeof window !== 'undefined') {
-                const h = window.innerHeight;
-                document.documentElement.style.setProperty('--vvh', `${h}px`);
-                document.documentElement.style.setProperty('--vvh-top', '0px');
-                document.documentElement.style.setProperty('--keyboard-inset-bottom', '0px');
-                if (chatbotWin && chatbotWin.classList.contains('open')) {
-                    chatbotWin.style.height = `${h}px`;
-                    chatbotWin.style.top = '0px';
-                }
-            }
-            const viewportHeight = window.visualViewport?.height || window.innerHeight;
-            maxViewportHeight = Math.max(maxViewportHeight, window.innerHeight, viewportHeight);
-            const inputFocused = document.activeElement === chatInput;
-            const keyboardOpen = inputFocused
-                && (keyboardInset > 80 || maxViewportHeight - viewportHeight > 80);
-            chatbotWin.classList.toggle(
-                'chat-keyboard-open',
-                keyboardOpen
-            );
-            if (chatInput && chatbotWin.classList.contains('open') && composerWidth !== chatInput.clientWidth) {
-                composerWidth = chatInput.clientWidth;
-                resizeChatInput();
-            }
+            const v = readVV();
+            const widthBucket = Math.round(v.w / 40);
+            if (widthBucket !== baselineW) { baselineW = widthBucket; baselineH = v.h; }
+            const isEditable = !!editable();
+            if (!isEditable && v.scale <= 1.01) baselineH = Math.max(baselineH, v.h);
+            if (!baselineH) baselineH = v.h;
+            const kb = isEditable && v.scale <= 1.01 ? Math.min(Math.max(baselineH - v.h, 0), baselineH * 0.75) : 0;
+            const kbOpen = kb > 80 || kb > baselineH * 0.15;
+            const key = [Math.round(v.h), Math.round(v.top), Math.round(v.left), Math.round(v.w), Math.round(kb)].join(':');
+            if (key === lastKey) return;
+            lastKey = key;
+            document.documentElement.style.setProperty('--vvh', `${Math.round(v.h)}px`);
+            document.documentElement.style.setProperty('--vvh-top', `${Math.round(v.top)}px`);
+            document.documentElement.style.setProperty('--vv-left', `${Math.round(v.left)}px`);
+            document.documentElement.style.setProperty('--vv-width', `${Math.round(v.w)}px`);
+            document.documentElement.style.setProperty('--kb-height', `${Math.round(kb)}px`);
+            document.documentElement.style.setProperty('--keyboard-inset-bottom', `${Math.round(kb)}px`);
+            root.classList.toggle('kb-open', kbOpen);
+            chatbotWin?.classList.toggle('chat-keyboard-open', kbOpen);
+            if (kbOpen && nearBottom) requestAnimationFrame(() => scrollToBottom(false));
             repositionOpenSelectors();
         }
-
         function scheduleViewportUpdate() {
-            if (viewportUpdateFrame) return;
-            viewportUpdateFrame = window.requestAnimationFrame(() => {
-                viewportUpdateFrame = 0;
-                updateViewport();
-            });
+            if (frame) return;
+            frame = requestAnimationFrame(() => { frame = 0; updateViewport(); });
         }
-
-        if (typeof window !== 'undefined') {
-            window.JEVEXA_UPDATE_VIEWPORT = updateViewport;
-
-            if (window.visualViewport) {
-                window.visualViewport.addEventListener('resize', () => {
-                    scheduleViewportUpdate();
-                    if (document.activeElement === chatInput) {
-                        scrollToBottom(false);
-                    }
-                }, { passive: true });
-                window.visualViewport.addEventListener('scroll', scheduleViewportUpdate, { passive: true });
-            }
-
-            window.addEventListener('resize', scheduleViewportUpdate, { passive: true });
-            window.addEventListener('orientationchange', () => {
-                setTimeout(scheduleViewportUpdate, 120);
-            });
+        function resetViewport() {
+            clearTimeout(settleTimer);
+            if (editable()) document.activeElement.blur();
+            lastKey = '';
+            baselineH = 0;
+            root.classList.remove('kb-open');
+            chatbotWin?.classList.remove('chat-keyboard-open');
+            chatbotWin?.style.removeProperty('height');
+            chatbotWin?.style.removeProperty('top');
+            scheduleViewportUpdate();
         }
-
-        if (chatInput) {
-            chatInput.addEventListener('focus', () => {
-                maxViewportHeight = Math.max(maxViewportHeight, window.visualViewport?.height || window.innerHeight);
-                updateViewport();
-                setTimeout(() => {
-                    updateViewport();
-                    scrollToBottom(true);
-                }, 100);
-                setTimeout(() => {
-                    updateViewport();
-                    scrollToBottom(true);
-                }, 300);
-            });
-
-            chatInput.addEventListener('blur', () => {
-                setTimeout(updateViewport, 150);
-            });
-
+        if (chatInput) chatInput.addEventListener('focus', scheduleViewportUpdate, { passive: true });
+        window.JEVEXA_UPDATE_VIEWPORT = updateViewport;
+        window.JEVEXA_RESET_VIEWPORT = resetViewport;
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', scheduleViewportUpdate, { passive: true });
+            window.visualViewport.addEventListener('scroll', scheduleViewportUpdate, { passive: true });
         }
-
+        window.addEventListener('resize', scheduleViewportUpdate, { passive: true });
+        window.addEventListener('orientationchange', () => { baselineH = 0; [0,150,350].forEach(ms => setTimeout(scheduleViewportUpdate, ms)); });
+        document.addEventListener('focusin', scheduleViewportUpdate, { passive: true });
+        document.addEventListener('focusout', () => { clearTimeout(settleTimer); settleTimer = setTimeout(scheduleViewportUpdate, 250); }, { passive: true });
+        window.addEventListener('pageshow', scheduleViewportUpdate, { passive: true });
         updateViewport();
     }
 
@@ -6689,7 +6638,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r45-20261223'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r46-20261223'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7330,6 +7279,7 @@
     }
 
     let heavyChatInitDone = false;
+    initVirtualViewportTracking();
     function ensureHeavyChatInit() {
         if (heavyChatInitDone) return;
         heavyChatInitDone = true;

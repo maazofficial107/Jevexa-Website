@@ -7102,10 +7102,10 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   assert.match(styles, /\.tool-card-badge-pill\s*\{[\s\S]*?white-space:\s*nowrap;/);
 
   // 5. Mobile Virtual Keyboard & Viewport Tracking
-  assert.match(creditsJs, /function scrollToBottom\(smooth = true\)\s*\{/);
+  assert.match(creditsJs, /function scrollToBottom\(smooth = false\)\s*\{/);
   assert.match(creditsJs, /window\.JEVEXA_SCROLL_TO_BOTTOM = scrollToBottom;/);
   assert.match(creditsJs, /chatMessages\.scrollHeight - chatMessages\.clientHeight/);
-  assert.match(creditsJs, /chatInput\.scrollIntoView/);
+  assert.doesNotMatch(creditsJs, /chatInput\.scrollIntoView/);
   assert.match(styles, /\.chatbot-window,\s*[\s\S]*?\.tool-workspace\s*\{[\s\S]*?top:\s*var\(--vvh-top,\s*0px\)\s*!important;/);
   assert.match(styles, /\.chat-input-area\s*\{[\s\S]*?padding-bottom:\s*max\(12px,\s*env\(safe-area-inset-bottom\)\)\s*!important;/);
   assert.match(styles, /\.login-modal \.login-box\s*\{[\s\S]*?max-height:\s*calc\(var\(--vvh,\s*100dvh\)\s*-\s*20px\)\s*!important;/);

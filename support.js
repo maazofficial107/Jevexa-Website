@@ -124,7 +124,7 @@
         document.getElementById('supportSuccess').hidden = true;
         form.hidden = true;
         setTicketStatus('', '');
-        aiInput?.focus();
+        if (window.matchMedia('(pointer:fine)').matches) aiInput?.focus({preventScroll:true});
     }
 
     window.JEVEXA_SUPPORT_MODAL_OPEN = openModal;
@@ -331,7 +331,7 @@
             addAiMessage(deterministicReply);
             aiHistory.push({ role: 'user', content: message }, { role: 'assistant', content: deterministicReply });
             if (aiHistory.length > 12) aiHistory.splice(0, aiHistory.length - 12);
-            aiInput.focus();
+            aiInput.focus({preventScroll:true});
             return;
         }
         aiBusy = true;
@@ -372,7 +372,7 @@
             aiBusy = false;
             aiSend.disabled = false;
             aiInput.disabled = false;
-            aiInput.focus();
+            aiInput.focus({preventScroll:true});
         }
     });
 

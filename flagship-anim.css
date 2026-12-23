@@ -505,3 +505,7 @@ html.jevexa-reduce-motion #how .jv-process-steps::after,
 html.jevexa-reduce-motion #how .step-icon,
 html.jevexa-reduce-motion .jevexa-support-btn::before,
 html.jevexa-reduce-motion .jevexa-support-btn::after{animation:none}
+
+/* r46 hero flow in-flow fix (anim sheet loads after bundle) */
+.jv-hero-flow{position:relative!important;inset:auto!important;width:auto!important;height:auto!important;opacity:1!important}
+@media(max-width:768px){.hero-ambient-aurora,.aurora-orb{filter:blur(24px)}html.is-scrolling .hero-ambient-aurora,html.is-scrolling .aurora-orb,html.is-scrolling .hero-grid-lines{animation-play-state:paused!important}}

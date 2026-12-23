@@ -584,7 +584,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r45-20261223';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r46-20261223';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -4671,7 +4671,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(chatbotToggle, 'click', () => {
     if (isOpen) {
         window.JEVEXA_RESUME_CHAT?.();
         window.JEVEXA_UPDATE_VIEWPORT?.();
-        document.getElementById('chatInput')?.focus({ preventScroll: true });
+        if (window.matchMedia('(pointer:fine)').matches) document.getElementById('chatInput')?.focus({ preventScroll: true });
     } else {
         chatbotToggle.focus({ preventScroll: true });
     }
@@ -5530,14 +5530,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r45-20261223', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r45-20261223', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r45-20261223', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r45-20261223', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r45-20261223', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r45-20261223', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r45-20261223', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r45-20261223', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r46-20261223', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r46-20261223', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r46-20261223', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r46-20261223', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r46-20261223', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r46-20261223', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r46-20261223', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r46-20261223', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -5791,7 +5791,7 @@ const JEVEXA_PLANS = {
             activateWorkspace(chatbotWindow);
             window.JEVEXA_UPDATE_VIEWPORT?.();
             window.JEVEXA_RESUME_CHAT?.();
-            document.getElementById('chatInput')?.focus({ preventScroll: true });
+            if (window.matchMedia('(pointer:fine)').matches) document.getElementById('chatInput')?.focus({ preventScroll: true });
         }
         if (pushState) {
             navigateToRoute('/tools/ai-chatbot');
@@ -5845,7 +5845,7 @@ const JEVEXA_PLANS = {
             if (scrollWrap) scrollWrap.scrollTop = 0;
             document.body.classList.add('workspace-open');
             activateWorkspace(contentWorkspace);
-            topicTextarea?.focus({ preventScroll: true });
+            if (window.matchMedia('(pointer:fine)').matches) topicTextarea?.focus({ preventScroll: true });
         }
         if (pushState) {
             navigateToRoute('/tools/content-generator');
@@ -6722,7 +6722,6 @@ const JEVEXA_PLANS = {
                 const button = jvShellEl('button', 'jv-rail-link');
                 button.type = 'button';
                 button.dataset.jvNav = link.key;
-                button.title = link.label;
                 const icon = jvShellEl('i', `jv-rail-link-icon ${link.icon}`);
                 icon.setAttribute('aria-hidden', 'true');
                 button.append(icon, jvShellEl('span', 'jv-rail-link-label', link.label));
@@ -6744,7 +6743,6 @@ const JEVEXA_PLANS = {
         const wallet = jvShellEl('button', 'jv-rail-wallet');
         wallet.type = 'button';
         wallet.dataset.jvNav = 'wallet';
-        wallet.title = 'Credit Wallet & Billing';
         wallet.append(
             jvShellEl('span', 'jv-rail-wallet-label', 'Credit wallet'),
             jvShellEl('strong', 'jv-rail-wallet-value', '—'),
@@ -6923,7 +6921,9 @@ const JEVEXA_PLANS = {
                 const lock = linkEl.querySelector('.jv-rail-lock');
                 if (lock) lock.hidden = !locked;
                 const label = linkEl.querySelector('.jv-rail-link-label')?.textContent || '';
-                linkEl.title = locked ? `${label} — free sign-in required` : label;
+                const iconOnlyRail = document.body.classList.contains('jv-rail-collapsed') || window.matchMedia('(max-width:1024px)').matches;
+                if (iconOnlyRail) linkEl.title = locked ? `${label} — free sign-in required` : label;
+                else linkEl.removeAttribute('title');
                 if (locked) linkEl.setAttribute('aria-label', `${label} (free sign-in required)`);
                 else linkEl.removeAttribute('aria-label');
             });

@@ -5,6 +5,12 @@
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 
+/assets/js/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/*.min.css
+  Cache-Control: public, max-age=31536000, immutable
+
 /assets/*
   Cache-Control: public, max-age=3600, must-revalidate
 

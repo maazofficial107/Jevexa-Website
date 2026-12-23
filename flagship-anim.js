@@ -219,4 +219,10 @@
   } else {
     init();
   }
+
+  var scrollTimer=0,scrollTick=false;
+  window.addEventListener('scroll',function(){
+    if(!scrollTick){scrollTick=true;requestAnimationFrame(function(){scrollTick=false;root.classList.add('is-scrolling');});}
+    clearTimeout(scrollTimer);scrollTimer=setTimeout(function(){root.classList.remove('is-scrolling');},140);
+  },{passive:true});
 })();

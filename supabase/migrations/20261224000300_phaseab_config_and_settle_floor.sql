@@ -7,7 +7,29 @@ set local statement_timeout = '60s';
 -- 20261224000200. No price/credit/multiplier changes: active rates stay
 -- Core 1.00 / Pro 2.50 / Deep 8.00 / Deep Ultra 8.00, search +2, image +2,
 -- document +1. Target 4-engine/5-reasoning config is recorded DISABLED.
--- Idempotent / non-destructive; safe to re-run.
+-- Final-verification hardened (2026-12-24): prerequisite + no-regression
+-- guards, divergence checks instead of silent overwrite, independent
+-- search/image surcharge floor. Idempotent; re-running after a newer
+-- migration raises instead of regressing production.
+
+-- 0) Prerequisite / no-regression guard: fail loudly, change nothing ------
+do $$
+begin
+  if pg_catalog.to_regclass('public.applied_migrations') is null then
+    raise exception 'applied_migrations missing: apply 20261221000000 first';
+  end if;
+  if not exists (select 1 from public.applied_migrations where version = '20261224000200') then
+    raise exception 'Prerequisite 20261224000200 not applied';
+  end if;
+  if exists (select 1 from public.applied_migrations where version > '20261224000300') then
+    raise exception 'A newer migration is applied; do not re-run 20261224000300';
+  end if;
+  if pg_catalog.to_regprocedure('public.jevexa_calc_credits(integer,numeric,numeric)') is null
+     or pg_catalog.to_regprocedure('public.jevexa_web_search_daily_limit(text)') is null
+     or pg_catalog.to_regprocedure('public.jevexa_credit_release(uuid,uuid,text)') is null then
+    raise exception 'Credit helper functions missing: apply 20261221000200/20261221000400 first';
+  end if;
+end $$;
 
 -- 1) Platform config registry (DB reflection of platform-config.mjs) -------
 create table if not exists public.jevexa_platform_config (
@@ -29,11 +51,21 @@ insert into public.jevexa_platform_config (
   '2026-12-24.phaseab-target-v1-staged',
   false
 )
-on conflict (id) do update set
-  active_version = excluded.active_version,
-  target_version = excluded.target_version,
-  target_architecture_enabled = false,
-  updated_at = now();
+on conflict (id) do nothing;
+
+-- Divergence check: never silently overwrite production config.
+do $$
+begin
+  if exists (
+    select 1 from public.jevexa_platform_config
+    where id = 1 and (
+      active_version <> '2026-12-24.phaseab-active-v1'
+      or target_version <> '2026-12-24.phaseab-target-v1-staged'
+      or target_architecture_enabled <> false)
+  ) then
+    raise exception 'jevexa_platform_config diverges from Phase A+B values; manual review required, nothing overwritten';
+  end if;
+end $$;
 
 -- 2) Service pricing seed sync with ACTIVE config (values unchanged) -------
 insert into public.jevexa_service_pricing (
@@ -43,9 +75,27 @@ insert into public.jevexa_service_pricing (
   ('ai_chat_pro', 'AI Chat — Pro (2.5x)', 'available', null, 2.50, true),
   ('ai_chat_max', 'AI Chat — Deep Reasoning Max (8.0x)', 'available', null, 8.00, true),
   ('ai_chat_ultra', 'AI Chat — Deep Reasoning Ultra (8.0x)', 'available', null, 8.00, true)
-on conflict (service_key) do update set
-  credits_per_1000_tokens = excluded.credits_per_1000_tokens,
-  enabled = excluded.enabled;
+on conflict (service_key) do nothing;
+
+-- Divergence check: never silently reset live rates / re-enable a service.
+do $$
+begin
+  if exists (
+    select 1 from public.jevexa_service_pricing
+    where service_key in ('ai_chat','ai_chat_pro','ai_chat_max','ai_chat_ultra')
+      and (fixed_credits is not null
+        or enabled <> true
+        or credits_per_1000_tokens is distinct from case service_key
+             when 'ai_chat' then 1.00 when 'ai_chat_pro' then 2.50
+             when 'ai_chat_max' then 8.00 when 'ai_chat_ultra' then 8.00 end)
+  ) then
+    raise exception 'Live jevexa_service_pricing diverges from active rates 1.00/2.50/8.00/8.00 enabled; manual review required, nothing overwritten';
+  end if;
+  if (select count(*) from public.jevexa_service_pricing
+      where service_key in ('ai_chat','ai_chat_pro','ai_chat_max','ai_chat_ultra')) <> 4 then
+    raise exception 'Expected 4 ai_chat pricing rows after seed';
+  end if;
+end $$;
 
 -- 3) Settle floor includes attachment/extra surcharges ----------------------
 create or replace function public.jevexa_credit_settle(
@@ -117,13 +167,28 @@ begin
 
   -- Phase A+B: SQL floor now includes attachment/document surcharges and
   -- other extra surcharges (generated images), not only web search.
-  -- extra_surcharge already includes search credits when present; older
-  -- workers omit it, so fall back to search_count * 2 (no double count).
+  -- extra_surcharge includes search/image credits when present; SQL floors
+  -- it independently below so it can never understate them (no double count:
+  -- greatest(), not addition).
+  if coalesce(p_metadata->>'attachment_surcharge', '') <> ''
+     and (p_metadata->>'attachment_surcharge') !~ '^[0-9]+(\.[0-9]{1,2})?$' then
+    raise exception 'Invalid surcharge metadata';
+  end if;
+  if coalesce(p_metadata->>'extra_surcharge', '') <> ''
+     and (p_metadata->>'extra_surcharge') !~ '^[0-9]+(\.[0-9]{1,2})?$' then
+    raise exception 'Invalid surcharge metadata';
+  end if;
   v_attachment_surcharge := greatest(
     coalesce(nullif(p_metadata->>'attachment_surcharge', '')::numeric, 0), 0);
+  -- Independent floor: an under-reported extra_surcharge aggregate can
+  -- never suppress the search (search_count x 2) or generated-image (+2)
+  -- minimums verified here in SQL.
   v_extra_surcharge := greatest(
-    coalesce(nullif(p_metadata->>'extra_surcharge', '')::numeric,
-             (v_search_count * 2)::numeric), 0);
+    coalesce(nullif(p_metadata->>'extra_surcharge', '')::numeric, 0),
+    (v_search_count * 2)::numeric,
+    case when coalesce(p_metadata->>'image_generation', '') in ('true','t','yes','on','1')
+         then 2::numeric else 0 end,
+    0);
   if v_attachment_surcharge > 10000 or v_extra_surcharge > 10000 then
     raise exception 'Invalid surcharge metadata';
   end if;

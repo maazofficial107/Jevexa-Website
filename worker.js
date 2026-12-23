@@ -6,6 +6,7 @@ import {
   FEATURE_FLAGS, reserveThinkingTokens, CONFIG_VERSION
 } from "./platform-config.mjs";
 import { TARGET_ENGINES, TARGET_REASONING } from "./platform-target.mjs";
+import { classifyTaskProfile, taskGuidance, temperatureForThinking } from "./model-aware.mjs";
 import { enabledPacks, polarEnabled, handlePolar } from "./polar.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression } from "./telemetry.mjs";
 import {
@@ -445,7 +446,8 @@ ACTIVE JEVEXA MODEL IDENTITY:
 - If asked "which model is currently working?", "what model are you?", "which AI model is this?", "who is active?", or any question regarding your current model identity, you must state clearly and directly that you are **${activeModel}**.
 - Always identify yourself as **${activeModel}**. Never claim to be a different tier.
 - ${tierCalibration}
-- ${thinkingProfile.instruction}`;
+- ${thinkingProfile.instruction}
+- ${taskGuidance(options?.taskProfile || classifyTaskProfile(options?.latestMessage || "", { webSearch: options?.webSearch === true, hasAttachments: options?.hasAttachments === true }))}`;
 
   const custom = options?.customSettings && typeof options.customSettings === "object" ? options.customSettings : {};
   const langResolution = options?.languageResolution || resolveConversationLanguage(
@@ -4830,7 +4832,13 @@ async function handleChat(request, env, ctx) {
     maxMemories: planCaps.maxMemories,
     latestMessage: parsed.message,
     history: parsed.history,
-    languageResolution
+    languageResolution,
+    webSearch: parsed.webSearch === true,
+    hasAttachments: Array.isArray(parsed.attachments) && parsed.attachments.length > 0,
+    taskProfile: classifyTaskProfile(parsed.message, {
+      webSearch: parsed.webSearch === true,
+      hasAttachments: Array.isArray(parsed.attachments) && parsed.attachments.length > 0
+    })
   });
 
   const hasImageAttachments = Array.isArray(parsed.attachments) && parsed.attachments.some(a => CHAT_IMAGE_TYPES.has(a.type));
@@ -4858,9 +4866,7 @@ async function handleChat(request, env, ctx) {
   const degradedCapabilities = [];
   let generatedImageResult = null;
 
-  const effectiveTemperature = effectiveThinkingLevel === "max"
-    ? 0.45
-    : (effectiveThinkingLevel === "off" ? 0.6 : 0.55);
+  const effectiveTemperature = temperatureForThinking(effectiveThinkingLevel);
 
   const runImageGenerationCascade = async ({ onStatus = null } = {}) => {
     await onStatus?.({
@@ -5108,7 +5114,7 @@ async function handleChat(request, env, ctx) {
         { role: "user", content: orUserContent }
       ],
       maxTokens: parsed.maxOutputTokens,
-      temperature: 0.6,
+      temperature: effectiveTemperature,
       requestId,
       serviceName: "Chat",
       model: orRouting.model,

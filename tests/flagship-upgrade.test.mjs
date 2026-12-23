@@ -22,12 +22,18 @@ const userId = "33333333-3333-4333-8333-333333333333";
 
 function findChromeBinary() {
   const candidates = [
+    process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"
   ];
-  return candidates.find(p => fs.existsSync(p)) || null;
+  return candidates.find(p => p && fs.existsSync(p)) || null;
 }
 
 class CdpClient {

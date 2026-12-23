@@ -780,9 +780,9 @@ test("credit UI starts without a fabricated balance and displays only persisted 
 
 test("homepage metrics reflect the staged tool release without fabricating activity", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /data-count="100">100<\/span>[\s\S]*?New Account Grant/);
-  assert.match(html, /data-count="10">10<\/span>[\s\S]*?AI Studio Tools/);
-  assert.match(html, /data-count="1">1<\/span>[\s\S]*?Unified Credit Wallet/);
+  assert.match(html, /data-count="3">3<\/span>[\s\S]*?Free Guest Tries/);
+  assert.match(html, /data-count="20">20<\/span>[\s\S]*?Annual Plan Saving/);
+  assert.match(html, /data-count="24">24<\/span>[\s\S]*?Email Support Response/);
   assert.match(html, /id="heroFeatureOrbit"/);
   assert.match(html, /AI Chat/);
   assert.doesNotMatch(html, /Platform Status|Service Catalog[\s\S]*?Limited availability/);
@@ -1438,7 +1438,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /Fast daily AI workflows/);
   assert.match(html, /Built for creators &amp; builders/);
   assert.match(html, /Deep reasoning &amp; high-volume team execution/);
-  assert.match(html, /6 tools are open right now with zero sign-in/);
+  assert.match(html, /guest tools open instantly, account tools unlock after free sign-in/);
   assert.equal((html.match(/data-hero-feature-card/g) || []).length, 3);
   assert.match(html, /AI Chat[\s\S]*?Document OCR[\s\S]*?Workflow Automation/);
   assert.match(script, /function initHeroFeatureOrbit\(\)/);
@@ -1459,8 +1459,8 @@ test("public copy does not promise unavailable services or fabricate customer ra
   ]) {
     assert.ok(html.includes(tool), `Missing staged tool card: ${tool}`);
   }
-  assert.match(html, /<span class="stat-number" data-count="100">100<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="10">10<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="3">3<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="20">20<\/span>/);
   assert.match(html, /data-pricing-plan="starter"/);
   assert.match(html, /data-pricing-plan="pro"/);
   assert.match(html, /data-pricing-plan="business"/);
@@ -6207,7 +6207,7 @@ test("mini crm & email outreach workspaces are configured, live, and compliant",
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
 
   // 1. Hub counter & status badges
-  assert.match(html, /10 AI TOOLS • 6 GUEST OPEN \+ 4 FREE SIGN-IN/);
+  assert.match(html, /LIVE WORKSPACES/);
   assert.match(html, /Guest Open \(6\)/);
   assert.match(html, /data-tool-id="crm"[^>]*data-status="live"/);
   assert.match(html, /data-tool-id="email-outreach"[^>]*data-status="live"/);
@@ -7076,9 +7076,9 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
 
   // 1. Stats Grid: Rendered defaults never stuck at 0
-  assert.match(html, /<span class="stat-number" data-count="100">100<\/span>[\s\S]*?<span class="stat-label">New Account Grant<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="10">10<\/span>[\s\S]*?<span class="stat-label">AI Studio Tools<\/span>/);
-  assert.match(html, /<span class="stat-number" data-count="1">1<\/span>[\s\S]*?<span class="stat-label">Unified Credit Wallet<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="3">3<\/span>[\s\S]*?<span class="stat-label">Free Guest Tries per AI Preview<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="20">20<\/span>[\s\S]*?<span class="stat-label">% Annual Plan Saving<\/span>/);
+  assert.match(html, /<span class="stat-number" data-count="24">24<\/span>[\s\S]*?<span class="stat-label">Hour Email Support Response/);
   assert.doesNotMatch(html, /<span class="stat-label">AI Tools<\/span>/);
 
   // 2. Try link on 01 AI Chat and continuous color-changing animation

@@ -1387,16 +1387,12 @@ img, video, canvas, svg { max-width: 100%; }
 .flagship-preview{margin-top:26px;padding:20px 22px;border-radius:20px;background:linear-gradient(160deg,rgba(18,24,49,.82),rgba(13,16,36,.72));border:1px solid var(--jv-border);box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(14px)}
 .flagship-preview-title{font-family:var(--font-alt,'Space Grotesk',sans-serif);font-size:clamp(1.25rem,2.4vw,1.6rem);font-weight:700;letter-spacing:-.02em;color:var(--jv-text);margin-bottom:6px}
 .flagship-preview-sub{color:var(--jv-muted);font-size:.95rem;margin-bottom:14px}
-.flagship-preview-links{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
-.flagship-preview-link{display:inline-flex;align-items:center;min-height:38px;padding:8px 14px;border-radius:999px;border:1px solid rgba(139,92,246,.4);background:rgba(139,92,246,.1);color:var(--jv-text);font-size:.86rem;font-weight:600;transition:transform .2s ease,border-color .2s ease,background .2s ease}
-.flagship-preview-link:hover{transform:translateY(-2px);border-color:var(--jv-cyan);background:rgba(49,91,255,.18)}
-.flagship-preview-link-locked{border-color:var(--jv-border);background:rgba(255,255,255,.04);color:var(--jv-muted)}
 .flagship-trust-strip{max-width:1200px;margin:8px auto 0;padding:0 24px}
 .flagship-trust-strip-list{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 28px;list-style:none;margin:0;padding:18px 22px;border-radius:18px;background:rgba(13,16,36,.66);border:1px solid var(--jv-border);color:var(--jv-muted);font-size:.92rem}
 .flagship-trust-strip-list strong{color:var(--jv-text)}
 body[data-tool-page="true"] .flagship-preview,body[data-tool-page="true"] .flagship-trust-strip{display:none!important}
-@media(max-width:768px){.flagship-preview{padding:16px;text-align:left}.flagship-preview-links{display:grid;grid-template-columns:1fr 1fr}.flagship-preview-link{justify-content:center;min-height:44px}.flagship-trust-strip{padding:0 16px}.flagship-trust-strip-list{flex-direction:column;align-items:center;gap:8px;text-align:center}}
-@media(prefers-reduced-motion:reduce){.flagship-preview-link{transition:none}.flagship-preview-link:hover{transform:none}}
+@media(max-width:768px){.flagship-preview{padding:16px;text-align:left}.flagship-trust-strip{padding:0 16px}.flagship-trust-strip-list{flex-direction:column;align-items:center;gap:8px;text-align:center}}
+@media(prefers-reduced-motion:reduce){}
 
 /* ==========================================================================
    18. FLAGSHIP PHASE 3+4 — APP SHELL, TOOL WORKSPACES, OVERVIEW, SETTINGS
@@ -2670,3 +2666,22 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
  .footer-bottom .social-profile::before{display:none}
  .footer-bottom .social-profile:hover svg{transform:none}
 }
+
+/* r51 wallet */
+.jv-wallet-head{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.jv-wallet-ring{position:relative;flex:0 0 auto;width:104px;height:104px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(circle at 50% 42%,rgba(49,91,255,.28),rgba(13,16,36,.9) 68%);box-shadow:0 0 34px rgba(139,92,246,.45)}
+.jv-wallet-ring::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:conic-gradient(from 0deg,var(--jv-purple,#8B5CF6),var(--jv-cyan,#22D3EE),transparent 55%,var(--jv-purple,#8B5CF6));-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:jvWalletSpin 7s linear infinite}
+@keyframes jvWalletSpin{to{transform:rotate(360deg)}}
+.jv-wallet-ring-num{font-size:1.7rem;font-weight:800;line-height:1;color:var(--jv-text)}
+.jv-wallet-ring-label{font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;color:var(--jv-muted);margin-top:3px;line-height:1.25}
+.jv-wallet-plans{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;list-style:none;margin:16px 0 0;padding:0}
+.jv-wallet-plans li{display:flex;flex-direction:column;align-items:center;gap:1px;padding:10px 4px;border-radius:14px;border:1px solid var(--jv-border);background:rgba(255,255,255,.035)}
+.jv-wallet-plans span{font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--jv-muted)}
+.jv-wallet-plans strong{font-size:1.15rem;color:var(--jv-text)}
+.jv-wallet-plans small{font-size:.68rem;color:var(--jv-muted)}
+.jv-wallet-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:14px;font-size:.86rem;color:var(--jv-muted)}
+.jv-wallet-foot i{color:var(--jv-cyan,#22D3EE);margin-right:5px}
+.jv-wallet-cta{margin-left:auto;font-weight:700;color:var(--jv-text);min-height:44px;display:inline-flex;align-items:center}
+.jv-wallet-cta i{color:var(--jv-purple,#8B5CF6);margin:0 0 0 6px}
+@media(max-width:640px){.jv-wallet-head{gap:12px}.jv-wallet-ring{width:88px;height:88px}.jv-wallet-ring-num{font-size:1.4rem}.jv-wallet-plans{grid-template-columns:repeat(2,1fr)}.jv-wallet-cta{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.jv-wallet-ring::before{animation:none}}

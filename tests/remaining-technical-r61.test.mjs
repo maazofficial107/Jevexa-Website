@@ -36,10 +36,10 @@ test("reserve hold: safety factor, grounding allowance, multi-query search hold"
   assert.match(workerCode, /reserveTokenHold\(parsed\.estimatedTokens\)/);
 });
 
-test("reasoning params: Groq reasoning_effort gpt-oss only; OpenRouter max_tokens High/Max distinct", () => {
+test("reasoning params: Groq reasoning_effort gpt-oss only; OpenRouter max_tokens High/Maximum distinct", () => {
   assert.match(workerCode, /payload\.reasoning_effort/);
   assert.match(workerCode, /\/\^openai\\\/gpt-oss-\//);
-  assert.match(workerCode, /const budget = lvl === "max" \? 6144 : 3072/);
+  assert.match(workerCode, /const budget = lvl === "maximum" \? 6144 : 3072/);
   assert.match(workerCode, /payload\.reasoning = \{ max_tokens: budget \}/);
 });
 

@@ -22,14 +22,15 @@ test("r55 orbital cards: full tool names fit, never clipped", () => {
     assert.ok(scriptJs.includes(`title: '${title}'`), title);
 });
 
-test("r55 thinking: High is Max, Max depth is Ultra-only", () => {
-  assert.match(workerJs, /accountTier === "max" && requestedLevel === "max"\) \{\s*return "high";/);
-  assert.doesNotMatch(workerJs, /thinkingAliases = \{[^}]*high: "max"/);
-  assert.match(index, /data-value="high" data-label="High"/);
-  assert.match(index, /data-value="max" data-label="Max"[^>]*aria-label="Max thinking depth, requires Ultra plan\."/);
-  assert.match(creditsJs, /thinkingOrder = \['off', 'low', 'standard', 'high', 'max'\]/);
-  assert.match(creditsJs, /currentUserPlan === 'ultra' \? 'max'/);
-  assert.doesNotMatch(workerJs, /High\/Max/);
+test("r64 reasoning: Instant/Low free, Medium Lite, High Pro, Maximum Ultra-only", () => {
+  assert.match(index, /data-value="instant" data-label="Instant"/);
+  assert.match(index, /data-value="low" data-label="Low"/);
+  assert.match(index, /data-value="medium" data-label="Medium"[^>]*aria-label="Medium reasoning, requires Lite or higher plan\."/);
+  assert.match(index, /data-value="high" data-label="High"[^>]*aria-label="High reasoning, requires Pro or higher plan\."/);
+  assert.match(index, /data-value="maximum" data-label="Maximum"[^>]*aria-label="Maximum reasoning, requires Ultra plan\."/);
+  assert.match(creditsJs, /thinkingOrder = \['instant', 'low', 'medium', 'high', 'maximum'\]/);
+  assert.match(creditsJs, /thinkingMaximumByPlan = \{ free: 'low', starter: 'medium', lite: 'medium', pro: 'high', business: 'high', max: 'high', ultra: 'maximum' \}/);
+  assert.doesNotMatch(workerJs, /reasoning_staged_disabled/);
 });
 
 test("r55 checkout intent survives email verification; Boost auth summary", () => {
@@ -81,5 +82,5 @@ test("r55 trust/SEO: Boost refund disclosure, guest stat, offers schema, sitemap
 });
 
 test("r55 asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r63-20261224"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r64-20261224"/);
 });

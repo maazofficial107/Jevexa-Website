@@ -48,7 +48,7 @@ test("target architecture staged disabled, never publicly available", () => {
   // Public config contains active engines only — no staged ids/multipliers.
   assert.deepEqual(pub.engines.map(e => e.multiplier), [1, 2.5, 8, 8]);
   const pubJson = JSON.stringify(pub);
-  for (const staged of ["jevexa_max", "jevexa_ultra", "maximum", "instant"]) {
+  for (const staged of ["jevexa_max", "jevexa_ultra"]) {
     assert.ok(!pubJson.includes(staged), `staged ${staged} leaked to public config`);
   }
   // Backend rejects every staged combination while flag is off.
@@ -70,7 +70,8 @@ test("target architecture staged disabled, never publicly available", () => {
   assert.equal(authorizeTargetCombination({ plan: "ultra", engineId: "jevexa_core", reasoningId: "maximum", enabled: true }).reason, "engine-incompatible");
   const worker = read("worker.js");
   assert.ok(worker.includes("engine_staged_disabled"));
-  assert.ok(worker.includes("reasoning_staged_disabled"));
+  // r64: reasoning levels are active; only staged engines stay rejected.
+  assert.ok(!worker.includes("reasoning_staged_disabled"));
 });
 
 test("100-combination target entitlement matrix: 56 authorized / 44 unauthorized", () => {
@@ -136,20 +137,27 @@ test("staged reasoning levels genuinely differ (High != Maximum params)", () => 
   }
 });
 
-test("active gates unchanged: engines and thinking by plan", () => {
+test("active gates: engines unchanged, reasoning Instant..Maximum by plan (r64)", () => {
   const allowed = (plan, engineId, thinkingId) =>
     authorizeCombination({ plan, engineId, reasoningId: thinkingId }).allowed;
-  assert.equal(allowed("free", "core", "off"), true);
-  assert.equal(allowed("free", "pro", "off"), false);
-  assert.equal(allowed("lite", "pro", "off"), true);
-  assert.equal(allowed("lite", "pro", "low"), false);
-  assert.equal(allowed("pro", "pro", "standard"), true);
+  assert.equal(allowed("free", "core", "instant"), true);
+  assert.equal(allowed("free", "core", "low"), true);
+  assert.equal(allowed("free", "core", "medium"), false);
+  assert.equal(allowed("free", "pro", "instant"), false);
+  assert.equal(allowed("lite", "pro", "medium"), true);
+  assert.equal(allowed("lite", "pro", "high"), false);
+  assert.equal(allowed("pro", "pro", "high"), true);
+  assert.equal(allowed("pro", "pro", "maximum"), false);
   assert.equal(allowed("pro", "deep", "high"), false);
   assert.equal(allowed("max", "deep", "high"), true);
-  assert.equal(allowed("max", "deep", "max"), false);
+  assert.equal(allowed("max", "deep", "maximum"), false);
+  assert.equal(allowed("ultra", "deep-ultra", "maximum"), true);
+  // Legacy aliases canonicalize.
+  assert.equal(allowed("free", "core", "off"), true);
+  assert.equal(allowed("lite", "pro", "standard"), true);
   assert.equal(allowed("ultra", "deep-ultra", "max"), true);
   // DB aliases resolve to canonical plans.
-  assert.equal(allowed("starter", "pro", "off"), true);
+  assert.equal(allowed("starter", "pro", "medium"), true);
   assert.equal(allowed("business", "deep", "high"), true);
 });
 

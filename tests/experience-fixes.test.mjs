@@ -194,12 +194,12 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
     }
   };
 
-  // Verify off vs low vs standard vs max use the levels supported by the selected model and distinct depth guidance
+  // Verify instant vs low vs medium vs high use the levels supported by the selected model and distinct depth guidance
   const captured = [];
-  await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "off" }, captured);
+  await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "instant" }, captured);
   await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "low" }, captured);
-  await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "standard" }, captured);
-  await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "max" }, captured);
+  await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "medium" }, captured);
+  await makeChat({ message: "Explain caching", tier: "max", thinkingLevel: "high" }, captured);
 
   assert.equal(captured.length, 4);
   assert.equal(captured[0].generationConfig.thinkingConfig.thinkingLevel, "LOW");
@@ -207,14 +207,14 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
   assert.equal(captured[2].generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
   assert.equal(captured[3].generationConfig.thinkingConfig.thinkingLevel, "HIGH");
 
-  assert.match(captured[0].systemInstruction.parts[0].text, /THINKING DEPTH = OFF/);
-  assert.match(captured[1].systemInstruction.parts[0].text, /THINKING DEPTH = LOW/);
-  assert.match(captured[2].systemInstruction.parts[0].text, /THINKING DEPTH = MEDIUM/);
-  assert.match(captured[3].systemInstruction.parts[0].text, /THINKING DEPTH = HIGH/);
+  assert.match(captured[0].systemInstruction.parts[0].text, /REASONING = INSTANT/);
+  assert.match(captured[1].systemInstruction.parts[0].text, /REASONING = LOW/);
+  assert.match(captured[2].systemInstruction.parts[0].text, /REASONING = MEDIUM/);
+  assert.match(captured[3].systemInstruction.parts[0].text, /REASONING = HIGH/);
 
   // Verify expanded concise Roman Urdu detection triggers language guidance
   const romanCaptured = [];
-  const romanRes = await makeChat({ message: "bhai ye code samjhao", tier: "max", thinkingLevel: "off" }, romanCaptured);
+  const romanRes = await makeChat({ message: "bhai ye code samjhao", tier: "max", thinkingLevel: "instant" }, romanCaptured);
   const romanJson = await romanRes.json();
   assert.equal(romanJson.detectedLanguage, "roman_urdu");
   assert.match(romanCaptured[0].systemInstruction.parts[0].text, /Roman Urdu/);

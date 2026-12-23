@@ -276,7 +276,10 @@ test("Boost balances cannot elevate a Free or Lite wallet before reservation", a
     return Response.json([{plan:"ultra"}]);
   });
   for (plan of ["free","starter","lite"]) {
-    for (const feature of [{tier:"max"},{tier:"ultra"},{thinkingLevel:"high"},{thinkingLevel:"standard"},{webSearch:true}]) {
+    // Medium is Lite+ (r64): blocked on Free only; High/Maximum blocked on all three.
+    const features = [{tier:"max"},{tier:"ultra"},{thinkingLevel:"high"},{thinkingLevel:"maximum"},{webSearch:true},
+      ...(plan === "free" ? [{thinkingLevel:"medium"}] : [])];
+    for (const feature of features) {
       const res = await post("chat",{message:"Hello",tier:"lite",requestId:randomUUID(),...feature},
         {Authorization:"Bearer fixture"},{...env,GEMINI_API_KEY:"fixture"});
       assert.equal(res.status,403,await res.text());

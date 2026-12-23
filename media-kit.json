@@ -244,7 +244,7 @@
     },
     {
       "name": "Thinking modes",
-      "detail": "Off on Free and Lite; Low and Medium on Pro; High on Max; Max on Ultra.",
+      "detail": "Instant and Low for guests and Free; Medium on Lite; High on Pro and Max; Maximum on Ultra.",
       "status": "Available by plan"
     },
     {
@@ -411,7 +411,7 @@
         "annual_price_usd": 0,
         "credits": "100 one-time welcome credits",
         "engines": "Core Engine (1.0x)",
-        "thinking": "Off",
+        "thinking": "Instant & Low reasoning",
         "web_search": "Not included",
         "team_seats": 3,
         "crm_contacts": 50
@@ -422,7 +422,7 @@
         "annual_price_usd": 48,
         "credits_per_month": 1000,
         "engines": "Core (1.0x) & Pro (2.5x)",
-        "thinking": "Off",
+        "thinking": "Up to Medium reasoning",
         "web_search": "Not included",
         "team_seats": 5,
         "crm_contacts": 250
@@ -433,7 +433,7 @@
         "annual_price_usd": 144,
         "credits_per_month": 3500,
         "engines": "Core (1.0x) & Pro (2.5x)",
-        "thinking": "Low & Medium",
+        "thinking": "Up to High reasoning",
         "web_search": "15 searches/day",
         "team_seats": 15,
         "crm_contacts": 1000
@@ -444,7 +444,7 @@
         "annual_price_usd": 278,
         "credits_per_month": 7500,
         "engines": "Core (1.0x), Pro (2.5x) & Deep Reasoning (8.0x)",
-        "thinking": "High",
+        "thinking": "Up to High reasoning",
         "web_search": "50 searches/day",
         "team_seats": 50,
         "crm_contacts": 5000
@@ -455,7 +455,7 @@
         "annual_price_usd": 470,
         "credits_per_month": 15000,
         "engines": "Core (1.0x), Pro (2.5x) & Deep Reasoning (8.0x)",
-        "thinking": "Max",
+        "thinking": "Up to Maximum reasoning",
         "web_search": "150 searches/day",
         "team_seats": 250,
         "crm_contacts": 25000
@@ -479,7 +479,7 @@
         "credits": 5500
       }
     ],
-    "boost_notes": "One-time purchase with no auto-renewal. Plan credits are used first; Boost credits are spent after plan credits and stay available while the account is active. Boost adds balance only and does not unlock engines, thinking, web search, seats or quotas."
+    "boost_notes": "One-time purchase with no auto-renewal. Plan credits are used first; Boost credits are spent after plan credits and stay available while the account is active. Boost adds balance only and does not unlock engines, reasoning levels, web search, seats or quotas."
   },
   "seo": {
     "suggested_title": "JEVEXA AI — Ten AI Tools in One Workspace",

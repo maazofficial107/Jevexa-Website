@@ -121,9 +121,11 @@ export function taskGuidance(profileInfo) {
 // Temperature semantics already selected by thinking level; centralised so
 // every provider path uses the same value (no provider silently differs).
 export function temperatureForThinking(thinkingLevel) {
-  const level = typeof thinkingLevel === "string" ? thinkingLevel.trim().toLowerCase() : "off";
-  if (level === "max") return 0.45;
-  if (level === "off" || level === "") return 0.6;
+  const raw = typeof thinkingLevel === "string" ? thinkingLevel.trim().toLowerCase() : "instant";
+  const level = { off: "instant", none: "instant", standard: "medium", max: "maximum" }[raw] || raw;
+  if (level === "maximum") return 0.45;
+  if (level === "high") return 0.5;
+  if (level === "instant" || level === "") return 0.6;
   return 0.55;
 }
 

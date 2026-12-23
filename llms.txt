@@ -8,6 +8,8 @@ Media Kit: https://jevexaai.com/media-kit
 Machine-readable product information: https://jevexaai.com/media-kit.json
 Pricing: https://jevexaai.com/pricing
 
+- Reasoning: Instant & Low for guests/Free, Medium on Lite, High on Pro/Max, Maximum on Ultra
+
 ## Plans (credits reset monthly, including on annual plans; annual credits are not granted upfront)
 - Free: 100 one-time welcome credits for eligible new accounts
 - Lite: $5/month or $48/year — 1,000 credits/month

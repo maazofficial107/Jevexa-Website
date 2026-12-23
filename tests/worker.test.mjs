@@ -1141,7 +1141,7 @@ test("chat UI exposes tier selection, local history, and supported attachments",
   assert.match(client, /localStorage\.getItem\(conversationKey\(userId\)/);
   assert.match(client, /fetch\(url/);
   assert.match(client, /tier: selectedTier/);
-  assert.match(client, /thinkingLevel: thinkingSelect\?\.value \|\| 'off'/);
+  assert.match(client, /thinkingLevel: \(\(\) => \{ const v = canonicalThinkingPref\(thinkingSelect\?\.value\);/);
 });
 
 test("hero rotation, chat controls, and footer interactions stay separate and accessible", async () => {
@@ -1855,11 +1855,11 @@ test("locked chat tiers and unsupported attachments fail before reservation", as
   }
 });
 
-test("Max tier accepts validated PDF and ZIP files with Max reasoning", async () => {
+test("Max tier accepts validated PDF and ZIP files with High reasoning", async () => {
   const body = {
     message: "Review these files",
     tier: "max",
-    thinkingLevel: "max",
+    thinkingLevel: "high",
     attachments: [
       { name: "brief.pdf", type: "application/pdf", data: "data:application/pdf;base64,JVBERi0xLjQ=" },
       { name: "archive.zip", type: "application/zip", data: "data:application/zip;base64,UEsDBA==" }
@@ -2471,7 +2471,7 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-price/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
   assert.match(html, /15,000 credits\/month, reset monthly \(180,000 over a year\)/);
-  assert.match(html, /Deep Reasoning with Max Thinking/);
+  assert.match(html, /Deep Reasoning with Maximum reasoning/);
   assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualPrice:\s*470,\s*annualEligible:\s*true\s*\}\)/);
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
 });
@@ -6628,10 +6628,11 @@ test("Mobile UX & Ergonomics: Model & Thinking Selectors, Viewport Safety, Z-Ind
 
   assert.match(html, /id="chatThinkingTrigger"[^>]*role="combobox"[^>]*aria-haspopup="listbox"[^>]*aria-controls="chatThinkingOptions"/);
   assert.match(html, /id="chatThinkingOptions"[^>]*role="listbox"/);
-  assert.match(html, /data-value="off"[^>]*data-label="Off"/);
+  assert.match(html, /data-value="instant"[^>]*data-label="Instant"/);
   assert.match(html, /data-value="low"[^>]*data-label="Low"/);
-  assert.match(html, /data-value="standard"[^>]*data-label="Medium"/);
+  assert.match(html, /data-value="medium"[^>]*data-label="Medium"/);
   assert.match(html, /data-value="high"[^>]*data-label="High"/);
+  assert.match(html, /data-value="maximum"[^>]*data-label="Maximum"/);
   assert.match(html, /id="chatWebSearchBtn"/);
 
   // 2. credits.js: Viewport-aware positioning & portal mounting to guarantee zero clipping

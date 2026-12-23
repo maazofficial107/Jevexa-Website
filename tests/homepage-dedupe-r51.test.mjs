@@ -20,5 +20,5 @@ test("repeated hero claims appear once in their best place", () => {
   assert.equal((hero.match(/10 AI Tools/g) || []).length, 1, "10 AI Tools once in hero (badge)");
   assert.ok(!hero.includes("100 Free Credits"), "telemetry no longer repeats credits claim");
   assert.ok(!index.includes("10 AI TOOLS • 6 GUEST OPEN"), "launcher pill deduped");
-  assert.ok(index.includes("r63-20261224"));
+  assert.ok(index.includes("r64-20261224"));
 });

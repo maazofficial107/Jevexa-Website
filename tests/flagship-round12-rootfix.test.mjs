@@ -29,15 +29,15 @@ async function supportAsk(message, ip) {
 
 test("Round12 root cause: lazy workspace loader uses current asset version, no stale r7/r11", async () => {
   const script = await read("script.js");
-  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r63-20261224'/);
-  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r63-20261224'/);
+  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r64-20261224'/);
+  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r64-20261224'/);
   for (const f of ["script.js", "index.html", "ocr.js", "social.js", "support.js", "worker.js"]) {
     assert.doesNotMatch(await read(f), /v=r(?:7|11)-20261211/, f);
   }
   for (const f of await readdir(path.join(rootDir, "assets/js"))) {
     if (f.endsWith(".min.js")) assert.doesNotMatch(await read(`assets/js/${f}`), /v=r(?:7|11)-20261211/, f);
   }
-  assert.match(await read("index.html"), /\?v=r63-20261224/);
+  assert.match(await read("index.html"), /\?v=r64-20261224/);
 });
 
 test("Round12 OCR client: mocked wrong API result cannot override deterministic amounts", async () => {

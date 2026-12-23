@@ -30,8 +30,8 @@ test("r58 preserves 44px targets and accessible names", () => {
 });
 
 test("r58 asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r63-20261224"/);
-  assert.ok(index.includes("r63-20261224"));
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r64-20261224"/);
+  assert.ok(index.includes("r64-20261224"));
 });
 
 test("r59 voice icon: glyph sized by font-size, mic optically compensated", () => {

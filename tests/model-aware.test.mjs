@@ -26,7 +26,7 @@ test("guidance is fit-and-finish, citation-safe, no verbosity inflation", () => 
 test("temperature semantics shared across providers", () => {
   assert.equal(temperatureForThinking("off"), 0.6);
   assert.equal(temperatureForThinking("low"), 0.55);
-  assert.equal(temperatureForThinking("high"), 0.55);
+  assert.equal(temperatureForThinking("high"), 0.5);
   assert.equal(temperatureForThinking("max"), 0.45);
   const worker = fs.readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   assert.match(worker, /temperatureForProfile\(effectiveTaskProfile, effectiveThinkingLevel\)/);

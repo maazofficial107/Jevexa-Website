@@ -10,10 +10,10 @@ test("r53 performance: no duplicate blocking CSS, fonts in head, webp logo", () 
   assert.match(head, /rel="preconnect" href="https:\/\/fonts\.gstatic\.com" crossorigin/);
   assert.ok(head.includes("fonts.googleapis.com/css2"));
   assert.equal((index.match(/fonts\.googleapis\.com\/css2/g) || []).length, 2, "font css only async+noscript in head");
-  assert.match(head, /<noscript><link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r63-20261224">/);
-  assert.doesNotMatch(head, /(?<!<noscript>)<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r63-20261224">/);
+  assert.match(head, /<noscript><link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r64-20261224">/);
+  assert.doesNotMatch(head, /(?<!<noscript>)<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r64-20261224">/);
   assert.match(index, /class="studio-logo" src="\/assets\/icon-512\.webp"/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r63-20261224"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r64-20261224"/);
   const flagship = read("flagship.css");
   assert.match(flagship, /@media\(max-width:768px\)\{[^}]*backdrop-filter:blur\(4px\)/s);
   assert.match(flagship, /prefers-reduced-motion:reduce/);
@@ -21,7 +21,7 @@ test("r53 performance: no duplicate blocking CSS, fonts in head, webp logo", () 
 
 test("r53 checkout: externalised and deferred, no parser-blocking scripts", () => {
   assert.ok(existsSync(new URL("../checkout.js", import.meta.url)));
-  assert.match(checkout, /<script defer src="\/assets\/js\/checkout\.min\.js\?v=r63-20261224"><\/script>/);
+  assert.match(checkout, /<script defer src="\/assets\/js\/checkout\.min\.js\?v=r64-20261224"><\/script>/);
   for (const m of checkout.matchAll(/<script([^>]*)>/g)) {
     if (/application\/ld\+json/.test(m[1])) continue;
     assert.match(m[1], /defer/, `checkout script not deferred: ${m[0]}`);
@@ -42,7 +42,7 @@ test("r53 buy path: crawlable plan anchors, annual and Boost truth", () => {
   }
   assert.match(pricing, /redirected to Polar, our payment provider/);
   assert.match(checkout, /receipt may show Polar/);
-  assert.match(pricing, /Lite: Thinking &amp; Live Web Search locked/);
+  assert.match(pricing, /Lite: Reasoning up to Medium, Live Web Search locked/);
   assert.match(pricing, /Max 20 steps \/ 10,000 runs, Ultra 50 steps \/ 50,000 runs/);
 });
 

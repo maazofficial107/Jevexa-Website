@@ -3,9 +3,11 @@
  * 2026-12-24). Two configurations live here:
  *
  *  - ACTIVE_CONFIG: the production truth customers are billed/entitled by
- *    today (3 engines Core 1x / Pro 2.5x / Deep Reasoning 8x, current
- *    thinking gates, annual Max $278 / Ultra $470). Behaviour-identical to
- *    the pre-refactor hardcoded values; tests pin every value.
+ *    today (3 engines Core 1x / Pro 2.5x / Deep Reasoning 8x, annual
+ *    Max $278 / Ultra $470). Reasoning levels Instant/Low/Medium/High/
+ *    Maximum were promoted from the staged target into ACTIVE on
+ *    2026-12-24 (r64) by owner authorization, decoupled from the
+ *    four-engine flag, which stays disabled.
  *  - TARGET_CONFIG: the approved 4-engine / 5-reasoning architecture, STAGED
  *    behind FEATURE_FLAGS.targetArchitecture = false. It is never exposed to
  *    the public frontend as available, and the backend rejects staged
@@ -77,14 +79,32 @@ export const ACTIVE_ENGINES = Object.freeze([
   })
 ]);
 
-/** ACTIVE thinking levels with current plan gates (unchanged behaviour). */
+/**
+ * ACTIVE reasoning levels with approved plan gates (r64, 2026-12-24):
+ * Guest/Free Instant+Low, Lite +Medium, Pro/Max +High, Ultra +Maximum.
+ * `effort` is the provider reasoning-effort tier; High vs Maximum are
+ * additionally distinguished by providerBudgetTokens (3072 vs 6144) on
+ * budget-capable routes (Gemini 2.5 thinkingBudget, OpenRouter
+ * reasoning.max_tokens). Effort-only routes (Gemini 3/4 thinkingLevel,
+ * Groq gpt-oss reasoning_effort) cap at HIGH/high — disclosed ceiling.
+ */
 export const ACTIVE_THINKING = Object.freeze([
-  Object.freeze({ id: "off", label: "Off (Fast)", minPlan: "free", effort: "off", reserveTokens: 0, providerBudgetTokens: 0 }),
-  Object.freeze({ id: "low", label: "Low", minPlan: "pro", effort: "low", reserveTokens: 512, providerBudgetTokens: 512 }),
-  Object.freeze({ id: "standard", label: "Medium", minPlan: "pro", effort: "medium", reserveTokens: 1536, providerBudgetTokens: 1536 }),
-  Object.freeze({ id: "high", label: "High", minPlan: "max", effort: "high", reserveTokens: 3072, providerBudgetTokens: 3072 }),
-  Object.freeze({ id: "max", label: "Max", minPlan: "ultra", effort: "high", reserveTokens: 6144, providerBudgetTokens: 6144 })
+  Object.freeze({ id: "instant", label: "Instant", minPlan: "free", effort: "off", reserveTokens: 0, providerBudgetTokens: 0 }),
+  Object.freeze({ id: "low", label: "Low", minPlan: "free", effort: "low", reserveTokens: 512, providerBudgetTokens: 512 }),
+  Object.freeze({ id: "medium", label: "Medium", minPlan: "lite", effort: "medium", reserveTokens: 1536, providerBudgetTokens: 1536 }),
+  Object.freeze({ id: "high", label: "High", minPlan: "pro", effort: "high", reserveTokens: 3072, providerBudgetTokens: 3072 }),
+  Object.freeze({ id: "maximum", label: "Maximum", minPlan: "ultra", effort: "high", reserveTokens: 6144, providerBudgetTokens: 6144 })
 ]);
+
+// Legacy saved-preference / API aliases -> canonical active reasoning id.
+export const THINKING_ALIASES = Object.freeze({
+  off: "instant", none: "instant", standard: "medium", max: "maximum"
+});
+
+export function canonicalThinking(levelId) {
+  const raw = typeof levelId === "string" ? levelId.trim().toLowerCase() : "";
+  return THINKING_ALIASES[raw] || raw;
+}
 
 // Highest active chat tier each plan may select (existing ACCOUNT_PLAN_TIER).
 export const ACTIVE_PLAN_TIER_CEILING = Object.freeze({
@@ -129,7 +149,7 @@ export function publicPlatformConfig() {
  */
 export function authorizeCombination({ plan = "free", engineId, reasoningId } = {}) {
   const engine = ACTIVE_ENGINES.find(e => e.id === engineId || e.tier === engineId);
-  const thinking = ACTIVE_THINKING.find(t => t.id === reasoningId);
+  const thinking = ACTIVE_THINKING.find(t => t.id === canonicalThinking(reasoningId));
   if (!engine || !thinking) return { allowed: false, reason: "unknown" };
   if (!planAllows(plan, engine.minPlan) || !planAllows(plan, thinking.minPlan)) {
     return { allowed: false, reason: "subscription-locked", engine, reasoning: thinking };
@@ -150,8 +170,7 @@ export function computeCreditsForMultiplier(tokens, multiplier, addOnCredits = 0
 
 /** Reserve thinking allowance: always >= provider thinking budget. */
 export function reserveThinkingTokens(levelId) {
-  const level = ACTIVE_THINKING.find(l => l.id === levelId)
-    || (levelId === "medium" ? ACTIVE_THINKING.find(l => l.id === "standard") : null);
+  const level = ACTIVE_THINKING.find(l => l.id === canonicalThinking(levelId));
   return level ? level.reserveTokens : 0;
 }
 

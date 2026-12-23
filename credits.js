@@ -26,7 +26,7 @@
             input: thinkingSelect,
             trigger: document.getElementById('chatThinkingTrigger'),
             menu: document.getElementById('chatThinkingOptions'),
-            label: 'Thinking'
+            label: 'Reasoning'
         },
         theme: {
             input: document.getElementById('chatTheme'),
@@ -96,13 +96,22 @@
     let cachedAuthSession = null;
     let maximumChatTier = 'lite';
     let currentTier = 'lite';
-    let maximumThinkingLevel = 'off';
-    let currentThinkingLevel = 'off';
+    let maximumThinkingLevel = 'low';
+    let currentThinkingLevel = 'instant';
     let webSearchEnabled = false;
     let lastTurnCreditUsage = null;
     const accountTiers = { free: 'lite', starter: 'pro', lite: 'pro', pro: 'pro', business: 'max', max: 'max', ultra: 'ultra' };
     const tierOrder = ['lite', 'pro', 'max', 'ultra'];
-    const thinkingOrder = ['off', 'low', 'standard', 'high', 'max'];
+    const thinkingOrder = ['instant', 'low', 'medium', 'high', 'maximum'];
+    // Approved reasoning unlocking: Guest/Free Instant+Low, Lite +Medium,
+    // Pro/Max +High, Ultra +Maximum (matches server gate exactly).
+    const thinkingMaximumByPlan = { free: 'low', starter: 'medium', lite: 'medium', pro: 'high', business: 'high', max: 'high', ultra: 'maximum' };
+    const thinkingRequiredPlan = { medium: 'Lite', high: 'Pro', maximum: 'Ultra' };
+    function canonicalThinkingPref(value) {
+        const raw = String(value || '').trim().toLowerCase();
+        const mapped = { off: 'instant', none: 'instant', standard: 'medium', max: 'maximum' }[raw] || raw;
+        return thinkingOrder.includes(mapped) ? mapped : 'instant';
+    }
 
     function webSearchKey(userId) {
         return userId ? `jevexa_${userId}_web_search` : null;
@@ -303,7 +312,7 @@
         showWelcomePrompts: true,
         enterToSend: true,
         streamReplies: true,
-        defaultThinking: 'off',
+        defaultThinking: 'instant',
         autoScroll: true,
         showTimestamps: true,
         markdownEnabled: true,
@@ -556,7 +565,7 @@
             option.setAttribute('aria-selected', String(isSelected));
             option.removeAttribute('aria-disabled');
             option.setAttribute('aria-label', locked
-                ? `${option.dataset.label || option.textContent.trim()}, locked. Select to learn about upgrades.`
+                ? `${option.dataset.label || option.textContent.trim()}${name === 'thinking' ? ' reasoning' : ''}, locked. Requires ${thinkingRequiredPlan[option.dataset.value] || 'a higher'} plan${option.dataset.value === 'maximum' ? '' : ' or higher'}.`
                 : option.dataset.label || option.textContent.trim());
             option.classList.toggle('is-locked', locked);
             const state = option.querySelector('.chat-option-state');
@@ -572,7 +581,7 @@
         const mirror = document.querySelector('[data-selector="' + name + '"] span');
         if (mirror) mirror.textContent = name === 'tier'
             ? getPublicResponseBrandLabel(selected?.dataset.value)
-            : 'Thinking · ' + value.textContent;
+            : 'Reasoning · ' + value.textContent;
         const engine = document.getElementById('studioEngine');
         if (name === 'tier' && engine) engine.textContent = value.textContent;
         control.trigger.setAttribute('aria-label', `${control.label}: ${selected?.dataset.label || 'Choose'}`);
@@ -693,18 +702,18 @@
 
         // Defensive: Ensure maximum values are valid before comparison
         const currentMaximumChatTier = typeof maximumChatTier === 'string' && maximumChatTier.length > 0 ? maximumChatTier : 'lite';
-        const currentMaximumThinkingLevel = typeof maximumThinkingLevel === 'string' && maximumThinkingLevel.length > 0 ? maximumThinkingLevel : 'low';
+        const currentMaximumThinkingLevel = thinkingOrder.includes(maximumThinkingLevel) ? maximumThinkingLevel : 'low';
 
         const isLocked = option.dataset.locked === 'true'
             || (name === 'tier' && tierOrder.indexOf(value) > tierOrder.indexOf(currentMaximumChatTier))
-            || (name === 'thinking' && ['low', 'standard', 'high', 'max'].indexOf(value) > ['low', 'standard', 'high', 'max'].indexOf(currentMaximumThinkingLevel));
+            || (name === 'thinking' && thinkingOrder.indexOf(value) > thinkingOrder.indexOf(currentMaximumThinkingLevel));
         if (isLocked) {
             const requiredPlan = name === 'thinking'
-                ? value === 'max' ? 'Ultra' : value === 'high' ? 'Max' : 'Pro'
+                ? thinkingRequiredPlan[value] || 'Lite'
                 : ({ pro: 'Lite', max: 'Max', ultra: 'Ultra' })[value] || 'Lite';
             closeSelector(name);
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, option.dataset.label || control.label, control.trigger);
+                window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, name === 'thinking' ? `${option.dataset.label} thinking` : (option.dataset.label || control.label), control.trigger);
             } else if (typeof window.showToast === 'function') {
                 window.showToast(`Upgrade to ${requiredPlan} Plan to unlock this feature.`);
             } else {
@@ -823,7 +832,7 @@
             const select = document.getElementById(id);
             if (!select) continue;
             for (const option of select.options) option.disabled = order.indexOf(option.value) > order.indexOf(max);
-            select.value = order.includes(current) && order.indexOf(current) <= order.indexOf(max) ? current : order[0];
+            select.value = order.includes(current) && order.indexOf(current) <= order.indexOf(max) ? current : (id === 'chatDefaultThinking' ? max : order[0]);
         }
     }
 
@@ -838,11 +847,13 @@
         updateSelectorDisplay('tier');
         tierSelect.setAttribute('aria-label', 'AI chat tier. Sign in to confirm your maximum tier.');
         if (thinkingSelect) {
-            maximumThinkingLevel = 'off';
-            currentThinkingLevel = 'off';
-            thinkingSelect.value = 'off';
+            // Guest reasoning: Instant + Low unlocked, Medium+ locked.
+            maximumThinkingLevel = 'low';
+            const guestLevel = canonicalThinkingPref(chatCustomSettings.defaultThinking);
+            currentThinkingLevel = thinkingOrder.indexOf(guestLevel) <= thinkingOrder.indexOf('low') ? guestLevel : 'instant';
+            thinkingSelect.value = currentThinkingLevel;
             selectorOptions('thinking').forEach(option => {
-                option.dataset.locked = String(option.dataset.value !== 'off');
+                option.dataset.locked = String(thinkingOrder.indexOf(option.dataset.value) > thinkingOrder.indexOf('low'));
             });
             updateSelectorDisplay('thinking');
         }
@@ -2141,21 +2152,16 @@
             updateSelectorDisplay('tier');
             tierSelect.setAttribute('aria-label', `AI chat tier. Your maximum tier is ${maximumTier}.`);
             if (thinkingSelect) {
-                const isFreeOrLite = ['free', 'lite', 'starter'].includes(currentUserPlan);
-                maximumThinkingLevel = isFreeOrLite
-                    ? 'off'
-                    : (currentUserPlan === 'ultra' ? 'max' : (maximumIndex >= 2 ? 'high' : (maximumIndex >= 1 ? 'standard' : 'off')));
+                maximumThinkingLevel = thinkingMaximumByPlan[currentUserPlan] || 'low';
                 const thinkingMaximumIndex = thinkingOrder.indexOf(maximumThinkingLevel);
                 selectorOptions('thinking').forEach(option => {
                     const optionIndex = thinkingOrder.indexOf(option.dataset.value);
                     const locked = optionIndex > thinkingMaximumIndex;
                     option.dataset.locked = String(locked);
                 });
-                thinkingSelect.value = chatCustomSettings.defaultThinking || 'off';
+                thinkingSelect.value = canonicalThinkingPref(chatCustomSettings.defaultThinking);
                 if (thinkingOrder.indexOf(thinkingSelect.value) > thinkingMaximumIndex) {
                     thinkingSelect.value = maximumThinkingLevel;
-                } else if (thinkingOrder.indexOf(thinkingSelect.value) < 0) {
-                    thinkingSelect.value = 'off';
                 }
                 currentThinkingLevel = thinkingSelect.value;
                 updateSelectorDisplay('thinking');
@@ -2177,6 +2183,17 @@
             currentTier = 'lite';
             if (tierSelect) tierSelect.value = 'lite';
             updateSelectorDisplay('tier');
+            maximumThinkingLevel = 'low';
+            if (thinkingSelect) {
+                const clamped = canonicalThinkingPref(thinkingSelect.value);
+                currentThinkingLevel = thinkingOrder.indexOf(clamped) <= thinkingOrder.indexOf('low') ? clamped : 'low';
+                thinkingSelect.value = currentThinkingLevel;
+                selectorOptions('thinking').forEach(option => {
+                    option.dataset.locked = String(thinkingOrder.indexOf(option.dataset.value) > thinkingOrder.indexOf('low'));
+                });
+                updateSelectorDisplay('thinking');
+            }
+            syncChatDefaults();
             syncWebSearchUI();
             setStatus(formatMinimalStatus());
         }
@@ -2214,6 +2231,7 @@
                 }
             } catch (_) {}
         }
+        chatCustomSettings.defaultThinking = canonicalThinkingPref(chatCustomSettings.defaultThinking);
         applyCustomSettingsToUI();
     }
 
@@ -4185,8 +4203,8 @@
         if (tierOrder.includes(meta.tier)) {
             const route = document.createElement('small');
             route.className = 'studio-route';
-            const depth = selectorOptions('thinking').find(option => option.dataset.value === meta.thinkingLevel);
-            route.textContent = [getPublicResponseBrandLabel(meta.tier), depth && 'Thinking ' + depth.dataset.label]
+            const depth = selectorOptions('thinking').find(option => option.dataset.value === canonicalThinkingPref(meta.thinkingLevel));
+            route.textContent = [getPublicResponseBrandLabel(meta.tier), depth && 'Reasoning ' + depth.dataset.label]
                 .filter(Boolean).join(' · ');
             content.append(route);
         }
@@ -5611,7 +5629,7 @@
                 console.debug('[jevexa-chat-timing]', phase, `${ms}ms`, { requestId });
             }
         };
-        const preferences = { thinkingLevel: thinkingSelect?.value || 'off', webSearch: webSearchEnabled, stream: chatCustomSettings.streamReplies !== false };
+        const preferences = { thinkingLevel: (() => { const v = canonicalThinkingPref(thinkingSelect?.value); return thinkingOrder.indexOf(v) <= thinkingOrder.indexOf(maximumThinkingLevel) ? v : maximumThinkingLevel; })(), webSearch: webSearchEnabled, stream: chatCustomSettings.streamReplies !== false };
         const userMeta = {
             clientId: requestId,
             createdAt: Date.now(),
@@ -5880,7 +5898,7 @@
                             'Accept': 'text/event-stream, application/json',
                             'Idempotency-Key': requestId
                         },
-                        body: JSON.stringify({ message: text, history: guestHistory, requestId, stream: true, ...(token ? { turnstileToken: token } : {}) })
+                        body: JSON.stringify({ message: text, history: guestHistory, requestId, stream: true, thinkingLevel: preferences.thinkingLevel, ...(token ? { turnstileToken: token } : {}) })
                     });
                     if (response.ok) acknowledge();
                     return response;
@@ -5937,7 +5955,7 @@
                 const guestNote = rem > 0
                     ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
                     : 'Last free guest try used · Sign up for 100 free credits';
-                const botMeta = { tier: 'lite', modelName: 'Core Engine', thinkingLevel: 'off', creditsUsed: 0, note: guestNote };
+                const botMeta = { tier: 'lite', modelName: 'Core Engine', thinkingLevel: payload?.thinkingLevel || preferences.thinkingLevel, creditsUsed: 0, note: guestNote };
                 conversation.push({ role: 'assistant', text: replyText, meta: botMeta });
                 trimConversationToMax(100);
                 if (guestStreamBubble) {
@@ -6653,7 +6671,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r63-20261224'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r64-20261224'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7462,11 +7480,11 @@
     document.getElementById('chatThinking')?.addEventListener('change', () => {
         const selected = thinkingSelect.value;
         // Defensive: Ensure maximum values are valid before comparison
-        const currentMaximumThinkingLevel = typeof maximumThinkingLevel === 'string' && maximumThinkingLevel.length > 0 ? maximumThinkingLevel : 'off';
+        const currentMaximumThinkingLevel = thinkingOrder.includes(maximumThinkingLevel) ? maximumThinkingLevel : 'low';
         if (thinkingOrder.indexOf(selected) > thinkingOrder.indexOf(currentMaximumThinkingLevel)) {
             thinkingSelect.value = currentThinkingLevel;
             updateSelectorDisplay('thinking');
-            const requiredPlan = selected === 'max' ? 'Ultra' : selected === 'high' ? 'Max' : 'Pro';
+            const requiredPlan = thinkingRequiredPlan[selected] || 'Lite';
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                 window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, 'advanced thinking');
             } else if (typeof window.showToast === 'function') {

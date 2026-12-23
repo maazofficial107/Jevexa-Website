@@ -110,7 +110,7 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
   }
 });
 
-test("FinOps: Flagship 8.0x multiplier & Max thinking locked on Pro, allowed on Max", async () => {
+test("FinOps: Flagship 8.0x multiplier & Maximum locked below Ultra, High allowed on Max", async () => {
   const originalFetch = globalThis.fetch;
   let capturedModel = "";
   globalThis.fetch = async (input, options = {}) => {
@@ -147,7 +147,7 @@ test("FinOps: Flagship 8.0x multiplier & Max thinking locked on Pro, allowed on 
       return Response.json({});
     };
 
-    const maxRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "max" }), baseEnv);
+    const maxRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "high" }), baseEnv);
     assert.equal(maxRes.status, 200);
     const maxData = await maxRes.json();
     assert.match(capturedModel, /gemini-4-carbon/);

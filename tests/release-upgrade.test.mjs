@@ -12,7 +12,7 @@ const baseEnv = {
   GEMINI_API_KEY: "unit-gemini",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-anon",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
 
@@ -31,7 +31,7 @@ test("Guest chat SSE opens immediately and fast-fails over when the first model 
       const requestBody = JSON.parse(options.body);
       requestedModels.push(requestBody.model);
       assert.equal(requestBody.stream, true);
-      if (requestBody.model === "llama-3.1-8b-instant") {
+      if (requestBody.model === "openai/gpt-oss-20b") {
         return new Promise((_, reject) => {
           options.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
         });
@@ -70,7 +70,7 @@ test("Guest chat SSE opens immediately and fast-fails over when the first model 
     assert.ok(streamText.includes('"text":"Fast "'));
     assert.ok(streamText.includes('event: done\n'));
     assert.ok(streamText.includes('"reply":"Fast reply."'));
-    assert.deepEqual(requestedModels.slice(0, 2), ["llama-3.1-8b-instant", "openai/gpt-oss-120b"]);
+    assert.deepEqual(requestedModels.slice(0, 2), ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]);
   } finally {
     globalThis.fetch = originalFetch;
   }

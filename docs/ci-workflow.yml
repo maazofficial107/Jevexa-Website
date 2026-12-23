@@ -25,5 +25,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Resolve a real Chrome/Chromium for the headless E2E tests and fail
+      # loudly if none exists — browser tests must never silently skip in CI.
+      - name: Resolve Chrome for browser tests
+        run: |
+          set -euo pipefail
+          CHROME=""
+          for candidate in google-chrome-stable google-chrome chromium chromium-browser; do
+            if command -v "$candidate" >/dev/null 2>&1; then CHROME="$(command -v "$candidate")"; break; fi
+          done
+          if [ -z "$CHROME" ]; then
+            echo "::error::No Chrome/Chromium found on PATH; browser E2E tests would skip. Install Chrome in this workflow."
+            exit 1
+          fi
+          "$CHROME" --version
+          {
+            echo "CHROME_PATH=$CHROME"
+            echo "CHROME_BIN=$CHROME"
+            echo "PUPPETEER_EXECUTABLE_PATH=$CHROME"
+          } >> "$GITHUB_ENV"
+
       - name: Run tests
         run: npm test

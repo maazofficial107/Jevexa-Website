@@ -52,18 +52,30 @@ test("Reset cooldown coalesces requests and respects Retry-After across reloads"
 
 function findBrowserExecutable() {
   const candidates = [
-    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.CHROME_PATH,
     process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
     "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
     "/usr/bin/chromium",
-    "/usr/bin/chromium-browser"
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   ].filter(Boolean);
-  for (const bin of candidates) {
-    if (fs.existsSync(bin)) return bin;
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
+  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
+  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
+    for (const dir of pathDirs) {
+      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
+      if (fs.existsSync(full)) return full;
+    }
   }
   return null;
 }
@@ -117,7 +129,7 @@ test("Auth Worker Bootstrap & Routes: idempotent 100-credit wallet provisioning 
   const baseEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "test-anon-key",
-    SUPABASE_SERVICE_ROLE_KEY: "test-service-role",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production",
     ASSETS: {
       async fetch(req) {

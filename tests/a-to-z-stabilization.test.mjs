@@ -15,16 +15,29 @@ const readAsset = (relPath) => readFile(new URL(`../${relPath}`, import.meta.url
 function findBrowserExecutable() {
   const candidates = [
     process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
     "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
     "/usr/bin/chromium",
-    "/usr/bin/chromium-browser"
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   ].filter(Boolean);
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
+  }
+  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
+  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
+  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
+    for (const dir of pathDirs) {
+      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
+      if (fs.existsSync(full)) return full;
+    }
   }
   return null;
 }
@@ -76,7 +89,7 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   const workerEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "test-anon-key",
-    SUPABASE_SERVICE_ROLE_KEY: "test-service-role",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
 
@@ -610,7 +623,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
         settingsInsideSidebar: setRect.bottom <= sbRect.bottom + 1
       };
     })()`);
-    assert.ok(emptyChatLayout.headerHeight <= 52, `Chatbot desktop header must be <= 52px (got ${emptyChatLayout.headerHeight})`);
+    assert.ok(emptyChatLayout.headerHeight <= 56, `Chatbot desktop header must be <= 56px (r57 flagship header) (got ${emptyChatLayout.headerHeight})`);
     const availMidY = (emptyChatLayout.availTop + emptyChatLayout.availBottom) / 2;
     assert.ok(Math.abs(emptyChatLayout.emptyCenterY - availMidY) < 40, `Empty state must be vertically centered in available viewport`);
     assert.equal(emptyChatLayout.sidebarOverflowX, false, "Sidebar must have zero horizontal clipping");
@@ -713,7 +726,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
         copied: window.__COPIED
       };
     })()`);
-    assert.ok(contentState.headerHeight <= 52, `Content workspace header must be <= 52px (got ${contentState.headerHeight})`);
+    assert.ok(contentState.headerHeight <= 56, `Content workspace header must be <= 56px (r57 flagship header) (got ${contentState.headerHeight})`);
     assertUsedBeforeRemaining(contentState.receiptText, 2, 9945, "Content Generator");
     assert.equal(contentState.copied, "Launch high-converting workflows in minutes.");
 

@@ -10,7 +10,7 @@ const POLAR_SECRET_BYTES = randomBytes(32);
 const baseEnv = {
   SUPABASE_URL,
   SUPABASE_ANON_KEY: "anon-fixture",
-  SUPABASE_SERVICE_ROLE_KEY: "service-fixture",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production",
   JEVEXA_ADMIN_EMAIL: "admin@jevexaai.com",
   POLAR_ENABLED: "false",

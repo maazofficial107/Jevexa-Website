@@ -13,7 +13,7 @@ const baseEnv = {
   GEMINI_API_KEY: "unit-gemini",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-anon",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
 
@@ -88,7 +88,7 @@ test("Round4 social/guest/analytics/forms markers", async () => {
   assert.match(headers, /\/sitemap\.xml[\s\S]*?max-age=0, must-revalidate/);
   assert.match(headers, /\/robots\.txt[\s\S]*?max-age=0, must-revalidate/);
   assert.equal([...sitemap.matchAll(/<loc>https:\/\/jevexaai\.com\/blog\/[^<]+<\/loc>/g)].length, 8);
-  assert.match(index, /\?v=r60-20261224/);
+  assert.match(index, /\?v=r61-20261224/);
   assert.doesNotMatch(index, /r3-20261210/);
   // Contact placeholders are clearly examples.
   assert.doesNotMatch(index, /alex@company\.com|Acme Corp/);

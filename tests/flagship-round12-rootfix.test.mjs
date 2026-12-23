@@ -12,7 +12,7 @@ const EXACT = "Invoice\n1. Blue Notebook - Qty: 1 - Unit Price: Rs 900 - Total: 
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-anon",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production",
   GROQ_API_KEY: "unit-groq",
   GEMINI_API_KEY: "unit-gemini"
@@ -29,15 +29,15 @@ async function supportAsk(message, ip) {
 
 test("Round12 root cause: lazy workspace loader uses current asset version, no stale r7/r11", async () => {
   const script = await read("script.js");
-  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r60-20261224'/);
-  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r60-20261224'/);
+  assert.match(script, /ocr: \{ src: '\/assets\/js\/ocr\.min\.js\?v=r61-20261224'/);
+  assert.match(script, /social: \{ src: '\/assets\/js\/social\.min\.js\?v=r61-20261224'/);
   for (const f of ["script.js", "index.html", "ocr.js", "social.js", "support.js", "worker.js"]) {
     assert.doesNotMatch(await read(f), /v=r(?:7|11)-20261211/, f);
   }
   for (const f of await readdir(path.join(rootDir, "assets/js"))) {
     if (f.endsWith(".min.js")) assert.doesNotMatch(await read(`assets/js/${f}`), /v=r(?:7|11)-20261211/, f);
   }
-  assert.match(await read("index.html"), /\?v=r60-20261224/);
+  assert.match(await read("index.html"), /\?v=r61-20261224/);
 });
 
 test("Round12 OCR client: mocked wrong API result cannot override deterministic amounts", async () => {

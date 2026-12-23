@@ -181,7 +181,7 @@ test("worker.js flushes D1 activity via ctx.waitUntil across all routes includin
     TELEMETRY_HASH_SALT: "test-salt-value-123456",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon-key",
-    SUPABASE_SERVICE_ROLE_KEY: "service-key"
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture"
   };
 
   globalThis.fetch = async (url, init = {}) => {

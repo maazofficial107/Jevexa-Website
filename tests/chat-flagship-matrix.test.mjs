@@ -15,14 +15,31 @@ const screenshotDir = "C:\\Users\\Apple Computer\\.gemini\\antigravity\\brain\\8
 function findBrowserExecutable() {
   const candidates = [
     process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
     "/usr/bin/google-chrome",
-    "/usr/bin/chromium"
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   ].filter(Boolean);
-  return candidates.find(p => fs.existsSync(p)) || null;
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
+  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
+  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
+    for (const dir of pathDirs) {
+      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
+      if (fs.existsSync(full)) return full;
+    }
+  }
+  return null;
 }
 
 class CdpClient {

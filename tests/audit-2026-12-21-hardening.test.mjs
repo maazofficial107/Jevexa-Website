@@ -11,7 +11,7 @@ const POLAR_SECRET_BYTES = randomBytes(32);
 const baseEnv = {
   SUPABASE_URL,
   SUPABASE_ANON_KEY: "anon-fixture",
-  SUPABASE_SERVICE_ROLE_KEY: "service-fixture",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production",
   JEVEXA_ADMIN_EMAIL: "admin@jevexaai.com",
   POLAR_ENABLED: "true",
@@ -210,8 +210,8 @@ test("HI-06, LO-01, LO-02, LO-03, LO-04, LO-06, HI-07, HI-09: routing, portal, p
   const pricing = readFileSync("pricing.html", "utf8");
   assert.match(pricing, /data-billing="monthly" aria-pressed="true"/);
   assert.match(pricing, /data-billing="annual" aria-pressed="false"/);
-  assert.match(pricing, /rounded from \$278\.40/);
-  assert.match(pricing, /rounded from \$470\.40/);
+  assert.doesNotMatch(pricing, /278\.40|470\.40/);
+  assert.match(pricing, /\$278 billed\/yr/); assert.match(pricing, /\$470 billed\/yr/);
   assert.match(pricing, /3\.5 MB/);
 
   const privacy = readFileSync("privacy-policy.html", "utf8");

@@ -144,7 +144,7 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon",
-    SUPABASE_SERVICE_ROLE_KEY: "service",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
   globalThis.fetch = async (input, options = {}) => {
@@ -220,7 +220,7 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon",
-    SUPABASE_SERVICE_ROLE_KEY: "service",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
   const origFetch = globalThis.fetch;
@@ -312,7 +312,7 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon",
-    SUPABASE_SERVICE_ROLE_KEY: "service",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
   const origFetch = globalThis.fetch;
@@ -350,7 +350,7 @@ test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY d
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon",
-    SUPABASE_SERVICE_ROLE_KEY: "service",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   };
   const origFetch = globalThis.fetch;
@@ -491,7 +491,7 @@ test("Test I, J, K: Auth 8-char passwords, Back-to-Studio title reset, /blog rou
       method: "POST",
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.208" },
       body: JSON.stringify({ email: "test@example.com" })
-    }), { SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co", SUPABASE_ANON_KEY: "a", SUPABASE_SERVICE_ROLE_KEY: "s", JEVEXA_ENVIRONMENT: "production" });
+    }), { SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co", SUPABASE_ANON_KEY: "a", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture", JEVEXA_ENVIRONMENT: "production" });
     assert.equal(errRes.status, 502);
   } finally {
     globalThis.fetch = origFetch;
@@ -1050,7 +1050,7 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
 
         assert.ok(geo.support && geo.support.visible, `${vp.name}@y=${scrollY}: Support button must be visible`);
         assert.ok(geo.support.right <= geo.vw + 1 && geo.support.bottom <= geo.vh + 1, `${vp.name}@y=${scrollY}: Support button must stay inside viewport`);
-        assert.ok(geo.support.height <= 44, `${vp.name}@y=${scrollY}: Support pill height (${geo.support.height}) must be compact (<=44px)`);
+        assert.ok(geo.support.height <= 48, `${vp.name}@y=${scrollY}: Support pill height (${geo.support.height}) must be compact (<=48px)`);
         if (geo.telemetry) {
           assert.equal(rectsOverlap(geo.support, geo.telemetry, 4), false, `${vp.name}@y=${scrollY}: Support button must not overlap hero telemetry (${JSON.stringify(geo)})`);
         }

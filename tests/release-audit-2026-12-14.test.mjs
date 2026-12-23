@@ -15,15 +15,33 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const read = (rel) => readFile(path.join(rootDir, rel), "utf8");
 
 function findChromeBinary() {
-  return [
+  const candidates = [
     process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
     "/usr/bin/google-chrome",
-    "/usr/bin/chromium"
-  ].filter(Boolean).find((p) => fs.existsSync(p));
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
+  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
+  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
+    for (const dir of pathDirs) {
+      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
+      if (fs.existsSync(full)) return full;
+    }
+  }
+  return null;
 }
 
 function createAuthEnv({ aiFetch = null, creditReleaseTracker = null } = {}) {
@@ -61,7 +79,7 @@ function createAuthEnv({ aiFetch = null, creditReleaseTracker = null } = {}) {
     env: {
       SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
       SUPABASE_ANON_KEY: "unit-anon",
-      SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+      SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
       JEVEXA_ENVIRONMENT: "production",
       OPENROUTER_API_KEY: "unit-openrouter",
       GEMINI_API_KEY: "unit-gemini",
@@ -484,7 +502,7 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
     assert.equal(returnedState.chatPE, "none");
     assert.equal(returnedState.portals, 0);
     assert.equal(returnedState.hitInsideChat, false, "Center viewport hit must not land inside hidden #chatbotWindow");
-    assert.match(returnedState.heroTitle, /One Platform\. Endless Possibilities\./i);
+    assert.match(returnedState.heroTitle, /One Workspace\./i);
     assert.equal(returnedState.heroClearOfNavbar, true, "1024px hero badge must not clip under fixed navbar");
 
     // 2. Mobile 375px and 430px responsiveness checks

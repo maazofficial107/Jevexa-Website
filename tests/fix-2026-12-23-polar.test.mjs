@@ -25,7 +25,7 @@ const offerOf = (plan, cycle) => OFFERS.find(o => o.plan === plan && o.cycle ===
 function makeEnv(extra = {}) {
   return {
     JEVEXA_ENVIRONMENT: "production", POLAR_ENABLED: "true",
-    POLAR_ACCESS_TOKEN: "fixture-token", SUPABASE_SERVICE_ROLE_KEY: "fixture",
+    POLAR_ACCESS_TOKEN: "fixture-token", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     POLAR_WEBHOOK_SECRET: "whsec_" + secret.toString("base64"),
     POLAR_PRODUCTS: Object.fromEntries(OFFERS.map(o => [o.plan + "_" + o.cycle, o.product.id])),
     ...extra

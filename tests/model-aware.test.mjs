@@ -29,7 +29,7 @@ test("temperature semantics shared across providers", () => {
   assert.equal(temperatureForThinking("high"), 0.55);
   assert.equal(temperatureForThinking("max"), 0.45);
   const worker = fs.readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(worker, /temperatureForThinking\(effectiveThinkingLevel\)/);
+  assert.match(worker, /temperatureForProfile\(effectiveTaskProfile, effectiveThinkingLevel\)/);
   assert.match(worker, /temperature: effectiveTemperature,\n      requestId,/);
   assert.match(worker, /classifyTaskProfile\(parsed\.message/);
 });

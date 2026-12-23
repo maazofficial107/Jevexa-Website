@@ -30,7 +30,7 @@ const env = {
   OPENROUTER_API_KEY: "unit-test-openrouter",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-test",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-test",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   RESEND_API_KEY: "unit-test-resend",
   JEVEXA_ENVIRONMENT: "production"
 };
@@ -316,7 +316,7 @@ test("definitive Groq rate limits release content reservations", async () => {
     const response = await worker.fetch(makeContentRequest(), groqEnv);
     assert.equal(response.status, 429);
     assert.equal(releaseCount, 1);
-    assert.equal(mock.calls.filter(call => call.url.hostname === "api.groq.com").length, 4);
+    assert.equal(mock.calls.filter(call => call.url.hostname === "api.groq.com").length, 2);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_settle"), false);
   } finally {
     mock.restore();
@@ -345,7 +345,7 @@ test("definitive Groq authentication and request errors release content reservat
       assert.equal(response.status, providerStatus === 401 ? 503 : 502);
       assert.doesNotMatch(payload.error, /provider detail must stay private/);
       assert.equal(releaseCount, 1);
-      assert.equal(mock.calls.filter(call => call.url.hostname === "api.groq.com").length, providerStatus === 401 ? 1 : 4);
+      assert.equal(mock.calls.filter(call => call.url.hostname === "api.groq.com").length, providerStatus === 401 ? 1 : 2);
       assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_settle"), false);
     } finally {
       mock.restore();
@@ -436,7 +436,7 @@ test("browser Supabase configuration needs only public environment values", asyn
   const response = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "production-publishable-key",
-    SUPABASE_SERVICE_ROLE_KEY: "must-not-be-exposed",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ENVIRONMENT: "production"
   });
   const script = await response.text();
@@ -493,7 +493,7 @@ test("RapidGateway stays retired (410 Gone) even when legacy credentials are set
     JEVEXA_ENVIRONMENT: "production",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "publishable-key",
-    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_fixture"
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture"
   };
   assert.equal((await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/status"), activeEnv)).status, 410);
   assert.equal((await worker.fetch(new Request("https://jevexa.test/api/rapidgateway/checkout", {
@@ -545,7 +545,7 @@ test("Supabase opaque project keys use apikey while the user's bearer session st
     return Response.json([]);
   });
   try {
-    const settings = { ...env, SUPABASE_ANON_KEY: "sb_publishable_fixture", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_fixture" };
+    const settings = { ...env, SUPABASE_ANON_KEY: "sb_publishable_fixture", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture" };
     const response = await worker.fetch(makeRequest("/api/credits/reconcile", { body: { requestId } }), settings);
     assert.equal(response.status, 200);
     assert.equal(mock.calls.length, 2);
@@ -583,7 +583,7 @@ test("Safepay sandbox configuration is restricted to the verified staging projec
     SUPABASE_ANON_KEY: "staging-publishable-key",
     JEVEXA_ENVIRONMENT: "staging",
     JEVEXA_PAYMENTS_ACTIVE: "true",
-    SUPABASE_SERVICE_ROLE_KEY: "staging-service-role",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     SAFEPAY_API_KEY: "sandbox-public-key",
     SAFEPAY_SECRET_KEY: "sandbox-secret",
     SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
@@ -592,7 +592,7 @@ test("Safepay sandbox configuration is restricted to the verified staging projec
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
     SUPABASE_ANON_KEY: "staging-publishable-key",
     JEVEXA_ENVIRONMENT: "staging",
-    SUPABASE_SERVICE_ROLE_KEY: "staging-service-role",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     SAFEPAY_API_KEY: "sandbox-public-key",
     SAFEPAY_SECRET_KEY: "sandbox-secret",
     SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
@@ -958,7 +958,7 @@ test("public support ticket submission persists details and notifies the human a
     }
     assert.equal(url.pathname, "/rest/v1/support_tickets");
     assert.equal(options.method, "POST");
-    assert.equal(options.headers.get("apikey"), "unit-test");
+    assert.equal(options.headers.get("apikey"), "sb_secret_unit-test-fixture");
     const body = JSON.parse(options.body);
     assert.equal(body.user_id, null);
     assert.equal(body.name, "Pat Example");
@@ -1388,8 +1388,8 @@ test("admin contacts are read through the service-role Worker route only", async
     (url, options) => {
       assert.equal(url.pathname, "/rest/v1/Contacts");
       assert.match(url.search, /limit=200/);
-      assert.equal(options.headers.get("apikey"), "unit-test");
-      assert.equal(options.headers.get("Authorization"), "Bearer unit-test");
+      assert.equal(options.headers.get("apikey"), "sb_secret_unit-test-fixture");
+      assert.equal(options.headers.get("Authorization"), null); // sb_secret_ keys travel in apikey only
       return Response.json(contacts);
     },
     () => Response.json({
@@ -1873,7 +1873,7 @@ test("Max tier accepts validated PDF and ZIP files with Max reasoning", async ()
     if (url.hostname === "openrouter.ai") {
       const request = JSON.parse(options.body);
       assert.equal(request.model, "google/gemini-3.5-flash-lite");
-      assert.deepEqual(request.reasoning, { effort: "high" });
+      assert.deepEqual(request.reasoning, { max_tokens: 3072 });
       assert.equal(request.messages.at(-1).content[0].type, "text");
       assert.match(request.messages.at(-1).content[0].text, /ZIP ARCHIVE INSPECTED: archive\.zip/);
       assert.deepEqual(request.messages.at(-1).content.slice(1).map(part => part.type), ["file"]);
@@ -5364,7 +5364,7 @@ test("Edge Hardening: /api/health responds fast and deterministically with servi
     ...env,
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "dummy-anon",
-    SUPABASE_SERVICE_ROLE_KEY: "dummy-service"
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture"
   };
 
   const originalFetch = globalThis.fetch;
@@ -5579,10 +5579,10 @@ test("Active Model Identity: /api/chat passes active Jevexa tier identity, syste
   const creditsCode = await readFile(new URL("../credits.js", import.meta.url), "utf8");
 
   // Worker defines Jevexa model name constants for all tiers
-  assert.match(workerCode, /lite:\s*"Jevexa Lite"/);
+  assert.match(workerCode, /lite:\s*"Jevexa Core"/);
   assert.match(workerCode, /pro:\s*"Jevexa Pro"/);
-  assert.match(workerCode, /max:\s*"Jevexa Max"/);
-  assert.match(workerCode, /ultra:\s*"Jevexa Ultra"/);
+  assert.match(workerCode, /max:\s*"Jevexa Deep Reasoning"/);
+  assert.match(workerCode, /ultra:\s*"Jevexa Deep Reasoning Ultra"/);
 
   // System instruction template dynamically incorporates active model identity
   assert.match(workerCode, /function buildChatSystemPrompt/);
@@ -5621,10 +5621,10 @@ test("Active Model Identity: /api/chat passes active Jevexa tier identity, syste
     assert.equal(chatRes.status, 200);
     const data = await chatRes.json();
     assert.equal(data.tier, "lite");
-    assert.equal(data.model, "Jevexa Lite");
-    assert.equal(data.modelName, "Jevexa Lite");
+    assert.equal(data.model, "Jevexa Core");
+    assert.equal(data.modelName, "Jevexa Core");
     assert.match(receivedSystemInstruction, /ACTIVE JEVEXA MODEL IDENTITY:/);
-    assert.match(receivedSystemInstruction, /Jevexa Lite/);
+    assert.match(receivedSystemInstruction, /Jevexa Core/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -6517,7 +6517,7 @@ test("Phase 2 & 3: Newsletter Service, Route Normalization & Live Endpoints", as
     const goodRes = await worker.fetch(goodReq, {
       SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
       SUPABASE_ANON_KEY: "test-anon-key",
-      SUPABASE_SERVICE_ROLE_KEY: "test-service-role",
+      SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
       JEVEXA_ENVIRONMENT: "production"
     }, {});
     assert.strictEqual(goodRes.status, 200);
@@ -8047,10 +8047,11 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
     }), env);
     assert.equal(analyticsRes.status, 200);
 
+    // Reserve holds carry the 15% safety factor (hold only, settle actual).
     assert.deepEqual(reservedEstimates, [
-      { service: "document_ocr", tokens: 6600 },
-      { service: "social_assistant", tokens: 1603 },
-      { service: "business_analytics", tokens: Math.ceil(JSON.stringify({revenue:1000, expenses:400}).length / 4) + 1800 }
+      { service: "document_ocr", tokens: Math.ceil(6600 * 1.15) },
+      { service: "social_assistant", tokens: Math.ceil(1603 * 1.15) },
+      { service: "business_analytics", tokens: Math.ceil((Math.ceil(JSON.stringify({revenue:1000, expenses:400}).length / 4) + 1800) * 1.15) }
     ]);
   } finally {
     mock.restore();

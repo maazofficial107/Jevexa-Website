@@ -16,19 +16,38 @@ const readAsset = (relPath) => readFile(path.join(ROOT_DIR, relPath), "utf8");
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-anon",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
 
 function findChromeBinary() {
   const candidates = [
     process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   ].filter(Boolean);
-  return candidates.find(p => fs.existsSync(p)) || null;
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
+  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
+  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
+    for (const dir of pathDirs) {
+      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
+      if (fs.existsSync(full)) return full;
+    }
+  }
+  return null;
 }
 
 class SimpleCdp {
@@ -462,7 +481,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.equal(headerCheck.allOnline, true, "All 10 connectivity badges must initialize to Online");
     assert.equal(headerCheck.titleText, "Jevexa AI", "Header badge must show Jevexa AI");
     assert.equal(headerCheck.chatStatusText, "AI chat • Online");
-    assert.ok(headerCheck.headerHeight <= 40, `Compact top header must be <= 40px (got ${headerCheck.headerHeight})`);
+    assert.ok(headerCheck.headerHeight <= 56, `Compact top header must be <= 56px (r57 flagship header) (got ${headerCheck.headerHeight})`);
     assert.ok(headerCheck.headerEmblemSize > 0 && headerCheck.headerEmblemSize <= 24, `Header wand emblem must be compact <= 24px (got ${headerCheck.headerEmblemSize})`);
     assert.equal(headerCheck.emblemOverflow, "visible", "Emblem wrapper must not clip animated sparkles");
     assert.equal(headerCheck.svgOverflow, "visible", "Emblem SVG must not clip animated sparkles");

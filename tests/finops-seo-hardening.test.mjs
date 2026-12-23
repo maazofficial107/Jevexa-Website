@@ -10,7 +10,7 @@ const baseEnv = {
   GEMINI_API_KEY: "unit-test-gemini",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-test",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-test",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
 

@@ -9,7 +9,7 @@ const baseEnv = {
   JEVEXA_ENVIRONMENT: "production",
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-anon-key",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-service-key",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ADMIN_EMAIL: CANONICAL_ADMIN_EMAIL,
   JEVEXA_TELEMETRY_ENABLED: "true"
 };

@@ -100,7 +100,7 @@ function createBaseEnv(db) {
     TELEMETRY_HASH_SALT: "test-salt-value-123456",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon-key",
-    SUPABASE_SERVICE_ROLE_KEY: "service-key",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     DB: db
   };
 }

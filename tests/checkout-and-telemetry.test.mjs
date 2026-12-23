@@ -246,7 +246,7 @@ test("Worker telemetry endpoints enforce origin, rate limits, bot filtering, adm
     JEVEXA_ENVIRONMENT: "production",
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "unit-anon",
-    SUPABASE_SERVICE_ROLE_KEY: "unit-service-key-placeholder",
+    SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
     JEVEXA_ADMIN_EMAIL: "maazofficial107@gmail.com",
     TELEMETRY_HASH_SALT: "secret-salt-must-never-leak"
   };

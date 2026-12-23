@@ -10,7 +10,7 @@ const read = (rel) => readFile(path.join(rootDir, rel), "utf8");
 const baseEnv = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
   SUPABASE_ANON_KEY: "unit-anon",
-  SUPABASE_SERVICE_ROLE_KEY: "unit-service",
+  SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
   JEVEXA_ENVIRONMENT: "production"
 };
 
@@ -46,7 +46,7 @@ test("Round6 a11y/SEO: skip links, blog structured data, r6 assets", async () =>
   assert.match(post, /"@type": "Article"/);
   assert.match(post, /"@type": "BreadcrumbList"/);
   const index = await read("index.html");
-  assert.match(index, /\?v=r60-20261224/);
+  assert.match(index, /\?v=r61-20261224/);
   assert.doesNotMatch(index, /\?v=r5-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /--text-secondary:/);

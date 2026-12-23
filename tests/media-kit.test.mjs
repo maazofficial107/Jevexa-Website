@@ -157,3 +157,53 @@ test("genuine product screenshots are listed with correct dimensions", () => {
   assert.ok(read("media-kit-src/downloads/directory-submission-profile.txt")
     .includes("jevexa-screenshot-homepage-desktop-1440x900.png"));
 });
+
+test("media kit font loading cannot swap-shift the page (CLS guard)", () => {
+  // Root cause of CLS 0.315 (Lighthouse, 2026-12-24): render-blocking
+  // Google Fonts CSS with display=swap; the Inter woff2 swap shifted
+  // <main> once. The rest of the site loads fonts async with
+  // display=optional; the media kit must keep that pattern.
+  assert.ok(!page.includes("display=swap"), "no font swap");
+  assert.ok(page.includes("display=optional"), "optional font display");
+  assert.ok(page.includes('rel="stylesheet" media="print" fetchpriority="low"'),
+            "font CSS loads async, not render-blocking");
+  assert.ok(page.includes("<noscript>"), "noscript font fallback");
+  for (const family of ["Orbitron", "Inter", "Space+Grotesk"]) {
+    assert.ok(page.includes(`family=${family}`), family);
+  }
+});
+
+test("media kit structured data, descriptive links and own footer/nav", () => {
+  const ld = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  const nodes = ld["@graph"];
+  const website = nodes.find(n => n["@type"] === "WebSite");
+  assert.ok(website, "WebSite JSON-LD node");
+  assert.equal(website.name, "JEVEXA AI");
+  assert.equal(website.url, "https://jevexaai.com/");
+  assert.ok(website.alternateName.includes("JEVEXA"));
+  assert.ok(nodes.some(n => n["@type"] === "Organization" &&
+            n["@id"] === "https://jevexaai.com/#organization"));
+  // Descriptive link text (Lighthouse link-text): no bare-URL anchors.
+  assert.ok(!/>https:\/\/jevexaai\.com\/tools\/[^<]*<\/a>/.test(page),
+            "tool links must not use the raw URL as link text");
+  for (const tool of TOOLS_TRUTH) {
+    assert.ok(page.includes(`href="https://jevexaai.com${tool.route}">Open `), tool.route);
+  }
+  // Accessible name starts with visible text (label-content-name-mismatch).
+  assert.ok(!/aria-label="Copy (?!URL:)[^"]*screenshot URL">Copy URL<\/button>/.test(page));
+  assert.equal((page.match(/aria-label="Copy URL: /g) || []).length, 12);
+  // Own footer/nav equivalents of the unified site footer assertions.
+  const footer = page.match(/<footer class="mk-footer">[\s\S]*?<\/footer>/)[0];
+  for (const href of ["/", "/tools/ai-chatbot", "/pricing", "/about", "/contact",
+                      "/privacy-policy", "/terms", "/media-kit",
+                      "mailto:support@jevexaai.com"]) {
+    assert.ok(footer.includes(`href="${href}"`), href);
+  }
+  assert.ok(page.includes('aria-label="Media kit sections"'), "section nav");
+  assert.ok(page.includes('<main id="main">'), "main landmark");
+  for (const img of page.match(/<img\b[^>]*>/gi)) {
+    assert.ok(/\balt="/.test(img), img.slice(0, 80));
+    assert.ok(/\bwidth="\d+"/.test(img) && /\bheight="\d+"/.test(img),
+              "image dimensions reserved: " + img.slice(0, 80));
+  }
+});

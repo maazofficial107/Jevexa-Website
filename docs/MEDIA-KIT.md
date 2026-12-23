@@ -66,3 +66,13 @@ section of `media-kit.html`, and included in the ZIP under
 a guest browser at the same viewports, replace the `.b64` files, update
 sizes/descriptions if they changed, and never substitute fabricated or
 mock interface images.
+
+## Performance / CLS guard
+
+The page loads Google Fonts async with `display=optional` (same pattern
+as the rest of the site). Do not switch back to render-blocking
+`display=swap`: the Inter swap caused a single 0.315 layout shift of
+`<main>` in Lighthouse mobile (2026-12-24), fixed by the optional/async
+pattern with CLS 0 measured after. `tests/media-kit.test.mjs` enforces
+the pattern, descriptive tool link text, accessible-name prefixes on
+Copy URL buttons, and reserved image dimensions.

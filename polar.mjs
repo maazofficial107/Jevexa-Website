@@ -7,6 +7,10 @@ const plans = Object.values(PLANS_TRUTH).filter(p => p.monthlyPrice > 0);
 const events = new Set(["order.paid", "order.refunded", "chargeback.created", "dispute.created",
   "dispute.updated", "checkout.updated", "subscription.created", "subscription.updated", "subscription.canceled",
   "subscription.revoked", "subscription.uncanceled", "subscription.past_due", "subscription.active"]);
+// Polar computes order amounts in integer cents; allow one cent of rounding
+// slack when cross-checking list - discount = net and net + tax = total.
+const AMOUNT_TOLERANCE_CENTS = 1;
+const MAX_CATALOG_PAGES = 20;
 
 async function enqueuePolarAlert(env, dbAdjust, alert) {
   try {
@@ -25,8 +29,10 @@ async function enqueuePolarAlert(env, dbAdjust, alert) {
   }
 }
 
-// Pack IDs must be unique, non-subscription products. A missing pin disables
-// only that pack. Keep resolving paid deliveries while checkout is paused.
+// Pack IDs must be unique, non-subscription products. A missing pin no longer
+// silently disables the pack: checkout/webhook resolution falls back to an
+// exact catalog match (see resolveBoostPack). Keep resolving paid deliveries
+// while checkout is paused.
 function packId(env, key) {
   const id = env["POLAR_PRODUCT_PACK_" + key.toUpperCase()]?.trim().toLowerCase();
   if (!UUID.test(id) || Object.values(env.POLAR_PRODUCTS || {}).some(pin => String(pin).toLowerCase() === id)) return null;
@@ -34,8 +40,21 @@ function packId(env, key) {
     env["POLAR_PRODUCT_PACK_" + k.toUpperCase()]?.trim().toLowerCase() === id).length === 1 ? id : null;
 }
 
+// Packs resolved from the catalog during checkout/webhook handling, cached
+// briefly so the synchronous enabledPacks() config surface can include them
+// within the same isolate. Env pins always take priority and need no cache.
+let resolvedPacksCache;
+function cacheResolvedPack(env, pack, id) {
+  if (!resolvedPacksCache || resolvedPacksCache.env !== env || resolvedPacksCache.until <= Date.now())
+    resolvedPacksCache = { env, packs: {}, until: Date.now() + 60000 };
+  resolvedPacksCache.packs[pack] = id;
+}
+
 export function enabledPacks(env) {
-  return polarEnabled(env) ? Object.keys(BOOST_PACKS).filter(key => packId(env,key)) : [];
+  if (!polarEnabled(env)) return [];
+  const cached = resolvedPacksCache?.env === env && resolvedPacksCache.until > Date.now()
+    ? Object.keys(resolvedPacksCache.packs) : [];
+  return Object.keys(BOOST_PACKS).filter(key => packId(env, key) || cached.includes(key));
 }
 
 export function polarEnabled(env) {
@@ -55,6 +74,50 @@ async function api(env, path, body) {
   });
   if (!res.ok) throw new Error("Polar API unavailable (" + res.status + ")");
   return res.json();
+}
+
+// The pinned offer behind a product UUID, or null when the product is not one
+// of the eight pinned subscription products.
+export function offerForProduct(env, productId) {
+  if (!UUID.test(productId || "")) return null;
+  for (const plan of plans) {
+    for (const cycle of ["monthly", "annual"]) {
+      const key = plan.key + "_" + cycle;
+      if (String(env?.POLAR_PRODUCTS?.[key] || "").toLowerCase() === productId.toLowerCase()) {
+        return { key, plan: plan.key, planName: plan.name, cycle,
+          interval: cycle === "annual" ? "year" : "month",
+          cents: Math.round(plan[cycle + "Price"] * 100),
+          monthlyCredits: plan.monthlyCredits, credits: plan[cycle + "Credits"] };
+      }
+    }
+  }
+  return null;
+}
+
+function pinsConfigured(env) {
+  return Object.values(env?.POLAR_PRODUCTS || {}).some(pin => UUID.test(pin || ""));
+}
+
+// Validate a paid order's amounts against the list price. Polar fields:
+// subtotal_amount = list before discount/tax, discount_amount, net_amount =
+// after discount before tax, tax_amount, total_amount = net + tax. A
+// discounted order is valid (and must grant) when the paid net amount is
+// positive, no more than list, and the totals are mutually consistent.
+// Returns the normalized amounts, or null when genuinely invalid/mismatched.
+export function validatePaidOrderAmounts(order, listCents) {
+  if (!order || !Number.isInteger(listCents) || listCents <= 0) return null;
+  const discount = order.discount_amount ?? 0;
+  const tax = order.tax_amount ?? 0;
+  if (!Number.isInteger(order.subtotal_amount) || order.subtotal_amount !== listCents) return null;
+  if (!Number.isInteger(discount) || discount < 0 || discount >= listCents) return null;
+  if (!Number.isInteger(tax) || tax < 0) return null;
+  const paid = order.net_amount ?? (listCents - discount);
+  if (!Number.isInteger(paid) || paid <= 0 || paid > listCents) return null;
+  if (Math.abs(paid - (listCents - discount)) > AMOUNT_TOLERANCE_CENTS) return null;
+  const total = order.total_amount ?? (paid + tax);
+  if (!Number.isInteger(total) || total <= 0) return null;
+  if (Math.abs(total - (paid + tax)) > AMOUNT_TOLERANCE_CENTS) return null;
+  return { listCents, discountCents: discount, paidCents: paid, taxCents: tax, totalCents: total };
 }
 
 // Only a unique active, fixed-price USD subscription may back each offer.
@@ -82,14 +145,85 @@ export function matchProducts(products, pins = {}) {
   return offers;
 }
 
+// Exact catalog candidates for one Boost pack: exact product name, exact
+// fixed USD price, one-time (non-recurring), not archived, and never a pinned
+// subscription product or another pack's pinned product.
+function boostPackMatches(products, pack, env = {}) {
+  const { name, cents } = BOOST_PACKS[pack];
+  const reserved = new Set([
+    ...Object.values(env.POLAR_PRODUCTS || {}),
+    ...Object.keys(BOOST_PACKS).filter(k => k !== pack).map(k => packId(env, k))
+  ].filter(Boolean).map(id => String(id).toLowerCase()));
+  const seen = new Set();
+  return products.filter(p => {
+    if (!p || seen.has(p.id)) return false;
+    seen.add(p.id);
+    const prices = p.prices?.filter(price => !price.is_archived) || [];
+    return UUID.test(p.id) && !reserved.has(p.id.toLowerCase())
+      && !p.is_archived && p.is_recurring === false
+      && typeof p.name === "string" && p.name.trim() === name
+      && prices.length === 1 && prices[0].amount_type === "fixed"
+      && prices[0].price_currency === "usd" && prices[0].price_amount === cents;
+  });
+}
+
+// Unique exact catalog match per pack, for packs without an env pin.
+export function matchBoostPacks(products, env = {}) {
+  const out = {};
+  for (const pack of Object.keys(BOOST_PACKS)) {
+    const matches = boostPackMatches(products, pack, env);
+    if (matches.length === 1) out[pack] = matches[0].id;
+  }
+  return out;
+}
+
+// Fetch the full product catalog, following pagination instead of failing
+// when the organization has more than one page of products.
+async function fetchProducts(env, recurringOnly) {
+  const items = [];
+  let page = 1;
+  let maxPage = 1;
+  do {
+    const query = "products/?is_archived=false&limit=100&page=" + page
+      + (recurringOnly ? "&is_recurring=true" : "");
+    const data = await api(env, query);
+    if (!Array.isArray(data.items)) throw new Error("Incomplete catalog");
+    items.push(...data.items);
+    maxPage = Number.isInteger(data.pagination?.max_page) ? data.pagination.max_page : page;
+    if (maxPage > MAX_CATALOG_PAGES) throw new Error("Incomplete catalog");
+    page++;
+  } while (page <= maxPage);
+  return items;
+}
+
 let cached;
 async function catalog(env, fresh = false) {
   if (!fresh && cached?.env === env && cached.until > Date.now()) return cached.offers;
-  const data = await api(env, "products/?is_archived=false&is_recurring=true&limit=100");
-  if (data.pagination?.max_page > 1) throw new Error("Incomplete catalog");
-  const offers = matchProducts(data.items, env.POLAR_PRODUCTS);
+  const offers = matchProducts(await fetchProducts(env, true), env.POLAR_PRODUCTS);
   cached = { env, offers, until: Date.now() + 60000 };
   return offers;
+}
+
+let packCatalogCache;
+async function packCatalog(env) {
+  if (packCatalogCache?.env === env && packCatalogCache.until > Date.now()) return packCatalogCache.products;
+  const products = await fetchProducts(env, false);
+  packCatalogCache = { env, products, until: Date.now() + 60000 };
+  return products;
+}
+
+// Resolve a Boost pack to a product: env pin first, otherwise a unique exact
+// catalog match. Returns { id, source, product? }, or null when the pack is
+// missing/ambiguous in the catalog. Throws when the catalog cannot be read,
+// so callers can answer with a retryable unavailable error instead of
+// silently disabling the pack.
+export async function resolveBoostPack(env, pack) {
+  const pinned = packId(env, pack);
+  if (pinned) return { id: pinned, source: "pin" };
+  const matches = boostPackMatches(await packCatalog(env), pack, env);
+  if (matches.length !== 1) return null;
+  cacheResolvedPack(env, pack, matches[0].id);
+  return { id: matches[0].id, source: "catalog", product: matches[0] };
 }
 
 function bytes(base64) {
@@ -123,7 +257,13 @@ async function verify(headers, raw, secret) {
   return false;
 }
 
-export function normalizeEvent(event, id) {
+// Normalize a verified webhook event for the billing RPC. The optional env
+// enables pinned-product validation and plan/credit enrichment; without it
+// the payload keeps its previous shape and the database snapshot checks
+// remain authoritative. `cents` always stays the LIST price so the existing
+// RPC snapshot comparison keeps working for discounted orders; the amount
+// actually paid travels in paid_cents/discount_cents/total_cents.
+export function normalizeEvent(event, id, env) {
   const { type, data: d } = event;
   const order = type === "order.paid";
   const checkout = type === "checkout.updated";
@@ -134,23 +274,76 @@ export function normalizeEvent(event, id) {
   if (!UUID.test(user) || !UUID.test(product) || !UUID.test(d.id)
     || (meta.user_id && user !== meta.user_id) || !Number.isFinite(Date.parse(event.timestamp))
     || (!checkout && (!UUID.test(sub?.id) || (d.subscription_id && sub.id !== d.subscription_id)))) return null;
+  const offer = offerForProduct(env, product);
+  // Grant-affecting events must reference a pinned product when pins are
+  // configured; lifecycle notices (canceled/revoked/...) for legacy products
+  // still flow so access can end correctly.
+  if (pinsConfigured(env) && !offer
+    && (order || type === "subscription.updated" || type === "subscription.active")) return null;
   const out = {
     event_id: id, kind: type, occurred: event.timestamp, user_id: user, product_id: product,
     checkout_id: checkout ? d.id : d.checkout_id || sub?.checkout_id,
     attempt: meta.jevexa_attempt, subscription_id: sub?.id, status: checkout ? d.status : sub.status,
     cancel_at_end: sub?.cancel_at_period_end === true, ended_at: sub?.ended_at
   };
+  if (offer) {
+    // Current-plan snapshot for the RPC: on a portal plan change this is the
+    // NEW plan, so the RPC can move the checkout snapshot, plan field and
+    // monthly allowance to it. event_id (plus dedupe_key) makes a duplicate
+    // delivery a no-op in the RPC instead of a second grant.
+    Object.assign(out, {
+      plan_id: offer.plan, billing_interval: offer.cycle, interval: offer.interval,
+      monthly_credits: offer.monthlyCredits, credits: offer.credits, list_cents: offer.cents
+    });
+    const pending = offerForProduct(env, sub?.pending_update?.product_id);
+    if (pending && pending.key !== offer.key)
+      Object.assign(out, { pending_plan_id: pending.plan, pending_billing_interval: pending.cycle });
+  }
+  if (!order && sub) {
+    const start = sub.current_period_start;
+    const end = sub.current_period_end;
+    if (Date.parse(start) < Date.parse(end)) Object.assign(out, { start, end });
+    if (type === "subscription.updated")
+      out.dedupe_key = ["polar", "subscription.updated", sub.id, product,
+        sub.current_period_start || "", sub.current_period_end || "",
+        out.status || "", out.cancel_at_end ? "cancel" : "keep"].join(":");
+  }
   if (order) {
-    if (d.paid !== true || d.currency !== "usd" || !Number.isInteger(d.subtotal_amount)
-      || d.discount_amount > 0 || sub.product_id !== product || sub.currency !== "usd"
-      || sub.amount !== d.subtotal_amount || sub.recurring_interval_count !== 1) return null;
+    if (d.paid !== true || d.currency !== "usd" || sub.product_id !== product
+      || sub.currency !== "usd" || sub.recurring_interval_count !== 1
+      || !["month", "year"].includes(sub.recurring_interval)) return null;
+    if (offer && sub.recurring_interval !== offer.interval) return null;
+    const listCents = offer ? offer.cents : d.subtotal_amount;
+    const amounts = validatePaidOrderAmounts(d, listCents);
+    if (!amounts) return null;
+    // Subscription amount is the list price, or the discounted recurring
+    // amount when a discount is attached; either must agree with the order.
+    if (!Number.isInteger(sub.amount) || sub.amount <= 0 || sub.amount > listCents
+      || (Math.abs(sub.amount - listCents) > AMOUNT_TOLERANCE_CENTS
+        && Math.abs(sub.amount - amounts.paidCents) > AMOUNT_TOLERANCE_CENTS)) return null;
     const item = d.items?.find(i => !i.proration && i.start_timestamp && i.end_timestamp);
     const start = item?.start_timestamp || sub.current_period_start;
     const end = item?.end_timestamp || sub.current_period_end;
     if (!(Date.parse(start) < Date.parse(end))) return null;
-    Object.assign(out, {order_id:d.id, cents:d.subtotal_amount, interval:sub.recurring_interval, start, end});
+    Object.assign(out, { order_id: d.id, cents: listCents, interval: sub.recurring_interval, start, end,
+      paid_cents: amounts.paidCents, discount_cents: amounts.discountCents,
+      tax_cents: amounts.taxCents, total_cents: amounts.totalCents });
   }
   return out;
+}
+
+// Current live subscription for plan-change responses. Needs the Polar token
+// to carry subscriptions:read; callers fall back to a generic conflict when
+// this lookup is unavailable.
+async function lookupCurrentSubscription(env, userId) {
+  const data = await api(env, "subscriptions/?external_customer_id="
+    + encodeURIComponent(userId) + "&active=true&limit=100");
+  const items = Array.isArray(data.items) ? data.items : [];
+  const live = items.filter(s => s && UUID.test(s.id || "") && !s.ended_at
+    && !["revoked", "incomplete_expired"].includes(s.status));
+  const chosen = live.find(s => offerForProduct(env, s.product_id)) || live[0];
+  if (!chosen) return null;
+  return { subscription: chosen, offer: offerForProduct(env, chosen.product_id) };
 }
 
 export async function handlePolar(request, env, { config, auth, authorizeAdmin, rpc, read, json }) {
@@ -230,35 +423,74 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         }
         return json(adjusted, adjusted.ok ? 200 : 409);
       }
-      const pack = Object.keys(BOOST_PACKS).find(key => d.product_id && packId(env,key) === d.product_id);
-      if (pack || d.metadata?.jevexa_pack) {
-        if (event.type !== "order.paid") return json({ignored:true}, 202);
-        if (!pack) {
-          await enqueuePolarAlert(env, dbAdjust, {
-            severity: "warning", category: "pack_mapping_missing", event_id: eventId,
-            order_id: UUID.test(d.id) ? d.id : null, summary: "Boost pack order arrived with unmapped product_id"
-          });
-          return json({error:"Pack mapping unavailable."}, 503);
-        }
+      // Boost pack orders: pinned product, metadata naming the pack, or a
+      // one-time purchase whose product resolves from the catalog fallback.
+      const metaPack = typeof d.metadata?.jevexa_pack === "string" ? d.metadata.jevexa_pack : null;
+      let pack = Object.keys(BOOST_PACKS).find(key => d.product_id && packId(env,key) === d.product_id) || null;
+      if ((pack || metaPack) && event.type !== "order.paid") return json({ignored:true}, 202);
+      if (event.type === "order.paid" && (pack || metaPack
+        || (d.billing_reason === "purchase" && !offerForProduct(env, d.product_id)))) {
         const meta = d.metadata || {};
         const userId = d.customer?.external_id || d.external_customer_id || meta.user_id;
-        if (d.discount_amount > 0) {
-          await enqueuePolarAlert(env, dbAdjust, {
-            severity: "warning", category: "discounted_pack_rejected", event_id: eventId,
-            user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
-            summary: `Rejected discounted Boost pack order (discount=${d.discount_amount})`
-          });
+        if (metaPack && !Object.hasOwn(BOOST_PACKS, metaPack))
+          return json({error:"Invalid pack order."}, 422);
+        if (!pack) {
+          // Resolve through the env pin or the exact catalog fallback. A
+          // catalog read failure is retryable (503) so a paid order is not
+          // stranded; a missing/ambiguous/mismatched product needs operator
+          // mapping, then Polar redelivery.
+          let resolved = null;
+          let resolutionFailed = false;
+          try {
+            if (metaPack) {
+              resolved = await resolveBoostPack(env, metaPack);
+              if (resolved?.id === d.product_id) pack = metaPack;
+            } else {
+              const products = await packCatalog(env);
+              pack = Object.keys(BOOST_PACKS).find(key =>
+                boostPackMatches(products, key, env).some(p => p.id === d.product_id)) || null;
+            }
+          } catch { resolutionFailed = true; }
+          if (!pack) {
+            await enqueuePolarAlert(env, dbAdjust, {
+              severity: "warning", category: "pack_mapping_missing", event_id: eventId,
+              user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
+              summary: resolutionFailed
+                ? "Boost pack order could not be resolved (catalog unavailable)"
+                : "Boost pack order arrived with unmapped product_id"
+            });
+            return json({error:"Pack mapping unavailable."}, 503);
+          }
         }
+        const amounts = validatePaidOrderAmounts(d, BOOST_PACKS[pack].cents);
         if (d.paid !== true || d.subscription || d.subscription_id || d.product?.is_recurring
           || (d.billing_reason && d.billing_reason !== "purchase")
-          || d.currency !== "usd" || d.subtotal_amount !== BOOST_PACKS[pack].cents
-          || d.discount_amount > 0 || d.refunded_amount > 0
+          || d.currency !== "usd" || !amounts || d.refunded_amount > 0
           || !UUID.test(d.id) || !UUID.test(d.checkout_id) || !UUID.test(userId)
-          || (meta.user_id && userId !== meta.user_id) || (meta.jevexa_pack && meta.jevexa_pack !== pack))
+          || (meta.user_id && userId !== meta.user_id) || (metaPack && metaPack !== pack)) {
+          if (d.discount_amount > 0) {
+            await enqueuePolarAlert(env, dbAdjust, {
+              severity: "warning", category: "discounted_pack_rejected", event_id: eventId,
+              user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
+              summary: `Rejected invalid discounted Boost pack order (discount=${d.discount_amount})`
+            });
+          }
           return json({error:"Invalid pack order."}, 422);
+        }
+        // cents stays the list price for the existing RPC snapshot check;
+        // the discounted amount actually paid rides along for the ledger.
         const result = await db({kind:"order.paid", event_id:eventId,
           order_id:d.id, checkout_id:d.checkout_id, product_id:d.product_id, user_id:userId,
-          pack, cents:d.subtotal_amount}, true);
+          pack, cents:BOOST_PACKS[pack].cents, paid_cents:amounts.paidCents,
+          discount_cents:amounts.discountCents, tax_cents:amounts.taxCents,
+          total_cents:amounts.totalCents}, true);
+        if (result.ok && amounts.discountCents > 0) {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "warning", category: "discounted_pack_granted", event_id: eventId,
+            user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
+            summary: `Granted discounted Boost pack order (list=${amounts.listCents}, discount=${amounts.discountCents}, paid=${amounts.paidCents})`
+          });
+        }
         if (!result.ok) {
           await enqueuePolarAlert(env, dbAdjust, {
             severity: "warning", category: "pack_order_conflict", event_id: eventId,
@@ -268,18 +500,47 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         }
         return json(result, result.ok ? 200 : 409);
       }
-      if (event.type === "order.paid" && d.discount_amount > 0) {
+      if (event.type === "order.paid" && d.billing_reason === "subscription_update") {
+        // Proration invoice for a portal plan change: its amount is the
+        // prorated difference, not a plan price, so it grants nothing by
+        // itself. The subscription.updated event carries the new plan.
         await enqueuePolarAlert(env, dbAdjust, {
-          severity: "warning", category: "discounted_order_rejected", event_id: eventId,
+          severity: "info", category: "subscription_update_order", event_id: eventId,
           order_id: UUID.test(d.id) ? d.id : null,
-          summary: `Rejected discounted subscription order (discount=${d.discount_amount})`
+          summary: "Polar plan-change proration order received; plan sync via subscription.updated"
         });
+        return json({ignored:true}, 202);
       }
       if (event.type === "order.paid" && !["subscription_create", "subscription_cycle"].includes(event.data.billing_reason))
         return json({ignored:true}, 202);
-      const payload = normalizeEvent(event, eventId);
-      if (!payload) return json({error:"Invalid billing event."}, 422);
+      const payload = normalizeEvent(event, eventId, env);
+      if (!payload) {
+        if (event.type === "order.paid" && d.discount_amount > 0) {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "warning", category: "discounted_order_rejected", event_id: eventId,
+            order_id: UUID.test(d.id) ? d.id : null,
+            summary: `Rejected invalid discounted subscription order (discount=${d.discount_amount})`
+          });
+        }
+        if (event.type === "subscription.updated") {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "critical", category: "subscription_update_unmapped", event_id: eventId,
+            subscription_id: UUID.test(d.id) ? d.id : null,
+            summary: "Polar subscription.updated could not be mapped to a pinned plan"
+          });
+        }
+        return json({error:"Invalid billing event."}, 422);
+      }
       const result = await db(payload);
+      if (result.ok && payload.discount_cents > 0) {
+        await enqueuePolarAlert(env, dbAdjust, {
+          severity: "warning", category: "discounted_order_granted", event_id: eventId,
+          user_id: UUID.test(payload.user_id) ? payload.user_id : null,
+          subscription_id: UUID.test(payload.subscription_id) ? payload.subscription_id : null,
+          order_id: UUID.test(payload.order_id) ? payload.order_id : null,
+          summary: `Granted discounted subscription order (list=${payload.cents}, discount=${payload.discount_cents}, paid=${payload.paid_cents})`
+        });
+      }
       if (!result.ok) {
         await enqueuePolarAlert(env, dbAdjust, {
           severity: "critical", category: "polar_order_conflict", event_id: eventId,
@@ -333,9 +594,18 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
     if (pack !== undefined) {
       if (typeof pack !== "string" || !Object.hasOwn(BOOST_PACKS, pack) || parsed.body.plan || cycle)
         return json({error:"Choose one credit pack."}, 400);
-      const id = packId(env, pack);
-      if (!id) return json({code:"coming_soon",error:"This Boost pack is coming soon."}, 409);
-      const product = await api(env, "products/" + id);
+      let resolved;
+      try {
+        resolved = await resolveBoostPack(env, pack);
+      } catch {
+        return json({code:"pack_unavailable", pack,
+          error:"This Boost pack is temporarily unavailable. Please try again later or contact support@jevexaai.com."}, 503);
+      }
+      if (!resolved)
+        return json({code:"pack_unavailable", pack,
+          error:"This Boost pack is currently unavailable. Please try again later or contact support@jevexaai.com."}, 409);
+      const id = resolved.id;
+      const product = resolved.product || await api(env, "products/" + id);
       const prices = product.prices?.filter(price => !price.is_archived);
       const { cents, credits } = BOOST_PACKS[pack];
       if (product.id !== id || product.is_recurring !== false || product.is_archived
@@ -354,8 +624,35 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       back = SITE_URL + "/checkout?plan=" + plan.key + "&cycle=" + cycle;
     }
     const claim = await db({...metadata, kind:"prepare", pack, attempt, ...offer}, !!pack);
-    if (!claim.ok) return json({error:pack ? "Check your recent checkout or retry in a minute."
-      : "A subscription or checkout already exists. Check your account or retry in a minute."}, 409);
+    if (!claim.ok) {
+      if (pack)
+        return json({code:"checkout_in_progress",
+          error:"Check your recent checkout or retry in a minute."}, 409);
+      // An existing subscription blocks a second checkout (no double
+      // charge). A different requested plan is a plan change, which Polar
+      // handles with proration in the customer portal; the same plan is
+      // already active. The frontend wires both codes to
+      // POST /api/billing/polar/portal.
+      const current = await lookupCurrentSubscription(env, user.id).catch(() => null);
+      if (current) {
+        const currentPlan = current.offer?.plan || null;
+        const currentCycle = current.offer?.cycle || null;
+        const base = { currentPlan, currentCycle,
+          currentPlanName: current.offer?.planName || null,
+          requestedPlan: plan.key, requestedCycle: cycle,
+          portalEndpoint: "/api/billing/polar/portal" };
+        if (current.offer && current.offer.key === plan.key + "_" + cycle) {
+          const message = `You already have an active JEVEXA ${current.offer.planName} ${currentCycle} subscription. Manage it in the Polar customer portal instead of buying it again.`;
+          return json({code:"subscription_already_active", ...base, error:message, message}, 409);
+        }
+        const currentLabel = current.offer
+          ? `JEVEXA ${current.offer.planName} ${currentCycle}` : "a JEVEXA subscription";
+        const message = `You already have ${currentLabel}. To change to JEVEXA ${plan.name} ${cycle}, use the plan change option in the Polar customer portal so proration is handled correctly.`;
+        return json({code:"plan_change_via_portal", ...base, error:message, message}, 409);
+      }
+      return json({code:"subscription_or_checkout_exists",
+        error:"A subscription or checkout already exists. Check your account or retry in a minute."}, 409);
+    }
     const checkout = await api(env, "checkouts/", {
       products:[offer.product_id], customer_email:user.email, external_customer_id:user.id, metadata,
       currency:"usd", allow_discount_codes:false, allow_trial:false,

@@ -513,7 +513,7 @@
                 text('summaryPlanTagline', plan.teamSeats + ' seats · ' + fmt(plan.crmContacts) + ' CRM contacts');
                 text('summaryCycle', !paid ? 'Free' : annual ? 'Annual (save 20%)' : 'Monthly');
                 text('summaryCredits', paid ? fmt(plan.monthlyCredits) + ' credits / month' +
-                    (annual ? ' (' + fmt(plan.annualCredits) + ' / year)' : '') : '100 one-time welcome credits (no monthly reset)');
+                    (annual ? ' (' + fmt(plan.annualCredits) + ' over a year, granted and reset monthly)' : '') : '100 one-time welcome credits (no monthly reset)');
                 text('summaryEngines', plan.engines);
                 text('summaryPerks', plan.thinking + ' · ' + plan.webSearchDailyLimit + ' searches/day');
                 text('summaryTotalPrice', '$' + price.toFixed(2) + (paid ? annual ? '/yr' : '/mo' : ''));
@@ -603,7 +603,44 @@
                         headers: {Authorization: 'Bearer ' + access, 'Content-Type':'application/json'},
                         body: JSON.stringify(pack ? {pack:packKey} : {plan:key, cycle})
                     });
-                    const data = await res.json();
+                    const data = await res.json().catch(() => ({}));
+                    if (res.status === 409 && (data.code === 'plan_change_via_portal' || data.code === 'subscription_already_active')) {
+                        // Existing subscriber: plan changes happen in the Polar
+                        // customer portal — never a duplicate subscription.
+                        track('checkout_returned', { plan: key, cycle, outcome: data.code });
+                        show(data.message || data.error || 'You already have an active subscription. Manage or change your plan in the billing portal.');
+                        let portalBtn = document.getElementById('checkoutPortalBtn');
+                        if (!portalBtn) {
+                            portalBtn = document.createElement('button');
+                            portalBtn.id = 'checkoutPortalBtn';
+                            portalBtn.type = 'button';
+                            portalBtn.className = 'btn btn-primary';
+                            portalBtn.textContent = 'Manage plan in billing portal';
+                            status.after(portalBtn);
+                        }
+                        portalBtn.hidden = false;
+                        portalBtn.onclick = async () => {
+                            portalBtn.disabled = true;
+                            try {
+                                const portalRes = await fetch('/api/billing/polar/portal', {
+                                    method: 'POST', signal: AbortSignal.timeout(20000),
+                                    headers: {Authorization: 'Bearer ' + access, 'Content-Type':'application/json'},
+                                    body: '{}'
+                                });
+                                const portalData = await portalRes.json().catch(() => ({}));
+                                const portalUrl = portalData.portalUrl || portalData.url;
+                                if (!portalRes.ok || !portalUrl || !/^https:\/\/[^/]*polar\.sh\//.test(portalUrl))
+                                    throw new Error(portalData.error || 'Could not open the billing portal. Please retry.');
+                                location.assign(portalUrl);
+                            } catch (portalError) {
+                                show(portalError.message || 'Could not open the billing portal. Please retry.');
+                                portalBtn.disabled = false;
+                            }
+                        };
+                        busy = false;
+                        render();
+                        return;
+                    }
                     if (!res.ok || data.provider !== 'polar' || !data.checkoutUrl)
                         throw new Error(data.error || 'Could not open Polar. Please retry.');
                     track('checkout_redirect', pack ? { pack: packKey } : { plan: key, cycle });

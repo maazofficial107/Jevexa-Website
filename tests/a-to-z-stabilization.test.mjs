@@ -183,8 +183,8 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
     }), workerEnv);
     assert.equal(urduSupRes.status, 200);
     const urduSupData = await urduSupRes.json();
-    assert.match(urduSupData.reply, /Pro \(\$15\/mo/);
-    assert.match(urduSupData.reply, /100 one-time welcome credits/i);
+    assert.match(urduSupData.reply, /Pro Plan \(\$15\/mo/);
+    assert.match(urduSupData.reply, /3,500 credits har mahine/i); // plan-specific answer, not generic welcome credits (2026-12-23)
 
     const humanRes = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",

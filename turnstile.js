@@ -14,7 +14,9 @@ let prewarmInFlight = null;
 const TURNSTILE_SCRIPT_TIMEOUT_MS = 10000;
 const TURNSTILE_PASSIVE_TIMEOUT_MS = 30000;
 const TURNSTILE_INTERACTIVE_TIMEOUT_MS = 120000;
-const TURNSTILE_PREWARM_TTL_MS = 240000;
+// Turnstile tokens are single-use and short-lived (~5 min server-side);
+// cache a prewarmed token for at most 60s so a stale token is never sent.
+const TURNSTILE_PREWARM_TTL_MS = 60000;
 
 function clearPrewarmToken() {
     prewarmToken = null;
@@ -238,6 +240,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         };
 
         const fail = (message = 'Security check failed or expired. Please try again.') => {
+            clearPrewarmToken();
             state.needsReset = true;
             resetWidgetQuietly();
             settle(reject, new Error(message));
@@ -403,7 +406,7 @@ export async function requestTurnstileToken(action, signal) {
     if (!config.turnstileSiteKey || document.getElementById('securityCheckDialog')) {
         throw new Error('Security check unavailable. Please try again.');
     }
-    if (action === 'chat') {
+    if (action === 'chat' || action === 'content') {
         const cached = consumeCachedTurnstileToken();
         if (cached) return cached;
         if (prewarmInFlight) {

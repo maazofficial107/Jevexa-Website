@@ -569,11 +569,26 @@ const DEFAULT_OPENROUTER_FALLBACKS = Object.freeze({
   ultra: "google/gemini-2.5-pro"
 });
 
+function envFlag(env, name) {
+  return String(env?.[name] || "").trim().toLowerCase() === "true";
+}
+
+const PAID_PLAN_KEYS = new Set(["lite", "starter", "pro", "business", "max", "ultra"]);
+
+// Guest/free/support traffic stays on free models while OPENROUTER_FREE_ONLY
+// is on; paying plans (Lite and above) bypass it only when paid tiers are
+// explicitly enabled, so unbilled traffic can never spend provider balance.
+function openRouterFreeOnlyForPlan(env, planKey) {
+  if (!envFlag(env, "OPENROUTER_FREE_ONLY")) return false;
+  const isPaidPlan = PAID_PLAN_KEYS.has(String(planKey || "").trim().toLowerCase());
+  return !(isPaidPlan && envFlag(env, "OPENROUTER_PAID_TIERS_ENABLED"));
+}
+
 function resolveOpenRouterTierRouting(tier = "lite", env = {}, { hasVisualOrPdfAttachments = false, overrideModel = "" } = {}) {
   const safeTier = Object.hasOwn(DEFAULT_OPENROUTER_MODELS, tier) ? tier : "lite";
   const isPaidTier = safeTier === "pro" || safeTier === "max" || safeTier === "ultra";
-  const freeOnlyEnv = String(env?.OPENROUTER_FREE_ONLY || "").trim().toLowerCase() === "true";
-  const paidEnabledEnv = String(env?.OPENROUTER_PAID_TIERS_ENABLED || "").trim().toLowerCase() === "true";
+  const freeOnlyEnv = envFlag(env, "OPENROUTER_FREE_ONLY");
+  const paidEnabledEnv = envFlag(env, "OPENROUTER_PAID_TIERS_ENABLED");
   const freeOnly = freeOnlyEnv && !(isPaidTier && paidEnabledEnv);
   const model = hasVisualOrPdfAttachments
     ? OPENROUTER_VISION_MODEL
@@ -1361,8 +1376,14 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
     if (!result.success) return { ok: false, codes: result["error-codes"] || [] };
     const expectedHost = new URL(request.url).hostname.toLowerCase();
     const actualHost = String(result.hostname || "").toLowerCase();
-    const allowedAction = action === "content" ? (result.action === "content" || result.action === "chat") : result.action === action;
-    if (actualHost !== expectedHost || !allowedAction) {
+    // Apex and www are the same site (www canonical-redirects to apex); a
+    // token solved on either hostname must verify on the other.
+    const hostVariants = new Set([expectedHost, expectedHost.replace(/^www\./, ""), `www.${expectedHost.replace(/^www\./, "")}`]);
+    const guestToolActions = new Set(["chat", "content"]);
+    const allowedAction = guestToolActions.has(action)
+      ? guestToolActions.has(result.action)
+      : result.action === action;
+    if (!hostVariants.has(actualHost) || !allowedAction) {
       return { ok: false, codes: ["invalid-context"] };
     }
     return { ok: true };
@@ -4838,7 +4859,7 @@ async function handleChat(request, env, ctx) {
       return "aborted";
     }
 
-    if (openRouterApiKey && env.OPENROUTER_FREE_ONLY !== "true") {
+    if (openRouterApiKey && !resolveOpenRouterTierRouting(parsed.tier, env).freeOnly) {
       await onStatus?.({
         phase: geminiApiKey ? "image_failover" : "image_connecting",
         isImageGeneration: true,
@@ -5688,7 +5709,7 @@ async function handleContent(request, env) {
   const executeOpenRouterContent = async () => {
     if (!openRouterApiKey) return false;
     const orResult = await executeOpenRouterWithFallback({
-      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+      freeOnly: openRouterFreeOnlyForPlan(env, await getUserAccountTier(user.id, cfg)),
       apiKey: openRouterApiKey,
       systemInstruction: CONTENT_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -5697,7 +5718,7 @@ async function handleContent(request, env) {
       requestId: parsed.requestId,
       serviceName: "Content",
       model: DEFAULT_OPENROUTER_MODELS.lite,
-      fallbackModel: DEFAULT_OPENROUTER_MODELS.max
+      fallbackModel: DEFAULT_OPENROUTER_FALLBACKS.pro
     });
 
     if (orResult.ok && orResult.reply) {
@@ -6030,7 +6051,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
 
       if (!providerResult?.reply && !providerResult?.emittedTokens && openRouterApiKey && !providerController.signal.aborted) {
         providerResult = await executeOpenRouterWithFallback({
-          freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+          freeOnly: envFlag(env, "OPENROUTER_FREE_ONLY"),
           apiKey: openRouterApiKey,
           systemInstruction,
           messages: groqMsgs,
@@ -6236,7 +6257,7 @@ async function handleGuestChat(request, env, ctx) {
   if (!reply && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
-        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+        freeOnly: envFlag(env, "OPENROUTER_FREE_ONLY"),
         apiKey: openRouterApiKey,
         systemInstruction,
         messages: groqMsgs,
@@ -6383,7 +6404,7 @@ async function handleGuestContent(request, env) {
   if (!content && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
-        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+        freeOnly: envFlag(env, "OPENROUTER_FREE_ONLY"),
         apiKey: openRouterApiKey,
         systemInstruction: CONTENT_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptUserContent }],
@@ -6625,7 +6646,7 @@ async function handleCrmScore(request, env) {
   const executeOpenRouter = async () => {
     if (!openRouterApiKey) return false;
     const res = await executeOpenRouterWithFallback({
-      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+      freeOnly: openRouterFreeOnlyForPlan(env, await getUserAccountTier(user.id, cfg)),
       apiKey: openRouterApiKey,
       systemInstruction: CRM_SCORE_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -6634,7 +6655,7 @@ async function handleCrmScore(request, env) {
       requestId: parsed.requestId,
       serviceName: "CRMScore",
       model: DEFAULT_OPENROUTER_MODELS.lite,
-      fallbackModel: DEFAULT_OPENROUTER_MODELS.max
+      fallbackModel: DEFAULT_OPENROUTER_FALLBACKS.pro
     });
     if (res.ok && res.reply) {
       rawReply = res.reply;
@@ -7415,7 +7436,7 @@ async function handleOutreachGenerate(request, env) {
   const executeOpenRouter = async () => {
     if (!openRouterApiKey) return false;
     const res = await executeOpenRouterWithFallback({
-      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+      freeOnly: openRouterFreeOnlyForPlan(env, await getUserAccountTier(user.id, cfg)),
       apiKey: openRouterApiKey,
       systemInstruction: OUTREACH_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -7424,7 +7445,7 @@ async function handleOutreachGenerate(request, env) {
       requestId: parsed.requestId,
       serviceName: "Outreach",
       model: DEFAULT_OPENROUTER_MODELS.lite,
-      fallbackModel: DEFAULT_OPENROUTER_MODELS.max
+      fallbackModel: DEFAULT_OPENROUTER_FALLBACKS.pro
     });
     if (res.ok && res.reply) {
       rawReply = res.reply;
@@ -8646,7 +8667,7 @@ async function handleOcrExtract(request, env, ctx) {
   if (!extractedResult && !parsed.inlineFilePart && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
-        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+        freeOnly: openRouterFreeOnlyForPlan(env, userTier),
         apiKey: openRouterApiKey,
         systemInstruction: OCR_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -8655,7 +8676,7 @@ async function handleOcrExtract(request, env, ctx) {
         requestId: parsed.requestId,
         serviceName: "DocumentOCR",
         model: DEFAULT_OPENROUTER_MODELS.lite,
-        fallbackModel: DEFAULT_OPENROUTER_MODELS.max
+        fallbackModel: DEFAULT_OPENROUTER_FALLBACKS.pro
       });
       if (orRes?.ok && orRes?.reply) {
         extractedResult = parseLlmJson(orRes.reply);
@@ -8827,7 +8848,7 @@ async function handleSocialGenerate(request, env, ctx) {
   if (!socialResult && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
-        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+        freeOnly: openRouterFreeOnlyForPlan(env, userTier),
         apiKey: openRouterApiKey,
         systemInstruction: SOCIAL_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -8836,7 +8857,7 @@ async function handleSocialGenerate(request, env, ctx) {
         requestId: parsed.requestId,
         serviceName: "SocialMediaAI",
         model: DEFAULT_OPENROUTER_MODELS.lite,
-        fallbackModel: DEFAULT_OPENROUTER_MODELS.max
+        fallbackModel: DEFAULT_OPENROUTER_FALLBACKS.pro
       });
       if (orRes?.ok && orRes?.reply) {
         socialResult = parseLlmJson(orRes.reply);
@@ -9065,7 +9086,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
   if (finalReport === analyticsBase.report && openRouterApiKey) {
     try {
       const orRes = await executeOpenRouterWithFallback({
-        freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+        freeOnly: openRouterFreeOnlyForPlan(env, userTier),
         apiKey: openRouterApiKey,
         systemInstruction: ANALYTICS_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -9074,7 +9095,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
         requestId: parsed.requestId,
         serviceName: "BusinessAnalyticsAI",
         model: DEFAULT_OPENROUTER_MODELS[userTier] || DEFAULT_OPENROUTER_MODELS.lite,
-        fallbackModel: DEFAULT_OPENROUTER_MODELS.max
+        fallbackModel: DEFAULT_OPENROUTER_FALLBACKS.pro
       });
       if (orRes?.ok && orRes?.reply) {
         const parsedReport = parseLlmJson(orRes.reply);
@@ -10659,9 +10680,34 @@ function sanitizeSupportReply(raw) {
   return text.trim();
 }
 
+const SUPPORT_PLAN_ANSWERS = Object.freeze({
+  free: "The **Free Plan** is **$0**:\n• **100 one-time welcome credits** (no monthly reset, no card required)\n• Core Engine (1.0x) and 6 guest tools to try\nCompare plans at /pricing.",
+  lite: "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Core Engine (1.0x)** & **Pro Engine (2.5x)** unlocked\n• **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\nCompare plans at /pricing.",
+  pro: "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Core Engine (1.0x)** & **Pro Engine (2.5x)** unlocked\n• **Low & Medium Thinking** modes + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\nCompare plans at /pricing.",
+  max: "The **Max Plan** is **$29/mo** (or **$278/yr** billed annually, saving 20%):\n• **7,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Deep Reasoning Engine (8.0x)** + High Thinking\n• **Live Web Search** (50 requests/day, +2 credits/search)\nCompare plans at /pricing.",
+  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Deep Reasoning Engine (8.0x)** + Max Thinking\n• **Live Web Search** (150 requests/day, +2 credits/search)\nCompare plans at /pricing."
+});
+
 function generateContextualSupportResponse(message, history = []) {
   const raw = String(message || "").trim();
   const q = raw.toLowerCase();
+  // A named plan + price/credits question always gets that plan's exact
+  // answer first — never a generic Free/welcome-credits reply.
+  const namedPlans = ["lite", "pro", "max", "ultra", "free"].filter(plan => new RegExp(`\\b${plan}\\b`).test(q));
+  const asksPriceOrCredits = /price|pricing|cost|how much|credits?|include|per month|monthly|annual|kitna|qimat/.test(q);
+  if (namedPlans.length === 1 && asksPriceOrCredits && !/boost|top[ -]?up|compare|\bvs\b|difference/.test(q)) {
+    if (detectScriptAndLanguage(raw).code === "roman_urdu") {
+      const ru = {
+        free: "**Free Plan ($0):** 100 one-time welcome credits (monthly reset nahi), card ki zaroorat nahi. Details /pricing par hain.",
+        lite: "**Lite Plan ($5/mo, $48/yr):** 1,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Details /pricing par hain.",
+        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Details /pricing par hain.",
+        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Details /pricing par hain.",
+        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Details /pricing par hain."
+      };
+      return ru[namedPlans[0]];
+    }
+    return SUPPORT_PLAN_ANSWERS[namedPlans[0]];
+  }
   if (/boost|top[ -]?up|extra credits/i.test(q)) return "Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.";
   const detectedLang = detectScriptAndLanguage(raw);
 
@@ -10858,7 +10904,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
 
   if (apiKey) {
     const orResult = await executeOpenRouterWithFallback({
-      freeOnly: env.OPENROUTER_FREE_ONLY === "true",
+      freeOnly: envFlag(env, "OPENROUTER_FREE_ONLY"),
       apiKey,
       systemInstruction: supportPrompt,
       messages: [...history, { role: "user", content: message }],
@@ -12675,7 +12721,11 @@ export default {
     }, { critical: true });
 
     await runTask("credit_sweep_expired", async () => {
-      await callCreditRpc(cfg, "jevexa_credit_sweep_expired", { p_limit: 200 });
+      const sweepRes = await callCreditRpc(cfg, "jevexa_credit_sweep_expired", { p_limit: 200 });
+      const sweepBody = await sweepRes.json().catch(() => null);
+      if (!sweepRes.ok || sweepBody?.ok === false) {
+        throw new Error(`Credit reservation sweep failed (HTTP ${sweepRes.status})`);
+      }
     });
 
     if (env?.FILES_BUCKET) {
@@ -12685,7 +12735,8 @@ export default {
     }
 
     await runTask("rate_limits_prune", async () => {
-      await callCreditRpc(cfg, "jevexa_rate_limits_prune", {});
+      const pruneRes = await callCreditRpc(cfg, "jevexa_rate_limits_prune", {});
+      if (!pruneRes.ok) throw new Error(`Rate-limit prune failed (HTTP ${pruneRes.status})`);
     });
 
     if (isTelemetryEnabled(env)) {
@@ -13232,5 +13283,8 @@ export {
   sanitizeSessionMessages,
   getGeminiImageModelsForTier,
   getOpenRouterImageModelsForTier,
-  resolveOpenRouterTierRouting
+  resolveOpenRouterTierRouting,
+  openRouterFreeOnlyForPlan,
+  envFlag,
+  generateContextualSupportResponse
 };

@@ -8,6 +8,68 @@
             target?.addEventListener(type, handler, options?.listenerOptions);
         }
     };
+
+    // Deterministic plan pricing: a question naming a plan plus price /
+    // credits / cost / "how much" always answers with THAT plan's exact
+    // price and credits first — never a generic Free-plan answer. Pure and
+    // exposed on window so tests can load this browser file in a vm sandbox.
+    const JEVEXA_PLAN_PRICING = [
+        { key: 'free', name: 'Free', monthly: '$0', annual: null, credits: '100', creditNote: 'one-time welcome credits (no monthly reset)' },
+        { key: 'lite', name: 'Lite', monthly: '$5/mo', annual: '$48/yr', credits: '1,000', creditNote: 'credits/month' },
+        { key: 'pro', name: 'Pro', monthly: '$15/mo', annual: '$144/yr', credits: '3,500', creditNote: 'credits/month' },
+        { key: 'max', name: 'Max', monthly: '$29/mo', annual: '$278/yr', credits: '7,500', creditNote: 'credits/month' },
+        { key: 'ultra', name: 'Ultra', monthly: '$49/mo', annual: '$470/yr', credits: '15,000', creditNote: 'credits/month' }
+    ];
+
+    function jevexaPlanPricingReply(userMessage) {
+        const raw = String(userMessage || '').trim();
+        const q = raw.toLowerCase();
+        if (!raw) return null;
+        // Refund/cancel questions keep their dedicated answer.
+        if (/refund|cancel|money\s*back/.test(q)) return null;
+        const hasPricingIntent = /price|pricing|cost|how\s+much|credits?|kitna|kitne|kharch|annual|yearly|per\s+(?:month|year)|\/mo|\/yr|include|includes/.test(q);
+        if (!hasPricingIntent) return null;
+
+        const mentions = [];
+        for (const plan of JEVEXA_PLAN_PRICING) {
+            const match = new RegExp(`\\b${plan.key}\\b`).exec(q);
+            if (match) mentions.push({ plan, index: match.index });
+        }
+        const boostMatch = /\bboost\b|top[ -]?up/.exec(q);
+        if (boostMatch) mentions.push({ plan: { key: 'boost', name: 'Boost' }, index: boostMatch.index });
+        if (!mentions.length) return null;
+        mentions.sort((a, b) => a.index - b.index);
+
+        const wantsAnnual = /annual|yearly|per\s+year|\/yr|\byear\b/.test(q);
+        const romanUrdu = /\b(?:kya|kaise|kese|hai|hain|mujhe|batao|samjhao|kitna|kitne|kharch)\b/.test(q);
+
+        const lines = mentions.map(({ plan }) => {
+            if (plan.key === 'boost') {
+                return romanUrdu
+                    ? '**Boost (one-time top-up):** Mini Boost $5 for 750 credits, Standard Boost $10 for 2,000 credits, Power Boost $25 for 5,500 credits. Boost credits account active rehne tak expire nahi hote, renew nahi hote aur plan features unlock nahi karte.'
+                    : '**Boost (one-time top-up):** Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 credits, and Power Boost $25 for 5,500 credits. Boost credits never expire while your account is active, never renew, and do not unlock plan features.';
+            }
+            if (plan.key === 'free') {
+                return romanUrdu
+                    ? '**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, koi card nahi chahiye).'
+                    : '**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, no card required).';
+            }
+            if (wantsAnnual) {
+                return romanUrdu
+                    ? `**${plan.name} Plan:** ${plan.annual} billed annually (monthly ${plan.monthly}) — ${plan.credits} ${plan.creditNote}. Credits annual billing par bhi har mahine granted/reset hote hain.`
+                    : `**${plan.name} Plan:** ${plan.annual} billed annually (or ${plan.monthly} monthly) — ${plan.credits} ${plan.creditNote}. Credits are granted and reset monthly, even on annual billing.`;
+            }
+            return romanUrdu
+                ? `**${plan.name} Plan:** ${plan.monthly} (annual ${plan.annual}) — ${plan.credits} ${plan.creditNote}, har mahine reset hote hain (annual billing par bhi).`
+                : `**${plan.name} Plan:** ${plan.monthly} (or ${plan.annual} billed annually) — ${plan.credits} ${plan.creditNote}, reset monthly including on annual billing.`;
+        });
+
+        const footer = romanUrdu
+            ? 'Details /pricing par dekhein.'
+            : 'Compare plans at /pricing.';
+        return `${lines.join('\n')}\n${footer}`;
+    }
+    window.JEVEXA_SUPPORT_PRICING_REPLY = jevexaPlanPricingReply;
     function initSupportModal() {
         const modal = document.getElementById('supportModal');
     const form = document.getElementById('supportTicketForm');
@@ -182,7 +244,9 @@
     function generateClientSupportReply(userMessage) {
         const raw = String(userMessage || '').trim();
         const q = raw.toLowerCase();
-        if (/boost|top[ -]?up|extra credits/i.test(q)) return "Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.";
+        const pricingReply = typeof jevexaPlanPricingReply === 'function' ? jevexaPlanPricingReply(raw) : null;
+        if (pricingReply) return pricingReply;
+        if (/boost|top[ -]?up|extra credits/i.test(q)) return "Boost one-time packs at /pricing add balance only: Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.";
         if (/\b(?:kya|kaise|kese|hai|hain|hoon|mujhe|batao|samjhao|karo|krdo|kar\s+do|shukriya|salam|bhai|madad)\b/i.test(q)) {
             if (/contact|phone|whatsapp|number|rabta|call/i.test(q)) {
                 return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• Ya **Talk to Human Agent** par click karke ticket bhejein.";
@@ -256,6 +320,18 @@
         if (!message || aiBusy) return;
         if (isCurrentlyOffline()) {
             addAiMessage('⚠️ You are currently offline. Please check your internet connection and try again.');
+            return;
+        }
+        // Plan price/credit questions get the deterministic exact answer
+        // immediately, without depending on the server reply.
+        const deterministicReply = jevexaPlanPricingReply(message);
+        if (deterministicReply) {
+            addAiMessage(message, true);
+            aiInput.value = '';
+            addAiMessage(deterministicReply);
+            aiHistory.push({ role: 'user', content: message }, { role: 'assistant', content: deterministicReply });
+            if (aiHistory.length > 12) aiHistory.splice(0, aiHistory.length - 12);
+            aiInput.focus();
             return;
         }
         aiBusy = true;

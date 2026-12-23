@@ -2127,7 +2127,7 @@ test("displayed package prices and credits match server-owned billing rules", as
     assert.equal(Number(frontendPlan[3]), Number(truthPlan.annualPrice), `${planKey} annual amount matches studio truth`);
     assert.equal(frontendPlan[4], "true", `${planKey} annual pricing is enabled`);
     assert.ok(html.includes(`data-pricing-plan="${planKey}"`), `${planKey} pricing card`);
-    const monthlyCreditText = `${Number(monthlyCredits).toLocaleString()} credits monthly / ${Number(monthlyCredits * 12).toLocaleString()} credits annually`;
+    const monthlyCreditText = `${Number(monthlyCredits).toLocaleString()} credits/month, reset monthly (${Number(monthlyCredits * 12).toLocaleString()} over a year)`;
     assert.ok(html.includes(monthlyCreditText), `${planKey} credit package amounts`);
   });
   assert.doesNotMatch(html, /data-monthly=|data-yearly=/);
@@ -2465,7 +2465,7 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-original-monthly/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-price/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
-  assert.match(html, /15,000 credits monthly \/ 180,000 credits annually/);
+  assert.match(html, /15,000 credits\/month, reset monthly \(180,000 over a year\)/);
   assert.match(html, /Deep Reasoning with Max Thinking/);
   assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualPrice:\s*470,\s*annualEligible:\s*true\s*\}\)/);
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);

@@ -31,8 +31,14 @@ test("Round8 brand: Organization/WebSite JSON-LD uses canonical JEVEXA AI schema
   assert.equal(org.url, "https://jevexaai.com/");
   assert.equal(org.email, "support@jevexaai.com");
   assert.equal(org.telephone, undefined);
-  // No invented social profiles: sameAs only once real profile URLs exist.
-  assert.equal(org.sameAs, undefined);
+  // sameAs lists the real @jevexaai profiles already linked in the footer.
+  assert.deepEqual(org.sameAs, [
+    "https://www.youtube.com/@JevexaAI",
+    "https://www.facebook.com/jevexaai/",
+    "https://www.instagram.com/jevexaai/",
+    "https://www.tiktok.com/@jevexaai",
+    "https://x.com/jevexaai"
+  ]);
 });
 
 test("Round8 brand: og:site_name and application-name are JEVEXA on public pages", async () => {

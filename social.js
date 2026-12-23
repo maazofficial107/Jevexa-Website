@@ -1,4 +1,4 @@
-import { extractSocialCues } from './social-copy.mjs';
+import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from './social-copy.mjs';
 /**
  * JEVEXA AI Studio - Social Media Assistant Workspace Controller
  * Handles viral hooks generation, platform-optimized post drafts, hashtag sets,
@@ -238,8 +238,18 @@ import { extractSocialCues } from './social-copy.mjs';
     function deterministicClientSocial(topic, platform, tone, goal, cta) {
         const normPlatform = (platform || 'linkedin').toLowerCase();
         const normTone = (tone || 'professional').toLowerCase();
-        const normCta = (cta || '').trim() || 'Let us know what you think in the comments!';
         const cues = extractSocialCues(topic);
+        // The CTA is part of the caption: strip echoed instructions and any
+        // word the user told us not to mention from it too.
+        const cleanedCta = removeExcludedTerms(
+            stripPromptInstructions((cta || '').trim(), {
+                terms: cues.excludedTerms,
+                noHashtags: cues.noHashtags,
+                noEmojis: cues.noEmojis
+            }),
+            cues.excludedTerms
+        );
+        const normCta = cleanedCta || 'Let us know what you think in the comments!';
         const cleanTopic = cues.clean;
         const capTopic = capitalizeSentence(cleanTopic);
         const topicSnippet = formatTopicSnippet(cleanTopic, 54);
@@ -323,10 +333,12 @@ import { extractSocialCues } from './social-copy.mjs';
             bestTime = 'Mid-week early afternoon (audience local time)';
         } else if (normPlatform === 'instagram') {
             platformLimit = 2200;
-            const opener = isCasual
-                ? `${['✨', '🌿', '📸'][variant]} ${sentence(capTopic).replace(/\.$/, '!')}`
-                : `📣 ${topicSentence}`;
-            postBody = `${opener}\n\n${detailBullets.join('\n')}\n\n💬 ${normCta}`;
+            const opener = cues.noEmojis
+                ? topicSentence
+                : isCasual
+                    ? `${['✨', '🌿', '📸'][variant]} ${sentence(capTopic).replace(/\.$/, '!')}`
+                    : `📣 ${topicSentence}`;
+            postBody = `${opener}\n\n${detailBullets.join('\n')}\n\n${cues.noEmojis ? '' : '💬 '}${normCta}`;
             bestTime = 'Mid-week early evening (audience local time)';
         } else {
             postBody = variant === 2
@@ -344,7 +356,16 @@ import { extractSocialCues } from './social-copy.mjs';
             char_count: postBody.length,
             platform_limit: platformLimit,
             call_to_action: normCta,
-            strategy_tip: 'Review the draft against your exact offer, schedule, and location before posting. No metrics or discounts were added beyond your prompt.'
+            // Honest labelling: this is a basic local template draft, not a
+            // cloud AI result, so its quality score is capped accordingly.
+            is_local_fallback: true,
+            generation_mode: 'local_fallback',
+            quality_score: 50,
+            quality_label: 'Basic',
+            strategy_tip: removeExcludedTerms(
+                'Basic local template draft (0 credits). Review it against your exact offer, schedule, and location before posting; nothing beyond your prompt was added.',
+                cues.excludedTerms
+            )
         };
     }
 
@@ -515,7 +536,7 @@ import { extractSocialCues } from './social-copy.mjs';
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
                     id: 'socialCreditReceipt',
                     allowZero: true,
-                    note: 'Local fallback engine'
+                    note: 'Local fallback (basic template)'
                 });
                 state.isGenerating = false;
                 if (generateBtn) {
@@ -523,7 +544,7 @@ import { extractSocialCues } from './social-copy.mjs';
                     generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Generate Post Draft & Ideas';
                 }
                 if (statusEl) {
-                    statusEl.textContent = 'Post draft and hook ideas ready (local draft — copy or schedule in the calendar below; no auto-publishing).';
+                    statusEl.textContent = 'Basic local fallback draft ready (0 credits — copy or schedule in the calendar below; no auto-publishing).';
                     statusEl.className = 'social-status-msg success';
                 }
                 window.showToast?.('Social post generated!');
@@ -537,7 +558,7 @@ import { extractSocialCues } from './social-copy.mjs';
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
                 id: 'socialCreditReceipt',
                 allowZero: true,
-                note: 'Offline local engine (no charge)'
+                note: 'Local fallback (basic template, no charge)'
             });
             state.isGenerating = false;
             if (generateBtn) {
@@ -887,6 +908,7 @@ import { extractSocialCues } from './social-copy.mjs';
         normalizeCalendarEntry,
         loadCachedCalendar,
         generatePost: generateSocialPost,
+        generateLocalDraft: deterministicClientSocial,
         addToCalendar,
         renderCalendar,
         renderPostPreview,

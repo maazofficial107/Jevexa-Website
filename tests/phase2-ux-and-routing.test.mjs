@@ -87,7 +87,7 @@ test("Phase 2 Content, Connectivity & Chat Layout: char warning, resend verify, 
 
   const scriptJs = readFileSync("script.js", "utf8");
   assert.match(scriptJs, /Resend verification email/);
-  assert.match(scriptJs, /consecutiveProbeFailures >= 3/);
+  assert.match(scriptJs, /shouldConfirmOffline/); // offline only when navigator offline AND probe fails (2026-12-23 false-offline fix)
   assert.match(scriptJs, /'\/register': '\/signup'/);
   assert.match(scriptJs, /'\/tools\/document-ocr': '\/tools\/ocr-extractor'/);
   assert.match(scriptJs, /'\/tools\/ai-chat': '\/tools\/ai-chatbot'/);

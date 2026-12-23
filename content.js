@@ -339,14 +339,19 @@
             showContentProcessing();
             setStatus(`Generating guest preview (${GUEST_CONTENT_MAX_TRIES - triesUsed} tries left)…`, 'info');
             const guestCtrl = new AbortController();
-            const guestTimer = setTimeout(() => guestCtrl.abort(), 30000);
+            let guestTimer;
             try {
+                // Acquire the security-check token BEFORE starting the request
+                // timeout: aborting mid-check surfaced as a fake
+                // "Security check cancelled." the user never chose.
+                const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('content');
+                guestTimer = setTimeout(() => guestCtrl.abort(), 30000);
                 const res = await fetch('/api/guest/content', {
                     method: 'POST',
                     signal: guestCtrl.signal,
                     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': guestReqId },
                     body: JSON.stringify({
-                        turnstileToken: await window.JEVEXA_REQUEST_TURNSTILE?.('chat', guestCtrl.signal),
+                        turnstileToken,
                         topic: trimmedGuestTopic,
                         type: typeInput.value,
                         tone: toneInput.value,

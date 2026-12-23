@@ -7,8 +7,8 @@ This document defines the exact environment toggles that ensure paid tiers (`Lit
 | Variable | Recommended Value | Effect |
 | --- | --- | --- |
 | `AI_PRIMARY_PROVIDER` | `gemini` (or unset) | Routes `Pro`, `Max`, `Ultra`, and web-search chats to Gemini first; `Lite` prefers Groq/Gemini fast models. |
-| `OPENROUTER_FREE_ONLY` | `true` | Keeps **guest, support, and `Lite` free-tier fallbacks** strictly on `openrouter/free` so unbilled traffic cannot spend OpenRouter credits. |
-| `OPENROUTER_PAID_TIERS_ENABLED` | `true` (once OpenRouter billing is funded) | Allows **paid tiers (`Pro`, `Max`, `Ultra`)** to bypass `OPENROUTER_FREE_ONLY` and route to their distinct paid OpenRouter models + fallbacks below. |
+| `OPENROUTER_FREE_ONLY` | `true` | Keeps **guest, free-plan, and support** traffic strictly on `openrouter/free` so unbilled traffic cannot spend OpenRouter credits. Paying plans (Lite and above) bypass it when `OPENROUTER_PAID_TIERS_ENABLED=true`, in chat and signed-in tools alike (`openRouterFreeOnlyForPlan`). |
+| `OPENROUTER_PAID_TIERS_ENABLED` | `true` — set in `wrangler.jsonc` 2026-12-23; **owner must keep OpenRouter balance funded**, otherwise paid-tier OpenRouter calls fail over to other providers/free | Allows **paid tiers (`Pro`, `Max`, `Ultra`)** to bypass `OPENROUTER_FREE_ONLY` and route to their distinct paid OpenRouter models + fallbacks below. |
 | `OPENROUTER_MODEL_LITE` | _(optional override)_ | Overrides `meta-llama/llama-3.1-8b-instruct` |
 | `OPENROUTER_MODEL_PRO` | _(optional override)_ | Overrides `google/gemini-3.5-flash-lite` |
 | `OPENROUTER_MODEL_MAX` | _(optional override)_ | Overrides `anthropic/claude-sonnet-4.6` |

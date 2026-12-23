@@ -625,6 +625,37 @@ let checkoutFromUrl = new URLSearchParams(location.search).get('checkout');
 if (checkoutPattern.test(checkoutFromUrl)) {
     try { sessionStorage.setItem('jevexa_resume_checkout', checkoutFromUrl); } catch {}
 }
+
+// [fix-2026-12-23:checkout-plan-summary:start]
+// Whitelist-only catalog: the checkout query param is never rendered directly,
+// so a crafted ?checkout= value cannot inject markup into the auth dialog.
+// Prices/credits mirror the live pricing page (unchanged 2026-12-23).
+const JEVEXA_CHECKOUT_PLAN_CATALOG = Object.freeze({
+    lite: Object.freeze({ name: 'Lite', credits: '1,000', monthlyPrice: '$5.00/month', annualPrice: '$48.00/year' }),
+    pro: Object.freeze({ name: 'Pro', credits: '3,500', monthlyPrice: '$15.00/month', annualPrice: '$144.00/year' }),
+    max: Object.freeze({ name: 'Max', credits: '7,500', monthlyPrice: '$29.00/month', annualPrice: '$278.00/year' }),
+    ultra: Object.freeze({ name: 'Ultra', credits: '15,000', monthlyPrice: '$49.00/month', annualPrice: '$470.00/year' })
+});
+function getCheckoutPlanSummaryText(intent) {
+    const match = /^(lite|pro|max|ultra):(monthly|annual)$/.exec(typeof intent === 'string' ? intent : '');
+    if (!match) return '';
+    const plan = JEVEXA_CHECKOUT_PLAN_CATALOG[match[1]];
+    if (match[2] === 'annual') {
+        return `${plan.name} Plan — Annual · ${plan.annualPrice} · ${plan.credits} credits/month, reset monthly`;
+    }
+    return `${plan.name} Plan — Monthly · ${plan.monthlyPrice} · ${plan.credits} credits/month, reset monthly`;
+}
+// [fix-2026-12-23:checkout-plan-summary:end]
+function syncAuthCheckoutPlanSummary() {
+    const summaryEl = document.getElementById('authCheckoutPlanSummary');
+    if (!summaryEl) return;
+    const text = getCheckoutPlanSummaryText(checkoutFromUrl);
+    // textContent only (never innerHTML): param-derived data stays inert.
+    summaryEl.textContent = text ? `You're signing in to continue checkout: ${text}` : '';
+    summaryEl.hidden = !text;
+}
+window.JEVEXA_GET_CHECKOUT_PLAN_SUMMARY_TEXT = getCheckoutPlanSummaryText;
+window.JEVEXA_SYNC_AUTH_CHECKOUT_PLAN_SUMMARY = syncAuthCheckoutPlanSummary;
 let resumingCheckout = false;
 function resumePolarCheckout() {
     if (resumingCheckout) return true;
@@ -1074,6 +1105,7 @@ let authViewMode = 'login'; // 'login' | 'signup' | 'forgot' | 'recovery'
 function showLoginModal() {
     const modal = document.getElementById('loginModal');
     if (!modal) return;
+    syncAuthCheckoutPlanSummary();
     if (!modal.classList.contains('open')) {
         previousLoginFocus = document.activeElement;
         window.__jevexaScrollY = window.scrollY;
@@ -1801,6 +1833,7 @@ async function createAccountWithEmail() {
 }
 
 function syncAuthModeUI() {
+    syncAuthCheckoutPlanSummary();
     const nameWrapper = document.getElementById('signupNameWrapper');
     const nameInput = document.getElementById('signupName');
     const passwordRules = document.getElementById('signupPasswordRules');
@@ -2481,6 +2514,81 @@ async function openPolarBillingPortal() {
         showToast('Could not open the subscription portal. Please retry or email support@jevexaai.com.');
     }
 }
+window.JEVEXA_OPEN_POLAR_PORTAL = openPolarBillingPortal;
+
+// [fix-2026-12-23:plan-change-portal:start]
+// Backend returns HTTP 409 { code: 'plan_change_via_portal' |
+// 'subscription_already_active', currentPlan, requestedPlan, message } when an
+// existing subscriber picks a plan. Never start a duplicate checkout for
+// these: explain and offer the billing portal instead. Plan names are
+// whitelist-mapped and all text is set via textContent (no markup injection).
+const JEVEXA_PLAN_LABELS = Object.freeze({ free: 'Free', lite: 'Lite', pro: 'Pro', max: 'Max', ultra: 'Ultra' });
+function jevexaPlanLabel(plan) {
+    return JEVEXA_PLAN_LABELS[String(plan || '').trim().toLowerCase()] || '';
+}
+function getPlanChangePortalMessage(result) {
+    const serverMessage = typeof result?.message === 'string' ? result.message.trim().slice(0, 300) : '';
+    if (serverMessage) return serverMessage;
+    const current = jevexaPlanLabel(result?.currentPlan);
+    const requested = jevexaPlanLabel(result?.requestedPlan);
+    if (result?.code === 'subscription_already_active') {
+        return current
+            ? `Your ${current} plan is already active. Manage it in the billing portal — no duplicate checkout was started.`
+            : 'This plan is already active on your account. Manage it in the billing portal — no duplicate checkout was started.';
+    }
+    if (current && requested) {
+        return `You already have an active ${current} plan. To switch to ${requested}, change your plan in the billing portal — no new checkout was started.`;
+    }
+    return 'You already have an active subscription. Change your plan in the billing portal — no new checkout was started.';
+}
+function isPlanChangePortalResult(status, result) {
+    return status === 409 && (result?.code === 'plan_change_via_portal' || result?.code === 'subscription_already_active');
+}
+// [fix-2026-12-23:plan-change-portal:end]
+function showPlanChangePortalPrompt(result) {
+    const message = getPlanChangePortalMessage(result);
+    let prompt = document.getElementById('jevexaPlanChangePrompt');
+    if (!prompt) {
+        prompt = document.createElement('div');
+        prompt.id = 'jevexaPlanChangePrompt';
+        prompt.setAttribute('role', 'alertdialog');
+        prompt.setAttribute('aria-modal', 'true');
+        prompt.setAttribute('aria-label', 'Manage your plan');
+        prompt.style.cssText = 'position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.62);backdrop-filter:blur(8px);z-index:100001;';
+        const card = document.createElement('div');
+        card.style.cssText = 'width:min(460px,100%);border:1px solid rgba(139,92,246,.35);border-radius:22px;padding:26px;background:#14101f;color:#f4f1ff;box-shadow:0 24px 60px rgba(0,0,0,.45);';
+        const title = document.createElement('h3');
+        title.textContent = 'Manage your plan';
+        title.style.cssText = 'margin:0 0 10px;font-size:1.15rem;';
+        const body = document.createElement('p');
+        body.id = 'jevexaPlanChangePromptMessage';
+        body.style.cssText = 'margin:0 0 20px;line-height:1.55;opacity:.92;';
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;';
+        const portalBtn = document.createElement('button');
+        portalBtn.type = 'button';
+        portalBtn.id = 'jevexaPlanChangePortalBtn';
+        portalBtn.textContent = 'Manage plan in billing portal';
+        portalBtn.style.cssText = 'flex:1 1 200px;padding:12px 16px;border:0;border-radius:12px;background:#7c3aed;color:#fff;font-weight:600;cursor:pointer;';
+        portalBtn.addEventListener('click', () => { void openPolarBillingPortal(); });
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.textContent = 'Not now';
+        closeBtn.style.cssText = 'padding:12px 16px;border-radius:12px;background:transparent;color:inherit;border:1px solid rgba(255,255,255,.25);cursor:pointer;';
+        closeBtn.addEventListener('click', () => { prompt.style.display = 'none'; });
+        actions.append(portalBtn, closeBtn);
+        card.append(title, body, actions);
+        prompt.appendChild(card);
+        document.body.appendChild(prompt);
+    }
+    const bodyEl = prompt.querySelector('#jevexaPlanChangePromptMessage');
+    if (bodyEl) bodyEl.textContent = message;
+    prompt.style.display = 'flex';
+    prompt.querySelector('#jevexaPlanChangePortalBtn')?.focus({ preventScroll: true });
+    if (typeof showToast === 'function') showToast(message);
+}
+window.JEVEXA_SHOW_PLAN_CHANGE_PORTAL_PROMPT = showPlanChangePortalPrompt;
+window.JEVEXA_IS_PLAN_CHANGE_PORTAL_RESULT = isPlanChangePortalResult;
 
 function openProfileView(user) {
     const backdrop = ensureAccountOverlay();
@@ -5070,6 +5178,13 @@ const JEVEXA_PLANS = {
                     body: JSON.stringify({ plan: planButton.dataset.plan, cycle })
                 });
                 const result = await response.json().catch(() => ({}));
+                if (isPlanChangePortalResult(response.status, result)) {
+                    // Existing subscriber: no duplicate checkout — portal only.
+                    showPlanChangePortalPrompt(result);
+                    planButton.disabled = false;
+                    planButton.textContent = originalText;
+                    return;
+                }
                 if (response.status === 403 || response.status === 503) {
                     openActivationModal(planButton.dataset.plan, cycle);
                     planButton.disabled = false;
@@ -6739,7 +6854,11 @@ const JEVEXA_PLANS = {
 // UNIVERSAL LIVE ONLINE / OFFLINE CONNECTIVITY & RECOVERY ACROSS ALL SERVICES
 // ==========================================================================
 (function initConnectionResilience() {
-    let onlineState = typeof navigator === 'undefined' || navigator.onLine !== false;
+    // Start optimistic: the offline banner must never appear on page load
+    // from navigator.onLine alone. Offline is only confirmed by a failed
+    // probe while the browser also reports offline (see below); an initial
+    // probe runs immediately when navigator starts out reporting offline.
+    let onlineState = true;
     let checkInFlight = null;
     let recoveryTimer = null;
     let consecutiveProbeFailures = 0;
@@ -6771,8 +6890,26 @@ const JEVEXA_PLANS = {
         }
     }
 
+    // [fix-2026-12-23:offline-confirmation:start]
+    // The banner may only show after confirmed offline: the browser reports
+    // offline AND a probe to our origin failed. A probe failure while
+    // navigator.onLine is true (transient error, server hiccup, captive
+    // portal check, audit browser) must never show the offline banner.
+    function shouldConfirmOffline({ navigatorOnLine, probeFailed } = {}) {
+        return navigatorOnLine === false && probeFailed === true;
+    }
+    function navigatorReportsOffline() {
+        return typeof navigator !== 'undefined' && navigator.onLine === false;
+    }
+    // [fix-2026-12-23:offline-confirmation:end]
+
     function setOnlineState(nextOnline, { notifyToast = true } = {}) {
-        const normalized = Boolean(nextOnline);
+        let normalized = Boolean(nextOnline);
+        // Hard guard: never enter the offline state (banner/badges) while
+        // the browser reports a connection, whatever the caller believed.
+        if (!normalized && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+            normalized = true;
+        }
         const changed = onlineState !== normalized;
         onlineState = normalized;
         syncConnectivityDom(onlineState);
@@ -6825,15 +6962,18 @@ const JEVEXA_PLANS = {
                 }
                 return onlineState;
             } catch (err) {
-                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                consecutiveProbeFailures += 1;
+                if (shouldConfirmOffline({
+                    navigatorOnLine: typeof navigator === 'undefined' ? undefined : navigator.onLine,
+                    probeFailed: true
+                })) {
                     return setOnlineState(false, { notifyToast });
                 }
-                // Never trigger a false persistent offline bar on a single transient probe error when navigator.onLine is true.
-                if (err?.name !== 'AbortError') {
-                    consecutiveProbeFailures += 1;
-                    if (consecutiveProbeFailures >= 3) {
-                        return setOnlineState(false, { notifyToast });
-                    }
+                // Browser reports a connection: a failed probe (even repeated
+                // failures, including timeouts) is not proof the user is
+                // offline, so keep/hide the banner instead of showing it.
+                if (!onlineState) {
+                    return setOnlineState(true, { notifyToast: false });
                 }
                 return onlineState;
             } finally {
@@ -6861,35 +7001,46 @@ const JEVEXA_PLANS = {
         window.clearTimeout(offlineTimer);
         // Verify with origin before showing offline banner so transient browser/Wi-Fi flickers
         // never display a false "Offline — Waiting for internet connection…" message.
+        // The probe only confirms offline if navigator still reports offline
+        // when it fails; if the connection is back by then, nothing shows.
         offlineTimer = window.setTimeout(() => {
+            if (!navigatorReportsOffline()) {
+                setOnlineState(true, { notifyToast: false });
+                return;
+            }
             void probeConnectivity({ notifyToast: true });
         }, 1200);
     }
 
     function handleOnline() {
         window.clearTimeout(offlineTimer);
+        consecutiveProbeFailures = 0;
+        // Hide the banner immediately on the browser 'online' event.
         setOnlineState(true, { notifyToast: true });
         void probeConnectivity({ notifyToast: false });
     }
 
     window.JEVEXA_CONNECTIVITY = {
         isOnline() {
-            if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+            // Confirmed state only: navigator.onLine alone (which flickers
+            // false in some browsers while the connection works) must not
+            // flip the UI offline. Genuine offline is confirmed by probe.
             return onlineState;
         },
+        shouldConfirmOffline,
         checkNow(opts = {}) {
             return probeConnectivity({ notifyToast: Boolean(opts.notifyToast) });
         },
         reportNetworkFailure() {
-            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-                return setOnlineState(false, { notifyToast: true });
-            }
-            void probeConnectivity({ notifyToast: false });
+            // Confirm via probe: offline only if the probe also fails while
+            // navigator reports offline (handled inside probeConnectivity).
+            void probeConnectivity({ notifyToast: true });
             return onlineState;
         },
         reportSuccess() {
             consecutiveProbeFailures = 0;
-            if (!onlineState && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+            if (!onlineState) {
+                // A successful request proves connectivity: hide immediately.
                 setOnlineState(true, { notifyToast: true });
             }
         },
@@ -6919,6 +7070,10 @@ const JEVEXA_PLANS = {
     window.addEventListener('online', handleOnline);
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
+            if (!navigatorReportsOffline() && !onlineState) {
+                // Browser says we are back: never keep a stale banner up.
+                setOnlineState(true, { notifyToast: false });
+            }
             void probeConnectivity({ notifyToast: true });
         } else if (recoveryTimer !== null) {
             window.clearTimeout(recoveryTimer);
@@ -6926,14 +7081,21 @@ const JEVEXA_PLANS = {
         }
     });
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
-            syncConnectivityDom(window.JEVEXA_CONNECTIVITY.isOnline());
-            scheduleNextProbe();
-        }, { once: true });
-    } else {
+    function initConnectivityDom() {
         syncConnectivityDom(window.JEVEXA_CONNECTIVITY.isOnline());
-        scheduleNextProbe();
+        if (navigatorReportsOffline()) {
+            // Loaded while the browser reports offline: confirm right away
+            // (genuinely offline users still get the banner promptly, and a
+            // false navigator reading is corrected by a successful probe).
+            void probeConnectivity({ notifyToast: false });
+        } else {
+            scheduleNextProbe();
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initConnectivityDom, { once: true });
+    } else {
+        initConnectivityDom();
     }
 })();
 

@@ -1,4 +1,39 @@
 -- Run after polar_billing.sql. Preserve wallet values and all historical ledger rows.
+--
+-- DEPRECATED / DO NOT RE-APPLY (2026-12-23): this legacy baseline migration
+-- (ledger version 20261205000100) defines jevexa_credit_reserve with a flat
+-- 0.10-credit authorization hold. That hold was superseded by the computed
+-- hold in 20261221000200_phase1_atomic_credits_and_quotas.sql (fixed credits
+-- + extra + search add-ons, or estimated-token pricing with a 0.25 floor).
+-- Re-applying this file after the Phase 1 migrations would regress the hold
+-- and the reserve/settle/release functions, so the guard below raises an
+-- exception in that case. It still runs as baseline step 11 on a fresh /
+-- restored database (before 20261221000200 exists), where the dated
+-- migrations then replace these functions in order. Chosen over mirroring
+-- the computed hold here: duplicating that logic in a legacy baseline risks
+-- the two copies drifting apart, while the guard cannot silently regress.
+do $jevexa_deprecated_guard$
+begin
+  if pg_catalog.to_regclass('public.applied_migrations') is not null
+     and exists (
+       select 1 from public.applied_migrations
+       where version >= '20261221000200'
+     ) then
+    raise exception 'fractional_credits.sql is deprecated and must not be re-applied after 20261221000200 (computed credit hold). Apply the dated migrations in supabase/migrations/README.md order instead.';
+  end if;
+  if exists (
+    select 1
+    from pg_catalog.pg_proc p
+    join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'jevexa_credit_reserve'
+      and p.prosrc like '%v_search_count%'
+  ) then
+    raise exception 'fractional_credits.sql is deprecated: the computed-hold jevexa_credit_reserve from 20261221000200 is already installed and must not be regressed to the flat 0.10 hold.';
+  end if;
+end
+$jevexa_deprecated_guard$;
+
 begin;
 set local lock_timeout = '4s';
 set local statement_timeout = '30s';

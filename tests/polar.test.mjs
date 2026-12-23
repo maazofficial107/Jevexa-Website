@@ -53,7 +53,7 @@ test("All eight offers match pricing HTML, shared checkout catalog and authentic
     assert.equal(Math.round(info[cycle+"Price"]*100),cents);
     assert.equal(info[cycle+"Credits"],amount);
     const card = pricing.split('data-plan-card="'+plan+'"')[1].split('data-plan-card=')[0];
-    assert.ok(card.includes(amount.toLocaleString("en-US")+" credits/"));
+    assert.ok(card.includes(info.monthlyCredits.toLocaleString("en-US")+" credits/mo")); // credits granted/reset monthly, incl. annual
     assert.ok(card.includes("$"+(cents/100)));
     const response=await post("billing/checkout",{plan,cycle,credits:1,user_id:randomUUID(),email:"fake@example.test"},
       {Authorization:"Bearer fixture"});
@@ -220,7 +220,7 @@ test("Boost checkout validates its own one-time price and never submits a subscr
     product = {id:randomUUID(), is_recurring:false, prices:[{amount_type:"fixed",price_currency:"usd",price_amount:cents}]};
     const config = {...env,["POLAR_PRODUCT_PACK_"+pack.toUpperCase()]:product.id};
     const buy = overrides => post("billing/checkout",{pack,credits:99999,...overrides},headers,config);
-    assert.equal((await (await post("billing/checkout",{pack},headers)).json()).code,"coming_soon");
+    assert.equal((await (await post("billing/checkout",{pack},headers)).json()).code,"pack_unavailable");
     assert.equal((await buy({plan:"ultra"})).status,400);
     assert.equal((await buy()).status,200);
     assert.equal(claim.credits,credits);

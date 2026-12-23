@@ -14,7 +14,7 @@ test("flagship design system tokens and layer are in the bundle pipeline", () =>
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /:focus-visible/);
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r55-20261224"/);
+  assert.match(build, /ASSET_VERSION = "r56-20261224"/);
   assert.match(build, /flagshipCss/);
   assert.ok(build.indexOf("${iconsCss}") < build.indexOf("${flagshipCss}"), "flagship layer must load last");
 });

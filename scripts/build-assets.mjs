@@ -6,7 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r40-20261221";
+const ASSET_VERSION = "r41-20261223";
 
 async function loadEsbuild() {
   const candidates = [
@@ -78,6 +78,9 @@ function stagePublicSite() {
         .replace(/\n{2,}/g, "\n")
         .replace(/>\s{2,}</g, "> <")
         .replace(/__JEVEXA_HTML_KEEP_(\d+)__/g, (_, i) => preserved[Number(i)]);
+      // ASSET_VERSION above is the single source of truth: rewrite every
+      // cache-bust query in staged HTML so a version bump is one line.
+      compact = compact.replace(/(\/assets\/[^"'&\s>]+)\?v=[^"'&\s>]+/g, `$1?v=${ASSET_VERSION}`);
       fs.writeFileSync(target, compact, "utf8");
       const versionMatches = [...compact.matchAll(/\/assets\/[^"'&\s>]+\?v=([^"'&\s>]+)/g)];
       for (const [, found] of versionMatches) {
@@ -187,6 +190,15 @@ async function buildAssets() {
       legalComments: "none",
       target: ["es2020"]
     });
+  }
+
+  // Rewrite cache-bust queries baked into minified JS (lazy module URLs)
+  // to ASSET_VERSION so they can never drift from the HTML version.
+  for (const name of fs.readdirSync(assetsJsDir).filter(n => n.endsWith(".min.js"))) {
+    const file = path.join(assetsJsDir, name);
+    const out = fs.readFileSync(file, "utf8")
+      .replace(/(\/assets\/[^"'&\s)]+)\?v=[^"'&\s)]+/g, `$1?v=${ASSET_VERSION}`);
+    fs.writeFileSync(file, out, "utf8");
   }
 
   stagePublicSite();

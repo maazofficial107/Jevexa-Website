@@ -199,9 +199,9 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         appearance: 'interaction-only',
         size: 'normal',
         theme: 'auto',
-        retry: 'never',
-        'refresh-expired': 'never',
-        'refresh-timeout': 'never',
+        retry: 'auto',
+        'refresh-expired': 'auto',
+        'refresh-timeout': 'auto',
         'response-field': false,
         callback: token => state.activeCallbacks?.onToken(token),
         'before-interactive-callback': () => state.activeCallbacks?.showInteractive(),
@@ -210,9 +210,9 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             clearTimeout(timer);
             timer = setTimeout(() => state.activeCallbacks?.fail('Security check timed out. Please try again.'), 5000);
         },
-        'error-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.'),
-        'expired-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.'),
-        'timeout-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.'),
+        'error-callback': () => state.activeCallbacks?.onWidgetError?.(),
+        'expired-callback': () => state.activeCallbacks?.onWidgetError?.(),
+        'timeout-callback': () => state.activeCallbacks?.onWidgetError?.(),
         'unsupported-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.')
     });
 
@@ -262,13 +262,38 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             fail();
         };
 
+        let widgetErrorRetried = false;
+        const onWidgetError = () => {
+            // One fresh-widget retry before failing: a stale/reset widget in
+            // the hidden dialog can error even though a clean render passes
+            // (support cleared in the same browser where guest chat failed).
+            if (widgetErrorRetried || silentPrewarm || settled) {
+                return fail('Security check failed or expired. Please try again.');
+            }
+            widgetErrorRetried = true;
+            try {
+                if (state.widgetId != null) api.remove?.(state.widgetId);
+            } catch { /* Ignore broken widget cleanup. */ }
+            state.mount.replaceChildren();
+            try {
+                const retryId = renderWidget();
+                if (retryId == null) return fail('Security check unavailable. Please try again.');
+                state.widgetId = retryId;
+                state.rendered = true;
+                state.needsReset = false;
+                api.execute(retryId);
+            } catch {
+                fail('Security check unavailable. Please try again.');
+            }
+        };
+
         if (signal?.aborted) return cancel();
         signal?.addEventListener('abort', cancel, { once: true });
         timer = setTimeout(
             () => fail('Security check timed out. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.'),
             TURNSTILE_PASSIVE_TIMEOUT_MS
         );
-        state.activeCallbacks = { onToken, showInteractive, hideInteractive, fail, cancel };
+        state.activeCallbacks = { onToken, showInteractive, hideInteractive, fail, cancel, onWidgetError };
 
         try {
             if (!state.rendered || state.widgetId == null) {
@@ -344,7 +369,8 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
                 action,
                 size: mount.clientWidth < 300 ? 'compact' : 'normal',
                 theme: 'auto',
-                retry: 'never',
+                retry: 'auto',
+                'refresh-expired': 'auto',
                 'response-field': false,
                 callback: token => typeof token === 'string' && token.trim() && token.length <= 2048 ? resolve(token) : fail(),
                 'error-callback': fail,

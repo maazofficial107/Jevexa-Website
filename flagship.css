@@ -2667,18 +2667,26 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
  .footer-bottom .social-profile:hover svg{transform:none}
 }
 
-/* r51 wallet */
-.jv-wallet-head{display:flex;align-items:center;justify-content:space-between;gap:18px}
-.jv-wallet-ring{position:relative;flex:0 0 auto;width:104px;height:104px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(circle at 50% 42%,rgba(49,91,255,.28),rgba(13,16,36,.9) 68%);box-shadow:0 0 34px rgba(139,92,246,.45)}
-.jv-wallet-ring::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:conic-gradient(from 0deg,var(--jv-purple,#8B5CF6),var(--jv-cyan,#22D3EE),transparent 55%,var(--jv-purple,#8B5CF6));-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:jvWalletSpin 7s linear infinite}
-@keyframes jvWalletSpin{to{transform:rotate(360deg)}}
-.jv-wallet-ring-num{font-size:1.7rem;font-weight:800;line-height:1;color:var(--jv-text)}
-.jv-wallet-ring-label{font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;color:var(--jv-muted);margin-top:3px;line-height:1.25}
-.jv-wallet-summary{margin:16px 0 0;padding:12px 16px;border-radius:14px;border:1px solid var(--jv-border);background:rgba(255,255,255,.035);color:var(--jv-muted);font-size:.92rem}
-.jv-wallet-summary strong{color:var(--jv-text)}
-.jv-wallet-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:14px;font-size:.86rem;color:var(--jv-muted)}
-.jv-wallet-foot i{color:var(--jv-cyan,#22D3EE);margin-right:5px}
-.jv-wallet-cta{margin-left:auto;font-weight:700;color:var(--jv-text);min-height:44px;display:inline-flex;align-items:center}
-.jv-wallet-cta i{color:var(--jv-purple,#8B5CF6);margin:0 0 0 6px}
-@media(max-width:640px){.jv-wallet-head{gap:12px}.jv-wallet-ring{width:88px;height:88px}.jv-wallet-ring-num{font-size:1.4rem}.jv-wallet-cta{margin-left:0}}
-@media(prefers-reduced-motion:reduce){.jv-wallet-ring::before{animation:none}}
+
+/* r53 flagship polish + mobile performance budget */
+:root{--jv-ease:cubic-bezier(.22,1,.36,1)}
+.pricing-card,.price-card,.checkout-panel,.boost-card{transition:transform .35s var(--jv-ease),border-color .35s,box-shadow .35s}
+@media(hover:hover) and (pointer:fine){.pricing-card:hover,.price-card:hover,.boost-card:hover{transform:translateY(-4px);border-color:rgba(103,232,249,.45);box-shadow:0 24px 60px -24px rgba(49,91,255,.55)}}
+.pricing-card:focus-within,.price-card:focus-within,.checkout-panel:focus-within{border-color:rgba(103,232,249,.6);box-shadow:0 0 0 3px rgba(34,211,238,.18)}
+.btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(34,211,238,.85);outline-offset:2px}
+.annual-price-static{margin-top:6px;font-size:.86rem;color:var(--text-secondary,#A5B0CC);line-height:1.5}
+.boost-vs-lite,.pricing-internal-links,.contact-static-strip{line-height:1.65;color:var(--text-secondary,#A5B0CC)}
+.boost-vs-lite{margin-top:14px;font-size:.92rem}
+.pricing-internal-links{margin-top:10px;font-size:.92rem;text-align:center}
+.pricing-internal-links a,.contact-static-strip a{color:var(--cyan,#22D3EE);text-decoration:underline;text-underline-offset:3px}
+.contact-static-strip{margin-top:14px}
+.signup-benefit-strip{margin:14px 0 4px;padding:12px 14px;border:1px solid rgba(52,211,153,.4);border-radius:14px;background:rgba(16,185,129,.1);font-size:.92rem;line-height:1.55}
+.signup-benefits{list-style:none;padding:0;margin:18px auto;max-width:520px;text-align:left;line-height:1.9}
+.is-checkout-unavailable{opacity:.65;cursor:not-allowed}
+.support-modal{top:var(--support-vvh-top,var(--vvh-top,0px));left:var(--support-vv-left,var(--vv-left,0px));width:var(--support-vv-width,var(--vv-width,100%));height:var(--support-vvh,var(--vvh,100dvh))}
+@media(max-width:768px){
+ .glass,.pricing-card,.price-card,.checkout-panel,.login-box,.support-modal-card{backdrop-filter:blur(4px) saturate(120%);-webkit-backdrop-filter:blur(4px) saturate(120%)}
+ .mesh-blob,.hero-glow,.hero-ambient-aurora{filter:none!important;animation:none!important}
+ .tilt-card,.showcase-card,.guide-card-mini{transition:none}
+}
+@media(prefers-reduced-motion:reduce){.pricing-card,.price-card,.boost-card{transition:none}.pricing-card:hover,.price-card:hover,.boost-card:hover{transform:none}}

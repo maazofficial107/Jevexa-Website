@@ -472,8 +472,8 @@ test("RapidGateway status and checkout are retired (410 Gone) without exposing c
 });
 
 test("Pricing and checkout advertise only the configured Polar flow", async () => {
-  for (const file of ["checkout", "pricing"]) {
-    const html = await readFile(new URL("../" + file + ".html", import.meta.url), "utf8");
+  for (const file of ["checkout.js", "pricing.html"]) { // checkout logic externalised r53
+    const html = await readFile(new URL("../" + file, import.meta.url), "utf8");
     assert.match(html, /paymentProviders\?\.polar/);
     assert.doesNotMatch(html, /RapidGateway|checkout paused/i);
   }
@@ -2101,8 +2101,8 @@ test("production pricing UI pauses active checkout cleanly with Polar-only hooks
   assert.match(script, /paymentsPaused/);
   assert.doesNotMatch(script, /safepaySandboxEnabled/);
   assert.match(script, /cardCheckoutAvailable = !paymentsPaused && window\.JEVEXA_SUPABASE_CONFIG\?\.cardCheckoutAvailable === true/);
-  assert.match(html, /data-plan="starter" disabled aria-disabled="true"[^>]*>Select plan/i);
-  assert.match(script, /button\.disabled = true/);
+  assert.match(html, /data-plan="starter" data-checkout-plan-link="lite" href="\/checkout\?plan=lite&amp;cycle=monthly"[^>]*>Choose Lite/i); // crawlable anchor r53
+  assert.match(script, /is-checkout-unavailable/); // anchor CTA paused state r53
 });
 
 test("displayed package prices and credits match server-owned billing rules", async () => {

@@ -8,12 +8,14 @@ test("hero wallet has no duplicate plan boxes, one clear summary line", () => {
   assert.match(index, /Paid plans go up to <strong>15,000 credits\/month<\/strong>/);
   assert.match(index, /jv-wallet-ring-num">100</);
 });
-test("marketing surfaces carry JEVEXA branding, no Polar promotion", () => {
-  for (const f of ["index.html","pricing.html","about.html","contact.html","blog/understanding-jevexa-credits.html"]) {
+test("marketing surfaces carry JEVEXA branding, no Polar promotion (pricing disclosure only)", () => {
+  for (const f of ["index.html","about.html","contact.html","blog/understanding-jevexa-credits.html"]) {
     const html = read(f).replace(/paymentProviders\?\.polar/g, "");
     assert.doesNotMatch(html, /Polar/, `${f} still promotes Polar`);
   }
   assert.match(read("index.html"), /JEVEXA AI Studio[\s\S]*One Wallet[\s\S]*Secure Checkout/);
+  // r53: honest point-of-sale disclosure on pricing (not promotion)
+  assert.match(read("pricing.html"), /redirected to Polar, our payment provider, to pay — your receipt may show Polar/);
 });
 test("processor disclosure kept where legally necessary", () => {
   for (const f of ["checkout.html","terms.html","refund-policy.html","privacy-policy.html","service-delivery-policy.html"])

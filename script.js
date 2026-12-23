@@ -584,7 +584,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r52-20261223';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r53-20261223';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -1844,6 +1844,7 @@ function syncAuthModeUI() {
     const modeToggle = document.getElementById('authModeToggle');
     const footerText = document.getElementById('authFooterText');
     const footerWrap = document.getElementById('authFooter');
+    const signupBenefitStrip = document.getElementById('signupBenefitStrip');
     const welcomeText = document.getElementById('loginWelcomeSubtitle') || document.querySelector('.login-welcome p');
     const dialogTitle = document.getElementById('loginDialogTitle');
     const loginBadge = document.getElementById('loginBadge') || document.querySelector('.login-badge');
@@ -1924,7 +1925,8 @@ function syncAuthModeUI() {
         if (submitButton) submitButton.innerHTML = 'Create Account <span>→</span>';
         if (footerText) footerText.textContent = 'Already have an account?';
         if (modeToggle) modeToggle.textContent = 'Login →';
-        if (welcomeText) welcomeText.textContent = 'Create your JEVEXA account to get started with 100 free credits.';
+        if (signupBenefitStrip) signupBenefitStrip.hidden = false;
+        if (welcomeText) welcomeText.textContent = 'Create your free JEVEXA account — no card required, 100 welcome credits included.';
         setAuthDocumentTitle('Create Free Account | JEVEXA');
     } else {
         if (loginBadge) loginBadge.textContent = '✨ Welcome Back';
@@ -1943,6 +1945,7 @@ function syncAuthModeUI() {
         if (submitButton) submitButton.innerHTML = 'Login to JEVEXA <span>→</span>';
         if (footerText) footerText.textContent = "Don't have an account?";
         if (modeToggle) modeToggle.textContent = 'Create Account →';
+        if (signupBenefitStrip) signupBenefitStrip.hidden = true;
         if (welcomeText) welcomeText.textContent = 'Sign in to access your AI workspace and credit wallet.';
         setAuthDocumentTitle('Sign In | JEVEXA');
     }
@@ -4170,7 +4173,7 @@ function initializePackagePricing() {
         if (badge20) badge20.hidden = true;
         const discountTag = card.querySelector('[data-annual-discount]');
         if (discountTag) {
-            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr upfront)`;
+            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr · ${({starter:'1,000',pro:'3,500',business:'7,500',ultra:'15,000'})[planName] || ''} credits/month, reset monthly — not granted upfront)`;
         }
     });
 }
@@ -4238,6 +4241,9 @@ function syncPricingDisplay() {
         if (badge20) badge20.hidden = !showAnnual;
     });
 
+    document.querySelectorAll('[data-checkout-plan-link]').forEach(link => {
+        link.href = `/checkout?plan=${encodeURIComponent(link.dataset.checkoutPlanLink)}&cycle=${yearly ? 'annual' : 'monthly'}`;
+    });
     document.querySelectorAll('.price-card .period[data-monthly-label][data-yearly-label]').forEach(el => {
         el.textContent = yearly ? el.dataset.yearlyLabel : el.dataset.monthlyLabel;
     });
@@ -4990,7 +4996,7 @@ const JEVEXA_PLANS = {
         checkoutNotice.textContent = paymentsPaused
             ? 'Checkout unavailable. Create a free account with 100 welcome credits now.'
             : (cardCheckoutAvailable
-                ? 'Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans.'
+                ? 'Secure checkout: you will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Subscriptions renew until canceled. Credits reset monthly, including on annual plans (not granted upfront).'
                 : 'Checkout unavailable. You can still sign up for free.');
     }
     const planCreditMap = Object.fromEntries(Object.values(window.JEVEXA_TRUTH?.plans || {}).map(p => [p.dbKey, p.monthlyCredits.toLocaleString('en-US')]));
@@ -4998,13 +5004,11 @@ const JEVEXA_PLANS = {
         const plan = JEVEXA_PLANS[button.dataset.plan];
         if (!plan) return;
         if (!cardCheckoutAvailable) {
-            button.disabled = true;
-            button.classList.add('btn-paused-disabled');
+            button.classList.add('btn-paused-disabled', 'is-checkout-unavailable');
             button.setAttribute('aria-disabled', 'true');
             button.textContent = 'Checkout unavailable';
             return;
         }
-        button.disabled = false;
         button.removeAttribute('aria-disabled');
         button.classList.remove('is-paused-plan', 'btn-paused-disabled');
         button.style.opacity = '';
@@ -5530,14 +5534,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r52-20261223', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r52-20261223', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r52-20261223', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r52-20261223', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r52-20261223', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r52-20261223', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r52-20261223', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r52-20261223', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r53-20261223', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r53-20261223', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r53-20261223', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r53-20261223', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r53-20261223', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r53-20261223', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r53-20261223', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r53-20261223', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -5686,7 +5690,7 @@ const JEVEXA_PLANS = {
         '/tools/mini-crm': { title: 'Mini CRM for Small Business | JEVEXA', desc: 'Organize client accounts, summarize workspace notes with AI, track pipeline stages, and keep follow-up check-ins.' },
         '/tools/outreach-generator': { title: 'AI Email Outreach Generator | JEVEXA', desc: 'AI email outreach generator for personalised multi-touch sequences, subject variants and follow-ups, ready for manual review.' },
         '/login': { title: 'Sign In | JEVEXA', desc: 'Sign in to access your JEVEXA AI Studio tools and credit wallet.', robots: 'noindex, follow' },
-        '/signup': { title: 'Create Free Account | JEVEXA', desc: 'Create your free JEVEXA account and receive 100 welcome credits for 10 AI business workspaces.', robots: 'noindex, follow' },
+        '/signup': { title: 'Create Free Account | JEVEXA', desc: 'Create your free JEVEXA account — no card required — and receive 100 welcome credits (100,000 Core tokens) for 10 AI business workspaces.', robots: 'noindex, follow' },
         '/forgot-password': { title: 'Forgot Password | JEVEXA', desc: 'Recover or update your JEVEXA AI Studio account password securely.', robots: 'noindex, follow' },
         '/reset-password': { title: 'Reset Password | JEVEXA', desc: 'Recover or update your JEVEXA AI Studio account password securely.', robots: 'noindex, follow' }
     };

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const flagship = readFileSync(new URL("../flagship.css", import.meta.url), "utf8");
+const flagship = readFileSync(new URL("../flagship-anim.css", import.meta.url), "utf8");
 
 test("hero panel is a credit wallet visual, not duplicate tool-name pills", () => {
   assert.match(index, /class="flagship-preview glass jv-wallet"/);
@@ -20,5 +20,5 @@ test("repeated hero claims appear once in their best place", () => {
   assert.equal((hero.match(/10 AI Tools/g) || []).length, 1, "10 AI Tools once in hero (badge)");
   assert.ok(!hero.includes("100 Free Credits"), "telemetry no longer repeats credits claim");
   assert.ok(!index.includes("10 AI TOOLS • 6 GUEST OPEN"), "launcher pill deduped");
-  assert.ok(index.includes("r52-20261223"));
+  assert.ok(index.includes("r53-20261223"));
 });

@@ -84,6 +84,32 @@
 
     let returnFocus = null;
     let connectingTimer = null;
+    // Self-contained visualViewport tracking: support modal must stay above
+    // the mobile keyboard even on pages where credits.js never loaded.
+    let supportViewportFrame = 0;
+    function syncSupportViewport() {
+        if (supportViewportFrame) return;
+        supportViewportFrame = window.requestAnimationFrame(() => {
+            supportViewportFrame = 0;
+            const vv = window.visualViewport;
+            const height = vv ? vv.height : window.innerHeight;
+            const top = vv ? vv.offsetTop : 0;
+            const left = vv ? vv.offsetLeft : 0;
+            const width = vv ? vv.width : window.innerWidth;
+            modal.style.setProperty('--support-vvh', `${Math.round(height)}px`);
+            modal.style.setProperty('--support-vvh-top', `${Math.round(top)}px`);
+            modal.style.setProperty('--support-vv-left', `${Math.round(left)}px`);
+            modal.style.setProperty('--support-vv-width', `${Math.round(width)}px`);
+            const keyboardInset = Math.max(0, window.innerHeight - height - top);
+            modal.classList.toggle('support-keyboard-open', keyboardInset > 80);
+        });
+    }
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncSupportViewport, { passive: true });
+        window.visualViewport.addEventListener('scroll', syncSupportViewport, { passive: true });
+    }
+    window.addEventListener('resize', syncSupportViewport, { passive: true });
+    window.JEVEXA_SYNC_SUPPORT_VIEWPORT = syncSupportViewport;
     let aiBusy = false;
     let ticketBusy = false;
 
@@ -118,6 +144,7 @@
     function openModal() {
         returnFocus = document.activeElement;
         modal.hidden = false;
+        syncSupportViewport();
         document.getElementById('supportAiPhase').hidden = false;
         document.getElementById('supportHumanButton').hidden = false;
         document.getElementById('supportConnecting').hidden = true;

@@ -6,7 +6,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r52-20261223";
+const ASSET_VERSION = "r53-20261223";
 
 async function loadEsbuild() {
   const candidates = [
@@ -40,7 +40,8 @@ const JS_MODULES = [
   "premium.js",
   "flagship-anim.js",
   "boost.js",
-  "nav-auth.js"
+  "nav-auth.js",
+  "checkout.js"
 ];
 
 // The deployment directory contains public files only. Developer checkouts can

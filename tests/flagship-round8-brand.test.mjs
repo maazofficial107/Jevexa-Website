@@ -12,14 +12,11 @@ test("Round8 brand: Organization/WebSite JSON-LD uses canonical JEVEXA AI schema
   const head = index.match(/<head>([\s\S]*?)<\/head>/i)[1];
   const headBlocks = [...head.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
   assert.equal(headBlocks.length, 1, "head must contain one canonical WebSite JSON-LD block");
-  const headSite = JSON.parse(headBlocks[0][1]);
-  assert.deepEqual(headSite, {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    name: "JEVEXA AI",
-    alternateName: ["JEVEXA", "JEVEXAAI"],
-    url: "https://jevexaai.com/"
-  });
+  const headGraph = JSON.parse(headBlocks[0][1]);
+  const headSite = (headGraph["@graph"] || [headGraph]).find((n) => n["@type"] === "WebSite");
+  assert.equal(headSite.name, "JEVEXA AI");
+  assert.deepEqual(headSite.alternateName, ["JEVEXA", "JEVEXAAI"]);
+  assert.equal(headSite.url, "https://jevexaai.com/");
   const allBlocks = [...index.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .map((m) => JSON.parse(m[1]))
     .flatMap((j) => j["@graph"] || [j]);

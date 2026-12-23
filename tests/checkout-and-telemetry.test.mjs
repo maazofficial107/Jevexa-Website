@@ -18,8 +18,7 @@ const CANCEL_LINE = "Cancel anytime; support: support@jevexaai.com.";
 const RESET_LINE = "Monthly credits reset each billing cycle; unused credits do not roll over.";
 
 function createCheckoutHarness({ search = "", boostPacks = ["mini", "standard", "power"], paymentsPaused = false, polar = true } = {}) {
-  const html = readFileSync("checkout.html", "utf8");
-  const script = html.split("<script>").at(-1).split("</script>")[0];
+  const script = readFileSync("checkout.js", "utf8"); // externalised r53
   let url = new URL("https://jevexaai.com/checkout" + search);
   const events = [];
   const makeEl = (id, tag = "div") => {

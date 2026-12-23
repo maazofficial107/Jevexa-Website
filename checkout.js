@@ -1,0 +1,391 @@
+/**
+ * JEVEXA checkout controller (externalised r53 so checkout.html has no
+ * parser-blocking inline script; loaded with defer after config/truth).
+ */
+        (function () {
+            const cfg = window.JEVEXA_SUPABASE_CONFIG || {};
+            const plans = window.JEVEXA_TRUTH?.plans;
+            const copy = window.JEVEXA_TRUTH?.billingCopy || {};
+            const cancelLine = copy.cancelAnytime || 'Cancel anytime; support: support@jevexaai.com.';
+            const resetLine = copy.monthlyCreditReset || 'Monthly credits reset each billing cycle; unused credits do not roll over.';
+            const subPaymentLine = copy.subscriptionTermsSummary || ('Subscriptions renew automatically until canceled. Credits refresh monthly, including on annual plans. ' + resetLine);
+            const boostPaymentLine = copy.boostOneTimeSummary || 'One-time purchase — no auto-renewal. Plan credits are used first; Boost credits are spent after plan credits and stay available while your account is active.';
+            const boostRulesLine = copy.boostRulesCompact || 'One-time payment — no auto-renewal. Boost credits are spent after plan credits, stay available while your account is active, and support is at support@jevexaai.com.';
+            const pendingTelemetry = [];
+            const track = (event, detail = {}) => {
+                try {
+                    if (window.JEVEXA_TELEMETRY?.track) window.JEVEXA_TELEMETRY.track(event, detail);
+                    else pendingTelemetry.push([event, detail]);
+                } catch {}
+            };
+            window.addEventListener?.('DOMContentLoaded', () => {
+                if (!window.JEVEXA_TELEMETRY?.track) return;
+                while (pendingTelemetry.length) {
+                    const [ev, d] = pendingTelemetry.shift();
+                    try { window.JEVEXA_TELEMETRY.track(ev, d); } catch {}
+                }
+            }, { once: true });
+            const params = new URLSearchParams(location.search);
+            const button = document.getElementById('checkoutProceedBtn');
+            const free = document.getElementById('checkoutFreeCta');
+            const status = document.getElementById('checkoutActionStatus');
+            const show = text => { status.hidden = !text; status.textContent = text; };
+            if (!plans) { show('Could not load plans. Please refresh the page.'); return; }
+            let packKey = params.get('pack');
+            const packs = window.JEVEXA_TRUTH?.packs || {};
+            let pack = Object.hasOwn(packs, packKey) ? packs[packKey] : null;
+            const invalidPack = params.has('pack') && !pack;
+            const basePolarReady = cfg.paymentsPaused === false && cfg.paymentProviders?.polar === true;
+            const isReady = () => (!pack || Boolean(cfg.boostPacks?.includes(packKey))) && basePolarReady;
+            let ready = isReady();
+            let client;
+            try {
+                if (cfg.url && cfg.anonKey) client = window.supabase?.createClient(cfg.url, cfg.anonKey);
+            } catch {}
+            const token = async () => (await client?.auth.getSession())?.data?.session?.access_token;
+            let key = params.get('plan') || 'pro';
+            if (key === 'starter') key = 'lite';
+            if (key === 'business') key = 'max';
+            if (!Object.hasOwn(plans, key)) key = 'pro';
+            let cycle = ['annual', 'yearly'].includes(params.get('cycle')) ? 'annual' : 'monthly';
+            const choices = document.querySelectorAll('[data-checkout-plan], [data-checkout-cycle]');
+            const text = (id, value) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = value;
+            };
+            const setHidden = (el, hidden) => {
+                if (el) el.hidden = hidden;
+            };
+            const setDisabled = (el, disabled) => {
+                if (el) el.disabled = disabled;
+            };
+            const setAttr = (el, name, value) => {
+                el?.setAttribute?.(name, value);
+            };
+            const fmt = n => n.toLocaleString('en-US');
+            const pageTitleEl = document.querySelector?.('.page-title');
+            const pageSubtitleEl = document.querySelector?.('.page-subtitle');
+            const planTabsEl = document.querySelector?.('.checkout-plan-tabs');
+            const planHeadingEl = document.getElementById('checkoutPlanHeading') || document.querySelector?.('.checkout-panel h2');
+            const paymentHeadingEl = document.getElementById('checkoutPaymentHeading') || document.querySelector?.('.checkout-panel h2:nth-of-type(2)');
+            const paymentCopyEl = document.getElementById('checkoutPaymentCopy') || document.querySelector?.('.checkout-panel p');
+            const summaryPanelEl = document.getElementById('checkoutSummaryPanel') || document.querySelector?.('aside.checkout-panel');
+            const cycleRowEl = document.getElementById('checkoutCycleRow');
+            const switchPlanBtn = document.getElementById('summarySwitchPlanBtn');
+            const removePackBtn = document.getElementById('summaryRemovePackBtn');
+            const planSwitcherEl = document.getElementById('summaryPlanSwitcher');
+            const planSelectEl = document.getElementById('summaryPlanSelect');
+            const cycleFieldEl = document.getElementById('summaryCycleField');
+            const cycleSelectEl = document.getElementById('summaryCycleSelect');
+            const switcherDoneBtn = document.getElementById('summarySwitcherDoneBtn');
+            const billingTermsItemEl = document.getElementById('summaryBillingTermsItem');
+            const resetPolicyItemEl = document.getElementById('summaryResetPolicyItem');
+            const boostRulesItemEl = document.getElementById('summaryBoostRulesItem');
+            const defaultPageTitle = pageTitleEl?.innerHTML || 'Plan Summary &amp; <span class="gradient-text">Checkout</span>';
+            let busy = false;
+            let switcherOpen = false;
+            function syncSwitcherUi() {
+                setHidden(planSwitcherEl, !switcherOpen);
+                setAttr(switchPlanBtn, 'aria-expanded', String(switcherOpen));
+                if (planSelectEl) {
+                    const annual = cycle === 'annual';
+                    const opts = planSelectEl.options || [];
+                    for (let i = 0; i < opts.length; i++) {
+                        const opt = opts[i];
+                        const p = plans[opt.value];
+                        if (!p) continue;
+                        opt.textContent = p.key === 'free'
+                            ? p.name + ' — $0'
+                            : p.name + ' — $' + p[cycle + 'Price'].toFixed(2) + (annual ? '/yr' : '/mo');
+                    }
+                    planSelectEl.value = key;
+                    setDisabled(planSelectEl, busy);
+                }
+                if (cycleSelectEl) {
+                    cycleSelectEl.value = cycle;
+                    setDisabled(cycleSelectEl, busy || key === 'free');
+                }
+                setHidden(cycleFieldEl, key === 'free');
+                setDisabled(switchPlanBtn, busy);
+                setDisabled(removePackBtn, busy);
+            }
+            function render() {
+                ready = isReady();
+                setHidden(removePackBtn, !pack);
+                syncSwitcherUi();
+                if (pack) {
+                    if (pageTitleEl) pageTitleEl.textContent = 'One-time credit top-up';
+                    if (pageSubtitleEl) pageSubtitleEl.textContent = 'Sign in to continue. Polar shows applicable taxes before you confirm.';
+                    setHidden(planTabsEl, true);
+                    if (planHeadingEl) planHeadingEl.textContent = pack.name;
+                    if (paymentHeadingEl) paymentHeadingEl.textContent = 'Payment with Polar';
+                    if (paymentCopyEl) paymentCopyEl.textContent = boostPaymentLine;
+                    setHidden(billingTermsItemEl, true);
+                    setHidden(resetPolicyItemEl, true);
+                    setHidden(boostRulesItemEl, false);
+                    text('summaryBoostRulesText', boostRulesLine);
+                    setAttr(summaryPanelEl, 'aria-label', 'Top-up summary');
+                    if (cycleRowEl) cycleRowEl.style.display = 'none';
+                    text('summaryPlanName', pack.name);
+                    text('summaryPlanTagline', 'Extra balance for your current plan — one-time top-up');
+                    text('summaryCycle', 'One-time payment');
+                    text('summaryCredits', fmt(pack.credits) + ' credits');
+                    text('summaryEngines', 'Current plan only');
+                    text('summaryPerks', 'No changes to access or quotas');
+                    text('summaryTotalLabel', 'One-time price');
+                    text('summaryTotalPrice', '$' + (pack.cents / 100).toFixed(2));
+                    text('summaryRenewalNote', 'No auto-renewal');
+                    button.disabled = !ready || busy;
+                    button.setAttribute('aria-disabled', String(button.disabled));
+                    button.hidden = false;
+                    button.style.display = 'inline-flex';
+                    button.textContent = !ready ? 'Coming soon' : busy ? 'Opening Polar…' : 'Continue to Polar';
+                    free.hidden = true;
+                    free.style.display = 'none';
+                    return;
+                }
+                if (pageTitleEl) pageTitleEl.innerHTML = defaultPageTitle;
+                if (pageSubtitleEl) pageSubtitleEl.textContent = 'Choose a subscription and sign in to continue. Polar handles payment and shows any applicable taxes before you confirm.';
+                setHidden(planTabsEl, false);
+                if (planHeadingEl) planHeadingEl.textContent = '1. Choose your plan';
+                if (paymentHeadingEl) paymentHeadingEl.textContent = '2. Payment with Polar';
+                if (paymentCopyEl) paymentCopyEl.textContent = subPaymentLine;
+                setHidden(billingTermsItemEl, false);
+                setHidden(resetPolicyItemEl, false);
+                setHidden(boostRulesItemEl, true);
+                text('summaryBillingTermsText', cancelLine + ' Eligible 7-day refunds (less than 10% of the monthly allowance used) are reviewed within 24h (Mon–Sat).');
+                text('summaryResetPolicyText', resetLine);
+                setAttr(summaryPanelEl, 'aria-label', 'Subscription summary');
+                text('summaryTotalLabel', 'Subscription price');
+                const plan = plans[key];
+                const annual = cycle === 'annual';
+                const price = plan[cycle + 'Price'];
+                const paid = key !== 'free';
+                choices.forEach(el => {
+                    el.disabled = busy;
+                    if (el.dataset.checkoutPlan) {
+                        const active = key === el.dataset.checkoutPlan;
+                        el.classList.toggle('active', active);
+                        el.setAttribute('aria-selected', String(active));
+                        const p = plans[el.dataset.checkoutPlan];
+                        el.querySelector('span').textContent = p.key === 'free' ? '$0'
+                            : '$' + p[cycle + 'Price'].toFixed(2) + (annual ? '/yr' : '/mo');
+                    } else {
+                        const active = cycle === el.dataset.checkoutCycle;
+                        el.setAttribute('aria-pressed', String(active));
+                        el.className = active ? 'btn btn-primary' : 'btn btn-outline';
+                    }
+                });
+                if (cycleRowEl) cycleRowEl.style.display = paid ? 'flex' : 'none';
+                text('summaryPlanName', plan.displayName);
+                text('summaryPlanTagline', plan.teamSeats + ' seats · ' + fmt(plan.crmContacts) + ' CRM contacts');
+                text('summaryCycle', !paid ? 'Free' : annual ? 'Annual (save 20%)' : 'Monthly');
+                text('summaryCredits', paid ? fmt(plan.monthlyCredits) + ' credits / month' +
+                    (annual ? ' (' + fmt(plan.annualCredits) + ' over a year, granted and reset monthly)' : '') : '100 one-time welcome credits (no monthly reset)');
+                text('summaryEngines', plan.engines);
+                text('summaryPerks', plan.thinking + ' · ' + plan.webSearchDailyLimit + ' searches/day');
+                text('summaryTotalPrice', '$' + price.toFixed(2) + (paid ? annual ? '/yr' : '/mo' : ''));
+                text('summaryRenewalNote', paid ? 'Renews ' + (annual ? 'annually' : 'monthly') +
+                    ' · ~PKR ' + fmt(Math.round(price * 280)) + ' estimated, before tax' : 'No card required');
+                button.disabled = !ready || !paid || busy;
+                button.setAttribute('aria-disabled', String(button.disabled));
+                button.hidden = !paid;
+                button.style.display = paid ? 'inline-flex' : 'none';
+                button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : 'Continue to Polar';
+                free.hidden = paid && ready;
+                free.style.display = free.hidden ? 'none' : 'inline-flex';
+            }
+            function selectPlan(nextKey, nextCycle, source = 'tabs') {
+                const clearedPack = Boolean(pack);
+                if (Object.hasOwn(plans, nextKey)) key = nextKey;
+                if (nextCycle === 'monthly' || nextCycle === 'annual') cycle = nextCycle;
+                if (clearedPack) {
+                    packKey = null;
+                    pack = null;
+                }
+                show(clearedPack ? 'Switched to ' + plans[key].displayName + '.' : '');
+                history.replaceState(null, '', '/checkout?plan=' + key + '&cycle=' + cycle);
+                render();
+                track('checkout_plan_selected', { plan: key, cycle, source });
+            }
+            if (invalidPack) {
+                show('Choose a valid Boost pack on the pricing page, or switch to a subscription plan.');
+            }
+            choices.forEach(el => el.addEventListener('click', () => {
+                if (el.dataset.checkoutPlan) selectPlan(el.dataset.checkoutPlan, cycle, 'tabs');
+                else selectPlan(key, el.dataset.checkoutCycle, 'cycle');
+            }));
+            switchPlanBtn?.addEventListener?.('click', () => {
+                switcherOpen = !switcherOpen;
+                syncSwitcherUi();
+                if (switcherOpen) planSelectEl?.focus?.();
+            });
+            switcherDoneBtn?.addEventListener?.('click', () => {
+                switcherOpen = false;
+                syncSwitcherUi();
+                switchPlanBtn?.focus?.();
+            });
+            planSwitcherEl?.addEventListener?.('keydown', e => {
+                if (e.key === 'Escape' && switcherOpen) {
+                    switcherOpen = false;
+                    syncSwitcherUi();
+                    switchPlanBtn?.focus?.();
+                }
+            });
+            planSelectEl?.addEventListener?.('change', () => {
+                selectPlan(planSelectEl.value, cycle, 'summary_switcher');
+            });
+            cycleSelectEl?.addEventListener?.('change', () => {
+                selectPlan(key, cycleSelectEl.value, 'summary_switcher');
+            });
+            removePackBtn?.addEventListener?.('click', () => {
+                if (!pack || busy) return;
+                const removedPack = packKey;
+                packKey = null;
+                pack = null;
+                switcherOpen = false;
+                show('Boost pack removed. Showing subscription plan summary.');
+                history.replaceState(null, '', '/checkout?plan=' + key + '&cycle=' + cycle);
+                render();
+                track('checkout_pack_removed', { pack: removedPack, plan: key, cycle });
+                switchPlanBtn?.focus?.();
+            });
+            button.addEventListener('click', async () => {
+                if (button.disabled) return;
+                busy = true;
+                render();
+                show('Checking your account…');
+                track('checkout_submit', pack ? { pack: packKey } : { plan: key, cycle });
+                try {
+                    if (!client) throw new Error('Sign-in could not load. Refresh the page and try again.');
+                    const access = await token();
+                    if (!access) {
+                        track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'auth_redirect' });
+                        try { sessionStorage.setItem('jevexa_resume_checkout', pack ? 'pack:' + packKey : key + ':' + cycle); } catch {}
+                        location.assign('/login?checkout=' + encodeURIComponent(pack ? 'pack:' + packKey : key + ':' + cycle));
+                        return;
+                    }
+                    show('Creating your secure checkout…');
+                    const res = await fetch('/api/billing/checkout', {
+                        method: 'POST', signal: AbortSignal.timeout(25000),
+                        headers: {Authorization: 'Bearer ' + access, 'Content-Type':'application/json'},
+                        body: JSON.stringify(pack ? {pack:packKey} : {plan:key, cycle})
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.status === 409 && (data.code === 'plan_change_via_portal' || data.code === 'subscription_already_active')) {
+                        // Existing subscriber: plan changes happen in the Polar
+                        // customer portal — never a duplicate subscription.
+                        track('checkout_returned', { plan: key, cycle, outcome: data.code });
+                        show(data.message || data.error || 'You already have an active subscription. Manage or change your plan in the billing portal.');
+                        let portalBtn = document.getElementById('checkoutPortalBtn');
+                        if (!portalBtn) {
+                            portalBtn = document.createElement('button');
+                            portalBtn.id = 'checkoutPortalBtn';
+                            portalBtn.type = 'button';
+                            portalBtn.className = 'btn btn-primary';
+                            portalBtn.textContent = 'Manage plan in billing portal';
+                            status.after(portalBtn);
+                        }
+                        portalBtn.hidden = false;
+                        portalBtn.onclick = async () => {
+                            portalBtn.disabled = true;
+                            try {
+                                const portalRes = await fetch('/api/billing/polar/portal', {
+                                    method: 'POST', signal: AbortSignal.timeout(20000),
+                                    headers: {Authorization: 'Bearer ' + access, 'Content-Type':'application/json'},
+                                    body: '{}'
+                                });
+                                const portalData = await portalRes.json().catch(() => ({}));
+                                const portalUrl = portalData.portalUrl || portalData.url;
+                                if (!portalRes.ok || !portalUrl || !/^https:\/\/[^/]*polar\.sh\//.test(portalUrl))
+                                    throw new Error(portalData.error || 'Could not open the billing portal. Please retry.');
+                                location.assign(portalUrl);
+                            } catch (portalError) {
+                                show(portalError.message || 'Could not open the billing portal. Please retry.');
+                                portalBtn.disabled = false;
+                            }
+                        };
+                        busy = false;
+                        render();
+                        return;
+                    }
+                    if (!res.ok || data.provider !== 'polar' || !data.checkoutUrl)
+                        throw new Error(data.error || 'Could not open Polar. Please retry.');
+                    track('checkout_redirect', pack ? { pack: packKey } : { plan: key, cycle });
+                    location.assign(data.checkoutUrl);
+                } catch (e) {
+                    track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'error' });
+                    show(e.name === 'TimeoutError' ? 'Checkout timed out. Please try again.' :
+                        e instanceof TypeError ? 'Could not connect. Check your connection and retry.' : e.message);
+                    busy = false;
+                    render();
+                }
+            });
+            window.addEventListener('pageshow', e => { if (e.persisted) { busy = false; show(''); render(); } });
+            render();
+            if (invalidPack) {
+                track('checkout_view', { outcome: 'error' });
+            } else {
+                track('checkout_view', pack ? { pack: packKey } : { plan: key, cycle });
+                if (pack) track('checkout_pack_selected', { pack: packKey });
+            }
+            // Only resume after a validated return with a restored session.
+            if (ready && !invalidPack && (pack || key !== 'free') && params.get('resume') === '1') {
+                history.replaceState(null, '', pack ? '/checkout?pack=' + packKey : '/checkout?plan=' + key + '&cycle=' + cycle);
+                token().then(access => {
+                    if (access && !busy && (pack || key === params.get('plan') && cycle === params.get('cycle'))) button.click();
+                    else if (!access) show('Sign in to continue with this plan.');
+                }).catch(() => show('Could not restore sign-in. Please try again.'));
+            }
+            if (!ready && !invalidPack) show(pack ? 'This Boost pack is coming soon.' : 'Paid checkout is unavailable. You can still start free or contact support@jevexaai.com.');
+            if (params.get('payment') === 'cancelled') {
+                show('You returned from Polar. Check your wallet before retrying.');
+                track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'cancelled' });
+            }
+            if (params.get('payment') === 'success') {
+                busy = true;
+                render();
+                button.textContent = 'Checking payment…';
+                show('Waiting for payment confirmation…');
+                (async () => {
+                    const access = await token();
+                    if (!access) { show('Sign in to check your wallet.'); return; }
+                    let attempt = params.get('attempt') || '';
+                    if (attempt) {
+                        try {
+                            sessionStorage.setItem('jevexa_last_checkout_attempt', JSON.stringify({
+                                attempt,
+                                pack: pack ? packKey : null,
+                                savedAt: Date.now()
+                            }));
+                        } catch {}
+                    } else {
+                        try {
+                            const cached = JSON.parse(sessionStorage.getItem('jevexa_last_checkout_attempt') || 'null');
+                            if (cached?.attempt && Date.now() - Number(cached.savedAt || 0) < 30 * 60 * 1000) {
+                                attempt = cached.attempt;
+                            }
+                        } catch {}
+                    }
+                    if (!attempt) { show('Missing payment reference. Check your wallet or email support@jevexaai.com.'); return; }
+                    for (let n = 0; n < 8; n++) {
+                        try {
+                            const res = await fetch('/api/billing/polar/status?attempt=' + encodeURIComponent(attempt) + (pack ? '&pack=' + encodeURIComponent(packKey) : ''), {
+                                headers: {Authorization: 'Bearer ' + access}, signal: AbortSignal.timeout(6000)
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (res.ok && data.paid && (pack ? data.pack === packKey : data.active)) {
+                                try { sessionStorage.removeItem('jevexa_last_checkout_attempt'); } catch {}
+                                show(pack ? 'Payment confirmed. Added ' + fmt(data.credits) + ' top-up credits.' : 'Payment confirmed. Your plan includes ' + fmt(data.credits) + ' credits per month.');
+                                track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' });
+                                window.JEVEXA_NAV_AUTH?.refresh?.();
+                                return;
+                            }
+                        } catch (_) {}
+                        await new Promise(resolve => setTimeout(resolve, 2000));
+                    }
+                    show('Still confirming (reference saved). Refresh shortly to re-check or email support@jevexaai.com.');
+                })().catch(() => show('Check your wallet or email support@jevexaai.com before retrying.'))
+                    .finally(() => { button.hidden = true; button.style.display = 'none'; });
+            }
+        })();

@@ -507,3 +507,20 @@ html.jevexa-reduce-motion .jevexa-support-btn::after{animation:none}
 /* r46 hero flow in-flow fix (anim sheet loads after bundle) */
 .jv-hero-flow{position:relative!important;inset:auto!important;width:auto!important;height:auto!important;opacity:1!important}
 @media(max-width:768px){.hero-ambient-aurora,.aurora-orb{filter:blur(24px)}html.is-scrolling .hero-ambient-aurora,html.is-scrolling .aurora-orb,html.is-scrolling .hero-grid-lines{animation-play-state:paused!important}}
+
+/* r53: homepage-only wallet (moved out of shared bundle) */
+/* r51 wallet */
+.jv-wallet-head{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.jv-wallet-ring{position:relative;flex:0 0 auto;width:104px;height:104px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(circle at 50% 42%,rgba(49,91,255,.28),rgba(13,16,36,.9) 68%);box-shadow:0 0 34px rgba(139,92,246,.45)}
+.jv-wallet-ring::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:conic-gradient(from 0deg,var(--jv-purple,#8B5CF6),var(--jv-cyan,#22D3EE),transparent 55%,var(--jv-purple,#8B5CF6));-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:jvWalletSpin 7s linear infinite}
+@keyframes jvWalletSpin{to{transform:rotate(360deg)}}
+.jv-wallet-ring-num{font-size:1.7rem;font-weight:800;line-height:1;color:var(--jv-text)}
+.jv-wallet-ring-label{font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;color:var(--jv-muted);margin-top:3px;line-height:1.25}
+.jv-wallet-summary{margin:16px 0 0;padding:12px 16px;border-radius:14px;border:1px solid var(--jv-border);background:rgba(255,255,255,.035);color:var(--jv-muted);font-size:.92rem}
+.jv-wallet-summary strong{color:var(--jv-text)}
+.jv-wallet-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:14px;font-size:.86rem;color:var(--jv-muted)}
+.jv-wallet-foot i{color:var(--jv-cyan,#22D3EE);margin-right:5px}
+.jv-wallet-cta{margin-left:auto;font-weight:700;color:var(--jv-text);min-height:44px;display:inline-flex;align-items:center}
+.jv-wallet-cta i{color:var(--jv-purple,#8B5CF6);margin:0 0 0 6px}
+@media(max-width:640px){.jv-wallet-head{gap:12px}.jv-wallet-ring{width:88px;height:88px}.jv-wallet-ring-num{font-size:1.4rem}.jv-wallet-cta{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.jv-wallet-ring::before{animation:none}}

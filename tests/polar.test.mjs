@@ -32,7 +32,7 @@ const post = (path, body, headers={}, config=env) => worker.fetch(new Request("h
 
 test("All eight offers match pricing HTML, shared checkout catalog and authenticated Polar payload", async t=>{
   const pricing = readFileSync("pricing.html","utf8");
-  const checkout = readFileSync("checkout.html","utf8");
+  const checkout = readFileSync("checkout.js","utf8"); // externalised r53
   assert.match(checkout,/JEVEXA_TRUTH\?\.plans/);
   let order;
   t.mock.method(globalThis, "fetch", async (url, options)=>{
@@ -153,7 +153,7 @@ test("Retired domains always redirect to the same secure path and public HTML ha
 });
 
 test("guest annual Lite selection survives sign-in and creates a single checkout on return", async () => {
-  const checkout = readFileSync("checkout.html", "utf8").split("<script>").at(-1).split("</script>")[0];
+  const checkout = readFileSync("checkout.js", "utf8"); // externalised r53
   const script = readFileSync("script.js", "utf8");
   const resume = script.slice(script.indexOf("const checkoutPattern"), script.indexOf("function getCanonicalAuthRedirectUrl"));
   let url = new URL("https://jevexaai.com/checkout?plan=lite&cycle=annual");

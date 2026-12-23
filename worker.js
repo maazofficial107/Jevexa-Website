@@ -7788,7 +7788,9 @@ function verifyOcrArithmeticAndFields(result, sourceText = "") {
 
   let arithmeticStatus = "unverified";
   let arithmeticWarning = "Could not verify totals — line items or total missing";
-  if (items.length > 0) {
+  const pricedItems = items.filter(it => cleanOcrNum(it.total) !== null || (cleanOcrNum(it.quantity) !== null && cleanOcrNum(it.unit_price) !== null));
+  const allItemsPriced = items.length > 0 && pricedItems.length === items.length;
+  if (allItemsPriced) {
     const itemsSum = Math.round(items.reduce((acc, it) => acc + (cleanOcrNum(it.total) ?? ((cleanOcrNum(it.quantity) || 0) * (cleanOcrNum(it.unit_price) || 0))), 0) * 100) / 100;
     if (subtotal !== null && Math.abs(itemsSum - subtotal) > 0.02) {
       arithmeticStatus = "mismatch";
@@ -7802,8 +7804,8 @@ function verifyOcrArithmeticAndFields(result, sourceText = "") {
         arithmeticWarning = "Totals do not match — please verify";
         warnings.push(`Totals do not match — please verify (expected ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
       } else {
-        arithmeticStatus = "ok";
-        arithmeticWarning = null;
+        arithmeticStatus = expectedTotal > 0 ? "ok" : "unverified";
+        arithmeticWarning = arithmeticStatus === "ok" ? null : "Could not verify totals — line items or total missing";
       }
     }
   } else if (subtotal !== null && total !== null) {
@@ -7813,8 +7815,8 @@ function verifyOcrArithmeticAndFields(result, sourceText = "") {
       arithmeticWarning = "Totals do not match — please verify";
       warnings.push(`Totals do not match — please verify (subtotal${taxAmount !== null ? " + tax" : ""} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
     } else if (items.length > 0) {
-      arithmeticStatus = "ok";
-      arithmeticWarning = null;
+      arithmeticStatus = expectedTotal > 0 ? "ok" : "unverified";
+      arithmeticWarning = arithmeticStatus === "ok" ? null : "Could not verify totals — line items or total missing";
     }
   }
 
@@ -12280,7 +12282,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
     ],
     accessNote: "Try free — no sign-in for pasted text/CSV/JSON; image and PDF uploads route through Vision AI on the server (sign-in required).",
     guideHref: "/blog/invoice-ocr-without-invented-totals",
-    guideTitle: "Guide: Zero-Fabrication Invoice OCR"
+    guideTitle: "Guide: Source-Grounded Invoice OCR"
   },
   "/tools/ocr": { alias: "/tools/ocr-extractor" },
   "/tools/document-ocr": { alias: "/tools/ocr-extractor" },
@@ -12365,7 +12367,8 @@ const TOOL_SEO_ROUTES = Object.freeze({
     bullets: [
       "Start quickly from ready templates (Client Note & Brief Summary, Content Repurposing Engine, Expense & Receipt Auditor).",
       "Add, reorder, edit, and run sequential AI steps with visible duration and completion status.",
-      "Export workflow definitions as JSON and execution histories as CSV — honest scope without external Slack or Discord webhook claims."
+      "Export workflow definitions as JSON and execution histories as CSV — honest scope without external Slack or Discord webhook claims.",
+      "Plan workflow limits: Free 3 steps / 20 runs per month, Lite 5 / 100, Pro 10 / 1,000, Max 20 steps / 10,000 runs, Ultra 50 steps / 50,000 runs."
     ],
     workflowSteps: [
       "Load an existing workflow template or add custom steps for summarization, drafting, data cleanup, or analytics logging.",
@@ -12523,7 +12526,6 @@ async function applyToolSeoMetadata(response, seoMeta) {
     : `<a href="/blog" class="btn btn-ghost btn-sm">Studio Blog Guides</a>`;
   const overviewHtml = `<section id="toolSsrOverview" class="tool-ssr-overview" aria-label="Tool overview">
     <h2>Tool Overview &amp; Capabilities</h2>
-    <p>${escapeHtml(seoMeta.summary || seoMeta.description)}</p>
     ${bulletsHtml}
     ${stepsHtml}
     ${faqsHtml}
@@ -12590,9 +12592,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
     isPartOf: { "@id": SITE_URL + "/#website" },
     publisher: { "@id": SITE_URL + "/#organization" }
   };
-  const structured = [toolOrg, toolSite, toolPage, breadcrumbs].map(node =>
-    `<script type="application/ld+json">${JSON.stringify(node).replace(/</g, "\\u003c")}</script>`
-  ).join("");
+  const structured = `<script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [toolOrg, toolSite, toolPage, breadcrumbs].map(({ "@context": _ctx, ...node }) => node)
+  }).replace(/</g, "\\u003c")}</script>`;
   updatedHtml = updatedHtml.replace("</head>", () => structured + "</head>");
 
   updatedHtml = updatedHtml.replace(/<body([^>]*)>/i, '<body$1 data-tool-page="true" data-ssr-slim="true">');
@@ -12628,7 +12631,7 @@ async function applyAuthPageMetadata(response, routePath) {
         ? "Reset Password | JEVEXA"
         : "Sign In | JEVEXA";
   const pageDesc = isSignup
-    ? "Create your free JEVEXA account and receive 100 welcome credits for 10 AI business workspaces."
+    ? "Create your free JEVEXA account — no card required — and receive 100 welcome credits (100,000 Core tokens) for 10 AI business workspaces."
     : isForgot || isRecovery
       ? "Recover or update your JEVEXA AI Studio account password securely."
       : "Sign in to access your JEVEXA AI Studio tools and credit wallet.";
@@ -12636,7 +12639,8 @@ async function applyAuthPageMetadata(response, routePath) {
   const mode = isSignup ? "signup" : isForgot ? "forgot" : "login";
   const authMain = '<main id="main" class="public-page"><div class="container page-hero"><h1>' +
     escapeHtml(pageTitle.split(" | ")[0]) + '</h1><p>' + escapeHtml(pageDesc) +
-    '</p><noscript>Enable JavaScript for secure sign-in, or email support@jevexaai.com.</noscript>' +
+    '</p>' + (isSignup ? '<ul class="signup-benefits"><li>No card required</li><li>100 free welcome credits = 100,000 Core tokens</li><li>All 10 workspaces unlocked, saved history and credit wallet</li><li>6 tools also work as guest without sign-in</li></ul>' : '') +
+    '<noscript>Enable JavaScript for secure sign-in, or email support@jevexaai.com.</noscript>' +
     '<button class="btn btn-primary" type="button" data-auth-entry="' + mode + '">Open account form</button> <a href="/">Back to studio</a></div></main>';
   let updatedHtml = withoutChatOverlay(html)
     .replace(/<main id="main">[\s\S]*?<\/main>/, authMain)

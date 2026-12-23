@@ -110,16 +110,47 @@
         } catch (_) {}
     }
 
+    // Plan caps mirror worker TIER_PLAN_LIMITS (server enforces; client only
+    // avoids building a workflow the server would reject).
+    const WORKFLOW_PLAN_CAPS = Object.freeze({
+        free: { maxSteps: 3, monthlyRuns: 20 },
+        lite: { maxSteps: 5, monthlyRuns: 100 },
+        starter: { maxSteps: 5, monthlyRuns: 100 },
+        pro: { maxSteps: 10, monthlyRuns: 1000 },
+        max: { maxSteps: 20, monthlyRuns: 10000 },
+        business: { maxSteps: 20, monthlyRuns: 10000 },
+        ultra: { maxSteps: 50, monthlyRuns: 50000 }
+    });
+    function resolveWorkflowCaps() {
+        let tier = 'free';
+        try { tier = String(localStorage.getItem('jevexa_persisted_plan') || 'free').trim().toLowerCase(); } catch (_) {}
+        const caps = WORKFLOW_PLAN_CAPS[tier] || WORKFLOW_PLAN_CAPS.free;
+        return { tier: WORKFLOW_PLAN_CAPS[tier] ? tier : 'free', ...caps };
+    }
+    window.JEVEXA_WORKFLOW_CAPS = WORKFLOW_PLAN_CAPS;
+    window.JEVEXA_RESOLVE_WORKFLOW_CAPS = resolveWorkflowCaps;
+    const initialCaps = resolveWorkflowCaps();
     const state = {
         templateKey: 'workspace_triage',
         currentWorkflow: null,
         steps: [],
         runs: (loadCachedWorkflowRuns() || []).filter(run => run.id !== 'run_init_1'),
         isRunning: false,
-        maxSteps: 10,
-        userTier: 'free',
+        maxSteps: initialCaps.maxSteps,
+        monthlyRuns: initialCaps.monthlyRuns,
+        userTier: initialCaps.tier,
         editingStepIndex: null
     };
+    function refreshWorkflowCaps() {
+        const caps = resolveWorkflowCaps();
+        state.maxSteps = caps.maxSteps;
+        state.monthlyRuns = caps.monthlyRuns;
+        state.userTier = caps.tier;
+        return caps;
+    }
+    window.addEventListener('storage', event => {
+        if (event.key === 'jevexa_persisted_plan') refreshWorkflowCaps();
+    });
 
     // DOM Elements
     const workspace = document.getElementById('workflowsWorkspace');
@@ -375,8 +406,9 @@
 
     function addCustomStep() {
         commitPendingStepEdit();
+        refreshWorkflowCaps();
         if (state.steps.length >= state.maxSteps) {
-            window.showToast?.(`Workflow step limit (${state.maxSteps}) reached. Upgrade plan to build longer workflows.`);
+            window.showToast?.(`Workflow step limit (${state.maxSteps} steps on your plan) reached. Upgrade plan to build longer workflows.`);
             return;
         }
 
@@ -411,6 +443,11 @@
 
     async function runWorkflow() {
         if (state.isRunning) return;
+        refreshWorkflowCaps();
+        if (state.steps.length > state.maxSteps) {
+            window.showToast?.(`This workflow has ${state.steps.length} steps, above your plan limit of ${state.maxSteps}. Remove steps or upgrade.`);
+            return;
+        }
         if (commitPendingStepEdit()) renderSteps();
         if (!state.steps.length) {
             window.showToast?.('Add at least one step before running the workflow.');

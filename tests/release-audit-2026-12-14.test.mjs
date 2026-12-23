@@ -309,7 +309,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
     assert.ok(indexHtml.includes(crmText), `Homepage pricing missing ${crmText}`);
     assert.ok(pricingHtml.includes(crmText), `Pricing page missing ${crmText}`);
   }
-  assert.match(checkoutHtml, /~PKR /);
+  assert.match(fs.readFileSync(path.join(rootDir, "checkout.js"), "utf8"), /~PKR /); // PKR estimate lives in externalised checkout.js (r53)
 
   // #24 Unified footer omits partial redundant <h2>AI Tools</h2> column across all 20 pages
   const rootFiles = fs.readdirSync(rootDir).filter((f) => f.endsWith(".html") && f !== "admin.html");

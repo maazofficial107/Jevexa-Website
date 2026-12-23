@@ -56,13 +56,12 @@ test("Round7 SEO: titles <=60 Topic|JEVEXA, descriptions <=155, canonical/OG/sch
   assert.doesNotMatch(await read("terms.html"), /User & Admin Management/);
   assert.doesNotMatch(await read("contact.html"), /7776107/);
   assert.match(await read("pricing.html"), /What credits get you/);
-  // Most Popular appears on Pro and Standard Boost
+  // Featured (not unverifiable Most Popular) appears on Pro and Standard Boost
   for (const page of ["index.html", "pricing.html"]) {
     const html = await read(page);
-    assert.equal((html.match(/Most Popular/g) || []).length, 2, page);
-    assert.match(html, /Standard Boost<\/h3>\s*<span class="boost-badge">Most Popular/);
-    const proIdx = Math.max(html.indexOf('data-plan-card="pro"'), html.indexOf('data-pricing-plan="pro"'));
-    assert.ok(html.indexOf("Most Popular") > proIdx, `${page} badge in Pro card`);
+    assert.doesNotMatch(html, /Most Popular/, page);
+    assert.match(html, /Featured plan/, page);
+    assert.match(html, /Standard Boost<\/h3>\s*<span class="boost-badge">Featured pack/);
   }
 });
 
@@ -164,7 +163,7 @@ test("Round7 technical: owner reaches /admin login, admin data stays protected, 
   const dataRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/contacts"), env);
   assert.equal(dataRes.status, 503);
   const index = await read("index.html");
-  assert.match(index, /\?v=r52-20261223/);
+  assert.match(index, /\?v=r53-20261223/);
   assert.doesNotMatch(index, /\?v=r[67]-20261210/);
   assert.match(await read("worker.js"), /const SITE_URL = "https:\/\/jevexaai\.com"/);
   assert.match(await read("studio-truth.mjs"), /export const SITE_URL = "https:\/\/jevexaai\.com"/);

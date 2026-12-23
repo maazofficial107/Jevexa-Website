@@ -265,7 +265,9 @@ Due Date: Upon completion`
         let arithmeticStatus = 'unverified';
         let arithmeticMessage = 'Could not verify totals — line items or total missing';
 
-        if (items.length > 0) {
+        const pricedItems = items.filter(it => cleanOcrNumber(it.total) !== null || (cleanOcrNumber(it.quantity) !== null && cleanOcrNumber(it.unit_price) !== null));
+        const allItemsPriced = items.length > 0 && pricedItems.length === items.length;
+        if (allItemsPriced) {
             const itemsSum = Math.round(items.reduce((acc, it) => acc + (cleanOcrNumber(it.total) ?? ((cleanOcrNumber(it.quantity) || 0) * (cleanOcrNumber(it.unit_price) || 0))), 0) * 100) / 100;
             if (subtotal !== null && Math.abs(itemsSum - subtotal) > 0.02) {
                 arithmeticStatus = 'mismatch';
@@ -279,8 +281,8 @@ Due Date: Upon completion`
                     arithmeticMessage = 'Totals do not match — please verify';
                     warnings.push(`Totals do not match — please verify (line items/subtotal${taxAmount !== null ? ' + tax' : ''} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
                 } else {
-                    arithmeticStatus = 'ok';
-                    arithmeticMessage = '';
+                    arithmeticStatus = expectedTotal > 0 ? 'ok' : 'unverified';
+                    arithmeticMessage = arithmeticStatus === 'ok' ? '' : 'Could not verify totals — line items or total missing';
                 }
             }
         } else if (subtotal !== null && total !== null) {
@@ -290,8 +292,8 @@ Due Date: Upon completion`
                 arithmeticMessage = 'Totals do not match — please verify';
                 warnings.push(`Totals do not match — please verify (subtotal${taxAmount !== null ? ' + tax' : ''} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
             } else if (items.length > 0) {
-                arithmeticStatus = 'ok';
-                arithmeticMessage = '';
+                arithmeticStatus = expectedTotal > 0 ? 'ok' : 'unverified';
+                arithmeticMessage = arithmeticStatus === 'ok' ? '' : 'Could not verify totals — line items or total missing';
             }
         }
 

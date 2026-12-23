@@ -1,0 +1,76 @@
+JEVEXA AI — Brand Colour Reference
+====================================
+
+Deep Space Background
+  HEX: #070916
+  RGB: rgb(7, 9, 22)
+  HSL: hsl(232, 52%, 6%)
+  Use: Primary page and banner background.
+
+Raised Background
+  HEX: #0D1024
+  RGB: rgb(13, 16, 36)
+  HSL: hsl(232, 47%, 10%)
+  Use: Secondary background panels.
+
+Surface
+  HEX: #121831
+  RGB: rgb(18, 24, 49)
+  HSL: hsl(228, 46%, 13%)
+  Use: Cards and raised surfaces on dark backgrounds.
+
+JEVEXA Purple
+  HEX: #8B5CF6
+  RGB: rgb(139, 92, 246)
+  HSL: hsl(258, 90%, 66%)
+  Use: Primary brand colour; logo rim gradient start and primary actions.
+
+Electric Blue
+  HEX: #315BFF
+  RGB: rgb(49, 91, 255)
+  HSL: hsl(228, 100%, 60%)
+  Use: Secondary brand colour; gradient midpoint.
+
+Signal Cyan
+  HEX: #22D3EE
+  RGB: rgb(34, 211, 238)
+  HSL: hsl(188, 86%, 53%)
+  Use: Accent colour; logo node, highlights and gradient end.
+
+Magenta Accent
+  HEX: #E879F9
+  RGB: rgb(232, 121, 249)
+  HSL: hsl(292, 91%, 73%)
+  Use: Logo rim gradient end; use sparingly as an accent.
+
+Primary Text
+  HEX: #F8FAFC
+  RGB: rgb(248, 250, 252)
+  HSL: hsl(210, 40%, 98%)
+  Use: Headings and primary text on dark backgrounds.
+
+Body Text
+  HEX: #D7DEEF
+  RGB: rgb(215, 222, 239)
+  HSL: hsl(222, 43%, 89%)
+  Use: Body copy on dark backgrounds.
+
+Muted Text
+  HEX: #A5B0CC
+  RGB: rgb(165, 176, 204)
+  HSL: hsl(223, 28%, 72%)
+  Use: Secondary text and captions on dark backgrounds.
+
+Border
+  HEX: #252D50
+  RGB: rgb(37, 45, 80)
+  HSL: hsl(229, 37%, 23%)
+  Use: Card and divider borders on dark backgrounds.
+
+Logo Tile
+  HEX: #070815
+  RGB: rgb(7, 8, 21)
+  HSL: hsl(236, 50%, 5%)
+  Use: Official logo tile background in the SVG mark.
+
+Brand gradient: linear-gradient(120deg, #8B5CF6 0%, #315BFF 55%, #22D3EE 115%)

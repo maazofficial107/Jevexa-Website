@@ -1,0 +1,60 @@
+JEVEXA AI — Brand Guidelines
+============================
+
+Official name
+-------------
+Write the brand as "JEVEXA AI" (all caps JEVEXA). The product/studio may be
+called "JEVEXA AI Studio". The official tagline is:
+ONE WORKSPACE. TEN AI TOOLS. SMARTER WORK.
+
+Logo usage
+----------
+- Use the official logo files from https://jevexaai.com/media-kit without
+  redrawing, recolouring, stretching, rotating or adding effects.
+- Keep the logo proportions exactly as supplied.
+- Minimum size: 24 px wide for the square mark on screen; use the icon
+  exports at small sizes so the J and cyan node stay recognisable.
+- Clear space: keep empty space of at least 25% of the mark's width on
+  every side.
+- The official mark sits on its dark tile (#070815). On light backgrounds,
+  use the supplied on-light presentation or the dark-tile logo itself; do
+  not place the white J directly on white.
+- Transparent and monochrome variants are supplied for single-colour or
+  overlay use. Do not create new colour variants.
+
+Colours
+-------
+Primary: JEVEXA Purple #8B5CF6, Electric Blue #315BFF, Signal Cyan #22D3EE.
+Background: Deep Space #070916. Text on dark: #F8FAFC, muted #A5B0CC.
+Full palette with RGB/HSL values: brand-colors.json in this kit.
+
+Typography
+----------
+Display/wordmark: Orbitron (600/700/800). Body/interface: Inter
+(400/500/600/700). Secondary headings: Space Grotesk (500/600/700).
+Do not redistribute font files; obtain fonts from their official sources.
+
+Screenshots and promotional assets
+----------------------------------
+Use only genuine screenshots of jevexaai.com and the supplied banners.
+Do not edit screenshots to imply features, prices, ratings, user counts or
+results that the product does not claim. Keep pricing statements in sync
+with https://jevexaai.com/pricing.
+
+Accuracy rules for third parties
+--------------------------------
+- Six of the ten tools can be tried without sign-in; four require a free
+  account. Do not claim all ten tools need no registration.
+- Do not claim automatic social-media publishing or automatic bulk email
+  sending; the Social Media Assistant drafts posts and Email & Outreach AI
+  drafts sequences that open in the user's own email client.
+- Do not invent testimonials, customer counts, ratings, awards or
+  statistics.
+- Do not imply official endorsement, partnership or affiliation with
+  JEVEXA AI without written authorisation.
+
+Contact
+-------
+support@jevexaai.com — support, business, media, press, directory and
+partnership enquiries. Media kit: https://jevexaai.com/media-kit
+Last updated: 2026-12-24.

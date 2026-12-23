@@ -1,0 +1,15 @@
+JEVEXA AI — Logo Usage
+======================
+
+- Use the official logo files from https://jevexaai.com/media-kit without
+  redrawing, recolouring, stretching, rotating or adding effects.
+- Keep the logo proportions exactly as supplied.
+- Minimum size: 24 px wide for the square mark on screen; use the icon
+  exports at small sizes so the J and cyan node stay recognisable.
+- Clear space: keep empty space of at least 25% of the mark's width on
+  every side.
+- The official mark sits on its dark tile (#070815). On light backgrounds,
+  use the supplied on-light presentation or the dark-tile logo itself; do
+  not place the white J directly on white.
+- Transparent and monochrome variants are supplied for single-colour or
+  overlay use. Do not create new colour variants.

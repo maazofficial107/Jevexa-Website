@@ -1,0 +1,91 @@
+{
+  "brand": "JEVEXA AI",
+  "last_updated": "2026-12-24",
+  "gradient": "linear-gradient(120deg, #8B5CF6 0%, #315BFF 55%, #22D3EE 115%)",
+  "colors": [
+    {
+      "name": "Deep Space Background",
+      "hex": "#070916",
+      "rgb": "rgb(7, 9, 22)",
+      "hsl": "hsl(232, 52%, 6%)",
+      "usage": "Primary page and banner background."
+    },
+    {
+      "name": "Raised Background",
+      "hex": "#0D1024",
+      "rgb": "rgb(13, 16, 36)",
+      "hsl": "hsl(232, 47%, 10%)",
+      "usage": "Secondary background panels."
+    },
+    {
+      "name": "Surface",
+      "hex": "#121831",
+      "rgb": "rgb(18, 24, 49)",
+      "hsl": "hsl(228, 46%, 13%)",
+      "usage": "Cards and raised surfaces on dark backgrounds."
+    },
+    {
+      "name": "JEVEXA Purple",
+      "hex": "#8B5CF6",
+      "rgb": "rgb(139, 92, 246)",
+      "hsl": "hsl(258, 90%, 66%)",
+      "usage": "Primary brand colour; logo rim gradient start and primary actions."
+    },
+    {
+      "name": "Electric Blue",
+      "hex": "#315BFF",
+      "rgb": "rgb(49, 91, 255)",
+      "hsl": "hsl(228, 100%, 60%)",
+      "usage": "Secondary brand colour; gradient midpoint."
+    },
+    {
+      "name": "Signal Cyan",
+      "hex": "#22D3EE",
+      "rgb": "rgb(34, 211, 238)",
+      "hsl": "hsl(188, 86%, 53%)",
+      "usage": "Accent colour; logo node, highlights and gradient end."
+    },
+    {
+      "name": "Magenta Accent",
+      "hex": "#E879F9",
+      "rgb": "rgb(232, 121, 249)",
+      "hsl": "hsl(292, 91%, 73%)",
+      "usage": "Logo rim gradient end; use sparingly as an accent."
+    },
+    {
+      "name": "Primary Text",
+      "hex": "#F8FAFC",
+      "rgb": "rgb(248, 250, 252)",
+      "hsl": "hsl(210, 40%, 98%)",
+      "usage": "Headings and primary text on dark backgrounds."
+    },
+    {
+      "name": "Body Text",
+      "hex": "#D7DEEF",
+      "rgb": "rgb(215, 222, 239)",
+      "hsl": "hsl(222, 43%, 89%)",
+      "usage": "Body copy on dark backgrounds."
+    },
+    {
+      "name": "Muted Text",
+      "hex": "#A5B0CC",
+      "rgb": "rgb(165, 176, 204)",
+      "hsl": "hsl(223, 28%, 72%)",
+      "usage": "Secondary text and captions on dark backgrounds."
+    },
+    {
+      "name": "Border",
+      "hex": "#252D50",
+      "rgb": "rgb(37, 45, 80)",
+      "hsl": "hsl(229, 37%, 23%)",
+      "usage": "Card and divider borders on dark backgrounds."
+    },
+    {
+      "name": "Logo Tile",
+      "hex": "#070815",
+      "rgb": "rgb(7, 8, 21)",
+      "hsl": "hsl(236, 50%, 5%)",
+      "usage": "Official logo tile background in the SVG mark."
+    }
+  ]
+}

@@ -14,3 +14,11 @@
 !/assets/bundle.min.css
 !/assets/js/
 !/assets/js/*.min.js
+!/media-kit.html
+!/media-kit.json
+!/media-kit/
+!/media-kit/assets/
+!/media-kit/assets/**
+!/media-kit/downloads/
+!/media-kit/downloads/**
+!/media-kit/assets-manifest.json

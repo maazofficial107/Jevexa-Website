@@ -1,0 +1,736 @@
+{
+  "schema_version": "1.0",
+  "last_updated": "2026-12-24",
+  "brand": {
+    "name": "JEVEXA AI",
+    "product_name": "JEVEXA AI Studio",
+    "website": "https://jevexaai.com/",
+    "media_kit_url": "https://jevexaai.com/media-kit",
+    "media_kit_json_url": "https://jevexaai.com/media-kit.json",
+    "business_email": "support@jevexaai.com",
+    "official_tagline": "ONE WORKSPACE. TEN AI TOOLS. SMARTER WORK.",
+    "site_tagline": "Premium AI Automation Studio. Build once. Scale forever.",
+    "proposed_taglines": [
+      "One workspace. Ten AI tools.",
+      "Ten AI tools. One credit wallet.",
+      "Chat, create, extract, analyse — in one studio."
+    ],
+    "primary_category": "AI Tools",
+    "secondary_categories": [
+      "Artificial Intelligence",
+      "AI Assistant",
+      "AI Chatbot",
+      "Generative AI",
+      "AI Workspace",
+      "Productivity",
+      "SaaS",
+      "Web Applications",
+      "Writing Tools",
+      "Content Creation",
+      "Data Analysis",
+      "Business Productivity",
+      "Automation",
+      "Research Tools"
+    ],
+    "alternative_categories": [
+      "AI Writing Assistant",
+      "Document OCR",
+      "CRM Software",
+      "Workflow Automation",
+      "Social Media Tools",
+      "Email Outreach Tools",
+      "Data Cleaning Tools"
+    ],
+    "product_type": "Web-based AI automation studio (SaaS)",
+    "delivery_model": "Browser-based software as a service; no installation required",
+    "positioning_statement": "JEVEXA AI is a web-based AI automation studio that brings ten practical AI tools into one workspace with one shared credit wallet, so individuals and small teams can chat, create, extract, analyse and follow up without separate subscriptions for every task.",
+    "value_proposition": "Ten AI tools, one workspace and one credit wallet — with six tools free to try without sign-in and 100 welcome credits on a free account.",
+    "elevator_pitch": "JEVEXA AI puts ten everyday AI tools in one browser workspace, so you can chat, write content, extract document data, analyse numbers, clean data, manage contacts and draft outreach without juggling separate subscriptions. Six tools are free to try with no sign-in, a free account adds 100 welcome credits, and paid plans scale credits, engines, web search and team limits from one shared wallet.",
+    "one_sentence_introduction": "JEVEXA AI is a web-based AI automation studio that brings ten tools for chat, content, documents, data, CRM, outreach and workflows into one workspace with a shared credit wallet.",
+    "core_benefits": [
+      "Ten tools in one workspace instead of separate single-purpose subscriptions",
+      "One shared credit wallet across tools",
+      "Six tools can be tried free without sign-in",
+      "100 one-time welcome credits on a free account",
+      "Source-grounded document extraction that flags mismatches instead of inventing totals",
+      "Local processing options for data cleaning, analytics calculations and social drafting",
+      "Clear plan limits for engines, thinking, web search, files, seats and CRM contacts"
+    ],
+    "verified_differentiators": [
+      "Guest access to six of the ten tools without registration",
+      "A single credit wallet shared across chat, content, OCR, analytics and outreach",
+      "Document OCR that reports missing fields as not found and flags arithmetic mismatches",
+      "Honest capability boundaries: no direct social publishing and no auto-sending of email",
+      "Usage-based credits where one credit covers 1,000 Core-engine tokens before add-ons and minimums"
+    ],
+    "target_customer_profile": "Freelancers, creators, students, researchers, small businesses, startup teams and business professionals who need everyday AI help across writing, documents, data and customer follow-up.",
+    "tone_of_voice": "Clear, practical and confident. Short sentences, concrete tool names and honest limits. No hype, no invented statistics and no guaranteed outcomes."
+  },
+  "descriptions": {
+    "tagline_30": "One workspace. Ten AI tools.",
+    "tagline_50": "One workspace. Ten AI tools. Smarter work.",
+    "description_60": "JEVEXA AI: ten AI tools in one web workspace. Try six free.",
+    "description_80": "JEVEXA AI brings ten AI tools into one workspace. Try six free, no sign-in.",
+    "description_100": "JEVEXA AI is one web workspace with ten AI tools for chat, content, OCR, analytics and workflows.",
+    "description_120": "JEVEXA AI is one web workspace with ten AI tools for chat, content, OCR, social posts, analytics, data and workflows.",
+    "description_150": "JEVEXA AI is a web workspace with ten AI tools for chat, content, document OCR, social posts, analytics, data cleaning, CRM and workflow automation.",
+    "description_160": "JEVEXA AI brings ten AI tools into one web workspace: chat, content, OCR, social, analytics, data, CRM, outreach and workflows. Six tools are free to try.",
+    "description_200": "JEVEXA AI is an AI automation workspace with ten tools for chat, content generation, document OCR, social media, business analytics, data management, team admin, workflows, CRM and email outreach.",
+    "description_250": "JEVEXA AI is one web workspace with ten AI tools: chat, content, document OCR, social media, analytics, data management, team admin, workflows, CRM and email outreach. Six tools are free to try without sign-in; free accounts get 100 welcome credits.",
+    "description_300": "JEVEXA AI is an AI automation studio in the browser with ten tools: chat, content, document OCR, social media, analytics, data management, team admin, workflows, CRM and email outreach. Six tools are open to guests, free accounts get 100 welcome credits, and paid plans scale credits and limits.",
+    "description_500": "JEVEXA AI is a web workspace with ten AI tools: AI chat, content generation, document OCR, a social media assistant, business analytics, data management, team admin, workflow automation, a mini CRM and email outreach. Six tools can be tried free without sign-in; the other four use a free account with 100 welcome credits. One shared credit wallet covers every tool. Paid plans add monthly credits, stronger engines, thinking modes, live web search on eligible plans, larger files and more seats.",
+    "description_750": "JEVEXA AI is a web-based AI automation studio with ten tools in one workspace: AI chat, content generation, document OCR, a social media assistant, business analytics, data management, team admin, workflow automation, a mini CRM and email outreach. Six tools are open to guests without sign-in, and a free account adds the remaining four plus 100 one-time welcome credits. One shared credit wallet covers the tools instead of separate subscriptions for each task, Paid Lite, Pro, Max and Ultra plans add monthly credits, Pro and Deep Reasoning engines on eligible plans, thinking modes, live web search on Pro and above, larger file limits and higher team-seat and CRM-contact limits.",
+    "description_1000": "JEVEXA AI is a web-based AI automation studio built around a simple idea: one workspace, ten AI tools, smarter work. Instead of moving between separate services for conversation, writing, documents, numbers and customer follow-up, users open JEVEXA AI in the browser and work from a single studio with a shared credit wallet. The ten tools are AI Chat, Content Generation, Document AI and OCR, Social Media Assistant, Business Analytics, User and Admin Management, Workflow Automation, Data Management, Mini CRM, and Email and Outreach AI. Six tools can be tried free without sign-in. The other four use a free account, and new free accounts receive 100 one-time welcome credits. Paid plans start with Lite and add monthly credits, stronger engines, thinking modes, live web search on eligible plans, larger upload limits and higher team and CRM limits, while one-time Boost packs can top up the credit balance without a subscription.",
+    "description_1500": "JEVEXA AI is a web-based AI automation studio that brings ten practical AI tools into one workspace, under one account and one shared credit wallet. The studio includes AI Chat for questions, drafting and document-aware conversation; Content Generation for structured blogs, product descriptions, email drafts and marketing copy; Document AI and OCR for extracting structured fields from invoices, receipts and contracts while flagging arithmetic mismatches; a Social Media Assistant for fact-preserving platform posts, hooks and hashtags; Business Analytics for KPI formulas, profit and loss checks and scenario projections from CSV or metrics; Data Management for cleaning, deduplicating and normalising CSV, TSV and JSON data; User and Admin Management for workspace roles and seat controls; Workflow Automation for internal multi-step workspace routines; a Mini CRM for private contacts, pipeline stages and AI workspace notes; and Email and Outreach AI for drafting three-step outreach sequences that open in your email client. Six tools are open to guests without sign-in, and the remaining four require a free account. New free accounts receive 100 one-time welcome credits. Paid Lite, Pro, Max and Ultra plans add monthly credits, stronger engines, thinking modes, live web search on eligible plans, larger file limits and higher team-seat and CRM-contact limits. Boost packs top up credits without a subscription.",
+    "description_2000": "JEVEXA AI is a web-based AI automation studio built for everyday business and productivity work: one workspace, ten AI tools, smarter work. Users move between conversation, content, documents, data, customers and follow-up inside a single studio with one shared credit wallet. The ten tools are AI Chat, for questions, drafting, research-style exploration and document-aware conversation; Content Generation, for structured blogs, product descriptions, email drafts and marketing copy; Document AI and OCR, for source-grounded extraction from invoices, receipts and contracts, flagging missing fields and arithmetic mismatches instead of inventing totals; Social Media Assistant, for fact-preserving platform posts, hooks, relevant hashtags and local calendar planning; Business Analytics, for KPI formulas, profit and loss detection and scenario projections from CSV, JSON or entered metrics; Data Management, for local CSV, TSV and JSON cleaning, deduplication and phone/date normalisation; User and Admin Management, for workspace roles, permissions, team seats and audit logs; Workflow Automation, for building and running internal multi-step workspace routines; Mini CRM, for private contacts, pipeline stages and AI workspace notes; and Email and Outreach AI, for drafting three-step outreach sequences that open in your Gmail or email client, with no auto-sending. Six tools can be tried free without sign-in, subject to guest limits. The other four require a free account, and new free accounts receive 100 one-time welcome credits. Paid Lite, Pro, Max and Ultra plans add monthly credits that reset each billing cycle, access to Pro and Deep Reasoning engines on eligible plans, thinking modes, live web search on Pro and above with daily limits, larger image, PDF and ZIP limits, and higher team-seat and CRM-contact limits. One-time Boost top-up packs add credits without a subscription or auto-renewal. JEVEXA AI runs in modern browsers on desktop and mobile at jevexaai.com.",
+    "short_50_words": "JEVEXA AI is one web workspace with ten AI tools for chat, content generation, document OCR, social media, business analytics, data management, team admin, workflow automation, a mini CRM and email outreach. Six tools can be tried free without sign-in, and free accounts receive 100 welcome credits to explore the full studio.",
+    "medium_100_words": "JEVEXA AI is a web-based AI automation studio that brings ten practical tools into one workspace and one shared credit wallet. Users can chat with AI, generate structured content, extract fields from invoices and documents with OCR, draft social posts, analyse business KPIs, clean CSV and JSON data, manage team roles, automate internal workflows, organise CRM contacts and draft email outreach sequences. Six tools are open to guests without sign-in, while four use a free account. New free accounts receive 100 one-time welcome credits. Paid plans add monthly credits, stronger engines, thinking modes, live web search on eligible plans and higher limits.",
+    "long_200_300_words": "JEVEXA AI is a web-based AI automation studio designed to replace a patchwork of single-purpose AI subscriptions with one workspace, ten tools and one shared credit wallet. From a browser on desktop or mobile, users can hold document-aware AI conversations, generate structured blogs, product descriptions, email drafts and marketing copy, and extract invoice, receipt and contract fields with document AI and OCR that reports missing fields as not found and flags arithmetic mismatches rather than inventing totals. The Social Media Assistant drafts fact-preserving platform posts, hooks and hashtags and supports local calendar planning; it does not publish directly to social networks. Business Analytics turns CSV, JSON or entered metrics into KPI calculations, profit and loss checks and scenario projections, while Data Management cleans, deduplicates and normalises CSV, TSV and JSON files locally, including phone and date formats. For teams, User and Admin Management controls workspace roles, permissions, seats and audit logs, and Workflow Automation builds internal multi-step routines. Mini CRM keeps private contacts, pipeline stages and AI workspace notes together, and Email and Outreach AI drafts three-step outreach sequences that open in the user's own email client, with no auto-sending. Six tools can be tried free without sign-in, subject to guest limits. The remaining four require a free account, and new free accounts receive 100 one-time welcome credits. Paid Lite, Pro, Max and Ultra plans add monthly credits, Pro and Deep Reasoning engines on eligible plans, thinking modes, live web search on Pro and above, larger file limits and higher team and CRM limits. One-time Boost packs top up credits without a subscription.",
+    "detailed_overview_400_500_words": "JEVEXA AI is a web-based AI automation studio built around a practical promise: one workspace, ten AI tools, smarter work. Many small teams, freelancers, creators and students now rely on AI for drafting, summarising, extracting, calculating and following up, but each job often lives in a different service with its own login, interface and subscription. JEVEXA AI brings those everyday jobs into a single browser-based studio with one account and one shared credit wallet, so a balance bought or earned once can be spent across the tools as the work changes.\n\nThe studio contains ten tools. AI Chat supports questions, drafting, research-style exploration, data analysis prompts, app planning prompts and document-aware conversation, with engine and thinking options that depend on the user's plan. Content Generation produces structured blogs, product descriptions, email drafts and marketing copy from guided inputs. Document AI and OCR extracts structured fields from invoices, receipts and contracts, reports missing fields as not found, flags arithmetic total mismatches and can export JSON; local text, CSV and JSON extraction is available to guests, while image and PDF vision OCR requires free sign-in. The Social Media Assistant drafts fact-preserving platform posts, hooks and relevant hashtags and supports local calendar planning; direct social publishing is not connected, so users review and post content themselves. Business Analytics provides local KPI calculation and CSV or JSON ingestion for profit and loss detection, formulas and scenario projections, with AI executive synthesis using cloud credits. Data Management cleans, deduplicates and normalises CSV, TSV and JSON data locally, including phone and date formatting and anomaly flags. User and Admin Management handles workspace roles, permissions, team seats and audit logs. Workflow Automation builds and runs internal multi-step workspace routines; external webhooks are not connected. Mini CRM stores private contacts, pipeline stages and AI workspace notes. Email and Outreach AI drafts three-step outreach sequences that open in the user's own Gmail or email client; it does not auto-send email.\n\nAccess is deliberately easy to evaluate. Six tools can be tried free without sign-in, subject to guest limits such as three free guest tries in AI Chat and Content Generation. The other four tools require a free account, and new free accounts receive 100 one-time welcome credits. Credits are usage-based: one credit covers 1,000 tokens on the Core engine before add-ons and minimums, with higher multipliers for Pro and Deep Reasoning engines and small add-ons for web search, images and documents. Paid Lite, Pro, Max and Ultra plans add monthly credits that reset each billing cycle, stronger engines, thinking modes, live web search on Pro and above with daily limits, larger image, PDF and ZIP limits, and higher team-seat and CRM-contact limits. Annual billing is available, and credits still refresh monthly rather than being granted upfront. One-time Boost packs can top up the wallet without a subscription or auto-renewal. JEVEXA AI runs in modern browsers on desktop and mobile, and current pricing, policies and support are published at jevexaai.com, with support available at support@jevexaai.com.",
+    "one_sentence": "JEVEXA AI is a web-based AI automation studio that brings ten tools for chat, content, documents, data, CRM, outreach and workflows into one workspace with a shared credit wallet.",
+    "elevator_pitch": "JEVEXA AI puts ten everyday AI tools in one browser workspace, so you can chat, write content, extract document data, analyse numbers, clean data, manage contacts and draft outreach without juggling separate subscriptions. Six tools are free to try with no sign-in, a free account adds 100 welcome credits, and paid plans scale credits, engines, web search and team limits from one shared wallet."
+  },
+  "character_counts": {
+    "tagline_30": 28,
+    "tagline_50": 42,
+    "description_60": 59,
+    "description_80": 75,
+    "description_100": 97,
+    "description_120": 117,
+    "description_150": 148,
+    "description_160": 154,
+    "description_200": 196,
+    "description_250": 249,
+    "description_300": 295,
+    "description_500": 496,
+    "description_750": 684,
+    "description_1000": 934,
+    "description_1500": 1422,
+    "description_2000": 1987
+  },
+  "word_counts": {
+    "short_50_words": 52,
+    "medium_100_words": 102,
+    "long_200_300_words": 263,
+    "detailed_overview_400_500_words": 495
+  },
+  "features": [
+    {
+      "number": "01",
+      "name": "AI Chat",
+      "url": "https://jevexaai.com/tools/ai-chatbot",
+      "guest_access": true,
+      "description": "Multi-engine AI assistant for questions, drafting, research-style exploration, data prompts, app-planning prompts and document-aware conversation.",
+      "benefit": "Get answers and first drafts in one place, then refine them in the same workspace.",
+      "use_case": "Draft an email, summarise notes, plan an app outline or explore a topic.",
+      "status": "Available",
+      "account_requirement": "Guest: 3 free tries. Free sign-in: 100 welcome credits, cloud memory and file uploads by plan.",
+      "free_or_paid": "Free guest tries; usage then uses credits. Stronger engines, thinking and live web search depend on plan."
+    },
+    {
+      "number": "02",
+      "name": "Content Generation",
+      "url": "https://jevexaai.com/tools/content-generator",
+      "guest_access": true,
+      "description": "Structured generation for blogs, product descriptions, email drafts and marketing copy from guided inputs.",
+      "benefit": "Produce organised first drafts faster while keeping the facts you supplied.",
+      "use_case": "Write a product description, blog outline or marketing email.",
+      "status": "Available",
+      "account_requirement": "Guest: 3 free tries. Free sign-in adds 100 welcome credits and saved history.",
+      "free_or_paid": "Free guest tries; usage then uses credits."
+    },
+    {
+      "number": "03",
+      "name": "Document AI & OCR",
+      "url": "https://jevexaai.com/tools/ocr-extractor",
+      "guest_access": true,
+      "description": "Source-grounded extraction from invoices, receipts and contracts; missing fields are reported as not found and arithmetic mismatches are flagged.",
+      "benefit": "Turn documents into structured data without invented totals.",
+      "use_case": "Extract invoice fields and export JSON for bookkeeping checks.",
+      "status": "Available",
+      "account_requirement": "Local text/CSV/JSON extraction without sign-in; image/PDF Vision OCR requires free sign-in.",
+      "free_or_paid": "Guest local extraction free; cloud OCR uses credits/plan quotas."
+    },
+    {
+      "number": "04",
+      "name": "Social Media Assistant",
+      "url": "https://jevexaai.com/tools/social-media-assistant",
+      "guest_access": true,
+      "description": "Fact-preserving platform posts, hooks, relevant hashtags and local calendar planning. Direct social publishing is not connected.",
+      "benefit": "Draft a week of posts from real product facts, then review and publish them yourself.",
+      "use_case": "Turn one announcement into platform-ready post drafts.",
+      "status": "Available",
+      "account_requirement": "Local drafting and calendar planning without sign-in.",
+      "free_or_paid": "Guest local use free; AI runs use credits/quotas."
+    },
+    {
+      "number": "05",
+      "name": "Business Analytics",
+      "url": "https://jevexaai.com/tools/business-analytics",
+      "guest_access": true,
+      "description": "KPI calculator and CSV/JSON ingestion for profit/loss detection, formulas and scenario projections.",
+      "benefit": "See the numbers behind a decision without building a spreadsheet first.",
+      "use_case": "Check margins, break-even points and KPI scenarios from a CSV.",
+      "status": "Available",
+      "account_requirement": "Local KPI calculator and ingestion without sign-in; AI executive synthesis uses cloud credits.",
+      "free_or_paid": "Guest local use free; AI synthesis uses credits."
+    },
+    {
+      "number": "06",
+      "name": "User & Admin Management",
+      "url": "https://jevexaai.com/tools/team-admin",
+      "guest_access": false,
+      "description": "Workspace roles, permissions, team-seat controls and audit logs.",
+      "benefit": "Keep a growing team organised with clear access boundaries.",
+      "use_case": "Assign roles and check seat usage for a small team.",
+      "status": "Available",
+      "account_requirement": "Free sign-in required.",
+      "free_or_paid": "Included with account; seat limits vary by plan (Free 3, Lite 5, Pro 15, Max 50, Ultra 250)."
+    },
+    {
+      "number": "07",
+      "name": "Workflow Automation",
+      "url": "https://jevexaai.com/tools/workflow-automation",
+      "guest_access": false,
+      "description": "Build and run internal multi-step workspace routines. External webhooks are not connected.",
+      "benefit": "Repeat multi-step internal processes consistently.",
+      "use_case": "Chain drafting, checking and formatting steps into one routine.",
+      "status": "Available",
+      "account_requirement": "Free sign-in required.",
+      "free_or_paid": "Included with account; step/run limits vary by plan."
+    },
+    {
+      "number": "08",
+      "name": "Data Management",
+      "url": "https://jevexaai.com/tools/data-management",
+      "guest_access": true,
+      "description": "Local CSV/TSV/JSON cleaning, deduplication, phone and date normalisation and anomaly flags.",
+      "benefit": "Prepare messy exports for analysis or import without manual spreadsheet cleanup.",
+      "use_case": "Clean a contact list, format +92 phone numbers and standardise dates.",
+      "status": "Available",
+      "account_requirement": "Runs locally without sign-in.",
+      "free_or_paid": "Guest local use free."
+    },
+    {
+      "number": "09",
+      "name": "Mini CRM",
+      "url": "https://jevexaai.com/tools/mini-crm",
+      "guest_access": false,
+      "description": "Private contacts, pipeline stages and AI workspace notes.",
+      "benefit": "Keep customer follow-up next to the AI tools used to draft it.",
+      "use_case": "Track leads through stages and keep notes on each contact.",
+      "status": "Available",
+      "account_requirement": "Free sign-in required.",
+      "free_or_paid": "Included with account; contact limits vary by plan (Free 50, Lite 250, Pro 1,000, Max 5,000, Ultra 25,000)."
+    },
+    {
+      "number": "10",
+      "name": "Email & Outreach AI",
+      "url": "https://jevexaai.com/tools/outreach-generator",
+      "guest_access": false,
+      "description": "Drafts three-step outreach sequences that open in Gmail or the user's email client. No auto-sending.",
+      "benefit": "Prepare personalised follow-up sequences while keeping sending under your control.",
+      "use_case": "Draft an introduction, follow-up and final reminder sequence.",
+      "status": "Available",
+      "account_requirement": "Free sign-in required.",
+      "free_or_paid": "Included with account; drafting uses credits."
+    }
+  ],
+  "platform_capabilities": [
+    {
+      "name": "AI engines",
+      "detail": "Core Engine (1.0x) on all plans; Pro Engine (2.5x) from Lite; Deep Reasoning Engine (8.0x) on Max and Ultra.",
+      "status": "Available by plan"
+    },
+    {
+      "name": "Thinking modes",
+      "detail": "Off on Free and Lite; Low and Medium on Pro; High on Max; Max on Ultra.",
+      "status": "Available by plan"
+    },
+    {
+      "name": "Live Web Search",
+      "detail": "Pro 15 searches/day, Max 50/day, Ultra 150/day; web search adds +2 credits per use.",
+      "status": "Available on Pro and above"
+    },
+    {
+      "name": "File attachments",
+      "detail": "Image uploads from Free (up to 5 MB); PDF and ZIP limits grow by plan (Lite PDF 25 pages/ZIP 15 MB up to Ultra PDF 400 pages/ZIP 300 MB). Document add-on +1 credit, image +2 credits.",
+      "status": "Available by plan"
+    },
+    {
+      "name": "Credit wallet",
+      "detail": "One credit covers 1,000 tokens on the Core engine before add-ons and minimums; minimum 0.1 credit per successful run; failed runs cost 0 credits.",
+      "status": "Available"
+    },
+    {
+      "name": "Guest access",
+      "detail": "Six tools can be tried without sign-in, subject to guest limits; AI Chat and Content Generation include 3 free guest tries.",
+      "status": "Available"
+    }
+  ],
+  "audiences": [
+    {
+      "audience": "Students",
+      "use_cases": [
+        "Summarise study notes in AI Chat",
+        "Draft essays and presentations with Content Generation",
+        "Clean survey CSV data with Data Management"
+      ]
+    },
+    {
+      "audience": "Researchers",
+      "use_cases": [
+        "Explore a topic and structure findings in AI Chat",
+        "Extract fields from documents with Document AI & OCR",
+        "Analyse datasets with Business Analytics"
+      ]
+    },
+    {
+      "audience": "Content creators",
+      "use_cases": [
+        "Draft blogs and scripts with Content Generation",
+        "Plan platform posts with the Social Media Assistant",
+        "Repurpose one announcement into several post drafts"
+      ]
+    },
+    {
+      "audience": "Bloggers",
+      "use_cases": [
+        "Outline and draft articles",
+        "Write product descriptions",
+        "Draft newsletter and outreach emails"
+      ]
+    },
+    {
+      "audience": "Freelancers",
+      "use_cases": [
+        "Draft client proposals and emails",
+        "Extract invoice data for records",
+        "Track client follow-ups in Mini CRM"
+      ]
+    },
+    {
+      "audience": "Entrepreneurs and startup founders",
+      "use_cases": [
+        "Draft pitch and marketing copy",
+        "Check KPI and break-even scenarios",
+        "Organise early customer outreach"
+      ]
+    },
+    {
+      "audience": "Digital marketers",
+      "use_cases": [
+        "Draft campaign copy and social posts",
+        "Prepare outreach sequences for manual sending",
+        "Analyse campaign metrics from CSV"
+      ]
+    },
+    {
+      "audience": "Business professionals",
+      "use_cases": [
+        "Draft and refine business writing",
+        "Extract contract and invoice fields",
+        "Automate internal multi-step routines"
+      ]
+    },
+    {
+      "audience": "Small businesses",
+      "use_cases": [
+        "Handle invoices, content, customer contacts and follow-up in one workspace",
+        "Clean customer lists before import",
+        "Monitor profit, loss and KPI scenarios"
+      ]
+    },
+    {
+      "audience": "Educators",
+      "use_cases": [
+        "Draft lesson material and summaries",
+        "Clean class data exports",
+        "Prepare parent and student communications"
+      ]
+    },
+    {
+      "audience": "Productivity-focused users",
+      "use_cases": [
+        "Move between chat, content, documents and data without switching services",
+        "Spend one credit balance across tools"
+      ]
+    },
+    {
+      "audience": "AI enthusiasts",
+      "use_cases": [
+        "Compare Core, Pro and Deep Reasoning engines by plan",
+        "Try thinking modes and live web search on eligible plans"
+      ]
+    }
+  ],
+  "tags": [
+    "AI tools",
+    "AI assistant",
+    "AI chatbot",
+    "AI workspace",
+    "AI automation",
+    "content generation",
+    "document OCR",
+    "social media assistant",
+    "business analytics",
+    "data management",
+    "workflow automation",
+    "mini CRM",
+    "email outreach",
+    "productivity",
+    "SaaS",
+    "generative AI",
+    "writing tools",
+    "data analysis"
+  ],
+  "pricing": {
+    "model": "Freemium with credit-based usage; monthly and annual subscriptions plus one-time credit top-ups",
+    "currency": "USD",
+    "pricing_url": "https://jevexaai.com/pricing",
+    "last_verified": "2026-12-24",
+    "free_access": "Six tools can be tried free without sign-in, subject to guest limits. A free account unlocks all ten tools and includes 100 one-time welcome credits (no monthly reset).",
+    "guest_access": "AI Chat, Content Generation, Document AI & OCR (local extraction), Social Media Assistant (local drafting), Business Analytics (local calculator/ingestion) and Data Management (local cleaning) are open to guests. User & Admin Management, Workflow Automation, Mini CRM and Email & Outreach AI require free sign-in.",
+    "account_requirement": "No account for six guest tools; free account for the other four tools and for paid plans.",
+    "supported_platforms": [
+      "Modern web browsers on desktop",
+      "Modern web browsers on mobile",
+      "No installation required"
+    ],
+    "supported_devices": [
+      "Desktop",
+      "Laptop",
+      "Tablet",
+      "Android phone",
+      "iPhone"
+    ],
+    "plans": [
+      {
+        "name": "Free",
+        "monthly_price_usd": 0,
+        "annual_price_usd": 0,
+        "credits": "100 one-time welcome credits",
+        "engines": "Core Engine (1.0x)",
+        "thinking": "Off",
+        "web_search": "Not included",
+        "team_seats": 3,
+        "crm_contacts": 50
+      },
+      {
+        "name": "Lite",
+        "monthly_price_usd": 5,
+        "annual_price_usd": 48,
+        "credits_per_month": 1000,
+        "engines": "Core (1.0x) & Pro (2.5x)",
+        "thinking": "Off",
+        "web_search": "Not included",
+        "team_seats": 5,
+        "crm_contacts": 250
+      },
+      {
+        "name": "Pro",
+        "monthly_price_usd": 15,
+        "annual_price_usd": 144,
+        "credits_per_month": 3500,
+        "engines": "Core (1.0x) & Pro (2.5x)",
+        "thinking": "Low & Medium",
+        "web_search": "15 searches/day",
+        "team_seats": 15,
+        "crm_contacts": 1000
+      },
+      {
+        "name": "Max",
+        "monthly_price_usd": 29,
+        "annual_price_usd": 278,
+        "credits_per_month": 7500,
+        "engines": "Core (1.0x), Pro (2.5x) & Deep Reasoning (8.0x)",
+        "thinking": "High",
+        "web_search": "50 searches/day",
+        "team_seats": 50,
+        "crm_contacts": 5000
+      },
+      {
+        "name": "Ultra",
+        "monthly_price_usd": 49,
+        "annual_price_usd": 470,
+        "credits_per_month": 15000,
+        "engines": "Core (1.0x), Pro (2.5x) & Deep Reasoning (8.0x)",
+        "thinking": "Max",
+        "web_search": "150 searches/day",
+        "team_seats": 250,
+        "crm_contacts": 25000
+      }
+    ],
+    "billing_notes": "Subscriptions renew automatically until canceled. Credits refresh monthly and reset each billing cycle, including on annual plans; annual credits are not granted upfront and unused monthly credits do not roll over.",
+    "boost_packs": [
+      {
+        "name": "Mini Boost",
+        "price_usd": 5,
+        "credits": 750
+      },
+      {
+        "name": "Standard Boost",
+        "price_usd": 10,
+        "credits": 2000
+      },
+      {
+        "name": "Power Boost",
+        "price_usd": 25,
+        "credits": 5500
+      }
+    ],
+    "boost_notes": "One-time purchase with no auto-renewal. Plan credits are used first; Boost credits are spent after plan credits and stay available while the account is active. Boost adds balance only and does not unlock engines, thinking, web search, seats or quotas."
+  },
+  "seo": {
+    "suggested_title": "JEVEXA AI — Ten AI Tools in One Workspace",
+    "suggested_meta_description": "JEVEXA AI brings ten AI tools into one web workspace: chat, content, OCR, social, analytics, data, CRM, outreach and workflows. Try six free.",
+    "primary_keywords": [
+      "AI tools",
+      "AI workspace",
+      "AI automation tools",
+      "AI assistant",
+      "AI chatbot"
+    ],
+    "secondary_keywords": [
+      "AI content generator",
+      "document OCR AI",
+      "AI social media assistant",
+      "AI business analytics",
+      "AI data management",
+      "workflow automation",
+      "mini CRM",
+      "AI email outreach"
+    ],
+    "long_tail_keywords": [
+      "ten AI tools in one workspace",
+      "AI tools free to try without sign-in",
+      "AI invoice OCR with mismatch checks",
+      "clean CSV data online with AI workspace",
+      "AI tools for small businesses and freelancers"
+    ],
+    "product_discovery_keywords": [
+      "all-in-one AI studio",
+      "AI productivity workspace",
+      "credit-based AI tools",
+      "browser AI tools"
+    ],
+    "brand_keywords": [
+      "JEVEXA",
+      "JEVEXA AI",
+      "jevexaai.com",
+      "JEVEXA AI Studio"
+    ],
+    "headlines": [
+      "One workspace. Ten AI tools. Smarter work.",
+      "Chat, create, extract and analyse in one AI studio.",
+      "Six AI tools free to try — no sign-in needed.",
+      "One credit wallet for ten everyday AI jobs."
+    ],
+    "calls_to_action": [
+      "Try six tools free",
+      "Start free with 100 welcome credits",
+      "Explore the AI studio",
+      "Compare plans"
+    ],
+    "social_descriptions": [
+      "One workspace. Ten AI tools. Smarter work. JEVEXA AI brings chat, content, OCR, analytics, data, CRM, outreach and workflows together — six tools free to try, no sign-in. https://jevexaai.com/",
+      "Stop juggling separate AI subscriptions. JEVEXA AI gives you ten tools and one shared credit wallet in the browser, with 100 free welcome credits on a free account. https://jevexaai.com/"
+    ],
+    "launch_announcement": "JEVEXA AI is live at jevexaai.com: a web-based AI automation studio with ten tools for chat, content generation, document OCR, social media, business analytics, data management, team admin, workflow automation, CRM and email outreach. Six tools can be tried free without sign-in, and free accounts receive 100 welcome credits.",
+    "press_introduction": "JEVEXA AI (jevexaai.com) is a web-based AI automation studio that brings ten practical AI tools into one workspace with a shared credit wallet. Six tools are open to guests without registration, and paid plans scale credits, engines, thinking modes, live web search and team limits.",
+    "short_brand_introduction": "JEVEXA AI is an AI automation studio with ten browser-based tools for chat, content, documents, data, customers and follow-up.",
+    "partnership_introduction": "JEVEXA AI is open to directory listings, content partnerships and business enquiries. Official product information and brand assets are published in the media kit at https://jevexaai.com/media-kit, and enquiries can be sent to support@jevexaai.com."
+  },
+  "brand_colors": [
+    {
+      "name": "Deep Space Background",
+      "hex": "#070916",
+      "rgb": "rgb(7, 9, 22)",
+      "hsl": "hsl(232, 52%, 6%)",
+      "usage": "Primary page and banner background."
+    },
+    {
+      "name": "Raised Background",
+      "hex": "#0D1024",
+      "rgb": "rgb(13, 16, 36)",
+      "hsl": "hsl(232, 47%, 10%)",
+      "usage": "Secondary background panels."
+    },
+    {
+      "name": "Surface",
+      "hex": "#121831",
+      "rgb": "rgb(18, 24, 49)",
+      "hsl": "hsl(228, 46%, 13%)",
+      "usage": "Cards and raised surfaces on dark backgrounds."
+    },
+    {
+      "name": "JEVEXA Purple",
+      "hex": "#8B5CF6",
+      "rgb": "rgb(139, 92, 246)",
+      "hsl": "hsl(258, 90%, 66%)",
+      "usage": "Primary brand colour; logo rim gradient start and primary actions."
+    },
+    {
+      "name": "Electric Blue",
+      "hex": "#315BFF",
+      "rgb": "rgb(49, 91, 255)",
+      "hsl": "hsl(228, 100%, 60%)",
+      "usage": "Secondary brand colour; gradient midpoint."
+    },
+    {
+      "name": "Signal Cyan",
+      "hex": "#22D3EE",
+      "rgb": "rgb(34, 211, 238)",
+      "hsl": "hsl(188, 86%, 53%)",
+      "usage": "Accent colour; logo node, highlights and gradient end."
+    },
+    {
+      "name": "Magenta Accent",
+      "hex": "#E879F9",
+      "rgb": "rgb(232, 121, 249)",
+      "hsl": "hsl(292, 91%, 73%)",
+      "usage": "Logo rim gradient end; use sparingly as an accent."
+    },
+    {
+      "name": "Primary Text",
+      "hex": "#F8FAFC",
+      "rgb": "rgb(248, 250, 252)",
+      "hsl": "hsl(210, 40%, 98%)",
+      "usage": "Headings and primary text on dark backgrounds."
+    },
+    {
+      "name": "Body Text",
+      "hex": "#D7DEEF",
+      "rgb": "rgb(215, 222, 239)",
+      "hsl": "hsl(222, 43%, 89%)",
+      "usage": "Body copy on dark backgrounds."
+    },
+    {
+      "name": "Muted Text",
+      "hex": "#A5B0CC",
+      "rgb": "rgb(165, 176, 204)",
+      "hsl": "hsl(223, 28%, 72%)",
+      "usage": "Secondary text and captions on dark backgrounds."
+    },
+    {
+      "name": "Border",
+      "hex": "#252D50",
+      "rgb": "rgb(37, 45, 80)",
+      "hsl": "hsl(229, 37%, 23%)",
+      "usage": "Card and divider borders on dark backgrounds."
+    },
+    {
+      "name": "Logo Tile",
+      "hex": "#070815",
+      "rgb": "rgb(7, 8, 21)",
+      "hsl": "hsl(236, 50%, 5%)",
+      "usage": "Official logo tile background in the SVG mark."
+    }
+  ],
+  "brand_gradient": "linear-gradient(120deg, #8B5CF6 0%, #315BFF 55%, #22D3EE 115%)",
+  "typography": {
+    "display_font": "Orbitron (weights 600, 700, 800) — logo wordmark and display headings",
+    "body_font": "Inter (weights 400, 500, 600, 700) — body text and interface copy",
+    "alternate_font": "Space Grotesk (weights 500, 600, 700) — secondary headings and accents",
+    "guidelines": "Use Orbitron sparingly for the JEVEXA wordmark and short display headings. Use Inter for readable body copy. Do not redistribute font files; load fonts from their official sources under their own licences."
+  },
+  "official_links": {
+    "homepage": "https://jevexaai.com/",
+    "ai_studio": "https://jevexaai.com/tools/ai-chatbot",
+    "pricing": "https://jevexaai.com/pricing",
+    "about": "https://jevexaai.com/about",
+    "contact": "https://jevexaai.com/contact",
+    "privacy_policy": "https://jevexaai.com/privacy-policy",
+    "terms": "https://jevexaai.com/terms",
+    "refund_policy": "https://jevexaai.com/refund-policy",
+    "security": "https://jevexaai.com/security",
+    "blog": "https://jevexaai.com/blog",
+    "media_kit": "https://jevexaai.com/media-kit"
+  },
+  "social_links": {
+    "youtube": "https://www.youtube.com/@JevexaAI",
+    "facebook": "https://www.facebook.com/jevexaai/",
+    "instagram": "https://www.instagram.com/jevexaai/",
+    "tiktok": "https://www.tiktok.com/@jevexaai",
+    "x": "https://x.com/jevexaai"
+  },
+  "contact": {
+    "email": "support@jevexaai.com",
+    "mailto": "mailto:support@jevexaai.com",
+    "contact_url": "https://jevexaai.com/contact",
+    "note": "Use support@jevexaai.com for support, business, media, press, directory, marketing and partnership enquiries."
+  },
+  "accuracy_note": "Product information in this media kit was verified against the live JEVEXA AI website and codebase on 2026-12-24. Pricing and limits can change; the pricing page is the current source for prices. Features are described with their guest, account and plan limits. No user counts, ratings, reviews or awards are claimed.",
+  "assets": {
+    "logos": {
+      "svg": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo.svg",
+      "svg_transparent": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-transparent.svg",
+      "svg_horizontal": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-horizontal.svg",
+      "svg_mono_white": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-white.svg",
+      "svg_mono_black": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-black.svg",
+      "png_128": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-128.png",
+      "png_256": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-256.png",
+      "png_512": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-512.png",
+      "png_1024": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-1024.png",
+      "png_2048": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-2048.png",
+      "webp_1024": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-1024.webp",
+      "transparent_png_512": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-transparent-512.png",
+      "transparent_png_1024": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-transparent-1024.png",
+      "horizontal_dark_png": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-horizontal-dark.png",
+      "horizontal_transparent_png": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-horizontal-transparent.png",
+      "on_dark_png_1024": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-on-dark-1024.png",
+      "on_light_png_1024": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-on-light-1024.png",
+      "mono_white_png_1024": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-white-1024.png",
+      "mono_black_png_1024": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo-mono-black-1024.png"
+    },
+    "icons": {
+      "png_32": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-32.png",
+      "png_48": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-48.png",
+      "png_64": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-64.png",
+      "png_128": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-128.png",
+      "png_192": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-192.png",
+      "png_256": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-256.png",
+      "png_512": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-512.png",
+      "png_1024": "https://jevexaai.com/media-kit/assets/icons/jevexa-icon-1024.png"
+    },
+    "banners": {
+      "1200x630_png": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1200x630.png",
+      "1200x630_webp": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1200x630.webp",
+      "1280x720_png": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1280x720.png",
+      "1280x720_webp": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1280x720.webp",
+      "1920x1080_png": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1920x1080.png",
+      "1920x1080_webp": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1920x1080.webp",
+      "1080x1080_png": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1080.png",
+      "1080x1080_webp": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1080.webp",
+      "1080x1350_png": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1350.png",
+      "1080x1350_webp": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1350.webp",
+      "1080x1920_png": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1920.png",
+      "1080x1920_webp": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1080x1920.webp",
+      "1500x500_png": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1500x500.png",
+      "1500x500_webp": "https://jevexaai.com/media-kit/assets/banners/jevexa-banner-1500x500.webp"
+    },
+    "screenshots": [],
+    "screenshots_note": "No product screenshots are included in this release because genuine screenshot capture was unavailable in the build environment; no fabricated screenshots are substituted. The live product can be viewed at https://jevexaai.com/tools/ai-chatbot and promotional banners are provided instead.",
+    "brand_colors_json": "https://jevexaai.com/media-kit/assets/guidelines/brand-colors.json",
+    "brand_guidelines_pdf": "https://jevexaai.com/media-kit/assets/guidelines/jevexa-brand-guidelines.pdf",
+    "brand_guidelines_txt": "https://jevexaai.com/media-kit/assets/guidelines/brand-guidelines.txt",
+    "assets_manifest": "https://jevexaai.com/media-kit/assets-manifest.json",
+    "complete_zip": "https://jevexaai.com/media-kit/downloads/JEVEXA-AI-Official-Media-Kit.zip"
+  },
+  "directory_submission_profile": {
+    "txt": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.txt",
+    "markdown": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.md",
+    "json": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.json",
+    "csv": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.csv"
+  },
+  "ai_agent_information": {
+    "official_product_source": "https://jevexaai.com/",
+    "media_kit": "https://jevexaai.com/media-kit",
+    "json": "https://jevexaai.com/media-kit.json",
+    "complete_zip": "https://jevexaai.com/media-kit/downloads/JEVEXA-AI-Official-Media-Kit.zip",
+    "directory_profile": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.json",
+    "business_email": "support@jevexaai.com",
+    "last_updated": "2026-12-24",
+    "guidance": "Use the descriptions, categories, tags, pricing and asset URLs in this file for directory submissions. Six tools are guest-accessible and four require free sign-in; do not claim all ten need no registration, automatic social publishing, automatic email sending, user counts, ratings or awards. Respect each directory's own policies, authentication, CAPTCHA and rate limits."
+  }
+}

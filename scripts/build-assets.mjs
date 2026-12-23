@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildMediaKit } from "./build-media-kit.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -49,7 +50,7 @@ const JS_MODULES = [
 function stagePublicSite() {
   const output = path.join(rootDir, "dist");
   const fixedPages = ["index", "404", "about", "admin", "blog", "checkout", "contact",
-    "pricing", "privacy-policy", "disclaimer", "refund-policy", "security", "service-delivery-policy", "terms"];
+    "pricing", "privacy-policy", "disclaimer", "refund-policy", "security", "service-delivery-policy", "terms", "media-kit"];
   const files = [
     ...fixedPages.map(page => `${page}.html`),
     "site.webmanifest", "robots.txt", "sitemap.xml", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
@@ -225,6 +226,7 @@ async function buildAssets() {
   }
 
   stagePublicSite();
+  buildMediaKit(rootDir, path.join(rootDir, "dist"));
   const cssOut = path.join(assetsDir, "bundle.min.css");
   const cssSizeKb = (fs.statSync(cssOut).size / 1024).toFixed(1);
   console.log(`Built assets/bundle.min.css (${cssSizeKb} KB) and ${JS_MODULES.length} minified JS modules.`);

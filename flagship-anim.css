@@ -99,9 +99,9 @@ box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 28px -18px rgba(0,0,0,.85)}
 border:1px solid rgba(139,92,246,.32);box-shadow:0 22px 48px -24px rgba(0,0,0,.9),0 0 30px -16px var(--a);
 transform:perspective(950px) rotateX(var(--jv-rx,0deg)) rotateY(var(--jv-ry,0deg));
 transition:transform .32s var(--e),box-shadow .35s,border-color .3s}
-.tool-launcher-card::before{content:"";position:absolute;z-index:0;width:165%;aspect-ratio:1;left:-32.5%;top:50%;opacity:.5;pointer-events:none;
+.tool-launcher-card::before{content:"";position:absolute;z-index:0;width:165%;aspect-ratio:1;left:-32.5%;top:50%;opacity:.32;pointer-events:none;
 background:conic-gradient(from 0deg,transparent 232deg,var(--a) 282deg,#FFF 306deg,var(--b) 330deg,transparent 360deg);
-transform:translateY(-50%) rotate(0deg);animation:jvBeam 8s linear infinite}
+transform:translateY(-50%) rotate(0deg);animation:jvBeam 14s linear infinite}
 .tool-launcher-card::after{content:"";position:absolute;z-index:0;inset:1.5px;border-radius:18.5px;pointer-events:none;
 background:radial-gradient(300px 180px at 92% -12%,color-mix(in srgb,var(--a) 26%,transparent),transparent 65%),
 radial-gradient(280px 200px at -8% 112%,color-mix(in srgb,var(--b) 18%,transparent),transparent 65%),
@@ -256,9 +256,7 @@ box-shadow:0 34px 76px -30px rgba(0,0,0,.95),0 0 54px -14px rgba(139,92,246,.9),
 .price-card.popular:hover{transform:translateY(-14px) scale(1.035)}}
 @media (hover:hover) and (pointer:fine){.price-card:hover{transform:translateY(-8px) scale(1.015);
 box-shadow:0 36px 72px -30px rgba(0,0,0,.95),0 0 46px -16px rgba(99,102,241,.9)}}
-.price-card.popular::before{content:"";position:absolute;z-index:0;width:170%;aspect-ratio:1;left:-35%;top:50%;padding:0;opacity:1;
-pointer-events:none;-webkit-mask:none;mask:none;transform:translateY(-50%) rotate(0deg);animation:jvBeam 6.5s linear infinite;
-background:conic-gradient(from 0deg,rgba(139,92,246,.55),transparent 70deg,transparent 210deg,#22D3EE 262deg,#FFF 292deg,#8B5CF6 326deg,rgba(139,92,246,.55) 360deg)}
+.price-card.popular::before{content:"";position:absolute;z-index:0;inset:0;width:auto;height:auto;padding:1.5px;border-radius:inherit;opacity:1;pointer-events:none;transform:none;animation:none;background:linear-gradient(140deg,#8B5CF6,#315BFF 45%,#22D3EE 80%,#A855F7);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
 .price-card.popular::after{content:"";position:absolute;z-index:0;inset:1.5px;width:auto;height:auto;transform:none;transition:none;pointer-events:none;
 border-radius:calc(var(--jv-radius-lg,26px) - 1.5px);box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
 background:radial-gradient(340px 200px at 50% -12%,rgba(139,92,246,.34),transparent 66%),

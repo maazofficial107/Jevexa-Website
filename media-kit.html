@@ -187,7 +187,8 @@
 .mk li{margin:5px 0}
 @media (max-width:640px){.mk-nav{top:0;position:static}.mk section{scroll-margin-top:16px}.mk-hero{padding-top:42px}}
 @media (prefers-reduced-motion:reduce){.mk *{transition:none!important;scroll-behavior:auto!important}}
-@media print{.mk-top,.mk-nav,.mk-btn{display:none}.mk{background:#fff;color:#111}.mk h1,.mk h2,.mk h3,.mk-value{color:#111}}
+.mk section{content-visibility:auto;contain-intrinsic-size:auto 2500px}
+@media print{.mk section{content-visibility:visible}.mk-top,.mk-nav,.mk-btn{display:none}.mk{background:#fff;color:#111}.mk h1,.mk h2,.mk h3,.mk-value{color:#111}}
 </style>
 </head>
 <body class="mk">

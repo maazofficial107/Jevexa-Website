@@ -168,6 +168,7 @@ test("media kit font loading cannot swap-shift the page (CLS guard)", () => {
   assert.ok(page.includes('rel="stylesheet" media="print" fetchpriority="low"'),
             "font CSS loads async, not render-blocking");
   assert.ok(page.includes("<noscript>"), "noscript font fallback");
+  assert.ok(page.includes("content-visibility:auto"), "offscreen sections skip layout (TBT)");
   for (const family of ["Orbitron", "Inter", "Space+Grotesk"]) {
     assert.ok(page.includes(`family=${family}`), family);
   }

@@ -1,12 +1,21 @@
 // The Worker and composer use this same function. Only a successful execution
 // supplies billable actions. Estimates never reserve or deduct credits.
 // Rates/add-ons derive from platform-config.mjs (single source of truth);
-// values are unchanged: Core 1 / Pro 2.5 / Deep 8 / Deep Ultra 8,
+// values: Jevexa Core 1 / Pro 2.5 / Max 5 / Ultra 8 (activated 2026-12-25),
 // search +2, image +2, document +1.
 import {
   ACTIVE_ENGINES, ACTIVE_THINKING, CREDIT_FORMULA, DB_PLAN_ALIASES,
-  planAllows, reserveThinkingTokens
+  LEGACY_ENGINE_IDS, planAllows, reserveThinkingTokens
 } from "./platform-config.mjs";
+
+// Tier keys (lite/pro/max/ultra), current engine ids (jevexa_*) and legacy
+// pre-r69 engine ids (core/deep/deep-ultra) all resolve to one tier, so an
+// old saved preference can never silently bill at the Core rate.
+const resolveTier = tier => {
+  const canonical = LEGACY_ENGINE_IDS[tier] || tier;
+  const engine = ACTIVE_ENGINES.find(e => e.tier === canonical || e.id === canonical);
+  return engine ? engine.tier : "lite";
+};
 
 export const rates = Object.freeze(Object.fromEntries(
   ACTIVE_ENGINES.map(engine => [engine.tier, engine.multiplier])
@@ -37,7 +46,7 @@ export const thinkingCeilings = Object.freeze(Object.fromEntries(
 export function computeCreditsExact(tokens, tier = "lite", addOnCredits = 0) {
   const safeTokens = count(tokens);
   const safeAddOns = count(addOnCredits);
-  const multTenths = Object.hasOwn(rateTenths, tier) ? rateTenths[tier] : rateTenths.lite;
+  const multTenths = rateTenths[resolveTier(tier)];
   // (tokens / 1000) * (multTenths / 10) * 100 hundredths = (tokens * multTenths) / 100 hundredths.
   const numerator = BigInt(safeTokens) * multTenths;
   const tokenHundredths = (numerator + 50n) / 100n;
@@ -52,7 +61,7 @@ export const estimateTokens = (...parts) => Math.ceil(parts.reduce((n, text) => 
 // 0.10 minimum (the minimum applies to a whole successful run, not to a
 // component of an estimate).
 function tokenCredits(tokens, tier) {
-  const multTenths = Object.hasOwn(rateTenths, tier) ? rateTenths[tier] : rateTenths.lite;
+  const multTenths = rateTenths[resolveTier(tier)];
   return Number((BigInt(count(tokens)) * multTenths + 50n) / 100n) / 100;
 }
 
@@ -74,7 +83,7 @@ function tokenCredits(tokens, tier) {
  * - `low`: input (+ grounding) tokens plus search/attachment add-ons,
  *   with the 0.10 minimum — the cheapest successful outcome.
  * - `high`: low's tokens plus the engine's full maxOutputTokens
- *   (Core 550 / Pro 1000 / Deep 1600 / Deep Ultra 2400) plus the
+ *   (Core 550 / Pro 1000 / Max 1600 / Ultra 2400) plus the
  *   reasoning allowance for `thinkingLevel` (reserveThinkingTokens:
  *   Instant 0 / Low 512 / Medium 1536 / High 3072 / Maximum 6144),
  *   plus the same add-ons and minimum.
@@ -90,7 +99,7 @@ export function generationRange({
   tier = "lite", thinkingLevel = "instant", inputTokens = 0,
   attachments = [], webSearch = false, groundingTokens = 0, queries = 0
 } = {}) {
-  const engine = ACTIVE_ENGINES.find(e => e.tier === tier || e.id === tier) || ACTIVE_ENGINES[0];
+  const engine = ACTIVE_ENGINES.find(e => e.tier === resolveTier(tier)) || ACTIVE_ENGINES[0];
   const searchQueries = count(queries) || (webSearch ? 1 : 0);
   const searchCredits = searchQueries * addOns.search;
   const attachmentCredits = getAttachmentSurcharge(Array.isArray(attachments) ? attachments : []);
@@ -120,7 +129,7 @@ export function calculateUsageCredits({
   totalTokens = null, thinkingTokens = 0, reasoningIncluded = false, inputText = "", outputText = "",
   attachments = [], searches = 0, generatedImages = 0, documents = 0, executed = true
 } = {}) {
-  const modelMultiplier = Object.hasOwn(rates, tier) ? rates[tier] : rates.lite;
+  const modelMultiplier = rates[resolveTier(tier)];
   const pair = count(promptTokens) === promptTokens && count(completionTokens) === completionTokens;
   // Provider totals include reasoning. OpenAI-compatible completion counts
   // already include it, while Gemini reports separate candidate and thought counts.

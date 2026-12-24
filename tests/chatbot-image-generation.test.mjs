@@ -739,7 +739,7 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     assert.equal(finalState.imgSrc, samplePngDataUrl);
     assert.equal(finalState.hasDlBtn, true, "Download button must render below generated image");
     assert.equal(finalState.noBubbleReceipt, true, "No .chat-credit-receipt inside assistant bubble");
-    assert.match(finalState.statusText, /Core Engine\s+Used credit:\s*3\s+Remaining credit:\s*97/);
+    assert.match(finalState.statusText, /Jevexa Core\s+Used credit:\s*3\s+Remaining credit:\s*97/);
     assert.equal(finalState.inputDisabled, false);
     assert.equal(finalState.sendDisabled, false);
 

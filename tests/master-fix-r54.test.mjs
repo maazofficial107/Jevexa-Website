@@ -16,10 +16,11 @@ const baseEnv = {
   ...verification
 };
 
-test("r54 F1: Lite never advertised with Deep Reasoning; Max example truthful", () => {
+test("r54 F1: Lite never advertised with Jevexa Max/Ultra; usage examples truthful", () => {
   for (const html of [index, pricing]) {
-    assert.doesNotMatch(html, /125 on Deep Reasoning/);
-    assert.match(html, /Deep Reasoning \(8\.0x\) is Max\/Ultra only: Max's 7,500 credits\/month = about 937/);
+    assert.doesNotMatch(html, /Deep Reasoning/);
+    assert.match(html, /Jevexa Max \(5\.0x\) starts on Pro: Pro's 3,500 credits\/month = about 700/);
+    assert.match(html, /Jevexa Ultra \(8\.0x\) starts on Max: Max's 7,500 credits\/month = about 937/);
   }
 });
 
@@ -135,5 +136,5 @@ test("r54 F8/F11/F13/F14: migration guards, data flags, admin revenue, CSP", () 
   assert.doesNotMatch(read("_headers"), /unpkg\.com/);
   assert.match(pricing, /favicon-16x16\.png/);
   assert.match(pricing, /Prices are charged in USD\. PKR figures are estimates at ~280 PKR\/USD/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r68-20261225"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r69-20261225"/);
 });

@@ -45,6 +45,8 @@ test("r57 honest labels preserved, no invented models", () => {
   for (const label of ["Plan an App", "Design an Agent", "Engines &amp; Models", "Chat Tools"])
     assert.ok(index.includes(label), label);
   assert.doesNotMatch(index, /ChatGPT v4|Zyricon|Image Generator|AI Presentation/);
-  assert.match(index, /Core Engine \(1\.0x\)/);
-  assert.match(index, /Deep Reasoning \(8\.0x\)/);
+  assert.match(index, /Jevexa Core \(1\.0x\)/);
+  assert.match(index, /Jevexa Max \(5\.0x\)/);
+  assert.match(index, /Jevexa Ultra \(8\.0x\)/);
+  assert.doesNotMatch(index, /Deep Reasoning/);
 });

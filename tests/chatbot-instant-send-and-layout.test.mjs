@@ -188,14 +188,14 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         res.write(`event: status\ndata: ${JSON.stringify({ phase: "thinking" })}\n\n`);
         setTimeout(() => {
           res.write(`event: token\ndata: ${JSON.stringify({ text: "Slow stream survived." })}\n\n`);
-          res.write(`event: done\ndata: ${JSON.stringify({ reply: "Slow stream survived.", tier: "lite", creditsUsed: 0.1, remainingCredits: currentBalance, modelName: "Core Engine" })}\n\n`);
+          res.write(`event: done\ndata: ${JSON.stringify({ reply: "Slow stream survived.", tier: "lite", creditsUsed: 0.1, remainingCredits: currentBalance, modelName: "Jevexa Core" })}\n\n`);
           res.end();
         }, 1200);
         return;
       }
       setTimeout(() => {
         res.write(`event: token\ndata: ${JSON.stringify({ text: "Instant reply." })}\n\n`);
-        res.write(`event: done\ndata: ${JSON.stringify({ reply: "Instant reply.", tier: "lite", creditsUsed: 0.1, remainingCredits: currentBalance, modelName: "Core Engine" })}\n\n`);
+        res.write(`event: done\ndata: ${JSON.stringify({ reply: "Instant reply.", tier: "lite", creditsUsed: 0.1, remainingCredits: currentBalance, modelName: "Jevexa Core" })}\n\n`);
         // A proxy may keep the transport open after the final SSE event.
         // The composer must be available before this delayed EOF.
         const close = setTimeout(() => res.end(), 1500);
@@ -382,7 +382,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.match(studio.research, /Research/);
     assert.equal(studio.anchored, true);
     assert.equal(studio.tier, 'pro');
-    assert.match(studio.selected, /Pro Engine/);
+    assert.match(studio.selected, /Jevexa Pro/);
     assert.match(studio.mirror, /Jevexa Pro/);
 
     // 2. Signed-in instant optimistic send, Shift+Enter, IME guard, double-submit guard

@@ -18,14 +18,16 @@ test("pricing: no stale rounded-from annual values; $278/$470 stand", () => {
   }
 });
 
-test("naming: active engines are Core/Pro/Deep Reasoning, staged Jevexa Max untouched", () => {
+test("naming: active engines are Jevexa Core/Pro/Max/Ultra (r69 four-engine)", () => {
   assert.match(workerCode, /lite: "Jevexa Core"/);
-  assert.match(workerCode, /max: "Jevexa Deep Reasoning"/);
-  assert.doesNotMatch(workerCode, /: "Jevexa Max"|: "Jevexa Lite"/);
-  assert.doesNotMatch(read("index.html"), /Jevexa Max|Jevexa Lite/);
+  assert.match(workerCode, /max: "Jevexa Max"/);
+  assert.match(workerCode, /ultra: "Jevexa Ultra"/);
+  assert.doesNotMatch(workerCode, /Jevexa Deep Reasoning|: "Jevexa Lite"/);
+  assert.match(read("index.html"), /Jevexa Max \(5\.0x\)/);
+  assert.doesNotMatch(read("index.html"), /Deep Reasoning/);
   const target = read("platform-target.mjs");
   assert.match(target, /name: "Jevexa Max", multiplier: 5/);
-  assert.match(read("platform-config.mjs"), /targetArchitecture: false/);
+  assert.match(read("platform-config.mjs"), /targetArchitecture: true/);
 });
 
 test("reserve hold: safety factor, grounding allowance, multi-query search hold", () => {
@@ -75,7 +77,7 @@ test("service-key validation rejects anon JWT and publishable keys, accepts sb_s
       const res = await health({ ...base, SUPABASE_SERVICE_ROLE_KEY: good });
       const body = await res.json();
       assert.equal(body.database, "ok");
-      assert.equal(body.targetArchitectureEnabled, false);
+      assert.equal(body.targetArchitectureEnabled, true);
     }
   } finally {
     globalThis.fetch = originalFetch;

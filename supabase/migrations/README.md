@@ -51,6 +51,7 @@ Rules that apply everywhere:
 | 25 | `20261224000400` | `supabase/migrations/20261224000400_polar_cycle_grants.sql` | P1-01: per-cycle grant tracking (`cycle_granted`/`cycle_reversed`/`cycle_usage_baseline`) so upgrade differences expire at reset |
 | 26 | `20261224000500` | `supabase/migrations/20261224000500_provider_finance_ledger.sql` | Durable provider-attempt finance ledger for margin reconciliation (counts/costs/unit-price snapshot only, RLS on, service_role only); Worker write path flagged `FINANCE_LEDGER_WRITE_ENABLED` (default off), compatible before/after |
 | 27 | `20261224000600` | `supabase/migrations/20261224000600_web_search_claim_release.sql` | Web-search daily claim release RPC (`jevexa_web_search_release`, exact claim id + settled-search guard, service_role only) so a definitively failed/non-grounded request does not burn a daily search slot; prepared for owner approval, Worker compatible before/after (missing RPC = release unavailable, request unaffected) |
+| 28 | `20261225000100` | `supabase/migrations/20261225000100_four_engine_activation.sql` | Four-engine activation (owner instruction 2026-12-25): ai_chat_max rate 8.00 -> 5.00 (Jevexa Max 5.0x, Pro+), Jevexa Ultra 8.0x from Max, platform config four-engine-v1 enabled; owner applies manually |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -159,7 +160,7 @@ Before applying any migration to production:
 ## Verification after applying
 
 ```sql
--- Ledger: expect 27 rows ending at 20261224000600 after a full install.
+-- Ledger: expect 28 rows ending at 20261225000100 after a full install.
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 

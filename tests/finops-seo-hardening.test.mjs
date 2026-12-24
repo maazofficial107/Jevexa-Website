@@ -110,7 +110,7 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
   }
 });
 
-test("FinOps: Flagship 8.0x multiplier & Maximum locked below Ultra, High allowed on Max", async () => {
+test("FinOps: Jevexa Max 5.0x multiplier & Maximum locked below Ultra, High allowed on Max", async () => {
   const originalFetch = globalThis.fetch;
   let capturedModel = "";
   globalThis.fetch = async (input, options = {}) => {
@@ -120,10 +120,15 @@ test("FinOps: Flagship 8.0x multiplier & Maximum locked below Ultra, High allowe
     return Response.json({});
   };
   try {
-    const blockedRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "max" }), baseEnv);
+    // r69: Pro plan unlocks Jevexa Max tier, but Maximum reasoning stays
+    // Ultra-only; a forged Jevexa Ultra tier from Pro is still rejected.
+    const blockedRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "max" }, { "Idempotency-Key": "00000000-0000-4000-8000-000000000097" }), baseEnv);
     assert.equal(blockedRes.status, 403);
     const blockedData = await blockedRes.json();
-    assert.equal(blockedData.code, "tier_required");
+    assert.equal(blockedData.code, "thinking_level_required");
+    const forgedRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "ultra", thinkingLevel: "high" }, { "Idempotency-Key": "00000000-0000-4000-8000-000000000098" }), baseEnv);
+    assert.equal(forgedRes.status, 403);
+    assert.equal((await forgedRes.json()).code, "tier_required");
 
     globalThis.fetch = async (input, options = {}) => {
       const url = new URL(input);
@@ -134,8 +139,8 @@ test("FinOps: Flagship 8.0x multiplier & Maximum locked below Ultra, High allowe
         return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 18, balance: 21982 });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-        assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 8);
-        return Response.json({ ok: true, charged_credits: 8, balance: 21992 });
+        assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 5);
+        return Response.json({ ok: true, charged_credits: 5, balance: 21992 });
       }
       if (url.hostname === "generativelanguage.googleapis.com") {
         capturedModel = url.pathname;
@@ -147,13 +152,13 @@ test("FinOps: Flagship 8.0x multiplier & Maximum locked below Ultra, High allowe
       return Response.json({});
     };
 
-    const maxRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "high" }), baseEnv);
+    const maxRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "high" }, { "Idempotency-Key": "00000000-0000-4000-8000-000000000096" }), baseEnv);
     assert.equal(maxRes.status, 200);
     const maxData = await maxRes.json();
     assert.match(capturedModel, /gemini-4-carbon/);
-    assert.equal(maxData.modelMultiplier, 8.0);
+    assert.equal(maxData.modelMultiplier, 5.0);
     assert.equal(maxData.thinkingTokens, 500);
-    assert.equal(maxData.creditsCharged, 8);
+    assert.equal(maxData.creditsCharged, 5);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -289,14 +294,14 @@ test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier p
     assert.match(html, /7,500/);
     assert.match(html, /15,000/);
     assert.match(html, /20%/);
-    assert.match(html, /Fast \/ Core Engine/);
-    assert.match(html, /Pro Engine/);
-    assert.match(html, /Deep Reasoning/);
+    assert.match(html, /Jevexa Core/);
+    assert.match(html, /Jevexa Pro/);
+    assert.match(html, /Jevexa Max \(5\.0x\)/);
   }
 
-  // Max vs Ultra differentiation without duplicate 8.0x clutter in selector
-  assert.match(indexHtml, /data-value="max"[^>]*data-label="Deep Reasoning \(8\.0x\)"/);
-  assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Deep Reasoning \(8\.0x\) · Ultra"/);
+  // Four-engine selector: Jevexa Max 5.0x (Pro+) vs Jevexa Ultra 8.0x (Max+)
+  assert.match(indexHtml, /data-value="max"[^>]*data-label="Jevexa Max \(5\.0x\)"/);
+  assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Jevexa Ultra \(8\.0x\)"/);
 
   // Interactive Web Search toggle wiring, clean label, lock/active pill, composer dock, and upgrade modal gating
   assert.match(indexHtml, /id="chatWebSearchBtn"[^>]*aria-pressed="false"[^>]*aria-disabled="false"[^>]*data-locked="true"/);

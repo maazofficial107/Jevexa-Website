@@ -111,7 +111,7 @@ function planAllowsLocal(planKey, minPlan) {
  * staged-disabled; the flag is passed in so tests can exercise the
  * enabled matrix without flipping production.
  */
-export function authorizeTargetCombination({ plan = "free", engineId, reasoningId, enabled = false } = {}) {
+export function authorizeTargetCombination({ plan = "free", engineId, reasoningId, enabled = true } = {}) {
   const engine = TARGET_ENGINES.find(e => e.id === engineId);
   const reasoning = TARGET_REASONING.find(r => r.id === reasoningId);
   if (!engine || !reasoning) return { allowed: false, reason: "unknown" };
@@ -135,7 +135,7 @@ export function targetEntitlementAllows(plan, engineId, reasoningId) {
 
 export const TARGET_CONFIG = /* @__PURE__ */ Object.freeze({
   version: TARGET_CONFIG_VERSION,
-  enabled: false,
+  enabled: true,
   plans: PLANS_TRUTH,
   packs: BOOST_PACKS,
   engines: TARGET_ENGINES,

@@ -39,11 +39,11 @@ function sqlExactCredits(tokens, rateTenths, addOns = 0) {
   return Number(total < 10n ? 10n : total) / 100;
 }
 
-test("CR-01: exact integer-scaled credit rounding matches PostgreSQL numeric across Core, Pro, and Deep Reasoning boundaries", () => {
+test("CR-01: exact integer-scaled credit rounding matches PostgreSQL numeric across Core, Pro, Max and Ultra boundaries", () => {
   const tiers = [
     ["lite", 10],
     ["pro", 25],
-    ["max", 80],
+    ["max", 50],
     ["ultra", 80]
   ];
   const boundaryTokens = [

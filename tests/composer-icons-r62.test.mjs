@@ -36,6 +36,6 @@ test("r62 icons.css defines previously missing glyphs", () => {
 
 test("r62 welcome chips compact on short windows + asset version", () => {
   assert.match(css, /@media\(max-height:980px\)\{\s*#chatEmptyState\{padding-top/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r68-20261225"/);
-  assert.ok(index.includes("r68-20261225"));
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r69-20261225"/);
+  assert.ok(index.includes("r69-20261225"));
 });

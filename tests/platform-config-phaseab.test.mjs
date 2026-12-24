@@ -33,38 +33,36 @@ test("active commercial values unchanged (annual $278/$470, credits, boost)", ()
     Object.values(BOOST_PACKS).map(p => [p.cents, p.credits]),
     [[500, 750], [1000, 2000], [2500, 5500]]
   );
-  assert.deepEqual({ ...rates }, { lite: 1, pro: 2.5, max: 8, ultra: 8 });
+  assert.deepEqual({ ...rates }, { lite: 1, pro: 2.5, max: 5, ultra: 8 });
   assert.deepEqual({ ...addOns }, { search: 2, image: 2, document: 1 });
   assert.equal(CREDIT_FORMULA.tokensPerCreditAt1x, 1000);
   assert.equal(CREDIT_FORMULA.minimumSuccessfulCredits, 0.1);
   assert.equal(CREDIT_FORMULA.failedRequestCredits, 0);
 });
 
-test("target architecture staged disabled, never publicly available", () => {
-  assert.equal(FEATURE_FLAGS.targetArchitecture, false);
+test("target architecture activated r69, rollback flag still rejects when off", () => {
+  assert.equal(FEATURE_FLAGS.targetArchitecture, true);
   const pub = publicPlatformConfig();
-  assert.equal(pub.targetArchitectureEnabled, false);
+  assert.equal(pub.targetArchitectureEnabled, true);
   assert.equal(pub.version, CONFIG_VERSION);
-  // Public config contains active engines only — no staged ids/multipliers.
-  assert.deepEqual(pub.engines.map(e => e.multiplier), [1, 2.5, 8, 8]);
-  const pubJson = JSON.stringify(pub);
-  for (const staged of ["jevexa_max", "jevexa_ultra"]) {
-    assert.ok(!pubJson.includes(staged), `staged ${staged} leaked to public config`);
-  }
-  // Backend rejects every staged combination while flag is off.
+  // Public config exposes the four active engines incl. Jevexa Max 5x.
+  assert.deepEqual(pub.engines.map(e => e.multiplier), [1, 2.5, 5, 8]);
+  assert.deepEqual(pub.engines.map(e => e.id),
+    ["jevexa_core", "jevexa_pro", "jevexa_max", "jevexa_ultra"]);
+  // Rollback path: with the flag passed off, every combination rejects.
   for (const plan of PLAN_ORDER) {
     for (const engine of TARGET_ENGINES) {
       for (const reasoning of TARGET_REASONING) {
         const verdict = authorizeTargetCombination({
           plan, engineId: engine.id, reasoningId: reasoning.id,
-          enabled: FEATURE_FLAGS.targetArchitecture
+          enabled: false
         });
         assert.equal(verdict.allowed, false);
         assert.equal(verdict.reason, "staged-disabled");
       }
     }
   }
-  // Enabled-matrix logic (flag passed in, production stays off):
+  // Enabled-matrix logic (production flag is on since r69):
   assert.equal(authorizeTargetCombination({ plan: "ultra", engineId: "jevexa_ultra", reasoningId: "maximum", enabled: true }).allowed, true);
   assert.equal(authorizeTargetCombination({ plan: "max", engineId: "jevexa_ultra", reasoningId: "maximum", enabled: true }).reason, "subscription-locked");
   assert.equal(authorizeTargetCombination({ plan: "ultra", engineId: "jevexa_core", reasoningId: "maximum", enabled: true }).reason, "engine-incompatible");
@@ -137,7 +135,7 @@ test("staged reasoning levels genuinely differ (High != Maximum params)", () => 
   }
 });
 
-test("active gates: engines unchanged, reasoning Instant..Maximum by plan (r64)", () => {
+test("active gates: four engines, reasoning Instant..Maximum by plan (r64+r69)", () => {
   const allowed = (plan, engineId, thinkingId) =>
     authorizeCombination({ plan, engineId, reasoningId: thinkingId }).allowed;
   assert.equal(allowed("free", "core", "instant"), true);
@@ -148,7 +146,9 @@ test("active gates: engines unchanged, reasoning Instant..Maximum by plan (r64)"
   assert.equal(allowed("lite", "pro", "high"), false);
   assert.equal(allowed("pro", "pro", "high"), true);
   assert.equal(allowed("pro", "pro", "maximum"), false);
-  assert.equal(allowed("pro", "deep", "high"), false);
+  assert.equal(allowed("pro", "deep", "high"), true); // legacy deep = Jevexa Max, Pro+ since r69
+  assert.equal(allowed("lite", "jevexa_max", "medium"), false);
+  assert.equal(allowed("pro", "jevexa_ultra", "high"), false);
   assert.equal(allowed("max", "deep", "high"), true);
   assert.equal(allowed("max", "deep", "maximum"), false);
   assert.equal(allowed("ultra", "deep-ultra", "maximum"), true);
@@ -193,7 +193,7 @@ test("credit formula examples for all multipliers incl. staged 5x", () => {
   // Active tiers agree with credit-policy exact computation.
   assert.equal(computeCreditsExact(1000, "lite"), 1);
   assert.equal(computeCreditsExact(1000, "pro"), 2.5);
-  assert.equal(computeCreditsExact(1000, "max"), 8);
+  assert.equal(computeCreditsExact(1000, "max"), 5);
   assert.equal(computeCreditsExact(1000, "ultra"), 8);
 });
 
@@ -253,5 +253,5 @@ test("legacy scan: no 500-token conversion, no active 3x/18x multipliers", () =>
     assert.ok(![3, 18].includes(engine.multiplier));
   }
   assert.deepEqual(TARGET_ENGINES.map(e => e.multiplier), [1, 2.5, 5, 8]);
-  assert.deepEqual(ACTIVE_ENGINES.map(e => e.multiplier), [1, 2.5, 8, 8]);
+  assert.deepEqual(ACTIVE_ENGINES.map(e => e.multiplier), [1, 2.5, 5, 8]);
 });

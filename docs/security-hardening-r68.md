@@ -23,7 +23,15 @@ Staged sequence (owner DNS step, one change at a time, screenshot-verified):
 3. Then `p=quarantine; pct=25`, monitor, raise to `pct=100`.
 4. Only after a clean quarantine period: `p=reject`.
 
-No DNS was changed in r68.
+UPDATE r69 (2026-12-25, owner authorised all-to-all fixes): step 1 applied
+via Cloudflare API and verified live by DNS-over-HTTPS:
+`_dmarc.jevexaai.com` is now
+`v=DMARC1; p=none; rua=mailto:support@jevexaai.com; fo=1`.
+Policy is unchanged (p=none), so no mail flow can break; aggregate reports
+now arrive at support@ (Cloudflare Email Routing MX). Policy tightening
+(steps 2-4) still waits for report review + Resend DKIM publication —
+no `resend._domainkey` or `send.` records exist yet, so quarantine/reject
+today could drop legitimate Resend-sent mail.
 
 ## 2. CSP `unsafe-inline` (script-src and style-src)
 
@@ -38,8 +46,11 @@ Safe path:
    bundles (pricing toggle first), keeping behaviour identical.
 2. Move the critical inline `<style>` block into `critical.css` (already
    bundled) and replace inline `style=` attributes with classes page by page.
-3. Add `Content-Security-Policy-Report-Only` without `'unsafe-inline'` and
-   collect violations until clean.
+3. DONE in r69: `Content-Security-Policy-Report-Only` without
+   `'unsafe-inline'` is served by the worker and `_headers` (report-only
+   cannot break pages). Inline executable scripts confirmed on index (2),
+   pricing, contact, media-kit and admin (41KB) — enforcing removal waits
+   for steps 1-2.
 4. Then drop `'unsafe-inline'` from the enforcing policy in `_headers`
    (and the worker header mirror, if any), retest every page + checkout.
 

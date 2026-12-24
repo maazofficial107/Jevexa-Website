@@ -3,17 +3,16 @@
  * 2026-12-24). Two configurations live here:
  *
  *  - ACTIVE_CONFIG: the production truth customers are billed/entitled by
- *    today (3 engines Core 1x / Pro 2.5x / Deep Reasoning 8x, annual
+ *    today (4 engines Jevexa Core 1x / Pro 2.5x / Max 5x / Ultra 8x, annual
  *    Max $278 / Ultra $470). Reasoning levels Instant/Low/Medium/High/
  *    Maximum were promoted from the staged target into ACTIVE on
- *    2026-12-24 (r64) by owner authorization, decoupled from the
- *    four-engine flag, which stays disabled.
- *  - TARGET_CONFIG: the approved 4-engine / 5-reasoning architecture, STAGED
- *    behind FEATURE_FLAGS.targetArchitecture = false. It is never exposed to
- *    the public frontend as available, and the backend rejects staged
- *    engine/reasoning identifiers while the flag is off. Activation requires
- *    verified model mapping + provider pricing + funded accounts + owner
- *    commercial approval (see Phase A+B report).
+ *    2026-12-24 (r64) by owner authorization. The four-engine target was
+ *    ACTIVATED into ACTIVE on 2026-12-25 (r69) by explicit owner
+ *    instruction; FEATURE_FLAGS.targetArchitecture = true.
+ *  - TARGET_CONFIG (platform-target.mjs): the same approved 4-engine /
+ *    5-reasoning architecture, kept as the entitlement/compatibility
+ *    reference. Setting the flag false is the rollback switch: the backend
+ *    then rejects jevexa_* engine identifiers again (see FEATURE_FLAGS).
  *
  * Plan prices/credits come from studio-truth.mjs (PLANS_TRUTH/BOOST_PACKS);
  * this module adds engines, reasoning, permissions, compatibility, credit
@@ -23,13 +22,15 @@
  */
 import { PLANS_TRUTH, BOOST_PACKS } from "./studio-truth.mjs";
 
-export const CONFIG_VERSION = "2026-12-24.phaseab-active-v1";
+export const CONFIG_VERSION = "2026-12-25.four-engine-v1";
 export const TARGET_CONFIG_VERSION = "2026-12-24.phaseab-target-v1-staged";
 
 export const FEATURE_FLAGS = Object.freeze({
-  // Staged 4-engine / 5-reasoning architecture. MUST stay false until the
-  // activation gates in the Phase A+B report are all verified.
-  targetArchitecture: false
+  // Four-engine architecture ACTIVATED 2026-12-25 by explicit owner
+  // instruction ("model ka update karwaya tha but ni huwa"). Rollback:
+  // set false + revert ACTIVE_ENGINES/ceiling below and re-apply the
+  // previous service-pricing rate (migration 20261225000100 documents it).
+  targetArchitecture: true
 });
 
 export const PLAN_ORDER = Object.freeze(["free", "lite", "pro", "max", "ultra"]);
@@ -61,21 +62,21 @@ export const CREDIT_FORMULA = Object.freeze({
  */
 export const ACTIVE_ENGINES = Object.freeze([
   Object.freeze({
-    id: "core", tier: "lite", name: "Core Engine", display: "Core Engine (1.0x)",
+    id: "jevexa_core", tier: "lite", name: "Jevexa Core", display: "Jevexa Core (1.0x)",
     multiplier: 1, minPlan: "free", maxOutputTokens: 550, service: "ai_chat"
   }),
   Object.freeze({
-    id: "pro", tier: "pro", name: "Pro Engine", display: "Pro Engine (2.5x)",
+    id: "jevexa_pro", tier: "pro", name: "Jevexa Pro", display: "Jevexa Pro (2.5x)",
     multiplier: 2.5, minPlan: "lite", maxOutputTokens: 1000, service: "ai_chat_pro"
   }),
   Object.freeze({
-    id: "deep", tier: "max", name: "Deep Reasoning", display: "Deep Reasoning (8.0x)",
-    multiplier: 8, minPlan: "max", maxOutputTokens: 1600, service: "ai_chat_max"
+    id: "jevexa_max", tier: "max", name: "Jevexa Max", display: "Jevexa Max (5.0x)",
+    multiplier: 5, minPlan: "pro", maxOutputTokens: 1600, service: "ai_chat_max"
   }),
   Object.freeze({
-    id: "deep-ultra", tier: "ultra", name: "Deep Reasoning Ultra",
-    display: "Deep Reasoning (8.0x) · Ultra",
-    multiplier: 8, minPlan: "ultra", maxOutputTokens: 2400, service: "ai_chat_ultra"
+    id: "jevexa_ultra", tier: "ultra", name: "Jevexa Ultra",
+    display: "Jevexa Ultra (8.0x)",
+    multiplier: 8, minPlan: "max", maxOutputTokens: 2400, service: "ai_chat_ultra"
   })
 ]);
 
@@ -108,8 +109,8 @@ export function canonicalThinking(levelId) {
 
 // Highest active chat tier each plan may select (existing ACCOUNT_PLAN_TIER).
 export const ACTIVE_PLAN_TIER_CEILING = Object.freeze({
-  free: "lite", starter: "pro", lite: "pro", pro: "pro",
-  business: "max", max: "max", ultra: "ultra"
+  free: "lite", starter: "pro", lite: "pro", pro: "max",
+  business: "ultra", max: "ultra", ultra: "ultra"
 });
 
 const planRank = plan => PLAN_ORDER.indexOf(canonicalPlan(plan));
@@ -147,8 +148,15 @@ export function publicPlatformConfig() {
  * production configuration. Staged target combinations are authorized via
  * authorizeTargetCombination in platform-target.mjs (server-only).
  */
+// Pre-r69 engine ids (saved preferences / old API clients) resolve to the
+// same internal tiers; entitlement checks below still apply in full.
+export const LEGACY_ENGINE_IDS = Object.freeze({
+  core: "jevexa_core", deep: "jevexa_max", "deep-ultra": "jevexa_ultra"
+});
+
 export function authorizeCombination({ plan = "free", engineId, reasoningId } = {}) {
-  const engine = ACTIVE_ENGINES.find(e => e.id === engineId || e.tier === engineId);
+  const canonicalId = LEGACY_ENGINE_IDS[engineId] || engineId;
+  const engine = ACTIVE_ENGINES.find(e => e.id === canonicalId || e.tier === canonicalId);
   const thinking = ACTIVE_THINKING.find(t => t.id === canonicalThinking(reasoningId));
   if (!engine || !thinking) return { allowed: false, reason: "unknown" };
   if (!planAllows(plan, engine.minPlan) || !planAllows(plan, thinking.minPlan)) {

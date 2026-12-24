@@ -20,7 +20,7 @@ const MATRIX = {
   max: ["instant", "low", "medium", "high"],
   ultra: ["instant", "low", "medium", "high", "maximum"]
 };
-const ENGINE_FOR_PLAN = { free: "core", lite: "pro", pro: "pro", max: "deep", ultra: "deep-ultra" };
+const ENGINE_FOR_PLAN = { free: "jevexa_core", lite: "jevexa_pro", pro: "jevexa_max", max: "jevexa_ultra", ultra: "jevexa_ultra" };
 
 test("r64 plan-wise reasoning matrix (backend authorization)", () => {
   for (const [plan, allowedLevels] of Object.entries(MATRIX)) {
@@ -33,9 +33,9 @@ test("r64 plan-wise reasoning matrix (backend authorization)", () => {
     }
   }
   // DB plan aliases follow the same matrix.
-  assert.equal(authorizeCombination({ plan: "starter", engineId: "pro", reasoningId: "medium" }).allowed, true);
-  assert.equal(authorizeCombination({ plan: "starter", engineId: "pro", reasoningId: "high" }).allowed, false);
-  assert.equal(authorizeCombination({ plan: "business", engineId: "deep", reasoningId: "maximum" }).allowed, false);
+  assert.equal(authorizeCombination({ plan: "starter", engineId: "jevexa_pro", reasoningId: "medium" }).allowed, true);
+  assert.equal(authorizeCombination({ plan: "starter", engineId: "jevexa_pro", reasoningId: "high" }).allowed, false);
+  assert.equal(authorizeCombination({ plan: "business", engineId: "jevexa_ultra", reasoningId: "maximum" }).allowed, false);
 });
 
 test("r64 legacy aliases canonicalize (saved prefs / old API ids)", () => {
@@ -74,9 +74,9 @@ test("r64 server gate: forged locked level 403, no silent downgrade", () => {
   assert.doesNotMatch(worker, /Force thinking = OFF on Free and Lite/);
   assert.doesNotMatch(worker, /reasoning_staged_disabled/);
   assert.match(worker, /return canonicalThinking\(requestedLevel\) \|\| "instant";/);
-  // Four-engine target stays disabled.
-  assert.equal(FEATURE_FLAGS.targetArchitecture, false);
-  assert.equal(publicPlatformConfig().targetArchitectureEnabled, false);
+  // Four-engine target activated r69; reasoning gates unchanged.
+  assert.equal(FEATURE_FLAGS.targetArchitecture, true);
+  assert.equal(publicPlatformConfig().targetArchitectureEnabled, true);
   assert.deepEqual(publicPlatformConfig().thinking.map(t => t.id),
     ["instant", "low", "medium", "high", "maximum"]);
 });
@@ -123,6 +123,6 @@ test("r64 temperature differentiation is sampling-only, levels distinct", () => 
 });
 
 test("r64 asset version bumped for cache refresh", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r68-20261225"/);
-  assert.match(index, /r68-20261225/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r69-20261225"/);
+  assert.match(index, /r69-20261225/);
 });

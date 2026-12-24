@@ -8,6 +8,7 @@ Media Kit: https://jevexaai.com/media-kit
 Machine-readable product information: https://jevexaai.com/media-kit.json
 Pricing: https://jevexaai.com/pricing
 
+- Engines: Jevexa Core (1.0x, all plans incl. Guest/Free), Jevexa Pro (2.5x, Lite+), Jevexa Max (5.0x, Pro+), Jevexa Ultra (8.0x, Max+)
 - Reasoning: Instant & Low for guests/Free, Medium on Lite, High on Pro/Max, Maximum on Ultra
 
 ## Plans (credits reset monthly, including on annual plans; annual credits are not granted upfront)

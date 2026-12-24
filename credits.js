@@ -100,7 +100,7 @@
     let currentThinkingLevel = 'instant';
     let webSearchEnabled = false;
     let lastTurnCreditUsage = null;
-    const accountTiers = { free: 'lite', starter: 'pro', lite: 'pro', pro: 'pro', business: 'max', max: 'max', ultra: 'ultra' };
+    const accountTiers = { free: 'lite', starter: 'pro', lite: 'pro', pro: 'max', business: 'ultra', max: 'ultra', ultra: 'ultra' };
     const tierOrder = ['lite', 'pro', 'max', 'ultra'];
     const thinkingOrder = ['instant', 'low', 'medium', 'high', 'maximum'];
     // Approved reasoning unlocking: Guest/Free Instant+Low, Lite +Medium,
@@ -138,20 +138,20 @@
 
     function getActiveEngineLabel(tier = currentTier) {
         const labels = {
-            lite: 'Core Engine',
-            pro: 'Pro Engine',
-            max: 'Deep Reasoning',
-            ultra: 'Deep Reasoning Ultra'
+            lite: 'Jevexa Core',
+            pro: 'Jevexa Pro',
+            max: 'Jevexa Max',
+            ultra: 'Jevexa Ultra'
         };
-        return labels[(tier || 'lite').toLowerCase()] || 'Core Engine';
+        return labels[(tier || 'lite').toLowerCase()] || 'Jevexa Core';
     }
 
     function getPublicResponseBrandLabel(tier = currentTier) {
         const labels = {
             lite: 'Jevexa Core',
             pro: 'Jevexa Pro',
-            max: 'Jevexa Deep Reasoning',
-            ultra: 'Jevexa Deep Reasoning Ultra'
+            max: 'Jevexa Max',
+            ultra: 'Jevexa Ultra'
         };
         return labels[(tier || 'lite').toLowerCase()] || 'Jevexa Core';
     }
@@ -4353,7 +4353,7 @@
         if (sourcesEl) content.appendChild(sourcesEl);
         // Per-message credit receipt pills are intentionally NOT rendered inside assistant
         // message bubbles. All credit usage is shown exclusively on the bottom status bar
-        // (#chatCreditStatus) in the order: Core Engine → Used credit → Remaining credit.
+        // (#chatCreditStatus) in the order: Jevexa Core → Used credit → Remaining credit.
         // We store the values as data-* attributes on the content element for test introspection.
         if (used !== null && used >= 0) {
             content.dataset.usedCredits = String(used);
@@ -6064,7 +6064,7 @@
                     ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
                     : 'Last free guest try used · Sign up for 100 free credits';
                 const botMeta = {
-                    tier: 'lite', modelName: 'Core Engine', creditsUsed: 0, note: guestNote,
+                    tier: 'lite', modelName: 'Jevexa Core', creditsUsed: 0, note: guestNote,
                     ...(typeof payload?.thinkingLevel === 'string' && payload.thinkingLevel
                         ? { thinkingLevel: payload.thinkingLevel } : {}),
                     ...(typeof payload?.notice === 'string' && payload.notice.trim()
@@ -6875,7 +6875,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r68-20261225'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r69-20261225'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

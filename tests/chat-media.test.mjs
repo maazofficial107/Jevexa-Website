@@ -540,3 +540,18 @@ test("empty attachments call generate with no parts; bad config errors are struc
     (err) => err.code === "request_binding_mismatch"
   );
 });
+
+test("stored reference older than 24h is expired and generate is not called", async () => {
+  const { fetchFn, calls } = mockGeminiFetch();
+  const entry = storedEntry({
+    metaOverrides: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() }
+  });
+  let generated = false;
+  await assert.rejects(
+    withChatMedia([refFor(entry)], mockBucket([entry]), API_KEY, undefined,
+      async () => { generated = true; return "x"; }, ctx(fetchFn)),
+    (err) => err.code === "stored_file_expired" && err.status === 410
+  );
+  assert.equal(generated, false);
+  assert.equal(calls.length, 0);
+});

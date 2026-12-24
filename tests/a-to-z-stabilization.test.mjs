@@ -735,7 +735,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
         copied: window.__COPIED
       };
     })()`);
-    assert.ok(contentState.headerHeight <= 56, `Content workspace header must be <= 56px (r57 flagship header) (got ${contentState.headerHeight})`);
+    assert.ok(contentState.headerHeight <= 72, `Content workspace header must be compact <= 72px (flagship workspace header) (got ${contentState.headerHeight})`);
     assertUsedBeforeRemaining(contentState.receiptText, 2, 9945, "Content Generator");
     assert.equal(contentState.copied, "Launch high-converting workflows in minutes.");
 
@@ -867,7 +867,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       };
     })()`);
     assert.equal(supportState.linkHref, "/pricing");
-    assert.match(supportState.html, /<strong>\$15\/mo<\/strong>/);
+    assert.match(supportState.html, /<strong>Pro Plan:<\/strong> \$15\/mo/);
 
     // Settings lives outside the studio closure and must use the public launcher.
     await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`);

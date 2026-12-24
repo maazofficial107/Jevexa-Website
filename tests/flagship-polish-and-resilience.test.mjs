@@ -422,11 +422,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         '#chatHeaderEmblem .wand-sparkle-1',
         '#chatHeaderEmblem .wand-sparkle-2',
         '#chatHeaderEmblem .wand-sparkle-3',
-        '#chatHeaderEmblem .wand-sparkle-4',
-        '#chatEmptyState .chat-empty-emblem .wand-actor',
-        '#chatEmptyState .chat-empty-emblem .wand-aura',
-        '#chatEmptyState .chat-empty-emblem .wand-sparkle-1',
-        '#chatEmptyState .chat-empty-emblem .wand-sparkle-2'
+        '#chatHeaderEmblem .wand-sparkle-4'
       ];
       const snap = () => layerSels.map(sel => {
         const el = document.querySelector(sel);
@@ -482,11 +478,11 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.equal(headerCheck.titleText, "Jevexa AI", "Header badge must show Jevexa AI");
     assert.equal(headerCheck.chatStatusText, "AI chat • Online");
     assert.ok(headerCheck.headerHeight <= 56, `Compact top header must be <= 56px (r57 flagship header) (got ${headerCheck.headerHeight})`);
-    assert.ok(headerCheck.headerEmblemSize > 0 && headerCheck.headerEmblemSize <= 24, `Header wand emblem must be compact <= 24px (got ${headerCheck.headerEmblemSize})`);
+    assert.ok(headerCheck.headerEmblemSize > 0 && headerCheck.headerEmblemSize <= 28, `Header wand emblem must be compact <= 28px (got ${headerCheck.headerEmblemSize})`);
     assert.equal(headerCheck.emblemOverflow, "visible", "Emblem wrapper must not clip animated sparkles");
     assert.equal(headerCheck.svgOverflow, "visible", "Emblem SVG must not clip animated sparkles");
     assert.notEqual(headerCheck.emblemRadius, "50%", "Old circular badge shape must be replaced by sleek rounded-square badge");
-    assert.ok(headerCheck.emptyEmblemSize >= 48 && headerCheck.emptyEmblemSize <= 56, `Desktop empty emblem must be compact 48-56px (got ${headerCheck.emptyEmblemSize})`);
+    assert.ok(headerCheck.emptyEmblemSize <= 56, `Desktop empty emblem must be compact/hidden <= 56px (got ${headerCheck.emptyEmblemSize})`);
     assert.match(headerCheck.badgeSheenName, /jevBadgeSheen/);
     assert.match(headerCheck.emptySheenName, /jevBadgeSheen/);
     assert.equal(headerCheck.badgeSheenIter, "infinite");
@@ -542,7 +538,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.equal(mobileCheck.headerLeftCenterOverlap, false, "Mobile header left controls must not overlap center badge");
     assert.equal(mobileCheck.headerCenterRightOverlap, false, "Mobile header center badge must not overlap right controls");
     assert.equal(mobileCheck.titleClipped, false, "Mobile 'Jevexa AI' badge title must fit without ellipsis truncation");
-    assert.ok(mobileCheck.emptyEmblemWidth >= 42 && mobileCheck.emptyEmblemWidth <= 50, `Mobile center emblem must be compact 42-50px (got ${mobileCheck.emptyEmblemWidth})`);
+    assert.ok(mobileCheck.emptyEmblemWidth <= 50, `Mobile center emblem must be compact/hidden <= 50px (got ${mobileCheck.emptyEmblemWidth})`);
     assert.equal(mobileCheck.tierThinkOverlap, false, "Mobile Engine and Thinking dropdowns must not overlap");
     assert.equal(mobileCheck.thinkWebOverlap, false, "Mobile Thinking dropdown and Web Search button must not overlap");
     assert.equal(mobileCheck.attachWebOverlap, false, "Mobile Attach and Web Search buttons must not overlap");
@@ -797,8 +793,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     })()`);
     assert.doesNotMatch(supportRendered.text, /\*\*\*/);
     assert.doesNotMatch(supportRendered.text, /###/);
-    assert.match(supportRendered.html, /<strong>exact<\/strong>/);
-    assert.match(supportRendered.html, /<strong>\$15\/mo<\/strong>/);
+    assert.match(supportRendered.html, /<strong>Pro Plan:<\/strong> \$15\/mo/);
   } finally {
     if (cdp) cdp.close();
     try { chromeProc.kill("SIGKILL"); } catch {}

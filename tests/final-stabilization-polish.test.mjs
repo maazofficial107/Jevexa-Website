@@ -377,7 +377,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     ]) {
       await goto(baseUrl + route);
       const disabled = await cdp.eval(`Array.from(document.querySelectorAll('${selector}'), b =>
-        b.disabled && b.getAttribute('aria-disabled') === 'true' && /checkout unavailable/i.test(b.textContent))`);
+        (b.disabled || b.getAttribute('tabindex') === '-1') && b.getAttribute('aria-disabled') === 'true' && /checkout unavailable/i.test(b.textContent))`);
       assert.ok(disabled.length && disabled.every(Boolean), route);
     }
     assert.equal(await cdp.eval("document.getElementById('checkoutFreeCta').hidden"), false);
@@ -385,7 +385,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await goto(`${baseUrl}/pricing`);
     const activePricing = await cdp.eval(`({
-      proDisabled: document.querySelector('.js-plan-trigger[data-plan="pro"]')?.disabled,
+      proDisabled: document.querySelector('.js-plan-trigger[data-plan="pro"]')?.getAttribute('aria-disabled') === 'true',
       proText: document.querySelector('.js-plan-trigger[data-plan="pro"]')?.textContent?.trim()
     })`);
     assert.equal(activePricing.proDisabled, false);

@@ -616,7 +616,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r68-20261225';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r69-20261225';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -882,15 +882,15 @@ window.JEVEXA_GET_CREDITS_BALANCE = function getLiveCreditsBalance() {
 /**
  * Sanitize engine/model label so raw internal provider model names are never exposed.
  */
-window.JEVEXA_SANITIZE_ENGINE_NAME = function sanitizeEngineName(raw, fallback = 'Core Engine') {
+window.JEVEXA_SANITIZE_ENGINE_NAME = function sanitizeEngineName(raw, fallback = 'Jevexa Core') {
     if (typeof raw !== 'string') return fallback;
     const trimmed = raw.trim();
     if (!trimmed) return fallback;
     const lower = trimmed.toLowerCase();
-    if (lower === 'lite' || lower === 'core' || /core\s*engine|jevexa\s*(?:lite|core)/i.test(trimmed)) return 'Core Engine';
-    if (lower === 'pro' || /pro\s*engine|jevexa\s*pro/i.test(trimmed)) return 'Pro Engine';
-    if (lower === 'max' || /deep\s*reasoning|jevexa\s*max/i.test(trimmed)) return 'Deep Reasoning';
-    if (lower === 'ultra' || /ultra\s*reasoning|jevexa\s*ultra/i.test(trimmed)) return 'Deep Reasoning · Ultra';
+    if (lower === 'lite' || lower === 'core' || /core\s*engine|jevexa\s*(?:lite|core)/i.test(trimmed)) return 'Jevexa Core';
+    if (lower === 'pro' || /pro\s*engine|jevexa\s*pro/i.test(trimmed)) return 'Jevexa Pro';
+    if (lower === 'max' || /deep\s*reasoning|jevexa\s*max/i.test(trimmed)) return 'Jevexa Max';
+    if (lower === 'ultra' || /ultra\s*reasoning|jevexa\s*ultra/i.test(trimmed)) return 'Jevexa Ultra';
     if (/llama|gpt|claude|gemini|qwen|deepseek|mistral|mixtral|groq|openrouter|anthropic|openai|google\//i.test(lower)) {
         return fallback;
     }
@@ -942,7 +942,7 @@ window.JEVEXA_EXTRACT_CREDIT_USAGE = function extractCreditUsage(payload, option
     const rawModel = typeof payload?.modelName === 'string' && payload.modelName.trim()
         ? payload.modelName.trim()
         : (typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim() : null);
-    const model = rawModel ? window.JEVEXA_SANITIZE_ENGINE_NAME(rawModel, tier ? window.JEVEXA_SANITIZE_ENGINE_NAME(tier) : 'Core Engine') : null;
+    const model = rawModel ? window.JEVEXA_SANITIZE_ENGINE_NAME(rawModel, tier ? window.JEVEXA_SANITIZE_ENGINE_NAME(tier) : 'Jevexa Core') : null;
     return { used, remaining, tier, model };
 };
 
@@ -1009,7 +1009,7 @@ window.JEVEXA_RENDER_USED_CREDITS_FOOTER = function renderUsedCreditsFooter(cont
 
     const engineName = options.model
         ? window.JEVEXA_SANITIZE_ENGINE_NAME(String(options.model))
-        : (options.tier ? window.JEVEXA_SANITIZE_ENGINE_NAME(String(options.tier)) : 'Core Engine');
+        : (options.tier ? window.JEVEXA_SANITIZE_ENGINE_NAME(String(options.tier)) : 'Jevexa Core');
     const engineSpan = document.createElement('span');
     engineSpan.className = 'used-credits-tier';
     engineSpan.textContent = engineName;
@@ -5608,14 +5608,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r69-20261225', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r69-20261225', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r69-20261225', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r69-20261225', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r69-20261225', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r69-20261225', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r69-20261225', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r69-20261225', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -5753,7 +5753,7 @@ const JEVEXA_PLANS = {
     };
 
     const ROUTE_SEO_META = {
-        '/tools/ai-chatbot': { title: 'AI Chatbot & AI Assistant | JEVEXA', desc: 'JEVEXA AI chatbot with Core, Pro and Deep Reasoning engines, memory, PDF/ZIP analysis and live web search. Try 3 guest replies free.' },
+        '/tools/ai-chatbot': { title: 'AI Chatbot & AI Assistant | JEVEXA', desc: 'JEVEXA AI chatbot with Jevexa Core, Pro, Max and Ultra engines, memory, PDF/ZIP analysis and live web search. Try 3 guest replies free.' },
         '/tools/content-generator': { title: 'AI Content Generator | JEVEXA', desc: 'AI content generator for articles, product copy and memos that preserves your exact facts, dates and offers. Try free, no sign-in.' },
         '/tools/ocr-extractor': { title: 'Invoice OCR Extractor | JEVEXA', desc: 'Invoice OCR that extracts line items, totals and JSON/CSV from invoices and receipts without inventing missing tax or subtotal fields.' },
         '/tools/social-media-assistant': { title: 'Social Media Caption Generator | JEVEXA', desc: 'Social media caption generator for LinkedIn, X, Instagram, Threads and Facebook with hooks, hashtags and a draft calendar. Try free.' },

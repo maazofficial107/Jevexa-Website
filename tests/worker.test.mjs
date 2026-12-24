@@ -2471,7 +2471,7 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-price/);
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
   assert.match(html, /15,000 credits\/month, reset monthly \(180,000 over a year\)/);
-  assert.match(html, /Deep Reasoning with Maximum reasoning/);
+  assert.match(html, /Jevexa Ultra \(8\.0x\) with Maximum reasoning/);
   assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualPrice:\s*470,\s*annualEligible:\s*true\s*\}\)/);
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
 });
@@ -4826,7 +4826,7 @@ test("token-weighted credits: formula, multipliers, attachments, and fallback to
   const workerSrc = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 
   assert.match(workerSrc, /from ".\/credit-policy.mjs"/);
-  for (const [tier, expected] of [["lite", 1], ["pro", 2.5], ["max", 8], ["ultra", 8]]) {
+  for (const [tier, expected] of [["lite", 1], ["pro", 2.5], ["max", 5], ["ultra", 8]]) {
     assert.equal(calculateUsageCredits({tier, promptTokens: 600, completionTokens: 400}).credits, expected);
   }
   assert.equal(calculateUsageCredits({inputText: "hi"}).credits, 0.1);
@@ -5291,12 +5291,12 @@ test("Fix 2: Clean minimal telemetry status — remove legacy rates and noisy mu
   const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const creditsJs = await readFile(new URL("../credits.js", import.meta.url), "utf8");
 
-  // In index.html, #chatCreditStatus has clean single-line "Core Engine • Ready"
-  assert.match(indexHtml, /id="chatCreditStatus"[^>]*>\s*Core Engine • Ready\s*<\/span>/);
+  // In index.html, #chatCreditStatus has clean single-line "Jevexa Core • Ready"
+  assert.match(indexHtml, /id="chatCreditStatus"[^>]*>\s*Jevexa Core • Ready\s*<\/span>/);
   assert.doesNotMatch(indexHtml, /id="chatCreditStatus"[^>]*>[\s\S]*?\(1 c[r] \/ 500\s+tok\)/);
 
   // In index.html pricing features, Jevexa engines without outdated rates
-  assert.match(indexHtml, /Fast \/ Core Engine/);
+  assert.match(indexHtml, /Jevexa Core/);
   assert.doesNotMatch(indexHtml, /\(1 c[r] \/ 500\s+tok\)/);
 
   // In credits.js, minimal status helper formats active engine + remaining credits cleanly
@@ -5581,8 +5581,8 @@ test("Active Model Identity: /api/chat passes active Jevexa tier identity, syste
   // Worker defines Jevexa model name constants for all tiers
   assert.match(workerCode, /lite:\s*"Jevexa Core"/);
   assert.match(workerCode, /pro:\s*"Jevexa Pro"/);
-  assert.match(workerCode, /max:\s*"Jevexa Deep Reasoning"/);
-  assert.match(workerCode, /ultra:\s*"Jevexa Deep Reasoning Ultra"/);
+  assert.match(workerCode, /max:\s*"Jevexa Max"/);
+  assert.match(workerCode, /ultra:\s*"Jevexa Ultra"/);
 
   // System instruction template dynamically incorporates active model identity
   assert.match(workerCode, /function buildChatSystemPrompt/);
@@ -5864,7 +5864,7 @@ test("Chatbot upgrade: Stop-abort control, non-promotional system rules & bottom
   // Credit usage shown ONLY on bottom status bar (#chatCreditStatus), NOT in per-message bubbles.
   // The .chat-credit-receipt selector still exists in the cleanup querySelectorAll for correctness.
   assert.match(credits, /chat-credit-receipt/);
-  // Bottom status bar uses formatMinimalStatus: Core Engine -> Used credit -> Remaining credit
+  // Bottom status bar uses formatMinimalStatus: Jevexa Core -> Used credit -> Remaining credit
   assert.match(credits, /Remaining credit:/);
   assert.match(credits, /setStatus\(formatMinimalStatus\(/);
   // No per-message receipt pill appended inside assistant bubbles
@@ -6621,10 +6621,10 @@ test("Mobile UX & Ergonomics: Model & Thinking Selectors, Viewport Safety, Z-Ind
   // 1. HTML semantics and ARIA markup for Model and Thinking controls
   assert.match(html, /id="chatTierTrigger"[^>]*role="combobox"[^>]*aria-haspopup="listbox"[^>]*aria-controls="chatTierOptions"/);
   assert.match(html, /id="chatTierOptions"[^>]*role="listbox"/);
-  assert.match(html, /data-value="lite"[^>]*data-label="Core Engine \(1\.0x\)"/);
-  assert.match(html, /data-value="pro"[^>]*data-label="Pro Engine \(2\.5x\)"/);
-  assert.match(html, /data-value="max"[^>]*data-label="Deep Reasoning \(8\.0x\)"/);
-  assert.match(html, /data-value="ultra"[^>]*data-label="Deep Reasoning \(8\.0x\) · Ultra"/);
+  assert.match(html, /data-value="lite"[^>]*data-label="Jevexa Core \(1\.0x\)"/);
+  assert.match(html, /data-value="pro"[^>]*data-label="Jevexa Pro \(2\.5x\)"/);
+  assert.match(html, /data-value="max"[^>]*data-label="Jevexa Max \(5\.0x\)"/);
+  assert.match(html, /data-value="ultra"[^>]*data-label="Jevexa Ultra \(8\.0x\)"/);
 
   assert.match(html, /id="chatThinkingTrigger"[^>]*role="combobox"[^>]*aria-haspopup="listbox"[^>]*aria-controls="chatThinkingOptions"/);
   assert.match(html, /id="chatThinkingOptions"[^>]*role="listbox"/);

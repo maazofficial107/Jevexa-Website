@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {calculateUsageCredits} from "../credit-policy.mjs";
+import {calculateUsageCredits, computeCreditsExact, generationRange, rates, addOns, thinkingCeilings} from "../credit-policy.mjs";
+import {ACTIVE_THINKING, planAllows} from "../platform-config.mjs";
 import {cleanSocialPost, extractSocialCues} from "../social-copy.mjs";
 import worker from "../worker.js";
 import {verification} from "./credit-fixtures.mjs";
@@ -62,4 +63,99 @@ test("built tool pages have one active workspace, a disclaimer and no obsolete p
     assert.ok(page.includes('<p class="ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>'), route);
     assert.doesNotMatch(page, /\bcr\b|18\.0x|\bmin\s+4\b|(?<![\d,])500\s+tokens/i);
   }
+});
+
+test("thinkingCeilings match the approved matrix incl. DB aliases and guest", () => {
+  assert.deepEqual({...thinkingCeilings}, {
+    guest: "low", free: "low", starter: "medium", lite: "medium",
+    pro: "high", business: "high", max: "high", ultra: "maximum"
+  });
+  assert.ok(Object.isFrozen(thinkingCeilings));
+  // Derived, not a second hardcoded matrix: every level at/below the
+  // ceiling is allowed for the plan, every level above it is not.
+  for (const [plan, ceiling] of Object.entries(thinkingCeilings)) {
+    const ceilingIndex = ACTIVE_THINKING.findIndex(level => level.id === ceiling);
+    ACTIVE_THINKING.forEach((level, index) => {
+      assert.equal(planAllows(plan === "guest" ? "free" : plan, level.minPlan), index <= ceilingIndex,
+        `${plan} vs ${level.id}`);
+    });
+  }
+});
+
+test("generationRange: Pro example — 1,000 input = 2.5, full 1,000+1,000 = 5.0 inside range", () => {
+  const range = generationRange({tier: "pro", inputTokens: 1000});
+  assert.equal(range.inputCredits, 2.5);
+  assert.equal(range.low, 2.5);
+  assert.equal(range.outputTokens, 1000);
+  assert.equal(range.reasoningAllowance, 0);
+  assert.equal(range.high, 5);
+  const settled = calculateUsageCredits({tier: "pro", promptTokens: 1000, completionTokens: 1000}).credits;
+  assert.equal(settled, 5);
+  assert.ok(range.low <= settled && settled <= range.high);
+});
+
+test("generationRange: engine output caps and reasoning allowances per level", () => {
+  assert.equal(generationRange({tier: "lite"}).outputTokens, 550);
+  assert.equal(generationRange({tier: "pro"}).outputTokens, 1000);
+  assert.equal(generationRange({tier: "max"}).outputTokens, 1600);
+  assert.equal(generationRange({tier: "ultra"}).outputTokens, 2400);
+  // Engine ids resolve to the same engines as internal tier keys.
+  assert.deepEqual(generationRange({tier: "core", inputTokens: 1000}),
+    generationRange({tier: "lite", inputTokens: 1000}));
+  assert.deepEqual(generationRange({tier: "deep-ultra", inputTokens: 1000}),
+    generationRange({tier: "ultra", inputTokens: 1000}));
+  for (const [level, allowance] of [["instant", 0], ["low", 512], ["medium", 1536], ["high", 3072], ["maximum", 6144]]) {
+    assert.equal(generationRange({thinkingLevel: level}).reasoningAllowance, allowance, level);
+  }
+  // Legacy aliases resolve like the rest of the platform.
+  assert.equal(generationRange({thinkingLevel: "off"}).reasoningAllowance, 0);
+  assert.equal(generationRange({thinkingLevel: "standard"}).reasoningAllowance, 1536);
+  assert.equal(generationRange({thinkingLevel: "max"}).reasoningAllowance, 6144);
+  // Deep/Deep Ultra multiplier is 8: 1,000 input tokens = 8 credits.
+  assert.equal(generationRange({tier: "max", inputTokens: 1000}).inputCredits, 8);
+  assert.equal(generationRange({tier: "ultra", inputTokens: 1000}).inputCredits, 8);
+  assert.equal(generationRange({tier: "lite", inputTokens: 1000}).inputCredits, 1);
+});
+
+test("generationRange: minimum, search, grounding and attachment add-ons", () => {
+  // Empty/tiny generations still respect the 0.10 successful-run minimum
+  // in low/high, while inputCredits stays the raw token component.
+  const empty = generationRange({});
+  assert.equal(empty.inputCredits, 0);
+  assert.equal(empty.low, 0.1);
+  assert.ok(empty.high > empty.low);
+  assert.equal(generationRange({inputTokens: 10}).inputCredits, 0.01);
+  assert.equal(generationRange({inputTokens: 10}).low, 0.1);
+  // webSearch defaults to one query (+2); explicit queries scale it and
+  // imply search even without the flag.
+  assert.equal(generationRange({webSearch: true}).searchCredits, 2);
+  assert.equal(generationRange({queries: 3}).searchCredits, 6);
+  assert.equal(generationRange({webSearch: true, queries: 3}).searchCredits, 6);
+  assert.equal(generationRange({}).searchCredits, 0);
+  // Grounding tokens count as input only when search is on.
+  assert.equal(generationRange({tier: "pro", inputTokens: 1000, groundingTokens: 2000}).inputCredits, 2.5);
+  assert.equal(generationRange({tier: "pro", inputTokens: 1000, webSearch: true, groundingTokens: 2000}).inputCredits, 7.5);
+  // Image +2, document +1, in both bounds.
+  const withFiles = generationRange({tier: "pro", inputTokens: 1000,
+    attachments: [{type: "image/png"}, {type: "application/pdf"}, {type: "text/plain"}]});
+  assert.equal(withFiles.attachmentCredits, 4);
+  assert.equal(withFiles.low, 6.5);
+  assert.equal(withFiles.high, 9);
+  // Invalid inputs degrade to safe defaults instead of NaN/negative ranges.
+  const junk = generationRange({tier: "nope", thinkingLevel: "nope", inputTokens: -5,
+    attachments: "nope", queries: -1, groundingTokens: 1.5});
+  assert.equal(junk.inputCredits, 0);
+  assert.equal(junk.low, 0.1);
+  assert.equal(junk.outputTokens, 550);
+  assert.equal(junk.reasoningAllowance, 0);
+  assert.ok(junk.low <= junk.high);
+});
+
+test("existing policy exports and behaviour are unchanged", () => {
+  assert.deepEqual({...rates}, {lite: 1, pro: 2.5, max: 8, ultra: 8});
+  assert.deepEqual({...addOns}, {search: 2, image: 2, document: 1});
+  assert.equal(computeCreditsExact(1000, "pro"), 2.5);
+  assert.equal(computeCreditsExact(1, "lite"), 0.1);
+  assert.equal(computeCreditsExact(0, "ultra", 3), 3);
+  assert.equal(calculateUsageCredits({tier: "pro", totalTokens: 2000}).credits, 5);
 });

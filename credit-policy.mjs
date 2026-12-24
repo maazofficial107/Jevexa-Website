@@ -3,7 +3,10 @@
 // Rates/add-ons derive from platform-config.mjs (single source of truth);
 // values are unchanged: Core 1 / Pro 2.5 / Deep 8 / Deep Ultra 8,
 // search +2, image +2, document +1.
-import { ACTIVE_ENGINES, CREDIT_FORMULA } from "./platform-config.mjs";
+import {
+  ACTIVE_ENGINES, ACTIVE_THINKING, CREDIT_FORMULA, DB_PLAN_ALIASES,
+  planAllows, reserveThinkingTokens
+} from "./platform-config.mjs";
 
 export const rates = Object.freeze(Object.fromEntries(
   ACTIVE_ENGINES.map(engine => [engine.tier, engine.multiplier])
@@ -13,6 +16,21 @@ const rateTenths = Object.freeze(Object.fromEntries(
 ));
 export const addOns = CREDIT_FORMULA.addOns;
 const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+
+/**
+ * Highest reasoning level each plan may select, derived from the approved
+ * ACTIVE_THINKING gates in platform-config.mjs (never hardcode a second
+ * matrix): Guest/Free Instant+Low, Lite +Medium, Pro/Max +High,
+ * Ultra +Maximum. Keys cover canonical plans, DB aliases
+ * (starter=Lite, business=Max) and "guest" (= Free gate). Unknown plans
+ * are absent on purpose; callers fall back to "low" (the guest ceiling).
+ */
+export const thinkingCeilings = Object.freeze(Object.fromEntries(
+  ["guest", ...Object.keys(DB_PLAN_ALIASES)].map(plan => {
+    const allowed = ACTIVE_THINKING.filter(level => planAllows(plan, level.minPlan));
+    return [plan, allowed.length ? allowed[allowed.length - 1].id : "instant"];
+  })
+));
 
 // Exact integer-scaled half-away-from-zero rounding to 0.01 credits (matches
 // PostgreSQL numeric round(..., 2) and avoids binary floating-point drift).
@@ -29,6 +47,69 @@ export function computeCreditsExact(tokens, tier = "lite", addOnCredits = 0) {
 }
 
 export const estimateTokens = (...parts) => Math.ceil(parts.reduce((n, text) => n + text.length, 0) / 4);
+
+// Token-only credit component: exact 0.01 rounding, but no add-ons and no
+// 0.10 minimum (the minimum applies to a whole successful run, not to a
+// component of an estimate).
+function tokenCredits(tokens, tier) {
+  const multTenths = Object.hasOwn(rateTenths, tier) ? rateTenths[tier] : rateTenths.lite;
+  return Number((BigInt(count(tokens)) * multTenths + 50n) / 100n) / 100;
+}
+
+/**
+ * Estimated credit range for one chat generation (P2-09).
+ *
+ * This is an ESTIMATE for display/quoting only — not a fixed price and
+ * not a guaranteed spending cap. Actual settlement always charges
+ * measured usage via calculateUsageCredits(); a reply shorter than the
+ * engine maximum costs less than `high`, and usage the estimate cannot
+ * see (extra system/context tokens, additional searches beyond
+ * `queries`, provider-reported counts) can cost more.
+ *
+ * - `inputCredits`: token component of the input alone (message +
+ *   history + search grounding when search is on), before add-ons and
+ *   before the 0.10 minimum. Example: Pro engine, 1,000 input tokens
+ *   => 2.5 credits; a full 1,000 in + 1,000 out reply settles at 5.0,
+ *   which lies inside [low, high].
+ * - `low`: input (+ grounding) tokens plus search/attachment add-ons,
+ *   with the 0.10 minimum — the cheapest successful outcome.
+ * - `high`: low's tokens plus the engine's full maxOutputTokens
+ *   (Core 550 / Pro 1000 / Deep 1600 / Deep Ultra 2400) plus the
+ *   reasoning allowance for `thinkingLevel` (reserveThinkingTokens:
+ *   Instant 0 / Low 512 / Medium 1536 / High 3072 / Maximum 6144),
+ *   plus the same add-ons and minimum.
+ * - Add-ons: web search +2 per query (`queries` defaults to 1 when
+ *   `webSearch` is true; queries > 0 implies search), image attachment
+ *   +2, document attachment +1. `groundingTokens` are counted as input
+ *   only when search is on. Multipliers: Core 1 / Pro 2.5 / Deep 8 /
+ *   Deep Ultra 8 (from ACTIVE_ENGINES; `tier` accepts the internal tier
+ *   key lite/pro/max/ultra or the engine id core/pro/deep/deep-ultra,
+ *   unknown tiers fall back to Core like the rest of this module).
+ */
+export function generationRange({
+  tier = "lite", thinkingLevel = "instant", inputTokens = 0,
+  attachments = [], webSearch = false, groundingTokens = 0, queries = 0
+} = {}) {
+  const engine = ACTIVE_ENGINES.find(e => e.tier === tier || e.id === tier) || ACTIVE_ENGINES[0];
+  const searchQueries = count(queries) || (webSearch ? 1 : 0);
+  const searchCredits = searchQueries * addOns.search;
+  const attachmentCredits = getAttachmentSurcharge(Array.isArray(attachments) ? attachments : []);
+  const effectiveInputTokens = count(inputTokens) + (searchQueries > 0 ? count(groundingTokens) : 0);
+  const outputTokens = engine.maxOutputTokens;
+  const reasoningAllowance = reserveThinkingTokens(thinkingLevel);
+  const addOnCredits = searchCredits + attachmentCredits;
+  return {
+    inputCredits: tokenCredits(effectiveInputTokens, engine.tier),
+    low: computeCreditsExact(effectiveInputTokens, engine.tier, addOnCredits),
+    high: computeCreditsExact(
+      effectiveInputTokens + outputTokens + reasoningAllowance, engine.tier, addOnCredits
+    ),
+    outputTokens,
+    reasoningAllowance,
+    searchCredits,
+    attachmentCredits
+  };
+}
 
 export function getAttachmentSurcharge(files = []) {
   return files.reduce((sum, file) => sum + (file.type?.startsWith("image/") ? addOns.image : addOns.document), 0);

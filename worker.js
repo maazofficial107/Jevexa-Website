@@ -1,6 +1,14 @@
 import { cleanSocialPost, extractSocialCues } from "./social-copy.mjs";
 import { PLANS_TRUTH } from "./studio-truth.mjs";
-import { calculateUsageCredits, rates, addOns, estimateTokens } from "./credit-policy.mjs";
+import { calculateUsageCredits, rates, addOns, estimateTokens, generationRange } from "./credit-policy.mjs";
+import {
+  normalizeUsage, attemptTrace, beginAttempt, finishAttempt, traceSummary,
+  appliedCapabilities, rejectedOption, marginAlert, BINDING_USD_PER_CREDIT
+} from "./provider-accounting.mjs";
+import {
+  withChatMedia, checkedUpload, chatBatchBytes, planFileLimit, planFileCount,
+  planMediaLimits, ChatMediaError, isChatMediaError
+} from "./chat-media.mjs";
 import {
   ACTIVE_ENGINES, ACTIVE_THINKING, ACTIVE_PLAN_TIER_CEILING,
   FEATURE_FLAGS, reserveThinkingTokens, CONFIG_VERSION,
@@ -1152,8 +1160,73 @@ const PROVIDER_USD_PER_1M = Object.freeze({
   openrouter: Object.freeze({ in: 0.50, out: 1.50, search: 0, estimate: true }),
   default: Object.freeze({ in: 0.30, out: 2.50, search: 0.014, estimate: true })
 });
-// Binding revenue per credit (Ultra-annual $470/180,000cr) for margin alerts.
-const BINDING_USD_PER_CREDIT = 470 / 180000;
+// Binding revenue per credit (Ultra annual price / annual credits, from
+// PLANS_TRUTH via provider-accounting) for margin alerts. The alert fires
+// when estimated direct cost exceeds 40% of binding credit revenue — the
+// 60% gross-margin ceiling — and is null when cost/credits are unknown.
+
+function providerCostUnit(provider, model) {
+  const pKey = String(provider || "").toLowerCase();
+  const modelKey = String(model || "").trim().toLowerCase();
+  return PROVIDER_MODEL_USD_PER_1M[modelKey] || PROVIDER_USD_PER_1M[pKey] || PROVIDER_USD_PER_1M.default;
+}
+
+// Attempt tracing must never break the request path: every helper below is
+// best-effort and swallows telemetry errors.
+function beginTraceAttempt(trace, { provider, model, requestId, service, reasoning = null, search = null } = {}) {
+  if (!trace) return null;
+  try {
+    return beginAttempt(trace, provider, model, requestId, service,
+      providerCostUnit(provider, model), { reasoning, search });
+  } catch { return null; }
+}
+
+function finishTraceAttempt(attempt, result = {}) {
+  if (!attempt) return null;
+  try { return finishAttempt(attempt, result); } catch { return null; }
+}
+
+// Emit one provider_attempt event per deduped trace row, exactly once per
+// trace. Attempt rows already include retry + search cost; the legacy
+// provider_cost summary event for the same request must NOT be aggregated
+// as an additional expense on top of these rows.
+function emitProviderAttemptEvents(trace, { requestId = "", service = "ai_chat", tier = "lite", creditsCharged = null } = {}) {
+  if (!trace || trace._attemptEventsEmitted) return;
+  trace._attemptEventsEmitted = true;
+  try {
+    const summary = traceSummary(trace);
+    for (const row of summary.attempts) {
+      console.log(JSON.stringify({
+        type: "provider_attempt",
+        traceId: summary.traceId,
+        attemptId: row.attemptId,
+        attemptNumber: row.attemptNumber,
+        requestId: row.requestId || requestId,
+        service: row.service || service,
+        tier,
+        plan: row.plan,
+        provider: row.provider,
+        model: String(row.model || "unknown").slice(0, 80),
+        outcome: row.outcome,
+        httpStatus: row.httpStatus,
+        durationMs: row.durationMs,
+        retryReason: row.retryReason,
+        reasoning: row.reasoning,
+        search: row.search,
+        queries: row.queries,
+        queryCount: row.queryCount,
+        sources: row.sources,
+        usage: row.usage,
+        normalized: row.normalized,
+        estimatedCostUsd: row.estimatedCostUsd,
+        tokenCostUsd: row.tokenCostUsd,
+        searchCostUsd: row.searchCostUsd,
+        reconciliationRequired: row.reconciliationRequired,
+        creditsCharged: Number.isFinite(creditsCharged) ? creditsCharged : null
+      }));
+    }
+  } catch { /* never disrupt request path */ }
+}
 
 function logProviderCostEvent({
   requestId = "",
@@ -1169,16 +1242,27 @@ function logProviderCostEvent({
   failed = false,
   creditsCharged = 0,
   fallbackUsed = false,
-  fallbackReason = ""
+  fallbackReason = "",
+  trace = null
 } = {}) {
   const pKey = String(provider || "").toLowerCase();
-  const modelKey = String(model || "").trim().toLowerCase();
-  const unit = PROVIDER_MODEL_USD_PER_1M[modelKey] || PROVIDER_USD_PER_1M[pKey] || PROVIDER_USD_PER_1M.default;
+  const unit = providerCostUnit(provider, model);
   const priceIsEstimate = unit.estimate === true;
-  const inTok = Math.max(0, Number(promptTokens) || 0);
-  const outTok = Math.max(0, Number(completionTokens) || 0) + Math.max(0, Number(thinkingTokens) || 0);
+  // Provider-aware output (P2-05): Gemini candidates exclude thoughts, so
+  // billable output = completion + thinking; OpenAI-compatible completion
+  // already includes reasoning and must not add it again.
+  const normalized = normalizeUsage(pKey, {
+    promptTokens: Math.max(0, Number(promptTokens) || 0),
+    completionTokens: Math.max(0, Number(completionTokens) || 0),
+    thinkingTokens: Math.max(0, Number(thinkingTokens) || 0),
+    reasoningIncluded: pKey !== "gemini"
+  });
+  const inTok = normalized.inputTokens ?? 0;
+  const outTok = normalized.outputTokens ?? 0;
   const sCnt = Math.max(0, Number(searchCount) || 0);
   const estCostUsd = Number(((inTok / 1e6) * unit.in + (outTok / 1e6) * unit.out + sCnt * unit.search).toFixed(6));
+  const alert = marginAlert(estCostUsd, Number(creditsCharged) || 0);
+  const attemptCount = trace ? traceSummary(trace).attemptCount : Math.max(1, Number(attempts) || 1);
   try {
     console.log(JSON.stringify({
       type: "provider_cost",
@@ -1190,19 +1274,27 @@ function logProviderCostEvent({
       promptTokens: inTok,
       completionTokens: Math.max(0, Number(completionTokens) || 0),
       thinkingTokens: Math.max(0, Number(thinkingTokens) || 0),
+      normalizedInputTokens: normalized.inputTokens,
+      normalizedOutputTokens: normalized.outputTokens,
+      normalizedReasoningTokens: normalized.reasoningTokens,
+      normalizedTotalTokens: normalized.totalTokens,
+      usageComplete: normalized.complete,
       searchCount: sCnt,
-      attempts: Math.max(1, Number(attempts) || 1),
+      attempts: attemptCount,
       failed: Boolean(failed),
       fallbackUsed: Boolean(fallbackUsed),
       ...(fallbackReason ? { fallbackReason: String(fallbackReason).slice(0, 80) } : {}),
       creditsCharged: Number(creditsCharged) || 0,
       estCostUsd,
       priceIsEstimate,
-      // Margin alert (telemetry only): estimated provider cost above the
-      // binding-credit revenue of what was charged.
-      marginAlert: creditsCharged > 0 && estCostUsd > (Number(creditsCharged) || 0) * BINDING_USD_PER_CREDIT
+      bindingUsdPerCredit: BINDING_USD_PER_CREDIT,
+      // 40%-of-binding-revenue ceiling (60% margin target); null = unknown.
+      marginAlert: alert
     }));
   } catch { /* never disrupt request path */ }
+  // Summary-level emission point (settle / final failure): attempt rows are
+  // the retry-expense record; do not double-aggregate provider_cost above.
+  if (trace) emitProviderAttemptEvents(trace, { requestId, service, tier, creditsCharged });
 }
 
 function decodeXmlEntities(str) {
@@ -1580,6 +1672,19 @@ function buildCreditUsageFields(chargedCredits, remainingCredits, totalTokens) {
   };
 }
 
+// Known daily web-search quota rejection (P2-01): a definitive 429, never
+// an uncertain settlement. `released` is true when the SQL settle path has
+// already released the reservation, false when rejection happened before
+// any reservation existed (so nothing is held for reconciliation).
+function searchQuotaError(requestId, released) {
+  return json({
+    error: "Daily web search limit reached. Your web search allowance resets at 00:00 UTC. No credits were charged for this request; try again after the reset, turn off Web Search, or upgrade your plan.",
+    code: "web_search_daily_limit",
+    requestId,
+    released: Boolean(released)
+  }, 429);
+}
+
 async function settleServiceCredits({ cfg, user, requestId, usage, signal, metadata = {} }) {
   if (signal?.aborted || !usage.credits) {
     const released = await releaseChatReservation(cfg, user.id, requestId, true);
@@ -1602,6 +1707,10 @@ async function settleServiceCredits({ cfg, user, requestId, usage, signal, metad
       if (response.ok && result?.ok && result.charged_credits === usage.credits
           && Number.isFinite(result.balance) && result.balance >= 0) {
         return { chargedCredits: result.charged_credits, remainingCredits: result.balance };
+      }
+      if (result?.error === "web_search_daily_limit") {
+        // Known quota rejection: the SQL path released the reservation.
+        return { errorResponse: searchQuotaError(requestId, true) };
       }
       if (result?.error === "insufficient_credits") {
         return { errorResponse: json({ error: "Insufficient credits. The hold was released.", code: result.error, requestId }, 402) };
@@ -2080,7 +2189,30 @@ function mergeGroundingSources(existing, incoming, maxSources = 8) {
   return out;
 }
 
-async function executeGeminiWithFallback({
+async function executeGeminiWithFallback(args = {}) {
+  // Shared trace across the signed-in/guest cascade when the caller passes
+  // one (emitted at settle); otherwise own a trace and emit attempt events
+  // here so non-chat provider calls are still accounted per attempt.
+  const ownTrace = !args.trace;
+  const trace = args.trace || attemptTrace({
+    plan: args.plan || args.tier || "free",
+    requestId: args.requestId,
+    service: args.serviceName || "ai_chat"
+  });
+  try {
+    return await executeGeminiWithFallbackTraced({ ...args, trace });
+  } finally {
+    if (ownTrace) {
+      emitProviderAttemptEvents(trace, {
+        requestId: args.requestId || "",
+        service: args.serviceName || "ai_chat",
+        tier: args.tier || "lite"
+      });
+    }
+  }
+}
+
+async function executeGeminiWithFallbackTraced({
   apiKey,
   systemInstruction,
   contents,
@@ -2094,11 +2226,14 @@ async function executeGeminiWithFallback({
   webSearch = false,
   externalSignal = null,
   stream = false,
-  onToken = null
+  onToken = null,
+  trace = null
 }) {
   let lastStatus = 0;
   let lastData = null;
   let lastErrorMsg = "";
+  let reasoningStripped = false;
+  let searchStripped = false;
   const timeoutProfile = getProviderTimeoutProfile(tier, thinkingLevel, hasAttachments);
 
   for (let i = 0; i < models.length; i++) {
@@ -2113,6 +2248,29 @@ async function executeGeminiWithFallback({
     while (true) {
       const timer = createStreamTimeoutController({ ...timeoutProfile, externalSignal });
       let emittedTokens = false;
+      const attempt = beginTraceAttempt(trace, {
+        provider: "gemini",
+        model,
+        requestId,
+        service: serviceName,
+        reasoning: effectiveConfig?.thinkingConfig
+          ? { ...effectiveConfig.thinkingConfig }
+          : (retriedWithoutThinking ? { stripped: true } : null),
+        search: { requested: Boolean(webSearch), attempted: Boolean(activeTools) }
+      });
+      const finish = (outcome, extra = {}) => finishTraceAttempt(attempt, {
+        outcome,
+        search: {
+          requested: Boolean(webSearch),
+          attempted: Boolean(activeTools) || Boolean(extra.searchAttempted),
+          rejected: Boolean(extra.searchRejected),
+          failed: Boolean(extra.searchFailed)
+        },
+        ...(extra.httpStatus !== undefined ? { httpStatus: extra.httpStatus } : {}),
+        ...(extra.usage !== undefined ? { usage: extra.usage } : {}),
+        ...(extra.queries !== undefined ? { queries: extra.queries } : {}),
+        ...(extra.sources !== undefined ? { sources: extra.sources } : {})
+      });
 
       try {
         if (stream) {
@@ -2141,11 +2299,13 @@ async function executeGeminiWithFallback({
             let reply = "";
             let finishReason = "";
             let groundedQueries = 0;
+            let groundedQueryList = [];
             let groundingSources = [];
             let promptTokens = null;
             let completionTokens = null;
             let thinkingTokens = 0;
             let totalTokens = null;
+            let rawUsage = null;
 
             if (contentType.includes("text/event-stream") && response.body) {
               await consumeSseStream(response.body, async (dataStr) => {
@@ -2153,6 +2313,14 @@ async function executeGeminiWithFallback({
                 try { chunk = JSON.parse(dataStr); } catch { return; }
                 const candidate = chunk?.candidates?.[0];
                 groundedQueries = Math.max(groundedQueries, countSearches(candidate));
+                const chunkQueries = candidate?.groundingMetadata?.webSearchQueries;
+                if (Array.isArray(chunkQueries)) {
+                  for (const q of chunkQueries) {
+                    if (typeof q === "string" && q.trim() && !groundedQueryList.includes(q.trim())) {
+                      groundedQueryList.push(q.trim());
+                    }
+                  }
+                }
                 if (activeTools) {
                   groundingSources = mergeGroundingSources(groundingSources, extractGroundingSources(candidate));
                 }
@@ -2167,6 +2335,7 @@ async function executeGeminiWithFallback({
                   }
                 }
                 if (chunk?.usageMetadata) {
+                  rawUsage = chunk.usageMetadata;
                   if (Number.isInteger(chunk.usageMetadata.promptTokenCount)) promptTokens = chunk.usageMetadata.promptTokenCount;
                   if (Number.isInteger(chunk.usageMetadata.candidatesTokenCount)) completionTokens = chunk.usageMetadata.candidatesTokenCount;
                   if (Number.isInteger(chunk.usageMetadata.thoughtsTokenCount)) thinkingTokens = chunk.usageMetadata.thoughtsTokenCount;
@@ -2180,6 +2349,9 @@ async function executeGeminiWithFallback({
               const candidate = data?.candidates?.[0];
               finishReason = candidate?.finishReason || "";
               groundedQueries = countSearches(candidate);
+              groundedQueryList = Array.isArray(candidate?.groundingMetadata?.webSearchQueries)
+                ? candidate.groundingMetadata.webSearchQueries.filter(q => typeof q === "string" && q.trim()).map(q => q.trim())
+                : [];
               if (activeTools) {
                 groundingSources = extractGroundingSources(candidate);
               }
@@ -2191,6 +2363,7 @@ async function executeGeminiWithFallback({
                 emittedTokens = true;
                 await onToken?.(reply);
               }
+              rawUsage = data?.usageMetadata || null;
               totalTokens = data?.usageMetadata?.totalTokenCount || null;
               promptTokens = data?.usageMetadata?.promptTokenCount || null;
               completionTokens = data?.usageMetadata?.candidatesTokenCount ?? null;
@@ -2200,12 +2373,21 @@ async function executeGeminiWithFallback({
 
             const trimmedReply = reply.trim();
             if (trimmedReply) {
+              finish("success", {
+                httpStatus: response.status,
+                usage: rawUsage,
+                queries: activeTools ? groundedQueryList : [],
+                sources: activeTools ? groundingSources.map(src => src.url) : []
+              });
               return {
                 ok: true,
                 model,
                 reply: trimmedReply,
                 searchCount: activeTools ? groundedQueries : 0,
+                queries: activeTools ? groundedQueryList : [],
                 sources: activeTools ? groundingSources : [],
+                reasoningStripped,
+                searchStripped,
                 truncated: finishReason === "MAX_TOKENS",
                 totalTokens: tokenCountOrNull(totalTokens),
                 promptTokens: tokenCountOrNull(promptTokens),
@@ -2214,19 +2396,23 @@ async function executeGeminiWithFallback({
               };
             }
             if (finishReason === "SAFETY") {
+              finish("safety_blocked", { httpStatus: response.status, usage: rawUsage, searchFailed: Boolean(activeTools) });
               return {
                 ok: false,
                 safetyBlocked: true,
                 emittedTokens,
+                reasoningStripped,
+                searchStripped,
                 status: 400,
                 message: "The response was filtered by AI safety guidelines. Reserved credits were released; please rephrase your request."
               };
             }
+            finish("empty", { httpStatus: response.status, usage: rawUsage, searchFailed: Boolean(activeTools) });
             if (hasNext && !emittedTokens) {
               console.warn(`Gemini stream ${model} returned empty candidate, failing over to ${nextModel} (${requestId})`);
               break;
             }
-            return { ok: false, emittedTokens, status: 502, message: "No response was generated by Gemini. Reserved credits were released." };
+            return { ok: false, emittedTokens, reasoningStripped, searchStripped, status: 502, message: "No response was generated by Gemini. Reserved credits were released." };
           }
 
           const data = await readJsonResponse(response);
@@ -2236,25 +2422,40 @@ async function executeGeminiWithFallback({
           const errorMsg = providerFailureLabel(response.status);
           lastErrorMsg = errorMsg;
           console.error(`Gemini stream ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
+          const searchRejected = response.status === 400 && Boolean(activeTools) && rejectedOption(data, "search");
+          const thinkingRejected = response.status === 400 && Boolean(effectiveConfig?.thinkingConfig) && rejectedOption(data, "thinking");
+          finish(`http_${response.status}`, {
+            httpStatus: response.status,
+            usage: data?.usageMetadata || null,
+            searchAttempted: Boolean(activeTools),
+            searchRejected,
+            searchFailed: Boolean(activeTools) && !searchRejected
+          });
 
-          if (response.status === 400 && activeTools && !retriedWithoutSearch && /search|tool|grounding/i.test(String(data?.error?.message || "").slice(0, 300))) {
+          // Strip a capability ONLY when the provider specifically rejected
+          // that option — never on an arbitrary HTTP 400 (P1-03/P1-04).
+          if (searchRejected && !retriedWithoutSearch && !emittedTokens) {
             retriedWithoutSearch = true;
+            searchStripped = true;
             activeTools = null;
             continue;
           }
-          if (response.status === 400 && effectiveConfig?.thinkingConfig && !retriedWithoutThinking) {
+          if (thinkingRejected && !retriedWithoutThinking && !emittedTokens) {
             retriedWithoutThinking = true;
+            reasoningStripped = true;
             const { thinkingConfig: _removed, ...stripped } = effectiveConfig;
             effectiveConfig = stripped;
             continue;
           }
-          if (hasNext && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
+          if (hasNext && !emittedTokens && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
             console.warn(`Gemini model ${model} hit ${response.status}, failing over to ${nextModel} (${requestId})`);
             break;
           }
           return {
             ok: false,
             emittedTokens,
+            reasoningStripped,
+            searchStripped,
             status: response.status,
             data,
             message: errorMsg ? `Gemini API error (${response.status}): ${errorMsg}` : `Gemini API error (${response.status})`,
@@ -2287,12 +2488,25 @@ async function executeGeminiWithFallback({
             const promptTokens = data?.usageMetadata?.promptTokenCount;
             const completionTokens = data?.usageMetadata?.candidatesTokenCount;
             const thinkingTokens = Number.isInteger(data?.usageMetadata?.thoughtsTokenCount) ? data.usageMetadata.thoughtsTokenCount : 0;
+            const queryList = Array.isArray(candidate?.groundingMetadata?.webSearchQueries)
+              ? candidate.groundingMetadata.webSearchQueries.filter(q => typeof q === "string" && q.trim()).map(q => q.trim())
+              : [];
+            const sources = activeTools ? extractGroundingSources(candidate) : [];
+            finish("success", {
+              httpStatus: response.status,
+              usage: data?.usageMetadata || null,
+              queries: activeTools ? queryList : [],
+              sources: sources.map(src => src.url)
+            });
             return {
               ok: true,
               model,
               reply: text,
               searchCount: activeTools ? countSearches(candidate) : 0,
-              sources: activeTools ? extractGroundingSources(candidate) : [],
+              queries: activeTools ? queryList : [],
+              sources,
+              reasoningStripped,
+              searchStripped,
               truncated: finishReason === "MAX_TOKENS",
               totalTokens: tokenCountOrNull(totalTokens),
               promptTokens: tokenCountOrNull(promptTokens),
@@ -2303,14 +2517,18 @@ async function executeGeminiWithFallback({
           }
 
           if (finishReason === "SAFETY") {
+            finish("safety_blocked", { httpStatus: response.status, usage: data?.usageMetadata || null, searchFailed: Boolean(activeTools) });
             return {
               ok: false,
               safetyBlocked: true,
+              reasoningStripped,
+              searchStripped,
               status: 400,
               message: "The response was filtered by AI safety guidelines. Reserved credits were released; please rephrase your request."
             };
           }
 
+          finish("empty", { httpStatus: response.status, usage: data?.usageMetadata || null, searchFailed: Boolean(activeTools) });
           if (hasNext) {
             console.warn(`Gemini model ${model} returned empty candidate, trying fallback ${nextModel} (${requestId})`);
             break;
@@ -2318,6 +2536,8 @@ async function executeGeminiWithFallback({
 
           return {
             ok: false,
+            reasoningStripped,
+            searchStripped,
             status: 502,
             message: "No response was generated by Gemini. Reserved credits were released."
           };
@@ -2328,14 +2548,25 @@ async function executeGeminiWithFallback({
         const errorMsg = providerFailureLabel(response.status);
         lastErrorMsg = errorMsg;
         console.error(`Gemini ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
+        const searchRejected = response.status === 400 && Boolean(activeTools) && rejectedOption(data, "search");
+        const thinkingRejected = response.status === 400 && Boolean(effectiveConfig?.thinkingConfig) && rejectedOption(data, "thinking");
+        finish(`http_${response.status}`, {
+          httpStatus: response.status,
+          usage: data?.usageMetadata || null,
+          searchAttempted: Boolean(activeTools),
+          searchRejected,
+          searchFailed: Boolean(activeTools) && !searchRejected
+        });
 
-        if (response.status === 400 && activeTools && !retriedWithoutSearch && /search|tool|grounding/i.test(String(data?.error?.message || "").slice(0, 300))) {
+        if (searchRejected && !retriedWithoutSearch) {
           retriedWithoutSearch = true;
+          searchStripped = true;
           activeTools = null;
           continue;
         }
-        if (response.status === 400 && effectiveConfig?.thinkingConfig && !retriedWithoutThinking) {
+        if (thinkingRejected && !retriedWithoutThinking) {
           retriedWithoutThinking = true;
+          reasoningStripped = true;
           const { thinkingConfig: _removed, ...stripped } = effectiveConfig;
           effectiveConfig = stripped;
           continue;
@@ -2348,6 +2579,8 @@ async function executeGeminiWithFallback({
 
         return {
           ok: false,
+          reasoningStripped,
+          searchStripped,
           status: response.status,
           data,
           message: errorMsg ? `Gemini API error (${response.status}): ${errorMsg}` : `Gemini API error (${response.status})`,
@@ -2357,13 +2590,20 @@ async function executeGeminiWithFallback({
       } catch (err) {
         timer.cleanup();
         if (timer.isExternalAbort()) {
-          return { ok: false, aborted: true, emittedTokens, status: 499, message: "Request aborted by client." };
+          finish("aborted", { searchAttempted: Boolean(activeTools), searchFailed: Boolean(activeTools) });
+          return { ok: false, aborted: true, emittedTokens, reasoningStripped, searchStripped, status: 499, message: "Request aborted by client." };
         }
-        const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
+        const isTimeout = timer.isTimedOut() || err?.name === "AbortError" || err?.name === "TimeoutError";
         const errorMsg = isTimeout ? "timeout" : "network";
         lastErrorMsg = errorMsg;
         console.error(`Gemini ${model} request error: ${errorMsg} (${requestId})`);
+        finish(isTimeout ? "timeout" : "network", {
+          searchAttempted: Boolean(activeTools),
+          searchFailed: Boolean(activeTools)
+        });
 
+        // Never retry/fail over after tokens were emitted: that would
+        // duplicate the visible answer and provider cost.
         if (hasNext && !emittedTokens && !isTimeout) {
           console.warn(`Gemini model ${model} failed, failing over to ${nextModel} (${requestId})`);
           break;
@@ -2372,6 +2612,8 @@ async function executeGeminiWithFallback({
         return {
           ok: false,
           emittedTokens,
+          reasoningStripped,
+          searchStripped,
           timedOut: isTimeout,
           networkError: !isTimeout,
           status: isTimeout ? 504 : 502,
@@ -2383,6 +2625,8 @@ async function executeGeminiWithFallback({
 
   return {
     ok: false,
+    reasoningStripped,
+    searchStripped,
     status: lastStatus || 502,
     data: lastData,
     message: lastErrorMsg ? `Gemini API error (${lastStatus || 502}): ${lastErrorMsg}` : "Gemini API failed to respond.",
@@ -2391,7 +2635,27 @@ async function executeGeminiWithFallback({
   };
 }
 
-async function executeGroqWithFallback({
+async function executeGroqWithFallback(args = {}) {
+  const ownTrace = !args.trace;
+  const trace = args.trace || attemptTrace({
+    plan: args.plan || args.tier || "free",
+    requestId: args.requestId,
+    service: args.serviceName || "ai_chat"
+  });
+  try {
+    return await executeGroqWithFallbackTraced({ ...args, trace });
+  } finally {
+    if (ownTrace) {
+      emitProviderAttemptEvents(trace, {
+        requestId: args.requestId || "",
+        service: args.serviceName || "ai_chat",
+        tier: args.tier || "lite"
+      });
+    }
+  }
+}
+
+async function executeGroqWithFallbackTraced({
   apiKey,
   systemInstruction,
   messages,
@@ -2405,11 +2669,13 @@ async function executeGroqWithFallback({
   externalSignal = null,
   stream = false,
   onToken = null,
-  firstByteTimeoutMs = 0
+  firstByteTimeoutMs = 0,
+  trace = null
 }) {
   let lastStatus = 0;
   let lastData = null;
   let lastErrorMsg = "";
+  let reasoningStripped = false;
   const timeoutProfile = getProviderTimeoutProfile(tier, thinkingLevel, false, "groq");
 
   const groqMessages = [];
@@ -2424,13 +2690,15 @@ async function executeGroqWithFallback({
     const model = models[i];
     const hasNext = i < models.length - 1;
     const nextModel = models[i + 1];
-    const modelTimeoutProfile = firstByteTimeoutMs > 0
-      ? { ...timeoutProfile, ttfbMs: firstByteTimeoutMs }
-      : timeoutProfile;
-    const timer = createStreamTimeoutController({ ...modelTimeoutProfile, externalSignal });
-    let emittedTokens = false;
+    let retriedWithoutReasoning = false;
 
-    try {
+    while (true) {
+      const modelTimeoutProfile = firstByteTimeoutMs > 0
+        ? { ...timeoutProfile, ttfbMs: firstByteTimeoutMs }
+        : timeoutProfile;
+      const timer = createStreamTimeoutController({ ...modelTimeoutProfile, externalSignal });
+      let emittedTokens = false;
+
       const payload = {
         model,
         messages: groqMessages,
@@ -2442,7 +2710,7 @@ async function executeGroqWithFallback({
       // send it to other Groq models (vision qwen, custom env models),
       // which may reject unknown params. Instant maps to the minimum
       // (low — provider floor, disclosed); High/Maximum cap at high.
-      if (/^openai\/gpt-oss-/.test(model)) {
+      if (/^openai\/gpt-oss-/.test(model) && !retriedWithoutReasoning) {
         const lvl = canonicalThinking(thinkingLevel) || "instant";
         payload.reasoning_effort = (lvl === "high" || lvl === "maximum") ? "high"
           : lvl === "medium" ? "medium" : "low";
@@ -2452,19 +2720,36 @@ async function executeGroqWithFallback({
         payload.stream_options = { include_usage: true };
       }
 
-      const response = await fetch(GROQ_API_BASE, {
-        method: "POST",
-        signal: timer.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`
-        },
-        body: JSON.stringify(payload)
+      const attempt = beginTraceAttempt(trace, {
+        provider: "groq",
+        model,
+        requestId,
+        service: serviceName,
+        reasoning: payload.reasoning_effort
+          ? { effort: payload.reasoning_effort }
+          : (retriedWithoutReasoning ? { stripped: true } : null),
+        search: { requested: false, attempted: false }
+      });
+      const finish = (outcome, extra = {}) => finishTraceAttempt(attempt, {
+        outcome,
+        ...(extra.httpStatus !== undefined ? { httpStatus: extra.httpStatus } : {}),
+        ...(extra.usage !== undefined ? { usage: extra.usage } : {})
       });
 
-      if (response.ok) {
-        if (!(stream && firstByteTimeoutMs > 0)) timer.markActivity();
-        const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
+      try {
+        const response = await fetch(GROQ_API_BASE, {
+          method: "POST",
+          signal: timer.signal,
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${apiKey}`
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (response.ok) {
+          if (!(stream && firstByteTimeoutMs > 0)) timer.markActivity();
+          const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
 
           if (stream && contentType.includes("text/event-stream") && response.body) {
             let reply = "";
@@ -2473,6 +2758,7 @@ async function executeGroqWithFallback({
             let completionTokens = null;
             let thinkingTokens = 0;
             let totalTokens = null;
+            let rawUsage = null;
 
             await consumeSseStream(response.body, async (dataStr) => {
               let chunk;
@@ -2488,6 +2774,7 @@ async function executeGroqWithFallback({
               }
               const usageObj = chunk?.usage || chunk?.x_groq?.usage;
               if (usageObj) {
+                rawUsage = usageObj;
                 if (Number.isInteger(usageObj.prompt_tokens)) promptTokens = usageObj.prompt_tokens;
                 if (Number.isInteger(usageObj.completion_tokens)) completionTokens = usageObj.completion_tokens;
                 if (Number.isInteger(usageObj.completion_tokens_details?.reasoning_tokens)) thinkingTokens = usageObj.completion_tokens_details.reasoning_tokens;
@@ -2501,11 +2788,16 @@ async function executeGroqWithFallback({
 
             const text = reply.trim();
             if (text) {
+              finish("success", { httpStatus: response.status, usage: rawUsage });
               return {
                 ok: true,
                 provider: "groq",
                 model,
                 reply: text,
+                queries: [],
+                sources: [],
+                reasoningStripped,
+                searchStripped: false,
                 truncated: finishReason === "length",
                 totalTokens: tokenCountOrNull(totalTokens),
                 promptTokens: tokenCountOrNull(promptTokens),
@@ -2513,11 +2805,12 @@ async function executeGroqWithFallback({
                 thinkingTokens
               };
             }
+            finish("empty", { httpStatus: response.status, usage: rawUsage });
             if (hasNext && !emittedTokens) {
               console.warn(`Groq stream ${model} returned empty response, failing over to ${nextModel} (${requestId})`);
-              continue;
+              break;
             }
-            return { ok: false, emittedTokens, status: 502, message: "No response was generated by Groq. Reserved credits were released." };
+            return { ok: false, emittedTokens, reasoningStripped, searchStripped: false, status: 502, message: "No response was generated by Groq. Reserved credits were released." };
           }
 
           const data = await readJsonResponse(response);
@@ -2536,11 +2829,16 @@ async function executeGroqWithFallback({
             const thinkingTokens = Number.isInteger(data?.usage?.completion_tokens_details?.reasoning_tokens)
               ? data.usage.completion_tokens_details.reasoning_tokens
               : (Number.isInteger(data?.usage?.reasoning_tokens) ? data.usage.reasoning_tokens : 0);
+            finish("success", { httpStatus: response.status, usage: data?.usage || null });
             return {
               ok: true,
               provider: "groq",
               model,
               reply: text,
+              queries: [],
+              sources: [],
+              reasoningStripped,
+              searchStripped: false,
               truncated: choice?.finish_reason === "length",
               totalTokens: tokenCountOrNull(totalTokens),
               promptTokens: tokenCountOrNull(promptTokens),
@@ -2550,67 +2848,88 @@ async function executeGroqWithFallback({
             };
           }
 
-        if (hasNext) {
-          console.warn(`Groq ${model} returned empty response, trying fallback ${nextModel} (${requestId})`);
+          finish("empty", { httpStatus: response.status, usage: data?.usage || null });
+          if (hasNext && !emittedTokens) {
+            console.warn(`Groq ${model} returned empty response, trying fallback ${nextModel} (${requestId})`);
+            break;
+          }
+
+          return {
+            ok: false,
+            reasoningStripped,
+            searchStripped: false,
+            status: 502,
+            message: "No response was generated by Groq. Reserved credits were released."
+          };
+        }
+
+        const data = await readJsonResponse(response);
+        timer.cleanup();
+        lastStatus = response.status;
+        lastData = { status: response.status };
+        const errorMsg = providerFailureLabel(response.status);
+        lastErrorMsg = errorMsg;
+        console.error(`Groq ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
+        finish(`http_${response.status}`, { httpStatus: response.status, usage: data?.usage || null });
+
+        // Strip reasoning only when specifically rejected (P1-03).
+        if (response.status === 400 && payload.reasoning_effort && !retriedWithoutReasoning
+            && !emittedTokens && rejectedOption(data, "thinking")) {
+          retriedWithoutReasoning = true;
+          reasoningStripped = true;
           continue;
+        }
+
+        if (hasNext && !emittedTokens && response.status !== 401 && response.status !== 403 && response.status >= 400) {
+          console.warn(`Groq ${model} hit ${response.status}, retrying with ${nextModel} (${requestId})`);
+          break;
         }
 
         return {
           ok: false,
-          status: 502,
-          message: "No response was generated by Groq. Reserved credits were released."
+          reasoningStripped,
+          searchStripped: false,
+          status: response.status,
+          data,
+          message: errorMsg ? `Groq API error (${response.status}): ${errorMsg}` : `Groq API error (${response.status})`,
+          isRateLimit: response.status === 429,
+          isAuthError: response.status === 401 || response.status === 403
+        };
+      } catch (err) {
+        timer.cleanup();
+        if (timer.isExternalAbort()) {
+          finish("aborted");
+          return { ok: false, aborted: true, emittedTokens, reasoningStripped, searchStripped: false, status: 499, message: "Request aborted by client." };
+        }
+        const isTimeout = timer.isTimedOut() || err?.name === "AbortError" || err?.name === "TimeoutError";
+        const errorMsg = isTimeout ? "timeout" : "network";
+        lastErrorMsg = errorMsg;
+        console.error(`Groq ${model} request error: ${errorMsg} (${requestId})`);
+        finish(isTimeout ? "timeout" : "network");
+
+        if (hasNext && !emittedTokens && (!isTimeout || firstByteTimeoutMs > 0)) {
+          console.warn(`Groq ${model} failed, failing over to ${nextModel} (${requestId})`);
+          break;
+        }
+
+        return {
+          ok: false,
+          emittedTokens,
+          reasoningStripped,
+          searchStripped: false,
+          timedOut: isTimeout,
+          networkError: !isTimeout,
+          status: isTimeout ? 504 : 502,
+          message: `Groq API request failed: ${errorMsg}`
         };
       }
-
-      const data = await readJsonResponse(response);
-      timer.cleanup();
-      lastStatus = response.status;
-      lastData = { status: response.status };
-      const errorMsg = providerFailureLabel(response.status);
-      lastErrorMsg = errorMsg;
-      console.error(`Groq ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
-
-      if (hasNext && response.status !== 401 && response.status !== 403 && response.status >= 400) {
-        console.warn(`Groq ${model} hit ${response.status}, retrying with ${nextModel} (${requestId})`);
-        continue;
-      }
-
-      return {
-        ok: false,
-        status: response.status,
-        data,
-        message: errorMsg ? `Groq API error (${response.status}): ${errorMsg}` : `Groq API error (${response.status})`,
-        isRateLimit: response.status === 429,
-        isAuthError: response.status === 401 || response.status === 403
-      };
-    } catch (err) {
-      timer.cleanup();
-      if (timer.isExternalAbort()) {
-        return { ok: false, aborted: true, emittedTokens, status: 499, message: "Request aborted by client." };
-      }
-      const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
-      const errorMsg = isTimeout ? "timeout" : "network";
-      lastErrorMsg = errorMsg;
-      console.error(`Groq ${model} request error: ${errorMsg} (${requestId})`);
-
-      if (hasNext && !emittedTokens && (!isTimeout || firstByteTimeoutMs > 0)) {
-        console.warn(`Groq ${model} failed, failing over to ${nextModel} (${requestId})`);
-        continue;
-      }
-
-      return {
-        ok: false,
-        emittedTokens,
-        timedOut: isTimeout,
-        networkError: !isTimeout,
-        status: isTimeout ? 504 : 502,
-        message: `Groq API request failed: ${errorMsg}`
-      };
     }
   }
 
   return {
     ok: false,
+    reasoningStripped,
+    searchStripped: false,
     status: lastStatus || 502,
     data: lastData,
     message: lastErrorMsg ? `Groq API error (${lastStatus || 502}): ${lastErrorMsg}` : "Groq API failed to respond.",
@@ -2624,7 +2943,27 @@ function supportsOpenRouterReasoning(modelId = "") {
   return /(?:gemini-2\.5|gemini-3\.5-flash-lite|deepseek-r1|o1|o3|o4|qwen3|claude-3\.7|claude-sonnet-4|claude-opus-4)/.test(m);
 }
 
-async function executeOpenRouterWithFallback({
+async function executeOpenRouterWithFallback(args = {}) {
+  const ownTrace = !args.trace;
+  const trace = args.trace || attemptTrace({
+    plan: args.plan || args.tier || "free",
+    requestId: args.requestId,
+    service: args.serviceName || "ai_chat"
+  });
+  try {
+    return await executeOpenRouterWithFallbackTraced({ ...args, trace });
+  } finally {
+    if (ownTrace) {
+      emitProviderAttemptEvents(trace, {
+        requestId: args.requestId || "",
+        service: args.serviceName || "ai_chat",
+        tier: args.tier || "lite"
+      });
+    }
+  }
+}
+
+async function executeOpenRouterWithFallbackTraced({
   freeOnly = false,
   apiKey,
   systemInstruction,
@@ -2641,12 +2980,14 @@ async function executeOpenRouterWithFallback({
   hasAttachments = false,
   externalSignal = null,
   stream = false,
-  onToken = null
+  onToken = null,
+  trace = null
 }) {
   const models = freeOnly ? ["openrouter/free"] : Array.from(new Set([model, fallbackModel].filter(Boolean)));
   let lastStatus = 0;
   let lastData = null;
   let lastErrorMsg = "";
+  let reasoningStripped = false;
   const timeoutProfile = getProviderTimeoutProfile(tier, thinkingLevel, hasAttachments);
 
   const orMessages = [];
@@ -2669,33 +3010,49 @@ async function executeOpenRouterWithFallback({
       const timer = createStreamTimeoutController({ ...timeoutProfile, externalSignal });
       let emittedTokens = false;
 
-      try {
-        const payload = {
-          model: currentModel,
-          messages: orMessages,
-          max_tokens: maxTokens,
-          temperature
-        };
-        if (includeReasoning && supportsOpenRouterReasoning(currentModel)) {
-          // High vs Maximum must be genuinely distinct on OpenRouter: both
-          // map to effort "high", so use reasoning.max_tokens budgets
-          // instead (3072 vs 6144, matching reserveThinkingTokens).
-          // Reasoning tokens count against max_tokens, so raise the
-          // completion cap by the budget to preserve the visible-output
-          // allowance; the credit hold already reserves thinking + output.
-          const lvl = canonicalThinking(thinkingLevel);
-          if (lvl === "high" || lvl === "maximum") {
-            const budget = lvl === "maximum" ? 6144 : 3072;
-            payload.reasoning = { max_tokens: budget };
-            payload.max_tokens = maxTokens + budget;
-          } else {
-            payload.reasoning = { effort: thinkingEffort };
-          }
+      const payload = {
+        model: currentModel,
+        messages: orMessages,
+        max_tokens: maxTokens,
+        temperature
+      };
+      if (includeReasoning && supportsOpenRouterReasoning(currentModel)) {
+        // High vs Maximum must be genuinely distinct on OpenRouter: both
+        // map to effort "high", so use reasoning.max_tokens budgets
+        // instead (3072 vs 6144, matching reserveThinkingTokens).
+        // Reasoning tokens count against max_tokens, so raise the
+        // completion cap by the budget to preserve the visible-output
+        // allowance; the credit hold already reserves thinking + output.
+        const lvl = canonicalThinking(thinkingLevel);
+        if (lvl === "high" || lvl === "maximum") {
+          const budget = lvl === "maximum" ? 6144 : 3072;
+          payload.reasoning = { max_tokens: budget };
+          payload.max_tokens = maxTokens + budget;
+        } else {
+          payload.reasoning = { effort: thinkingEffort };
         }
-        if (stream) {
-          payload.stream = true;
-        }
+      }
+      if (stream) {
+        payload.stream = true;
+      }
 
+      const attempt = beginTraceAttempt(trace, {
+        provider: "openrouter",
+        model: currentModel,
+        requestId,
+        service: serviceName,
+        reasoning: payload.reasoning
+          ? { ...payload.reasoning }
+          : (retriedWithoutReasoning ? { stripped: true } : null),
+        search: { requested: false, attempted: false }
+      });
+      const finish = (outcome, extra = {}) => finishTraceAttempt(attempt, {
+        outcome,
+        ...(extra.httpStatus !== undefined ? { httpStatus: extra.httpStatus } : {}),
+        ...(extra.usage !== undefined ? { usage: extra.usage } : {})
+      });
+
+      try {
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           signal: timer.signal,
@@ -2719,6 +3076,7 @@ async function executeOpenRouterWithFallback({
             let completionTokens = null;
             let thinkingTokens = 0;
             let totalTokens = null;
+            let rawUsage = null;
 
             await consumeSseStream(response.body, async (dataStr) => {
               let chunk;
@@ -2732,6 +3090,7 @@ async function executeOpenRouterWithFallback({
                 await onToken?.(delta.content);
               }
               if (chunk?.usage) {
+                rawUsage = chunk.usage;
                 if (Number.isInteger(chunk.usage.prompt_tokens)) promptTokens = chunk.usage.prompt_tokens;
                 if (Number.isInteger(chunk.usage.completion_tokens)) completionTokens = chunk.usage.completion_tokens;
                 if (Number.isInteger(chunk.usage.completion_tokens_details?.reasoning_tokens)) thinkingTokens = chunk.usage.completion_tokens_details.reasoning_tokens;
@@ -2743,11 +3102,16 @@ async function executeOpenRouterWithFallback({
 
             const text = reply.trim();
             if (text) {
+              finish("success", { httpStatus: response.status, usage: rawUsage });
               return {
                 ok: true,
                 provider: "openrouter",
                 model: currentModel,
                 reply: text,
+                queries: [],
+                sources: [],
+                reasoningStripped,
+                searchStripped: false,
                 truncated: finishReason === "length",
                 totalTokens: tokenCountOrNull(totalTokens),
                 promptTokens: tokenCountOrNull(promptTokens),
@@ -2755,6 +3119,7 @@ async function executeOpenRouterWithFallback({
                 thinkingTokens
               };
             }
+            finish("empty", { httpStatus: response.status, usage: rawUsage });
             if (freeOnly && !retriedEmptyFree && !emittedTokens) {
               retriedEmptyFree = true;
               console.warn(`OpenRouter ${currentModel} stream returned empty response, retrying free pool (${requestId})`);
@@ -2764,7 +3129,7 @@ async function executeOpenRouterWithFallback({
               console.warn(`OpenRouter stream ${currentModel} returned empty response, failing over to ${nextModel} (${requestId})`);
               break;
             }
-            return { ok: false, emittedTokens, status: 502, message: "No response was generated by OpenRouter. Reserved credits were released." };
+            return { ok: false, emittedTokens, reasoningStripped, searchStripped: false, status: 502, message: "No response was generated by OpenRouter. Reserved credits were released." };
           }
 
           const data = await readJsonResponse(response);
@@ -2788,11 +3153,16 @@ async function executeOpenRouterWithFallback({
             const thinkingTokens = Number.isInteger(data?.usage?.completion_tokens_details?.reasoning_tokens)
               ? data.usage.completion_tokens_details.reasoning_tokens
               : (Number.isInteger(data?.usage?.reasoning_tokens) ? data.usage.reasoning_tokens : 0);
+            finish("success", { httpStatus: response.status, usage: data?.usage || null });
             return {
               ok: true,
               provider: "openrouter",
               model: currentModel,
               reply: text,
+              queries: [],
+              sources: [],
+              reasoningStripped,
+              searchStripped: false,
               truncated: choice?.finish_reason === "length",
               totalTokens: tokenCountOrNull(totalTokens),
               promptTokens: tokenCountOrNull(promptTokens),
@@ -2802,19 +3172,22 @@ async function executeOpenRouterWithFallback({
             };
           }
 
-          if (freeOnly && !retriedEmptyFree) {
+          finish("empty", { httpStatus: response.status, usage: data?.usage || null });
+          if (freeOnly && !retriedEmptyFree && !emittedTokens) {
             retriedEmptyFree = true;
             console.warn(`OpenRouter ${currentModel} returned empty response, retrying free pool (${requestId})`);
             continue;
           }
 
-          if (hasNext) {
+          if (hasNext && !emittedTokens) {
             console.warn(`OpenRouter ${currentModel} returned empty response, trying fallback ${nextModel} (${requestId})`);
             break;
           }
 
           return {
             ok: false,
+            reasoningStripped,
+            searchStripped: false,
             status: 502,
             message: "No response was generated by OpenRouter. Reserved credits were released."
           };
@@ -2827,20 +3200,28 @@ async function executeOpenRouterWithFallback({
         const errorMsg = providerFailureLabel(response.status);
         lastErrorMsg = errorMsg;
         console.error(`OpenRouter ${currentModel} returned ${response.status}: ${errorMsg} (${requestId})`);
+        finish(`http_${response.status}`, { httpStatus: response.status, usage: data?.usage || null });
 
-        if (response.status === 400 && includeReasoning && !retriedWithoutReasoning) {
+        // Strip reasoning only when specifically rejected (P1-03), never
+        // on an arbitrary HTTP 400.
+        if (response.status === 400 && includeReasoning && payload.reasoning
+            && !retriedWithoutReasoning && !emittedTokens
+            && rejectedOption(data, "thinking")) {
           retriedWithoutReasoning = true;
+          reasoningStripped = true;
           includeReasoning = false;
           continue;
         }
 
-        if (hasNext && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
+        if (hasNext && !emittedTokens && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
           console.warn(`OpenRouter ${currentModel} hit ${response.status}, failing over to ${nextModel} (${requestId})`);
           break;
         }
 
         return {
           ok: false,
+          reasoningStripped,
+          searchStripped: false,
           status: response.status,
           data,
           message: errorMsg ? `OpenRouter API error (${response.status}): ${errorMsg}` : `OpenRouter API error (${response.status})`,
@@ -2850,12 +3231,14 @@ async function executeOpenRouterWithFallback({
       } catch (err) {
         timer.cleanup();
         if (timer.isExternalAbort()) {
-          return { ok: false, aborted: true, emittedTokens, status: 499, message: "Request aborted by client." };
+          finish("aborted");
+          return { ok: false, aborted: true, emittedTokens, reasoningStripped, searchStripped: false, status: 499, message: "Request aborted by client." };
         }
-        const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
+        const isTimeout = timer.isTimedOut() || err?.name === "AbortError" || err?.name === "TimeoutError";
         const errorMsg = isTimeout ? "timeout" : "network";
         lastErrorMsg = errorMsg;
         console.error(`OpenRouter ${currentModel} request error: ${errorMsg} (${requestId})`);
+        finish(isTimeout ? "timeout" : "network");
 
         if (hasNext && !emittedTokens) {
           console.warn(`OpenRouter ${currentModel} failed, failing over to ${nextModel} (${requestId})`);
@@ -2865,6 +3248,8 @@ async function executeOpenRouterWithFallback({
         return {
           ok: false,
           emittedTokens,
+          reasoningStripped,
+          searchStripped: false,
           timedOut: isTimeout,
           networkError: !isTimeout,
           status: isTimeout ? 504 : 502,
@@ -2876,6 +3261,8 @@ async function executeOpenRouterWithFallback({
 
   return {
     ok: false,
+    reasoningStripped,
+    searchStripped: false,
     status: lastStatus || 502,
     data: lastData,
     message: lastErrorMsg ? `OpenRouter API error (${lastStatus || 502}): ${lastErrorMsg}` : "OpenRouter API failed to respond.",
@@ -3449,6 +3836,7 @@ function parseChatPayload(body, options = {}) {
     ? options.maxFileSizeBytes
     : 100 * 1024 * 1024;
   const allowQuoteOnly = Boolean(options.allowQuoteOnly);
+  const allowStored = Boolean(options.allowStored);
 
   const inputMessage = typeof body?.message === "string" ? body.message.trim() : "";
   if (inputMessage.length > 12000) return { error: "Your message is too long. Please shorten it.", status: 413 };
@@ -3479,13 +3867,15 @@ function parseChatPayload(body, options = {}) {
     return { error: "Attach up to 20 supported files." };
   }
   const attachments = [];
+  const storedAttachments = [];
   let attachmentTokens = 0;
   for (const attachment of rawAttachments) {
     if (!attachment || typeof attachment !== "object" || Array.isArray(attachment)) {
       return { error: "One of the attached files is invalid." };
     }
     const name = typeof attachment.name === "string" ? attachment.name.trim() : "";
-    const rawType = typeof attachment.type === "string" ? attachment.type.toLowerCase().split(";")[0].trim() : "";
+    const rawType = typeof (attachment.type || attachment.mimeType) === "string"
+      ? String(attachment.type || attachment.mimeType).toLowerCase().split(";")[0].trim() : "";
     const type = rawType === "application/x-zip-compressed"
       ? "application/zip"
       : (CHAT_IMAGE_TYPES.has(rawType) || rawType === "application/pdf" || rawType === "application/zip"
@@ -3493,6 +3883,42 @@ function parseChatPayload(body, options = {}) {
           : normalizeTextAttachmentMime(rawType, name));
     if (!name || name.length > 120 || /[\u0000-\u001f]/.test(name)) {
       return { error: "One of the attached file names is invalid." };
+    }
+    // Storage-backed reference (P2-04): raw bytes were uploaded ahead of
+    // this request via POST /api/files/chat; only the validated reference
+    // travels here. Ownership/request binding/R2 metadata are verified in
+    // withChatMedia before any provider call.
+    if (attachment.stored === true || typeof attachment.objectKey === "string") {
+      if (!allowStored) {
+        return { error: "Stored file attachments are not available for this request.", status: 400, code: "stored_attachments_not_allowed" };
+      }
+      const objectKey = typeof attachment.objectKey === "string" ? attachment.objectKey.trim() : "";
+      const fileId = typeof attachment.fileId === "string" ? attachment.fileId.trim() : "";
+      const refRequestId = typeof attachment.requestId === "string" ? attachment.requestId.trim() : "";
+      const sizeBytes = attachment.sizeBytes;
+      const mimeType = type === "image/jpg" ? "image/jpeg" : type;
+      const keyMatch = objectKey.match(/^users\/([A-Za-z0-9_-]{1,128})\/(image|pdf)\/([A-Za-z0-9_-]{1,128})\.([a-z0-9]{1,10})$/);
+      if (!keyMatch || !/^[A-Za-z0-9_-]{1,128}$/.test(fileId) || keyMatch[3] !== fileId
+          || !REQUEST_ID_PATTERN.test(refRequestId)
+          || !Number.isSafeInteger(sizeBytes) || sizeBytes <= 0
+          || !(CHAT_IMAGE_TYPES.has(mimeType) || mimeType === "application/pdf")
+          || (mimeType === "application/pdf") !== (keyMatch[2] === "pdf")) {
+        return { error: "One of the attached file references is invalid.", status: 400, code: "invalid_file_reference" };
+      }
+      if (sizeBytes > maxFileSizeBytes) {
+        return { error: "Attached file exceeds the size limit for your plan.", status: 413, code: "file_size_exceeded" };
+      }
+      if (mimeType === "application/pdf" && sizeBytes > 50 * 1024 * 1024) {
+        return { error: "PDF processing is currently limited to 50 MB per document.", status: 413, code: "pdf_processing_limit_exceeded" };
+      }
+      if (storedAttachments.some(ref => ref.objectKey === objectKey || ref.fileId === fileId)) {
+        return { error: "The same file was attached more than once.", status: 400, code: "duplicate_file_reference" };
+      }
+      attachmentTokens += CHAT_IMAGE_TYPES.has(mimeType) ? 4800 : 20_000;
+      const storedRef = { name, type: mimeType, mimeType, data: "", stored: true, objectKey, fileId, requestId: refRequestId, sizeBytes };
+      attachments.push(storedRef);
+      storedAttachments.push(storedRef);
+      continue;
     }
     if (allowQuoteOnly && attachment.quoteOnly === true && (CHAT_IMAGE_TYPES.has(type) || CHAT_FILE_TYPES.has(type))) {
       attachmentTokens += CHAT_IMAGE_TYPES.has(type) ? 4800 : (isPlainTextAttachmentType(type) ? 6000 : 20_000);
@@ -3629,6 +4055,7 @@ function parseChatPayload(body, options = {}) {
   /** @type {Array<{type: "text", text: string} | {type: "image_url", image_url: {url: string}} | {type: "file", file: {filename: string, file_data: string}}>} */
   const userContent = [{ type: "text", text: message }];
   for (const attachment of attachments) {
+    if (attachment.stored) continue; // resolved to Gemini fileData parts later
     if (CHAT_IMAGE_TYPES.has(attachment.type)) {
       userContent.push({ type: "image_url", image_url: { url: attachment.data } });
     } else {
@@ -3649,6 +4076,7 @@ function parseChatPayload(body, options = {}) {
     message,
     history,
     attachments,
+    storedAttachments,
     userContent,
     tier,
     thinkingLevel,
@@ -4330,10 +4758,37 @@ async function handleCreditQuote(request, env) {
     tier: parsed.tier, promptTokens: estimatedInputTokens, completionTokens: 0,
     attachments: parsed.attachments, searches: Number(parsed.webSearch)
   });
+  // Full generation range (P2-09): legacy fields above stay input-based for
+  // backward compatibility; the range adds the engine output allowance and
+  // reasoning allowance so a quote is never mistaken for the total price.
+  const range = generationRange({
+    tier: parsed.tier,
+    thinkingLevel: parsed.thinkingLevel,
+    inputTokens: estimatedInputTokens,
+    attachments: parsed.attachments,
+    webSearch: parsed.webSearch,
+    groundingTokens: parsed.webSearch ? SEARCH_GROUNDING_TOKENS_PER_QUERY : 0,
+    queries: parsed.webSearch ? 1 : 0
+  });
+  const holdTokens = reserveTokenHold(
+    estimatedInputTokens + range.outputTokens + range.reasoningAllowance,
+    { webSearch: parsed.webSearch === true }
+  );
+  const reservedCredits = calculateUsageCredits({
+    tier: parsed.tier, promptTokens: holdTokens, completionTokens: 0,
+    attachments: parsed.attachments,
+    searches: parsed.webSearch ? SEARCH_RESERVE_QUERIES : 0
+  }).credits;
   return json({
     estimatedCredits: usage.credits, minimumCredits: 0.1, estimatedTypicalCredits: usage.credits,
     estimatedTokens: usage.totalTokens, estimatedInputTokens, engineMultiplier: usage.modelMultiplier,
     attachmentSurcharge: usage.attachmentSurcharge, tier: parsed.tier, webSearchSurcharge: usage.extraSurcharge,
+    inputOnlyCredits: range.inputCredits,
+    estimatedRange: { low: range.low, high: range.high },
+    outputTokens: range.outputTokens,
+    reasoningAllowance: range.reasoningAllowance,
+    reservedCredits,
+    estimateDisclaimer: "Estimate only, not a fixed price or spending cap. estimatedCredits covers input tokens (plus attachment/search add-ons); the full reply also charges output and reasoning tokens within the estimated range. A temporary credit hold up to reservedCredits may be placed and the unused part is released; actual settlement charges measured usage.",
     pricing: "1 credit = 1,000 tokens at Core speed. Only completed actions cost credits."
   });
 }
@@ -4432,8 +4887,9 @@ async function handleChat(request, env, ctx) {
   const body = parsedBody.body;
   const wantsStream = body?.stream === true || (request.headers.get("Accept") || "").includes("text/event-stream");
 
-  const parsed = parseChatPayload(body);
-  if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
+  const parsed = parseChatPayload(body, { allowStored: true });
+  if (parsed.error) return json({ error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) }, parsed.status || 400);
+  const storedAttachments = Array.isArray(parsed.storedAttachments) ? parsed.storedAttachments : [];
   const imageIntent = detectChatImageIntent(parsed.message, parsed.attachments);
   if (imageIntent.isImageRequest) {
     if (!imageGenerationEnabled(env)) return imageGenerationUnavailable();
@@ -4558,6 +5014,36 @@ async function handleChat(request, env, ctx) {
     ? undefined
     : CHAT_THINKING_LEVELS[effectiveThinkingLevel];
 
+  // Storage-backed attachments (P2-04): plan count/batch/per-file limits
+  // and request binding are enforced here; ownership + R2 metadata are
+  // verified again in withChatMedia before any provider call.
+  if (storedAttachments.length > 0) {
+    const mediaLimits = planMediaLimits(activePlanKey, {
+      maxFileBytes: planCaps.maxSizeBytes,
+      maxFiles: planCaps.maxFiles,
+      maxPdfPages: planCaps.maxPdfPages
+    });
+    if (storedAttachments.some(ref => ref.requestId !== requestId)) {
+      return json({ error: "Attached file does not belong to this request. Please attach it again.", code: "request_binding_mismatch" }, 403);
+    }
+    if (storedAttachments.length > planFileCount(activePlanKey, mediaLimits)
+        || parsed.attachments.length > planCaps.maxFiles) {
+      return json({
+        error: `${activePlanKey.toUpperCase()} plan allows up to ${planCaps.maxFiles} files per message. Upgrade to increase your attachment capacity.`,
+        code: "file_limit_exceeded"
+      }, 400);
+    }
+    const storedBatchBytes = storedAttachments.reduce((sum, ref) => sum + ref.sizeBytes, 0);
+    if (storedBatchBytes > chatBatchBytes(activePlanKey, mediaLimits)) {
+      return json({ error: "Attached files exceed the total size limit for your plan.", code: "batch_size_exceeded" }, 413);
+    }
+    for (const ref of storedAttachments) {
+      if (ref.sizeBytes > planFileLimit(activePlanKey, mediaLimits)) {
+        return json({ error: "Attached file exceeds the size limit for your plan.", code: "file_size_exceeded" }, 413);
+      }
+    }
+  }
+
   if (parsed.webSearch) {
     const searchQuota = await enforceWebSearchQuota(cfg, user.id, activePlanKey);
     if (!searchQuota.allowed) {
@@ -4596,8 +5082,8 @@ async function handleChat(request, env, ctx) {
         }, 400);
       }
       for (const att of parsed.attachments) {
-        const base64Str = att.data.split(",")[1] || "";
-        if (base64ByteLength(base64Str) > 5 * 1024 * 1024) {
+        const attBytes = att.stored ? att.sizeBytes : base64ByteLength((att.data || "").split(",")[1] || "");
+        if (attBytes > 5 * 1024 * 1024) {
           return json({
             error: "Free plan allows images up to 5 MB each. Upgrade for higher file limits.",
             code: "file_size_exceeded"
@@ -4612,20 +5098,21 @@ async function handleChat(request, env, ctx) {
         }, 400);
       }
       for (const att of parsed.attachments) {
-        const base64Str = att.data.split(",")[1] || "";
-        if (base64ByteLength(base64Str) > planCaps.maxSizeBytes) {
+        const base64Str = att.stored ? "" : (att.data || "").split(",")[1] || "";
+        const attBytes = att.stored ? att.sizeBytes : base64ByteLength(base64Str);
+        if (attBytes > planCaps.maxSizeBytes) {
           return json({
             error: `File "${att.name}" exceeds the ${activePlanKey.toUpperCase()} plan limit of ${Math.round(planCaps.maxSizeBytes / (1024 * 1024))} MB. Upgrade for larger file uploads.`,
             code: "file_size_exceeded"
           }, 400);
         }
-        if (att.type === "application/zip" && planCaps.maxZipMb > 0) {
+        if (!att.stored && att.type === "application/zip" && planCaps.maxZipMb > 0) {
           const zipCheck = validateZipSafety(base64Str, { maxFiles: planCaps.maxFiles * 3, maxUncompressed: planCaps.maxZipMb * 1024 * 1024 });
           if (!zipCheck.valid) {
             return json({ error: zipCheck.error || "ZIP archive does not meet safety limits.", code: "zip_safety_failed" }, 400);
           }
         }
-        if (att.type === "application/pdf" && planCaps.maxPdfPages > 0) {
+        if (!att.stored && att.type === "application/pdf" && planCaps.maxPdfPages > 0) {
           const pdfCheck = validatePdfSafety(base64Str, { maxPages: planCaps.maxPdfPages });
           if (!pdfCheck.valid) {
             return json({ error: pdfCheck.error || "PDF does not meet safety limits.", code: "pdf_safety_failed" }, 400);
@@ -4850,6 +5337,11 @@ async function handleChat(request, env, ctx) {
     }, 409);
   }
   if (!reservation.ok) {
+    if (reservation.error === "web_search_daily_limit") {
+      // Pre-reservation rejection: nothing was held, so this is a known
+      // quota outcome (released=false), not an uncertain reservation.
+      return searchQuotaError(requestId, false);
+    }
     if (reservation.error === "rate_limited") {
       return json({ error: "Too many AI requests. Please wait a minute and try again." }, 429);
     }
@@ -4875,7 +5367,8 @@ async function handleChat(request, env, ctx) {
     const released = await releaseReservationSafe();
     return json({
       error: released ? message : "The request failed and its credit reservation is being held for safe reconciliation.",
-      ...(released && code ? { code } : {}),
+      ...(code ? { code } : {}),
+      released,
       requestId
     }, status);
   };
@@ -4949,6 +5442,9 @@ async function handleChat(request, env, ctx) {
   let fallbackReason = "";
   const degradedCapabilities = [];
   let generatedImageResult = null;
+  // One shared attempt trace across the whole provider cascade (P2-08);
+  // appliedCapabilities() derives honest reasoning/search status from it.
+  const chatTrace = attemptTrace({ plan: activePlanKey, requestId, service: parsed.service });
 
   const effectiveTaskProfile = classifyTaskProfile(parsed.message, {
     webSearch: parsed.webSearch === true,
@@ -5109,7 +5605,9 @@ async function handleChat(request, env, ctx) {
       thinkingLevel: effectiveThinkingLevel,
       externalSignal: request.signal,
       stream,
-      onToken
+      onToken,
+      trace: chatTrace,
+      plan: activePlanKey
     });
 
     if (groqResult.ok && groqResult.reply) {
@@ -5134,10 +5632,10 @@ async function handleChat(request, env, ctx) {
     return groqResult.aborted ? "aborted" : (groqResult.emittedTokens ? "partial_failed" : false);
   };
 
-  const executeGeminiChat = async ({ stream = false, onToken = null } = {}) => {
+  const executeGeminiChat = async ({ stream = false, onToken = null, extraParts = [], inlineAttachments = null } = {}) => {
     if (!geminiApiKey) return false;
-    const userParts = await buildGeminiUserParts(parsed.message, parsed.attachments);
-    const contents = buildGeminiContents(parsed.history, userParts);
+    const userParts = await buildGeminiUserParts(parsed.message, inlineAttachments || parsed.attachments);
+    const contents = buildGeminiContents(parsed.history, [...userParts, ...extraParts]);
     const generationConfig = {
       temperature: effectiveTemperature,
       maxOutputTokens: parsed.maxOutputTokens
@@ -5158,7 +5656,9 @@ async function handleChat(request, env, ctx) {
       webSearch: parsed.webSearch,
       externalSignal: request.signal,
       stream,
-      onToken
+      onToken,
+      trace: chatTrace,
+      plan: activePlanKey
     });
 
     if (geminiResult.ok && geminiResult.reply) {
@@ -5214,7 +5714,9 @@ async function handleChat(request, env, ctx) {
       hasAttachments: hasAnyAttachments,
       externalSignal: request.signal,
       stream,
-      onToken
+      onToken,
+      trace: chatTrace,
+      plan: activePlanKey
     });
 
     if (orResult.ok && orResult.reply) {
@@ -5290,6 +5792,49 @@ async function handleChat(request, env, ctx) {
     return "failed";
   };
 
+  // Stored media (P2-04) is Gemini-only: references are verified and
+  // transferred by withChatMedia, then generation runs with fileData
+  // parts. There is deliberately NO Groq/OpenRouter/text-only fallback —
+  // a ChatMediaError releases the reservation with zero charge instead of
+  // answering as if the attachment had been understood.
+  const runStoredMediaCascade = async ({ stream = false, onToken = null } = {}) => {
+    providerAttempts++;
+    if (!geminiApiKey) {
+      lastProviderError = {
+        ok: false, status: 503, code: "provider_not_configured",
+        message: "AI file processing is not configured. Reserved credits were released."
+      };
+      return "chat_media_error";
+    }
+    const inlineAttachments = parsed.attachments.filter(att => !att.stored);
+    try {
+      const outcome = await withChatMedia(
+        storedAttachments,
+        env.FILES_BUCKET,
+        geminiApiKey,
+        request.signal,
+        async (parts) => executeGeminiChat({ stream, onToken, extraParts: parts, inlineAttachments }),
+        { userId: user.id, requestId, plan: activePlanKey }
+      );
+      if (outcome === true) return "ok";
+      if (outcome === "safety_blocked" || outcome === "aborted" || outcome === "partial_failed") return outcome;
+      return "failed";
+    } catch (err) {
+      if (isChatMediaError(err) || err instanceof ChatMediaError) {
+        lastProviderError = {
+          ok: false,
+          status: err.status || 502,
+          code: err.code || "chat_media_error",
+          message: err.message || "Could not prepare the attached file. Please retry."
+        };
+        return err.code === "request_aborted" ? "aborted" : "chat_media_error";
+      }
+      console.error("Stored chat media failure:", requestId);
+      lastProviderError = { ok: false, status: 502, message: "Could not prepare the attached file. Please retry." };
+      return "failed";
+    }
+  };
+
   let providerStart;
   const settleChatCredits = async () => {
     timing.generationMs = Date.now() - providerStart;
@@ -5322,6 +5867,33 @@ async function handleChat(request, env, ctx) {
       }
     }
 
+    // Honest applied capabilities from the shared trace (P1-03/P1-04):
+    // search is charged only when the delivering attempt is grounded
+    // (provider queries + valid sources); otherwise no surcharge and a
+    // degraded-capability notice. Reasoning reduced/unavailable is
+    // disclosed instead of claiming the selected level ran.
+    const capabilities = appliedCapabilities(chatTrace, {
+      requestedThinking: parsed.thinkingLevel,
+      authorizedThinking: effectiveThinkingLevel,
+      searchRequested: parsed.webSearch === true,
+      searchAuthorized: parsed.webSearch === true
+    });
+    if (!generatedImageResult) {
+      if (parsed.webSearch && capabilities.searchStatus.state !== "grounded") {
+        searchCount = 0;
+        groundingSources = [];
+        if (!degradedCapabilities.includes("web_search")) degradedCapabilities.push("web_search");
+      } else if (parsed.webSearch && capabilities.searchStatus.queryCount > 0) {
+        searchCount = capabilities.searchStatus.queryCount;
+      }
+      if ((capabilities.reasoningStatus === "reduced" || capabilities.reasoningStatus === "unavailable")
+          && effectiveThinkingLevel !== "instant"
+          && !degradedCapabilities.includes("thinking")) {
+        degradedCapabilities.push("thinking");
+      }
+    }
+    const reservedCredits = Number.isFinite(reservation?.reserved_credits)
+      ? reservation.reserved_credits : null;
     const appliedWebSearch = searchCount > 0;
     const webSearchSurcharge = searchCount * addOns.search;
     const usage = calculateUsageCredits({
@@ -5354,10 +5926,23 @@ async function handleChat(request, env, ctx) {
         ...(activeModelUsed ? { model_used: activeModelUsed } : {}),
         fallback_used: fallbackUsed,
         ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
+        requested_thinking_level: parsed.thinkingLevel,
+        authorized_thinking_level: effectiveThinkingLevel,
+        applied_reasoning: capabilities.appliedReasoning,
+        reasoning_status: capabilities.reasoningStatus,
+        search_status: capabilities.searchStatus.state,
+        search_grounded: capabilities.searchStatus.state === "grounded",
+        attempt_count: capabilities.attemptCount,
+        reserved_credits: reservedCredits,
+        released_credits: reservedCredits !== null
+          ? Math.max(0, Number((reservedCredits - usage.credits).toFixed(2))) : null,
         ...(degradedCapabilities.length ? { degraded_capabilities: degradedCapabilities } : {})
       }
     });
     if (settlement.errorResponse) {
+      emitProviderAttemptEvents(chatTrace, {
+        requestId, service: parsed.service, tier: parsed.tier, creditsCharged: null
+      });
       const payload = await settlement.errorResponse.json();
       if (payload.unconfirmedSettlement) payload.reply = reply;
       return { ok: false, status: settlement.errorResponse.status, payload };
@@ -5380,15 +5965,19 @@ async function handleChat(request, env, ctx) {
       failed: false,
       creditsCharged: chargedCredits,
       fallbackUsed,
-      fallbackReason
+      fallbackReason,
+      trace: chatTrace
     });
 
     const capabilityNoticeParts = [];
     if (degradedCapabilities.includes("web_search")) {
-      capabilityNoticeParts.push("Live Web Search was unavailable on the fallback provider; no search fee was charged.");
+      capabilityNoticeParts.push("Live Web Search was unavailable for this reply, so the answer may be outdated; no search fee was charged.");
     }
     if (degradedCapabilities.includes("thinking")) {
-      capabilityNoticeParts.push("Deep reasoning mode fell back to standard inference.");
+      const labelFor = level => ACTIVE_THINKING.find(l => l.id === level)?.label || level;
+      capabilityNoticeParts.push(capabilities.reasoningStatus === "reduced" && capabilities.appliedReasoning
+        ? `Reasoning ran at ${labelFor(capabilities.appliedReasoning)} instead of the selected ${labelFor(effectiveThinkingLevel)} level for this reply.`
+        : `The selected ${labelFor(effectiveThinkingLevel)} reasoning level could not be applied for this reply.`);
     }
     if (degradedCapabilities.includes("paid_model_tier")) {
       capabilityNoticeParts.push("Paid OpenRouter routing is disabled on this environment; fallback ran on a free-tier model.");
@@ -5419,7 +6008,22 @@ async function handleChat(request, env, ctx) {
         model: activeModelName,
         modelName: activeModelName,
         ...(activeModelUsed ? { actualModelUsed: activeModelUsed } : {}),
-        thinkingLevel: effectiveThinkingLevel,
+        // Applied level when reasoning was reduced/unavailable (may be
+        // null = unknowable; clients must not invent a label then).
+        thinkingLevel: (!generatedImageResult
+          && (capabilities.reasoningStatus === "reduced" || capabilities.reasoningStatus === "unavailable")
+          && effectiveThinkingLevel !== "instant")
+          ? capabilities.appliedReasoning
+          : effectiveThinkingLevel,
+        requestedThinkingLevel: parsed.thinkingLevel,
+        authorizedThinkingLevel: effectiveThinkingLevel,
+        appliedReasoning: capabilities.appliedReasoning,
+        reasoningStatus: capabilities.reasoningStatus,
+        searchStatus: capabilities.searchStatus,
+        attemptCount: capabilities.attemptCount,
+        reservedCredits,
+        releasedCredits: reservedCredits !== null
+          ? Math.max(0, Number((reservedCredits - chargedCredits).toFixed(2))) : null,
         thinkingTokens: usage.thinkingTokens,
         webSearch: appliedWebSearch,
         webSearchSurcharge,
@@ -5491,7 +6095,17 @@ async function handleChat(request, env, ctx) {
       let heartbeatTimer = null;
       try {
         let cascadeStatus;
-        if (imageIntent.isImageRequest) {
+        if (storedAttachments.length > 0) {
+          await writeEvent("status", { phase: "thinking", tier: parsed.tier, model: activeModelName, requestId });
+          providerStart = Date.now();
+          cascadeStatus = await runStoredMediaCascade({
+            stream: true,
+            onToken: async (delta) => {
+              timing.providerFirstMs ??= Date.now() - providerStart;
+              await writeEvent("token", { text: delta });
+            }
+          });
+        } else if (imageIntent.isImageRequest) {
           heartbeatTimer = setInterval(() => {
             void writeEvent("status", {
               phase: "image_rendering",
@@ -5522,15 +6136,23 @@ async function handleChat(request, env, ctx) {
         }
 
         if (disconnected || cascadeStatus === "aborted" || request.signal?.aborted) {
+          emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier });
           await releaseReservationSafe();
           return;
         }
 
         if (!executionSuccess || cascadeStatus !== "ok") {
+          emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
           const released = await releaseReservationSafe();
           let errMsg = "Chatbot is temporarily unavailable. Reserved credits were released.";
           let errStatus = 502;
-          if (cascadeStatus === "safety_blocked" && lastProviderError?.message) {
+          let errCode = "";
+          if (cascadeStatus === "chat_media_error" && lastProviderError?.message) {
+            // Stored-media failure: reservation released, zero charge.
+            errMsg = lastProviderError.message;
+            errStatus = lastProviderError.status || 502;
+            errCode = lastProviderError.code || "chat_media_error";
+          } else if (cascadeStatus === "safety_blocked" && lastProviderError?.message) {
             errMsg = lastProviderError.message;
             errStatus = 400;
           } else if (lastProviderError?.timedOut) {
@@ -5547,7 +6169,7 @@ async function handleChat(request, env, ctx) {
           }
           await writeEvent("error", {
             error: released ? errMsg : "The request failed and its credit reservation is being held for safe reconciliation.",
-            ...(released && lastProviderError?.zeroQuota ? { code: "image_quota_unavailable" } : {}),
+            ...(errCode ? { code: errCode } : (released && lastProviderError?.zeroQuota ? { code: "image_quota_unavailable" } : {})),
             status: errStatus,
             released,
             requestId
@@ -5563,6 +6185,7 @@ async function handleChat(request, env, ctx) {
         await writeEvent("done", { ...settled.payload, timing });
       } catch {
         console.error("Chat SSE stream failure:", requestId);
+        emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier });
         const released = await releaseReservationSafe();
         await writeEvent("error", {
           error: released
@@ -5585,13 +6208,32 @@ async function handleChat(request, env, ctx) {
     return new Response(readable, { status: 200, headers: SSE_HEADERS });
   }
 
-  const cascadeOutcome = imageIntent.isImageRequest
-    ? await runImageGenerationCascade()
-    : await runProviderCascade({ stream: false });
+  const cascadeOutcome = storedAttachments.length > 0
+    ? await runStoredMediaCascade({ stream: false })
+    : imageIntent.isImageRequest
+      ? await runImageGenerationCascade()
+      : await runProviderCascade({ stream: false });
+  if (cascadeOutcome === "chat_media_error") {
+    // Stored-media failure: release reservation, zero charge, structured code.
+    logProviderCostEvent({
+      requestId, service: parsed.service, tier: parsed.tier,
+      provider: activeProviderName, model: activeModelUsed || activeModelName,
+      attempts: providerAttempts || 1, failed: true, creditsCharged: 0,
+      fallbackUsed, fallbackReason: lastProviderError?.code || "chat_media_error",
+      trace: chatTrace
+    });
+    return releaseWithError(
+      lastProviderError?.message || "Could not prepare the attached file. Please retry.",
+      lastProviderError?.status || 502,
+      lastProviderError?.code || "chat_media_error"
+    );
+  }
   if (cascadeOutcome === "safety_blocked") {
+    emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
     return releaseWithError(lastProviderError?.message || "Request blocked by the safety filter.", 400);
   }
   if (cascadeOutcome === "aborted") {
+    emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier });
     return releaseWithError("Request aborted. Reserved credits were released.", 499);
   }
 
@@ -5606,9 +6248,10 @@ async function handleChat(request, env, ctx) {
       failed: true,
       creditsCharged: 0,
       fallbackUsed,
-      fallbackReason: fallbackReason || (lastProviderError?.timedOut ? "timeout" : "provider_error")
+      fallbackReason: fallbackReason || (lastProviderError?.timedOut ? "timeout" : "provider_error"),
+      trace: chatTrace
     });
-    if (imageIntent.isImageRequest) {
+    if (imageIntent.isImageRequest && storedAttachments.length === 0) {
       if (lastProviderError?.timedOut) {
         return releaseWithError("Image generation timed out. Reserved credits were released; please try again.", 504);
       }
@@ -6109,6 +6752,41 @@ function guestTryResetAt(serverCounts) {
   return serverCounts.startedAt ? new Date(serverCounts.startedAt + GUEST_TRY_WINDOW_MS).toISOString() : null;
 }
 
+// Guest capability honesty (P1-03): search is always off for guests;
+// reasoning status/applied level come from the shared attempt trace.
+function guestCapabilityFields(trace, parsed) {
+  const capabilities = appliedCapabilities(trace, {
+    requestedThinking: parsed.thinkingLevel,
+    authorizedThinking: parsed.thinkingLevel,
+    searchRequested: false,
+    searchAuthorized: false
+  });
+  const degraded = (capabilities.reasoningStatus === "reduced"
+      || capabilities.reasoningStatus === "unavailable")
+    && parsed.thinkingLevel !== "instant";
+  const labelFor = level => ACTIVE_THINKING.find(l => l.id === level)?.label || level;
+  const notice = degraded
+    ? (capabilities.reasoningStatus === "reduced" && capabilities.appliedReasoning
+        ? `Reasoning ran at ${labelFor(capabilities.appliedReasoning)} instead of the selected ${labelFor(parsed.thinkingLevel)} level for this reply.`
+        : `The selected ${labelFor(parsed.thinkingLevel)} reasoning level could not be applied for this reply.`)
+    : null;
+  return {
+    capabilities,
+    degraded,
+    notice,
+    fields: {
+      requestedThinkingLevel: parsed.thinkingLevel,
+      authorizedThinkingLevel: parsed.thinkingLevel,
+      appliedReasoning: capabilities.appliedReasoning,
+      reasoningStatus: capabilities.reasoningStatus,
+      searchStatus: capabilities.searchStatus,
+      attemptCount: capabilities.attemptCount,
+      ...(degraded ? { degradedCapabilities: ["thinking"] } : {}),
+      ...(notice ? { notice } : {})
+    }
+  };
+}
+
 async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt) {
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
@@ -6161,6 +6839,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
     let providerStart = 0;
     let activeProvider = "";
     let providerResult = null;
+    const guestTrace = attemptTrace({ plan: "guest", requestId, service: "ai_chat" });
     try {
       await writeEvent("status", { phase: "starting", tier: "lite", model: "Core Engine", requestId });
 
@@ -6243,7 +6922,9 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           stream: true,
           onToken,
           firstByteTimeoutMs: GUEST_CHAT_FIRST_BYTE_TIMEOUT_MS,
-          models: Array.from(new Set([GUEST_CHAT_FAST_MODEL, ...getGroqModels(env)]))
+          models: Array.from(new Set([GUEST_CHAT_FAST_MODEL, ...getGroqModels(env)])),
+          trace: guestTrace,
+          plan: "guest"
         });
         if (providerResult?.ok && providerResult.reply) activeProvider = "Groq";
       }
@@ -6265,7 +6946,9 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           thinkingLevel: parsed.thinkingLevel,
           externalSignal: providerController.signal,
           stream: true,
-          onToken
+          onToken,
+          trace: guestTrace,
+          plan: "guest"
         });
         if (providerResult?.ok && providerResult.reply) activeProvider = "Gemini";
       }
@@ -6287,16 +6970,20 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           thinkingEffort: parsed.thinkingLevel === "instant" ? undefined : CHAT_THINKING_LEVELS[parsed.thinkingLevel],
           externalSignal: providerController.signal,
           stream: true,
-          onToken
+          onToken,
+          trace: guestTrace,
+          plan: "guest"
         });
         if (providerResult?.ok && providerResult.reply) activeProvider = "OpenRouter";
       }
 
       if (providerController.signal.aborted || disconnected) {
+        emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite" });
         if (!providerResult?.emittedTokens) await releaseClaimedTry();
         return;
       }
       if (!providerResult?.ok || !providerResult.reply) {
+        emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
         if (!providerResult?.emittedTokens) await releaseClaimedTry();
         await writeEvent("error", {
           error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access.",
@@ -6307,6 +6994,8 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       }
 
       const triesUsed = claimedTryState.chat;
+      const guestCaps = guestCapabilityFields(guestTrace, parsed);
+      emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
       await writeEvent("done", {
         reply: providerResult.reply,
         guestMode: true,
@@ -6320,7 +7009,8 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         remainingTries: Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed),
         tier: "lite",
         modelName: "Core Engine",
-        thinkingLevel: parsed.thinkingLevel,
+        thinkingLevel: guestCaps.degraded ? guestCaps.capabilities.appliedReasoning : parsed.thinkingLevel,
+        ...guestCaps.fields,
         providerUsed: activeProvider,
         creditsCharged: 0,
         creditsUsed: 0,
@@ -6423,6 +7113,7 @@ async function handleGuestChat(request, env, ctx) {
   let reply = "";
   let activeProvider = "Groq";
   const providerStart = Date.now();
+  const guestTrace = attemptTrace({ plan: "guest", requestId, service: "ai_chat" });
   const groqMsgs = [
     ...parsed.history.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text })),
     { role: "user", content: parsed.message }
@@ -6440,7 +7131,9 @@ async function handleGuestChat(request, env, ctx) {
         serviceName: "GuestChat",
         tier: "lite",
         thinkingLevel: parsed.thinkingLevel,
-        models: getGroqModels(env)
+        models: getGroqModels(env),
+        trace: guestTrace,
+        plan: "guest"
       });
       if (groqRes?.ok && groqRes.reply) {
         reply = groqRes.reply;
@@ -6464,7 +7157,9 @@ async function handleGuestChat(request, env, ctx) {
         serviceName: "GuestChat",
         tier: "lite",
         thinkingLevel: parsed.thinkingLevel,
-        models: getGeminiModelsForTier("lite", env)
+        models: getGeminiModelsForTier("lite", env),
+        trace: guestTrace,
+        plan: "guest"
       });
       if (geminiRes?.ok && geminiRes.reply) {
         reply = geminiRes.reply;
@@ -6488,7 +7183,9 @@ async function handleGuestChat(request, env, ctx) {
         fallbackModel: DEFAULT_OPENROUTER_MODELS.pro,
         tier: "lite",
         thinkingLevel: parsed.thinkingLevel,
-        thinkingEffort: parsed.thinkingLevel === "instant" ? undefined : CHAT_THINKING_LEVELS[parsed.thinkingLevel]
+        thinkingEffort: parsed.thinkingLevel === "instant" ? undefined : CHAT_THINKING_LEVELS[parsed.thinkingLevel],
+        trace: guestTrace,
+        plan: "guest"
       });
       if (orRes?.ok && orRes.reply) {
         reply = orRes.reply;
@@ -6498,12 +7195,15 @@ async function handleGuestChat(request, env, ctx) {
   }
 
   if (!reply) {
+    emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
     await guestReleaseTry(request, env, "chat");
     return json({ error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access." }, 503);
   }
 
   const triesUsed = claimedTryState.chat;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
+  const guestCaps = guestCapabilityFields(guestTrace, parsed);
+  emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
 
   return json({
     reply,
@@ -6514,7 +7214,8 @@ async function handleGuestChat(request, env, ctx) {
     remainingTries,
     tier: "lite",
     modelName: "Core Engine",
-    thinkingLevel: parsed.thinkingLevel,
+    thinkingLevel: guestCaps.degraded ? guestCaps.capabilities.appliedReasoning : parsed.thinkingLevel,
+    ...guestCaps.fields,
     providerUsed: activeProvider,
     creditsCharged: 0,
     creditsUsed: 0,
@@ -11089,10 +11790,10 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
 - Welcome Credits & Daily Caps: New accounts get **100 free welcome credits** (no card required). There is **no wallet-wide daily limit** on your wallet balance. Separate per-feature daily limits apply only where specified (e.g., Live Web Search: 15/day Pro, 50/day Max, 150/day Ultra; Free tier cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day). NEVER claim a 15 credits/day wallet cap.
 - Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage (/refund-policy).
-  * Free ($0): 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), Thinking Off, Web Search locked, up to 5 images (5 MB).
-  * Lite ($5/mo, $48/yr): 1,000 credits/mo, Pro Engine (2.5x), Thinking Off, Images + PDF + ZIP unlocked.
-  * Pro ($15/mo, $144/yr): 3,500 credits/mo, Core & Pro Engines, Low/Medium Thinking, Live Web Search (15/day, +2 credits/search).
-  * Max ($29/mo, $278/yr): 7,500 credits/mo, Deep Reasoning Engine (8.0x), High Thinking, Web Search (50/day).
+  * Free ($0): 100 one-time welcome credits (no monthly reset), Core Engine (1.0x), Instant & Low reasoning, Web Search locked, up to 5 images (5 MB).
+  * Lite ($5/mo, $48/yr): 1,000 credits/mo, Core & Pro Engines (1.0x/2.5x), Instant, Low & Medium reasoning, Images + PDF + ZIP unlocked.
+  * Pro ($15/mo, $144/yr): 3,500 credits/mo, Core & Pro Engines, reasoning up to High, Live Web Search (15/day, +2 credits/search).
+  * Max ($29/mo, $278/yr): 7,500 credits/mo, Core, Pro & Deep Reasoning Engines (8.0x Deep), reasoning up to High, Web Search (50/day).
   * Ultra ($49/mo, $470/yr): 15,000 credits/mo, Deep Reasoning, Maximum reasoning, Web Search (150/day).
 - Credit billing: Token-weighted (1.0x / 2.5x / 8.0x) + Web Search (+2 credits/search) + attachments (+2 Image, +1 PDF, +1 ZIP). Used and remaining credits display after each response. Pending reservations can be checked in credit history. Escalate persistent holds to support.
 - Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
@@ -13229,7 +13930,9 @@ export default {
         sbRequest,
         readRequestJson,
         json,
-        jsonHeaders: JSON_HEADERS
+        jsonHeaders: JSON_HEADERS,
+        planLimits: TIER_PLAN_LIMITS,
+        chatMedia: { checkedUpload, chatBatchBytes, planFileLimit, planFileCount, planMediaLimits }
       });
       if (hasD1Binding(env) && (request.method === "POST" || request.method === "DELETE") && filesRes.ok) {
         scheduleD1Activity(ctx, env, {

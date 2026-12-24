@@ -10,7 +10,20 @@
  *   (`public.user_files`); never store file bytes or base64 blobs in DB.
  * - Strict MIME allowlist, magic-byte signature verification, per-file size
  *   limits, and soft quota checks (returning 403/429) run BEFORE `put()`.
+ * - POST /api/files/chat is the storage-backed chat attachment transport
+ *   (P2-04): raw image/PDF bytes (no base64-in-JSON), plan limits and PDF
+ *   page checks via chat-media.mjs, stored with mandatory
+ *   metadata { sourceTool: "ai_chat", requestId } so the chat request can
+ *   reference the file by { objectKey, fileId, requestId, sizeBytes,
+ *   mimeType, name } and withChatMedia can verify request binding.
  */
+import {
+  checkedUpload as defaultCheckedUpload,
+  chatBatchBytes as defaultChatBatchBytes,
+  planFileLimit as defaultPlanFileLimit,
+  planFileCount as defaultPlanFileCount,
+  planMediaLimits as defaultPlanMediaLimits
+} from "./chat-media.mjs";
 
 export const FILE_CATEGORIES = Object.freeze(new Set([
   "ocr",
@@ -528,7 +541,9 @@ export async function storeUserFile({
         sizeBytes: String(validated.sizeBytes),
         createdAt,
         ...(cleanMeta.sourceTool ? { sourceTool: String(cleanMeta.sourceTool).slice(0, 64) } : {}),
-        ...(cleanMeta.requestId ? { requestId: String(cleanMeta.requestId).slice(0, 80) } : {})
+        ...(cleanMeta.requestId ? { requestId: String(cleanMeta.requestId).slice(0, 80) } : {}),
+        ...(Number.isSafeInteger(cleanMeta.pageCount) && cleanMeta.pageCount >= 0
+          ? { pageCount: String(cleanMeta.pageCount) } : {})
       }
     });
   } catch (err) {
@@ -921,6 +936,14 @@ export async function sweepPendingR2Deletes({ bucket, cfg, sbRequest, limit = 10
 
 export async function handleFilesRequest(request, env, deps) {
   const { config, auth, getUserTier, sbRequest, readRequestJson, json, jsonHeaders } = deps;
+  const planLimits = deps.planLimits || {};
+  const chatMedia = {
+    checkedUpload: deps.chatMedia?.checkedUpload || defaultCheckedUpload,
+    chatBatchBytes: deps.chatMedia?.chatBatchBytes || defaultChatBatchBytes,
+    planFileLimit: deps.chatMedia?.planFileLimit || defaultPlanFileLimit,
+    planFileCount: deps.chatMedia?.planFileCount || defaultPlanFileCount,
+    planMediaLimits: deps.chatMedia?.planMediaLimits || defaultPlanMediaLimits
+  };
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: jsonHeaders });
   }
@@ -953,10 +976,136 @@ export async function handleFilesRequest(request, env, deps) {
   //   /api/files/download?key=...
   //   /api/files/:id
   //   /api/files/:id/download
+  const isChatUpload = pathname === "/api/files/chat";
   const isCollection = pathname === "/api/files" || pathname === "/api/files/";
   const isKeyDownload = pathname === "/api/files/download";
   const itemDownloadMatch = pathname.match(/^\/api\/files\/([A-Za-z0-9_-]{1,128})\/download$/);
   const itemMatch = pathname.match(/^\/api\/files\/([A-Za-z0-9_-]{1,128})$/);
+
+  // POST /api/files/chat — storage-backed chat attachment upload (P2-04).
+  // Raw bytes body; headers: Content-Type (image/* | application/pdf),
+  // X-File-Name (URI-encoded), X-Request-Id (chat request UUID, mandatory),
+  // X-File-Size (declared bytes; must match actual), and optionally
+  // X-Batch-Count / X-Batch-Bytes declaring the whole message batch so
+  // count/batch limits are enforced at upload time as well as at chat time
+  // (withChatMedia re-verifies the actual batch before generation).
+  if (isChatUpload) {
+    if (request.method !== "POST") {
+      return json({ error: "Method not allowed.", code: "method_not_allowed" }, 405);
+    }
+    const plan = String(await getUserTier(user.id, cfg) || "free").trim().toLowerCase();
+    const caps = planLimits[plan] || planLimits.free || {};
+    const limits = chatMedia.planMediaLimits(plan, {
+      ...(Number.isFinite(caps.maxSizeBytes) ? { maxFileBytes: caps.maxSizeBytes } : {}),
+      ...(Number.isFinite(caps.maxFiles) ? { maxFiles: caps.maxFiles } : {}),
+      ...(Number.isFinite(caps.maxPdfPages) ? { maxPdfPages: caps.maxPdfPages } : {})
+    });
+    const mimeType = normalizeMimeType(request.headers.get("Content-Type") || "");
+    const rawName = request.headers.get("X-File-Name") || "";
+    let decodedName = rawName;
+    try { decodedName = decodeURIComponent(rawName); } catch { /* keep raw */ }
+    const fileName = sanitizeFileName(decodedName || "upload");
+    const requestId = String(request.headers.get("X-Request-Id") || "").trim();
+    if (!UUID_PATTERN.test(requestId)) {
+      return json({ error: "A valid chat request ID is required for stored attachments.", code: "invalid_request_id" }, 400);
+    }
+    const supportedMimes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"]);
+    if (!supportedMimes.has(mimeType)) {
+      return json({
+        error: mimeType === "application/zip" || mimeType === "application/x-zip-compressed"
+          ? "ZIP archives use the existing inline attachment path and cannot be uploaded as stored chat media."
+          : "Only stored images and PDFs can be attached to chat.",
+        code: "unsupported_stored_media"
+      }, 415);
+    }
+    const isPdf = mimeType === "application/pdf";
+    if (isPdf && limits.maxPdfPages <= 0) {
+      return json({
+        error: "PDF uploads require a paid plan. Upgrade to Lite, Pro, Max, or Ultra to attach documents.",
+        code: "paid_plan_required",
+        currentPlan: plan
+      }, 403);
+    }
+    const declaredSize = Number(request.headers.get("X-File-Size") || request.headers.get("Content-Length") || 0);
+    if (!Number.isSafeInteger(declaredSize) || declaredSize <= 0) {
+      return json({ error: "Declared file size is invalid.", code: "invalid_declared_size" }, 400);
+    }
+    if (declaredSize > chatMedia.planFileLimit(plan, limits)) {
+      return json({
+        error: `File size exceeds your ${plan.toUpperCase()} plan limit of ${Math.round(limits.maxFileBytes / (1024 * 1024))} MB.`,
+        code: "file_size_exceeded"
+      }, 413);
+    }
+    if (isPdf && declaredSize > limits.pdfProcessingBytes) {
+      return json({
+        error: "PDF processing is currently limited to 50 MB per document.",
+        code: "pdf_processing_limit_exceeded"
+      }, 413);
+    }
+    const batchCount = Number(request.headers.get("X-Batch-Count") || 1);
+    const batchBytes = Number(request.headers.get("X-Batch-Bytes") || declaredSize);
+    if (!Number.isSafeInteger(batchCount) || batchCount < 1
+        || batchCount > chatMedia.planFileCount(plan, limits)) {
+      return json({
+        error: `${plan.toUpperCase()} plan allows up to ${limits.maxFiles} files per message.`,
+        code: "file_limit_exceeded"
+      }, 400);
+    }
+    if (!Number.isSafeInteger(batchBytes) || batchBytes < declaredSize
+        || batchBytes > chatMedia.chatBatchBytes(plan, limits)) {
+      return json({
+        error: "Attached files exceed the total size limit for your plan.",
+        code: "batch_size_exceeded"
+      }, 413);
+    }
+    const checked = await chatMedia.checkedUpload(
+      request.body,
+      { declaredSize, maxBytes: limits.maxFileBytes, mimeType },
+      (header) => hasValidMagicBytes(mimeType, header),
+      isPdf ? limits.maxPdfPages : null
+    );
+    if (!checked.ok) {
+      return json({ error: checked.error, code: checked.code }, checked.status || 400);
+    }
+    const stored = await storeUserFile({
+      bucket,
+      cfg,
+      sbRequest,
+      userId: user.id,
+      tier: plan,
+      category: isPdf ? "pdf" : "image",
+      fileName,
+      mimeType,
+      bytes: checked.bytes,
+      // Mandatory request binding: withChatMedia verifies this metadata.
+      metadata: {
+        sourceTool: "ai_chat",
+        requestId,
+        ...(Number.isSafeInteger(checked.pages) ? { pageCount: checked.pages } : {})
+      }
+    });
+    if (!stored.ok) {
+      return json({
+        error: stored.error,
+        code: stored.code,
+        ...(stored.quota ? { quota: stored.quota } : {})
+      }, stored.status || 400);
+    }
+    return json({
+      ok: true,
+      storage: "r2",
+      metadataStorage: stored.metadataStorage,
+      file: stored.file,
+      stored: {
+        objectKey: stored.file.objectKey,
+        fileId: stored.file.id,
+        requestId,
+        sizeBytes: stored.file.sizeBytes,
+        mimeType: stored.file.mimeType,
+        name: stored.file.fileName
+      }
+    }, 201);
+  }
 
   // GET /api/files (list + quota)
   if (isCollection && (request.method === "GET" || request.method === "HEAD")) {

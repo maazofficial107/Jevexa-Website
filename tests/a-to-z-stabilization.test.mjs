@@ -545,6 +545,10 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     "about:blank"
   ], { stdio: ["ignore", "pipe", "pipe"] });
 
+  // If the browser fails to launch, fail fast instead of leaving the
+  // fixture server listening and hanging the whole test process.
+  t.after(() => { try { browser.kill(); } catch {} server.close(() => {}); });
+
   const devToolsUrl = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("DevTools timeout")), 10000);
     const onData = chunk => {
@@ -677,16 +681,21 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       const botMsg = document.querySelector('#chatMessages .message.bot:not([data-chat-welcome])');
       const statusEl = document.getElementById('chatCreditStatus');
       const msgWidth = botMsg.getBoundingClientRect().width;
+      const contentWidth = botMsg.querySelector('.msg-content')?.getBoundingClientRect().width || 0;
       botMsg.querySelector('[data-chat-action="copy"]').click();
       return {
         noBubbleReceipt: !botMsg.querySelector('.chat-credit-receipt'),
         statusText: statusEl?.textContent.trim() || '',
         msgWidth,
+        contentWidth,
         copied: window.__COPIED
       };
     })()`);
     assert.equal(chatState.noBubbleReceipt, true, "No .chat-credit-receipt pill must appear inside assistant message bubbles");
-    assert.ok(chatState.msgWidth <= 845, `Centered chat reading column should be <= 845px (got ${chatState.msgWidth})`);
+    // r57 design: the full message row (avatar + gap + content) is the
+    // 860px column; the actual .msg-content reading column stays <= 845px.
+    assert.ok(chatState.msgWidth > 0 && chatState.msgWidth <= 860, `Full chat message row should be <= 860px (got ${chatState.msgWidth})`);
+    assert.ok(chatState.contentWidth > 0 && chatState.contentWidth <= 845, `Centered chat reading column should be <= 845px (got ${chatState.contentWidth})`);
     // Credit usage shown exclusively on bottom status bar
     assert.match(chatState.statusText, /Core Engine/, "Bottom status bar must show engine label");
     assert.match(chatState.statusText, /Used credit/, "Bottom status bar must show used credit");

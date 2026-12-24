@@ -609,6 +609,10 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     "about:blank"
   ], { stdio: ["ignore", "pipe", "pipe"] });
 
+  // If the browser fails to launch, fail fast instead of leaving the
+  // fixture server listening and hanging the whole test process.
+  t.after(() => { try { browser.kill(); } catch {} server.close(() => {}); });
+
   const devToolsUrl = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("DevTools timeout")), 10000);
     const onData = chunk => {
@@ -617,6 +621,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     };
     browser.stdout.on("data", onData);
     browser.stderr.on("data", onData);
+    browser.once("exit", code => { clearTimeout(timer); reject(new Error(`Browser exited (${code}) before DevTools was ready`)); });
   });
 
   const targets = await (await fetch(devToolsUrl.replace(/^ws:/, "http:").replace(/\/devtools\/browser\/.*$/, "/json/list"))).json();
@@ -989,13 +994,21 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-login-1', email: 'user@jevexaai.com', user_metadata: { full_name: 'Maaz Ahmad' } } }));
     `);
 
+    const allRoutes = ["/", "/pricing", "/checkout", "/about", "/contact", "/security", "/privacy-policy", "/terms", "/disclaimer", "/refund-policy", "/service-delivery-policy", "/404.html"];
     const viewports = [
       { width: 320, height: 700, mobile: true, label: "Mobile 320px" },
+      { width: 360, height: 800, mobile: true, label: "Mobile 360px", routes: ["/", "/pricing"] },
       { width: 375, height: 812, mobile: true, label: "Mobile 375px" },
+      { width: 390, height: 844, mobile: true, label: "Mobile 390px", routes: ["/", "/pricing"] },
       { width: 414, height: 896, mobile: true, label: "Mobile 414px" },
       { width: 768, height: 1024, mobile: true, label: "Tablet 768px" },
       { width: 834, height: 1112, mobile: true, label: "Tablet 834px" },
       { width: 1024, height: 768, mobile: false, label: "Laptop/Tablet 1024px" },
+      // P2-02 regression band: drawer breakpoint is 1180px, so 1025/1180
+      // must behave as drawer widths and 1181 as desktop.
+      { width: 1025, height: 768, mobile: false, label: "Drawer band 1025px", routes: ["/", "/pricing"] },
+      { width: 1180, height: 800, mobile: false, label: "Drawer band 1180px", routes: ["/", "/pricing"] },
+      { width: 1181, height: 800, mobile: false, label: "Desktop 1181px", routes: ["/", "/pricing"] },
       { width: 1280, height: 800, mobile: false, label: "Laptop 1280px" },
       { width: 1366, height: 768, mobile: false, label: "Laptop 1366px" },
       { width: 1440, height: 900, mobile: false, label: "Laptop 1440px" },
@@ -1010,7 +1023,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
         mobile: vp.mobile
       });
 
-      for (const route of ["/", "/pricing", "/checkout", "/about", "/contact", "/security", "/privacy-policy", "/terms", "/disclaimer", "/refund-policy", "/service-delivery-policy", "/404.html"]) {
+      for (const route of (vp.routes || allRoutes)) {
         await goto(`${baseUrl}${route}`);
         const metrics = await cdp.eval(`(async () => {
           const readyBy = Date.now() + 5000;
@@ -1025,6 +1038,14 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
           const toggleRect = toggle?.getBoundingClientRect();
           const badgeRect = badge?.getBoundingClientRect();
           const mobileBtnRect = mobileBtn?.getBoundingClientRect();
+          const isVisible = el => {
+            if (!el) return false;
+            const rect = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+          };
+          const visibleLogoutCount = () => Array.from(document.querySelectorAll('button, a'))
+            .filter(el => /logout/i.test(el.textContent || '') && isVisible(el)).length;
           const desktopLinks = Array.from(document.querySelectorAll('.nav-links > li:not(.nav-link-mobile) > a'));
           const linkTops = desktopLinks.map(a => Math.round(a.getBoundingClientRect().top));
           const maxTopSpread = linkTops.length ? Math.max(...linkTops) - Math.min(...linkTops) : 0;
@@ -1034,13 +1055,15 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
           const panel = document.getElementById('jevexaProfilePanel');
           const panelRect = panel?.getBoundingClientRect();
           const dropdownLogoutCount = document.querySelectorAll('#jevexaProfilePanel [data-account-action="logout"]').length;
+          const dropdownVisibleLogoutCount = visibleLogoutCount();
           document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
-          // Open mobile drawer on <= 1024px and verify drawer fits viewport + single mobile logout item
+          // Open mobile drawer on <= 1180px and verify drawer fits viewport + single mobile logout item
           let drawerOk = true;
           let drawerLogoutCount = 0;
+          let drawerVisibleLogoutCount = 0;
           let drawerDebug = null;
-          if (window.innerWidth <= 1024 && mobileBtn) {
+          if (window.innerWidth <= 1180 && mobileBtn) {
             mobileBtn.click();
             const navLinksEl = document.getElementById('navLinks');
             const dur = parseFloat(getComputedStyle(navLinksEl).transitionDuration || '0');
@@ -1050,9 +1073,12 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
               await new Promise(r => setTimeout(r, 25));
               drawerRect = navLinksEl?.getBoundingClientRect();
             }
-            drawerLogoutCount = Array.from(document.querySelectorAll('#navLinks [data-account-drawer-action="logout"]')).filter(el => el.offsetParent !== null).length;
-            drawerOk = Boolean(navLinksEl?.classList.contains('open') && drawerRect && drawerRect.left >= 0 && drawerRect.right <= window.innerWidth + 1 && drawerLogoutCount === 1);
-            drawerDebug = { hasOpen: navLinksEl?.classList.contains('open'), left: drawerRect?.left, right: drawerRect?.right, innerWidth: window.innerWidth };
+            drawerLogoutCount = Array.from(document.querySelectorAll('#navLinks [data-account-drawer-action="logout"]')).filter(el => isVisible(el)).length;
+            // Exactly one visible Logout anywhere while the drawer is open
+            // (dropdown is closed, so its Logout must not also show).
+            drawerVisibleLogoutCount = visibleLogoutCount();
+            drawerOk = Boolean(navLinksEl?.classList.contains('open') && drawerRect && drawerRect.left >= 0 && drawerRect.right <= window.innerWidth + 1 && drawerLogoutCount === 1 && drawerVisibleLogoutCount === 1);
+            drawerDebug = { hasOpen: navLinksEl?.classList.contains('open'), display: navLinksEl ? getComputedStyle(navLinksEl).display : null, left: drawerRect?.left, right: drawerRect?.right, innerWidth: window.innerWidth };
             document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           }
 
@@ -1060,8 +1086,10 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
             docOverflow,
             dupLogout,
             dropdownLogoutCount,
+            dropdownVisibleLogoutCount,
             drawerOk,
             drawerLogoutCount,
+            drawerVisibleLogoutCount,
             drawerDebug,
             toggleInsideViewport: toggleRect ? (toggleRect.left >= 0 && toggleRect.right <= window.innerWidth + 1) : false,
             badgeInsideViewport: badgeRect ? (badgeRect.left >= 0 && badgeRect.right <= window.innerWidth + 1) : false,
@@ -1074,18 +1102,146 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
         assert.equal(metrics.docOverflow, false, `${vp.label} ${route} must have zero horizontal overflow`);
         assert.equal(metrics.dupLogout, false, `${vp.label} ${route} must have zero #navLogoutBtn`);
         assert.equal(metrics.dropdownLogoutCount, 1, `${vp.label} ${route} must have single Logout inside dropdown`);
+        assert.equal(metrics.dropdownVisibleLogoutCount, 1, `${vp.label} ${route} open dropdown must show exactly one visible Logout (got ${metrics.dropdownVisibleLogoutCount})`);
         assert.equal(metrics.drawerOk, true, `${vp.label} ${route} mobile drawer must fit viewport with 1 logout button (got count=${metrics.drawerLogoutCount}, debug=${JSON.stringify(metrics.drawerDebug)})`);
         assert.equal(metrics.toggleInsideViewport, true, `${vp.label} ${route} account pill must fit inside viewport`);
         assert.equal(metrics.badgeInsideViewport, true, `${vp.label} ${route} credits badge must fit inside viewport`);
         assert.equal(metrics.panelInsideViewport, true, `${vp.label} ${route} account dropdown must not clip off-screen`);
 
-        if (vp.width <= 1024) {
+        if (vp.width <= 1180) {
           assert.equal(metrics.mobileToggleVisible, true, `${vp.label} ${route} must show hamburger toggle`);
+          assert.equal(metrics.drawerVisibleLogoutCount, 1, `${vp.label} ${route} open drawer must show exactly one visible Logout (got ${metrics.drawerVisibleLogoutCount})`);
         } else {
           assert.ok(metrics.maxTopSpread <= 4, `${vp.label} ${route} desktop nav links must align on one row (spread=${metrics.maxTopSpread})`);
         }
       }
     }
+
+    // =========================================================================
+    // 5b. P2-02: 1180 -> 1181 transition, drawer Logout click, second account
+    // =========================================================================
+    const waitForAccountToggle = () => cdp.eval(`new Promise((resolve, reject) => {
+      const deadline = Date.now() + 5000;
+      const check = () => {
+        if (document.querySelector('#jevexaAccountUI .jevexa-account-toggle')) return resolve(true);
+        if (Date.now() >= deadline) return reject(new Error('account toggle did not appear'));
+        setTimeout(check, 25);
+      };
+      check();
+    })`);
+    const navState = () => cdp.eval(`(() => {
+      const isVisible = el => {
+        if (!el) return false;
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+      };
+      const navLinksEl = document.getElementById('navLinks');
+      return {
+        innerWidth: window.innerWidth,
+        drawerOpen: Boolean(navLinksEl?.classList.contains('open')),
+        navLinksDisplay: navLinksEl ? getComputedStyle(navLinksEl).display : null,
+        hamburgerVisible: isVisible(document.getElementById('mobileToggle')),
+        visibleLogoutCount: Array.from(document.querySelectorAll('button, a'))
+          .filter(el => /logout/i.test(el.textContent || '') && isVisible(el)).length,
+        accountName: document.querySelector('#jevexaAccountUI .jevexa-account-name')?.textContent || null,
+        creditsCount: document.getElementById('creditsCount')?.textContent || null
+      };
+    })()`);
+
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 800, deviceScaleFactor: 1, mobile: false });
+    await goto(`${baseUrl}/`, "typeof window.openAuthModal === 'function'");
+    await waitForAccountToggle();
+    await cdp.eval(`document.getElementById('mobileToggle').click()`);
+    const at1180 = await navState();
+    assert.equal(at1180.drawerOpen, true, "1180px drawer must open");
+    assert.equal(at1180.navLinksDisplay, "flex", "1180px open drawer must be display:flex (not hidden by the <=1180px rule)");
+    assert.equal(at1180.hamburgerVisible, true, "1180px must show hamburger toggle");
+    assert.equal(at1180.visibleLogoutCount, 1, "1180px open drawer must show exactly one visible Logout");
+
+    // Crossing to desktop width must close the drawer and restore inline nav.
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1181, height: 800, deviceScaleFactor: 1, mobile: false });
+    await cdp.eval(`new Promise(r => setTimeout(r, 350))`);
+    const at1181 = await navState();
+    assert.equal(at1181.drawerOpen, false, "Resizing 1180 -> 1181 must close the drawer");
+    assert.equal(at1181.navLinksDisplay, "flex", "1181px desktop nav links must be visible inline");
+    assert.equal(at1181.hamburgerVisible, false, "1181px must hide hamburger toggle");
+    assert.equal(at1181.visibleLogoutCount, 0, "1181px Logout stays inside the closed account dropdown");
+
+    // Landscape phone: drawer still fits with exactly one visible Logout.
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 844, height: 390, deviceScaleFactor: 2, mobile: true });
+    await cdp.eval(`document.getElementById('mobileToggle').click()`);
+    const landscape = await cdp.eval(`(() => {
+      const rect = document.getElementById('navLinks').getBoundingClientRect();
+      return { fits: rect.left >= 0 && rect.right <= window.innerWidth + 1, overflow: document.documentElement.scrollWidth > window.innerWidth };
+    })()`);
+    assert.equal(landscape.fits, true, "Landscape drawer must fit viewport");
+    assert.equal(landscape.overflow, false, "Landscape must have zero horizontal overflow");
+    assert.equal((await navState()).visibleLogoutCount, 1, "Landscape open drawer must show exactly one visible Logout");
+    await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+
+    // Reopen at phone width and sign out via the drawer Logout itself.
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await cdp.eval(`document.getElementById('mobileToggle').click()`);
+    assert.equal((await navState()).visibleLogoutCount, 1, "Reopened drawer must show exactly one visible Logout");
+    const drawerLogoutBefore = authCalls.logout;
+    await cdp.eval(`document.querySelector('#navLinks [data-account-drawer-action="logout"]').click()`);
+    await cdp.eval(`new Promise((resolve, reject) => {
+      const deadline = Date.now() + 5000;
+      const check = () => {
+        if (!document.getElementById('jevexaAccountUI')) return resolve(true);
+        if (Date.now() >= deadline) return reject(new Error('drawer Logout did not sign out'));
+        setTimeout(check, 25);
+      };
+      check();
+    })`);
+    const afterDrawerLogout = await cdp.eval(`({
+      persistedSession: localStorage.getItem('jevexa_persisted_session'),
+      sbToken: localStorage.getItem('sb-test-auth-token'),
+      ctaShown: document.querySelector('.nav-cta-group')?.hidden === false
+    })`);
+    assert.equal(afterDrawerLogout.persistedSession, null, "Drawer Logout must clear persisted session");
+    assert.equal(afterDrawerLogout.sbToken, null, "Drawer Logout must clear auth token");
+    assert.equal(afterDrawerLogout.ctaShown, true, "Drawer Logout must restore guest CTAs");
+    assert.ok(authCalls.logout > drawerLogoutBefore, "Drawer Logout must invoke signOut");
+
+    // Second account must not inherit the first account's name/credits.
+    activeBalance = 777;
+    activePlan = "lite";
+    await cdp.eval(`
+      window.__JEVEXA_TEST_AUTH.emit('SIGNED_IN', {
+        access_token: 'mock-second-jwt',
+        user: { id: 'u-second-1', email: 'second@jevexaai.com', user_metadata: { full_name: 'Second User' } }
+      });
+    `);
+    await waitForAccountToggle();
+    await cdp.eval(`new Promise((resolve, reject) => {
+      const deadline = Date.now() + 5000;
+      const check = () => {
+        const name = document.querySelector('#jevexaAccountUI .jevexa-account-name')?.textContent;
+        const credits = document.getElementById('creditsCount')?.textContent;
+        if (name === 'Second User' && credits === '777') return resolve(true);
+        if (Date.now() >= deadline) return reject(new Error('second account state did not settle: ' + name + '/' + credits));
+        setTimeout(check, 25);
+      };
+      check();
+    })`);
+    const secondAccount = await cdp.eval(`({
+      headerText: document.querySelector('.navbar')?.textContent || '',
+      persistedSession: localStorage.getItem('jevexa_persisted_session') || ''
+    })`);
+    assert.ok(!secondAccount.headerText.includes('Maaz Ahmad'), "Second account header must not show first account name");
+    assert.ok(secondAccount.persistedSession.includes('u-second-1'), "Persisted session must belong to second account");
+    assert.ok(!secondAccount.persistedSession.includes('u-login-1'), "Persisted session must not retain first account id");
+
+    // Refresh keeps the second account (and only the second account).
+    await goto(`${baseUrl}/`, "typeof window.openAuthModal === 'function'");
+    await waitForAccountToggle();
+    const afterRefresh = await navState();
+    assert.equal(afterRefresh.accountName, "Second User", "Refresh must keep second account signed in");
+    await cdp.eval(`document.getElementById('mobileToggle').click()`);
+    assert.equal((await navState()).visibleLogoutCount, 1, "Second account drawer must show exactly one visible Logout");
+    await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 
     // Verify standalone /pricing page logout via nav-auth.js (idempotent, clears storage & UI)
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });

@@ -2161,7 +2161,7 @@ test("mobile navigation keeps Get Started visible and both auth actions in the m
   assert.doesNotMatch(css, /\.btn-nav\s*\{\s*display:\s*none/);
   assert.match(css, /\.nav-cta-group\[hidden\][\s\S]*?display:\s*none !important/);
   assert.match(css, /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.nav-links\s*\{[^}]*transition:\s*none;/);
-  assert.match(css, /\.nav-links\.open\s*\{\s*right:\s*0;\s*visibility:\s*visible;/);
+  assert.match(css, /\.nav-links\.open\s*\{\s*display:\s*flex;\s*right:\s*0;\s*visibility:\s*visible;/);
   assert.match(script, /function openSignup\(\)\s*\{\s*if \(currentUser\) \{\s*closeLogin\(\);\s*return;\s*\}\s*openAuthModal\('signup'\)/);
   assert.match(script, /openAuthModal\(action\)/);
 });

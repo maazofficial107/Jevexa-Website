@@ -89,7 +89,7 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
       if (url.hostname === "generativelanguage.googleapis.com") {
         geminiPayload = JSON.parse(options.body);
         return Response.json({
-          candidates: [{ groundingMetadata: {webSearchQueries: ["query"]}, content: { parts: [{ text: "Live search result" }] }, finishReason: "STOP" }],
+          candidates: [{ groundingMetadata: {webSearchQueries: ["query"], groundingChunks: [{ web: { uri: "https://example.com/live-result", title: "Live result" } }]}, content: { parts: [{ text: "Live search result" }] }, finishReason: "STOP" }],
           usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 100, thoughtsTokenCount: 300, totalTokenCount: 500 }
         });
       }
@@ -355,7 +355,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
-        candidates: [{ groundingMetadata: {webSearchQueries: ["query"]}, content: { parts: [{ text: "Grounded answer" }] }, finishReason: "STOP" }],
+        candidates: [{ groundingMetadata: {webSearchQueries: ["query"], groundingChunks: [{ web: { uri: "https://example.com/live-result", title: "Live result" } }]}, content: { parts: [{ text: "Grounded answer" }] }, finishReason: "STOP" }],
         usageMetadata: { promptTokenCount: 250, candidatesTokenCount: 250, totalTokenCount: 500 }
       });
     }
@@ -407,7 +407,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       return Response.json({
-        candidates: [{ groundingMetadata: {webSearchQueries: ["query"]}, content: { parts: [{ text: "Grounded answer" }] }, finishReason: "STOP" }],
+        candidates: [{ groundingMetadata: {webSearchQueries: ["query"], groundingChunks: [{ web: { uri: "https://example.com/live-result", title: "Live result" } }]}, content: { parts: [{ text: "Grounded answer" }] }, finishReason: "STOP" }],
         usageMetadata: { promptTokenCount: 400, candidatesTokenCount: 400, totalTokenCount: 800 }
       });
     }

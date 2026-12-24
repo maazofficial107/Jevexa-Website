@@ -28,7 +28,9 @@ test("temperature semantics shared across providers", () => {
   assert.equal(temperatureForThinking("low"), 0.55);
   assert.equal(temperatureForThinking("high"), 0.5);
   assert.equal(temperatureForThinking("max"), 0.45);
-  const worker = fs.readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+  // Normalize CRLF/CR so the static source assertions below pass on a
+  // Windows checkout (core.autocrlf) exactly as on Linux/macOS LF.
+  const worker = fs.readFileSync(new URL("../worker.js", import.meta.url), "utf8").replace(/\r\n?/g, "\n");
   assert.match(worker, /temperatureForProfile\(effectiveTaskProfile, effectiveThinkingLevel\)/);
   assert.match(worker, /temperature: effectiveTemperature,\n      requestId,/);
   assert.match(worker, /classifyTaskProfile\(parsed\.message/);

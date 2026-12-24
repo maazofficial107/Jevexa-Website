@@ -4,17 +4,19 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { deflateRawSync } from "node:zlib";
 import worker from "../worker.js";
 import { settledUsage } from "./credit-fixtures.mjs";
 import { resetD1ArchiveStateForTests } from "../d1-archive.mjs";
-import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
+import { navigateLocal, prepareLocalBrowser, screenshotDirectory } from "./local-browser.mjs";
 
 const USER_ID = "33333333-3333-4333-8333-333333333333";
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
-const screenshotDir = "C:\\Users\\Apple Computer\\.gemini\\antigravity\\brain\\8eb766c6-7ce9-40b4-b072-0c8d01e90800\\scratch";
+// Assigned per-test by screenshotDirectory(t, suite): disposable tmp dir
+// by default, JEVEXA_TEST_ARTIFACTS/<suite> when retention is requested.
+let screenshotDir;
 
 function buildStoredZipBytes(entries, compress = false) {
   const encoder = new TextEncoder();
@@ -368,7 +370,7 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
   const browserBin = findBrowserExecutable();
   if (!browserBin) { t.skip("No Chromium/Edge available"); return; }
 
-  await mkdir(screenshotDir, { recursive: true });
+  screenshotDir = await screenshotDirectory(t, "chat-flagship-mission");
   const userDataDir = await mkdtemp(path.join(os.tmpdir(), "jevexa-flagship-e2e-"));
   const mimeTypes = { ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
 
@@ -459,6 +461,10 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
   const baseUrl = `http://127.0.0.1:${port}`;
 
   const proc = spawn(browserBin, ["--headless=new", "--disable-gpu", "--no-sandbox", `--user-data-dir=${userDataDir}`, "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+
+  // If the browser fails to launch, fail fast instead of leaving the
+  // fixture server listening and hanging the whole test process.
+  t.after(() => { try { proc.kill(); } catch {} server.close(() => {}); });
   let wsEndpoint = "";
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Timed out launching browser")), 15000);
@@ -466,6 +472,7 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
       const m = chunk.toString().match(/DevTools listening on (ws:\/\/[^\s]+)/);
       if (m) { wsEndpoint = m[1]; clearTimeout(timer); resolve(); }
     });
+    proc.once("exit", code => { clearTimeout(timer); reject(new Error(`Browser exited (${code}) before DevTools was ready`)); });
   });
 
   const cdp = new CdpClient(wsEndpoint);

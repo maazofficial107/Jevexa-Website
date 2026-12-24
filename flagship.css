@@ -368,8 +368,7 @@ main a:not(.btn):not(.nav-link):not(.logo):not(.tool-launcher-card) {
 }
 .launcher-tab.active {
     background: var(--jv-gradient);
-    color: #FFFFFF;
-    border-color: transparent;
+    color: #fff;
 }
 .launcher-live-pill, .launcher-hub-tag {
     border: 1px solid var(--jv-border-soft);
@@ -1320,8 +1319,9 @@ img, video, canvas, svg { max-width: 100%; }
     .mobile-toggle, .faq-question, .billing-btn, .launcher-tab,
     .auth-mode-tab, .social-login, .workspace-back-btn, .back-to-top,
     .jevexa-support-btn, .support-channel-pill, .footer-links a {
-        min-height: 46px;
+        min-height: 48px;
     }
+    .launcher-tab { min-height: 52px; }
     .btn { padding-top: 12px; padding-bottom: 12px; }
     .footer-links a { display: inline-flex; align-items: center; }
     .login-close, .auth-modal-close, .support-modal-close,
@@ -2572,7 +2572,7 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
  .footer a,.social-profile,.social-icon{min-height:44px;min-width:44px}
  input,textarea,select{font-size:16px!important}
  .login-form-area .login-input-wrapper>input{font-size:16px!important}
- button,a.btn,.billing-btn{min-height:44px}
+ button,a.btn,.billing-btn{min-height:46px}
 }
 @media(hover:none){.social-profile[data-tooltip]::after{display:none!important}}
 .footer-bottom{font-size:13px}

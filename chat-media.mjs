@@ -812,7 +812,10 @@ export async function withChatMedia(attachments, bucket, apiKey, signal, generat
       // replayed long after upload must not be reusable indefinitely.
       const createdMs = Date.parse(meta.createdAt || "");
       const nowMs = Number.isFinite(context.now) ? context.now : Date.now();
-      if (Number.isFinite(createdMs) && nowMs - createdMs > 24 * 60 * 60 * 1000) {
+      // Fail closed: missing/garbage timestamps and future-dated objects
+      // (beyond small clock skew) must not bypass the 24h expiry.
+      if (!Number.isFinite(createdMs) || createdMs - nowMs > 5 * 60 * 1000
+          || nowMs - createdMs > 24 * 60 * 60 * 1000) {
         throw new ChatMediaError("stored_file_expired", 410,
           "Attached file has expired. Please attach it again.");
       }

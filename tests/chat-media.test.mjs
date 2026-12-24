@@ -515,7 +515,12 @@ test("abort signal is propagated to provider fetch calls", async () => {
     async () => "ok", ctx(fetchFn));
   const uploadCalls = calls.filter(c => c.method !== "DELETE");
   assert.ok(uploadCalls.length > 0);
-  assert.ok(uploadCalls.every(c => c.signal === controller.signal));
+  // Provider fetches now carry a composed signal (request abort OR
+  // per-call deadline), so identity no longer holds. Every call must
+  // still carry an abort signal; live abort propagation during a
+  // hanging fetch is covered by the abort test above and the
+  // deadline test in worker-reliability.test.mjs.
+  assert.ok(uploadCalls.every(c => c.signal && typeof c.signal.addEventListener === "function"));
 });
 
 test("empty attachments call generate with no parts; bad config errors are structured", async () => {

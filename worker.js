@@ -3,7 +3,8 @@ import { PLANS_TRUTH } from "./studio-truth.mjs";
 import { calculateUsageCredits, rates, addOns, estimateTokens, generationRange } from "./credit-policy.mjs";
 import {
   normalizeUsage, attemptTrace, beginAttempt, finishAttempt, traceSummary,
-  appliedCapabilities, rejectedOption, marginAlert, BINDING_USD_PER_CREDIT
+  appliedCapabilities, rejectedOption, marginAlert, BINDING_USD_PER_CREDIT,
+  financeLedgerEnabled, scheduleFinanceLedgerWrite
 } from "./provider-accounting.mjs";
 import {
   withChatMedia, checkedUpload, chatBatchBytes, planFileLimit, planFileCount,
@@ -16,6 +17,21 @@ import {
 } from "./platform-config.mjs";
 import { TARGET_ENGINES } from "./platform-target.mjs";
 import { classifyTaskProfile, taskGuidance, temperatureForThinking, temperatureForProfile } from "./model-aware.mjs";
+import {
+  createRetryBudget, createCircuitBreaker, createSseHeartbeat,
+  createTelemetrySequencer, createInFlightGuard,
+  partialGenerationAccounting, shouldReleaseSearchClaim,
+  isMissingRpcResponse, CHAT_RETRY_BUDGET, GUEST_RETRY_BUDGET
+} from "./worker-reliability.mjs";
+
+// Per-isolate reliability state. Telemetry sequencing makes log loss
+// detectable (sequence gaps in an export); the circuit breaker skips a
+// provider that is failing consecutively; the in-flight guard is a
+// same-isolate duplicate suppressor (authoritative duplicate protection
+// remains the reservation RPC / atomic guest-try claim).
+const telemetrySequencer = createTelemetrySequencer();
+const providerCircuitBreaker = createCircuitBreaker();
+const guestInFlightGuard = createInFlightGuard();
 import { enabledPacks, polarEnabled, handlePolar } from "./polar.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression } from "./telemetry.mjs";
 import {
@@ -43,6 +59,7 @@ import {
   checkUserStorageQuota,
   deleteUserFilesByKeys,
   sweepPendingR2Deletes,
+  sweepExpiredChatAttachments,
   extractObjectKeysFromMessages,
   parseDataUrlOrBase64,
   sanitizeObjectKeyRef
@@ -1202,7 +1219,7 @@ function dedupeModels(models) {
 // trace. Attempt rows already include retry + search cost; the legacy
 // provider_cost summary event for the same request must NOT be aggregated
 // as an additional expense on top of these rows.
-function emitProviderAttemptEvents(trace, { requestId = "", service = "ai_chat", tier = "lite", creditsCharged = null } = {}) {
+function emitProviderAttemptEvents(trace, { requestId = "", service = "ai_chat", tier = "lite", creditsCharged = null, env = null, ctx = null } = {}) {
   if (!trace || trace._attemptEventsEmitted) return;
   trace._attemptEventsEmitted = true;
   try {
@@ -1210,6 +1227,7 @@ function emitProviderAttemptEvents(trace, { requestId = "", service = "ai_chat",
     for (const row of summary.attempts) {
       console.log(JSON.stringify({
         type: "provider_attempt",
+        ...telemetrySequencer.stamp("provider_attempt"),
         traceId: summary.traceId,
         attemptId: row.attemptId,
         attemptNumber: row.attemptNumber,
@@ -1250,8 +1268,19 @@ function emitProviderAttemptEvents(trace, { requestId = "", service = "ai_chat",
         creditsCharged: Number.isFinite(creditsCharged) ? creditsCharged : null
       }));
     }
-  } catch { /* never disrupt request path */ }
-}
+  } catch { telemetrySequencer.recordDropped("provider_attempt"); }
+  // Durable finance ledger (migration #26): flagged OFF by default,
+  // batch insert via ctx.waitUntil, counts/costs/price snapshot only,
+  // deduped on attempt_id, fail-soft with a finance_ledger_write_failed
+  // loss log. Runs at most once per trace (guard above), exactly like
+  // the log events, so retries are recorded once and never double-counted.
+  if (env && financeLedgerEnabled(env)) {
+    let config = null;
+    try { config = getSupabaseConfig(env); } catch { config = null; }
+    scheduleFinanceLedgerWrite({
+      env, ctx, config, trace, requestId, service, creditsCharged
+    });
+  }}
 
 function logProviderCostEvent({
   requestId = "",
@@ -1268,7 +1297,9 @@ function logProviderCostEvent({
   creditsCharged = 0,
   fallbackUsed = false,
   fallbackReason = "",
-  trace = null
+  trace = null,
+  env = null,
+  ctx = null
 } = {}) {
   const pKey = String(provider || "").toLowerCase();
   const unit = providerCostUnit(provider, model);
@@ -1299,6 +1330,7 @@ function logProviderCostEvent({
   try {
     console.log(JSON.stringify({
       type: "provider_cost",
+      ...telemetrySequencer.stamp("provider_cost"),
       requestId,
       service,
       tier,
@@ -1331,10 +1363,10 @@ function logProviderCostEvent({
       // 40%-of-binding-revenue ceiling (60% margin target); null = unknown.
       marginAlert: alert
     }));
-  } catch { /* never disrupt request path */ }
+  } catch { telemetrySequencer.recordDropped("provider_cost"); }
   // Summary-level emission point (settle / final failure): attempt rows are
   // the retry-expense record; do not double-aggregate provider_cost above.
-  if (trace) emitProviderAttemptEvents(trace, { requestId, service, tier, creditsCharged });
+  if (trace) emitProviderAttemptEvents(trace, { requestId, service, tier, creditsCharged, env, ctx });
 }
 
 function decodeXmlEntities(str) {
@@ -2244,6 +2276,7 @@ async function executeGeminiWithFallback(args = {}) {
   } finally {
     if (ownTrace) {
       emitProviderAttemptEvents(trace, {
+        env: args.env, ctx: args.ctx,
         requestId: args.requestId || "",
         service: args.serviceName || "ai_chat",
         tier: args.tier || "lite"
@@ -2267,7 +2300,8 @@ async function executeGeminiWithFallbackTraced({
   externalSignal = null,
   stream = false,
   onToken = null,
-  trace = null
+  trace = null,
+  retryBudget = null
 }) {
   models = dedupeModels(models);
   let lastStatus = 0;
@@ -2287,6 +2321,16 @@ async function executeGeminiWithFallbackTraced({
     let retriedWithoutSearch = false;
 
     while (true) {
+      // Per-request attempt budget: stop dispatching further provider
+      // attempts (failovers/strip-retries) once exhausted. Quality of
+      // attempts that do run is unchanged.
+      if (retryBudget && !retryBudget.consume("gemini")) {
+        return { ok: false, emittedTokens: false, reasoningStripped, searchStripped,
+          status: lastStatus || 502, code: "retry_budget_exhausted",
+          isRateLimit: lastStatus === 429,
+          isAuthError: lastStatus === 401 || lastStatus === 403,
+          message: "Provider retry budget exhausted for this request. Reserved credits were released." };
+      }
       const timer = createStreamTimeoutController({ ...timeoutProfile, externalSignal });
       let emittedTokens = false;
       const attempt = beginTraceAttempt(trace, {
@@ -2688,6 +2732,7 @@ async function executeGroqWithFallback(args = {}) {
   } finally {
     if (ownTrace) {
       emitProviderAttemptEvents(trace, {
+        env: args.env, ctx: args.ctx,
         requestId: args.requestId || "",
         service: args.serviceName || "ai_chat",
         tier: args.tier || "lite"
@@ -2711,7 +2756,8 @@ async function executeGroqWithFallbackTraced({
   stream = false,
   onToken = null,
   firstByteTimeoutMs = 0,
-  trace = null
+  trace = null,
+  retryBudget = null
 }) {
   models = dedupeModels(models);
   let lastStatus = 0;
@@ -2735,6 +2781,13 @@ async function executeGroqWithFallbackTraced({
     let retriedWithoutReasoning = false;
 
     while (true) {
+      if (retryBudget && !retryBudget.consume("groq")) {
+        return { ok: false, emittedTokens: false, reasoningStripped, searchStripped: false,
+          status: lastStatus || 502, code: "retry_budget_exhausted",
+          isRateLimit: lastStatus === 429,
+          isAuthError: lastStatus === 401 || lastStatus === 403,
+          message: "Provider retry budget exhausted for this request. Reserved credits were released." };
+      }
       const modelTimeoutProfile = firstByteTimeoutMs > 0
         ? { ...timeoutProfile, ttfbMs: firstByteTimeoutMs }
         : timeoutProfile;
@@ -2997,6 +3050,7 @@ async function executeOpenRouterWithFallback(args = {}) {
   } finally {
     if (ownTrace) {
       emitProviderAttemptEvents(trace, {
+        env: args.env, ctx: args.ctx,
         requestId: args.requestId || "",
         service: args.serviceName || "ai_chat",
         tier: args.tier || "lite"
@@ -3023,7 +3077,8 @@ async function executeOpenRouterWithFallbackTraced({
   externalSignal = null,
   stream = false,
   onToken = null,
-  trace = null
+  trace = null,
+  retryBudget = null
 }) {
   const models = freeOnly ? ["openrouter/free"] : Array.from(new Set([model, fallbackModel].filter(Boolean)));
   let lastStatus = 0;
@@ -3049,6 +3104,13 @@ async function executeOpenRouterWithFallbackTraced({
     let retriedEmptyFree = false;
 
     while (true) {
+      if (retryBudget && !retryBudget.consume("openrouter")) {
+        return { ok: false, emittedTokens: false, reasoningStripped, searchStripped: false,
+          status: lastStatus || 502, code: "retry_budget_exhausted",
+          isRateLimit: lastStatus === 429,
+          isAuthError: lastStatus === 401 || lastStatus === 403,
+          message: "Provider retry budget exhausted for this request. Reserved credits were released." };
+      }
       const timer = createStreamTimeoutController({ ...timeoutProfile, externalSignal });
       let emittedTokens = false;
 
@@ -5282,6 +5344,24 @@ async function handleChat(request, env, ctx) {
     }
   }
 
+  // Inline attachments above were persisted before the credit reserve
+  // (they double as the chat-history copies). If the reserve does not
+  // succeed, those copies are orphans consuming storage quota: delete
+  // exactly the objects this request created, on every reserve-failure
+  // return below. Stored (pre-uploaded) references are never touched.
+  const cleanupOrphanInlineAttachments = async () => {
+    const keys = uploadedChatFiles.map(f => f?.objectKey).filter(Boolean);
+    uploadedChatFiles.length = 0;
+    if (!keys.length || !env?.FILES_BUCKET) return;
+    await deleteUserFilesByKeys({
+      bucket: env.FILES_BUCKET,
+      cfg,
+      sbRequest,
+      userId: user.id,
+      objectKeys: keys
+    }).catch(() => {});
+  };
+
   let reservationResponse;
   let reservation;
   // CR-03: Pre-execution reservation covers message, conversation history, saved
@@ -5339,6 +5419,7 @@ async function handleChat(request, env, ctx) {
     }
   } catch (error) {
     console.error("Credit reservation failed:", error?.message || "network", requestId);
+    await cleanupOrphanInlineAttachments();
     return json({
       error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
       requestId
@@ -5372,6 +5453,7 @@ async function handleChat(request, env, ctx) {
 
   if (!reservationResponse.ok) {
     console.error("Credit reservation rejected:", reservationResponse.status, requestId);
+    await cleanupOrphanInlineAttachments();
     return json({
       error: "The credit reservation outcome could not be confirmed and may be held for reconciliation. Do not retry with a new request ID.",
       requestId
@@ -5380,6 +5462,7 @@ async function handleChat(request, env, ctx) {
   timing.reserveMs = Date.now() - reserveStart;
   if (!reservation || typeof reservation !== "object" || Array.isArray(reservation)) {
     console.error("Credit reservation returned an invalid response:", requestId);
+    await cleanupOrphanInlineAttachments();
     return json({
       error: "The credit reservation outcome could not be confirmed and may be held for reconciliation. Do not retry with a new request ID.",
       requestId
@@ -5398,12 +5481,14 @@ async function handleChat(request, env, ctx) {
       await releaseChatReservation(cfg, user.id, requestId);
     }
     console.error("Credit reservation returned an invalid success response:", requestId);
+    await cleanupOrphanInlineAttachments();
     return json({
       error: "The credit reservation outcome could not be confirmed and may be held for reconciliation. Do not retry with a new request ID.",
       requestId
     }, 503);
   }
   if (reservation.duplicate) {
+    await cleanupOrphanInlineAttachments();
     return json({
       error: reservation.status === "reserved"
         ? "This request is already processing. Please wait before retrying."
@@ -5417,9 +5502,11 @@ async function handleChat(request, env, ctx) {
     if (reservation.error === "web_search_daily_limit") {
       // Pre-reservation rejection: nothing was held, so this is a known
       // quota outcome (released=false), not an uncertain reservation.
+      await cleanupOrphanInlineAttachments();
       return searchQuotaError(requestId, false);
     }
     if (reservation.error === "rate_limited") {
+      await cleanupOrphanInlineAttachments();
       return json({ error: "Too many AI requests. Please wait a minute and try again." }, 429);
     }
     if (reservation.error === "insufficient_credits"
@@ -5427,6 +5514,7 @@ async function handleChat(request, env, ctx) {
       && reservation.required_credits > 0
       && Number.isFinite(reservation.available_credits)
       && reservation.available_credits >= 0) {
+      await cleanupOrphanInlineAttachments();
       return json({
         error: "You do not have enough credits for this request.",
         code: "insufficient_credits",
@@ -5435,6 +5523,7 @@ async function handleChat(request, env, ctx) {
       }, 402);
     }
     console.error("Credit reservation returned an application error:", requestId);
+    await cleanupOrphanInlineAttachments();
     return json({ error: "Could not confirm the credit reservation. Please try again." }, 503);
   }
 
@@ -5452,13 +5541,47 @@ async function handleChat(request, env, ctx) {
 
   // Atomic web-search claim after credit reservation (r55): the earlier
   // count check is UX-only; this closes the parallel search-cap bypass.
-  // Pre-migration RPC absence falls back to that count check.
+  // Pre-migration RPC absence falls back to that count check. The exact
+  // claim_id is retained so a definitively failed / non-grounded request
+  // can release its slot (migration #27) instead of burning the daily
+  // allowance for a search that was never delivered.
+  let searchClaimId = null;
+  let searchClaimWindowStart = null;
+  let searchClaimReleased = false;
+  const releaseSearchClaim = async (outcome, searchGrounded = false) => {
+    if (searchClaimReleased) return false;
+    if (!shouldReleaseSearchClaim({ claimId: searchClaimId, outcome, searchGrounded })) return false;
+    searchClaimReleased = true;
+    try {
+      const res = await callCreditRpc(cfg, "jevexa_web_search_release", {
+        p_user_id: user.id,
+        p_claim_id: searchClaimId,
+        p_window_start: searchClaimWindowStart,
+        p_request_id: requestId
+      });
+      if (res.ok) {
+        const body = await readJsonResponse(res);
+        return body?.released === true;
+      }
+      // Backward compatible: #27 not applied yet -> previous behaviour
+      // (claim ages out of the 5-minute count window), request unaffected.
+      const body = await readJsonResponse(res).catch(() => null);
+      if (!isMissingRpcResponse(res.status, body)) {
+        console.warn("Web search claim release failed:", res.status, requestId);
+      }
+      return false;
+    } catch {
+      console.warn("Web search claim release failed: network", requestId);
+      return false;
+    }
+  };
   if (parsed.webSearch) {
     try {
+      searchClaimWindowStart = getUtcDayStartIso();
       const searchClaimRes = await callCreditRpc(cfg, "jevexa_web_search_claim", {
         p_user_id: user.id,
         p_limit: planCaps.webSearchDailyLimit,
-        p_window_start: getUtcDayStartIso()
+        p_window_start: searchClaimWindowStart
       });
       if (searchClaimRes.ok) {
         const searchClaim = await readJsonResponse(searchClaimRes);
@@ -5468,6 +5591,9 @@ async function handleChat(request, env, ctx) {
             429,
             "web_search_daily_limit"
           );
+        }
+        if (searchClaim?.allowed === true && typeof searchClaim.claim_id === "string") {
+          searchClaimId = searchClaim.claim_id;
         }
       }
     } catch (_) { /* pre-migration fallback: count check already passed */ }
@@ -5522,6 +5648,72 @@ async function handleChat(request, env, ctx) {
   // One shared attempt trace across the whole provider cascade (P2-08);
   // appliedCapabilities() derives honest reasoning/search status from it.
   const chatTrace = attemptTrace({ plan: activePlanKey, requestId, service: parsed.service });
+  // Reliability state for this request: one shared provider-attempt
+  // budget across the whole cascade, partial-emission accounting
+  // (counts only, never the partial text in logs), and an abort signal
+  // that also fires when the SSE client disconnects — not only when
+  // the platform aborts the request — so provider work stops instead
+  // of generating an answer nobody receives.
+  const retryBudget = createRetryBudget(CHAT_RETRY_BUDGET);
+  let chatAbortSignal = request.signal;
+  let partialEmittedChars = 0;
+  let partialTokenEvents = 0;
+  const trackPartialToken = (delta) => {
+    if (typeof delta === "string" && delta) {
+      partialEmittedChars += delta.length;
+      partialTokenEvents += 1;
+    }
+  };
+  // Metadata-only partial accounting. Charged amount behaviour is
+  // unchanged (full release, 0 charged); estimatedPartialCredits is
+  // recorded for an owner billing decision, never deducted here.
+  const buildPartialAccounting = (outcome) => {
+    if (partialEmittedChars <= 0 && partialTokenEvents <= 0) return null;
+    let estimatedPartialCredits = null;
+    try {
+      estimatedPartialCredits = calculateUsageCredits({
+        tier: parsed.tier,
+        thinkingLevel: effectiveThinkingLevel,
+        promptTokens: Number.isInteger(promptTokens) ? promptTokens : null,
+        completionTokens: null,
+        totalTokens: null,
+        thinkingTokens,
+        reasoningIncluded: activeProviderName !== "Gemini",
+        inputText: parsed.message,
+        outputText: "x".repeat(Math.min(partialEmittedChars, 200_000)),
+        attachments: [],
+        searches: 0,
+        generatedImages: 0
+      }).credits;
+    } catch { /* estimate is best-effort metadata */ }
+    let providerCostUsd = null;
+    try { providerCostUsd = traceSummary(chatTrace).totalEstimatedCostUsd; } catch { /* unknown stays null */ }
+    return partialGenerationAccounting({
+      emittedChars: partialEmittedChars,
+      tokenEvents: partialTokenEvents,
+      estimatedPartialCredits,
+      providerCostUsd,
+      outcome
+    });
+  };
+  const logPartialAccounting = (outcome) => {
+    const accounting = buildPartialAccounting(outcome);
+    if (!accounting) return null;
+    try {
+      console.log(JSON.stringify({
+        type: "partial_generation",
+        ...telemetrySequencer.stamp("partial_generation"),
+        requestId,
+        service: parsed.service,
+        tier: parsed.tier,
+        plan: activePlanKey,
+        provider: activeProviderName,
+        retryBudget: retryBudget.snapshot(),
+        ...accounting
+      }));
+    } catch { telemetrySequencer.recordDropped("partial_generation"); }
+    return accounting;
+  };
 
   const effectiveTaskProfile = classifyTaskProfile(parsed.message, {
     webSearch: parsed.webSearch === true,
@@ -5569,7 +5761,7 @@ async function handleChat(request, env, ctx) {
         tier: parsed.tier,
         models: geminiModels,
         requestId,
-        externalSignal: request.signal,
+        externalSignal: chatAbortSignal,
         trace: chatTrace,
         serviceName: parsed.service
       });
@@ -5606,7 +5798,7 @@ async function handleChat(request, env, ctx) {
       console.warn(`Gemini image generation failed (${geminiImg.status || geminiImg.message || "error"}), checking OpenRouter fallback (${requestId})`);
     }
 
-    if (request.signal?.aborted) {
+    if (chatAbortSignal?.aborted) {
       lastProviderError = { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
       return "aborted";
     }
@@ -5628,7 +5820,7 @@ async function handleChat(request, env, ctx) {
         tier: parsed.tier,
         models: openRouterModels,
         requestId,
-        externalSignal: request.signal,
+        externalSignal: chatAbortSignal,
         trace: chatTrace,
         serviceName: parsed.service
       });
@@ -5673,7 +5865,7 @@ async function handleChat(request, env, ctx) {
     const groqUserContent = await buildGroqUserContent(parsed.message, parsed.attachments);
     const groqMessages = buildGroqMessages(parsed.history, groqUserContent);
     const groqModels = getGroqModels(env, { hasImages: hasImageAttachments });
-    const groqResult = await executeGroqWithFallback({
+    const groqResult = await executeGroqWithFallback({ env, ctx,
       apiKey: groqApiKey,
       systemInstruction: tierSystemPrompt,
       messages: groqMessages,
@@ -5684,10 +5876,11 @@ async function handleChat(request, env, ctx) {
       models: groqModels,
       tier: parsed.tier,
       thinkingLevel: effectiveThinkingLevel,
-      externalSignal: request.signal,
+      externalSignal: chatAbortSignal,
       stream,
       onToken,
       trace: chatTrace,
+      retryBudget,
       plan: activePlanKey
     });
 
@@ -5723,7 +5916,7 @@ async function handleChat(request, env, ctx) {
     };
 
     const geminiModels = getGeminiModelsForTier(parsed.tier, env);
-    const geminiResult = await executeGeminiWithFallback({
+    const geminiResult = await executeGeminiWithFallback({ env, ctx,
       apiKey: geminiApiKey,
       systemInstruction: tierSystemPrompt,
       contents,
@@ -5735,10 +5928,11 @@ async function handleChat(request, env, ctx) {
       tier: parsed.tier,
       hasAttachments: hasAnyAttachments,
       webSearch: parsed.webSearch,
-      externalSignal: request.signal,
+      externalSignal: chatAbortSignal,
       stream,
       onToken,
       trace: chatTrace,
+      retryBudget,
       plan: activePlanKey
     });
 
@@ -5775,7 +5969,7 @@ async function handleChat(request, env, ctx) {
       overrideModel: model
     });
 
-    const orResult = await executeOpenRouterWithFallback({
+    const orResult = await executeOpenRouterWithFallback({ env, ctx,
       freeOnly: orRouting.freeOnly,
       apiKey: openRouterApiKey,
       systemInstruction: tierSystemPrompt,
@@ -5793,10 +5987,11 @@ async function handleChat(request, env, ctx) {
       tier: parsed.tier,
       thinkingLevel: effectiveThinkingLevel,
       hasAttachments: hasAnyAttachments,
-      externalSignal: request.signal,
+      externalSignal: chatAbortSignal,
       stream,
       onToken,
       trace: chatTrace,
+      retryBudget,
       plan: activePlanKey
     });
 
@@ -5830,22 +6025,35 @@ async function handleChat(request, env, ctx) {
     const primaryIsGemini = env?.AI_PRIMARY_PROVIDER === "gemini" || parsed.webSearch || parsed.tier !== "lite";
     const cascadeOrder = hasVisualOrPdfAttachments
       ? [
-          executeGeminiChat,
-          executeOpenRouterChat,
-          ...(hasImageAttachments && !hasPdfAttachments ? [executeGroqChat] : [])
+          ["gemini", executeGeminiChat],
+          ["openrouter", executeOpenRouterChat],
+          ...(hasImageAttachments && !hasPdfAttachments ? [["groq", executeGroqChat]] : [])
         ]
       : (primaryIsGemini
-          ? [executeGeminiChat, executeGroqChat, executeOpenRouterChat]
-          : [executeGroqChat, executeGeminiChat, executeOpenRouterChat]);
+          ? [["gemini", executeGeminiChat], ["groq", executeGroqChat], ["openrouter", executeOpenRouterChat]]
+          : [["groq", executeGroqChat], ["gemini", executeGeminiChat], ["openrouter", executeOpenRouterChat]]);
 
+    // Circuit breaker: skip a provider failing consecutively in this
+    // isolate and fall through to the next provider (existing fallback
+    // + degraded-capability disclosure applies, e.g. web search). Fail
+    // open when every provider is open: never refuse a request that
+    // might succeed just because the breaker is open.
+    const anyProviderAllowed = cascadeOrder.some(([name]) => !providerCircuitBreaker.isOpen(name));
+    let attempted = 0;
     for (let i = 0; i < cascadeOrder.length; i++) {
-      const runner = cascadeOrder[i];
-      if (request.signal?.aborted) {
+      const [providerName, runner] = cascadeOrder[i];
+      if (anyProviderAllowed && !providerCircuitBreaker.allow(providerName)) {
+        fallbackUsed = true;
+        fallbackReason = fallbackReason || "provider_circuit_open";
+        continue;
+      }
+      if (chatAbortSignal?.aborted) {
         lastProviderError = { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
         return "aborted";
       }
       providerAttempts++;
-      if (i > 0) {
+      attempted++;
+      if (attempted > 1) {
         fallbackUsed = true;
         if (!fallbackReason) {
           fallbackReason = lastProviderError?.timedOut
@@ -5854,8 +6062,10 @@ async function handleChat(request, env, ctx) {
         }
         await onStatus?.({ phase: "retrying", tier: parsed.tier, requestId });
       }
+      const errorBefore = lastProviderError;
       const outcome = await runner({ stream, onToken });
       if (outcome === true) {
+        providerCircuitBreaker.recordSuccess(providerName);
         if (parsed.webSearch && activeProviderName !== "Gemini" && !degradedCapabilities.includes("web_search")) {
           degradedCapabilities.push("web_search");
           fallbackUsed = true;
@@ -5869,6 +6079,12 @@ async function handleChat(request, env, ctx) {
       if (outcome === "safety_blocked" || outcome === "aborted" || outcome === "partial_failed") {
         return outcome;
       }
+      // Only count a failure this runner actually produced (a missing
+      // API key returns false without touching lastProviderError).
+      if (lastProviderError && lastProviderError !== errorBefore) {
+        providerCircuitBreaker.recordFailure(providerName, lastProviderError);
+      }
+      if (retryBudget.exhausted) break;
     }
     return "failed";
   };
@@ -5893,7 +6109,7 @@ async function handleChat(request, env, ctx) {
         storedAttachments,
         env.FILES_BUCKET,
         geminiApiKey,
-        request.signal,
+        chatAbortSignal,
         async (parts) => executeGeminiChat({ stream, onToken, extraParts: parts, inlineAttachments }),
         { userId: user.id, requestId, plan: activePlanKey }
       );
@@ -5997,7 +6213,7 @@ async function handleChat(request, env, ctx) {
 
     const settleStart = Date.now();
     const settlement = await settleServiceCredits({
-      cfg, user, requestId, usage, signal: request.signal,
+      cfg, user, requestId, usage, signal: chatAbortSignal,
       metadata: {
         web_search: appliedWebSearch,
         web_search_surcharge: webSearchSurcharge,
@@ -6014,6 +6230,8 @@ async function handleChat(request, env, ctx) {
         search_status: capabilities.searchStatus.state,
         search_grounded: capabilities.searchStatus.state === "grounded",
         attempt_count: capabilities.attemptCount,
+        retry_budget_used: retryBudget.used,
+        retry_budget_max: retryBudget.max,
         reserved_credits: reservedCredits,
         released_credits: reservedCredits !== null
           ? Math.max(0, Number((reservedCredits - usage.credits).toFixed(2))) : null,
@@ -6021,18 +6239,28 @@ async function handleChat(request, env, ctx) {
       }
     });
     if (settlement.errorResponse) {
-      emitProviderAttemptEvents(chatTrace, {
-        requestId, service: parsed.service, tier: parsed.tier, creditsCharged: null
+      // Settlement did not confirm a grounded search charge; release
+      // the daily claim. The RPC guard refuses if this request's
+      // settled search row actually exists (unconfirmed-settlement
+      // race), so this cannot create a free extra slot.
+      await releaseSearchClaim("settlement_failed", appliedWebSearch);
+      emitProviderAttemptEvents(chatTrace, {        requestId, service: parsed.service, tier: parsed.tier, creditsCharged: null
       });
       const payload = await settlement.errorResponse.json();
       if (payload.unconfirmedSettlement) payload.reply = reply;
       return { ok: false, status: settlement.errorResponse.status, payload };
     }
+    // Degraded success: answer delivered without grounded search and
+    // without a search surcharge, so the daily claim slot is returned.
+    let searchClaimWasReleased = false;
+    if (parsed.webSearch && !appliedWebSearch) {
+      searchClaimWasReleased = await releaseSearchClaim("degraded_success", false);
+    }
     timing.settleMs = Date.now() - settleStart;
     timing.backendMs = Date.now() - startedAt;
     const { chargedCredits, remainingCredits } = settlement;
 
-    logProviderCostEvent({
+    logProviderCostEvent({ env, ctx,
       requestId,
       service: parsed.service,
       tier: parsed.tier,
@@ -6108,6 +6336,7 @@ async function handleChat(request, env, ctx) {
         thinkingTokens: usage.thinkingTokens,
         webSearch: appliedWebSearch,
         webSearchSurcharge,
+        ...(searchClaimWasReleased ? { searchClaimReleased: true } : {}),
         ...(appliedWebSearch && groundingSources.length > 0 ? { sources: groundingSources } : {}),
         ...(replyTruncated ? { truncated: true } : {}),
         ...(fallbackUsed ? { fallbackUsed: true } : {}),
@@ -6164,16 +6393,40 @@ async function handleChat(request, env, ctx) {
     const { readable, writable } = new TransformStream();
     const writer = writable.getWriter();
     let disconnected = false;
-    writer.closed.catch(() => { disconnected = true; });
+    // Disconnect now aborts provider work (previously only the
+    // platform request signal did, so a closed tab could keep a
+    // stored-media transfer / generation running to completion).
+    const streamController = new AbortController();
+    const onRequestAbort = () => streamController.abort();
+    if (request.signal?.aborted) streamController.abort();
+    else request.signal?.addEventListener("abort", onRequestAbort, { once: true });
+    chatAbortSignal = streamController.signal;
+    const markDisconnected = () => {
+      disconnected = true;
+      streamController.abort();
+    };
+    writer.closed.catch(markDisconnected);
     const encoder = new TextEncoder();
+    const writeRaw = async (frame) => {
+      await writer.write(encoder.encode(frame));
+    };
     const writeEvent = async (eventName, payload) => {
       try {
-        await writer.write(encoder.encode(formatSseEvent(eventName, payload)));
-      } catch { disconnected = true; }
+        await writeRaw(formatSseEvent(eventName, payload));
+      } catch { markDisconnected(); }
     };
+    // Heartbeat for every chat stream (stored-media transfer and slow
+    // first token included), not only image generation. SSE comments
+    // are ignored by the client parser; a failed heartbeat write is a
+    // disconnect signal and aborts provider work.
+    const heartbeat = createSseHeartbeat({
+      write: writeRaw,
+      onDisconnect: markDisconnected
+    });
 
     const pumpPromise = (async () => {
       let heartbeatTimer = null;
+      heartbeat.start();
       try {
         let cascadeStatus;
         if (storedAttachments.length > 0) {
@@ -6183,6 +6436,7 @@ async function handleChat(request, env, ctx) {
             stream: true,
             onToken: async (delta) => {
               timing.providerFirstMs ??= Date.now() - providerStart;
+              trackPartialToken(delta);
               await writeEvent("token", { text: delta });
             }
           });
@@ -6211,20 +6465,26 @@ async function handleChat(request, env, ctx) {
             },
             onToken: async (delta) => {
               timing.providerFirstMs ??= Date.now() - providerStart;
+              trackPartialToken(delta);
               await writeEvent("token", { text: delta });
             }
           });
         }
 
-        if (disconnected || cascadeStatus === "aborted" || request.signal?.aborted) {
-          emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier });
-          await releaseReservationSafe();
+        if (disconnected || cascadeStatus === "aborted" || chatAbortSignal?.aborted || request.signal?.aborted) {
+          // Full release preserved (no partial charge without billing
+          // approval); partial accounting + search-claim release make
+          // the incurred provider cost and quota effect visible/fair.
+          logPartialAccounting(disconnected ? "disconnected" : "aborted");
+          emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
+          await releaseSearchClaim(disconnected ? "disconnected" : "aborted", false);          await releaseReservationSafe();
           return;
         }
 
         if (!executionSuccess || cascadeStatus !== "ok") {
-          emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
-          const released = await releaseReservationSafe();
+          const partialAccounting = logPartialAccounting(cascadeStatus || "failed");
+          emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
+          const searchClaimWasReleased = await releaseSearchClaim(cascadeStatus || "failed", false);          const released = await releaseReservationSafe();
           let errMsg = "Chatbot is temporarily unavailable. Reserved credits were released.";
           let errStatus = 502;
           let errCode = "";
@@ -6253,6 +6513,8 @@ async function handleChat(request, env, ctx) {
             ...(errCode ? { code: errCode } : (released && lastProviderError?.zeroQuota ? { code: "image_quota_unavailable" } : {})),
             status: errStatus,
             released,
+            ...(searchClaimWasReleased ? { searchClaimReleased: true } : {}),
+            ...(partialAccounting ? { partialGeneration: partialAccounting } : {}),
             requestId
           });
           return;
@@ -6266,8 +6528,9 @@ async function handleChat(request, env, ctx) {
         await writeEvent("done", { ...settled.payload, timing });
       } catch {
         console.error("Chat SSE stream failure:", requestId);
-        emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier });
-        const released = await releaseReservationSafe();
+        logPartialAccounting("failed");
+        emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
+        await releaseSearchClaim("failed", false);        const released = await releaseReservationSafe();
         await writeEvent("error", {
           error: released
             ? "Streaming interrupted. Reserved credits were released."
@@ -6277,6 +6540,8 @@ async function handleChat(request, env, ctx) {
           requestId
         });
       } finally {
+        heartbeat.stop();
+        request.signal?.removeEventListener("abort", onRequestAbort);
         if (heartbeatTimer) {
           clearInterval(heartbeatTimer);
           heartbeatTimer = null;
@@ -6295,8 +6560,9 @@ async function handleChat(request, env, ctx) {
       ? await runImageGenerationCascade()
       : await runProviderCascade({ stream: false });
   if (cascadeOutcome === "chat_media_error") {
+    await releaseSearchClaim("chat_media_error", false);
     // Stored-media failure: release reservation, zero charge, structured code.
-    logProviderCostEvent({
+    logProviderCostEvent({ env, ctx,
       requestId, service: parsed.service, tier: parsed.tier,
       provider: activeProviderName, model: activeModelUsed || activeModelName,
       attempts: providerAttempts || 1, failed: true, creditsCharged: 0,
@@ -6310,17 +6576,25 @@ async function handleChat(request, env, ctx) {
     );
   }
   if (cascadeOutcome === "safety_blocked") {
-    emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
+    await releaseSearchClaim("safety_blocked", false);
+    emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
     return releaseWithError(lastProviderError?.message || "Request blocked by the safety filter.", 400);
   }
   if (cascadeOutcome === "aborted") {
-    emitProviderAttemptEvents(chatTrace, { requestId, service: parsed.service, tier: parsed.tier });
-    return releaseWithError("Request aborted. Reserved credits were released.", 499);
+    logPartialAccounting("aborted");
+    await releaseSearchClaim("aborted", false);
+    emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });    return releaseWithError("Request aborted. Reserved credits were released.", 499);
   }
 
   if (!executionSuccess) {
-    logProviderCostEvent({
-      requestId,
+    logPartialAccounting(cascadeOutcome || "failed");
+    // Confirmed failure releases the search claim; timeout/network
+    // outcomes are unconfirmed (reservation held for reconciliation),
+    // so the claim is kept there — the search may have executed.
+    if (!lastProviderError?.timedOut && !lastProviderError?.networkError) {
+      await releaseSearchClaim(cascadeOutcome || "failed", false);
+    }
+    logProviderCostEvent({      requestId,
       service: parsed.service,
       tier: parsed.tier,
       provider: activeProviderName,
@@ -6378,7 +6652,7 @@ async function handleChat(request, env, ctx) {
   return json({ ...settled.payload, timing });
 }
 
-async function handleContent(request, env) {
+async function handleContent(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -6538,7 +6812,7 @@ async function handleContent(request, env) {
   const executeGroqContent = async () => {
     if (!groqApiKey) return false;
     const groqModels = getGroqModels(env);
-    const groqResult = await executeGroqWithFallback({
+    const groqResult = await executeGroqWithFallback({ env, ctx,
       apiKey: groqApiKey,
       systemInstruction: CONTENT_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -6576,7 +6850,7 @@ async function handleContent(request, env) {
     };
 
     const geminiModels = getGeminiModelsForTier("lite", env);
-    const geminiResult = await executeGeminiWithFallback({
+    const geminiResult = await executeGeminiWithFallback({ env, ctx,
       apiKey: geminiApiKey,
       systemInstruction: CONTENT_SYSTEM_PROMPT,
       contents,
@@ -6609,7 +6883,7 @@ async function handleContent(request, env) {
 
   const executeOpenRouterContent = async () => {
     if (!openRouterApiKey) return false;
-    const orResult = await executeOpenRouterWithFallback({
+    const orResult = await executeOpenRouterWithFallback({ env, ctx,
       freeOnly: openRouterFreeOnlyForPlan(env, await getUserAccountTier(user.id, cfg)),
       apiKey: openRouterApiKey,
       systemInstruction: CONTENT_SYSTEM_PROMPT,
@@ -6884,6 +7158,18 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
   const requestId = typeof body.requestId === "string" && REQUEST_ID_PATTERN.test(body.requestId)
     ? body.requestId
     : crypto.randomUUID();
+  // Same-isolate duplicate suppression: a double-submit/retry racing
+  // itself with the same request id must not claim a second guest try
+  // or dispatch a second provider cascade. Cross-isolate duplicates
+  // remain bounded by the atomic guest-try claim.
+  const releaseInFlight = guestInFlightGuard.acquire(`guest-chat:${requestId}`);
+  if (!releaseInFlight) {
+    return json({
+      error: "This request is already processing. Please wait before retrying.",
+      code: "duplicate_request",
+      requestId
+    }, 409);
+  }
   const encoder = new TextEncoder();
   const { readable, writable } = new TransformStream();
   const writer = writable.getWriter();
@@ -6906,6 +7192,14 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       providerController.abort();
     }
   };
+  const guestHeartbeat = createSseHeartbeat({
+    write: async (frame) => { await writer.write(encoder.encode(frame)); },
+    onDisconnect: () => {
+      disconnected = true;
+      providerController.abort();
+    }
+  });
+  const guestRetryBudget = createRetryBudget(GUEST_RETRY_BUDGET);
 
   const pumpPromise = (async () => {
     let allowanceMs = 0;
@@ -6921,6 +7215,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
     let activeProvider = "";
     let providerResult = null;
     const guestTrace = attemptTrace({ plan: "guest", requestId, service: "ai_chat" });
+    guestHeartbeat.start();
     try {
       await writeEvent("status", { phase: "starting", tier: "lite", model: "Core Engine", requestId });
 
@@ -6989,7 +7284,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       providerStart = Date.now();
 
       if (groqApiKey) {
-        providerResult = await executeGroqWithFallback({
+        providerResult = await executeGroqWithFallback({ env, ctx,
           apiKey: groqApiKey,
           systemInstruction,
           messages: groqMsgs,
@@ -7005,6 +7300,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           firstByteTimeoutMs: GUEST_CHAT_FIRST_BYTE_TIMEOUT_MS,
           models: Array.from(new Set([GUEST_CHAT_FAST_MODEL, ...getGroqModels(env)])),
           trace: guestTrace,
+          retryBudget: guestRetryBudget,
           plan: "guest"
         });
         if (providerResult?.ok && providerResult.reply) activeProvider = "Groq";
@@ -7015,7 +7311,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           ...parsed.history.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.text }] })),
           { role: "user", parts: [{ text: parsed.message }] }
         ];
-        providerResult = await executeGeminiWithFallback({
+        providerResult = await executeGeminiWithFallback({ env, ctx,
           apiKey: geminiApiKey,
           systemInstruction,
           contents,
@@ -7029,13 +7325,14 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           stream: true,
           onToken,
           trace: guestTrace,
+          retryBudget: guestRetryBudget,
           plan: "guest"
         });
         if (providerResult?.ok && providerResult.reply) activeProvider = "Gemini";
       }
 
       if (!providerResult?.reply && !providerResult?.emittedTokens && openRouterApiKey && !providerController.signal.aborted) {
-        providerResult = await executeOpenRouterWithFallback({
+        providerResult = await executeOpenRouterWithFallback({ env, ctx,
           freeOnly: envFlag(env, "OPENROUTER_FREE_ONLY"),
           apiKey: openRouterApiKey,
           systemInstruction,
@@ -7053,18 +7350,19 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           stream: true,
           onToken,
           trace: guestTrace,
+          retryBudget: guestRetryBudget,
           plan: "guest"
         });
         if (providerResult?.ok && providerResult.reply) activeProvider = "OpenRouter";
       }
 
       if (providerController.signal.aborted || disconnected) {
-        emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite" });
+        emitProviderAttemptEvents(guestTrace, { env, ctx, requestId, service: "ai_chat", tier: "lite" });
         if (!providerResult?.emittedTokens) await releaseClaimedTry();
         return;
       }
       if (!providerResult?.ok || !providerResult.reply) {
-        emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
+        emitProviderAttemptEvents(guestTrace, { env, ctx, requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
         if (!providerResult?.emittedTokens) await releaseClaimedTry();
         await writeEvent("error", {
           error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access.",
@@ -7076,7 +7374,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
 
       const triesUsed = claimedTryState.chat;
       const guestCaps = guestCapabilityFields(guestTrace, parsed);
-      emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
+      emitProviderAttemptEvents(guestTrace, { env, ctx, requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
       await writeEvent("done", {
         reply: providerResult.reply,
         guestMode: true,
@@ -7109,6 +7407,8 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         });
       }
     } finally {
+      guestHeartbeat.stop();
+      releaseInFlight();
       request.signal?.removeEventListener("abort", onRequestAbort);
       try { await writer.close(); } catch { /* ignore */ }
     }
@@ -7195,6 +7495,7 @@ async function handleGuestChat(request, env, ctx) {
   let activeProvider = "Groq";
   const providerStart = Date.now();
   const guestTrace = attemptTrace({ plan: "guest", requestId, service: "ai_chat" });
+  const guestRetryBudget = createRetryBudget(GUEST_RETRY_BUDGET);
   const groqMsgs = [
     ...parsed.history.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text })),
     { role: "user", content: parsed.message }
@@ -7202,7 +7503,7 @@ async function handleGuestChat(request, env, ctx) {
 
   if (groqApiKey) {
     try {
-      const groqRes = await executeGroqWithFallback({
+      const groqRes = await executeGroqWithFallback({ env, ctx,
         apiKey: groqApiKey,
         systemInstruction,
         messages: groqMsgs,
@@ -7214,6 +7515,7 @@ async function handleGuestChat(request, env, ctx) {
         thinkingLevel: parsed.thinkingLevel,
         models: getGroqModels(env),
         trace: guestTrace,
+        retryBudget: guestRetryBudget,
         plan: "guest"
       });
       if (groqRes?.ok && groqRes.reply) {
@@ -7229,7 +7531,7 @@ async function handleGuestChat(request, env, ctx) {
         ...parsed.history.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.text }] })),
         { role: "user", parts: [{ text: parsed.message }] }
       ];
-      const geminiRes = await executeGeminiWithFallback({
+      const geminiRes = await executeGeminiWithFallback({ env, ctx,
         apiKey: geminiApiKey,
         systemInstruction,
         contents,
@@ -7240,6 +7542,7 @@ async function handleGuestChat(request, env, ctx) {
         thinkingLevel: parsed.thinkingLevel,
         models: getGeminiModelsForTier("lite", env),
         trace: guestTrace,
+        retryBudget: guestRetryBudget,
         plan: "guest"
       });
       if (geminiRes?.ok && geminiRes.reply) {
@@ -7251,7 +7554,7 @@ async function handleGuestChat(request, env, ctx) {
 
   if (!reply && openRouterApiKey) {
     try {
-      const orRes = await executeOpenRouterWithFallback({
+      const orRes = await executeOpenRouterWithFallback({ env, ctx,
         freeOnly: envFlag(env, "OPENROUTER_FREE_ONLY"),
         apiKey: openRouterApiKey,
         systemInstruction,
@@ -7266,6 +7569,7 @@ async function handleGuestChat(request, env, ctx) {
         thinkingLevel: parsed.thinkingLevel,
         thinkingEffort: parsed.thinkingLevel === "instant" ? undefined : CHAT_THINKING_LEVELS[parsed.thinkingLevel],
         trace: guestTrace,
+        retryBudget: guestRetryBudget,
         plan: "guest"
       });
       if (orRes?.ok && orRes.reply) {
@@ -7276,7 +7580,7 @@ async function handleGuestChat(request, env, ctx) {
   }
 
   if (!reply) {
-    emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
+    emitProviderAttemptEvents(guestTrace, { env, ctx, requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
     await guestReleaseTry(request, env, "chat");
     return json({ error: "AI chat is temporarily busy. Please try again in a moment or sign in for priority access." }, 503);
   }
@@ -7284,7 +7588,7 @@ async function handleGuestChat(request, env, ctx) {
   const triesUsed = claimedTryState.chat;
   const remainingTries = Math.max(0, GUEST_FREE_TRIES_LIMIT - triesUsed);
   const guestCaps = guestCapabilityFields(guestTrace, parsed);
-  emitProviderAttemptEvents(guestTrace, { requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
+  emitProviderAttemptEvents(guestTrace, { env, ctx, requestId, service: "ai_chat", tier: "lite", creditsCharged: 0 });
 
   return json({
     reply,
@@ -7314,7 +7618,7 @@ function stripContentMarkdown(text) {
     .replace(/\*\*/g, "");
 }
 
-async function handleGuestContent(request, env) {
+async function handleGuestContent(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -7360,7 +7664,7 @@ async function handleGuestContent(request, env) {
 
   if (groqApiKey) {
     try {
-      const groqRes = await executeGroqWithFallback({
+      const groqRes = await executeGroqWithFallback({ env, ctx,
         apiKey: groqApiKey,
         systemInstruction: CONTENT_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptUserContent }],
@@ -7379,7 +7683,7 @@ async function handleGuestContent(request, env) {
 
   if (!content && geminiApiKey) {
     try {
-      const geminiRes = await executeGeminiWithFallback({
+      const geminiRes = await executeGeminiWithFallback({ env, ctx,
         apiKey: geminiApiKey,
         systemInstruction: CONTENT_SYSTEM_PROMPT,
         contents: [{ role: "user", parts: [{ text: promptUserContent }] }],
@@ -7397,7 +7701,7 @@ async function handleGuestContent(request, env) {
 
   if (!content && openRouterApiKey) {
     try {
-      const orRes = await executeOpenRouterWithFallback({
+      const orRes = await executeOpenRouterWithFallback({ env, ctx,
         freeOnly: envFlag(env, "OPENROUTER_FREE_ONLY"),
         apiKey: openRouterApiKey,
         systemInstruction: CONTENT_SYSTEM_PROMPT,
@@ -7448,7 +7752,7 @@ async function checkOwnedLead(cfg, userId, leadId) {
   return json({ error: "Could not verify the linked contact." }, 503);
 }
 
-async function handleCrmScore(request, env) {
+async function handleCrmScore(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -7575,7 +7879,7 @@ async function handleCrmScore(request, env) {
   const executeGroq = async () => {
     if (!groqApiKey) return false;
     const groqModels = getGroqModels(env);
-    const res = await executeGroqWithFallback({
+    const res = await executeGroqWithFallback({ env, ctx,
       apiKey: groqApiKey,
       systemInstruction: CRM_SCORE_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -7602,7 +7906,7 @@ async function handleCrmScore(request, env) {
   const executeGemini = async () => {
     if (!geminiApiKey) return false;
     const contents = [{ role: "user", parts: [{ text: promptUserContent }] }];
-    const res = await executeGeminiWithFallback({
+    const res = await executeGeminiWithFallback({ env, ctx,
       apiKey: geminiApiKey,
       systemInstruction: CRM_SCORE_SYSTEM_PROMPT,
       contents,
@@ -7627,7 +7931,7 @@ async function handleCrmScore(request, env) {
 
   const executeOpenRouter = async () => {
     if (!openRouterApiKey) return false;
-    const res = await executeOpenRouterWithFallback({
+    const res = await executeOpenRouterWithFallback({ env, ctx,
       freeOnly: openRouterFreeOnlyForPlan(env, await getUserAccountTier(user.id, cfg)),
       apiKey: openRouterApiKey,
       systemInstruction: CRM_SCORE_SYSTEM_PROMPT,
@@ -8241,7 +8545,7 @@ async function handleCrmActivities(request, env, ctx) {
   return json({ error: "Method not allowed." }, 405);
 }
 
-async function handleOutreachGenerate(request, env) {
+async function handleOutreachGenerate(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -8365,7 +8669,7 @@ async function handleOutreachGenerate(request, env) {
   const executeGroq = async () => {
     if (!groqApiKey) return false;
     const groqModels = getGroqModels(env);
-    const res = await executeGroqWithFallback({
+    const res = await executeGroqWithFallback({ env, ctx,
       apiKey: groqApiKey,
       systemInstruction: OUTREACH_SYSTEM_PROMPT,
       messages: [{ role: "user", content: promptUserContent }],
@@ -8392,7 +8696,7 @@ async function handleOutreachGenerate(request, env) {
   const executeGemini = async () => {
     if (!geminiApiKey) return false;
     const contents = [{ role: "user", parts: [{ text: promptUserContent }] }];
-    const res = await executeGeminiWithFallback({
+    const res = await executeGeminiWithFallback({ env, ctx,
       apiKey: geminiApiKey,
       systemInstruction: OUTREACH_SYSTEM_PROMPT,
       contents,
@@ -8417,7 +8721,7 @@ async function handleOutreachGenerate(request, env) {
 
   const executeOpenRouter = async () => {
     if (!openRouterApiKey) return false;
-    const res = await executeOpenRouterWithFallback({
+    const res = await executeOpenRouterWithFallback({ env, ctx,
       freeOnly: openRouterFreeOnlyForPlan(env, await getUserAccountTier(user.id, cfg)),
       apiKey: openRouterApiKey,
       systemInstruction: OUTREACH_SYSTEM_PROMPT,
@@ -9626,7 +9930,7 @@ async function handleOcrExtract(request, env, ctx) {
 
   if (geminiApiKey) {
     try {
-      const geminiRes = await executeGeminiWithFallback({
+      const geminiRes = await executeGeminiWithFallback({ env, ctx,
         apiKey: geminiApiKey,
         systemInstruction: OCR_SYSTEM_PROMPT,
         contents: [{ role: "user", parts: geminiParts }],
@@ -9646,7 +9950,7 @@ async function handleOcrExtract(request, env, ctx) {
 
   if (!extractedResult && !parsed.inlineFilePart && groqApiKey) {
     try {
-      const groqRes = await executeGroqWithFallback({
+      const groqRes = await executeGroqWithFallback({ env, ctx,
         apiKey: groqApiKey,
         systemInstruction: OCR_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -9667,7 +9971,7 @@ async function handleOcrExtract(request, env, ctx) {
 
   if (!extractedResult && !parsed.inlineFilePart && openRouterApiKey) {
     try {
-      const orRes = await executeOpenRouterWithFallback({
+      const orRes = await executeOpenRouterWithFallback({ env, ctx,
         freeOnly: openRouterFreeOnlyForPlan(env, userTier),
         apiKey: openRouterApiKey,
         systemInstruction: OCR_SYSTEM_PROMPT,
@@ -9807,7 +10111,7 @@ async function handleSocialGenerate(request, env, ctx) {
   // Cascade: Groq -> Gemini -> OpenRouter -> Deterministic
   if (groqApiKey) {
     try {
-      const groqRes = await executeGroqWithFallback({
+      const groqRes = await executeGroqWithFallback({ env, ctx,
         apiKey: groqApiKey,
         systemInstruction: SOCIAL_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -9828,7 +10132,7 @@ async function handleSocialGenerate(request, env, ctx) {
 
   if (!socialResult && geminiApiKey) {
     try {
-      const geminiRes = await executeGeminiWithFallback({
+      const geminiRes = await executeGeminiWithFallback({ env, ctx,
         apiKey: geminiApiKey,
         systemInstruction: SOCIAL_SYSTEM_PROMPT,
         contents: [{ role: "user", parts: [{ text: promptText }] }],
@@ -9848,7 +10152,7 @@ async function handleSocialGenerate(request, env, ctx) {
 
   if (!socialResult && openRouterApiKey) {
     try {
-      const orRes = await executeOpenRouterWithFallback({
+      const orRes = await executeOpenRouterWithFallback({ env, ctx,
         freeOnly: openRouterFreeOnlyForPlan(env, userTier),
         apiKey: openRouterApiKey,
         systemInstruction: SOCIAL_SYSTEM_PROMPT,
@@ -10032,7 +10336,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
   // AI Multi-Provider Cascade: Groq -> Gemini -> OpenRouter -> Deterministic
   if (groqApiKey) {
     try {
-      const groqRes = await executeGroqWithFallback({
+      const groqRes = await executeGroqWithFallback({ env, ctx,
         apiKey: groqApiKey,
         systemInstruction: ANALYTICS_SYSTEM_PROMPT,
         messages: [{ role: "user", content: promptText }],
@@ -10063,7 +10367,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
 
   if (finalReport === analyticsBase.report && geminiApiKey) {
     try {
-      const geminiRes = await executeGeminiWithFallback({
+      const geminiRes = await executeGeminiWithFallback({ env, ctx,
         apiKey: geminiApiKey,
         systemInstruction: ANALYTICS_SYSTEM_PROMPT,
         contents: [{ role: "user", parts: [{ text: promptText }] }],
@@ -10093,7 +10397,7 @@ Task: Synthesize an executive forecasting report strictly adhering to the JSON s
 
   if (finalReport === analyticsBase.report && openRouterApiKey) {
     try {
-      const orRes = await executeOpenRouterWithFallback({
+      const orRes = await executeOpenRouterWithFallback({ env, ctx,
         freeOnly: openRouterFreeOnlyForPlan(env, userTier),
         apiKey: openRouterApiKey,
         systemInstruction: ANALYTICS_SYSTEM_PROMPT,
@@ -11816,7 +12120,7 @@ function generateContextualSupportResponse(message, history = []) {
   return "Happy to help! Tell me what you'd like to know about JEVEXA—such as **100 welcome credits**, daily spend cap vs. feature limits, plans (/pricing), or our 6 guest + 4 sign-in tools—or click **Talk to Human Agent** anytime.";
 }
 
-async function handleSupportAi(request, env) {
+async function handleSupportAi(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
@@ -11884,7 +12188,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
     if (!groqApiKey) return false;
     const groqMessages = buildGroqMessages(history, message);
     const groqModels = getGroqModels(env);
-    const groqResult = await executeGroqWithFallback({
+    const groqResult = await executeGroqWithFallback({ env, ctx,
       apiKey: groqApiKey,
       systemInstruction: supportPrompt,
       messages: groqMessages,
@@ -11906,7 +12210,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
     const supportParts = [{ text: message }];
     const supportContents = buildGeminiContents(history, supportParts);
     const geminiModels = getGeminiModelsForTier("lite", env);
-    const geminiResult = await executeGeminiWithFallback({
+    const geminiResult = await executeGeminiWithFallback({ env, ctx,
       apiKey: geminiApiKey,
       systemInstruction: supportPrompt,
       contents: supportContents,
@@ -11936,7 +12240,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
   }
 
   if (apiKey) {
-    const orResult = await executeOpenRouterWithFallback({
+    const orResult = await executeOpenRouterWithFallback({ env, ctx,
       freeOnly: envFlag(env, "OPENROUTER_FREE_ONLY"),
       apiKey,
       systemInstruction: supportPrompt,
@@ -13891,6 +14195,34 @@ export default {
       await runTask("r2_pending_deletes", async () => {
         await sweepPendingR2Deletes({ bucket: env.FILES_BUCKET, cfg, sbRequest, limit: 100 });
       });
+      // Chat-attachment expiry: DRY-RUN ONLY (counts logged, nothing
+      // deleted), once per hour. Deleting customer files needs explicit
+      // owner approval first — see sweepExpiredChatAttachments.
+      const scheduledMs = Number(_controller?.scheduledTime);
+      if (Number.isFinite(scheduledMs) && new Date(scheduledMs).getUTCMinutes() === 0) {
+        await runTask("chat_attachment_expiry_dry_run", async () => {
+          const sweep = await sweepExpiredChatAttachments({
+            bucket: env.FILES_BUCKET,
+            cfg,
+            sbRequest,
+            now: scheduledMs,
+            limit: 100,
+            maxPages: 1,
+            dryRun: true,
+            deleteEnabled: false
+          });
+          console.log(JSON.stringify({
+            type: "chat_attachment_expiry_dry_run",
+            ok: sweep.ok,
+            scanned: sweep.scanned,
+            expiredCount: sweep.expiredCount,
+            expiredBytes: sweep.expiredBytes,
+            truncated: sweep.truncated,
+            deleted: 0
+          }));
+          if (!sweep.ok) throw new Error("Chat attachment expiry dry-run failed");
+        });
+      }
     }
 
     await runTask("rate_limits_prune", async () => {
@@ -13960,7 +14292,7 @@ export default {
     }
 
     if (url.pathname === "/api/guest/content") {
-      return handleGuestContent(request, env);
+      return handleGuestContent(request, env, ctx);
     }
 
     if (url.pathname === "/api/chat/sessions") {
@@ -13976,11 +14308,11 @@ export default {
     }
 
     if (url.pathname === "/api/content") {
-      return handleContent(request, env);
+      return handleContent(request, env, ctx);
     }
 
     if (url.pathname === "/api/crm/score") {
-      return handleCrmScore(request, env);
+      return handleCrmScore(request, env, ctx);
     }
 
     if (url.pathname === "/api/crm/contacts" || url.pathname.startsWith("/api/crm/contacts/")) {
@@ -13996,7 +14328,7 @@ export default {
     }
 
     if (url.pathname === "/api/outreach/generate") {
-      return handleOutreachGenerate(request, env);
+      return handleOutreachGenerate(request, env, ctx);
     }
 
     if (url.pathname === "/api/outreach/sequences" || url.pathname.startsWith("/api/outreach/sequences/")) {
@@ -14091,7 +14423,7 @@ export default {
     }
 
     if (url.pathname === "/api/support" || url.pathname === "/api/support/ai") {
-      return handleSupportAi(request, env);
+      return handleSupportAi(request, env, ctx);
     }
 
     if (url.pathname === "/api/rapidgateway/status") {

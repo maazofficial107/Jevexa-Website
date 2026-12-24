@@ -64,11 +64,18 @@
  *     header (never in URLs), and error messages never contain keys, R2
  *     keys, provider file names/URIs, file names, or document contents.
  *
- * Memory note: files are processed sequentially and each file's bytes are
- * released after its provider upload, but one file is buffered in memory
- * while it is verified and transferred. A 100 MiB Ultra image may therefore
- * pressure Worker memory; that ceiling is a known risk to verify on real
- * workerd, not a capability this module claims to have solved.
+ * Memory note: files are processed sequentially. When the R2 object body is
+ * a ReadableStream (the real R2 binding), verification and the Gemini
+ * resumable transfer are both streamed: pass 1 reads the object once to
+ * check size/signature/PDF pages discarding each chunk, pass 2 re-reads it
+ * and uploads in `GEMINI_UPLOAD_CHUNK_BYTES` (8 MiB) chunks, so retained
+ * memory is bounded by roughly one upload chunk plus the runtime's own
+ * reader chunk, not by the file size (a 100 MiB Ultra file no longer needs
+ * a whole-file buffer on this path). The trade-off is two R2 reads per
+ * file. Non-stream bodies (in-memory mocks / fallback) still use the
+ * buffered `checkedUpload` path. Upload *ingress* (`checkedUpload` on
+ * POST /api/files/chat + `storeUserFile` bytes) still buffers one file;
+ * that is a separate, known ceiling, not solved here.
  */
 import {
   hasValidMagicBytes,
@@ -80,6 +87,21 @@ const MiB = 1024 * 1024;
 
 /** Current explicit PDF processing ceiling, independent of storage quota. */
 export const PDF_PROCESSING_LIMIT_BYTES = 50 * MiB;
+
+/**
+ * Gemini resumable-upload chunk size for the streamed R2 -> Gemini path.
+ * 8 MiB is a multiple of the 256 KiB granularity Google's resumable upload
+ * protocol requires for non-final chunks, and bounds retained Worker memory
+ * per in-flight file to about one chunk (plus the reader's own chunk).
+ */
+export const GEMINI_UPLOAD_CHUNK_BYTES = 8 * MiB;
+const UPLOAD_CHUNK_GRANULARITY = 256 * 1024;
+
+function resolveChunkBytes(override) {
+  if (!Number.isFinite(override) || override <= 0) return GEMINI_UPLOAD_CHUNK_BYTES;
+  const rounded = Math.ceil(override / UPLOAD_CHUNK_GRANULARITY) * UPLOAD_CHUNK_GRANULARITY;
+  return Math.min(Math.max(rounded, UPLOAD_CHUNK_GRANULARITY), 16 * MiB);
+}
 
 export const SUPPORTED_CHAT_MEDIA_MIMES = Object.freeze(new Set([
   "image/jpeg",
@@ -235,6 +257,61 @@ export function countPdfPages(bytes) {
     }
   }
   return count;
+}
+
+/**
+ * Incremental equivalent of `countPdfPages` for streamed bodies: a byte DFA
+ * matching `/Type` + whitespace/NUL run + `/Page` not followed by an
+ * alphanumeric, retaining O(1) state across chunk boundaries (including a
+ * pattern split at any byte). `push(chunk)` returns the running count;
+ * `finish()` applies the end-of-input rule (a trailing `/Page` counts,
+ * matching `countPdfPages`).
+ */
+export function createPdfPageCounter() {
+  // States: 0 seek '/', 1 '/T', 2 '/Ty', 3 '/Typ', 4 '/Type',
+  // 5 whitespace run, 6 '/Type/', 7 '/Type/P', 8 '..Pa', 9 '..Pag',
+  // 10 '/Type/Page' awaiting the following byte.
+  let state = 0;
+  let count = 0;
+  const isWs = (b) => b === 0x20 || b === 0x09 || b === 0x0a || b === 0x0d || b === 0x0c || b === 0x00;
+  const isAlnum = (b) => (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a);
+  return {
+    get count() { return count; },
+    push(chunk) {
+      if (!(chunk instanceof Uint8Array)) return count;
+      for (let i = 0; i < chunk.length; i++) {
+        const b = chunk[i];
+        switch (state) {
+          case 0: state = b === 0x2f ? 1 : 0; break;
+          case 1: state = b === 0x54 ? 2 : (b === 0x2f ? 1 : 0); break; // T
+          case 2: state = b === 0x79 ? 3 : (b === 0x2f ? 1 : 0); break; // y
+          case 3: state = b === 0x70 ? 4 : (b === 0x2f ? 1 : 0); break; // p
+          case 4: state = b === 0x65 ? 5 : (b === 0x2f ? 1 : 0); break; // e
+          case 5:
+            if (isWs(b)) state = 5;
+            else if (b === 0x2f) state = 6;
+            else state = 0;
+            break;
+          case 6: // '/' after /Type: '/Page' continues, '/Type' restarts
+            state = b === 0x50 ? 7 : (b === 0x54 ? 2 : (b === 0x2f ? 1 : 0)); break; // P / T
+          case 7: state = b === 0x61 ? 8 : (b === 0x2f ? 1 : 0); break; // a
+          case 8: state = b === 0x67 ? 9 : (b === 0x2f ? 1 : 0); break; // g
+          case 9: state = b === 0x65 ? 10 : (b === 0x2f ? 1 : 0); break; // e
+          case 10:
+            if (!isAlnum(b)) count++;
+            state = b === 0x2f ? 1 : 0;
+            break;
+          default: state = 0;
+        }
+      }
+      return count;
+    },
+    finish() {
+      if (state === 10) count++;
+      state = 0;
+      return count;
+    }
+  };
 }
 
 async function readBodyBytes(body, hardCapBytes) {
@@ -563,16 +640,65 @@ function isAbortError(err, signal) {
     || err?.name === "AbortError" || err?.code === "request_aborted";
 }
 
-async function deleteProviderFile(fetchFn, apiKey, providerName, onCleanupError) {
+
+// Per-call deadlines for Gemini Files transfer. Without these a hung
+// provider socket held the chat SSE stream (and the credit reservation)
+// open indefinitely: the stream heartbeat keeps proxies alive but must
+// not become a reason to wait forever. A deadline expiry is a provider
+// timeout (504, reservation released by the caller), deliberately
+// distinct from a client abort (499). Deadlines are generous for the
+// finalize upload (a 100 MiB Ultra file over a slow link) and tight
+// for the small start/poll/delete calls. Injectable via ctx for tests.
+export const CHAT_MEDIA_TIMEOUTS = Object.freeze({
+  startMs: 15_000,
+  uploadMs: 120_000,
+  pollMs: 15_000,
+  deleteMs: 10_000
+});
+
+function mediaTimeout(ctx, key) {
+  const v = ctx?.timeouts?.[key] ?? ctx?.[`${key}TimeoutMs`];
+  return Number.isFinite(v) && v > 0 ? v : CHAT_MEDIA_TIMEOUTS[key];
+}
+
+async function fetchWithDeadline(fetchFn, url, options, timeoutMs, signal) {
+  throwIfAborted(signal);
+  const controller = new AbortController();
+  let timedOut = false;
+  const onAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  }
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  if (timer && typeof timer.unref === "function") timer.unref();
+  try {
+    return await fetchFn(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (signal?.aborted) {
+      throw new ChatMediaError("request_aborted", 499, "Request was cancelled.");
+    }
+    if (timedOut) {
+      throw new ChatMediaError("provider_upload_timeout", 504,
+        "Preparing the attached file timed out. Reserved credits were released; please try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onAbort);
+  }
+}
+
+async function deleteProviderFile(fetchFn, apiKey, providerName, onCleanupError, ctx = {}) {
   // Cleanup deliberately does not reuse the request signal: after a client
   // abort the signal is already fired and would prevent the delete. Provider
   // files also expire on their own, so a cleanup failure never masks the
   // original result/error.
   try {
-    const res = await fetchFn(`${GEMINI_FILES_BASE}/${providerName}`, {
+    const res = await fetchWithDeadline(fetchFn, `${GEMINI_FILES_BASE}/${providerName}`, {
       method: "DELETE",
       headers: { "x-goog-api-key": apiKey }
-    });
+    }, mediaTimeout(ctx, "deleteMs"), null);
     if (res && res.ok === false && typeof onCleanupError === "function") {
       onCleanupError({ code: "provider_cleanup_failed", status: res.status || 502 });
     }
@@ -583,25 +709,181 @@ async function deleteProviderFile(fetchFn, apiKey, providerName, onCleanupError)
   }
 }
 
-async function uploadToGeminiFiles({ fetchFn, apiKey, signal, bytes, mimeType, fileId, ctx }) {
+function streamReaderOf(body) {
+  if (body && typeof body.getReader === "function") return body.getReader();
+  if (body && body.body && typeof body.body.getReader === "function") return body.body.getReader();
+  return null;
+}
+
+function isStreamableBody(body) {
+  return Boolean(body && (typeof body.getReader === "function"
+    || (body.body && typeof body.body.getReader === "function")));
+}
+
+/**
+ * Streamed verification pass over an R2 object body: exact size, magic-byte
+ * signature (checked as soon as 12 header bytes arrive) and PDF page limit
+ * (incremental counter), discarding every chunk. Throws ChatMediaError with
+ * the same codes the buffered path produces. Retained memory: <=8 KiB header.
+ */
+async function validateStoredStream(body, { headSize, mimeType, maxPdfPages, signal }) {
+  const reader = streamReaderOf(body);
+  if (!reader) {
+    throw new ChatMediaError("stored_file_unavailable", 502, "Could not load the attached file. Please retry.");
+  }
+  const isPdf = mimeType === "application/pdf";
+  if (isPdf && maxPdfPages !== null && maxPdfPages !== undefined && maxPdfPages <= 0) {
+    try { await reader.cancel(); } catch { /* already closed */ }
+    throw new ChatMediaError("paid_plan_required", 403, "PDF uploads require a paid plan.");
+  }
+  const counter = isPdf ? createPdfPageCounter() : null;
+  const header = new Uint8Array(8192);
+  let headerLen = 0;
+  let headerChecked = false;
+  let total = 0;
+  let finished = false;
+  try {
+    for (;;) {
+      throwIfAborted(signal);
+      let step;
+      try {
+        step = await reader.read();
+      } catch (err) {
+        if (isAbortError(err, signal)) throw new ChatMediaError("request_aborted", 499, "Request was cancelled.");
+        throw new ChatMediaError("stored_file_unavailable", 502, "Could not load the attached file. Please retry.");
+      }
+      if (step.done) { finished = true; break; }
+      const chunk = step.value instanceof Uint8Array ? step.value : new Uint8Array(step.value || []);
+      total += chunk.byteLength;
+      if (total > headSize) {
+        try { await reader.cancel(); } catch { /* already closed */ }
+        throw new ChatMediaError("stored_file_size_mismatch", 400, "Attached file size could not be verified.");
+      }
+      if (headerLen < header.length) {
+        const take = Math.min(header.length - headerLen, chunk.byteLength);
+        header.set(chunk.subarray(0, take), headerLen);
+        headerLen += take;
+      }
+      if (!headerChecked && headerLen >= 12) {
+        headerChecked = true;
+        if (!hasValidMagicBytes(mimeType, header.subarray(0, headerLen))) {
+          try { await reader.cancel(); } catch { /* already closed */ }
+          throw new ChatMediaError("invalid_file_signature", 400,
+            "File content does not match the declared file type.");
+        }
+      }
+      if (counter) {
+        counter.push(chunk);
+        if (maxPdfPages !== null && maxPdfPages !== undefined && counter.count > maxPdfPages) {
+          try { await reader.cancel(); } catch { /* already closed */ }
+          throw new ChatMediaError("pdf_page_limit_exceeded", 400,
+            "PDF exceeds the page limit for your plan.");
+        }
+      }
+    }
+  } finally {
+    if (!finished) { try { await reader.cancel(); } catch { /* already closed */ } }
+    try { reader.releaseLock(); } catch { /* lock already released */ }
+  }
+  if (total === 0) {
+    throw new ChatMediaError("empty_file", 400, "File content cannot be empty.");
+  }
+  if (total !== headSize) {
+    throw new ChatMediaError("stored_file_size_mismatch", 400, "Attached file size could not be verified.");
+  }
+  if (!headerChecked && !hasValidMagicBytes(mimeType, header.subarray(0, headerLen))) {
+    throw new ChatMediaError("invalid_file_signature", 400,
+      "File content does not match the declared file type.");
+  }
+  const pages = counter ? counter.finish() : null;
+  if (counter && maxPdfPages !== null && maxPdfPages !== undefined && pages > maxPdfPages) {
+    throw new ChatMediaError("pdf_page_limit_exceeded", 400,
+      "PDF exceeds the page limit for your plan.");
+  }
+  return { pages, sizeBytes: total };
+}
+
+/**
+ * Coalesce a stream reader into exactly `chunkBytes` upload chunks (final
+ * chunk may be short), verifying the exact expected total. A short or
+ * over-long stream throws before the final chunk is yielded, so the caller
+ * never finalizes a truncated/oversized provider upload. Retained memory:
+ * one chunk buffer plus the reader's current chunk.
+ */
+async function* coalesceStreamChunks(body, { chunkBytes, expectedSize, signal, onChunk }) {
+  const reader = streamReaderOf(body);
+  if (!reader) {
+    throw new ChatMediaError("stored_file_unavailable", 502, "Could not load the attached file. Please retry.");
+  }
+  let buffer = new Uint8Array(chunkBytes);
+  let filled = 0;
+  let total = 0;
+  let finished = false;
+  try {
+    for (;;) {
+      throwIfAborted(signal);
+      let step;
+      try {
+        step = await reader.read();
+      } catch (err) {
+        if (isAbortError(err, signal)) throw new ChatMediaError("request_aborted", 499, "Request was cancelled.");
+        throw new ChatMediaError("stored_file_unavailable", 502, "Could not load the attached file. Please retry.");
+      }
+      if (step.done) { finished = true; break; }
+      let chunk = step.value instanceof Uint8Array ? step.value : new Uint8Array(step.value || []);
+      total += chunk.byteLength;
+      if (total > expectedSize) {
+        try { await reader.cancel(); } catch { /* already closed */ }
+        throw new ChatMediaError("stored_file_size_mismatch", 400, "Attached file size could not be verified.");
+      }
+      while (chunk.byteLength > 0) {
+        const take = Math.min(chunkBytes - filled, chunk.byteLength);
+        buffer.set(chunk.subarray(0, take), filled);
+        filled += take;
+        chunk = chunk.subarray(take);
+        if (filled === chunkBytes) {
+          const ready = buffer;
+          buffer = new Uint8Array(chunkBytes);
+          filled = 0;
+          if (onChunk) onChunk(ready);
+          yield ready;
+        }
+      }
+    }
+  } finally {
+    if (!finished) { try { await reader.cancel(); } catch { /* already closed */ } }
+    try { reader.releaseLock(); } catch { /* lock already released */ }
+  }
+  if (total !== expectedSize) {
+    throw new ChatMediaError("stored_file_size_mismatch", 400, "Attached file size could not be verified.");
+  }
+  if (filled > 0) {
+    const ready = buffer.subarray(0, filled);
+    if (onChunk) onChunk(ready);
+    yield ready;
+  }
+}
+
+async function uploadToGeminiFiles({ fetchFn, apiKey, signal, bytes, streamBody, sizeBytes, mimeType, fileId, ctx }) {
+  const totalBytes = bytes ? bytes.byteLength : sizeBytes;
   throwIfAborted(signal);
   let startRes;
   try {
-    startRes = await fetchFn(GEMINI_UPLOAD_URL, {
+    startRes = await fetchWithDeadline(fetchFn, GEMINI_UPLOAD_URL, {
       method: "POST",
       headers: {
         "x-goog-api-key": apiKey,
         "Content-Type": "application/json",
         "X-Goog-Upload-Protocol": "resumable",
         "X-Goog-Upload-Command": "start",
-        "X-Goog-Upload-Header-Content-Length": String(bytes.byteLength),
+        "X-Goog-Upload-Header-Content-Length": String(totalBytes),
         "X-Goog-Upload-Header-Content-Type": mimeType
       },
       // Generic display name: never send the user's original file name.
-      body: JSON.stringify({ file: { display_name: `jevexa-${fileId}` } }),
-      signal
-    });
+      body: JSON.stringify({ file: { display_name: `jevexa-${fileId}` } })
+    }, mediaTimeout(ctx, "startMs"), signal);
   } catch (err) {
+    if (err instanceof ChatMediaError) throw err;
     if (isAbortError(err, signal)) throw new ChatMediaError("request_aborted", 499, "Request was cancelled.");
     throw new ChatMediaError("provider_upload_failed", 502, "Could not prepare the attached file. Please retry.");
   }
@@ -620,25 +902,87 @@ async function uploadToGeminiFiles({ fetchFn, apiKey, signal, bytes, mimeType, f
     throw new ChatMediaError("provider_upload_failed", 502, "Could not prepare the attached file. Please retry.");
   }
 
-  throwIfAborted(signal);
+  const sendChunk = async (chunk, offset, isFinal) => {
+    throwIfAborted(signal);
+    let res;
+    try {
+      res = await fetchWithDeadline(fetchFn, uploadUrl, {
+        method: "POST",
+        headers: {
+          "Content-Length": String(chunk.byteLength),
+          "X-Goog-Upload-Offset": String(offset),
+          "X-Goog-Upload-Command": isFinal ? "upload, finalize" : "upload"
+        },
+        body: chunk
+      }, mediaTimeout(ctx, "uploadMs"), signal);
+    } catch (err) {
+      if (isAbortError(err, signal)) throw new ChatMediaError("request_aborted", 499, "Request was cancelled.");
+      throw new ChatMediaError("provider_upload_failed", 502, "Could not prepare the attached file. Please retry.");
+    }
+    if (!res || res.ok === false) {
+      throw new ChatMediaError("provider_upload_failed", 502, "Could not prepare the attached file. Please retry.");
+    }
+    return res;
+  };
+
   let finalRes;
-  try {
-    finalRes = await fetchFn(uploadUrl, {
-      method: "POST",
-      headers: {
-        "Content-Length": String(bytes.byteLength),
-        "X-Goog-Upload-Offset": "0",
-        "X-Goog-Upload-Command": "upload, finalize"
-      },
-      body: bytes,
-      signal
-    });
-  } catch (err) {
-    if (isAbortError(err, signal)) throw new ChatMediaError("request_aborted", 499, "Request was cancelled.");
-    throw new ChatMediaError("provider_upload_failed", 502, "Could not prepare the attached file. Please retry.");
-  }
-  if (!finalRes || finalRes.ok === false) {
-    throw new ChatMediaError("provider_upload_failed", 502, "Could not prepare the attached file. Please retry.");
+  if (bytes) {
+    finalRes = await sendChunk(bytes, 0, true);
+  } else {
+    // Streamed path: re-verify header/PDF pages on the bytes actually sent
+    // (defense against the object changing between the two R2 reads). The
+    // tap runs before a chunk is sent, so a violation aborts before that
+    // chunk — and always before finalize, so no provider file is created.
+    const isPdf = mimeType === "application/pdf";
+    const counter = isPdf ? createPdfPageCounter() : null;
+    let headerChecked = false;
+    const onChunk = (chunk) => {
+      if (!headerChecked) {
+        headerChecked = true;
+        if (!hasValidMagicBytes(mimeType, chunk.subarray(0, Math.min(8192, chunk.byteLength)))) {
+          throw new ChatMediaError("invalid_file_signature", 400,
+            "File content does not match the declared file type.");
+        }
+      }
+      if (counter) {
+        counter.push(chunk);
+        const pageLimit = ctx.maxPdfPages;
+        if (Number.isFinite(pageLimit) && counter.count > pageLimit) {
+          throw new ChatMediaError("pdf_page_limit_exceeded", 400,
+            "PDF exceeds the page limit for your plan.");
+        }
+      }
+    };
+    const iterator = coalesceStreamChunks(streamBody, {
+      chunkBytes: resolveChunkBytes(ctx.chunkBytes),
+      expectedSize: totalBytes,
+      signal,
+      onChunk
+    })[Symbol.asyncIterator]();
+    let offset = 0;
+    let current = await iterator.next();
+    if (current.done) {
+      throw new ChatMediaError("stored_file_size_mismatch", 400, "Attached file size could not be verified.");
+    }
+    for (;;) {
+      // Lookahead: only the chunk after which the stream ends is final.
+      const next = await iterator.next();
+      const isFinal = next.done === true;
+      if (isFinal && counter) {
+        const pageLimit = ctx.maxPdfPages;
+        if (Number.isFinite(pageLimit) && counter.finish() > pageLimit) {
+          throw new ChatMediaError("pdf_page_limit_exceeded", 400,
+            "PDF exceeds the page limit for your plan.");
+        }
+      }
+      const res = await sendChunk(current.value, offset, isFinal);
+      offset += current.value.byteLength;
+      if (isFinal) { finalRes = res; break; }
+      current = next;
+    }
+    if (offset !== totalBytes) {
+      throw new ChatMediaError("stored_file_size_mismatch", 400, "Attached file size could not be verified.");
+    }
   }
   const payload = await finalRes.json().catch(() => null);
   let file = payload?.file;
@@ -663,12 +1007,12 @@ async function uploadToGeminiFiles({ fetchFn, apiKey, signal, bytes, mimeType, f
       attempts++;
       let pollRes;
       try {
-        pollRes = await fetchFn(`${GEMINI_FILES_BASE}/${providerName}`, {
+        pollRes = await fetchWithDeadline(fetchFn, `${GEMINI_FILES_BASE}/${providerName}`, {
           method: "GET",
-          headers: { "x-goog-api-key": apiKey },
-          signal
-        });
+          headers: { "x-goog-api-key": apiKey }
+        }, mediaTimeout(ctx, "pollMs"), signal);
       } catch (err) {
+        if (err instanceof ChatMediaError) throw err;
         if (isAbortError(err, signal)) throw new ChatMediaError("request_aborted", 499, "Request was cancelled.");
         throw new ChatMediaError("provider_upload_failed", 502, "Could not prepare the attached file. Please retry.");
       }
@@ -718,7 +1062,9 @@ async function uploadToGeminiFiles({ fetchFn, apiKey, signal, bytes, mimeType, f
  * @param ctx          `{ userId, requestId, plan, fetch, limits,
  *                        pollAttempts, pollDelayMs, sleep, onCleanupError }`.
  *                     `userId`, `requestId` and `plan` are required when
- *                     attachments are present. `fetch` is injectable for tests.
+ *                     attachments are present. `fetch` is injectable for tests. `chunkBytes` overrides the 8 MiB
+ *                     upload chunk (rounded up to 256 KiB granularity);
+ *                     `streaming:false` forces the buffered fallback.
  * @throws ChatMediaError on any attachment/provider failure (`generate` is
  *         not called, so no text-only fallback and no chargeable answer).
  */
@@ -873,32 +1219,81 @@ export async function withChatMedia(attachments, bucket, apiKey, signal, generat
       }
       const body = object.body !== undefined ? object.body
         : (object.bytes !== undefined ? object.bytes : object);
-      const checked = await checkedUpload(
-        body,
-        { declaredSize: headSize, maxBytes: limits.maxFileBytes, mimeType: reference.mimeType },
-        (header) => hasValidMagicBytes(reference.mimeType, header),
-        reference.mimeType === "application/pdf" ? limits.maxPdfPages : null
-      );
-      if (!checked.ok) {
-        // Preserve specific codes (size/page) but keep messages generic.
-        throw new ChatMediaError(
-          checked.code === "size_mismatch" ? "stored_file_size_mismatch" : checked.code,
-          checked.status,
-          checked.error
-        );
-      }
       throwIfAborted(signal);
       let uploaded;
       try {
-        uploaded = await uploadToGeminiFiles({
-          fetchFn,
-          apiKey: apiKey.trim(),
-          signal,
-          bytes: checked.bytes,
-          mimeType: reference.mimeType,
-          fileId: reference.fileId,
-          ctx: context
-        });
+        if (isStreamableBody(body) && context.streaming !== false) {
+          // Streamed path (real R2): validate pass discards chunks, then a
+          // second read uploads in bounded chunks. No whole-file buffer.
+          await validateStoredStream(body, {
+            headSize,
+            mimeType: reference.mimeType,
+            maxPdfPages: reference.mimeType === "application/pdf" ? limits.maxPdfPages : null,
+            signal
+          });
+          throwIfAborted(signal);
+          let uploadObject;
+          try {
+            uploadObject = await bucket.get(reference.objectKey);
+          } catch (err) {
+            if (isAbortError(err, signal)) throw new ChatMediaError("request_aborted", 499, "Request was cancelled.");
+            throw new ChatMediaError("stored_file_unavailable", 502, "Could not load the attached file. Please retry.");
+          }
+          if (!uploadObject) {
+            throw new ChatMediaError("stored_file_not_found", 404, "Attached file was not found. Please attach it again.");
+          }
+          if (Number.isFinite(Number(uploadObject.size)) && Number(uploadObject.size) !== headSize) {
+            throw new ChatMediaError("stored_file_size_mismatch", 400, "Attached file size could not be verified.");
+          }
+          const etagOf = (o) => (typeof o?.etag === "string" && o.etag) || (typeof o?.httpEtag === "string" && o.httpEtag) || "";
+          if (etagOf(object) && etagOf(uploadObject) && etagOf(object) !== etagOf(uploadObject)) {
+            throw new ChatMediaError("stored_file_size_mismatch", 400, "Attached file size could not be verified.");
+          }
+          const uploadBody = uploadObject.body !== undefined ? uploadObject.body
+            : (uploadObject.bytes !== undefined ? uploadObject.bytes : uploadObject);
+          if (!isStreamableBody(uploadBody)) {
+            throw new ChatMediaError("stored_file_unavailable", 502, "Could not load the attached file. Please retry.");
+          }
+          uploaded = await uploadToGeminiFiles({
+            fetchFn,
+            apiKey: apiKey.trim(),
+            signal,
+            streamBody: uploadBody,
+            sizeBytes: headSize,
+            mimeType: reference.mimeType,
+            fileId: reference.fileId,
+            ctx: {
+              ...context,
+              maxPdfPages: reference.mimeType === "application/pdf" ? limits.maxPdfPages : undefined
+            }
+          });
+        } else {
+          // Buffered fallback: non-stream bodies (mocks / in-memory objects).
+          const checked = await checkedUpload(
+            body,
+            { declaredSize: headSize, maxBytes: limits.maxFileBytes, mimeType: reference.mimeType },
+            (header) => hasValidMagicBytes(reference.mimeType, header),
+            reference.mimeType === "application/pdf" ? limits.maxPdfPages : null
+          );
+          if (!checked.ok) {
+            // Preserve specific codes (size/page) but keep messages generic.
+            throw new ChatMediaError(
+              checked.code === "size_mismatch" ? "stored_file_size_mismatch" : checked.code,
+              checked.status,
+              checked.error
+            );
+          }
+          throwIfAborted(signal);
+          uploaded = await uploadToGeminiFiles({
+            fetchFn,
+            apiKey: apiKey.trim(),
+            signal,
+            bytes: checked.bytes,
+            mimeType: reference.mimeType,
+            fileId: reference.fileId,
+            ctx: context
+          });
+        }
       } catch (err) {
         if (err?.providerName) providerFiles.push(err.providerName);
         throw err;
@@ -919,7 +1314,7 @@ export async function withChatMedia(attachments, bucket, apiKey, signal, generat
     // failure and abort alike. Sequential deletes keep this bounded by the
     // plan file count; failures are reported via callback, never thrown.
     for (const providerName of providerFiles) {
-      await deleteProviderFile(fetchFn, apiKey.trim(), providerName, context.onCleanupError);
+      await deleteProviderFile(fetchFn, apiKey.trim(), providerName, context.onCleanupError, context);
     }
   }
 }

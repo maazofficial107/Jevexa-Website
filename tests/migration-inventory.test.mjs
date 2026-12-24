@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // P2-07: supabase/migrations/README.md must document every migration file,
-// in the correct order, through 20261224000500 (26 numbered migrations),
+// in the correct order, through 20261224000600 (27 numbered migrations),
 // with the fresh-install bootstrap documented before fractional_credits.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,6 +40,7 @@ const EXPECTED = [
   ["20261224000300", "supabase/migrations/20261224000300_phaseab_config_and_settle_floor.sql"],
   ["20261224000400", "supabase/migrations/20261224000400_polar_cycle_grants.sql"],
   ["20261224000500", "supabase/migrations/20261224000500_provider_finance_ledger.sql"],
+  ["20261224000600", "supabase/migrations/20261224000600_web_search_claim_release.sql"],
 ];
 
 const BOOTSTRAP = "supabase/migrations/00000000000000_bootstrap_ledger.sql";
@@ -54,14 +55,14 @@ function documentedSequence() {
   return rows;
 }
 
-test("README documents exactly 26 numbered migrations in canonical order", () => {
+test("README documents exactly 27 numbered migrations in canonical order", () => {
   const rows = documentedSequence();
-  assert.equal(rows.length, 26, `expected 26 numbered rows, found ${rows.length}`);
+  assert.equal(rows.length, 27, `expected 27 numbered rows, found ${rows.length}`);
   assert.deepEqual(rows.map(r => r.n), EXPECTED.map((_, i) => i + 1));
   assert.deepEqual(rows.map(r => [r.version, r.file]), EXPECTED);
   const versions = rows.map(r => r.version);
   assert.deepEqual(versions, [...versions].sort(), "versions must ascend");
-  assert.equal(new Set(versions).size, 26, "versions must be unique");
+  assert.equal(new Set(versions).size, 27, "versions must be unique");
 });
 
 test("every documented migration file exists on disk", () => {
@@ -94,7 +95,7 @@ test("README lists every .sql file in supabase/migrations/", () => {
 test("fresh-install bootstrap is documented before fractional_credits (#11)", () => {
   const bootstrapAt = readme.indexOf(BOOTSTRAP);
   assert.ok(bootstrapAt >= 0, "bootstrap file not documented");
-  // In the fresh-install section the bootstrap step precedes applying #1-#26
+  // In the fresh-install section the bootstrap step precedes applying #1-#27
   // and the explanation names the #11 applied_migrations prerequisite.
   const fresh = readme.slice(readme.indexOf("## Fresh install"));
   assert.ok(fresh.indexOf(BOOTSTRAP) < fresh.indexOf("Then apply #1"),

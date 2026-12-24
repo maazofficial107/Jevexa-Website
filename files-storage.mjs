@@ -299,34 +299,61 @@ function formatFileRecord({ id, objectKey, category, fileName, mimeType, sizeByt
   };
 }
 
-export async function getUserStorageUsage({ bucket, cfg, sbRequest, userId, now = Date.now() }) {
+/**
+ * Storage usage with bounded, paginated reads. The Supabase query pages at
+ * `pageSize` (default/max 1000) rows for at most `maxPages` (default 20, i.e.
+ * 20,000 rows — above every plan's maxFiles, so a truncated result already
+ * proves the file-count quota is exceeded); the R2 fallback lists at most
+ * MAX_LIST_FALLBACK_PAGES x 1000 objects. `truncated:true` means the counts
+ * are a lower bound, never silently presented as exact: quota checks fail
+ * closed on it (see checkUserStorageQuota).
+ */
+export async function getUserStorageUsage({ bucket, cfg, sbRequest, userId, now = Date.now(), pageSize = 1000, maxPages = 20 }) {
   const dayStartMs = new Date(utcDayStartIso(now)).getTime();
+  const safePageSize = Math.min(Math.max(Math.floor(Number(pageSize)) || 1000, 1), 1000);
+  const safeMaxPages = Math.min(Math.max(Math.floor(Number(maxPages)) || 20, 1), 100);
 
   // Prefer Supabase metadata table when available
   if (cfg && sbRequest) {
     try {
-      const res = await sbRequest(
-        cfg,
-        `/rest/v1/user_files?select=size_bytes,created_at&user_id=eq.${encodeURIComponent(userId)}`
-      );
-      if (res.ok) {
-        const rows = await res.json().catch(() => []);
-        if (Array.isArray(rows)) {
-          let totalBytes = 0;
-          let uploadsToday = 0;
-          for (const row of rows) {
-            totalBytes += Math.max(0, Number(row?.size_bytes) || 0);
-            const ts = row?.created_at ? new Date(row.created_at).getTime() : 0;
-            if (ts >= dayStartMs) uploadsToday++;
-          }
-          return { fileCount: rows.length, totalBytes, uploadsToday, source: "supabase" };
-        }
-      } else {
-        const errText = await res.text().catch(() => "");
-        if (!isMissingTableResponse(res, errText)) {
+      let totalBytes = 0;
+      let uploadsToday = 0;
+      let fileCount = 0;
+      let truncated = false;
+      for (let page = 0; page < safeMaxPages; page++) {
+        const offset = page * safePageSize;
+        const res = await sbRequest(
+          cfg,
+          `/rest/v1/user_files?select=size_bytes,created_at&user_id=eq.${encodeURIComponent(userId)}&order=created_at.asc,id.asc&limit=${safePageSize}&offset=${offset}`
+        );
+        if (!res.ok) {
+          const errText = await res.text().catch(() => "");
+          if (isMissingTableResponse(res, errText) && page === 0) break;
           return { error: "Could not verify storage quota right now.", status: 503 };
         }
+        const rows = await res.json().catch(() => null);
+        if (!Array.isArray(rows)) {
+          return { error: "Could not verify storage quota right now.", status: 503 };
+        }
+        for (const row of rows) {
+          fileCount++;
+          totalBytes += Math.max(0, Number(row?.size_bytes) || 0);
+          const ts = row?.created_at ? new Date(row.created_at).getTime() : 0;
+          if (ts >= dayStartMs) uploadsToday++;
+        }
+        if (rows.length < safePageSize) {
+          return { fileCount, totalBytes, uploadsToday, source: "supabase", truncated: false };
+        }
+        if (rows.length > safePageSize) {
+          // Server ignored the limit and returned everything it has.
+          return { fileCount, totalBytes, uploadsToday, source: "supabase", truncated: false };
+        }
+        if (page === safeMaxPages - 1) truncated = true;
       }
+      if (truncated) {
+        return { fileCount, totalBytes, uploadsToday, source: "supabase", truncated: true };
+      }
+      // Missing-table break on page 0 falls through to the R2 listing.
     } catch {
       return { error: "Could not verify storage quota right now.", status: 503 };
     }
@@ -334,7 +361,7 @@ export async function getUserStorageUsage({ bucket, cfg, sbRequest, userId, now 
 
   // Fallback to R2 prefix listing if public.user_files migration is not yet applied
   if (!bucket || typeof bucket.list !== "function") {
-    return { fileCount: 0, totalBytes: 0, uploadsToday: 0, source: "none" };
+    return { fileCount: 0, totalBytes: 0, uploadsToday: 0, source: "none", truncated: false };
   }
 
   const prefix = getUserKeyPrefix(userId);
@@ -356,7 +383,7 @@ export async function getUserStorageUsage({ bucket, cfg, sbRequest, userId, now 
       cursor = page?.truncated ? page.cursor : undefined;
       pages++;
     } while (cursor && pages < MAX_LIST_FALLBACK_PAGES);
-    return { fileCount, totalBytes, uploadsToday, source: "r2" };
+    return { fileCount, totalBytes, uploadsToday, source: "r2", truncated: Boolean(cursor) };
   } catch {
     return { error: "Could not verify storage quota right now.", status: 503 };
   }
@@ -429,9 +456,9 @@ export function validateFileUpload({ category, fileName, mimeType, bytes, tier =
   };
 }
 
-export async function checkUserStorageQuota({ bucket, cfg, sbRequest, userId, tier = "free", incomingBytes = 0, incomingCount = 1 }) {
+export async function checkUserStorageQuota({ bucket, cfg, sbRequest, userId, tier = "free", incomingBytes = 0, incomingCount = 1, pageSize, maxPages }) {
   const quota = getQuotaForTier(tier);
-  const usage = await getUserStorageUsage({ bucket, cfg, sbRequest, userId });
+  const usage = await getUserStorageUsage({ bucket, cfg, sbRequest, userId, pageSize, maxPages });
   if (usage.error) {
     return {
       allowed: false,
@@ -465,6 +492,17 @@ export async function checkUserStorageQuota({ bucket, cfg, sbRequest, userId, ti
       status: 403,
       code: "storage_quota_exceeded",
       error: `Storage quota exceeded (${maxMb} MB on ${String(tier || "free").toUpperCase()} plan). Delete unused files or upgrade your plan.`,
+      quota: { ...quota, ...usage }
+    };
+  }
+  if (usage.truncated) {
+    // Counts are only a lower bound and did not already prove an excess
+    // above; exact quota cannot be verified within the bounded read.
+    return {
+      allowed: false,
+      status: 503,
+      code: "quota_check_unavailable",
+      error: "Could not verify storage quota right now.",
       quota: { ...quota, ...usage }
     };
   }
@@ -932,6 +970,187 @@ export async function sweepPendingR2Deletes({ bucket, cfg, sbRequest, limit = 10
     }
   }
   return { ok: true, swept };
+}
+
+/** Chat attachments are bound to one request and expire after 24h
+ * (withChatMedia rejects older references with 410). */
+export const CHAT_ATTACHMENT_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Expiry sweep for stored chat attachments (metadata.sourceTool="ai_chat"
+ * older than the 24h retention). DRY-RUN BY DEFAULT AND IN CRON: it only
+ * lists/counts candidates and deletes nothing.
+ *
+ * APPROVAL NOTE: enabling deletion deletes customer files. It requires BOTH
+ * explicit flags — `dryRun:false` AND `deleteEnabled:true` — and must only
+ * be turned on after explicit owner approval of the retention/deletion
+ * policy. No caller in worker.js passes those flags; cron always passes
+ * `{ dryRun: true, deleteEnabled: false }`. Do not wire an env var to these
+ * flags without that approval.
+ *
+ * Bounded: at most `limit` candidates (default 100, max 1000) scanned over
+ * at most `maxPages` pages (default 10). Rows/objects with a missing or
+ * unparseable timestamp are counted separately and are NEVER deletion
+ * candidates. Non-chat files (OCR/PDF/export library files) are never
+ * candidates, however old. Returns counts plus the candidate list
+ * (object keys included for the admin caller; cron logs counts only).
+ */
+export async function sweepExpiredChatAttachments({
+  bucket, cfg, sbRequest,
+  now = Date.now(),
+  limit = 100,
+  maxPages = 10,
+  dryRun = true,
+  deleteEnabled = false
+} = {}) {
+  const safeLimit = Math.min(Math.max(Math.floor(Number(limit)) || 100, 1), 1000);
+  const safeMaxPages = Math.min(Math.max(Math.floor(Number(maxPages)) || 10, 1), 50);
+  const cutoffMs = now - CHAT_ATTACHMENT_RETENTION_MS;
+  const mayDelete = dryRun === false && deleteEnabled === true;
+  const candidates = [];
+  const seenKeys = new Set();
+  let scanned = 0;
+  let invalidTimestampCount = 0;
+  let truncated = false;
+  let source = "none";
+
+  const consider = ({ id, userId, objectKey, sizeBytes, createdAtRaw, sourceTool }) => {
+    scanned++;
+    if (sourceTool !== "ai_chat") return;
+    if (!isValidUserObjectKey(userId, objectKey)) return;
+    const createdMs = Date.parse(createdAtRaw || "");
+    if (!Number.isFinite(createdMs)) { invalidTimestampCount++; return; }
+    if (createdMs >= cutoffMs) return;
+    if (seenKeys.has(objectKey)) return;
+    if (candidates.length >= safeLimit) { truncated = true; return; }
+    seenKeys.add(objectKey);
+    candidates.push({
+      id: id || parseUserObjectKey(objectKey)?.fileId || null,
+      userId,
+      objectKey,
+      sizeBytes: Math.max(0, Number(sizeBytes) || 0),
+      createdAt: new Date(createdMs).toISOString(),
+      ageMs: now - createdMs
+    });
+  };
+
+  let supabaseDone = false;
+  if (cfg && sbRequest) {
+    try {
+      const pageSize = Math.min(safeLimit, 1000);
+      for (let page = 0; page < safeMaxPages; page++) {
+        const offset = page * pageSize;
+        const res = await sbRequest(
+          cfg,
+          "/rest/v1/user_files?select=id,user_id,object_key,size_bytes,created_at,metadata"
+          + `&${encodeURIComponent("metadata->>sourceTool")}=eq.ai_chat&created_at=lt.${encodeURIComponent(new Date(cutoffMs).toISOString())}`
+          + `&order=created_at.asc,id.asc&limit=${pageSize}&offset=${offset}`
+        );
+        if (!res.ok) {
+          const errText = await res.text().catch(() => "");
+          if (isMissingTableResponse(res, errText) && page === 0) break;
+          return { ok: false, dryRun: !mayDelete, deleteEnabled: mayDelete, scanned, expiredCount: candidates.length, candidates, error: "expiry_sweep_unavailable" };
+        }
+        const rows = await res.json().catch(() => null);
+        if (!Array.isArray(rows)) {
+          return { ok: false, dryRun: !mayDelete, deleteEnabled: mayDelete, scanned, expiredCount: candidates.length, candidates, error: "expiry_sweep_unavailable" };
+        }
+        source = "supabase";
+        supabaseDone = true;
+        for (const row of rows) {
+          consider({
+            id: row?.id,
+            userId: row?.user_id,
+            objectKey: row?.object_key,
+            sizeBytes: row?.size_bytes,
+            createdAtRaw: row?.created_at,
+            // Re-check in code: never trust the query filter alone.
+            sourceTool: row?.metadata?.sourceTool
+          });
+        }
+        if (rows.length < pageSize) break;
+        if (page === safeMaxPages - 1) truncated = true;
+        if (candidates.length >= safeLimit) { truncated = true; break; }
+      }
+    } catch {
+      return { ok: false, dryRun: !mayDelete, deleteEnabled: mayDelete, scanned, expiredCount: candidates.length, candidates, error: "expiry_sweep_unavailable" };
+    }
+  }
+
+  if (!supabaseDone && bucket && typeof bucket.list === "function") {
+    source = "r2";
+    let cursor = undefined;
+    try {
+      for (let page = 0; page < safeMaxPages; page++) {
+        const listing = await bucket.list({
+          prefix: "users/",
+          limit: 1000,
+          ...(cursor ? { cursor } : {}),
+          include: ["customMetadata"]
+        });
+        const objects = Array.isArray(listing?.objects) ? listing.objects : [];
+        for (const obj of objects) {
+          const parsed = parseUserObjectKey(obj?.key);
+          if (!parsed) { scanned++; continue; }
+          const cm = obj.customMetadata || {};
+          consider({
+            id: cm.fileId || parsed.fileId,
+            userId: parsed.userId,
+            objectKey: obj.key,
+            sizeBytes: obj.size,
+            createdAtRaw: cm.createdAt || (obj.uploaded ? new Date(obj.uploaded).toISOString() : ""),
+            sourceTool: cm.sourceTool
+          });
+        }
+        cursor = listing?.truncated ? listing.cursor : undefined;
+        if (!cursor) break;
+        if (page === safeMaxPages - 1 || candidates.length >= safeLimit) { truncated = true; break; }
+      }
+    } catch {
+      return { ok: false, dryRun: !mayDelete, deleteEnabled: mayDelete, scanned, expiredCount: candidates.length, candidates, error: "expiry_sweep_unavailable" };
+    }
+  }
+
+  let deleted = 0;
+  let deleteFailures = 0;
+  if (mayDelete) {
+    for (const candidate of candidates) {
+      try {
+        // R2 object first; keep the metadata row if that fails so a later
+        // sweep can retry instead of orphaning the binary.
+        if (bucket && typeof bucket.delete === "function") {
+          await bucket.delete(candidate.objectKey);
+        }
+        if (cfg && sbRequest) {
+          const delRes = await sbRequest(
+            cfg,
+            `/rest/v1/user_files?object_key=eq.${encodeURIComponent(candidate.objectKey)}&user_id=eq.${encodeURIComponent(candidate.userId)}`,
+            { method: "DELETE" }
+          );
+          if (delRes && delRes.ok === false) throw new Error("metadata delete failed");
+        }
+        deleted++;
+      } catch {
+        deleteFailures++;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    dryRun: !mayDelete,
+    deleteEnabled: mayDelete,
+    requiresOwnerApprovalToDelete: !mayDelete,
+    source,
+    scanned,
+    expiredCount: candidates.length,
+    expiredBytes: candidates.reduce((sum, c) => sum + c.sizeBytes, 0),
+    invalidTimestampCount,
+    truncated,
+    deleted,
+    deleteFailures,
+    candidates
+  };
 }
 
 export async function handleFilesRequest(request, env, deps) {

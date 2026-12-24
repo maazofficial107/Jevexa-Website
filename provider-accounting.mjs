@@ -29,11 +29,16 @@
  *     a margin with unknown direct expense is never "healthy" (P2-06).
  *
  * No dependencies beyond studio-truth.mjs (plan price truth). Safe to
- * import from the Worker: no Node APIs, no I/O, no throwing on the
- * request path except reconcilePeriod(), which is an offline/reporting
- * helper and deliberately rejects malformed financial input.
+ * import from the Worker: no Node APIs and no throwing on the request
+ * path except reconcilePeriod(), which is an offline/reporting helper
+ * and deliberately rejects malformed financial input. The single I/O
+ * exception is the durable finance-ledger write at the bottom of this
+ * file: flagged OFF by default (FINANCE_LEDGER_WRITE_ENABLED), batch
+ * insert via Supabase REST, counts/costs/unit-price snapshot only,
+ * and fail-soft — it can never break a customer request.
  */
 import { PLANS_TRUTH, BOOST_PACKS } from "./studio-truth.mjs";
+import { detectTelemetryGaps } from "./worker-reliability.mjs";
 
 /* ------------------------------------------------------------------ */
 /* Constants                                                           */
@@ -1544,9 +1549,15 @@ export function parseAttemptLogExport(text) {
       duplicateConflicts += 1;
     }
   }
+  // Telemetry loss detection: stamped events share one per-isolate
+  // sequence across event types, so gaps are computed over ALL events
+  // in the export (not only provider_attempt rows). missingSequences
+  // > 0 proves log loss; unstamped (legacy) events prove nothing.
+  const telemetryLoss = detectTelemetryGaps(events);
   return {
     attempts: rows,
     attemptCount: rows.length,
+    telemetryLoss,
     duplicatesRemoved,
     duplicateConflicts,
     providerCostSummariesIgnored,
@@ -1856,4 +1867,333 @@ export function planEconomics(options = {}) {
     plans, boost,
     freeWelcomeCoreCostUsd: tokenCost(PLANS_TRUTH.free.welcomeCredits, engines.core)
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Durable finance ledger write path (migration #26)                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The provider_attempt_ledger table (migration 20261224000500) is the
+ * durable reconciliation store; Worker logs remain the always-on
+ * record. Writes are OFF unless FINANCE_LEDGER_WRITE_ENABLED is
+ * exactly "true" (case/space-insensitive) — enable only AFTER the
+ * migration is applied to production. Rows carry counts, costs and
+ * the unit-price snapshot in force for the attempt ONLY: never raw
+ * prompts, search queries, source URLs, user ids or credentials.
+ * Inserts dedupe on the attempt_id primary key (PostgREST
+ * resolution=ignore-duplicates), so a re-emit or retry of the same
+ * trace can never double-count expense. Every failure is fail-soft:
+ * the customer request is never broken, and the loss is detectable
+ * from the structured finance_ledger_write_failed log (counts only).
+ */
+export const FINANCE_LEDGER_FLAG = "FINANCE_LEDGER_WRITE_ENABLED";
+export const FINANCE_LEDGER_TABLE = "provider_attempt_ledger";
+
+export function financeLedgerEnabled(env) {
+  return String(env?.[FINANCE_LEDGER_FLAG] || "").trim().toLowerCase() === "true";
+}
+
+const ledgerText = (value, max = 200) => {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, max) : null;
+};
+// retry_reason is an internal outcome/code, never free text: anything
+// that does not look like a code (spaces, punctuation, prose) is
+// dropped rather than risk storing user-derived content.
+const ledgerCode = value => {
+  const text = ledgerText(value, 80);
+  return text && /^[A-Za-z0-9_.:-]+$/.test(text) ? text : null;
+};
+const ledgerInt = value => {
+  const n = tokenOrNull(value);
+  return n === null ? null : Math.trunc(n);
+};
+const ledgerTimestamp = value => {
+  if (typeof value !== "string" || !value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+};
+
+/** Unit-price snapshot from a row's pricing unit (either naming
+ *  style). All-null when no verified price was configured. */
+function priceSnapshot(row) {
+  const pricing = isObj(row?.pricing) ? row.pricing : null;
+  if (!pricing) {
+    return {
+      input_usd_per_1m: null, output_usd_per_1m: null,
+      cached_input_usd_per_1m: null, tool_usd_per_1m: null,
+      search_usd_per_query: null, price_is_estimate: false,
+      price_snapshot_at: null
+    };
+  }
+  const snapshot = {
+    input_usd_per_1m: moneyOrNull(pricing.inputPerMillion ?? pricing.in),
+    output_usd_per_1m: moneyOrNull(pricing.outputPerMillion ?? pricing.out),
+    cached_input_usd_per_1m: moneyOrNull(pricing.cachedPerMillion ?? pricing.cached),
+    tool_usd_per_1m: moneyOrNull(pricing.toolPerMillion ?? pricing.tool),
+    search_usd_per_query: moneyOrNull(pricing.searchPerQuery ?? pricing.search),
+    price_is_estimate: pricing.estimate === true,
+    price_snapshot_at: null
+  };
+  const priced = [
+    snapshot.input_usd_per_1m, snapshot.output_usd_per_1m,
+    snapshot.cached_input_usd_per_1m, snapshot.tool_usd_per_1m,
+    snapshot.search_usd_per_query
+  ].some(v => v !== null);
+  if (priced) {
+    snapshot.price_snapshot_at =
+      ledgerTimestamp(row.finishedAt) ?? ledgerTimestamp(row.startedAt);
+  }
+  return snapshot;
+}
+
+/**
+ * financeLedgerRows(traceOrRows, {requestId, service, creditsCharged})
+ * -> { rows, skippedPending, skippedInvalid, duplicatesRemoved }
+ *
+ * Pure mapping from attempt rows to provider_attempt_ledger columns.
+ * Pending (unfinished) attempts are skipped: ignore-duplicates would
+ * freeze a half-known outcome forever, and the log event still
+ * carries them. creditsCharged is a REQUEST-level figure, so it is
+ * recorded once — on the delivering (last successful) attempt, else
+ * the last finished attempt — never repeated per attempt, where a
+ * SUM over the ledger would multiply-count it.
+ */
+export function financeLedgerRows(traceOrRows, options = {}) {
+  const opts = isObj(options) ? options : {};
+  const { rows: deduped, duplicatesRemoved } = dedupeRows(rowsOf(traceOrRows));
+  const rows = [];
+  let skippedPending = 0, skippedInvalid = 0;
+  for (const row of deduped) {
+    if (!row.outcome || row.outcome === "pending" || !row.finishedAt) {
+      skippedPending += 1;
+      continue;
+    }
+    const attemptId = ledgerText(row.attemptId, 200);
+    const traceId = ledgerText(row.traceId, 200);
+    const startedAt = ledgerTimestamp(row.startedAt);
+    const provider = ledgerText(row.provider, 80);
+    const outcome = ledgerCode(row.outcome);
+    if (!attemptId || !traceId || !startedAt || !provider || !outcome) {
+      skippedInvalid += 1;
+      continue;
+    }
+    const finishedAt = ledgerTimestamp(row.finishedAt);
+    const search = isObj(row.search) ? row.search : {};
+    const queryCount = ledgerInt(row.queryCount) ??
+      (Array.isArray(row.queries) ? row.queries.length : 0);
+    const sourceCount = ledgerInt(row.sourceCount) ??
+      (Array.isArray(row.sources) ? row.sources.length : 0);
+    const httpStatus = ledgerInt(row.httpStatus);
+    rows.push({
+      attempt_id: attemptId,
+      trace_id: traceId,
+      request_id: ledgerText(row.requestId ?? opts.requestId, 200),
+      attempt_number: Math.max(1, ledgerInt(row.attemptNumber) ?? 1),
+      plan: ledgerText(row.plan, 80),
+      service: ledgerText(row.service ?? opts.service, 80),
+      provider,
+      model: ledgerText(row.model, 200),
+      outcome,
+      http_status: httpStatus !== null && httpStatus >= 100 && httpStatus <= 599
+        ? httpStatus : null,
+      started_at: startedAt,
+      // A finished_at before started_at would violate the table
+      // check; clamp to started_at (duration_ms carries the truth).
+      finished_at: finishedAt && finishedAt >= startedAt ? finishedAt : startedAt,
+      duration_ms: ledgerInt(row.durationMs),
+      retry_reason: ledgerCode(row.retryReason),
+      reasoning_level: canonicalReasoning(
+        configuredReasoning(row, null)?.level),
+      search_requested: search.requested === true || search.attempted === true,
+      search_executed: search.executed === true || queryCount > 0,
+      search_grounded: queryCount > 0 && sourceCount > 0,
+      query_count: queryCount,
+      source_count: sourceCount,
+      input_tokens: ledgerInt(row.normalized?.inputTokens),
+      output_tokens: ledgerInt(row.normalized?.outputTokens),
+      reasoning_tokens: ledgerInt(row.normalized?.reasoningTokens),
+      cached_tokens: ledgerInt(row.normalized?.cachedTokens),
+      estimated_cost_usd: moneyOrNull(row.estimatedCostUsd),
+      token_cost_usd: moneyOrNull(row.tokenCostUsd),
+      search_cost_usd: moneyOrNull(row.searchCostUsd),
+      ...priceSnapshot(row),
+      reconciliation_required: row.reconciliationRequired === true,
+      credits_charged: null
+    });
+  }
+  const credits = moneyOrNull(opts.creditsCharged);
+  if (credits !== null && rows.length) {
+    const delivering = [...rows].reverse()
+      .find(r => SUCCESS_OUTCOMES.has(r.outcome.toLowerCase()));
+    (delivering ?? rows[rows.length - 1]).credits_charged = credits;
+  }
+  return { rows, skippedPending, skippedInvalid, duplicatesRemoved };
+}
+
+function financeLedgerConfig(env, config) {
+  if (isObj(config) && typeof config.url === "string" &&
+      typeof config.service === "string" && config.service) {
+    try {
+      const url = new URL(config.url);
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        return { url: url.origin, service: config.service };
+      }
+    } catch { /* fall through */ }
+    return null;
+  }
+  const url = String(env?.SUPABASE_URL || "").trim();
+  const service = String(env?.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!url || !service) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return null;
+    return { url: parsed.origin, service };
+  } catch {
+    return null;
+  }
+}
+
+function logFinanceLedgerFailure(logger, fields) {
+  try {
+    (logger || console).log(JSON.stringify({
+      type: "finance_ledger_write_failed",
+      ...fields
+    }));
+  } catch { /* logging must never break the request path */ }
+}
+
+/**
+ * writeFinanceLedger({env, config, trace|rows, requestId, service,
+ *                     creditsCharged, fetchImpl, logger, timeoutMs})
+ * -> Promise<{status, attempted, written, lost, ...}>; never rejects.
+ *
+ * status: "disabled" (flag off, no I/O) | "empty" (nothing finished
+ * to write) | "written" | "table_absent" (migration not applied yet;
+ * safe no-op for the customer, logged for loss detection) |
+ * "config_missing" | "failed" (HTTP/network/timeout).
+ * `config` ({url, service}) lets the Worker pass its host-pinned
+ * Supabase config; otherwise SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY
+ * are read from env. The service key is used only as the apikey /
+ * Authorization header for this insert and is never logged.
+ */
+export async function writeFinanceLedger(options = {}) {
+  const opts = isObj(options) ? options : {};
+  const env = opts.env || {};
+  if (!financeLedgerEnabled(env)) {
+    return { status: "disabled", attempted: 0, written: 0, lost: 0 };
+  }
+  let mapped;
+  try {
+    mapped = financeLedgerRows(opts.trace ?? opts.rows ?? [], opts);
+  } catch {
+    mapped = { rows: [], skippedPending: 0, skippedInvalid: 0, duplicatesRemoved: 0 };
+  }
+  const { rows, skippedPending, skippedInvalid } = mapped;
+  if (!rows.length) {
+    return {
+      status: "empty", attempted: 0, written: 0, lost: 0,
+      skippedPending, skippedInvalid
+    };
+  }
+  const base = {
+    attempted: rows.length, skippedPending, skippedInvalid,
+    traceId: rows[0].trace_id
+  };
+  // An explicitly passed config (even null, when the Worker's
+  // host-pinned config builder rejected env) is authoritative: never
+  // fall back to raw env parsing and bypass that validation.
+  const cfg = Object.hasOwn(opts, "config")
+    ? financeLedgerConfig(null, opts.config)
+    : financeLedgerConfig(env, null);
+  if (!cfg) {
+    logFinanceLedgerFailure(opts.logger, {
+      ...base, written: 0, lost: rows.length, reason: "config_missing"
+    });
+    return { status: "config_missing", written: 0, lost: rows.length, ...base };
+  }
+  const fetchImpl = typeof opts.fetchImpl === "function"
+    ? opts.fetchImpl : globalThis.fetch;
+  const headers = {
+    "Content-Type": "application/json",
+    apikey: cfg.service,
+    Prefer: "resolution=ignore-duplicates,return=minimal"
+  };
+  // Opaque project keys belong in apikey only (mirrors sbRequest).
+  if (!/^sb_(?:publishable|secret)_/.test(cfg.service)) {
+    headers.Authorization = `Bearer ${cfg.service}`;
+  }
+  let timeoutId = null;
+  let signal = opts.signal;
+  if (!signal && typeof AbortController === "function") {
+    const controller = new AbortController();
+    const timeoutMs = typeof opts.timeoutMs === "number" && opts.timeoutMs > 0
+      ? opts.timeoutMs : 8000;
+    timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    signal = controller.signal;
+  }
+  try {
+    const response = await fetchImpl(
+      `${cfg.url}/rest/v1/${FINANCE_LEDGER_TABLE}?on_conflict=attempt_id`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify(rows),
+        signal,
+        redirect: "error"
+      });
+    if (response?.ok) {
+      return { status: "written", written: rows.length, lost: 0, ...base };
+    }
+    const httpStatus = typeof response?.status === "number"
+      ? response.status : null;
+    // Error code only (e.g. PGRST205 table missing, 42P01, 23514):
+    // never log the response message or any row content.
+    let errorCode = null;
+    try {
+      const body = await response.json();
+      errorCode = ledgerCode(body?.code);
+    } catch { /* non-JSON error body */ }
+    const tableAbsent = httpStatus === 404 ||
+      errorCode === "PGRST205" || errorCode === "42P01";
+    const status = tableAbsent ? "table_absent" : "failed";
+    logFinanceLedgerFailure(opts.logger, {
+      ...base, written: 0, lost: rows.length,
+      reason: status, httpStatus, errorCode
+    });
+    return { status, written: 0, lost: rows.length, httpStatus, errorCode, ...base };
+  } catch (error) {
+    const reason = error?.name === "AbortError" ? "timeout" : "network_error";
+    logFinanceLedgerFailure(opts.logger, {
+      ...base, written: 0, lost: rows.length, reason
+    });
+    return { status: "failed", written: 0, lost: rows.length, reason, ...base };
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * scheduleFinanceLedgerWrite({env, ctx, ...writeOptions})
+ * Fire-and-forget wrapper for the request path: returns null without
+ * any I/O when the flag is off; otherwise starts the batch insert,
+ * registers it with ctx.waitUntil when available (so the Worker
+ * keeps it alive past the response), and returns the promise (which
+ * never rejects) for tests/observability. Without ctx the insert
+ * still runs but may be cut off when the response finishes — the
+ * finance_ledger_write_failed log / log-export reconciliation is
+ * the backstop, and dedupe makes any later replay safe.
+ */
+export function scheduleFinanceLedgerWrite(options = {}) {
+  const opts = isObj(options) ? options : {};
+  if (!financeLedgerEnabled(opts.env || {})) return null;
+  const task = writeFinanceLedger(opts).catch(() => ({
+    status: "failed", attempted: 0, written: 0, lost: 0
+  }));
+  try {
+    opts.ctx?.waitUntil?.(task);
+  } catch { /* waitUntil unavailable: task still runs best-effort */ }
+  return task;
 }

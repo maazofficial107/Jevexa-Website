@@ -1,10 +1,10 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **26 numbered migrations** applied in strict order,
+The database is built by **27 numbered migrations** applied in strict order,
 plus one fresh-install bootstrap file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 26 entries in the correct order, and that every listed file exists.
+exactly 27 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,7 +20,7 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (26 migrations)
+## Canonical sequence (27 migrations)
 
 | # | Ledger version | File | Purpose |
 | --- | --- | --- | --- |
@@ -49,7 +49,8 @@ Rules that apply everywhere:
 | 23 | `20261224000200` | `supabase/migrations/20261224000200_earning_max_quota_welcome.sql` | Atomic feature-quota claims, welcome-wallet edge repair, newsletter/contact tables |
 | 24 | `20261224000300` | `supabase/migrations/20261224000300_phaseab_config_and_settle_floor.sql` | Platform-config registry (target architecture recorded disabled), active pricing seed sync, settle floor incl. surcharges |
 | 25 | `20261224000400` | `supabase/migrations/20261224000400_polar_cycle_grants.sql` | P1-01: per-cycle grant tracking (`cycle_granted`/`cycle_reversed`/`cycle_usage_baseline`) so upgrade differences expire at reset |
-| 26 | `20261224000500` | `supabase/migrations/20261224000500_provider_finance_ledger.sql` | Durable provider-attempt finance ledger for margin reconciliation (counts/costs only, RLS on, service_role only); prepared for owner approval, Worker compatible before/after |
+| 26 | `20261224000500` | `supabase/migrations/20261224000500_provider_finance_ledger.sql` | Durable provider-attempt finance ledger for margin reconciliation (counts/costs/unit-price snapshot only, RLS on, service_role only); Worker write path flagged `FINANCE_LEDGER_WRITE_ENABLED` (default off), compatible before/after |
+| 27 | `20261224000600` | `supabase/migrations/20261224000600_web_search_claim_release.sql` | Web-search daily claim release RPC (`jevexa_web_search_release`, exact claim id + settled-search guard, service_role only) so a definitively failed/non-grounded request does not burn a daily search slot; prepared for owner approval, Worker compatible before/after (missing RPC = release unavailable, request unaffected) |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -77,13 +78,13 @@ created by #16. On a brand-new database that reference fails
 `to_regclass` check can help, so the sequence cannot complete. The
 bootstrap file creates the empty ledger with exactly the DDL, RLS and
 grants of #16 and inserts no rows; #16 then registers the baseline
-versions as usual, so the final ledger (26 rows) is identical to an
+versions as usual, so the final ledger (27 rows) is identical to an
 upgraded database. The bootstrap is idempotent and is **not** recorded in
 `applied_migrations`. Run it before #1 (in any case before #11), and only
 on a fresh/restored database — never use it to paper over a missing ledger
 on a database that has already applied migrations.
 
-Then apply #1 → #26 from the table above, in order, one file at a time
+Then apply #1 → #27 from the table above, in order, one file at a time
 (Supabase SQL Editor or `psql -v ON_ERROR_STOP=1 -f <file>`), stopping on
 the first error. Most files wrap themselves in `begin; … commit;`; the
 early baseline files (#1–#9) are idempotent `create … if not exists`
@@ -94,7 +95,7 @@ upserts all 12 canonical `public.jevexa_service_pricing` keys expected by
 `social_assistant`, `business_analytics`, `workflow_automation`,
 `data_management`).
 
-This exact fresh sequence (bootstrap + #1–#26, with mocked
+This exact fresh sequence (bootstrap + #1–#27, with mocked
 `auth`/roles/`profiles` prerequisites) was verified end-to-end on a
 disposable PostgreSQL 17.12 on 2026-12-24: all files applied cleanly,
 the ledger held exactly the versions above, and
@@ -124,6 +125,23 @@ The Worker is backward-compatible across #25: it calls `jevexa_polar` /
 the new cycle columns, so the current Worker works before and after the
 migration is applied. No Worker deploy is required for #25 itself.
 
+The Worker is likewise backward-compatible across #26: provider-attempt
+telemetry always flows to Worker logs, and the durable ledger insert
+runs only when the `FINANCE_LEDGER_WRITE_ENABLED` Worker variable is
+exactly `true` (default off). Apply #26 first, verify below, and only
+then enable the flag; enabling it early is fail-soft (customer requests
+are unaffected) but durable rows are lost and logged as
+`finance_ledger_write_failed` with attempted/lost counts. Inserts batch
+per request via `ctx.waitUntil`, dedupe on `attempt_id`
+(ignore-duplicates), and store counts, costs and the unit-price
+snapshot only — no prompts, queries, source URLs or user ids.
+
+The Worker is likewise backward-compatible across #27: before it is
+applied, a failed/non-grounded web-search request simply keeps the
+previous behaviour (claim counts for up to 5 minutes); after it is
+applied, the Worker releases that exact claim. Apply #27 only after
+#26, with the same backup prerequisite.
+
 ## Backup prerequisite (production)
 
 Before applying any migration to production:
@@ -141,7 +159,7 @@ Before applying any migration to production:
 ## Verification after applying
 
 ```sql
--- Ledger: expect 26 rows ending at 20261224000500 after a full install.
+-- Ledger: expect 27 rows ending at 20261224000600 after a full install.
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 
@@ -170,6 +188,19 @@ select pg_catalog.to_regprocedure('public.jevexa_cycle_grant(uuid)') is not null
        as polar_adjust_rpc;
 
 -- Grants: webhook RPCs are service_role-only; cycle helpers are internal.
+-- Finance ledger (#26): RLS on, service_role-only, snapshot columns.
+select relrowsecurity as rls_enabled,
+       has_table_privilege('anon', 'public.provider_attempt_ledger', 'select') as anon_select,
+       has_table_privilege('authenticated', 'public.provider_attempt_ledger', 'insert') as auth_insert,
+       has_table_privilege('service_role', 'public.provider_attempt_ledger', 'insert') as svc_insert
+from pg_class where relname = 'provider_attempt_ledger';
+-- Expect: rls_enabled = true, anon_select = false, auth_insert = false,
+-- svc_insert = true. After enabling FINANCE_LEDGER_WRITE_ENABLED, rows
+-- appear per provider attempt:
+select count(*) as ledger_rows,
+       count(*) filter (where reconciliation_required) as unresolved
+from public.provider_attempt_ledger;
+
 select has_function_privilege('service_role', 'public.jevexa_polar(jsonb)', 'execute')
        as polar_service_only,
        has_function_privilege('anon', 'public.jevexa_polar(jsonb)', 'execute')

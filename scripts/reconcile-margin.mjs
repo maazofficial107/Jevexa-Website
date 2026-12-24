@@ -66,7 +66,8 @@ async function main() {
   const result = reconcilePeriod(parsed.attempts, invoices, period);
   if (process.argv.includes("--csv")) {
     process.stdout.write(reconciliationToCsv(result));
-    if (invoiceErrors.length || result.margin.incomplete) {
+    if (invoiceErrors.length || result.margin.incomplete
+        || parsed.telemetryLoss?.lossDetected) {
       process.exitCode = 3;
     }
     return;
@@ -79,12 +80,17 @@ async function main() {
       providerCostSummariesIgnored: parsed.providerCostSummariesIgnored,
       otherEventsIgnored: parsed.otherEventsIgnored,
       malformedLines: parsed.malformedLines,
-      unknownCostCount: parsed.unknownCostCount
+      unknownCostCount: parsed.unknownCostCount,
+      // Sequence-gap loss detection over stamped telemetry events:
+      // lossDetected means the export is provably incomplete and the
+      // reconciliation below understates provider cost.
+      telemetryLoss: parsed.telemetryLoss
     },
     invoiceErrors,
     reconciliation: result
   }, null, 2));
-  if (invoiceErrors.length || result.margin.incomplete) {
+  if (invoiceErrors.length || result.margin.incomplete
+      || parsed.telemetryLoss?.lossDetected) {
     // Incomplete reconciliation is a finding, not a crash: exit 3 so
     // automation cannot mistake it for a verified healthy margin.
     process.exitCode = 3;

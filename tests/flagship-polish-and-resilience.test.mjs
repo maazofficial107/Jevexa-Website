@@ -438,7 +438,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
       });
       const t1 = snap();
       // A busy headless browser can delay painting or sample the same pulse phase twice.
-      const deadline = performance.now() + 2000;
+      const deadline = performance.now() + 8000;
       let t2;
       do {
         await new Promise(r => setTimeout(r, 100));

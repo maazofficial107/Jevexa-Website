@@ -14613,9 +14613,10 @@ body[data-tool-page="true"] #trust {
 
 /* Phase 2 Mobile LCP: skip offscreen section layout/paint & use zero-blur gradients on mobile */
 #features:not([hidden]), #how:not([hidden]), #showcase:not([hidden]),
-#trust:not([hidden]), #guides:not([hidden]), #faq:not([hidden]), #contact:not([hidden]) {
+#trust:not([hidden]), #guides:not([hidden]), #faq:not([hidden]), #contact:not([hidden]),
+#automation-studio {
     content-visibility: auto;
-    contain-intrinsic-size: 1px 700px;
+    contain-intrinsic-size: auto 700px;
 }
 @media (max-width: 768px) {
     .mesh-blob { filter: none; }

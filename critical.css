@@ -89,7 +89,7 @@ body[data-tool-page="true"] .hero-visual,body[data-tool-page="true"] .hero-stats
 .tool-ssr-overview p{margin:0 0 12px;font-size:14px;line-height:1.6;color:#D7DEEF}
 .tool-ssr-bullets{margin:0 0 14px;padding-left:18px;color:#D7DEEF;font-size:13.5px;line-height:1.55}
 .tool-ssr-links{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px}
-#features:not([hidden]),#how:not([hidden]),#showcase:not([hidden]),#trust:not([hidden]),#guides:not([hidden]),#faq:not([hidden]),#contact:not([hidden]),#home~#pricing:not([hidden]),body[data-page="home"] .footer{content-visibility:auto;contain-intrinsic-size:1px 750px}
+#features:not([hidden]),#how:not([hidden]),#showcase:not([hidden]),#trust:not([hidden]),#guides:not([hidden]),#faq:not([hidden]),#contact:not([hidden]),#automation-studio,#home~#pricing:not([hidden]),body[data-page="home"] .footer{content-visibility:auto;contain-intrinsic-size:auto 750px}
 @media(min-width:1025px){.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);column-gap:40px;row-gap:0;max-width:1360px;align-items:start;padding-top:90px;padding-bottom:52px}.hero-content{flex:initial;width:100%;max-width:700px}.hero-visual{flex:initial;width:100%;position:sticky;top:84px;min-height:440px}.scroll-indicator{grid-column:1 / -1;justify-self:center;margin:72px auto 0}}
 @media(min-width:1280px){.pricing-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}.pricing-card .pricing-price .amount{font-size:clamp(1.85rem,2.5vw,2.45rem)}}
 @media(max-width:1279px){.pricing-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

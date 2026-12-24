@@ -2691,3 +2691,10 @@ html.jevexa-reduce-motion *::after {
   #chatEmptyState .studio-cards{gap:10px;margin-top:24px}
   #chatbotWindow .studio-card{min-height:48px;padding:11px 16px}
 }
+
+/* r70: first chat bubble must never sit clipped under the chat header
+   (owner Incognito screenshot 2026-12-25). Extra top breathing room plus
+   scroll-padding so programmatic scrolls keep the top message clear. */
+#chatbotWindow .chat-messages{padding-top:36px;scroll-padding-top:36px;justify-content:flex-start}
+#chatbotWindow .chat-messages>.message:first-child{margin-top:0}
+@media(max-width:767px){#chatbotWindow .chat-messages{padding-top:24px;scroll-padding-top:24px}}

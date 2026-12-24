@@ -944,8 +944,8 @@ html[data-jevexa-theme="light"] .back-to-top { background: rgba(255, 255, 255, .
 .login-modal.open .social-login { animation: pxSlideIn .5s cubic-bezier(.2, .8, .2, 1) both; }
 .login-modal.open .social-login:nth-of-type(2) { animation-delay: .1s; }
 @keyframes pxSlideIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-.tilt-card { transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s ease; transform-style: preserve-3d; will-change: transform; }
-.btn-magnetic { transition: transform .25s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
+.tilt-card { transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s ease; transform-style: preserve-3d; }
+.btn-magnetic { transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
 .btn { position: relative; overflow: hidden; }
 .px-ripple { position: absolute; border-radius: 50%; pointer-events: none; background: rgba(255, 255, 255, .35); transform: scale(0); animation: pxRipple .65s ease-out forwards; }
 @keyframes pxRipple { to { transform: scale(3.2); opacity: 0; } }

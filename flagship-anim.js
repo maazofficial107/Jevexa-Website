@@ -199,12 +199,29 @@
     sync();
   }
 
+  /* Pause decorative animations in sections that are offscreen so they
+     never compete with scrolling paint. Sections start visible (no class)
+     and only pause once the observer reports them outside the viewport
+     margin, so first paint is never affected. */
+  function initOffscreenPause() {
+    if (typeof window.IntersectionObserver !== 'function') return;
+    var blocks = document.querySelectorAll('section, footer, .flagship-trust-strip');
+    if (!blocks.length) return;
+    var observer = new window.IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        entry.target.classList.toggle('jv-offscreen', !entry.isIntersecting);
+      });
+    }, { rootMargin: '240px 0px 240px 0px' });
+    blocks.forEach(function (el) { observer.observe(el); });
+  }
+
   function init() {
     try {
       initReveal();
       initPointer();
       initPricingToggle();
       initVisibility();
+      initOffscreenPause();
     } catch (err) {
       // Never leave content hidden because of an animation error.
       root.classList.remove('jv-anim-ready');

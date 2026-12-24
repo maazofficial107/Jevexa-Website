@@ -530,3 +530,30 @@ html.jevexa-reduce-motion .jevexa-support-btn::after{animation:none}
 .hero-orbit-state.is-signin::before{background:#fbbf24;box-shadow:0 0 6px #fbbf24}
 @media (max-height:980px){.login-visual{min-height:0;padding:24px 38px 20px}.login-modal{padding:14px 12px}.login-form-area{padding:22px 30px!important;justify-content:flex-start}.login-welcome{margin-bottom:10px}.login-welcome h3{font-size:28px;margin-bottom:4px}.social-login{min-height:46px;margin-bottom:8px}.login-divider{margin:8px 0}.login-input-wrapper{margin-bottom:8px}.login-input-wrapper input{height:46px}.login-submit{min-height:48px;position:sticky;bottom:0}}
 @media (max-width:768px){.login-form-area{padding:20px 18px!important}.login-submit{position:sticky;bottom:0}}
+/* r70 performance: buttery scrolling. Decorative infinite animations pause
+   while the user is scrolling and while their section is offscreen, so the
+   compositor only paints the content actually moving under the finger/wheel.
+   Spinners, typing indicators and chat voice pulse are intentionally excluded. */
+html.is-scrolling .mesh-blob,html.is-scrolling .f-orb,html.is-scrolling .hero-glow,
+html.is-scrolling .ai-orb,html.is-scrolling .orb-glow-outer,html.is-scrolling .orbit-1,
+html.is-scrolling .orbit-2,html.is-scrolling .orbit-3,html.is-scrolling .orb-sphere,
+html.is-scrolling .status-card,html.is-scrolling .integrations-track,
+html.is-scrolling .price-card.popular::before,html.is-scrolling .logo-icon::before,
+html.is-scrolling .jevexa-brand-mark .emblem-node,html.is-scrolling .hero-badge::after,
+html.is-scrolling .tool-card-sheen,html.is-scrolling .tool-card-icon,
+html.is-scrolling .jv-flow-line,html.is-scrolling .jv-flow-pulse,
+html.is-scrolling .jv-auto-node::before,html.is-scrolling .jv-auto-node::after,
+html.is-scrolling .flagship-hero .hero-title .gradient-text,
+html.is-scrolling .btn-primary::before,html.is-scrolling .flagship-preview::after,
+html.is-scrolling .tool-launcher-card::before,html.is-scrolling .social-handle-dot,
+html.is-scrolling .footer-bottom .socials::before,html.is-scrolling .badge-pulse,
+html.is-scrolling .ct-glow,html.is-scrolling .ct-ring,html.is-scrolling .avatar-ring{
+ animation-play-state:paused!important}
+.jv-offscreen *,.jv-offscreen *::before,.jv-offscreen *::after{animation-play-state:paused!important}
+@media(max-width:768px){
+ /* Card-level glass re-blurs the moving background every scroll frame on
+    phones; a slightly more opaque surface keeps the same look at a
+    fraction of the paint cost. Navbar/modal glass keeps its blur. */
+ .glass,.tool-launcher-card,.price-card,.flagship-preview,.feature-card,.showcase-card,.about-card,.guide-card-mini{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}

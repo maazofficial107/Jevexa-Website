@@ -89,6 +89,7 @@ function storedEntry({
       fileId, userId, category, mimeType,
       sizeBytes: String(bytes.byteLength),
       requestId,
+      createdAt: new Date().toISOString(),
       ...metaOverrides
     }
   };
@@ -554,4 +555,17 @@ test("stored reference older than 24h is expired and generate is not called", as
   );
   assert.equal(generated, false);
   assert.equal(calls.length, 0);
+});
+
+test("stored reference with missing, garbage or future createdAt fails closed", async () => {
+  for (const createdAt of ["", "not-a-date", new Date(Date.now() + 60 * 60 * 1000).toISOString()]) {
+    const { fetchFn, calls } = mockGeminiFetch();
+    const entry = storedEntry({ metaOverrides: { createdAt } });
+    await assert.rejects(
+      withChatMedia([refFor(entry)], mockBucket([entry]), API_KEY, undefined,
+        async () => "x", ctx(fetchFn)),
+      (err) => err.code === "stored_file_expired" && err.status === 410
+    );
+    assert.equal(calls.length, 0);
+  }
 });

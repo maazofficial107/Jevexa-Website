@@ -508,7 +508,9 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
     // 2. Mobile 375px and 430px responsiveness checks
     for (const width of [430, 375]) {
       await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: true });
-      await evalJs(`new Promise(r => setTimeout(r, 150))`);
+      // Wait for reveal/AOS transforms to settle: measuring mid-animation
+      // under parallel load reported a scaled 43.34px tab height.
+      await evalJs(`new Promise(r => setTimeout(r, 900))`);
       const mob = await evalJs(`(() => {
         const navRect = document.getElementById('navbar')?.getBoundingClientRect();
         const badgeRect = document.querySelector('.hero-badge')?.getBoundingClientRect();

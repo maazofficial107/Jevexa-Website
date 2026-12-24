@@ -1,10 +1,10 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **25 numbered migrations** applied in strict order,
+The database is built by **26 numbered migrations** applied in strict order,
 plus one fresh-install bootstrap file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 25 entries in the correct order, and that every listed file exists.
+exactly 26 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,7 +20,7 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (25 migrations)
+## Canonical sequence (26 migrations)
 
 | # | Ledger version | File | Purpose |
 | --- | --- | --- | --- |
@@ -49,6 +49,7 @@ Rules that apply everywhere:
 | 23 | `20261224000200` | `supabase/migrations/20261224000200_earning_max_quota_welcome.sql` | Atomic feature-quota claims, welcome-wallet edge repair, newsletter/contact tables |
 | 24 | `20261224000300` | `supabase/migrations/20261224000300_phaseab_config_and_settle_floor.sql` | Platform-config registry (target architecture recorded disabled), active pricing seed sync, settle floor incl. surcharges |
 | 25 | `20261224000400` | `supabase/migrations/20261224000400_polar_cycle_grants.sql` | P1-01: per-cycle grant tracking (`cycle_granted`/`cycle_reversed`/`cycle_usage_baseline`) so upgrade differences expire at reset |
+| 26 | `20261224000500` | `supabase/migrations/20261224000500_provider_finance_ledger.sql` | Durable provider-attempt finance ledger for margin reconciliation (counts/costs only, RLS on, service_role only); prepared for owner approval, Worker compatible before/after |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -76,13 +77,13 @@ created by #16. On a brand-new database that reference fails
 `to_regclass` check can help, so the sequence cannot complete. The
 bootstrap file creates the empty ledger with exactly the DDL, RLS and
 grants of #16 and inserts no rows; #16 then registers the baseline
-versions as usual, so the final ledger (25 rows) is identical to an
+versions as usual, so the final ledger (26 rows) is identical to an
 upgraded database. The bootstrap is idempotent and is **not** recorded in
 `applied_migrations`. Run it before #1 (in any case before #11), and only
 on a fresh/restored database — never use it to paper over a missing ledger
 on a database that has already applied migrations.
 
-Then apply #1 → #25 from the table above, in order, one file at a time
+Then apply #1 → #26 from the table above, in order, one file at a time
 (Supabase SQL Editor or `psql -v ON_ERROR_STOP=1 -f <file>`), stopping on
 the first error. Most files wrap themselves in `begin; … commit;`; the
 early baseline files (#1–#9) are idempotent `create … if not exists`
@@ -93,10 +94,10 @@ upserts all 12 canonical `public.jevexa_service_pricing` keys expected by
 `social_assistant`, `business_analytics`, `workflow_automation`,
 `data_management`).
 
-This exact fresh sequence (bootstrap + #1–#25, with mocked
+This exact fresh sequence (bootstrap + #1–#26, with mocked
 `auth`/roles/`profiles` prerequisites) was verified end-to-end on a
-disposable PostgreSQL 17.12 on 2026-12-24: all 26 files applied cleanly,
-the ledger held exactly the 25 versions above, and
+disposable PostgreSQL 17.12 on 2026-12-24: all files applied cleanly,
+the ledger held exactly the versions above, and
 `tests/polar-credit.sql`, `tests/boost-credit.sql` and
 `tests/polar-cycle.sql` passed. Without the bootstrap the same run fails
 at #11 as described.
@@ -140,7 +141,7 @@ Before applying any migration to production:
 ## Verification after applying
 
 ```sql
--- Ledger: expect 25 rows ending at 20261224000400 after a full install.
+-- Ledger: expect 26 rows ending at 20261224000500 after a full install.
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 

@@ -12,5 +12,5 @@ test("social icons are brand-coloured by default, hover animates", () => {
   assert.match(flagship, /\.social-profile:hover[^{]*\{animation:jvSocialPop/);
   assert.match(flagship, /\.social-profile:hover::before[^{]*\{animation:jvSocialShine/);
   assert.match(flagship, /prefers-reduced-motion:reduce\)\{\s*\.footer-bottom \.social-profile:hover/);
-  assert.match(flagship, /r66-20261224|r50:/);
+  assert.match(flagship, /r67-20261224|r50:/);
 });

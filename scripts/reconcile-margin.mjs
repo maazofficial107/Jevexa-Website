@@ -66,6 +66,9 @@ async function main() {
   const result = reconcilePeriod(parsed.attempts, invoices, period);
   if (process.argv.includes("--csv")) {
     process.stdout.write(reconciliationToCsv(result));
+    if (invoiceErrors.length || result.margin.incomplete) {
+      process.exitCode = 3;
+    }
     return;
   }
   console.log(JSON.stringify({

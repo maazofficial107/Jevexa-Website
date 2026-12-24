@@ -1,45 +1,243 @@
-# JEVEXA Ordered Supabase Migrations Ledger
+# JEVEXA Ordered Supabase Migrations
 
-Run migrations in **strict version order** and verify each entry in `public.applied_migrations`.
-Do NOT skip versions or run legacy root-level SQL scripts out of order.
+The database is built by **25 numbered migrations** applied in strict order,
+plus one fresh-install bootstrap file that is **not** a numbered migration.
+`tests/migration-inventory.test.mjs` asserts that this document lists every
+`.sql` file in `supabase/migrations/`, that the numbered sequence below has
+exactly 25 entries in the correct order, and that every listed file exists.
 
-## Baseline (already applied on live / staging before Phase 1)
-1. `supabase/jevexa_saas_setup.sql` (`20261001000100`)
-2. `supabase/credit_system_migration.sql` (`20261001000200`)
-3. `supabase/chat_sessions_migration.sql` (`20261001000300`)
-4. `supabase/user_memories_migration.sql` (`20261001000400`)
-5. `supabase/support_tickets_migration.sql` (`20261001000500`)
-6. `supabase/migrations/crm_and_outreach.sql` (`20261101000100`)
-7. `supabase/migrations/team_management.sql` (`20261101000200`)
-8. `supabase/migrations/workspace_access.sql` (`20261115000100`)
-9. `supabase/migrations/workspace_integrity.sql` (`20261115000200`)
-10. `supabase/migrations/polar_billing.sql` (`20261201000100`)
-11. `supabase/migrations/fractional_credits.sql` (`20261205000100`)
-12. `supabase/migrations/boost_credits.sql` (`20261208000100`)
-13. `supabase/migrations/security_invoker_views.sql` (`20261210000100`)
-14. `supabase/migrations/user_files.sql` (`20261215000100`)
-15. `supabase/migrations/first_party_telemetry.sql` (`20261218000100`)
+Rules that apply everywhere:
 
-## Phase 1 Migrations (run in exact order on staging first, then production)
-16. `supabase/migrations/20261221000000_migration_ledger.sql`
-17. `supabase/migrations/20261221000100_phase1_rls_and_storage_integrity.sql`
-18. `supabase/migrations/20261221000200_phase1_atomic_credits_and_quotas.sql`
-19. `supabase/migrations/20261221000300_phase1_polar_hardening_and_alerts.sql`
-20. `supabase/migrations/20261221000400_phase1_rounding_refunds_disputes_and_hygiene.sql`
-21. `supabase/migrations/20261223000100_polar_plan_change.sql`
+- Never edit a migration that has already been applied anywhere. Fix
+  forward with a new dated migration.
+- Never skip versions, never run the legacy root-level scripts (listed at
+  the bottom) as part of this sequence, and never re-apply the baseline
+  files to an existing database. In particular `fractional_credits.sql`
+  (#11) must never be re-applied after #18 — it now raises an exception
+  instead of regressing the computed credit hold.
+- Take a verified backup before applying anything to production (below).
+- Production state is whatever `public.applied_migrations` says on the
+  production project. This document describes the sequence; it does not
+  prove what production has applied (see "Production state").
 
-> **Fresh / restored environments note:** Legacy baseline #2 (`supabase/credit_system_migration.sql`) only seeds legacy keys; migration #20 (`20261221000400_phase1_rounding_refunds_disputes_and_hygiene.sql`) idempotently upserts all 12 canonical `public.jevexa_service_pricing` keys expected by `worker.js` (`ai_chat`, `ai_chat_pro`, `ai_chat_max`, `ai_chat_ultra`, `content_generation`, `email_outreach`, `mini_crm`, `document_ocr`, `social_assistant`, `business_analytics`, `workflow_automation`, `data_management`).
+## Canonical sequence (25 migrations)
 
-## Supabase SQL Editor / CLI Checklist
-Apply migrations 16 → 21 in exact order, then run these read-only checks:
+| # | Ledger version | File | Purpose |
+| --- | --- | --- | --- |
+| 1 | `20261001000100` | `supabase/jevexa_saas_setup.sql` | Baseline SaaS schema: `user_credits`, `credit_transactions`, `billing_orders`, signup trigger (100 welcome credits), RLS |
+| 2 | `20261001000200` | `supabase/credit_system_migration.sql` | Credit wallet/ledger/reservations, `jevexa_service_pricing` seed, compatibility views |
+| 3 | `20261001000300` | `supabase/chat_sessions_migration.sql` | Chat session cross-device persistence |
+| 4 | `20261001000400` | `supabase/user_memories_migration.sql` | User persistent memories |
+| 5 | `20261001000500` | `supabase/support_tickets_migration.sql` | Support tickets |
+| 6 | `20261101000100` | `supabase/migrations/crm_and_outreach.sql` | CRM leads, activities, outreach sequences |
+| 7 | `20261101000200` | `supabase/migrations/team_management.sql` | Workspace `team_members` table |
+| 8 | `20261115000100` | `supabase/migrations/workspace_access.sql` | Explicit chat/memory RLS and grants |
+| 9 | `20261115000200` | `supabase/migrations/workspace_integrity.sql` | CRM ownership FK constraints, team seat limit trigger |
+| 10 | `20261201000100` | `supabase/migrations/polar_billing.sql` | Polar checkout/subscription/event tables, `jevexa_polar` + `jevexa_polar_cycle` RPCs |
+| 11 | `20261205000100` | `supabase/migrations/fractional_credits.sql` | Fractional `numeric(22,2)` credit ledger, guest limit table. **Fresh-install prerequisite: bootstrap ledger first (below)** |
+| 12 | `20261208000100` | `supabase/migrations/boost_credits.sql` | One-time Boost packs (750/$5, 2,000/$10, 5,500/$25), `topup_remaining` bucket, cycle expiry capped at non-Boost balance |
+| 13 | `20261210000100` | `supabase/migrations/security_invoker_views.sql` | `security_invoker` on compatibility views |
+| 14 | `20261215000100` | `supabase/migrations/user_files.sql` | R2 `user_files` metadata table |
+| 15 | `20261218000100` | `supabase/migrations/first_party_telemetry.sql` | Privacy-safe aggregate telemetry counters |
+| 16 | `20261221000000` | `supabase/migrations/20261221000000_migration_ledger.sql` | Creates `public.applied_migrations` (if the bootstrap did not) and registers baseline #1–#15 plus itself |
+| 17 | `20261221000100` | `supabase/migrations/20261221000100_phase1_rls_and_storage_integrity.sql` | Phase 1 RLS, ownership and storage integrity |
+| 18 | `20261221000200` | `supabase/migrations/20261221000200_phase1_atomic_credits_and_quotas.sql` | Atomic credit reserve/settle/release, sweeper, feature/search quotas |
+| 19 | `20261221000300` | `supabase/migrations/20261221000300_phase1_polar_hardening_and_alerts.sql` | Polar alert queue, refund/dispute columns, `jevexa_polar_adjust`, rate limits |
+| 20 | `20261221000400` | `supabase/migrations/20261221000400_phase1_rounding_refunds_disputes_and_hygiene.sql` | Exact decimal rounding, subscription/Boost refund attribution, dispute lifecycle, atomic welcome wallet, 12 canonical `jevexa_service_pricing` keys |
+| 21 | `20261223000100` | `supabase/migrations/20261223000100_polar_plan_change.sql` | Portal plan changes in `jevexa_polar`: upgrade difference grant, downgrade without mid-cycle clawback |
+| 22 | `20261224000100` | `supabase/migrations/20261224000100_polar_pending_and_guest_release.sql` | Scheduled (pending) plan changes, out-of-order/duplicate guards, guest-try release |
+| 23 | `20261224000200` | `supabase/migrations/20261224000200_earning_max_quota_welcome.sql` | Atomic feature-quota claims, welcome-wallet edge repair, newsletter/contact tables |
+| 24 | `20261224000300` | `supabase/migrations/20261224000300_phaseab_config_and_settle_floor.sql` | Platform-config registry (target architecture recorded disabled), active pricing seed sync, settle floor incl. surcharges |
+| 25 | `20261224000400` | `supabase/migrations/20261224000400_polar_cycle_grants.sql` | P1-01: per-cycle grant tracking (`cycle_granted`/`cycle_reversed`/`cycle_usage_baseline`) so upgrade differences expire at reset |
+
+Plan/credit values are unchanged by every migration above: Lite 1,000 /
+Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
+monthly, never upfront), Free 100 one-time welcome credits, Boost
+750/2,000/5,500. Database plan aliases are `starter` = Lite and
+`business` = Max; preserve them.
+
+## Fresh install (new or restored empty database)
+
+Prerequisites provided by the Supabase project itself (not by these files):
+the `auth` schema with `auth.users` and `auth.uid()`, the `anon`,
+`authenticated` and `service_role` roles, and the `pgcrypto` extension
+(the baseline files create it if missing). `public.profiles(id, plan)` is
+optional: the Polar functions guard every profile update with
+`to_regclass('public.profiles')`, so a fresh database without it still
+installs and runs; create it if profile plan sync is wanted.
+
+**Step 0 — bootstrap the ledger first (required).**
+`supabase/migrations/00000000000000_bootstrap_ledger.sql`
+
+Baseline #11 (`fractional_credits.sql`) contains a deprecation guard that
+references `public.applied_migrations`, but the ledger table is only
+created by #16. On a brand-new database that reference fails
+(`relation "public.applied_migrations" does not exist`) before the guard's
+`to_regclass` check can help, so the sequence cannot complete. The
+bootstrap file creates the empty ledger with exactly the DDL, RLS and
+grants of #16 and inserts no rows; #16 then registers the baseline
+versions as usual, so the final ledger (25 rows) is identical to an
+upgraded database. The bootstrap is idempotent and is **not** recorded in
+`applied_migrations`. Run it before #1 (in any case before #11), and only
+on a fresh/restored database — never use it to paper over a missing ledger
+on a database that has already applied migrations.
+
+Then apply #1 → #25 from the table above, in order, one file at a time
+(Supabase SQL Editor or `psql -v ON_ERROR_STOP=1 -f <file>`), stopping on
+the first error. Most files wrap themselves in `begin; … commit;`; the
+early baseline files (#1–#9) are idempotent `create … if not exists`
+scripts. Note that #2 only seeds legacy pricing keys; #20 idempotently
+upserts all 12 canonical `public.jevexa_service_pricing` keys expected by
+`worker.js` (`ai_chat`, `ai_chat_pro`, `ai_chat_max`, `ai_chat_ultra`,
+`content_generation`, `email_outreach`, `mini_crm`, `document_ocr`,
+`social_assistant`, `business_analytics`, `workflow_automation`,
+`data_management`).
+
+This exact fresh sequence (bootstrap + #1–#25, with mocked
+`auth`/roles/`profiles` prerequisites) was verified end-to-end on a
+disposable PostgreSQL 17.12 on 2026-12-24: all 26 files applied cleanly,
+the ledger held exactly the 25 versions above, and
+`tests/polar-credit.sql`, `tests/boost-credit.sql` and
+`tests/polar-cycle.sql` passed. Without the bootstrap the same run fails
+at #11 as described.
+
+## Upgrading an existing database
+
+1. Read the current state first (read-only):
+   ```sql
+   select version, filename, applied_at from public.applied_migrations
+   order by version asc;
+   ```
+2. Back up (below) and confirm the backup completed.
+3. Apply **only** the missing numbered migrations, in ascending order,
+   one file at a time, stopping on the first error. Do not re-run the
+   bootstrap, the baseline files, or any already-applied migration.
+   Migrations #24 and #25 additionally guard themselves: they raise and
+   change nothing if their prerequisite version is missing or a newer
+   migration is already applied, and re-running either one is a no-op.
+4. Run the verification checks below after each file (or at minimum after
+   the last one), and confirm the new ledger row appeared.
+
+The Worker is backward-compatible across #25: it calls `jevexa_polar` /
+`jevexa_polar_adjust` with unchanged signatures and never reads or writes
+the new cycle columns, so the current Worker works before and after the
+migration is applied. No Worker deploy is required for #25 itself.
+
+## Backup prerequisite (production)
+
+Before applying any migration to production:
+
+- Confirm a recent Supabase backup / point-in-time recovery window exists
+  for the project (Dashboard → Database → Backups), or take a manual
+  `pg_dump` of the `public` schema and store it outside the database.
+- Note the current maximum ledger version and the row counts of
+  `user_credits`, `polar_subscriptions` and `credit_transactions` so a
+  restore can be sanity-checked.
+- Apply during a quiet period; migrations take brief locks
+  (`lock_timeout = '4s'` in the dated files, so they fail fast instead of
+  queueing behind long transactions).
+
+## Verification after applying
+
 ```sql
+-- Ledger: expect 25 rows ending at 20261224000400 after a full install.
 select version, filename, applied_at, notes
-from public.applied_migrations
-order by version asc;
+from public.applied_migrations order by version asc;
 
-select service_key, fixed_credits, credits_per_1000_tokens, integration_status, enabled
-from public.jevexa_service_pricing
-order by service_key asc;
+-- Service pricing: 12 canonical keys, active engine rates 1.00/2.50/8.00/8.00.
+select service_key, fixed_credits, credits_per_1000_tokens,
+       integration_status, enabled
+from public.jevexa_service_pricing order by service_key asc;
 
+-- Workspace FK integrity (expect zeros).
 select public.jevexa_check_workspace_fk_integrity();
+
+-- P1-01 columns and helpers (#25).
+select column_name, data_type, numeric_precision, numeric_scale, is_nullable
+from information_schema.columns
+where table_schema = 'public' and table_name = 'polar_subscriptions'
+  and column_name in ('cycle_granted', 'cycle_reversed', 'cycle_usage_baseline')
+order by column_name;
+
+select pg_catalog.to_regprocedure('public.jevexa_cycle_grant(uuid)') is not null
+       as cycle_grant_helper,
+       pg_catalog.to_regprocedure('public.jevexa_cycle_consumed(uuid)') is not null
+       as cycle_consumed_helper,
+       pg_catalog.to_regprocedure('public.jevexa_polar(jsonb)') is not null
+       as polar_rpc,
+       pg_catalog.to_regprocedure('public.jevexa_polar_adjust(jsonb)') is not null
+       as polar_adjust_rpc;
+
+-- Grants: webhook RPCs are service_role-only; cycle helpers are internal.
+select has_function_privilege('service_role', 'public.jevexa_polar(jsonb)', 'execute')
+       as polar_service_only,
+       has_function_privilege('anon', 'public.jevexa_polar(jsonb)', 'execute')
+       as polar_anon_blocked,
+       has_function_privilege('service_role', 'public.jevexa_cycle_grant(uuid)', 'execute')
+       as helper_internal;
 ```
+
+On a disposable database (never production), also run the SQL regression
+suites after a fresh install or upgrade:
+
+```bash
+psql "$DISPOSABLE_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/polar-credit.sql
+psql "$DISPOSABLE_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/boost-credit.sql
+psql "$DISPOSABLE_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/polar-cycle.sql
+```
+
+Each suite rolls back all of its fixtures. `tests/polar-cycle.sql` covers
+the P1-01 matrix: every upgrade pair, usage variants, multiple upgrades,
+upgrade+renewal, upgrade+downgrade, downgrade+upgrade (no double grant),
+pending downgrade renewal, Boost/welcome protection, duplicate and
+out-of-order webhooks, annual Jan 31/Feb/leap resets, cancellation,
+full/partial refunds and chargeback, reservation-deferred expiry, legacy
+open cycles, and never-negative balances. The Lite→Pro zero-usage case
+must reset to exactly 3,500 credits (plus any legitimate welcome/Boost
+balance).
+
+## Recovery
+
+- A migration that errors inside its transaction rolls back completely;
+  fix the cause (usually a missing prerequisite or a divergent live
+  value the guard refused to overwrite) and re-run that one file. Do not
+  hand-edit the ledger to claim a version that did not apply.
+- If a migration applied but behaves wrongly, do not delete ledger rows or
+  rewrite history: ship a new forward-fix migration. Customer balances
+  and historical `credit_transactions` are never rewritten retroactively;
+  any historical correction needs a separate read-only reconciliation and
+  explicit owner approval before any deduction.
+- Restore from backup only as a last resort and only with owner approval:
+  it discards every write since the backup, including payments. Prefer
+  forward fixes; the dated migrations are additive and backward-compatible
+  by design.
+- #25 specifically: it adds three columns and replaces three functions.
+  Rolling it back is neither needed nor supported — the previous Worker
+  ignores the columns, and the replaced functions preserve all prior
+  behavior except the corrected expiry/reversal accounting. Legacy open
+  cycles are estimated from the grant transaction plus same-checkout
+  `polar:plan-change:` transactions (capped at the current allowance) and
+  frozen on first touch; no wallet is touched by the migration itself.
+
+## Production state (separate from this sequence)
+
+This README is the canonical sequence, not a record of production.
+Production state must be read from `public.applied_migrations` on the
+production project before applying anything. Owner records at the time of
+writing (2026-12-24) indicate production had applied through
+`20261224000300` and that `20261224000400` had **not** been applied; the
+owner applies #25 manually in the Supabase SQL Editor after a verified
+backup, then runs the verification queries above. Do not apply the full
+historical sequence to production.
+
+## Legacy root-level scripts (not in the sequence)
+
+These files under `supabase/` are historical/one-off scripts. Do not run
+them as part of a fresh install or upgrade unless a specific, reviewed
+task says so:
+
+- `supabase/complete_credit_and_saas_schema.sql` — older combined schema snapshot
+- `supabase/chat_flagship_upgrade_migration.sql`, `supabase/chat_tiers_migration.sql` — superseded chat migrations
+- `supabase/monetization_ledger_cleanup_migration.sql` — one-off cleanup
+- `supabase/safepay_billing_migration.sql`, `supabase/safepay_service_role_permissions_migration.sql` — retired SafePay gateway
+- `supabase/credit_system_staging_verification.sql`, `supabase/fractional_credits_verification.sql` — read-only verification snippets

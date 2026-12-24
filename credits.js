@@ -106,6 +106,7 @@
     // Approved reasoning unlocking: Guest/Free Instant+Low, Lite +Medium,
     // Pro/Max +High, Ultra +Maximum (matches server gate exactly).
     const thinkingMaximumByPlan = { free: 'low', starter: 'medium', lite: 'medium', pro: 'high', business: 'high', max: 'high', ultra: 'maximum' };
+    const activeThinkingCeilings = window.JEVEXA_CREDIT_POLICY?.thinkingCeilings || thinkingMaximumByPlan;
     const thinkingRequiredPlan = { medium: 'Lite', high: 'Pro', maximum: 'Ultra' };
     function canonicalThinkingPref(value) {
         const raw = String(value || '').trim().toLowerCase();
@@ -162,9 +163,16 @@
         const estimate = policy.calculateUsageCredits({
             tier: currentTier, inputText: input?.value || '', attachments: pendingAttachments
         });
+        const range = policy.generationRange?.({
+            tier: currentTier, thinkingLevel: currentThinkingLevel,
+            inputTokens: estimate.totalTokens || 0, attachments: pendingAttachments,
+            webSearch: webSearchEnabled
+        });
         el.textContent = estimate.modelMultiplier.toFixed(1) + 'x · Draft estimate ~' + estimate.credits +
-            (estimate.credits === 1 ? ' credit' : ' credits') + (webSearchEnabled ? ' · +2 credits per completed search' : '');
-        el.title = 'Input estimate only. Actual usage includes the reply and context.';
+            (estimate.credits === 1 ? ' credit' : ' credits') + ' input only' +
+            (range ? ' · full reply est. ' + range.low + '–' + range.high + ' credits' : '') +
+            (webSearchEnabled ? ' · +2 credits per completed search' : '');
+        el.title = 'Input estimate only. Full-reply range is an estimate, not a fixed price or cap; actual usage includes the reply, context and reasoning. A temporary credit hold may be higher and the unused part is released.';
     }
 
     function getCachedRemainingCredits() {
@@ -2152,7 +2160,7 @@
             updateSelectorDisplay('tier');
             tierSelect.setAttribute('aria-label', `AI chat tier. Your maximum tier is ${maximumTier}.`);
             if (thinkingSelect) {
-                maximumThinkingLevel = thinkingMaximumByPlan[currentUserPlan] || 'low';
+                maximumThinkingLevel = activeThinkingCeilings[currentUserPlan] || thinkingMaximumByPlan[currentUserPlan] || 'low';
                 const thinkingMaximumIndex = thinkingOrder.indexOf(maximumThinkingLevel);
                 selectorOptions('thinking').forEach(option => {
                     const optionIndex = thinkingOrder.indexOf(option.dataset.value);
@@ -3437,13 +3445,72 @@
 
     const PLAN_UPLOAD_CONFIG = {
         free: { name: 'Free', isPaid: false, maxFiles: 5, maxFileSize: 5 * 1024 * 1024, maxBatchSize: 25 * 1024 * 1024 },
-        lite: { name: 'Lite', isPaid: true, maxFiles: 5, maxFileSize: 10 * 1024 * 1024, maxBatchSize: 35 * 1024 * 1024 },
-        starter: { name: 'Lite', isPaid: true, maxFiles: 5, maxFileSize: 10 * 1024 * 1024, maxBatchSize: 35 * 1024 * 1024 },
-        pro: { name: 'Pro', isPaid: true, maxFiles: 8, maxFileSize: 25 * 1024 * 1024, maxBatchSize: 75 * 1024 * 1024 },
-        max: { name: 'Max', isPaid: true, maxFiles: 12, maxFileSize: 50 * 1024 * 1024, maxBatchSize: 150 * 1024 * 1024 },
-        business: { name: 'Max', isPaid: true, maxFiles: 12, maxFileSize: 50 * 1024 * 1024, maxBatchSize: 150 * 1024 * 1024 },
-        ultra: { name: 'Ultra', isPaid: true, maxFiles: 20, maxFileSize: 100 * 1024 * 1024, maxBatchSize: 300 * 1024 * 1024 }
+        lite: { name: 'Lite', isPaid: true, maxFiles: 5, maxFileSize: 10 * 1024 * 1024, maxBatchSize: 50 * 1024 * 1024 },
+        starter: { name: 'Lite', isPaid: true, maxFiles: 5, maxFileSize: 10 * 1024 * 1024, maxBatchSize: 50 * 1024 * 1024 },
+        pro: { name: 'Pro', isPaid: true, maxFiles: 8, maxFileSize: 25 * 1024 * 1024, maxBatchSize: 200 * 1024 * 1024 },
+        max: { name: 'Max', isPaid: true, maxFiles: 12, maxFileSize: 50 * 1024 * 1024, maxBatchSize: 600 * 1024 * 1024 },
+        business: { name: 'Max', isPaid: true, maxFiles: 12, maxFileSize: 50 * 1024 * 1024, maxBatchSize: 600 * 1024 * 1024 },
+        ultra: { name: 'Ultra', isPaid: true, maxFiles: 20, maxFileSize: 100 * 1024 * 1024, maxBatchSize: 2000 * 1024 * 1024 }
     };
+
+    // Storage-backed transport (P2-04): images/PDFs above the inline-safe
+    // threshold upload raw via POST /api/files/chat and travel as stored
+    // references; small files keep the existing inline base64 path. ZIP and
+    // other inline types remain bounded by the ~24MiB JSON transport cap.
+    const INLINE_SAFE_BYTES = 8 * 1024 * 1024;
+    const PDF_PROCESSING_LIMIT_BYTES = 50 * 1024 * 1024;
+    function needsStoredUpload(att) {
+        return Boolean(att)
+            && (att.type === 'application/pdf' || String(att.type || '').startsWith('image/'))
+            && Number(att.size) > INLINE_SAFE_BYTES;
+    }
+
+    async function uploadStoredChatAttachment(session, att, requestId, { batchCount = 1, batchBytes = 0, signal = null } = {}) {
+        let body = att.file || null;
+        if (!body && typeof att.data === 'string' && att.data.includes(',')) {
+            const base64 = att.data.slice(att.data.indexOf(',') + 1);
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            body = bytes;
+        }
+        if (!body) throw new Error(`Could not read ${att.name || 'the attached file'} for upload.`);
+        const response = await fetch('/api/files/chat', {
+            method: 'POST',
+            signal: signal || undefined,
+            headers: {
+                'Content-Type': att.type,
+                'Authorization': `Bearer ${session.access_token}`,
+                'X-File-Name': encodeURIComponent(att.name || 'upload'),
+                'X-Request-Id': requestId,
+                'X-File-Size': String(att.size || 0),
+                'X-Batch-Count': String(batchCount),
+                'X-Batch-Bytes': String(batchBytes || att.size || 0)
+            },
+            body
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload?.stored?.objectKey) {
+            const error = new Error(publicChatNotice(payload.error) || 'Could not upload the attached file. Please try again.');
+            error.status = response.status;
+            error.payload = payload;
+            throw error;
+        }
+        return payload.stored;
+    }
+
+    async function cleanupStoredChatUploads(session, refs) {
+        // Best-effort orphan cleanup after a failed upload batch/chat send.
+        for (const ref of refs || []) {
+            if (!ref?.fileId || !session?.access_token) continue;
+            try {
+                await fetch(`/api/files/${encodeURIComponent(ref.fileId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${session.access_token}` }
+                });
+            } catch (_) { /* cleanup is best-effort */ }
+        }
+    }
 
     function isPaidPlanActive() {
         const plan = (currentUserPlan || 'free').toLowerCase();
@@ -3468,7 +3535,10 @@
         }
         const prepared = [];
         let runningBatchBytes = pendingAttachments.reduce((sum, item) => sum + (item.size || 0), 0);
-        const maxTransportRawBytes = Math.min(planConfig.maxBatchSize || (24 * 1024 * 1024), 24 * 1024 * 1024);
+        let runningInlineBytes = pendingAttachments
+            .filter(item => !needsStoredUpload(item))
+            .reduce((sum, item) => sum + (item.size || 0), 0);
+        const maxTransportRawBytes = 24 * 1024 * 1024;
         const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
         const paidFileTypes = [
             'application/pdf', 'application/zip', 'application/x-zip-compressed',
@@ -3535,12 +3605,26 @@
                     return;
                 }
             }
-            if (runningBatchBytes + file.size > maxTransportRawBytes) {
+            const normalizedTypeEarly = (type === 'application/x-zip-compressed' || extension === 'zip')
+                ? 'application/zip'
+                : (extensionTypes[extension] || type || 'application/octet-stream');
+            if (normalizedTypeEarly === 'application/pdf' && file.size > PDF_PROCESSING_LIMIT_BYTES) {
+                setStatus(`${file.name} is too large. PDF processing is currently limited to 50 MB per document.`);
+                return;
+            }
+            const storedUpload = needsStoredUpload({ type: normalizedTypeEarly, size: file.size });
+            if (runningBatchBytes + file.size > planConfig.maxBatchSize) {
+                const batchMb = Math.round(planConfig.maxBatchSize / (1024 * 1024));
+                setStatus(`Total attachment size exceeds your ${planConfig.name} plan batch limit of ${batchMb} MB per message. Remove a file or split into multiple messages.`);
+                return;
+            }
+            if (!storedUpload && runningInlineBytes + file.size > maxTransportRawBytes) {
                 const batchMb = Math.round(maxTransportRawBytes / (1024 * 1024));
-                setStatus(`Total inline chat attachment size exceeds the ${batchMb} MB transport limit (~32 MiB JSON/Base64 payload). Compress, remove a file, or split into multiple messages.`);
+                setStatus(`Total inline chat attachment size exceeds the ${batchMb} MB transport limit (~32 MiB JSON/Base64 payload). ZIP and other inline files stay on this path; compress, remove a file, or split into multiple messages.`);
                 return;
             }
             runningBatchBytes += file.size;
+            if (!storedUpload) runningInlineBytes += file.size;
 
             if (isImage || (isPaid && (paidFileTypes.includes(type) || ['pdf', 'zip', 'xlsx', ...paidTextExts].includes(extension)))) {
                 const normalizedType = (type === 'application/x-zip-compressed' || extension === 'zip')
@@ -3550,7 +3634,10 @@
                     name: file.name,
                     size: file.size,
                     type: normalizedType,
-                    data: await new Promise((resolve, reject) => {
+                    // Large image/PDF: keep the File for raw storage-backed
+                    // upload at send time instead of a huge base64 string.
+                    ...(needsStoredUpload({ type: normalizedType, size: file.size }) ? { file } : {}),
+                    data: needsStoredUpload({ type: normalizedType, size: file.size }) ? '' : await new Promise((resolve, reject) => {
                         const reader = new FileReader();
                         reader.onload = () => {
                             const result = String(reader.result || '');
@@ -4203,7 +4290,14 @@
         if (tierOrder.includes(meta.tier)) {
             const route = document.createElement('small');
             route.className = 'studio-route';
-            const depth = selectorOptions('thinking').find(option => option.dataset.value === canonicalThinkingPref(meta.thinkingLevel));
+            // Never invent a reasoning label: only show depth when the
+            // server actually reported a valid applied thinking level.
+            const hasThinkingLevel = typeof meta.thinkingLevel === 'string'
+                && thinkingOrder.includes(canonicalThinkingPref(meta.thinkingLevel))
+                && meta.thinkingLevel.trim() !== '';
+            const depth = hasThinkingLevel
+                ? selectorOptions('thinking').find(option => option.dataset.value === canonicalThinkingPref(meta.thinkingLevel))
+                : null;
             route.textContent = [getPublicResponseBrandLabel(meta.tier), depth && 'Reasoning ' + depth.dataset.label]
                 .filter(Boolean).join(' · ');
             content.append(route);
@@ -5955,7 +6049,21 @@
                 const guestNote = rem > 0
                     ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
                     : 'Last free guest try used · Sign up for 100 free credits';
-                const botMeta = { tier: 'lite', modelName: 'Core Engine', thinkingLevel: payload?.thinkingLevel || preferences.thinkingLevel, creditsUsed: 0, note: guestNote };
+                const botMeta = {
+                    tier: 'lite', modelName: 'Core Engine', creditsUsed: 0, note: guestNote,
+                    ...(typeof payload?.thinkingLevel === 'string' && payload.thinkingLevel
+                        ? { thinkingLevel: payload.thinkingLevel } : {}),
+                    ...(typeof payload?.notice === 'string' && payload.notice.trim()
+                        ? { notice: publicChatNotice(payload.notice.trim()) } : {}),
+                    ...(Array.isArray(payload?.degradedCapabilities) && payload.degradedCapabilities.length
+                        ? { degradedCapabilities: payload.degradedCapabilities } : {}),
+                    ...(payload?.reasoningStatus ? { reasoningStatus: payload.reasoningStatus } : {}),
+                    ...(payload?.searchStatus ? { searchStatus: payload.searchStatus } : {}),
+                    ...(payload?.appliedReasoning ? { appliedReasoning: payload.appliedReasoning } : {}),
+                    ...(payload?.requestedThinkingLevel ? { requestedThinkingLevel: payload.requestedThinkingLevel } : {}),
+                    ...(payload?.authorizedThinkingLevel ? { authorizedThinkingLevel: payload.authorizedThinkingLevel } : {}),
+                    ...(Number.isFinite(payload?.attemptCount) ? { attemptCount: payload.attemptCount } : {})
+                };
                 conversation.push({ role: 'assistant', text: replyText, meta: botMeta });
                 trimConversationToMax(100);
                 if (guestStreamBubble) {
@@ -6099,6 +6207,62 @@
         activeChatRequestId = requestId;
         const prevCreditsBeforeSend = getCachedRemainingCredits();
 
+        // Storage-backed upload for large image/PDF attachments (P2-04).
+        // Duplicate-click guard: handleSend's synchronous sending lock
+        // (isSendingRef/sending, set before any await) already prevents a
+        // second submit while uploads are in flight.
+        const uploadedStoredRefs = [];
+        let chatAttachments = attachments.map(att => ({
+            name: att.name, type: att.type, size: att.size || 0, data: att.data || ''
+        }));
+        const largeAttachments = attachments.filter(att => needsStoredUpload(att));
+        if (largeAttachments.length > 0) {
+            const batchBytes = attachments.reduce((sum, att) => sum + (att.size || 0), 0);
+            const storedByAttachment = new Map();
+            try {
+                setStatus('Uploading attached file(s)…');
+                for (const att of largeAttachments) {
+                    if (currentAbortController.signal.aborted || activeChatRequestId !== requestId) {
+                        throw new Error('Upload cancelled.');
+                    }
+                    const storedRef = await uploadStoredChatAttachment(session, att, requestId, {
+                        batchCount: attachments.length,
+                        batchBytes,
+                        signal: currentAbortController.signal
+                    });
+                    uploadedStoredRefs.push(storedRef);
+                    storedByAttachment.set(att, storedRef);
+                }
+            } catch (uploadError) {
+                await cleanupStoredChatUploads(session, uploadedStoredRefs);
+                removeTyping();
+                removeImageProgressCard();
+                if (currentAbortController.signal.aborted || activeChatRequestId !== requestId) return;
+                const uploadMsg = publicChatNotice(uploadError?.message) || 'Could not upload the attached file. Please try again.';
+                setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: uploadMsg, retryPrompt: retryPromptText });
+                setStatus(uploadMsg, true);
+                appendMessage(uploadMsg, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                restoreDraftIfEmpty();
+                await refreshDisplayedCredits();
+                return;
+            }
+            chatAttachments = attachments.map(att => {
+                const storedRef = storedByAttachment.get(att);
+                return storedRef
+                    ? {
+                        name: storedRef.name || att.name,
+                        type: storedRef.mimeType || att.type,
+                        mimeType: storedRef.mimeType || att.type,
+                        stored: true,
+                        objectKey: storedRef.objectKey,
+                        fileId: storedRef.fileId,
+                        requestId: storedRef.requestId || requestId,
+                        sizeBytes: storedRef.sizeBytes || att.size || 0
+                    }
+                    : { name: att.name, type: att.type, size: att.size || 0, data: att.data || '' };
+            });
+        }
+
         try {
             const planLimits = getUserPlanMemoryLimits();
             const historyForApi = conversation.slice(0, -1).slice(-planLimits.maxHistoryMessages)
@@ -6110,7 +6274,7 @@
                 tier: selectedTier,
                 thinkingLevel: preferences.thinkingLevel,
                 webSearch: effectiveWebSearch,
-                attachments,
+                attachments: chatAttachments,
                 history: historyForApi,
                 customSettings: getActiveCustomSettings(),
                 memories: getActiveMemoriesList()
@@ -6316,6 +6480,15 @@
                 if (result?.truncated === true) replyMeta.truncated = true;
                 if (typeof result?.notice === 'string' && result.notice.trim()) replyMeta.notice = publicChatNotice(result.notice.trim());
                 if (result?.fallbackUsed === true) replyMeta.fallbackUsed = true;
+                if (Array.isArray(result?.degradedCapabilities) && result.degradedCapabilities.length) replyMeta.degradedCapabilities = result.degradedCapabilities;
+                if (result?.reasoningStatus) replyMeta.reasoningStatus = result.reasoningStatus;
+                if (result?.searchStatus) replyMeta.searchStatus = result.searchStatus;
+                if (result?.appliedReasoning) replyMeta.appliedReasoning = result.appliedReasoning;
+                if (result?.requestedThinkingLevel) replyMeta.requestedThinkingLevel = result.requestedThinkingLevel;
+                if (result?.authorizedThinkingLevel) replyMeta.authorizedThinkingLevel = result.authorizedThinkingLevel;
+                if (Number.isFinite(result?.attemptCount)) replyMeta.attemptCount = result.attemptCount;
+                if (Number.isFinite(result?.reservedCredits)) replyMeta.reservedCredits = result.reservedCredits;
+                if (Number.isFinite(result?.releasedCredits)) replyMeta.releasedCredits = result.releasedCredits;
                 resolvedMeta.createdAt = replyMeta.createdAt;
                 if (replyMeta.sources) resolvedMeta.sources = replyMeta.sources;
                 if (replyMeta.truncated) resolvedMeta.truncated = true;
@@ -6467,6 +6640,7 @@
                 activeStreamFinalizeFn = null;
 
                 if (error?.name === 'AbortError' || currentAbortController.signal.aborted || (activeChatRequestId && activeChatRequestId !== requestId)) {
+                    void cleanupStoredChatUploads(session, uploadedStoredRefs);
                     removeTyping();
                     return;
                 }
@@ -6493,7 +6667,23 @@
                     await refreshDisplayedCredits();
                     return;
                 }
-                if (isTurnstileError(error)) {
+                // Stored uploads are orphaned on a failed send (the
+                // unconfirmed-reply branch above already returned, keeping
+                // its file): clean up best-effort.
+                void cleanupStoredChatUploads(session, uploadedStoredRefs);
+                if (error.payload?.code === 'web_search_daily_limit') {
+                    // P2-01: daily search quota is a clean rejection, never
+                    // an uncertain reservation — even when released === false
+                    // (pre-reservation). SSE errors reach this same catch via
+                    // streamChatRequest's error payload.
+                    const quotaMsg = publicChatNotice(error.message)
+                        || 'Daily web search limit reached. Your web search allowance resets at 00:00 UTC. No credits were charged for this request; try again after the reset, turn off Web Search, or upgrade your plan.';
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: quotaMsg, retryPrompt: retryPromptText });
+                    setStatus(quotaMsg, true);
+                    appendMessage(quotaMsg, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    restoreDraftIfEmpty();
+                    await refreshDisplayedCredits();
+                } else if (isTurnstileError(error)) {
                     const message = error.payload?.code === 'turnstile_failed'
                         ? 'Security verification expired. Please retry the security check.'
                         : (error.message || 'Security verification is temporarily unavailable. Please try again.');
@@ -6671,7 +6861,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r64-20261224'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r65-20261224'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

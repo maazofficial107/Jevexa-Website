@@ -2605,3 +2605,46 @@ html.jevexa-reduce-motion *::after {
   #chatEmptyState .studio-cards{margin-top:20px}
   #chatbotWindow .studio-ready{margin-top:6px}
 }
+
+/* ===== P2-03 sidebar Settings position =====
+   At compact heights (e.g. 1366x768) the workspace nav (.studio-side,
+   flex:none, ~411px) could not shrink, so the sidebar footer holding the
+   profile + Settings trigger was pushed past the bottom of the sidebar.
+   The history list and the workspace nav are now the two shrinkable,
+   internally scrolling regions; the footer (plan/profile/Settings) keeps
+   its existing design and stays pinned inside the sidebar. This block is
+   last so it also wins over the earlier max-height rules that made the
+   history list flex:1 0 auto / overflow:visible. */
+#chatbotWindow .chat-sidebar{min-height:0}
+#chatbotWindow .chat-history-list{
+  flex:1 1 auto;min-height:52px;max-height:none;
+  overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;
+}
+#chatbotWindow .chat-history-list:empty{min-height:0;flex-basis:0}
+#chatbotWindow .studio-side{
+  flex:0 1 auto;min-height:96px;min-width:0;
+  overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;scrollbar-width:thin;
+}
+/* Workspace rows keep their size; the nav region scrolls instead of
+   squeezing rows or pushing the footer out. */
+#chatbotWindow .studio-side :is(a,button){flex:none;min-height:40px}
+#chatbotWindow .chat-sidebar-footer{flex-shrink:0}
+/* Compact-height desktop: restore the intended shorter workspace rows
+   (the unconditional r57 40px rule had overridden the max-height:850px
+   compaction), so less internal scrolling is needed at 768px tall. */
+@media(min-width:768px) and (max-height:850px){
+  #chatbotWindow .studio-side :is(a,button){min-height:32px}
+  #chatbotWindow .chat-history-list{min-height:40px}
+}
+/* Touch drawer: full 44px workspace targets; nav scrolls internally and
+   Settings stays reachable without scrolling the whole drawer. */
+@media(max-width:767px){
+  #chatbotWindow .studio-side :is(a,button){min-height:44px}
+  #chatbotWindow .chat-history-list{min-height:40px}
+}
+/* Collapsed 60px rail: no visible scrollbar gutter in the icon column. */
+@media(min-width:768px){
+  #chatbotWindow[data-sidebar-minimized="true"] .studio-side{overflow-y:auto;scrollbar-width:none}
+  #chatbotWindow[data-sidebar-minimized="true"] .studio-side::-webkit-scrollbar{display:none}
+}

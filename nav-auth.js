@@ -177,7 +177,7 @@
             if (resizeFrame) return;
             resizeFrame = window.requestAnimationFrame(() => {
                 resizeFrame = 0;
-                if (window.innerWidth > 1024 && navLinks.classList.contains('open')) {
+                if (window.innerWidth > 1180 && navLinks.classList.contains('open')) {
                     closeMobileNavDrawer();
                 }
             });

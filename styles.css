@@ -1538,22 +1538,35 @@ section { padding: 100px 0; position: relative; }
 }
 
 /* Responsive */
-@media (max-width: 1024px) {
+/* P2-02: the hamburger/drawer breakpoint is 1180px (flagship.css hides the
+   inline .nav-links and shows .mobile-toggle up to 1180px). The drawer rules
+   must cover that whole range, otherwise 1025-1180px gets a toggle whose
+   drawer has no panel layout, and the later display:none leaves an open
+   drawer (including its Logout action) invisible. Unrelated layout rules
+   below stay at 1024px. */
+@media (max-width: 1180px) {
     .nav-container { gap: 8px; padding: 0 18px; }
     .nav-actions { gap: 8px; flex: 0 0 auto; }
     #jevexaAccountUI { order: 1; margin-left: 0 !important; }
     .nav-links {
         position: fixed; top: 0; right: 0; width: min(84vw, 340px); max-width: 100%; height: 100vh; height: 100dvh;
         box-sizing: border-box; visibility: hidden;
-        background: rgba(10,10,26,0.98); backdrop-filter: blur(20px);
+        /* Panel values match the flagship.css drawer panel (<=1024px) so the
+           1025-1180px drawer renders identically; flagship still wins there. */
+        background: rgba(10,13,30,0.97); backdrop-filter: blur(20px) saturate(140%);
+        -webkit-backdrop-filter: blur(20px) saturate(140%);
         flex-direction: column; align-items: stretch; padding: 92px 18px calc(32px + env(safe-area-inset-bottom));
-        opacity: 0; transition: opacity 0.18s ease; border-left: 1px solid var(--border);
+        opacity: 0; transition: opacity 0.18s ease; border-left: 1px solid var(--jv-border, var(--border));
+        box-shadow: -24px 0 60px rgba(0, 0, 0, 0.55);
         gap: 8px; z-index: 1200; overflow-y: auto; overscroll-behavior: contain;
     }
     /* Reduced-motion rules set a short duration on every element. Never delay inherited visibility. */
     .nav-links > li { transition-property: none; }
-    .nav-links.open { right: 0; visibility: visible; opacity: 1; }
-    .nav-links .nav-link { display: flex; align-items: center; min-height: 44px; padding: 11px 14px; font-size: 15px; }
+    /* Explicit display:flex (higher specificity than the flagship.css
+       .nav-links{display:none} at this breakpoint) so an open drawer and
+       its single Logout action are actually visible. */
+    .nav-links.open { display: flex; right: 0; visibility: visible; opacity: 1; }
+    .nav-links .nav-link { display: flex; align-items: center; min-height: 48px; padding: 12px 16px; font-size: 16px; border-radius: 12px; }
     .nav-link-mobile:not([hidden]) { display: block; }
     .nav-link-cta {
         width: 100%; padding: 12px 14px; border: 1px solid rgba(139, 92, 246, 0.24);
@@ -1566,6 +1579,8 @@ section { padding: 100px 0; position: relative; }
         display: flex; order: 2; flex: 0 0 44px; width: 44px; height: 44px;
         align-items: center; justify-content: center; border-radius: 12px;
     }
+}
+@media (max-width: 1024px) {
     .pricing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; margin: 0 auto; }
     .price-card.popular { transform: none; }
     .price-card.popular:hover { transform: translateY(-12px); }

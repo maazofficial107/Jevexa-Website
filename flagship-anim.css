@@ -524,3 +524,9 @@ html.jevexa-reduce-motion .jevexa-support-btn::after{animation:none}
 .jv-wallet-cta i{color:var(--jv-purple,#8B5CF6);margin:0 0 0 6px}
 @media(max-width:640px){.jv-wallet-head{gap:12px}.jv-wallet-ring{width:88px;height:88px}.jv-wallet-ring-num{font-size:1.4rem}.jv-wallet-cta{margin-left:0}}
 @media(prefers-reduced-motion:reduce){.jv-wallet-ring::before{animation:none}}
+
+/* r68 audit fixes: accurate orbit access state + compact auth on short viewports */
+.hero-orbit-state.is-signin{color:#fde68a}
+.hero-orbit-state.is-signin::before{background:#fbbf24;box-shadow:0 0 6px #fbbf24}
+@media (max-height:980px){.login-visual{min-height:0;padding:24px 38px 20px}.login-modal{padding:14px 12px}.login-form-area{padding:22px 30px!important;justify-content:flex-start}.login-welcome{margin-bottom:10px}.login-welcome h3{font-size:28px;margin-bottom:4px}.social-login{min-height:46px;margin-bottom:8px}.login-divider{margin:8px 0}.login-input-wrapper{margin-bottom:8px}.login-input-wrapper input{height:46px}.login-submit{min-height:48px;position:sticky;bottom:0}}
+@media (max-width:768px){.login-form-area{padding:20px 18px!important}.login-submit{position:sticky;bottom:0}}

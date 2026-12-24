@@ -5533,7 +5533,7 @@ test("Client Hardening: User recovery, prompt preservation, and transient retrie
   assert.match(scriptCode, /const cleanHash = hash\.length > 1 && hash\.endsWith\('\/'\) \? hash\.slice\(0, -1\) : hash;/);
 
   // credits.js restores user message into input on connection interruption so input is never lost
-  assert.match(creditsCode, /const restoreDraftIfEmpty = \(\) => \{\s*if \(input && !input\.value\.trim\(\) && text\) \{\s*input\.value = text;/);
+  assert.match(creditsCode, /const restoreDraftIfEmpty = \(\) => \{[\s\S]*?if \(failedBubble\) return;[\s\S]*?input\.value = text;/);
 
   // content.js has retry loop for 5xx/network errors and user-friendly Retry button
   assert.match(contentCode, /for \(let attempt = 0; attempt < 2; attempt\+\+\)/);

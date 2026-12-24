@@ -616,7 +616,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r67-20261224';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r68-20261225';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -3791,21 +3791,22 @@ function initHeroFeatureOrbit() {
     const hoverTarget = document.querySelector('.ai-core-container');
     if (!stage || !hoverTarget) return;
 
+    // Accurate access states: green dot = guest-open, amber = free sign-in.
     const featureGroups = [
         [
-            { title: 'AI Chat', state: 'Live' },
-            { title: 'Content Generation', state: 'Live' },
-            { title: 'Credit Wallet', state: 'Live' }
+            { title: 'AI Chat', state: 'Guest Open' },
+            { title: 'Content Generation', state: 'Guest Open' },
+            { title: 'Credit Wallet', state: 'Free Sign-In' }
         ],
         [
-            { title: 'Document AI & OCR', state: 'Live' },
-            { title: 'Mini CRM', state: 'Live' },
-            { title: 'Email & Outreach AI', state: 'Live' }
+            { title: 'Document AI & OCR', state: 'Guest Open' },
+            { title: 'Mini CRM', state: 'Free Sign-In' },
+            { title: 'Email & Outreach AI', state: 'Free Sign-In' }
         ],
         [
-            { title: 'Workflow Automation', state: 'Live' },
-            { title: 'Social Media Assistant', state: 'Live' },
-            { title: 'Business Analytics', state: 'Live' }
+            { title: 'Workflow Automation', state: 'Free Sign-In' },
+            { title: 'Social Media Assistant', state: 'Guest Open' },
+            { title: 'Business Analytics', state: 'Guest Open' }
         ]
     ];
     const cards = Array.from(stage.querySelectorAll('[data-hero-feature-card]'));
@@ -3832,6 +3833,7 @@ function initHeroFeatureOrbit() {
         const update = () => {
             title.textContent = feature.title;
             state.textContent = feature.state;
+            state.classList.toggle('is-signin', feature.state === 'Free Sign-In');
             card.setAttribute('aria-label', `${feature.title}: ${feature.state}`);
             card.classList.remove('is-changing');
         };
@@ -4220,11 +4222,11 @@ function initializePackagePricing() {
             : Number((plan.monthlyPrice * (1 - PRICING_CONFIG.annualDiscountRate) * 12).toFixed(2));
         const annualEquivalent = Number((annualTotal / 12).toFixed(2));
         amount.dataset.monthly = String(plan.monthlyPrice);
-        amount.dataset.yearly = String(plan.annualEligible ? annualEquivalent : plan.monthlyPrice);
+        amount.dataset.yearly = String(plan.annualEligible ? annualTotal : plan.monthlyPrice);
         amount.dataset.annualEligible = String(plan.annualEligible);
         amount.textContent = formatPackagePrice(plan.monthlyPrice);
         period.dataset.monthlyLabel = plan.annualEligible ? 'per month' : 'per plan';
-        period.dataset.yearlyLabel = plan.annualEligible ? 'per mo equiv. (annual)' : 'per plan';
+        period.dataset.yearlyLabel = plan.annualEligible ? 'per year, billed yearly' : 'per plan';
         if (pkrNote && plan.monthlyPrice > 0) {
             pkrNote.dataset.monthlyPkr = `${formatPkrEstimate(plan.monthlyPrice)}/mo (~280 PKR/USD)`;
             pkrNote.dataset.yearlyPkr = `${formatPkrEstimate(annualTotal)} billed annually (~280 PKR/USD)`;
@@ -4237,7 +4239,7 @@ function initializePackagePricing() {
         }
         original.textContent = `$${formatPackagePrice(plan.monthlyPrice)} / mo`;
         original.hidden = true;
-        annualNote.textContent = `$${formatPackagePrice(annualTotal, true)} paid upfront for the year (${formatPkrEstimate(annualTotal)})`;
+        annualNote.textContent = `≈ $${formatPackagePrice(annualEquivalent, true)}/mo equivalent · ${formatPkrEstimate(annualTotal)} billed yearly`;
         annualNote.hidden = true;
         const badge20 = card.querySelector('[data-badge-20-off]');
         if (badge20) badge20.hidden = true;
@@ -4324,7 +4326,7 @@ function syncPricingDisplay() {
 
         const next = +(yearly ? el.getAttribute('data-yearly') : el.getAttribute('data-monthly'));
         const current = Number.parseFloat(el.textContent.replace(/,/g, '')) || 0;
-        const showCents = yearly && el.dataset.annualEligible === 'true';
+        const showCents = false; // yearly headline is the exact yearly total
 
         el.dataset.animated = '0';
         const start = performance.now();
@@ -5606,14 +5608,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r67-20261224', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r67-20261224', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r67-20261224', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r67-20261224', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r67-20261224', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r67-20261224', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r67-20261224', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r67-20261224', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r68-20261225', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

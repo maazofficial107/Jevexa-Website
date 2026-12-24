@@ -38,28 +38,57 @@ export function consumeCachedTurnstileToken() {
     return token;
 }
 
+const TURNSTILE_LOAD_ATTEMPTS = 3;
+const TURNSTILE_LOAD_BACKOFF_MS = [600, 1500];
+
+function loadTurnstileOnce() {
+    return new Promise((resolve, reject) => {
+        if (window.turnstile?.render) return resolve(window.turnstile);
+        const script = document.createElement('script');
+        let settled = false;
+        const timer = setTimeout(fail, TURNSTILE_SCRIPT_TIMEOUT_MS);
+        function fail() {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            script.remove();
+            reject(new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.'));
+        }
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.onerror = fail;
+        script.onload = () => {
+            if (!window.turnstile?.render) return fail();
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(window.turnstile);
+        };
+        document.head.appendChild(script);
+    });
+}
+
 function loadTurnstile() {
     if (window.turnstile?.render) return Promise.resolve(window.turnstile);
     if (!turnstileLoader) {
-        turnstileLoader = new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            const timer = setTimeout(fail, TURNSTILE_SCRIPT_TIMEOUT_MS);
-            function fail() {
-                clearTimeout(timer);
-                script.remove();
-                turnstileLoader = null;
-                reject(new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.'));
+        // Bounded retry: a single transient script failure (network blip,
+        // late ad-blocker decision) must not permanently block guest chat.
+        // The security check itself is unchanged — a token is still
+        // required and still verified server-side.
+        turnstileLoader = (async () => {
+            let lastError;
+            for (let attempt = 0; attempt < TURNSTILE_LOAD_ATTEMPTS; attempt++) {
+                try {
+                    return await loadTurnstileOnce();
+                } catch (error) {
+                    lastError = error;
+                    const backoff = TURNSTILE_LOAD_BACKOFF_MS[attempt];
+                    if (backoff) await new Promise(r => setTimeout(r, backoff));
+                }
             }
-            script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-            script.async = true;
-            script.onerror = fail;
-            script.onload = () => {
-                if (!window.turnstile?.render) return fail();
-                clearTimeout(timer);
-                resolve(window.turnstile);
-            };
-            document.head.appendChild(script);
-        });
+            turnstileLoader = null;
+            throw lastError;
+        })();
     }
     return turnstileLoader;
 }

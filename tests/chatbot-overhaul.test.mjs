@@ -471,8 +471,8 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r67-20261224/);
-  assert.match(indexHtml, /credits\.min\.js\?v=r67-20261224/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r68-20261225/);
+  assert.match(indexHtml, /credits\.min\.js\?v=r68-20261225/);
 });
 
 test("Chat controls expose visible upgrade recovery, desktop tap targets, and retryable guest failures", async () => {
@@ -489,7 +489,7 @@ test("Chat controls expose visible upgrade recovery, desktop tap targets, and re
   assert.match(criticalCss, /#upgradeModal\.is-open\{display:grid!important\}/);
   assert.match(indexHtml, /id="critical-upgrade-modal-state">#upgradeModal\.is-open\{display:grid!important\}<\/style>/);
   assert.match(creditsJs, /function getChatRecoveryMessage\(error, fallback\)/);
-  assert.match(creditsJs, /Could not connect to Jevexa AI\. Your message is back in the composer/);
+  assert.match(creditsJs, /Could not connect to Jevexa AI\. Your message is kept above/);
   assert.match(creditsJs, /setUserMessageSendStatus\(userMsgIndex, 'failed'/);
   assert.match(creditsJs, /else if \(event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);/);
   assert.match(scriptJs, /if \(!card\) return;/);

@@ -57,11 +57,11 @@
     }
 
     function getChatRecoveryMessage(error, fallback) {
-        if (error?.name === 'AbortError') return 'The request timed out. Your message is back in the composer; please try again.';
+        if (error?.name === 'AbortError') return 'The request timed out. Your message is kept above — press Retry to send it again.';
         const detail = String(error?.message || '');
         if (/failed to fetch|network error|load failed/i.test(detail)
             || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-            return 'Could not connect to Jevexa AI. Your message is back in the composer; check your connection and try again.';
+            return 'Could not connect to Jevexa AI. Your message is kept above — check your connection, then press Retry.';
         }
         return publicChatNotice(detail) || fallback;
     }
@@ -5813,6 +5813,13 @@
         setStatus(formatMinimalStatus({ tier: selectedTier, webSearch: Boolean(isWebSearchAllowed() && webSearchEnabled) }));
 
         const restoreDraftIfEmpty = () => {
+            // The failed bubble keeps the message with its own Retry button,
+            // so the text must NOT also be copied back into the composer
+            // (audit 2026-12-25: message appeared in both places). Only
+            // restore when no failed bubble holds it.
+            const failedBubble = messages?.querySelector(
+                `.message.user.is-failed[data-message-index="${userMsgIndex}"]`);
+            if (failedBubble) return;
             if (input && !input.value.trim() && text) {
                 input.value = text;
                 input.style.height = '';
@@ -6868,7 +6875,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r67-20261224'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r68-20261225'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

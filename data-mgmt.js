@@ -194,6 +194,10 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                         val = `+92 ${digits.slice(2, 5)} ${digits.slice(5)}`;
                     } else if (/^00923\d{9}$/.test(digits)) {
                         val = `+92 ${digits.slice(4, 7)} ${digits.slice(7)}`;
+                    } else if (digits.length === 10 && /^(?:\([2-9]\d{2}\)\s*|[2-9]\d{2}[-. ])[2-9]\d{2}[-. ]\d{4}$/.test(val)) {
+                        // Unambiguous NANP formatting, e.g. (415) 555-8902 or
+                        // 415-555-2671 — normalize to E.164 like +1 numbers.
+                        val = `+1${digits}`;
                     } else if (digits.length === 10) {
                         anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Ambiguous 10-digit phone number (no country code) — kept original for review' });
                         anomaliesDetected++;
@@ -455,6 +459,24 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                 `;
                 }).join('');
             }
+        }
+    }
+
+    function renderEmptyState(message) {
+        state.cleanedRecords = [];
+        state.summary = null;
+        state.anomalies = [];
+        [countOriginalEl, countCleanedEl, countDuplicatesEl, countEmailsEl, countDatesEl, countAnomaliesEl]
+            .forEach(el => { if (el) el.textContent = '0'; });
+        if (cleanedTableHead) cleanedTableHead.innerHTML = '';
+        if (cleanedTableBody) {
+            cleanedTableBody.innerHTML = '<tr><td style="padding:18px; text-align:center; font-size:12.5px; color:#94a3b8;">Not cleaned yet — press Clean &amp; Normalize Dataset to see results here.</td></tr>';
+        }
+        if (rawTableView) rawTableView.textContent = '';
+        if (anomaliesListEl) anomaliesListEl.innerHTML = '<div style="padding:14px; text-align:center; color:#94a3b8; font-size:12.5px;">Anomalies will appear here after cleaning.</div>';
+        if (statusEl && message) {
+            statusEl.textContent = message;
+            statusEl.className = 'data-status-msg info';
         }
     }
 
@@ -904,13 +926,13 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             }
         });
 
-        // Load and clean initial default dataset so counters are never 0
+        // Load the sample input only. Results must not look pre-computed
+        // before the user presses Clean (audit 2026-12-25).
         const defaultSample = presetSelect?.value && SAMPLE_DATASETS[presetSelect.value] ? SAMPLE_DATASETS[presetSelect.value] : SAMPLE_DATASETS.sample_contacts;
         if (pasteInput && !pasteInput.value) {
             pasteInput.value = defaultSample;
         }
-        const initialResult = cleanDatasetLocally(defaultSample);
-        renderResults(initialResult, defaultSample);
+        renderEmptyState('Sample dataset loaded — press Clean & Normalize Dataset to see cleaned results.');
     }
 
     window.JEVEXA_DATA = {
@@ -932,8 +954,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             const sample = SAMPLE_DATASETS.sample_contacts;
             if (presetSelect) presetSelect.value = 'sample_contacts';
             if (pasteInput) pasteInput.value = sample;
-            if (statusEl) { statusEl.textContent = ''; statusEl.className = 'data-status-msg'; }
-            renderResults(cleanDatasetLocally(sample), sample);
+            renderEmptyState('Sample dataset loaded — press Clean & Normalize Dataset to see cleaned results.');
         }
     };
     window.JEVEXA_DATA_MGMT = window.JEVEXA_DATA;

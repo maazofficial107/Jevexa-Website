@@ -9668,6 +9668,9 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
             str = `+92 ${digits.slice(2, 5)} ${digits.slice(5)}`;
           } else if (/^00923\d{9}$/.test(digits)) {
             str = `+92 ${digits.slice(4, 7)} ${digits.slice(7)}`;
+          } else if (digits.length === 10 && /^(?:\([2-9]\d{2}\)\s*|[2-9]\d{2}[-. ])[2-9]\d{2}[-. ]\d{4}$/.test(str)) {
+            // Unambiguous NANP formatting, e.g. (415) 555-8902 — E.164.
+            str = `+1${digits}`;
           } else if (digits.length === 10) {
             // Ambiguous: could be US without country code or a truncated
             // local number. Flag for review instead of silently adding +1.

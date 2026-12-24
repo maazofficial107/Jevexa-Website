@@ -502,7 +502,7 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
     assert.equal(returnedState.chatPE, "none");
     assert.equal(returnedState.portals, 0);
     assert.equal(returnedState.hitInsideChat, false, "Center viewport hit must not land inside hidden #chatbotWindow");
-    assert.match(returnedState.heroTitle, /One Workspace\./i);
+    assert.match(returnedState.heroTitle, /JEVEXA AI Automation\s*&\s*Workflow Studio/i);
     assert.equal(returnedState.heroClearOfNavbar, true, "1024px hero badge must not clip under fixed navbar");
 
     // 2. Mobile 375px and 430px responsiveness checks

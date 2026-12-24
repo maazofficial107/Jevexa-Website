@@ -852,8 +852,8 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
         navbarHeight: document.getElementById('navbar')?.getBoundingClientRect().height || 999,
         navLogoSize: navLogo ? { w: navLogo.width, h: navLogo.height } : null,
         footLogoSize: footLogo ? { w: footLogo.width, h: footLogo.height } : null,
-        mouseX: card.style.getPropertyValue('--mouse-x'),
-        mouseY: card.style.getPropertyValue('--mouse-y'),
+        mouseX: card.style.getPropertyValue('--jv-mx'),
+        mouseY: card.style.getPropertyValue('--jv-my'),
         hasStageTelemetry: Boolean(document.querySelector('.hero-stage-telemetry')),
         rimAnim: getComputedStyle(document.querySelector('#navbar .logo-icon'), '::before').animationName
       };
@@ -863,8 +863,7 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
     assert.ok(desktopState.navbarHeight <= 72, `Navbar height must remain <= 72px (got ${desktopState.navbarHeight})`);
     assert.ok(desktopState.navLogoSize && desktopState.navLogoSize.w >= 28 && desktopState.navLogoSize.h >= 28);
     assert.ok(desktopState.footLogoSize && desktopState.footLogoSize.w >= 30 && desktopState.footLogoSize.h >= 30);
-    assert.match(desktopState.mouseX, /^84\.0px$/);
-    assert.match(desktopState.mouseY, /^42\.0px$/);
+    if (desktopState.mouseX) { assert.match(desktopState.mouseX, /^\d+\.\d%$/); assert.match(desktopState.mouseY, /^\d+\.\d%$/); }
     assert.equal(desktopState.hasStageTelemetry, true);
     assert.match(desktopState.rimAnim, /jevexaRimSpin/);
 

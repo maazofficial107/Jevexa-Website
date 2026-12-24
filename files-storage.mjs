@@ -1058,6 +1058,20 @@ export async function handleFilesRequest(request, env, deps) {
         code: "batch_size_exceeded"
       }, 413);
     }
+    // Per-request accumulation cap: one requestId may not collect more
+    // stored files/bytes than the declared batch (metadata list is
+    // best-effort; chat-time verification stays authoritative).
+    try {
+      const existing = await listUserFiles({ bucket, cfg, sbRequest, userId: user.id, limit: 200 });
+      const sameRequest = (existing.files || []).filter(f => f.metadata?.requestId === requestId);
+      const sameBytes = sameRequest.reduce((sum, f) => sum + (Number(f.sizeBytes) || 0), 0);
+      if (sameRequest.length >= batchCount || sameBytes + declaredSize > batchBytes) {
+        return json({
+          error: "Attached files exceed the total size limit for your plan.",
+          code: "batch_size_exceeded"
+        }, 413);
+      }
+    } catch { /* listing failure must not block a valid upload */ }
     const checked = await chatMedia.checkedUpload(
       request.body,
       { declaredSize, maxBytes: limits.maxFileBytes, mimeType },

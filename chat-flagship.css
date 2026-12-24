@@ -2301,7 +2301,8 @@ html.jevexa-reduce-motion *::after {
 }
 #chatbotWindow .chat-select-option { min-height: 44px; border-radius: 11px; }
 #chatbotWindow .chat-credit-notice { line-height: 1.55; }
-#chatbotWindow .chat-micro-footer { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+#chatbotWindow .chat-micro-footer { padding-bottom: 0; }
+#chatbotWindow .chat-micro-footer:empty{display:none}
 
 @media (max-width: 768px) {
     #chatbotWindow .chatbot-header {
@@ -2358,7 +2359,7 @@ html.jevexa-reduce-motion *::after {
 .chatbot-window .chat-composer-dock{padding:12px clamp(12px,4vw,48px) calc(14px + env(safe-area-inset-bottom));background:transparent}
 .chatbot-window .chat-input-area{max-width:880px;margin:0 auto;border-radius:24px;padding:14px 16px}
 .chatbot-window .chat-input-area textarea{font-size:16px;line-height:1.55;min-height:52px}
-.chatbot-window .chat-sidebar{width:280px;flex:0 0 auto}
+.chatbot-window .chat-sidebar{width:100%;min-width:0;flex:0 0 auto}
 .chatbot-window .studio-side button,.chatbot-window .studio-side a{padding:11px 14px;border-radius:12px;min-height:44px}
 @media (max-width:900px){
   .chatbot-window .studio-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px}
@@ -2463,7 +2464,7 @@ html.jevexa-reduce-motion *::after {
 #chatbotWindow .chat-select-menu{max-width:min(340px,calc(100vw - 24px));max-height:min(60dvh,440px);overflow-y:auto;border-radius:16px}
 #chatToolPanel{width:min(380px,calc(100vw - 24px));max-height:min(78dvh,640px)}
 #chatbotWindow .chat-signin-prompt{width:var(--jv-col);max-width:calc(100% - 24px);margin:0 auto;padding:4px 6px;color:var(--jv-muted);font-size:12.5px}
-#chatbotWindow .chat-credit-notice{width:var(--jv-col);max-width:calc(100% - 24px);margin:0 auto;padding:0 6px max(8px,env(safe-area-inset-bottom));color:var(--jv-muted);font-size:11.5px}
+#chatbotWindow .chat-credit-notice{width:var(--jv-col);max-width:calc(100% - 24px);margin:0 auto;padding:0 6px max(8px,env(safe-area-inset-bottom));color:var(--jv-muted);font-size:11.5px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #chatbotWindow .chat-scroll-bottom-btn{min-width:44px;min-height:44px;border-radius:50%}
 /* keyboard open: composer stays, chrome shrinks */
 #chatbotWindow.chat-keyboard-open .chatbot-header{min-height:48px;height:48px}
@@ -2505,6 +2506,12 @@ html.jevexa-reduce-motion *::after {
   #chatbotWindow .chat-select-menu{position:fixed;left:12px!important;right:12px;width:auto;max-width:none;bottom:calc(96px + env(safe-area-inset-bottom));top:auto!important}
   #chatbotWindow input,#chatbotWindow textarea,#chatbotWindow select{font-size:16px!important}
 }
+@media(max-width:1024px){
+  #chatbotWindow .chat-micro-footer{display:none!important}
+  #chatbotWindow .chat-credit-notice{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  #chatbotWindow .chat-credit-estimate{display:none}
+  #chatbotWindow .chat-composer-dock{margin-bottom:6px}
+}
 @media(max-width:380px){
   #chatbotWindow .chat-select-trigger{max-width:104px}
   #chatbotWindow .studio-card{padding:9px 12px}
@@ -2526,7 +2533,7 @@ html.jevexa-reduce-motion *::after {
 #chatEmptyState{justify-content:safe center}
 @media(min-width:768px){
   #chatbotWindow{grid-template-columns:clamp(240px,var(--chat-sidebar-width,252px),260px) 1px minmax(0,1fr)}
-  #chatbotWindow .chat-sidebar{width:auto}
+  #chatbotWindow .chat-sidebar{width:auto;min-width:0;overflow:hidden}
   #chatbotWindow[data-sidebar-minimized="true"] .chat-sidebar-brand-tag{display:none}
   #chatbotWindow[data-sidebar-minimized="true"] .chat-sidebar-top-bar{justify-content:center}
 }

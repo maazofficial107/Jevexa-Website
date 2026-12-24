@@ -932,6 +932,8 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 }
 .ai-disclaimer { color: rgba(165, 176, 204, 0.8); font-size: 0.85rem; }
 .back-to-top {
+    bottom: calc(env(safe-area-inset-bottom) + 86px);
+    right: 28px;
     background: rgba(18, 24, 49, 0.92);
     border: 1px solid var(--jv-border-soft);
     color: var(--jv-text);
@@ -1318,7 +1320,7 @@ img, video, canvas, svg { max-width: 100%; }
     .mobile-toggle, .faq-question, .billing-btn, .launcher-tab,
     .auth-mode-tab, .social-login, .workspace-back-btn, .back-to-top,
     .jevexa-support-btn, .support-channel-pill, .footer-links a {
-        min-height: 44px;
+        min-height: 46px;
     }
     .btn { padding-top: 12px; padding-bottom: 12px; }
     .footer-links a { display: inline-flex; align-items: center; }
@@ -1617,7 +1619,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
    19. WORKSPACE TOPBAR / HEADER + BREADCRUMB
    -------------------------------------------------------------------------- */
 .tool-workspace .workspace-header, .tool-workspace .workspace-top-bar {
-    height: auto; min-height: 62px; padding: 8px 20px;
+    height: auto; min-height: 62px; padding: 6px 20px;
     background: linear-gradient(180deg, rgba(16, 21, 44, 0.88), rgba(10, 13, 30, 0.82));
     border-bottom: 1px solid var(--jv-border-soft);
     box-shadow: 0 14px 34px -24px rgba(0, 0, 0, 0.9), inset 0 -1px 0 rgba(139, 92, 246, 0.14);
@@ -1630,7 +1632,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 }
 .workspace-tool-name, .workspace-title { letter-spacing: -0.015em; }
 .jv-breadcrumb {
-    display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    display: inline-flex; align-items: center; gap: 7px; flex-wrap:nowrap;white-space:nowrap;flex:none;
     min-height: 36px; padding: 6px 13px; border-radius: 999px;
     background: rgba(18, 24, 49, 0.72); border: 1px solid var(--jv-border-soft);
     color: var(--jv-muted); font-size: 12.5px; font-weight: 600; line-height: 1.3;

@@ -14588,7 +14588,6 @@ body[data-tool-page="true"] #trust {
         width: 100%;
     }
     .launcher-tab {
-        min-height: 44px;
         flex: 1 1 120px;
         justify-content: center;
     }

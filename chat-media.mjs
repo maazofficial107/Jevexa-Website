@@ -808,6 +808,14 @@ export async function withChatMedia(attachments, bucket, apiKey, signal, generat
         throw new ChatMediaError("request_binding_mismatch", 403,
           "Attached file does not belong to this request. Please attach it again.");
       }
+      // Stored chat media is bound to one message request; a reference
+      // replayed long after upload must not be reusable indefinitely.
+      const createdMs = Date.parse(meta.createdAt || "");
+      const nowMs = Number.isFinite(context.now) ? context.now : Date.now();
+      if (Number.isFinite(createdMs) && nowMs - createdMs > 24 * 60 * 60 * 1000) {
+        throw new ChatMediaError("stored_file_expired", 410,
+          "Attached file has expired. Please attach it again.");
+      }
       const metaMime = normalizeChatMime(meta.mimeType || head.httpMetadata?.contentType || "");
       if (metaMime && metaMime !== reference.mimeType) {
         throw new ChatMediaError("unsupported_stored_media", 415, "Only stored images and PDFs can be attached to chat.");

@@ -1173,17 +1173,29 @@ function providerCostUnit(provider, model) {
 
 // Attempt tracing must never break the request path: every helper below is
 // best-effort and swallows telemetry errors.
-function beginTraceAttempt(trace, { provider, model, requestId, service, reasoning = null, search = null } = {}) {
+function beginTraceAttempt(trace, { provider, model, requestId, service, reasoning = null, search = null, pricing } = {}) {
   if (!trace) return null;
   try {
+    // pricing === null explicitly means "no verified price" (e.g. image
+    // generation): cost stays unknown/reconciliation-required instead of
+    // borrowing a text-token estimate that would understate expense.
     return beginAttempt(trace, provider, model, requestId, service,
-      providerCostUnit(provider, model), { reasoning, search });
+      pricing === undefined ? providerCostUnit(provider, model) : pricing,
+      { reasoning, search });
   } catch { return null; }
 }
 
 function finishTraceAttempt(attempt, result = {}) {
   if (!attempt) return null;
   try { return finishAttempt(attempt, result); } catch { return null; }
+}
+
+// A fallback list naming the same model twice (custom env model equal
+// to a fallback, caller-built lists) must never pay for the identical
+// provider call twice in one cascade. Order is preserved.
+function dedupeModels(models) {
+  return Array.from(new Set((Array.isArray(models) ? models : [])
+    .filter(m => typeof m === "string" && m.trim())));
 }
 
 // Emit one provider_attempt event per deduped trace row, exactly once per
@@ -1209,13 +1221,26 @@ function emitProviderAttemptEvents(trace, { requestId = "", service = "ai_chat",
         model: String(row.model || "unknown").slice(0, 80),
         outcome: row.outcome,
         httpStatus: row.httpStatus,
+        // Timestamps make log exports period-reconcilable offline
+        // (parseAttemptLogExport + reconcilePeriod); without them a
+        // row cannot be attributed to a billing period.
+        startedAt: row.startedAt,
+        finishedAt: row.finishedAt,
         durationMs: row.durationMs,
         retryReason: row.retryReason,
         reasoning: row.reasoning,
-        search: row.search,
-        queries: row.queries,
+        // Counts only: raw search queries/source URLs are user-derived
+        // content and do not belong in finance telemetry logs.
+        search: row.search ? {
+          requested: row.search.requested,
+          attempted: row.search.attempted,
+          executed: row.search.executed,
+          validResults: row.search.validResults,
+          rejected: row.search.rejected,
+          failed: row.search.failed
+        } : null,
         queryCount: row.queryCount,
-        sources: row.sources,
+        sourceCount: Array.isArray(row.sources) ? row.sources.length : 0,
         usage: row.usage,
         normalized: row.normalized,
         estimatedCostUsd: row.estimatedCostUsd,
@@ -1261,8 +1286,16 @@ function logProviderCostEvent({
   const outTok = normalized.outputTokens ?? 0;
   const sCnt = Math.max(0, Number(searchCount) || 0);
   const estCostUsd = Number(((inTok / 1e6) * unit.in + (outTok / 1e6) * unit.out + sCnt * unit.search).toFixed(6));
-  const alert = marginAlert(estCostUsd, Number(creditsCharged) || 0);
-  const attemptCount = trace ? traceSummary(trace).attemptCount : Math.max(1, Number(attempts) || 1);
+  // Margin alert must see the WHOLE request expense (every retry /
+  // fallback / failed search attempt in the trace), not only the final
+  // delivering attempt above. Unknown attempt cost => alert null
+  // (incomplete), never a false "within budget".
+  const summary = trace ? traceSummary(trace) : null;
+  const traceTotalCostUsd = summary ? summary.totalEstimatedCostUsd : null;
+  const alert = summary
+    ? marginAlert(traceTotalCostUsd, Number(creditsCharged) || 0)
+    : marginAlert(estCostUsd, Number(creditsCharged) || 0);
+  const attemptCount = summary ? summary.attemptCount : Math.max(1, Number(attempts) || 1);
   try {
     console.log(JSON.stringify({
       type: "provider_cost",
@@ -1285,7 +1318,14 @@ function logProviderCostEvent({
       fallbackUsed: Boolean(fallbackUsed),
       ...(fallbackReason ? { fallbackReason: String(fallbackReason).slice(0, 80) } : {}),
       creditsCharged: Number(creditsCharged) || 0,
+      // Final-attempt estimate (legacy field). Aggregate attempt rows
+      // OR traceTotalCostUsd for request expense — never both, and
+      // never this summary on top of provider_attempt rows.
       estCostUsd,
+      traceKnownCostUsd: summary ? summary.knownCostUsd : null,
+      traceTotalCostUsd,
+      traceUnknownCostCount: summary ? summary.unknownCostCount : null,
+      traceSearchQueries: summary ? summary.searchQueries : null,
       priceIsEstimate,
       bindingUsdPerCredit: BINDING_USD_PER_CREDIT,
       // 40%-of-binding-revenue ceiling (60% margin target); null = unknown.
@@ -2229,6 +2269,7 @@ async function executeGeminiWithFallbackTraced({
   onToken = null,
   trace = null
 }) {
+  models = dedupeModels(models);
   let lastStatus = 0;
   let lastData = null;
   let lastErrorMsg = "";
@@ -2672,6 +2713,7 @@ async function executeGroqWithFallbackTraced({
   firstByteTimeoutMs = 0,
   trace = null
 }) {
+  models = dedupeModels(models);
   let lastStatus = 0;
   let lastData = null;
   let lastErrorMsg = "";
@@ -3472,8 +3514,11 @@ async function executeGeminiImageGeneration({
   tier = "lite",
   models = getGeminiImageModelsForTier(tier),
   requestId = "gemini-image",
-  externalSignal = null
+  externalSignal = null,
+  trace = null,
+  serviceName = "ai_chat"
 }) {
+  models = dedupeModels(models);
   let lastStatus = 0;
   let lastErrorMsg = "";
 
@@ -3492,6 +3537,14 @@ async function executeGeminiImageGeneration({
     const hasNext = i < models.length - 1;
     const nextModel = models[i + 1];
     const timer = createStreamTimeoutController({ ttfbMs: 38000, idleMs: 20000, totalMs: 50000, externalSignal });
+    // Image attempts were previously untraced (cost blind spot). No
+    // verified per-image price is configured, so pricing:null keeps
+    // estimatedCostUsd unknown + reconciliationRequired, never $0.
+    const attempt = beginTraceAttempt(trace, {
+      provider: "gemini", model, requestId, service: serviceName, pricing: null
+    });
+    const finish = (outcome, extra = {}) =>
+      finishTraceAttempt(attempt, { outcome, ...extra });
 
     try {
       const response = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
@@ -3516,6 +3569,7 @@ async function executeGeminiImageGeneration({
         const candidate = data?.candidates?.[0];
         const finishReason = candidate?.finishReason;
         if (blockReason || finishReason === "SAFETY" || finishReason === "IMAGE_SAFETY" || finishReason === "PROHIBITED_CONTENT") {
+          finish("safety_blocked", { httpStatus: response.status, usage: data?.usageMetadata || null });
           return {
             ok: false,
             safetyBlocked: true,
@@ -3544,6 +3598,7 @@ async function executeGeminiImageGeneration({
           const promptTokens = data?.usageMetadata?.promptTokenCount;
           const completionTokens = data?.usageMetadata?.candidatesTokenCount;
           const thinkingTokens = Number.isInteger(data?.usageMetadata?.thoughtsTokenCount) ? data.usageMetadata.thoughtsTokenCount : 0;
+          finish("success", { httpStatus: response.status, usage: data?.usageMetadata || null });
           return {
             ok: true,
             provider: "Gemini",
@@ -3558,6 +3613,7 @@ async function executeGeminiImageGeneration({
           };
         }
 
+        finish("empty", { httpStatus: response.status, usage: data?.usageMetadata || null });
         if (hasNext) {
           console.warn(`Gemini image ${model} returned no image part, trying ${nextModel} (${requestId})`);
           continue;
@@ -3573,6 +3629,7 @@ async function executeGeminiImageGeneration({
       const errorMsg = providerFailureLabel(response.status);
       lastErrorMsg = errorMsg;
       console.error(`Gemini image ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
+      finish(`http_${response.status}`, { httpStatus: response.status, usage: data?.usageMetadata || null });
 
       if (hasNext && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
         continue;
@@ -3588,10 +3645,12 @@ async function executeGeminiImageGeneration({
     } catch (err) {
       timer.cleanup();
       if (timer.isExternalAbort()) {
+        finish("aborted");
         return { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
       }
       const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
       lastErrorMsg = isTimeout ? "timeout" : "network";
+      finish(isTimeout ? "timeout" : "network");
       console.error(`Gemini image ${model} error: ${lastErrorMsg} (${requestId})`);
       if (hasNext) continue;
       return {
@@ -3620,8 +3679,11 @@ async function executeOpenRouterImageGeneration({
   tier = "lite",
   models = getOpenRouterImageModelsForTier(tier),
   requestId = "openrouter-image",
-  externalSignal = null
+  externalSignal = null,
+  trace = null,
+  serviceName = "ai_chat"
 }) {
+  models = dedupeModels(models);
   let lastStatus = 0;
   let lastErrorMsg = "";
 
@@ -3637,6 +3699,12 @@ async function executeOpenRouterImageGeneration({
     const hasNext = i < models.length - 1;
     const nextModel = models[i + 1];
     const timer = createStreamTimeoutController({ ttfbMs: 42000, idleMs: 20000, totalMs: 55000, externalSignal });
+    const attempt = beginTraceAttempt(trace, {
+      provider: "openrouter", model: currentModel, requestId,
+      service: serviceName, pricing: null
+    });
+    const finish = (outcome, extra = {}) =>
+      finishTraceAttempt(attempt, { outcome, ...extra });
 
     try {
       const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -3662,6 +3730,7 @@ async function executeOpenRouterImageGeneration({
         const msg = choice?.message || {};
         const finishReason = String(choice?.finish_reason || "").toUpperCase();
         if (finishReason === "CONTENT_FILTER" || finishReason === "SAFETY") {
+          finish("safety_blocked", { httpStatus: response.status, usage: data?.usage || null });
           return {
             ok: false,
             safetyBlocked: true,
@@ -3716,6 +3785,7 @@ async function executeOpenRouterImageGeneration({
           const thinkingTokens = Number.isInteger(data?.usage?.completion_tokens_details?.reasoning_tokens)
             ? data.usage.completion_tokens_details.reasoning_tokens
             : (Number.isInteger(data?.usage?.reasoning_tokens) ? data.usage.reasoning_tokens : 0);
+          finish("success", { httpStatus: response.status, usage: data?.usage || null });
           return {
             ok: true,
             provider: "OpenRouter",
@@ -3730,6 +3800,7 @@ async function executeOpenRouterImageGeneration({
           };
         }
 
+        finish("empty", { httpStatus: response.status, usage: data?.usage || null });
         if (hasNext) {
           console.warn(`OpenRouter image ${currentModel} returned no image, failing over to ${nextModel} (${requestId})`);
           continue;
@@ -3745,6 +3816,7 @@ async function executeOpenRouterImageGeneration({
       const errorMsg = providerFailureLabel(response.status);
       lastErrorMsg = errorMsg;
       console.error(`OpenRouter image ${currentModel} returned ${response.status}: ${errorMsg} (${requestId})`);
+      finish(`http_${response.status}`, { httpStatus: response.status, usage: data?.usage || null });
 
       if (hasNext && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
         continue;
@@ -3759,10 +3831,12 @@ async function executeOpenRouterImageGeneration({
     } catch (err) {
       timer.cleanup();
       if (timer.isExternalAbort()) {
+        finish("aborted");
         return { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
       }
       const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
       lastErrorMsg = isTimeout ? "timeout" : "network";
+      finish(isTimeout ? "timeout" : "network");
       console.error(`OpenRouter image ${currentModel} error: ${lastErrorMsg} (${requestId})`);
       if (hasNext) continue;
       return {
@@ -5033,7 +5107,10 @@ async function handleChat(request, env, ctx) {
         code: "file_limit_exceeded"
       }, 400);
     }
-    const storedBatchBytes = storedAttachments.reduce((sum, ref) => sum + ref.sizeBytes, 0);
+    const inlineBatchBytes = parsed.attachments
+      .filter(att => !att.stored)
+      .reduce((sum, att) => sum + base64ByteLength((att.data || "").split(",")[1] || ""), 0);
+    const storedBatchBytes = storedAttachments.reduce((sum, ref) => sum + ref.sizeBytes, 0) + inlineBatchBytes;
     if (storedBatchBytes > chatBatchBytes(activePlanKey, mediaLimits)) {
       return json({ error: "Attached files exceed the total size limit for your plan.", code: "batch_size_exceeded" }, 413);
     }
@@ -5492,7 +5569,9 @@ async function handleChat(request, env, ctx) {
         tier: parsed.tier,
         models: geminiModels,
         requestId,
-        externalSignal: request.signal
+        externalSignal: request.signal,
+        trace: chatTrace,
+        serviceName: parsed.service
       });
       if (geminiImg.ok && geminiImg.imageDataUrl) {
         generatedImageResult = {
@@ -5549,7 +5628,9 @@ async function handleChat(request, env, ctx) {
         tier: parsed.tier,
         models: openRouterModels,
         requestId,
-        externalSignal: request.signal
+        externalSignal: request.signal,
+        trace: chatTrace,
+        serviceName: parsed.service
       });
       if (orImg.ok && orImg.imageDataUrl) {
         generatedImageResult = {

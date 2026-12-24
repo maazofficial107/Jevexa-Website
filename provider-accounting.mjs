@@ -33,7 +33,7 @@
  * request path except reconcilePeriod(), which is an offline/reporting
  * helper and deliberately rejects malformed financial input.
  */
-import { PLANS_TRUTH } from "./studio-truth.mjs";
+import { PLANS_TRUTH, BOOST_PACKS } from "./studio-truth.mjs";
 
 /* ------------------------------------------------------------------ */
 /* Constants                                                           */
@@ -361,7 +361,9 @@ export function normalizeUsage(provider, raw) {
  *   - Search is included only when normalized carries an explicit
  *     query count (searchQueries / queryCount / queries array);
  *     finishAttempt() adds search cost itself. Token-only callers
- *     therefore never double count search.
+ *     therefore never double count search. An explicit query count
+ *     > 0 with NO search price configured is unknown cost (null),
+ *     never a silently omitted $0 search expense.
  *   - Invalid pricing => null.
  * Result is unrounded; format at the reporting layer.
  */
@@ -405,8 +407,8 @@ export function estimateCost(normalized, pricing) {
   const searchPriceRaw = pricing.searchPerQuery ?? pricing.search;
   const queryCount = tokenOrNull(normalized.searchQueries ?? normalized.queryCount) ??
     (Array.isArray(normalized.queries) ? normalized.queries.length : null);
-  if (queryCount !== null && queryCount > 0 &&
-      searchPriceRaw !== undefined && searchPriceRaw !== null) {
+  if (queryCount !== null && queryCount > 0) {
+    if (searchPriceRaw === undefined || searchPriceRaw === null) return null;
     const searchPrice = moneyOrNull(searchPriceRaw);
     if (searchPrice === null) return null;
     cost += queryCount * searchPrice;
@@ -1201,15 +1203,45 @@ export function reconcilePeriod(attempts, invoices = [], period = {}) {
   const endMs = p.end ? Date.parse(p.end) : NaN;
   const filterByPeriod = Number.isFinite(startMs) && Number.isFinite(endMs);
   const warnings = [];
+  // Duplicate telemetry with a DIFFERENT cost/outcome is not a harmless
+  // re-emit: surface it instead of silently picking one row.
+  let duplicateConflicts = 0;
+  {
+    const firstById = new Map();
+    for (const row of rawRows) {
+      const first = firstById.get(row.attemptId);
+      if (!first) { firstById.set(row.attemptId, row); continue; }
+      const costA = moneyOrNull(first.estimatedCostUsd ?? first.costUsd);
+      const costB = moneyOrNull(row.estimatedCostUsd ?? row.costUsd);
+      if ((costA !== null && costB !== null && Math.abs(costA - costB) > 1e-9) ||
+          (first.outcome && row.outcome && first.outcome !== row.outcome &&
+           first.outcome !== "pending" && row.outcome !== "pending")) {
+        duplicateConflicts += 1;
+        warnings.push(
+          `attempt ${row.attemptId} duplicated with conflicting cost/outcome; first finished row kept`);
+      }
+    }
+  }
   let excludedCount = 0;
+  let excludedNoTimestampCount = 0;
+  const excludedIds = new Set();
   const rows = deduped.filter(row => {
     if (!filterByPeriod) return true;
     const t = Date.parse(row.startedAt);
     if (!Number.isFinite(t)) {
-      warnings.push(`attempt ${row.attemptId} has no parseable startedAt; included`);
-      return true;
+      // No timestamp => cannot attribute to this period. Including it
+      // would double count it in every period reconciliation.
+      excludedCount += 1;
+      excludedNoTimestampCount += 1;
+      excludedIds.add(row.attemptId);
+      warnings.push(`attempt ${row.attemptId} has no parseable startedAt; excluded from period`);
+      return false;
     }
-    if (t < startMs || t > endMs) { excludedCount += 1; return false; }
+    if (t < startMs || t > endMs) {
+      excludedCount += 1;
+      excludedIds.add(row.attemptId);
+      return false;
+    }
     return true;
   });
 
@@ -1218,6 +1250,8 @@ export function reconcilePeriod(attempts, invoices = [], period = {}) {
   const additional = { ai: 0, search: 0, retries: 0, files: 0,
                        infrastructure: 0, other: 0 };
   let invoiceCount = 0;
+  let excludedInvoiceCount = 0;
+  const additionalInvoices = [];
   for (const invoice of invoiceEntries(invoices)) {
     if (!isObj(invoice)) throw new Error("reconcilePeriod: malformed invoice entry");
     const amount = moneyOrNull(
@@ -1230,6 +1264,12 @@ export function reconcilePeriod(attempts, invoices = [], period = {}) {
         throw new Error(`reconcilePeriod: duplicate invoice for attempt ${invoice.attemptId}`);
       }
       if (!byId.has(invoice.attemptId)) {
+        if (excludedIds.has(invoice.attemptId)) {
+          excludedInvoiceCount += 1;
+          warnings.push(
+            `invoice for attempt ${invoice.attemptId} excluded with its out-of-period attempt`);
+          continue;
+        }
         throw new Error(`reconcilePeriod: invoice references unknown attempt ${invoice.attemptId}`);
       }
       invoiceByAttempt.set(invoice.attemptId, amount);
@@ -1238,6 +1278,12 @@ export function reconcilePeriod(attempts, invoices = [], period = {}) {
       const category = Object.hasOwn(additional, invoice.category)
         ? invoice.category : "other";
       additional[category] += amount;
+      additionalInvoices.push({
+        category, amountUsd: amount,
+        provider: typeof invoice.provider === "string" ? invoice.provider : null,
+        model: typeof invoice.model === "string" ? invoice.model : null,
+        label: typeof invoice.label === "string" ? invoice.label.slice(0, 120) : null
+      });
       invoiceCount += 1;
     } else {
       throw new Error(
@@ -1246,25 +1292,42 @@ export function reconcilePeriod(attempts, invoices = [], period = {}) {
     }
   }
 
-  const breakdowns = { byPlan: {}, byService: {}, byProvider: {}, byModel: {} };
-  const bump = (bucket, key, cost, success, unresolved) => {
+  const breakdowns = {
+    byPlan: {}, byService: {}, byProvider: {}, byModel: {}, byOutcome: {}
+  };
+  const bump = (bucket, key, facts) => {
     const k = typeof key === "string" && key ? key : "unknown";
-    bucket[k] ??= { attempts: 0, successes: 0, costUsd: 0, unresolved: 0 };
-    bucket[k].attempts += 1;
-    if (success) bucket[k].successes += 1;
-    if (cost !== null) bucket[k].costUsd += cost;
-    if (unresolved) bucket[k].unresolved += 1;
+    bucket[k] ??= {
+      attempts: 0, successes: 0, failures: 0, retries: 0,
+      costUsd: 0, estimatedCostUsd: 0, invoicedCostUsd: 0,
+      searchQueries: 0, inputTokens: 0, outputTokens: 0, unresolved: 0
+    };
+    const b = bucket[k];
+    b.attempts += 1;
+    if (facts.success) b.successes += 1; else b.failures += 1;
+    if (facts.isRetry) b.retries += 1;
+    if (facts.cost !== null) b.costUsd += facts.cost;
+    if (facts.invoiced) b.invoicedCostUsd += facts.cost ?? 0;
+    else if (facts.cost !== null) b.estimatedCostUsd += facts.cost;
+    b.searchQueries += facts.queryCount;
+    b.inputTokens += facts.inputTokens;
+    b.outputTokens += facts.outputTokens;
+    if (facts.unresolved) b.unresolved += 1;
   };
 
   let knownCostUsd = 0, estimatedCostUsd = 0, invoicedCostUsd = 0;
   let unresolvedCount = 0, successCount = 0;
   let searchCostUsd = 0, retryCostUsd = 0, searchCostUnknown = 0;
+  let searchQueries = 0, retryAttemptCount = 0;
+  let successCostUsd = 0, failureCostUsd = 0;
+  let knownInputTokens = 0, knownOutputTokens = 0;
 
   for (const row of rows) {
     const success = isSuccessRow(row);
     if (success) successCount += 1;
+    const invoiced = invoiceByAttempt.has(row.attemptId);
     let cost = null;
-    if (invoiceByAttempt.has(row.attemptId)) {
+    if (invoiced) {
       cost = invoiceByAttempt.get(row.attemptId);
       invoicedCostUsd += cost;
     } else {
@@ -1274,17 +1337,48 @@ export function reconcilePeriod(attempts, invoices = [], period = {}) {
     }
     const unresolved = cost === null;
     if (unresolved) unresolvedCount += 1;
-    else knownCostUsd += cost;
+    else {
+      knownCostUsd += cost;
+      if (success) successCostUsd += cost; else failureCostUsd += cost;
+    }
 
-    // Informational subsets of the attempt total (not additive).
+    const queryCount = tokenOrNull(row.queryCount) ??
+      (Array.isArray(row.queries) ? row.queries.length : 0);
+    searchQueries += queryCount;
+    const isRetry = (row.attemptNumber ?? 1) > 1;
+    if (isRetry) retryAttemptCount += 1;
+    const inputTokens = tokenOrNull(row.normalized?.inputTokens) ?? 0;
+    const outputTokens = tokenOrNull(row.normalized?.outputTokens) ?? 0;
+    knownInputTokens += inputTokens;
+    knownOutputTokens += outputTokens;
+
+    // Informational subsets of the attempt total (not additive). An
+    // invoiced attempt total already covers its search expense, so an
+    // unknown search split on an invoiced row is not unresolved.
     if (typeof row.searchCostUsd === "number") searchCostUsd += row.searchCostUsd;
-    else if ((tokenOrNull(row.queryCount) ?? 0) > 0) searchCostUnknown += 1;
-    if ((row.attemptNumber ?? 1) > 1 && cost !== null) retryCostUsd += cost;
+    else if (queryCount > 0 && !invoiced) searchCostUnknown += 1;
+    if (isRetry && cost !== null) retryCostUsd += cost;
 
-    bump(breakdowns.byPlan, row.plan, cost, success, unresolved);
-    bump(breakdowns.byService, row.service, cost, success, unresolved);
-    bump(breakdowns.byProvider, row.provider, cost, success, unresolved);
-    bump(breakdowns.byModel, row.model, cost, success, unresolved);
+    const facts = {
+      cost, success, unresolved, invoiced, isRetry, queryCount,
+      inputTokens, outputTokens
+    };
+    bump(breakdowns.byPlan, row.plan, facts);
+    bump(breakdowns.byService, row.service, facts);
+    bump(breakdowns.byProvider, row.provider, facts);
+    bump(breakdowns.byModel, row.model, facts);
+    bump(breakdowns.byOutcome, row.outcome, facts);
+  }
+  for (const bucket of Object.values(breakdowns)) {
+    for (const b of Object.values(bucket)) {
+      b.successRate = b.attempts > 0 ? b.successes / b.attempts : null;
+      // Null while any attempt in the bucket is unresolved: a known-only
+      // average would understate true cost per success.
+      b.costPerSuccessfulAttempt =
+        b.successes > 0 && b.unresolved === 0 ? b.costUsd / b.successes : null;
+      b.knownCostPerSuccessfulAttempt =
+        b.successes > 0 ? b.costUsd / b.successes : null;
+    }
   }
 
   const searchAdditional = moneyOrNull(p.searchExpensesAdditional) ?? 0;
@@ -1306,13 +1400,25 @@ export function reconcilePeriod(attempts, invoices = [], period = {}) {
     period: { label: p.label ?? null, start: p.start ?? null, end: p.end ?? null },
     attemptCount: rows.length,
     duplicatesRemoved,
+    duplicateConflicts,
     excludedCount,
+    excludedNoTimestampCount,
+    excludedInvoiceCount,
     successCount,
     failureCount: rows.length - successCount,
+    retryAttemptCount,
+    searchQueries,
+    successCostUsd,
+    failureCostUsd,
+    knownInputTokens,
+    knownOutputTokens,
     unresolvedCount,
     invoiceCount,
+    additionalInvoices,
     totalKnownCostUsd: knownCostUsd,
-    totalCostUsd: unresolvedCount > 0 ? null : knownCostUsd,
+    totalCostUsd: unresolvedCount > 0 || searchCostUnknown > 0
+      ? null : knownCostUsd,
+    searchCostUnknownCount: searchCostUnknown,
     estimatedCostUsd,
     invoicedCostUsd,
     searchCostUsd,          // subset of attempt total, informational
@@ -1335,5 +1441,419 @@ export function reconcilePeriod(attempts, invoices = [], period = {}) {
       "Separate search/retry expense enters only via searchExpensesAdditional/retryExpensesAdditional or period-scope additional invoices.",
       "Invoice USD replaces the attempt estimate; unresolved attempts make the margin incomplete, never healthy."
     ]
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Offline reconciliation utilities (no DB, no I/O)                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * parseAttemptLogExport(text)
+ *
+ * Parses a Cloudflare Workers log export (NDJSON, a JSON array, or
+ * log lines with a JSON object embedded) into reconcilePeriod-ready
+ * attempt rows. This is the durable-reconciliation bridge while
+ * provider_attempt events live only in Worker logs: export the logs,
+ * parse them here, reconcile against invoices — no production DB
+ * schema change required.
+ *
+ * DOUBLE-COUNT GUARD: legacy `provider_cost` summary events are
+ * counted (providerCostSummariesIgnored) but NEVER returned as
+ * attempts; attempt rows already include retry + search expense.
+ * Duplicate attemptIds are deduped (finished row wins); conflicting
+ * duplicates are reported. Raw search queries / source URLs are
+ * stripped (user-derived content); only counts are retained.
+ */
+export function parseAttemptLogExport(text) {
+  const src = typeof text === "string" ? text : "";
+  const events = [];
+  let malformedLines = 0;
+  const trimmed = src.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) events.push(...parsed);
+    } catch { malformedLines += 1; }
+  } else {
+    for (const line of src.split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t) continue;
+      let obj = null;
+      try { obj = JSON.parse(t); } catch {
+        const start = t.indexOf("{");
+        const end = t.lastIndexOf("}");
+        if (start >= 0 && end > start) {
+          try { obj = JSON.parse(t.slice(start, end + 1)); } catch { /* below */ }
+        }
+      }
+      if (isObj(obj)) events.push(obj);
+      else malformedLines += 1;
+    }
+  }
+
+  let providerCostSummariesIgnored = 0;
+  let otherEventsIgnored = 0;
+  const rawRows = [];
+  for (const event of events) {
+    // Cloudflare logpush / tail wrappers nest the message.
+    const inner = isObj(event?.message) ? event.message
+      : isObj(event?.event) ? event.event : event;
+    const type = inner?.type ?? inner?.eventType;
+    if (type === "provider_cost") { providerCostSummariesIgnored += 1; continue; }
+    if (type !== "provider_attempt") { otherEventsIgnored += 1; continue; }
+    if (!inner.attemptId) { malformedLines += 1; continue; }
+    const queryCount = tokenOrNull(inner.queryCount) ??
+      (Array.isArray(inner.queries) ? inner.queries.length : 0);
+    rawRows.push({
+      attemptId: String(inner.attemptId),
+      attemptNumber: tokenOrNull(inner.attemptNumber) ?? 1,
+      traceId: inner.traceId ?? null,
+      requestId: inner.requestId ?? null,
+      provider: typeof inner.provider === "string" ? inner.provider : "unknown",
+      model: typeof inner.model === "string" ? inner.model : "unknown",
+      service: typeof inner.service === "string" ? inner.service : "unknown",
+      plan: typeof inner.plan === "string" && inner.plan ? inner.plan : "unknown",
+      tier: typeof inner.tier === "string" ? inner.tier : null,
+      outcome: typeof inner.outcome === "string" ? inner.outcome : "unknown",
+      httpStatus: typeof inner.httpStatus === "number" ? inner.httpStatus : null,
+      startedAt: inner.startedAt ?? inner.timestamp ?? event?.timestamp ?? null,
+      finishedAt: inner.finishedAt ?? null,
+      durationMs: tokenOrNull(inner.durationMs),
+      queryCount,
+      sourceCount: tokenOrNull(inner.sourceCount) ??
+        (Array.isArray(inner.sources) ? inner.sources.length : 0),
+      normalized: isObj(inner.normalized) ? inner.normalized : null,
+      estimatedCostUsd: moneyOrNull(inner.estimatedCostUsd),
+      tokenCostUsd: moneyOrNull(inner.tokenCostUsd),
+      searchCostUsd: moneyOrNull(inner.searchCostUsd),
+      reconciliationRequired: inner.reconciliationRequired === true,
+      creditsCharged: typeof inner.creditsCharged === "number"
+        ? inner.creditsCharged : null
+    });
+  }
+
+  const { rows, duplicatesRemoved } = dedupeRows(rawRows);
+  let duplicateConflicts = 0;
+  const firstById = new Map();
+  for (const row of rawRows) {
+    const first = firstById.get(row.attemptId);
+    if (!first) { firstById.set(row.attemptId, row); continue; }
+    if (first.estimatedCostUsd !== null && row.estimatedCostUsd !== null &&
+        Math.abs(first.estimatedCostUsd - row.estimatedCostUsd) > 1e-9) {
+      duplicateConflicts += 1;
+    }
+  }
+  return {
+    attempts: rows,
+    attemptCount: rows.length,
+    duplicatesRemoved,
+    duplicateConflicts,
+    providerCostSummariesIgnored,
+    otherEventsIgnored,
+    malformedLines,
+    unknownCostCount: rows.filter(r =>
+      r.estimatedCostUsd === null &&
+      !NOT_DISPATCHED_OUTCOMES.has(r.outcome)).length
+  };
+}
+
+/** Minimal RFC-4180 CSV reader: quoted fields, "" escapes, CRLF, BOM. */
+function parseCsvRows(text) {
+  const src = String(text ?? "").replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [], field = "", inQuotes = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { field += '"'; i += 1; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ",") { row.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && src[i + 1] === "\n") i += 1;
+      row.push(field); field = "";
+      rows.push(row); row = [];
+    } else field += ch;
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ""));
+}
+
+const INVOICE_HEADER_ALIASES = Object.freeze({
+  attemptid: "attemptId", attempt_id: "attemptId", attempt: "attemptId",
+  amountusd: "amountUsd", amount_usd: "amountUsd", usd: "amountUsd",
+  costusd: "amountUsd", cost_usd: "amountUsd", cost: "amountUsd",
+  amount: "amountUsd", total: "amountUsd", totalusd: "amountUsd",
+  charge: "amountUsd", price: "amountUsd",
+  provider: "provider", model: "model", category: "category",
+  scope: "scope", additional: "additional", label: "label",
+  description: "label", date: "date", currency: "currency"
+});
+
+function parseMoneyCell(raw) {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim().replace(/^\$/, "").replace(/,/g, "");
+  if (!t || !/^-?\d+(\.\d+)?$/.test(t)) return null;
+  const value = Number(t);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * parseInvoiceCsv(text)
+ *
+ * Parses a provider invoice / expense CSV into reconcilePeriod
+ * invoice entries. Recognised headers (case/space-insensitive):
+ * attempt_id, amount_usd (aliases: usd/cost/amount/total/charge),
+ * provider, model, category, scope, additional, label, date,
+ * currency. Rows with an attempt_id replace that attempt's estimate.
+ * Rows without one must be explicit period expense: either
+ * scope=period + additional=true, or a provider/category total
+ * (treated as period-additional in its category, default "ai") —
+ * the caller must ensure such totals do not also cover attempt rows
+ * fed to the same reconciliation (double count). Bad rows are
+ * collected in `errors` with 1-based line numbers and skipped;
+ * negative or non-USD amounts are rejected, never coerced.
+ * Duplicate attempt_ids are an error (second row skipped).
+ */
+export function parseInvoiceCsv(text) {
+  const rows = parseCsvRows(text);
+  const invoices = [];
+  const errors = [];
+  if (!rows.length) return { invoices, errors: [{ line: 1, error: "empty CSV" }] };
+  const headers = rows[0].map(h =>
+    INVOICE_HEADER_ALIASES[String(h).trim().toLowerCase().replace(/[\s-]+/g, "_")] ??
+    INVOICE_HEADER_ALIASES[String(h).trim().toLowerCase().replace(/[\s_-]+/g, "")] ??
+    null);
+  if (!headers.includes("amountUsd")) {
+    return { invoices, errors: [{ line: 1, error: "no amount_usd/cost/amount column" }] };
+  }
+  const seenAttempts = new Set();
+  for (let i = 1; i < rows.length; i++) {
+    const line = i + 1;
+    const record = {};
+    headers.forEach((key, idx) => {
+      if (key) record[key] = String(rows[i][idx] ?? "").trim();
+    });
+    if (record.currency && record.currency.toUpperCase() !== "USD") {
+      errors.push({ line, error: `non-USD currency ${record.currency} not converted` });
+      continue;
+    }
+    const amountUsd = parseMoneyCell(record.amountUsd ?? "");
+    if (amountUsd === null) {
+      errors.push({ line, error: "missing/invalid/negative USD amount" });
+      continue;
+    }
+    if (record.attemptId) {
+      if (seenAttempts.has(record.attemptId)) {
+        errors.push({ line, error: `duplicate attempt_id ${record.attemptId}` });
+        continue;
+      }
+      seenAttempts.add(record.attemptId);
+      invoices.push({ attemptId: record.attemptId, amountUsd });
+      continue;
+    }
+    const explicit = record.scope?.toLowerCase() === "period" &&
+      /^(true|yes|1)$/i.test(record.additional ?? "");
+    const providerTotal = Boolean(record.provider || record.category);
+    if (!explicit && !providerTotal) {
+      errors.push({
+        line,
+        error: "row without attempt_id needs scope=period+additional=true or a provider/category total"
+      });
+      continue;
+    }
+    invoices.push({
+      scope: "period", additional: true, amountUsd,
+      category: record.category?.toLowerCase() || "ai",
+      provider: record.provider || null,
+      model: record.model || null,
+      label: record.label || null,
+      date: record.date || null
+    });
+  }
+  return { invoices, errors };
+}
+
+function csvCell(value) {
+  if (value === null || value === undefined) return "";
+  let s = typeof value === "number"
+    ? (Number.isFinite(value) ? String(value) : "")
+    : String(value);
+  // Spreadsheet formula-injection guard for text cells.
+  if (/^[=+\-@\t\r]/.test(s) && typeof value !== "number") s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/**
+ * reconciliationToCsv(result) — flat structured export of a
+ * reconcilePeriod() result: one summary row plus one row per
+ * breakdown bucket. Unknown totals stay blank, never 0.
+ */
+export function reconciliationToCsv(result) {
+  const r = isObj(result) ? result : {};
+  const lines = [[
+    "section", "key", "attempts", "successes", "failures", "retries",
+    "cost_usd", "estimated_usd", "invoiced_usd", "unresolved",
+    "search_queries", "input_tokens", "output_tokens",
+    "cost_per_successful_attempt_usd", "margin_pct", "margin_status"
+  ].join(",")];
+  lines.push([
+    "summary", r.period?.label ?? "", r.attemptCount ?? "", r.successCount ?? "",
+    r.failureCount ?? "", r.retryAttemptCount ?? "",
+    r.totalCostUsd ?? "", r.estimatedCostUsd ?? "", r.invoicedCostUsd ?? "",
+    r.unresolvedCount ?? "", r.searchQueries ?? "",
+    r.knownInputTokens ?? "", r.knownOutputTokens ?? "",
+    r.costPerSuccessfulAttempt ?? "",
+    r.margin?.marginPct ?? "", r.margin?.status ?? ""
+  ].map(csvCell).join(","));
+  for (const [section, bucket] of Object.entries(r.breakdowns ?? {})) {
+    for (const [key, b] of Object.entries(bucket ?? {})) {
+      lines.push([
+        section, key, b.attempts, b.successes, b.failures, b.retries,
+        b.unresolved > 0 ? "" : b.costUsd, b.estimatedCostUsd,
+        b.invoicedCostUsd, b.unresolved, b.searchQueries,
+        b.inputTokens, b.outputTokens, b.costPerSuccessfulAttempt ?? "", "", ""
+      ].map(csvCell).join(","));
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+/**
+ * planEconomics(options) — quantified 60%-margin options table.
+ *
+ * SIMULATION ONLY: reads current prices/credits from studio-truth and
+ * reports what WOULD have to change; it changes nothing commercial.
+ * Heavy use = 100% of monthly credits spent on the plan's most
+ * expensive included engine (Lite/Pro: Core 1x at the configured
+ * Flash-Lite estimate; Max/Ultra: Deep 8x at Gemini Carbon list),
+ * inputShare of tokens input / rest output (default 50/50).
+ * Polar fee 5% + $0.50/transaction; annual fee amortised over 12
+ * months. Excludes search, retries, images, files, infrastructure,
+ * discounts, refunds and international fees unless searchQueriesPerMonth
+ * is set (then search surcharge credits displace token credits, and
+ * provider search expense is added). Margins are therefore an upper
+ * bound for the stated usage, not a production measurement.
+ *
+ * Per plan x billing period: netRevenue, costCeiling40, heavyCostUsd,
+ * marginPct, shortfallUsd (cost above ceiling), requiredGrossPrice
+ * (per billing period), maxCreditsAtCurrentPrice (floor),
+ * requiredCostReductionPct, requiredAvgUsdPerMillionTokens,
+ * searchSurchargeCreditsFor60 (standalone, per query, using this
+ * plan/period's net revenue per credit), and the search-quota
+ * worst case within the credit balance.
+ */
+export function planEconomics(options = {}) {
+  const o = isObj(options) ? options : {};
+  const inputShare = typeof o.inputShare === "number" &&
+    o.inputShare >= 0 && o.inputShare <= 1 ? o.inputShare : 0.5;
+  const feeRate = moneyOrNull(o.polarFeeRate) ?? 0.05;
+  const feeFixed = moneyOrNull(o.polarFeeFixedUsd) ?? 0.5;
+  const searchPerQuery = moneyOrNull(o.searchPerQueryUsd) ?? 0.014;
+  const searchSurchargeCredits = moneyOrNull(o.searchSurchargeCredits) ?? 2;
+  const engines = {
+    core: { multiplier: 1, in: 0.30, out: 2.50, ...(isObj(o.corePricing) ? o.corePricing : {}) },
+    deep: { multiplier: 8, in: 4.00, out: 20.00, ...(isObj(o.deepPricing) ? o.deepPricing : {}) }
+  };
+  const avgPerMillion = e => inputShare * e.in + (1 - inputShare) * e.out;
+  const tokenCost = (credits, engine) =>
+    (credits * 1000 / engine.multiplier / 1e6) * avgPerMillion(engine);
+
+  const planEngine = { lite: "core", pro: "core", max: "deep", ultra: "deep" };
+  const plans = {};
+  for (const key of ["lite", "pro", "max", "ultra"]) {
+    const truth = PLANS_TRUTH[key];
+    const engine = engines[planEngine[key]];
+    const heavyCostUsd = tokenCost(truth.monthlyCredits, engine);
+    const quotaQueries = (truth.webSearchDailyLimit || 0) * 30;
+    const searchWorst = quotaQueries > 0 ? (() => {
+      const displaced = Math.min(
+        truth.monthlyCredits, quotaQueries * searchSurchargeCredits);
+      const queries = displaced / searchSurchargeCredits;
+      const cost = tokenCost(truth.monthlyCredits - displaced, engine) +
+        queries * searchPerQuery;
+      return { queriesPerMonth: queries, costUsd: cost };
+    })() : null;
+
+    const period = (grossPerMonth, feePerMonth, grossPerPeriod, months) => {
+      const netRevenue = grossPerMonth * (1 - feeRate) - feePerMonth;
+      const costCeiling40 = DIRECT_COST_BUDGET_FRACTION * netRevenue;
+      const requiredNetPerMonth = heavyCostUsd / DIRECT_COST_BUDGET_FRACTION;
+      return {
+        grossPerMonth, netRevenue, costCeiling40, heavyCostUsd,
+        marginPct: netRevenue > 0
+          ? ((netRevenue - heavyCostUsd) / netRevenue) * 100 : null,
+        shortfallUsd: heavyCostUsd - costCeiling40,
+        meetsTarget: heavyCostUsd <= costCeiling40,
+        requiredGrossPrice:
+          (requiredNetPerMonth * months + feeFixed) / (1 - feeRate),
+        currentGrossPrice: grossPerPeriod,
+        maxCreditsAtCurrentPrice: heavyCostUsd > 0
+          ? Math.floor(truth.monthlyCredits * costCeiling40 / heavyCostUsd)
+          : null,
+        requiredCostReductionPct: heavyCostUsd > 0
+          ? Math.max(0, (1 - costCeiling40 / heavyCostUsd) * 100) : 0,
+        requiredAvgUsdPerMillionTokens: heavyCostUsd > 0
+          ? avgPerMillion(engine) * costCeiling40 / heavyCostUsd : null,
+        currentAvgUsdPerMillionTokens: avgPerMillion(engine),
+        netUsdPerCredit: netRevenue / truth.monthlyCredits,
+        searchSurchargeCreditsFor60: netRevenue > 0
+          ? searchPerQuery /
+            (DIRECT_COST_BUDGET_FRACTION * netRevenue / truth.monthlyCredits)
+          : null,
+        searchQuotaWorstCase: searchWorst ? {
+          ...searchWorst,
+          marginPct: netRevenue > 0
+            ? ((netRevenue - searchWorst.costUsd) / netRevenue) * 100 : null
+        } : null
+      };
+    };
+
+    const monthly = period(truth.monthlyPrice, feeFixed, truth.monthlyPrice, 1);
+    const annual = period(
+      truth.annualPrice / 12, feeFixed / 12, truth.annualPrice, 12);
+    plans[key] = {
+      monthlyCredits: truth.monthlyCredits,
+      engine: planEngine[key],
+      webSearchDailyLimit: truth.webSearchDailyLimit || 0,
+      monthly, annual,
+      annualDiscountPct: truth.monthlyPrice > 0
+        ? (1 - truth.annualPrice / (12 * truth.monthlyPrice)) * 100 : null,
+      requiredAnnualDiscountPct: truth.monthlyPrice > 0
+        ? (1 - annual.requiredGrossPrice / (12 * truth.monthlyPrice)) * 100
+        : null
+    };
+  }
+
+  const boost = {};
+  for (const [key, pack] of Object.entries(BOOST_PACKS)) {
+    const gross = pack.cents / 100;
+    const netRevenue = gross * (1 - feeRate) - feeFixed;
+    const coreCost = tokenCost(pack.credits, engines.core);
+    const deepCost = tokenCost(pack.credits, engines.deep);
+    boost[key] = {
+      gross, credits: pack.credits, netRevenue,
+      costCeiling40: DIRECT_COST_BUDGET_FRACTION * netRevenue,
+      coreHeavyCostUsd: coreCost,
+      deepHeavyCostUsd: deepCost,
+      coreMarginPct: ((netRevenue - coreCost) / netRevenue) * 100,
+      deepMarginPct: ((netRevenue - deepCost) / netRevenue) * 100
+    };
+  }
+
+  return {
+    assumptions: {
+      inputShare, polarFeeRate: feeRate, polarFeeFixedUsd: feeFixed,
+      searchPerQueryUsd: searchPerQuery,
+      searchSurchargeCredits,
+      corePricing: engines.core, deepPricing: engines.deep,
+      note: "Simulation only; excludes retries/images/files/infrastructure/" +
+        "discounts/refunds/international fees. No commercial change applied."
+    },
+    plans, boost,
+    freeWelcomeCoreCostUsd: tokenCost(PLANS_TRUTH.free.welcomeCredits, engines.core)
   };
 }

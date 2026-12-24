@@ -2952,8 +2952,15 @@
                 closeTimer = null;
             }
             modal.classList.remove('open');
-            if (modal.contains(document.activeElement) && returnFocus instanceof HTMLElement) {
-                returnFocus.focus({ preventScroll: true });
+            if (modal.contains(document.activeElement)) {
+                const chatWin = document.getElementById('chatbotWindow');
+                const chatInput = document.getElementById('chatInput');
+                if (chatWin?.classList.contains('open') && chatInput
+                    && !(returnFocus instanceof HTMLElement && chatWin.contains(returnFocus))) {
+                    chatInput.focus({ preventScroll: true });
+                } else if (returnFocus instanceof HTMLElement) {
+                    returnFocus.focus({ preventScroll: true });
+                }
             }
             returnFocus = null;
             modal.setAttribute('aria-hidden', 'true');
@@ -6861,7 +6868,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r65-20261224'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r66-20261224'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

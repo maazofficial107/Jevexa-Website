@@ -611,9 +611,9 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     })()`);
     assert.equal(chatOutputState.noBubbleReceipt, true, "No .chat-credit-receipt pill must appear inside assistant message bubbles");
     assert.match(chatOutputState.dataUsed, /^2$/, "Used credits stored in data-* attribute on content element");
-    assert.match(chatOutputState.bottomStatusText, /^Core Engine\s+Used credit:\s*2\s+Remaining credit:\s*248$/);
+    assert.match(chatOutputState.bottomStatusText, /^Jevexa Core\s+Used credit:\s*2\s+Remaining credit:\s*248$/);
     assert.equal(chatOutputState.statusParts.length, 3, "Bottom credit line must render 3 distinct parts: engine, used credit, remaining credit");
-    assert.equal(chatOutputState.statusParts[0], "Core Engine");
+    assert.equal(chatOutputState.statusParts[0], "Jevexa Core");
     assert.match(chatOutputState.statusParts[1], /^Used credit:\s*2$/);
     assert.match(chatOutputState.statusParts[2], /^Remaining credit:\s*248$/);
     assert.notEqual(chatOutputState.statusGap, "0px", "Bottom credit line parts must have clean spacing gap");

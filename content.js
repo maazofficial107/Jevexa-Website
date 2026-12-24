@@ -611,7 +611,7 @@
                 }
                 receipt.dataset.usedCredits = String(used);
                 receipt.dataset.remainingCredits = String(remaining);
-                receipt.innerHTML = `<span>Core Engine   ⚡ Used credit: <strong>${used}</strong>   Remaining credit: <strong>${remaining}</strong></span>`;
+                receipt.innerHTML = `<span>Jevexa Core   ⚡ Used credit: <strong>${used}</strong>   Remaining credit: <strong>${remaining}</strong></span>`;
                 receipt.hidden = false;
                 receipt.removeAttribute('hidden');
             }
@@ -651,7 +651,7 @@
                     balanceMessage = ' Your displayed balance could not be refreshed.';
                 }
             }
-            setStatus(`Content generated. Core Engine   Used credit: ${used}   Remaining credit: ${remaining}.${balanceMessage}`, 'success');
+            setStatus(`Content generated. Jevexa Core   Used credit: ${used}   Remaining credit: ${remaining}.${balanceMessage}`, 'success');
         } catch (error) {
             clearContentProcessing();
             output.textContent = '';

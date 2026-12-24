@@ -496,7 +496,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
         ok: true,
-        tier: "Core Engine",
+        tier: "Jevexa Core",
         charged_credits: 3,
         credits_used: 3,
         remaining_credits: 9927,
@@ -591,7 +591,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assert.equal(desktopOverflow, true, "Desktop 1366x768 must have zero horizontal overflow");
 
     const assertUsedBeforeRemaining = (text, usedVal, remVal, label) => {
-      assert.match(text, new RegExp(`(?:Core Engine|Pro Engine|Deep Reasoning|Ultra Reasoning)\\s+.*Used credit:\\s*${usedVal}\\s+Remaining credit:\\s*${remVal}`), `${label}: expected <Engine> Used credit: ${usedVal} Remaining credit: ${remVal} (got "${text}")`);
+      assert.match(text, new RegExp(`(?:Jevexa Core|Jevexa Pro|Jevexa Max|Jevexa Ultra)\\s+.*Used credit:\\s*${usedVal}\\s+Remaining credit:\\s*${remVal}`), `${label}: expected <Engine> Used credit: ${usedVal} Remaining credit: ${remVal} (got "${text}")`);
       assert.ok(
         text.indexOf("Used credit:") < text.indexOf("Remaining credit:"),
         `${label}: Used credit must appear before Remaining credit (got "${text}")`
@@ -697,7 +697,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assert.ok(chatState.msgWidth > 0 && chatState.msgWidth <= 860, `Full chat message row should be <= 860px (got ${chatState.msgWidth})`);
     assert.ok(chatState.contentWidth > 0 && chatState.contentWidth <= 845, `Centered chat reading column should be <= 845px (got ${chatState.contentWidth})`);
     // Credit usage shown exclusively on bottom status bar
-    assert.match(chatState.statusText, /Core Engine/, "Bottom status bar must show engine label");
+    assert.match(chatState.statusText, /Jevexa Core/, "Bottom status bar must show engine label");
     assert.match(chatState.statusText, /Used credit/, "Bottom status bar must show used credit");
     assert.match(chatState.statusText, /Remaining credit/, "Bottom status bar must show remaining credit");
     assert.equal(chatState.copied, "Clean AI response without footer pollution.");

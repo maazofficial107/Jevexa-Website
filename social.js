@@ -627,7 +627,7 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
             window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
 
             if (statusEl) {
-                const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Core Engine') || 'Core Engine';
+                const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Jevexa Core') || 'Jevexa Core';
                 const costText = socialCharged !== null && socialRemaining !== undefined
                     ? ` (${engineLabel}   Used credit: ${socialCharged}   Remaining credit: ${socialRemaining})`
                     : (socialCharged ? ` (${engineLabel}   Used credit: ${socialCharged})` : '');

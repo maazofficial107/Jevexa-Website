@@ -656,7 +656,7 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
 
             if (statusEl) {
-                const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Core Engine') || 'Core Engine';
+                const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Jevexa Core') || 'Jevexa Core';
                 const costText = dataCharged !== null && dataRemaining !== undefined
                     ? `   ${engineLabel}   Used credit: ${dataCharged}   Remaining credit: ${dataRemaining}`
                     : (dataCharged ? `   ${engineLabel}   Used credit: ${dataCharged}` : '');

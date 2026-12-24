@@ -992,7 +992,7 @@ Due Date: Upon completion`
             window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
 
             if (statusEl) {
-                const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Core Engine') || 'Core Engine';
+                const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Jevexa Core') || 'Jevexa Core';
                 const costText = ocrCharged !== null && ocrRemaining !== undefined
                     ? ` (${engineLabel}   Used credit: ${ocrCharged}   Remaining credit: ${ocrRemaining})`
                     : (ocrCharged ? ` (${engineLabel}   Used credit: ${ocrCharged})` : '');

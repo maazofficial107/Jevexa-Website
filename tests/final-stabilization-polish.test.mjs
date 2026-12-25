@@ -393,7 +393,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
 
     assert.equal(await cdp.eval("document.querySelectorAll('[data-boost]').length"), 3);
     await cdp.eval("document.querySelector('[data-boost=mini]').click()");
-    assert.match(await cdp.eval("document.querySelector('.boost-toast').textContent"), /coming soon/);
+    assert.match(await cdp.eval("document.querySelector('.boost-toast').textContent"), /not available for purchase right now/);
     await goto(baseUrl + "/checkout?pack=standard");
     assert.equal(await cdp.eval("document.getElementById('summaryCredits').textContent"), "2,000 credits");
     assert.equal(await cdp.eval("document.getElementById('summaryTotalPrice').textContent"), "$10.00");

@@ -149,7 +149,8 @@
 .mk-btn-primary{background:var(--grad);border:none;color:#fff}
 .mk-btn-small{padding:6px 12px;min-height:34px;font-size:13px;border-radius:9px}
 .mk-nav{position:sticky;top:63px;z-index:39;background:rgba(7,9,22,.94);border-bottom:1px solid var(--border)}
-.mk-nav-in{display:flex;gap:4px;overflow-x:auto;padding-top:8px;padding-bottom:8px;scrollbar-width:thin}
+.mk-nav-in{display:flex;gap:4px;overflow-x:auto;padding-top:8px;padding-bottom:8px;scrollbar-width:none;-ms-overflow-style:none}
+.mk-nav-in::-webkit-scrollbar{display:none;width:0;height:0}
 .mk-nav a{white-space:nowrap;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;padding:7px 11px;border-radius:999px;border:1px solid transparent}
 .mk-nav a:hover{color:var(--text);border-color:var(--border)}
 .mk section{padding:44px 0 8px;scroll-margin-top:130px}

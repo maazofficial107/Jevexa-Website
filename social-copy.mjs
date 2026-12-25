@@ -195,7 +195,7 @@ export function extractSocialCues(topic = '') {
         'september', 'october', 'november', 'december',
         'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
         'opens', 'open', 'opening', 'closes', 'closing', 'starts', 'starting', 'ends',
-        'rs', 'pkr', 'usd', 'am', 'pm', 'per', 'each', 'only', 'just',
+        'rs', 'pkr', 'usd', 'am', 'pm', 'per', 'each', 'only', 'just', 'free', 'first', 'visitor', 'visitors', 'samples', 'sample',
         ...BANNED_META_HASHTAGS,
         ...constraints.terms.flatMap(term => term.split(' '))
     ]);

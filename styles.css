@@ -1023,31 +1023,7 @@ section { padding: 100px 0; position: relative; }
 .price-features li.disabled i { color: #94a3b8; }
 .price-card .btn { margin-top: auto; }
 
-/* Reviews */
-.reviews-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 24px;
-}
-.review-card {
-    padding: 28px; position: relative; overflow: hidden;
-    transition: transform 0.4s, box-shadow 0.4s;
-}
-.review-card:hover { transform: translateY(-8px); box-shadow: 0 20px 50px rgba(139,92,246,0.2); }
-.review-header {
-    display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;
-}
-.reviewer { display: flex; align-items: center; gap: 12px; }
-.avatar {
-    width: 44px; height: 44px; border-radius: 12px;
-    display: flex; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 14px; color: #fff;
-}
-.reviewer h3 { font-size: 15px; font-weight: 700; }
-.reviewer span { font-size: 12px; color: var(--text-muted); }
-.verified { font-size: 12px; color: var(--cyan); display: flex; align-items: center; gap: 4px; }
-.stars { color: var(--gold); font-size: 13px; margin-bottom: 12px; letter-spacing: 2px; }
-.review-card p { font-size: 14px; color: var(--text-muted); line-height: 1.65; margin-bottom: 12px; }
-.review-date { font-size: 12px; color: #666; }
-
+/* r71: dead reviews CSS removed (no testimonials markup; bundle budget). */
 /* FAQ */
 .faq-list { max-width: 750px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
 .faq-item {
@@ -1635,7 +1611,6 @@ section { padding: 100px 0; position: relative; }
     .status-top-right { top: 0; right: 0; }
     .status-bottom-right { bottom: 5%; right: 0; }
     .features-grid { grid-template-columns: 1fr; }
-    .reviews-grid { grid-template-columns: 1fr; }
     .form-row { grid-template-columns: 1fr; }
     .chatbot-window { width: 100%; right: 0; }
     .footer-top { flex-direction: column; }
@@ -2838,9 +2813,7 @@ body {
     html { scroll-behavior: auto; }
     .jevexa-support-btn { transition: none; }
     .jevexa-support-btn:hover { transform: none; }
-    .trust-marquee .marquee-track { width: 100%; animation: none; }
     .trust-marquee .marquee-content { width: 100%; padding-right: 0; flex-wrap: wrap; justify-content: center; gap: 16px 24px; }
-    .trust-marquee .marquee-duplicate { display: none; }
     .type-cursor { display: none; }
     *,
     *::before,
@@ -2861,9 +2834,7 @@ html.jevexa-reduce-motion *::after {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
 }
-html.jevexa-reduce-motion .trust-marquee .marquee-track { width: 100%; animation: none; }
 html.jevexa-reduce-motion .trust-marquee .marquee-content { width: 100%; padding-right: 0; flex-wrap: wrap; justify-content: center; gap: 16px 24px; }
-html.jevexa-reduce-motion .trust-marquee .marquee-duplicate { display: none; }
 html.jevexa-reduce-motion .type-cursor { display: none; }
 
 /* Settings select colors */

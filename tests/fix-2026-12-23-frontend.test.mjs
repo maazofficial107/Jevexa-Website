@@ -165,7 +165,7 @@ test("FIX5a: sitemap core pages refreshed, blog dates not fabricated", () => {
     assert.ok(m, `sitemap entry for ${loc}`);
     return m[1];
   };
-  assert.equal(lastmod("https://jevexaai.com/"), "2026-12-24");
+  assert.equal(lastmod("https://jevexaai.com/"), "2026-12-25"); // r71 homepage update
   assert.equal(lastmod("https://jevexaai.com/pricing"), "2026-12-24");
   for (const tool of ["ai-chatbot", "content-generator", "ocr-extractor", "social-media-assistant",
     "business-analytics", "team-admin", "workflow-automation", "data-management", "mini-crm", "outreach-generator"]) {

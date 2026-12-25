@@ -6,7 +6,7 @@ const flagship = readFileSync(new URL("../flagship-anim.css", import.meta.url), 
 
 test("hero panel is a credit wallet visual, not duplicate tool-name pills", () => {
   assert.match(index, /class="flagship-preview glass jv-wallet"/);
-  assert.match(index, /jv-wallet-ring-num">100</);
+  assert.match(index, /jv-wallet-ring-num">1</); // r71: 100-credit claim only in hero CTA
   assert.ok(!index.includes("jv-wallet-plans"), "plan boxes removed from hero (detail lives in Pricing)");
   assert.match(index, /Paid plans go up to <strong>15,000 credits\/month<\/strong>/);
   assert.ok(!index.includes("flagship-preview-links"), "tool-name pills removed");
@@ -20,5 +20,5 @@ test("repeated hero claims appear once in their best place", () => {
   assert.equal((hero.match(/10 AI Tools/g) || []).length, 1, "10 AI Tools once in hero (badge)");
   assert.ok(!hero.includes("100 Free Credits"), "telemetry no longer repeats credits claim");
   assert.ok(!index.includes("10 AI TOOLS • 6 GUEST OPEN"), "launcher pill deduped");
-  assert.ok(index.includes("r70-20261225"));
+  assert.ok(index.includes("r71-20261225"));
 });

@@ -276,6 +276,24 @@
     void syncGuestContentBanner();
     window.addEventListener('jevexa:auth-changed', () => { void syncGuestContentBanner(); });
 
+    // Every error path that tells the user to retry must show a real Retry
+    // button; the brief stays in the form so nothing typed is lost.
+    function showContentRetry() {
+        let retryContainer = document.getElementById('contentRetryAction');
+        if (!retryContainer && output?.parentNode) {
+            retryContainer = document.createElement('div');
+            retryContainer.id = 'contentRetryAction';
+            retryContainer.className = 'content-retry-action';
+            retryContainer.innerHTML = '<button type="button" class="btn btn-secondary retry-btn"><i class="fas fa-rotate-right"></i> Retry Generation</button>';
+            output.parentNode.insertBefore(retryContainer, output.nextSibling);
+            bindSafe(retryContainer.querySelector('button'), 'click', () => {
+                retryContainer.remove();
+                form.dispatchEvent(new Event('submit', { cancelable: true }));
+            });
+        }
+        return retryContainer;
+    }
+
     bindSafe(form, 'submit', async event => {
         event.preventDefault();
         if (requestInFlight) return;
@@ -411,7 +429,8 @@
                 );
             } catch (err) {
                 clearContentProcessing();
-                setStatus(err?.name === 'AbortError' ? 'Request timed out. Please try again.' : (err?.message || 'Could not generate guest preview.'), 'error');
+                setStatus(err?.name === 'AbortError' ? 'Request timed out. Your brief is kept above — press Retry to try again.' : (err?.message || 'Could not generate guest preview.'), 'error');
+                showContentRetry();
             } finally {
                 clearTimeout(guestTimer);
                 requestInFlight = false;
@@ -663,18 +682,7 @@
                 ? 'The content request timed out. Please check your network and try again.'
                 : (error?.message || 'The content request could not be completed.');
             setStatus(`${msg} Reference: ${requestId}`, 'error');
-            let retryContainer = document.getElementById('contentRetryAction');
-            if (!retryContainer && output?.parentNode) {
-                retryContainer = document.createElement('div');
-                retryContainer.id = 'contentRetryAction';
-                retryContainer.className = 'content-retry-action';
-                retryContainer.innerHTML = '<button type="button" class="btn btn-secondary retry-btn"><i class="fas fa-rotate-right"></i> Retry Generation</button>';
-                output.parentNode.insertBefore(retryContainer, output.nextSibling);
-                bindSafe(retryContainer.querySelector('button'), 'click', () => {
-                    retryContainer.remove();
-                    form.dispatchEvent(new Event('submit', { cancelable: true }));
-                });
-            }
+            showContentRetry();
         } finally {
             clearContentProcessing();
             requestInFlight = false;

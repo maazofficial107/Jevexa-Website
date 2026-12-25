@@ -129,7 +129,7 @@ test("Checkout Switch Plan and Remove Boost Pack controls transition cleanly bet
   assert.equal(h.nodes.summaryResetPolicyItem.hidden, true);
   assert.equal(h.nodes.summaryBoostRulesItem.hidden, false);
   assert.match(h.nodes.summaryBoostRulesText.textContent, /One-time payment.*no auto-renewal.*spent after plan credits/i);
-  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Coming soon");
+  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Checkout unavailable");
   assert.equal(h.nodes.checkoutProceedBtn.disabled, true);
 
   // Toggle Switch Plan open & close with Escape

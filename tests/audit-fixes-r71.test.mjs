@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+
+test('r71: content guest error shows a real Retry button, brief kept', () => {
+  const src = read('content.js');
+  assert.match(src, /function showContentRetry\(\)/);
+  // Guest catch and signed-in catch both use the shared helper.
+  assert.ok((src.match(/showContentRetry\(\);/g) || []).length >= 2);
+  assert.match(src, /Your brief is kept above — press Retry/);
+  assert.match(src, /Retry Generation/);
+});
+
+test('r71: guest-tries pill cannot shrink or clip its number', () => {
+  const css = read('flagship.css');
+  assert.match(css, /\.workspace-credits-badge\{flex:0 0 auto;white-space:nowrap;overflow:visible\}/);
+  assert.match(css, /\.tool-workspace \.workspace-header,\.tool-workspace \.workspace-top-bar\{flex-wrap:wrap/);
+});
+
+test('r71: social sample draft is labelled until user generates', () => {
+  const social = read('social.js');
+  const index = read('index.html');
+  assert.match(social, /is_sample: true/);
+  assert.match(social, /socialSampleBadge/);
+  assert.match(social, /sampleBadge\.hidden = data\.is_sample !== true/);
+  assert.match(index, /id="socialSampleBadge"[^>]*>Sample draft/);
+});
+
+test('r71: social fallback names concrete facts, hashtags spaced', () => {
+  const social = read('social.js');
+  assert.match(social, /firstCountMatch/);
+  assert.match(social, /• Free:/);
+  assert.match(social, /announcementOpener/);
+  const css = read('flagship.css');
+  assert.match(css, /#socialHashtags\{display:inline-flex;flex-wrap:wrap;gap:6px/);
+});
+
+test('r71: signup submit reachable on short viewports', () => {
+  const css = read('flagship.css');
+  assert.match(css, /\.login-submit\{position:sticky;bottom:0/);
+  assert.match(css, /@media\(max-height:980px\)/);
+  assert.match(css, /@media\(max-height:820px\)/);
+});
+
+test('r71: media-kit section nav has no visible horizontal scrollbar', () => {
+  const mk = read('media-kit.html');
+  assert.match(mk, /\.mk-nav-in\{[^}]*scrollbar-width:none/);
+  assert.match(mk, /\.mk-nav-in::-webkit-scrollbar\{display:none/);
+});
+
+test('r71: homepage claims deduped, prices/credits unchanged', () => {
+  const index = read('index.html');
+  assert.doesNotMatch(index, /<span class="telemetry-item">One Wallet<\/span>/);
+  assert.doesNotMatch(index, /free welcome<br>credits/);
+  assert.match(index, /Sign Up Free — 100 Credits/);
+  assert.match(index, /10 AI Tools/);
+  assert.match(index, /6 Guest Open \+ 4 Free Sign-In/);
+});
+
+test('r71: plain login/signup clears stale checkout intent', () => {
+  const script = read('script.js');
+  assert.match(script, /plainAuthEntry/);
+  assert.match(script, /localStorage\.removeItem\('jevexa_resume_checkout'\)/);
+  // Checkout flow still stores intent from the ?checkout= param.
+  assert.match(script, /localStorage\.setItem\('jevexa_resume_checkout', checkoutFromUrl\)/);
+});
+
+test('r71: CI workflow present and runs the test suite', () => {
+  const ci = read('.github/workflows/ci.yml');
+  assert.match(ci, /name: CI/);
+  assert.match(ci, /npm test/);
+  assert.match(ci, /actions\/checkout@v4/);
+});
+
+test('r71: homepage SEO meta/canonical/OG/structured data', () => {
+  const index = read('index.html');
+  assert.match(index, /AI automation tools workspace/);
+  assert.match(index, /<link rel="canonical" href="https:\/\/jevexaai\.com\/">/);
+  assert.match(index, /property="og:title"/);
+  assert.match(index, /"@type": "ItemList"/);
+  assert.match(index, /tools\/ai-chatbot/);
+});
+
+test('r71: boost/checkout unready state is honest, not "coming soon"', () => {
+  assert.doesNotMatch(read('boost.js'), /coming soon/i);
+  assert.doesNotMatch(read('checkout.js'), /coming soon/i);
+  assert.match(read('boost.js'), /not available for purchase right now/);
+  assert.match(read('checkout.js'), /Checkout unavailable/);
+  // Ready path still proceeds to Polar.
+  assert.match(read('checkout.js'), /Continue to Polar/);
+});
+
+test('r71: asset version bumped', () => {
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r71-20261225"/);
+  assert.match(read('index.html'), /r71-20261225/);
+});

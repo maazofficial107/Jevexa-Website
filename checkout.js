@@ -142,7 +142,7 @@
                     button.setAttribute('aria-disabled', String(button.disabled));
                     button.hidden = false;
                     button.style.display = 'inline-flex';
-                    button.textContent = !ready ? 'Coming soon' : busy ? 'Opening Polar…' : hasSession === false ? 'Sign in / create account to continue' : 'Continue to Polar';
+                    button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Sign in / create account to continue' : 'Continue to Polar';
                     free.hidden = true;
                     free.style.display = 'none';
                     return;
@@ -348,7 +348,7 @@
                     else if (!access) show('Sign in to continue with this plan.');
                 }).catch(() => show('Could not restore sign-in. Please try again.'));
             }
-            if (!ready && !invalidPack) show(pack ? 'This Boost pack is coming soon.' : 'Paid checkout is unavailable. You can still start free or contact support@jevexaai.com.');
+            if (!ready && !invalidPack) show(pack ? 'This Boost pack is not available for purchase right now. Your current plan and credits are unchanged — contact support@jevexaai.com for help.' : 'Paid checkout is unavailable right now. You can still start free or contact support@jevexaai.com.');
             if (params.get('payment') === 'cancelled') {
                 show('You returned from Polar. Check your wallet before retrying.');
                 track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'cancelled' });

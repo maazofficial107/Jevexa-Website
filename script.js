@@ -616,7 +616,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r70-20261225';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r71-20261225';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -654,6 +654,22 @@ async function authCaptchaOptions() {
 
 const checkoutPattern = /^(?:(lite|pro|max|ultra):(monthly|annual)|pack:(mini|standard|power))$/;
 let checkoutFromUrl = new URLSearchParams(location.search).get('checkout');
+// A plain /login or /signup visit (no checkout param, no auth callback) is a
+// fresh sign-in, not a checkout resume: clear any stale stored intent so an
+// old plan summary never surprises the user. The real checkout flow arrives
+// with ?checkout=... and email/OAuth callbacks carry their own params, so
+// plan preservation through signup/verification is unaffected.
+const plainAuthEntry = /^\/(login|signup)$/.test(location.pathname)
+    && !checkoutPattern.test(checkoutFromUrl)
+    && !/[?&#](code|access_token|refresh_token|type)=/.test(location.search + location.hash);
+if (plainAuthEntry) {
+    checkoutFromUrl = null;
+    try { sessionStorage.removeItem('jevexa_resume_checkout'); } catch {}
+    try {
+        localStorage.removeItem('jevexa_resume_checkout');
+        localStorage.removeItem('jevexa_resume_checkout_ts');
+    } catch {}
+}
 if (checkoutPattern.test(checkoutFromUrl)) {
     try { sessionStorage.setItem('jevexa_resume_checkout', checkoutFromUrl); } catch {}
     try {
@@ -5614,14 +5630,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r70-20261225', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r70-20261225', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r70-20261225', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r70-20261225', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r70-20261225', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r70-20261225', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r70-20261225', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r70-20261225', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -5800,7 +5816,7 @@ const JEVEXA_PLANS = {
             if (canonicalTag) canonicalTag.setAttribute('href', canonicalUrl);
         } else if (normalizedRoute === '/' || !normalizedRoute) {
             const rootTitle = 'JEVEXA | AI Automation Tools & Workflow Studio';
-            const rootDesc = 'JEVEXA AI gives businesses and teams 10 AI automation tools — chat, content, OCR, social, analytics and workflows. Try 6 free.';
+            const rootDesc = 'JEVEXA AI automation tools workspace: 10 tools for chat, content, OCR, social, analytics and workflows. Try 6 free, no coding.';
             const rootUrl = 'https://jevexaai.com/';
             document.title = 'JEVEXA | AI Automation Tools & Workflow Studio';
             setMetaContent('meta[name="description"]', rootDesc);

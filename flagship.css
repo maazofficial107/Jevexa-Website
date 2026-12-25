@@ -2664,3 +2664,17 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
  .tilt-card,.showcase-card,.guide-card-mini{transition:none}
 }
 @media(prefers-reduced-motion:reduce){.pricing-card,.price-card,.boost-card{transition:none}.pricing-card:hover,.price-card:hover,.boost-card:hover{transform:none}}
+
+/* r71 audit fixes */
+.workspace-credits-badge{flex:0 0 auto;white-space:nowrap;overflow:visible}
+.workspace-header-right,.workspace-top-right{flex:0 0 auto;min-width:max-content}
+.tool-workspace .workspace-header,.tool-workspace .workspace-top-bar{flex-wrap:wrap;height:auto}
+.workspace-title-info,.workspace-title-group{min-width:0}
+.social-sample-badge{display:inline-flex;padding:4px 10px;border-radius:999px;border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.12);color:#fcd34d;font-size:11.5px;font-weight:700}
+.social-sample-badge[hidden]{display:none!important}
+#socialHashtags{display:inline-flex;flex-wrap:wrap;gap:6px}
+.login-box{max-height:calc(100dvh - 24px)}
+.login-submit{position:sticky;bottom:0;z-index:2}
+@media(max-height:980px){.login-visual{padding:22px}.login-visual h2{font-size:1.7rem;margin:12px 0 6px}.login-features{gap:10px}.login-feature{padding:10px 12px}.login-form-area{padding:20px}.social-login{padding:10px}.login-input-wrapper{margin-bottom:10px}}
+@media(max-height:820px){.login-visual-text,.login-stats,.login-feature:nth-child(n+3){display:none}}
+@media(max-width:640px){.workspace-header-right,.workspace-top-right{min-width:0}}

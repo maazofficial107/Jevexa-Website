@@ -186,6 +186,9 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
     }
 
     const DEFAULT_POST = {
+        // Pre-filled preview only: always labelled "Sample" in the UI until
+        // the user generates their own draft.
+        is_sample: true,
         platform: 'linkedin',
         platform_limit: 3000,
         post_body: `Launching an AI tool stack should accelerate your team, not create more friction.\n\nMost businesses make the mistake of stitching together 6 different subscriptions with fragmented billing.\n\nHere is how we solved it with JEVEXA:\n1. 10 specialized tools in 1 studio\n2. Unified credit wallet with zero per-seat fees\n3. Multi-provider AI routing with automatic fallbacks\n\nWhat is the #1 tool in your stack that still requires too much manual work?`,
@@ -265,19 +268,38 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         const sentence = (t) => /[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`;
         const topicSentence = sentence(capTopic);
 
+        // Pull the concrete facts out of the brief so hooks and detail
+        // bullets can name them instead of repeating the whole sentence.
+        // Facts are copied verbatim; nothing is invented.
+        const timeMatch = cleanTopic.match(/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/i);
+        const timePhrase = timeMatch ? timeMatch[0].replace(/\s+/g, '').toLowerCase() : '';
+        const firstCountMatch = cleanTopic.match(/\bfirst\s+(\d+)\s+([a-z]+)/i);
+        const freeMatch = cleanTopic.match(/\bfree\s+([a-z][a-z\s]{2,40}?)(?=\s+for\b|[.,;!?]|$)/i);
+        const priceMatch = cleanTopic.match(/(?:Rs\.?|PKR|[$€£])\s*[\d,]+(?:\.\d+)?/i);
+        const opensMatch = cleanTopic.match(/\bopens?\b/i);
+        const whenPhrase = [cues.dayPhrase, timePhrase ? `at ${timePhrase}` : ''].filter(Boolean).join(' ');
+        const freePhrase = freeMatch ? `free ${freeMatch[1].trim()}` : '';
+        const firstPhrase = firstCountMatch ? `first ${firstCountMatch[1]} ${firstCountMatch[2]}` : '';
+
         const hookList = [
             {
-                text: cues.dayPhrase && cues.location
-                    ? `${cues.dayPhrase} in ${cues.location}: ${topicSentence}`
-                    : topicSentence,
+                text: whenPhrase && freePhrase
+                    ? `${whenPhrase} — ${freePhrase}${firstPhrase ? ` for the ${firstPhrase}` : ''}.`
+                    : whenPhrase
+                        ? `${whenPhrase}: ${topicSnippet} — see you there.`
+                        : cues.dayPhrase && cues.location
+                            ? `${cues.dayPhrase} in ${cues.location}: ${topicSentence}`
+                            : topicSentence,
                 label: 'Direct Announcement'
             },
             {
-                text: cues.audience
-                    ? `${capitalizeSentence(cues.audience)}${cues.location ? ` in ${cues.location}` : ''} — this one is for you.`
-                    : (cues.location
-                        ? `${cues.location}, take note: ${topicSnippet} — details below.`
-                        : `Worth a look: ${topicSnippet} — details below.`),
+                text: firstPhrase && freePhrase
+                    ? `Be one of the ${firstPhrase} — ${freePhrase} ${whenPhrase ? `(${whenPhrase})` : 'on the day'}.`
+                    : cues.audience
+                        ? `${capitalizeSentence(cues.audience)}${cues.location ? ` in ${cues.location}` : ''} — this one is for you.`
+                        : (cues.location
+                            ? `${cues.location}, take note: ${topicSnippet} — details below.`
+                            : `Worth a look: ${topicSnippet} — details below.`),
                 label: 'Audience Focus'
             },
             {
@@ -293,10 +315,18 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         ];
 
         const detailBullets = [];
-        if (cues.location) detailBullets.push(`• ${cues.location}`);
-        if (cues.dayPhrase) detailBullets.push(`• ${cues.dayPhrase}`);
+        if (whenPhrase) detailBullets.push(`• When: ${whenPhrase}`);
+        if (cues.location) detailBullets.push(`• Where: ${cues.location}`);
+        if (freePhrase) detailBullets.push(`• Free: ${freePhrase}${firstPhrase ? ` for the ${firstPhrase}` : ''}`);
+        if (priceMatch) detailBullets.push(`• Price: ${priceMatch[0].replace(/\s+/g, ' ')}`);
         if (cues.audience) detailBullets.push(`• For ${cues.audience}`);
         if (!detailBullets.length) detailBullets.push(`• ${topicSnippet}`);
+
+        // Announcement-style opener for opening/launch briefs so the draft
+        // reads like a post, not a copy of the brief. Facts stay verbatim.
+        const announcementOpener = opensMatch && whenPhrase
+            ? `${whenPhrase} — we open our doors${cues.location ? ` in ${cues.location}` : ''}!`
+            : '';
 
         // Framing varies by variant/tone/goal; the user's own wording above
         // stays intact and no offer, metric, or brand line is added.
@@ -329,21 +359,27 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
             bestTime = 'Tue & Thu late morning (audience local time)';
         } else if (normPlatform === 'facebook') {
             platformLimit = 2500;
-            postBody = `${leadIn}${topicSentence}\n\n${detailBlock}\n\n${normCta}`;
+            postBody = announcementOpener
+                ? `${announcementOpener}\n\n${topicSentence}\n\n${detailBlock}\n\n${normCta}`
+                : `${leadIn}${topicSentence}\n\n${detailBlock}\n\n${normCta}`;
             bestTime = 'Mid-week early afternoon (audience local time)';
         } else if (normPlatform === 'instagram') {
             platformLimit = 2200;
-            const opener = cues.noEmojis
-                ? topicSentence
-                : isCasual
-                    ? `${['✨', '🌿', '📸'][variant]} ${sentence(capTopic).replace(/\.$/, '!')}`
-                    : `📣 ${topicSentence}`;
+            const opener = announcementOpener
+                ? `${cues.noEmojis ? '' : '🎉 '}${announcementOpener}\n\n${topicSentence}`
+                : cues.noEmojis
+                    ? topicSentence
+                    : isCasual
+                        ? `${['✨', '🌿', '📸'][variant]} ${sentence(capTopic).replace(/\.$/, '!')}`
+                        : `📣 ${topicSentence}`;
             postBody = `${opener}\n\n${detailBullets.join('\n')}\n\n${cues.noEmojis ? '' : '💬 '}${normCta}`;
             bestTime = 'Mid-week early evening (audience local time)';
         } else {
-            postBody = variant === 2
-                ? `${leadIn}${topicSentence}\n\n${normCta}`
-                : `${leadIn}${topicSentence}\n\n${detailBlock}\n\n${normCta}`;
+            postBody = announcementOpener
+                ? `${announcementOpener}\n\n${topicSentence}\n\n${detailBlock}\n\n${normCta}`
+                : variant === 2
+                    ? `${leadIn}${topicSentence}\n\n${normCta}`
+                    : `${leadIn}${topicSentence}\n\n${detailBlock}\n\n${normCta}`;
             bestTime = 'Tuesday mid-morning (audience local time)';
         }
 
@@ -420,6 +456,8 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         const data = stripInjectedPromo(rawData);
         state.currentPost = data;
         if (previewContainer) previewContainer.hidden = false;
+        const sampleBadge = document.getElementById('socialSampleBadge');
+        if (sampleBadge) sampleBadge.hidden = data.is_sample !== true;
 
         // Render Hooks
         if (hooksContainer) {

@@ -703,6 +703,8 @@ const chatBurstRequests = new Map();
 const fetchUrlRequests = new Map();
 const crmScoreRequests = new Map();
 const guestRequests = new Map();
+const meteredUserRequests = new Map();
+let healthCache = { at: 0, payload: null };
 const CONTENT_MAX_TOKENS = { short: 300, medium: 700, long: 1200 };
 const CONTENT_TYPES = ["blog", "caption", "email", "product", "social"];
 const CONTENT_TONES = ["professional", "friendly", "casual", "persuasive"];
@@ -1107,11 +1109,11 @@ async function enforceFeatureQuota(cfg, userId, serviceKey, limit, {
     const [txRes, holdRes] = await Promise.all([
       sbRequest(
         cfg,
-        `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(userId)}&type=eq.usage&service=eq.${encodeURIComponent(serviceKey)}&created_at=gte.${encodeURIComponent(sinceIso)}`
+        `/rest/v1/credit_transactions?select=id&user_id=eq.${encodeURIComponent(userId)}&type=eq.usage&service=eq.${encodeURIComponent(serviceKey)}&created_at=gte.${encodeURIComponent(sinceIso)}&limit=${safeLimit + 1}`
       ),
       sbRequest(
         cfg,
-        `/rest/v1/credit_reservations?select=id&user_id=eq.${encodeURIComponent(userId)}&status=eq.reserved&service=eq.${encodeURIComponent(serviceKey)}&created_at=gte.${encodeURIComponent(sinceIso)}`
+        `/rest/v1/credit_reservations?select=id&user_id=eq.${encodeURIComponent(userId)}&status=eq.reserved&service=eq.${encodeURIComponent(serviceKey)}&created_at=gte.${encodeURIComponent(sinceIso)}&limit=${safeLimit + 1}`
       )
     ]);
     const [txRows, holdRows] = await Promise.all([readJsonResponse(txRes), readJsonResponse(holdRes)]);
@@ -1142,6 +1144,14 @@ async function enforceFeatureQuota(cfg, userId, serviceKey, limit, {
     limit: safeLimit,
     error: `Could not verify your ${label} quota ${windowLabel}. Please retry shortly.`
   };
+}
+
+async function releaseFeatureQuotaClaim(cfg, userId, quota) {
+  const claimId = quota?.claimId;
+  if (!claimId) return;
+  try {
+    await callCreditRpc(cfg, "jevexa_feature_quota_release", { p_user_id: userId, p_claim_id: claimId });
+  } catch (_) { /* migration 20261225000200 not applied yet: claim expires from counting after 5 minutes */ }
 }
 
 // ME-15: Non-PII estimated provider USD cost / margin logging hook.
@@ -6679,6 +6689,7 @@ async function handleContent(request, env, ctx) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before generating content." }, 401);
+  if (!await allowMeteredUserRequest(env, "content", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
@@ -8573,6 +8584,7 @@ async function handleOutreachGenerate(request, env, ctx) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before generating outreach sequences." }, 401);
+  if (!await allowMeteredUserRequest(env, "outreach", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
   const ownershipError = await checkOwnedLead(cfg, user.id, parsed.lead_id);
   if (ownershipError) return ownershipError;
 
@@ -9814,6 +9826,7 @@ async function handleOcrExtract(request, env, ctx) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before extracting document data." }, 401);
+  if (!await allowMeteredUserRequest(env, "ocr", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
 
   const userTier = await getUserAccountTier(user.id, cfg);
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
@@ -9840,6 +9853,7 @@ async function handleOcrExtract(request, env, ctx) {
   // Support extracting OCR from an already-uploaded R2 file (verified owner prefix)
   if (!parsed.inlineFilePart && parsed.fileId) {
     if (!env?.FILES_BUCKET) {
+      await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota);
       return json({ error: "File storage is not configured.", code: "storage_not_configured" }, 503);
     }
     const found = await getUserFileObject({
@@ -10075,6 +10089,7 @@ async function handleSocialGenerate(request, env, ctx) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before generating social posts." }, 401);
+  if (!await allowMeteredUserRequest(env, "social", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
 
   const userTier = await getUserAccountTier(user.id, cfg);
   const socialCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
@@ -10275,6 +10290,7 @@ async function handleAnalyticsReport(request, env, ctx) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before generating analytics reports." }, 401);
+  if (!await allowMeteredUserRequest(env, "analytics", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
 
   const userTier = await getUserAccountTier(user.id, cfg);
   const analyticsCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
@@ -10475,7 +10491,7 @@ function isBlockedSsrfHost(urlObj) {
   if (!urlObj) return true;
   if (urlObj.protocol !== "http:" && urlObj.protocol !== "https:") return true;
   if (urlObj.username || urlObj.password) return true;
-  const host = String(urlObj.hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const host = String(urlObj.hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!host) return true;
   if (
     host === "localhost" ||
@@ -10537,7 +10553,7 @@ function isBlockedSsrfHost(urlObj) {
 async function fetchPublicUrlCapped(initialUrl, { headers, signal, maxBytes }) {
   let current = new URL(initialUrl);
   for (let hop = 0; hop <= 3; hop++) {
-    if (!/^https?:$/.test(current.protocol) || isBlockedSsrfHost(current)) {
+    if (current.protocol !== "https:" || (current.port && current.port !== "443") || isBlockedSsrfHost(current)) {
       throw Object.assign(new Error("Blocked URL target."), { code: "blocked_target" });
     }
     const res = await fetch(current.href, { headers, signal, redirect: "manual" });
@@ -10580,10 +10596,6 @@ async function handleAnalyticsFetchUrl(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!allowWindowRateLimit(fetchUrlRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 10)) {
-    return json({ error: "Too many URL fetch requests. Please wait a minute and try again." }, 429);
-  }
-
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
 
@@ -10712,7 +10724,7 @@ async function handleAnalyticsFetchUrl(request, env) {
 
     if (!res.ok) {
       return json({
-        error: `Website returned status ${res.status} (${res.statusText}). Could not fetch store content.`
+        error: `Website returned status ${res.status}. Could not fetch store content.`
       }, 400);
     }
 
@@ -11461,6 +11473,7 @@ async function handleWorkflowsRun(request, env, ctx) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before executing workflows." }, 401);
+  if (!await allowMeteredUserRequest(env, "workflows", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
 
   const userTier = await getUserAccountTier(user.id, cfg);
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
@@ -11567,6 +11580,7 @@ async function handleDataClean(request, env, ctx) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before running Data Management tools." }, 401);
+  if (!await allowMeteredUserRequest(env, "data", user.id)) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
 
   const userTier = await getUserAccountTier(user.id, cfg);
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
@@ -11930,6 +11944,10 @@ async function handleSupportTicket(request, env) {
   }
 }
 
+async function allowMeteredUserRequest(env, bucket, userId) {
+  return allowEdgeRateLimit(env, `metered_${bucket}`, String(userId || "unknown"), 60_000, 30, meteredUserRequests);
+}
+
 async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore) {
   const safeIp = String(ip || "unknown").trim().slice(0, 100);
   const windowSec = Math.max(1, Math.floor(windowMs / 1000));
@@ -11958,7 +11976,7 @@ async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore)
       reason: String(err?.message || "rpc_unavailable").slice(0, 80)
     }));
   }
-  return allowWindowRateLimit(memoryStore, safeIp, windowMs, limit);
+  return allowWindowRateLimit(memoryStore, `${bucket}:${safeIp}`, windowMs, limit);
 }
 
 function allowWindowRateLimit(store, ip, windowMs, limit) {
@@ -12021,7 +12039,7 @@ function sanitizeSupportReply(raw) {
 const SUPPORT_PLAN_ANSWERS = Object.freeze({
   free: "The **Free Plan** is **$0**:\n• **100 one-time welcome credits** (no monthly reset, no card required)\n• Jevexa Core (1.0x) and 6 guest tools to try\nCompare plans at /pricing.",
   lite: "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\nCompare plans at /pricing.",
-  pro: "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\nCompare plans at /pricing.",
+  pro: "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\nCompare plans at /pricing.",
   max: "The **Max Plan** is **$29/mo** (or **$278/yr** billed annually, saving 20%):\n• **7,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Ultra (8.0x)** + High Thinking\n• **Live Web Search** (50 requests/day, +2 credits/search)\nCompare plans at /pricing.",
   ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Ultra (8.0x)** + Maximum Thinking\n• **Live Web Search** (150 requests/day, +2 credits/search)\nCompare plans at /pricing."
 });
@@ -12079,11 +12097,11 @@ function generateContextualSupportResponse(message, history = []) {
   }
 
   if (/\blite\b/i.test(q) && !/\b(?:pro|max|ultra|free|all|compare|vs)\b/i.test(q) && /cost|price|pricing|much|include|plan|credit|boost/i.test(q)) {
-    return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 non-expiring credits only** (no renewal, no Jevexa Pro or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Pro + PDF/ZIP**.\nCompare plans at /pricing.";
+    return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 credits only (available while your account stays active)** (no renewal, no Jevexa Pro or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Pro + PDF/ZIP**.\nCompare plans at /pricing.";
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
   }
 
   if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
@@ -12314,6 +12332,9 @@ async function handleActivationRequest(request, env) {
   }
   if (isPaymentsPaused(env)) return paymentsPausedResponse();
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (!await allowEdgeRateLimit(env, "activation", request.headers.get("CF-Connecting-IP") || "unknown", 10 * 60_000, 5, contactRequests)) {
+    return json({ error: "Too many activation requests. Please wait a few minutes and try again." }, 429);
+  }
 
   const parsed = await readRequestJson(request, 16_384);
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
@@ -12338,7 +12359,7 @@ async function handleActivationRequest(request, env) {
 
   try {
     const cfg = getSupabaseConfig(env);
-    await sbRequest(cfg, "/rest/v1/contact_messages", {
+    const insertRes = await sbRequest(cfg, "/rest/v1/contact_messages", {
       method: "POST",
       body: JSON.stringify({
         name: `Plan Activation Request (${plan.name})`,
@@ -12347,8 +12368,10 @@ async function handleActivationRequest(request, env) {
         source: "billing_activation_request"
       })
     });
+    if (!insertRes.ok) throw new Error(`activation insert failed (${insertRes.status})`);
   } catch (err) {
     console.warn("Activation request persistence notice:", err?.message || err);
+    return json({ error: "Your activation request could not be saved. Please email support@jevexaai.com and we will help you directly." }, 502);
   }
 
   return json({
@@ -14531,6 +14554,9 @@ export default {
       if (request.method !== "GET") {
         return json({ error: "Method not allowed." }, 405);
       }
+      if (healthCache.payload && Date.now() - healthCache.at < 45_000) {
+        return json({ ...healthCache.payload, time: new Date().toISOString() });
+      }
       let databaseStatus = "ok";
       let pricingStatus = "active";
       try {
@@ -14556,7 +14582,7 @@ export default {
         databaseStatus = "unconfigured";
         pricingStatus = "unverified";
       }
-      return json({
+      const healthPayload = {
         ok: true,
         service: "jevexa-worker",
         database: databaseStatus,
@@ -14566,9 +14592,10 @@ export default {
         storage: {
           r2: Boolean(env?.FILES_BUCKET),
           d1: hasD1Binding(env)
-        },
-        time: new Date().toISOString()
-      });
+        }
+      };
+      if (databaseStatus === "ok") healthCache = { at: Date.now(), payload: healthPayload };
+      return json({ ...healthPayload, time: new Date().toISOString() });
     }
 
     if (url.pathname === "/config.js") {

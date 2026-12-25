@@ -1442,7 +1442,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /100 welcome credits included/);
   assert.match(html, /Fast daily AI workflows/);
   assert.match(html, /Built for creators &amp; builders/);
-  assert.match(html, /Deep reasoning &amp; high-volume team execution/);
+  assert.match(html, /Jevexa Ultra engine &amp; high-volume team execution/);
   assert.match(html, /guest tools open instantly, account tools unlock after free sign-in/);
   assert.equal((html.match(/data-hero-feature-card/g) || []).length, 3);
   assert.match(html, /AI Chat[\s\S]*?Document OCR[\s\S]*?Workflow Automation/);

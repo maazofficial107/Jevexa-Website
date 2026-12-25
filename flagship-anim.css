@@ -200,7 +200,7 @@ box-shadow:0 0 18px -2px rgba(34,211,238,.8);opacity:.72}
 #how .jv-process-steps::after{content:"";position:absolute;z-index:2;left:0;top:48px;width:12px;height:12px;margin-left:-6px;border-radius:50%;pointer-events:none;
 background:radial-gradient(circle at 38% 35%,#FFF,#67E8F9 55%,#22D3EE);
 box-shadow:0 0 16px rgba(34,211,238,.98),0 0 34px -4px rgba(139,92,246,.95);animation:jvProcessPulseX 5.2s ease-in-out infinite}
-#how .step{position:relative;z-index:1;isolation:isolate;overflow:visible;min-height:248px;border:1px solid rgba(139,92,246,.4);
+#how .step{position:relative;z-index:1;isolation:isolate;overflow:visible;min-height:0;border:1px solid rgba(139,92,246,.4);
 background:radial-gradient(300px 190px at var(--jv-mx,88%) var(--jv-my,-12%),rgba(34,211,238,.17),transparent 66%),
 radial-gradient(260px 200px at 2% 112%,rgba(139,92,246,.18),transparent 68%),
 linear-gradient(160deg,rgba(28,36,72,.92),rgba(10,13,30,.96));

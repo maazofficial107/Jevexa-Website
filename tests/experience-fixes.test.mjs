@@ -120,7 +120,7 @@ test("2. Upgrade Modal /pricing links & Web Search delegation guards", async () 
   const scriptJs = await readAsset("script.js");
 
   assert.match(indexHtml, /id="upgradeModalPlans"[^>]*href="\/pricing"/);
-  assert.match(scriptJs, /plansLink\.setAttribute\('href',\s*`\/pricing\?plan=/);
+  assert.match(scriptJs, /plansLink\.setAttribute\('href',\s*`\/checkout\?plan=/);
   assert.match(scriptJs, /__jevexaUpgradeCloseTimer/);
   assert.match(pricingHtml, /URLSearchParams\(window\.location\.search/);
   assert.match(creditsJs, /function handleWebSearchButtonActivation/);

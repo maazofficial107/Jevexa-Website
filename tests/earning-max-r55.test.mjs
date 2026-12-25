@@ -36,7 +36,7 @@ test("r64 reasoning: Instant/Low free, Medium Lite, High Pro, Maximum Ultra-only
 test("r55 checkout intent survives email verification; Boost auth summary", () => {
   assert.match(scriptJs, /localStorage\.setItem\('jevexa_resume_checkout', checkoutFromUrl\)/);
   assert.match(scriptJs, /function getAuthEmailRedirectUrl\(\)/);
-  assert.equal((scriptJs.match(/emailRedirectTo: getAuthEmailRedirectUrl\(\)/g) || []).length, 2);
+  assert.equal((scriptJs.match(/emailRedirectTo: getAuthEmailRedirectUrl\(\)/g) || []).length, 3);
   assert.match(scriptJs, /JEVEXA_CHECKOUT_PACK_CATALOG/);
   assert.match(scriptJs, /Mini Boost[\s\S]*750[\s\S]*no subscription, no auto-renewal/);
 });
@@ -82,5 +82,5 @@ test("r55 trust/SEO: Boost refund disclosure, guest stat, offers schema, sitemap
 });
 
 test("r55 asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r71-20261225"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r72-20261225"/);
 });

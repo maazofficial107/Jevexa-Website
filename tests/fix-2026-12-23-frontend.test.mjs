@@ -166,14 +166,14 @@ test("FIX5a: sitemap core pages refreshed, blog dates not fabricated", () => {
     return m[1];
   };
   assert.equal(lastmod("https://jevexaai.com/"), "2026-12-25"); // r71 homepage update
-  assert.equal(lastmod("https://jevexaai.com/pricing"), "2026-12-24");
+  assert.equal(lastmod("https://jevexaai.com/pricing"), "2026-12-25");
   for (const tool of ["ai-chatbot", "content-generator", "ocr-extractor", "social-media-assistant",
     "business-analytics", "team-admin", "workflow-automation", "data-management", "mini-crm", "outreach-generator"]) {
-    assert.equal(lastmod(`https://jevexaai.com/tools/${tool}`), "2026-12-24", tool);
+    assert.equal(lastmod(`https://jevexaai.com/tools/${tool}`), "2026-12-25", tool);
   }
   // Blog lastmod = article dateModified (r54 F13), not fabricated.
   assert.equal(lastmod("https://jevexaai.com/blog/invoice-ocr-without-invented-totals"), "2026-12-10");
-  assert.equal(lastmod("https://jevexaai.com/blog/understanding-jevexa-credits"), "2026-12-24");
+  assert.equal(lastmod("https://jevexaai.com/blog/understanding-jevexa-credits"), "2026-12-25");
 });
 
 test("FIX5b: Organization sameAs matches footer profile URLs", () => {

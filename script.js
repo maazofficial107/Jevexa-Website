@@ -359,7 +359,21 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
         normalizedPlan = planOrder[currentIdx + 1];
     }
     const boostLink = document.getElementById('upgradeModalBoost');
-    if (boostLink) boostLink.hidden = !isCreditHit;
+    const planPrices = { lite: 5, pro: 15, max: 29, ultra: 49 };
+    const isGuestVisitor = !(typeof currentUser !== 'undefined' && currentUser);
+    if (boostLink) {
+        if (isCreditHit) {
+            boostLink.hidden = false;
+            boostLink.setAttribute('href', '/checkout?pack=mini');
+            boostLink.textContent = 'Top up once — Boost $5';
+        } else if (isGuestVisitor) {
+            boostLink.hidden = false;
+            boostLink.setAttribute('href', '/signup');
+            boostLink.textContent = 'Create free account — 100 credits';
+        } else {
+            boostLink.hidden = true;
+        }
+    }
     const pricingPlanKey = normalizedPlan === 'max' ? 'business' : (normalizedPlan === 'starter' ? 'lite' : normalizedPlan);
     modal.returnFocusElement = returnFocusElement;
     modal.dataset.requiredPlan = normalizedPlan;
@@ -385,7 +399,7 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
                 ? 'You are on Ultra, our highest plan. Add a one-time Boost top-up to keep working — no subscription change, no auto-renewal.'
                 : `Your credit balance is too low for this run. Upgrade to ${cleanPlan} for a bigger monthly allowance, or add a one-time Boost top-up (from $5, no auto-renewal).`) + pauseSuffix;
         } else {
-            message.textContent = `Jevexa ${cleanPlan} unlocks ${feature} and higher engine capacity in your AI workspace.` + pauseSuffix;
+            message.textContent = `Jevexa ${cleanPlan} ($${planPrices[normalizedPlan] || 5}/mo) unlocks ${feature} and higher engine capacity in your AI workspace.` + pauseSuffix;
         }
     }
     if (planLabel) {
@@ -403,8 +417,8 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
             plansLink.textContent = 'Top up with Boost';
             if (boostLink) boostLink.hidden = true;
         } else {
-            plansLink.setAttribute('href', `/pricing?plan=${encodeURIComponent(pricingPlanKey)}`);
-            plansLink.textContent = 'View Plans & Upgrade';
+            plansLink.setAttribute('href', `/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=monthly`);
+            plansLink.textContent = `Upgrade to ${cleanPlan} — $${planPrices[normalizedPlan] || 5}/mo`;
         }
     }
     modal.hidden = false;
@@ -455,10 +469,9 @@ function initializeUpgradeModal() {
                 return;
             }
             event.preventDefault();
-            const requiredPlan = (modal.dataset.requiredPlan || 'pro').toLowerCase();
-            const pricingPlanKey = requiredPlan === 'max' ? 'business' : (requiredPlan === 'starter' ? 'lite' : requiredPlan);
+            const target = document.getElementById('upgradeModalPlans')?.getAttribute('href') || '/pricing';
             close(false);
-            window.location.assign(`/pricing?plan=${encodeURIComponent(pricingPlanKey)}`);
+            window.location.assign(target);
         },
         { debounceMs: 80 }
     );
@@ -616,7 +629,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r71-20261225';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r72-20261225';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -1745,7 +1758,7 @@ async function loginWithEmail() {
             const msg = getFriendlyAuthError(error, 'login');
             showAuthMessage(msg);
             if (/confirm|verif/i.test(error.message || '') && email) {
-                const loginErrEl = document.getElementById('loginError');
+                const loginErrEl = document.getElementById('authInlineMessage');
                 if (loginErrEl && !loginErrEl.querySelector('[data-resend-verify]')) {
                     const resendBtn = document.createElement('button');
                     resendBtn.type = 'button';
@@ -1899,9 +1912,36 @@ async function createAccountWithEmail() {
             checkAndOpenPendingService();
         } else {
             showAuthMessage(
-                '✓ Account created! Please check your email and click the verification link to activate your 100 free credits.',
+                '✓ Account created! We sent a verification link to your email — check your inbox and spam folder and click it to activate your 100 free credits. If you selected a plan, it is saved and checkout will reopen after verification.',
                 'success'
             );
+            const successEl = document.getElementById('authInlineMessage');
+            if (successEl && email && !successEl.querySelector('[data-resend-verify]')) {
+                const resendBtn = document.createElement('button');
+                resendBtn.type = 'button';
+                resendBtn.dataset.resendVerify = 'true';
+                resendBtn.className = 'btn btn-ghost btn-sm';
+                resendBtn.style.marginTop = '8px';
+                resendBtn.textContent = 'Resend verification email';
+                resendBtn.addEventListener('click', async () => {
+                    resendBtn.disabled = true;
+                    resendBtn.textContent = 'Sending…';
+                    try {
+                        const { error: resendErr } = await supabaseClient.auth.resend({
+                            type: 'signup', email,
+                            options: { emailRedirectTo: getAuthEmailRedirectUrl() }
+                        });
+                        if (resendErr) throw resendErr;
+                        showAuthMessage('Verification email sent! Please check your inbox and spam folder.', 'success');
+                    } catch (e) {
+                        showAuthMessage(e?.message || 'Could not resend verification email. Please try again in a minute.');
+                        resendBtn.disabled = false;
+                        resendBtn.textContent = 'Resend verification email';
+                    }
+                });
+                successEl.appendChild(document.createElement('br'));
+                successEl.appendChild(resendBtn);
+            }
         }
     } catch (error) {
         console.error('Signup request failed:', error);
@@ -2824,10 +2864,10 @@ function openProfileView(user) {
                     font-weight:700;
                 ">
                     ${(() => {
-                        const planMap = { free: '✦ Free Trial', lite: '✦ Lite Plan', starter: '✦ Lite Plan', pro: '✦ Pro Plan', max: '✦ Max Plan', business: '✦ Max Plan', ultra: '✦ Ultra Plan' };
+                        const planMap = { free: '✦ Free Plan', lite: '✦ Lite Plan', starter: '✦ Lite Plan', pro: '✦ Pro Plan', max: '✦ Max Plan', business: '✦ Max Plan', ultra: '✦ Ultra Plan' };
                         let cached = 'free';
                         try { cached = (localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase(); } catch (_) {}
-                        return planMap[cached] || '✦ Free Trial';
+                        return planMap[cached] || '✦ Free Plan';
                     })()}
                 </div>
             </div>
@@ -2997,7 +3037,7 @@ function openProfileView(user) {
                 try { localStorage.setItem('jevexa_persisted_plan', rawPlan); } catch (_) {}
                 const tierBadge = backdrop.querySelector('#profileTierBadge');
                 if (tierBadge) {
-                    tierBadge.textContent = rawPlan === 'free' ? '✦ Free Trial' : `✦ ${resolvedLabel} Plan`;
+                    tierBadge.textContent = rawPlan === 'free' ? '✦ Free Plan' : `✦ ${resolvedLabel} Plan`;
                 }
             }
         }).catch(error => {
@@ -3198,7 +3238,7 @@ function openSettingsView(user) {
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">${action('Refresh balance','refresh-credits',true)}${(() => {
               const rawPlan = String(persistedPlan || 'Free').toLowerCase();
               const nextPlan = { free: 'lite', lite: 'pro', starter: 'pro', pro: 'max', max: 'ultra', business: 'ultra' }[rawPlan];
-              const upgrade = nextPlan ? `<a class="settings-action-btn" href="/checkout?plan=${nextPlan}&cycle=monthly" style="text-decoration:none;display:inline-flex;align-items:center;">Upgrade to ${nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)}</a>` : `<a class="settings-action-btn" href="/checkout?pack=standard" style="text-decoration:none;display:inline-flex;align-items:center;">Top up with Boost</a>`;
+              const upgrade = nextPlan ? `<a class="settings-action-btn" href="/checkout?plan=${nextPlan}&cycle=monthly" style="text-decoration:none;display:inline-flex;align-items:center;">Upgrade to ${nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)} — $${({lite:5,pro:15,max:29,ultra:49})[nextPlan] || ''}/mo</a>` : `<a class="settings-action-btn" href="/checkout?pack=standard" style="text-decoration:none;display:inline-flex;align-items:center;">Top up with Boost</a>`;
               const manage = rawPlan === 'free' ? '' : action('Manage Subscription','manage-billing',false);
               return upgrade + manage;
             })()}</div>`,'jv-wallet-card')}
@@ -3794,8 +3834,8 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
             localStorage.setItem('jevexa_persisted_plan', cleanPlan);
             const tierBadge = document.getElementById('profileTierBadge');
             if (tierBadge) {
-                const planLabels = { free: '✦ Free Trial', lite: '✦ Lite Plan', starter: '✦ Lite Plan', pro: '✦ Pro Plan', max: '✦ Max Plan', business: '✦ Max Plan', ultra: '✦ Ultra Plan' };
-                tierBadge.textContent = planLabels[cleanPlan] || '✦ Free Trial';
+                const planLabels = { free: '✦ Free Plan', lite: '✦ Lite Plan', starter: '✦ Lite Plan', pro: '✦ Pro Plan', max: '✦ Max Plan', business: '✦ Max Plan', ultra: '✦ Ultra Plan' };
+                tierBadge.textContent = planLabels[cleanPlan] || '✦ Free Plan';
             }
         }
     } catch (_) {}
@@ -5630,14 +5670,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r71-20261225', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r72-20261225', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r72-20261225', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r72-20261225', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r72-20261225', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r72-20261225', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r72-20261225', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r72-20261225', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r72-20261225', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

@@ -775,7 +775,12 @@
     // Quick Presets
     if (presetsRow) {
         presetsRow.querySelectorAll('.content-preset-chip').forEach(chip => {
+            chip.setAttribute('aria-pressed', 'false');
             bindSafe(chip, 'click', () => {
+                presetsRow.querySelectorAll('.content-preset-chip').forEach(c => {
+                    c.classList.toggle('active', c === chip);
+                    c.setAttribute('aria-pressed', String(c === chip));
+                });
                 if (chip.dataset.topic) topicInput.value = chip.dataset.topic;
                 if (chip.dataset.type) typeInput.value = chip.dataset.type;
                 if (chip.dataset.tone) toneInput.value = chip.dataset.tone;

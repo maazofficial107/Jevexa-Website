@@ -382,10 +382,9 @@ main a:not(.btn):not(.nav-link):not(.logo):not(.tool-launcher-card) {
    -------------------------------------------------------------------------- */
 section[id] { scroll-margin-top: 96px; }
 .features, .how-it-works, .pricing, .reviews, .contact, .section-cta {
-    padding-top: clamp(64px, 9vw, 110px);
-    padding-bottom: clamp(64px, 9vw, 110px);
+    padding-block: clamp(64px, 9vw, 110px);
 }
-.section-header { margin-bottom: clamp(36px, 5vw, 56px); }
+.section-header { margin-bottom:44px; }
 .section-tag, .page-tag, .hero-badge, .support-eyebrow, .upgrade-modal-eyebrow {
     display: inline-flex;
     align-items: center;
@@ -982,7 +981,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
     margin-bottom: 10px;
 }
 .legal-section p, .legal-section li { color: var(--text-body); line-height: 1.75; }
-.legal-section ul { list-style: disc; padding-left: 22px; }
+.legal-section ul { list-style: none; padding-left: 0; }
 .legal-section li { margin-bottom: 6px; }
 .legal-section strong { color: var(--jv-text); }
 
@@ -1272,7 +1271,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
     color: var(--text-body);
     border-radius: 999px;
 }
-.content-preset-chip:hover { border-color: var(--jv-border-strong); color: #FFFFFF; }
+.content-preset-chip:hover,.content-preset-chip.active { color:#fff;background:var(--jv-cta); }
 code, pre, .support-inline-code, .ocr-code-view {
     font-family: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace;
 }
@@ -1782,7 +1781,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     background: rgba(18, 24, 49, 0.66); border: 1px solid var(--jv-border);
     color: var(--jv-muted); font-size: 12.5px;
 }
-.content-preset-chip { min-height: 40px; padding: 8px 14px; }
+.content-preset-chip { min-height: 44px; padding: 8px 14px; }
 .content-preset-chip:focus-visible { outline: none; box-shadow: var(--jv-focus); }
 
 /* Dropzones */
@@ -2531,7 +2530,7 @@ img,video,canvas,svg{max-width:100%;height:auto}
 .jv-flow-nodes{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;list-style:none;margin:0;padding:0}
 .jv-flow-node{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:13px 6px;border:1px solid rgba(139,92,246,.4);border-radius:14px;background:rgba(18,24,49,.72);font-size:.82rem;font-weight:650;color:var(--jv-text)}
 .jv-flow-node i{font-size:1.05rem;color:#67e8f9}
-@media(max-width:480px){.jv-flow-nodes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.jv-flow-nodes{grid-template-columns:repeat(2,1fr)}}
 .ai-core-container{container-type:inline-size}
 .hero-orbit-card{width:min(176px,42cqw)!important}
 .hero-orbit-title{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.25}
@@ -2542,8 +2541,8 @@ img,video,canvas,svg{max-width:100%;height:auto}
 .jv-auto-nodes{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
 .jv-auto-node{display:flex;flex-direction:column;gap:6px;padding:20px;min-height:132px;border:1px solid rgba(139,92,246,.38);border-radius:18px;background:rgba(18,24,49,.72);color:var(--jv-text);text-decoration:none}
 .jv-auto-node span{color:var(--jv-muted);font-size:.9rem;line-height:1.5}
-@media(max-width:900px){.jv-auto-nodes{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){.jv-auto-nodes{grid-template-columns:minmax(0,1fr)}.jv-auto-node{min-height:0}}
+@media(max-width:900px){.jv-auto-nodes{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.jv-auto-nodes{grid-template-columns:minmax(0,1fr)}.jv-auto-node{min-height:0}.footer{padding-bottom:76px}}
 .jv-overview{display:block!important}
 .jv-overview-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px;margin-bottom:18px}
 .jv-overview-eyebrow{font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:#67e8f9}
@@ -2678,3 +2677,6 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
 @media(max-height:980px){.login-visual{padding:22px}.login-visual h2{font-size:1.7rem;margin:12px 0 6px}.login-features{gap:10px}.login-feature{padding:10px 12px}.login-form-area{padding:20px}.social-login{padding:10px}.login-input-wrapper{margin-bottom:10px}}
 @media(max-height:820px){.login-visual-text,.login-stats,.login-feature:nth-child(n+3){display:none}}
 @media(max-width:640px){.workspace-header-right,.workspace-top-right{min-width:0}}
+
+:root{--jv-cta:linear-gradient(120deg,#7C3AED,#1D4ED8,#0369a1)}
+.btn-primary,.checkout-plan-tab.active{background:var(--jv-cta)}

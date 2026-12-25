@@ -1,7 +1,7 @@
 {
   "name": "JEVEXA AI Automation Studio",
   "short_name": "JEVEXA",
-  "description": "Premium AI chatbots, agents and workflow automation.",
+  "description": "One workspace with 10 AI tools: chat, content, OCR, social, analytics, data and more.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
@@ -32,5 +32,22 @@
     "business",
     "productivity",
     "utilities"
+  ],
+  "shortcuts": [
+    {
+      "name": "AI Chat",
+      "url": "/tools/ai-chatbot",
+      "description": "Open JEVEXA AI Chat"
+    },
+    {
+      "name": "Pricing",
+      "url": "/pricing",
+      "description": "Compare JEVEXA plans and credits"
+    },
+    {
+      "name": "All Tools",
+      "url": "/tools",
+      "description": "Browse all 10 JEVEXA tools"
+    }
   ]
 }

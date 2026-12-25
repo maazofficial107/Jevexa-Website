@@ -152,3 +152,18 @@
 
 /media-kit/downloads/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/disclaimer
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Frame-Options: SAMEORIGIN
+
+/forgot-password
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Frame-Options: SAMEORIGIN
+
+/reset-password
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Frame-Options: SAMEORIGIN
+
+/llms.txt
+  Cache-Control: public, max-age=3600, must-revalidate

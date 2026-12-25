@@ -196,8 +196,9 @@ test("guest annual Lite selection survives sign-in and creates a single checkout
   assert.equal(storage.size,0);
   vm.runInNewContext(checkout,context({access_token:"test"}));
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls,[["/api/billing/checkout",{plan:"lite",cycle:"annual"}]]);
-  assert.equal(url.hostname,"checkout.example.test");
+  // r72: resume no longer auto-clicks to Polar; summary is shown for reconfirmation.
+  assert.deepEqual(calls,[]);
+  assert.equal(url.pathname,"/checkout");
 });
 
 test("Boost checkout validates its own one-time price and never submits a subscription", async t => {

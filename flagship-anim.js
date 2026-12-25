@@ -238,8 +238,15 @@
   }
 
   var scrollTimer=0,scrollTick=false;
+  var reducedMotion=window.matchMedia&&window.matchMedia(REDUCED).matches;
+  function setSmilPaused(paused){
+    document.querySelectorAll('svg').forEach(function(s){
+      try{ if(paused||reducedMotion){s.pauseAnimations&&s.pauseAnimations();}else{s.unpauseAnimations&&s.unpauseAnimations();} }catch(e){}
+    });
+  }
+  if(reducedMotion) setSmilPaused(true);
   window.addEventListener('scroll',function(){
-    if(!scrollTick){scrollTick=true;requestAnimationFrame(function(){scrollTick=false;root.classList.add('is-scrolling');});}
-    clearTimeout(scrollTimer);scrollTimer=setTimeout(function(){root.classList.remove('is-scrolling');},140);
+    if(!scrollTick){scrollTick=true;requestAnimationFrame(function(){scrollTick=false;root.classList.add('is-scrolling');setSmilPaused(true);});}
+    clearTimeout(scrollTimer);scrollTimer=setTimeout(function(){root.classList.remove('is-scrolling');setSmilPaused(false);},140);
   },{passive:true});
 })();

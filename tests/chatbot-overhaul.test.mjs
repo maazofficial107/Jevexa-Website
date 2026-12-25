@@ -471,8 +471,8 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r71-20261225/);
-  assert.match(indexHtml, /credits\.min\.js\?v=r71-20261225/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r72-20261225/);
+  assert.match(indexHtml, /credits\.min\.js\?v=r72-20261225/);
 });
 
 test("Chat controls expose visible upgrade recovery, desktop tap targets, and retryable guest failures", async () => {

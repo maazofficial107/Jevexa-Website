@@ -181,15 +181,15 @@
                 });
                 if (cycleRowEl) cycleRowEl.style.display = paid ? 'flex' : 'none';
                 text('summaryPlanName', plan.displayName);
-                text('summaryPlanTagline', plan.teamSeats + ' seats · ' + fmt(plan.crmContacts) + ' CRM contacts');
+                text('summaryPlanTagline', ({ free: 'All 10 workspaces open · 100 welcome credits', lite: 'Jevexa Pro engine + PDF/ZIP uploads · 1,000 credits/month', pro: 'Jevexa Max engine + Live Web Search · 3,500 credits/month', max: 'Jevexa Ultra engine + 50 searches/day · 7,500 credits/month', ultra: 'Maximum reasoning + 150 searches/day · 15,000 credits/month' })[key] || (plan.teamSeats + ' seats'));
                 text('summaryCycle', !paid ? 'Free' : annual ? 'Annual (save 20%)' : 'Monthly');
                 text('summaryCredits', paid ? fmt(plan.monthlyCredits) + ' credits / month' +
                     (annual ? ' (' + fmt(plan.annualCredits) + ' over a year, granted and reset monthly)' : '') : '100 one-time welcome credits (no monthly reset)');
                 text('summaryEngines', plan.engines);
-                text('summaryPerks', plan.thinking + ' · ' + plan.webSearchDailyLimit + ' searches/day');
+                text('summaryPerks', plan.thinking + ' · ' + (plan.webSearchDailyLimit > 0 ? plan.webSearchDailyLimit + ' searches/day' : 'Web Search locked (Pro+)') + ' · All 10 workspaces');
                 text('summaryTotalPrice', '$' + price.toFixed(2) + (paid ? annual ? '/yr' : '/mo' : ''));
-                text('summaryRenewalNote', paid ? 'Renews ' + (annual ? 'annually' : 'monthly') +
-                    ' · ~PKR ' + fmt(Math.round(price * 280)) + ' estimated, before tax' : 'No card required');
+                text('summaryRenewalNote', paid ? 'Due today: $' + price.toFixed(2) + ' + any tax Polar shows before you confirm. Renews $' + price.toFixed(2) + '/' + (annual ? 'year' : 'month') +
+                    ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period. ~PKR ' + fmt(Math.round(price * 280)) + ' estimated, before tax.' : 'No card required');
                 button.disabled = !ready || !paid || busy || !intentConfirmed;
                 button.setAttribute('aria-disabled', String(button.disabled));
                 button.hidden = !paid;
@@ -344,8 +344,10 @@
             if (ready && !invalidPack && (pack || key !== 'free') && params.get('resume') === '1') {
                 history.replaceState(null, '', pack ? '/checkout?pack=' + packKey : '/checkout?plan=' + key + '&cycle=' + cycle);
                 token().then(access => {
-                    if (access && !busy && (pack || key === params.get('plan') && cycle === params.get('cycle'))) button.click();
-                    else if (!access) show('Sign in to continue with this plan.');
+                    if (access && !busy && (pack || key === params.get('plan') && cycle === params.get('cycle'))) {
+                        show('Welcome back — your selection is saved. Review the summary, then continue to Polar when ready.');
+                        button.focus({ preventScroll: false });
+                    } else if (!access) show('Sign in to continue with this plan.');
                 }).catch(() => show('Could not restore sign-in. Please try again.'));
             }
             if (!ready && !invalidPack) show(pack ? 'This Boost pack is not available for purchase right now. Your current plan and credits are unchanged — contact support@jevexaai.com for help.' : 'Paid checkout is unavailable right now. You can still start free or contact support@jevexaai.com.');

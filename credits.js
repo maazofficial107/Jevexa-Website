@@ -165,14 +165,14 @@
         });
         const range = policy.generationRange?.({
             tier: currentTier, thinkingLevel: currentThinkingLevel,
-            inputTokens: estimate.totalTokens || 0, attachments: pendingAttachments,
+            inputTokens: (estimate.totalTokens || 0) + 1600, attachments: pendingAttachments,
             webSearch: webSearchEnabled
         });
         el.textContent = estimate.modelMultiplier.toFixed(1) + 'x · Draft estimate ~' + estimate.credits +
             (estimate.credits === 1 ? ' credit' : ' credits') + ' input only' +
             (range ? ' · full reply est. ' + range.low + '–' + range.high + ' credits' : '') +
             (webSearchEnabled ? ' · +2 credits per completed search' : '');
-        el.title = 'Input estimate only. Full-reply range is an estimate, not a fixed price or cap; actual usage includes the reply, context and reasoning. A temporary credit hold may be higher and the unused part is released.';
+        el.title = 'Estimate includes a system/context allowance. Input estimate only. Full-reply range is an estimate, not a fixed price or cap; actual usage includes the reply, context and reasoning. A temporary credit hold may be higher and the unused part is released.';
     }
 
     function getCachedRemainingCredits() {
@@ -6875,7 +6875,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r71-20261225'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r72-20261225'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

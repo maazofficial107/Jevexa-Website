@@ -12040,8 +12040,8 @@ const SUPPORT_PLAN_ANSWERS = Object.freeze({
   free: "The **Free Plan** is **$0**:\n• **100 one-time welcome credits** (no monthly reset, no card required)\n• Jevexa Core (1.0x) and 6 guest tools to try\nCompare plans at /pricing.",
   lite: "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\nCompare plans at /pricing.",
   pro: "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\nCompare plans at /pricing.",
-  max: "The **Max Plan** is **$29/mo** (or **$278/yr** billed annually, saving 20%):\n• **7,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Ultra (8.0x)** + High Thinking\n• **Live Web Search** (50 requests/day, +2 credits/search)\nCompare plans at /pricing.",
-  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Ultra (8.0x)** + Maximum Thinking\n• **Live Web Search** (150 requests/day, +2 credits/search)\nCompare plans at /pricing."
+  max: "The **Max Plan** is **$29/mo** (or **$278/yr** billed annually, saving 20%):\n• **7,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)**, **Jevexa Max (5.0x)** & **Jevexa Ultra (8.0x)** unlocked + High Thinking\n• **Live Web Search** (50 requests/day, +2 credits/search)\nCompare plans at /pricing.",
+  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)**, **Jevexa Max (5.0x)** & **Jevexa Ultra (8.0x)** unlocked + Maximum Thinking\n• **Live Web Search** (150 requests/day, +2 credits/search)\nCompare plans at /pricing."
 });
 
 function generateContextualSupportResponse(message, history = []) {
@@ -12050,15 +12050,15 @@ function generateContextualSupportResponse(message, history = []) {
   // A named plan + price/credits question always gets that plan's exact
   // answer first — never a generic Free/welcome-credits reply.
   const namedPlans = ["lite", "pro", "max", "ultra", "free"].filter(plan => new RegExp(`\\b${plan}\\b`).test(q));
-  const asksPriceOrCredits = /price|pricing|cost|how much|credits?|include|per month|monthly|annual|kitna|qimat/.test(q);
+  const asksPriceOrCredits = /price|pricing|cost|how much|credits?|include|per month|monthly|annual|kitna|qimat|engines?|models?/.test(q);
   if (namedPlans.length === 1 && asksPriceOrCredits && !/boost|top[ -]?up|compare|\bvs\b|difference/.test(q)) {
     if (detectScriptAndLanguage(raw).code === "roman_urdu") {
       const ru = {
-        free: "**Free Plan ($0):** 100 one-time welcome credits (monthly reset nahi), card ki zaroorat nahi. Details /pricing par hain.",
-        lite: "**Lite Plan ($5/mo, $48/yr):** 1,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Details /pricing par hain.",
-        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Details /pricing par hain.",
-        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Details /pricing par hain.",
-        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Details /pricing par hain."
+        free: "**Free Plan ($0):** 100 one-time welcome credits (monthly reset nahi), card ki zaroorat nahi. Engines: Jevexa Core (1.0x). Details /pricing par hain.",
+        lite: "**Lite Plan ($5/mo, $48/yr):** 1,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x) & Jevexa Pro (2.5x). Details /pricing par hain.",
+        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x) & Jevexa Max (5.0x). Details /pricing par hain.",
+        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x). Details /pricing par hain.",
+        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x). Details /pricing par hain."
       };
       return ru[namedPlans[0]];
     }

@@ -14,11 +14,11 @@
     // price and credits first — never a generic Free-plan answer. Pure and
     // exposed on window so tests can load this browser file in a vm sandbox.
     const JEVEXA_PLAN_PRICING = [
-        { key: 'free', name: 'Free', monthly: '$0', annual: null, credits: '100', creditNote: 'one-time welcome credits (no monthly reset)' },
-        { key: 'lite', name: 'Lite', monthly: '$5/mo', annual: '$48/yr', credits: '1,000', creditNote: 'credits/month' },
-        { key: 'pro', name: 'Pro', monthly: '$15/mo', annual: '$144/yr', credits: '3,500', creditNote: 'credits/month' },
-        { key: 'max', name: 'Max', monthly: '$29/mo', annual: '$278/yr', credits: '7,500', creditNote: 'credits/month' },
-        { key: 'ultra', name: 'Ultra', monthly: '$49/mo', annual: '$470/yr', credits: '15,000', creditNote: 'credits/month' }
+        { key: 'free', name: 'Free', monthly: '$0', annual: null, credits: '100', creditNote: 'one-time welcome credits (no monthly reset)', engines: 'Jevexa Core (1.0x)' },
+        { key: 'lite', name: 'Lite', monthly: '$5/mo', annual: '$48/yr', credits: '1,000', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x) & Jevexa Pro (2.5x)' },
+        { key: 'pro', name: 'Pro', monthly: '$15/mo', annual: '$144/yr', credits: '3,500', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x) & Jevexa Max (5.0x)' },
+        { key: 'max', name: 'Max', monthly: '$29/mo', annual: '$278/yr', credits: '7,500', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x)' },
+        { key: 'ultra', name: 'Ultra', monthly: '$49/mo', annual: '$470/yr', credits: '15,000', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x)' }
     ];
 
     function jevexaPlanPricingReply(userMessage) {
@@ -27,7 +27,7 @@
         if (!raw) return null;
         // Refund/cancel questions keep their dedicated answer.
         if (/refund|cancel|money\s*back/.test(q)) return null;
-        const hasPricingIntent = /price|pricing|cost|how\s+much|credits?|kitna|kitne|kharch|annual|yearly|per\s+(?:month|year)|\/mo|\/yr|include|includes/.test(q);
+        const hasPricingIntent = /price|pricing|cost|how\s+much|credits?|kitna|kitne|kharch|annual|yearly|per\s+(?:month|year)|\/mo|\/yr|include|includes|engines?|models?/.test(q);
         if (!hasPricingIntent) return null;
 
         const mentions = [];
@@ -51,17 +51,17 @@
             }
             if (plan.key === 'free') {
                 return romanUrdu
-                    ? '**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, koi card nahi chahiye).'
-                    : '**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, no card required).';
+                    ? `**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, koi card nahi chahiye). Engines: ${plan.engines}.`
+                    : `**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, no card required). Engines: ${plan.engines}.`;
             }
             if (wantsAnnual) {
                 return romanUrdu
-                    ? `**${plan.name} Plan:** ${plan.annual} billed annually (monthly ${plan.monthly}) — ${plan.credits} ${plan.creditNote}. Credits annual billing par bhi har mahine granted/reset hote hain.`
-                    : `**${plan.name} Plan:** ${plan.annual} billed annually (or ${plan.monthly} monthly) — ${plan.credits} ${plan.creditNote}. Credits are granted and reset monthly, even on annual billing.`;
+                    ? `**${plan.name} Plan:** ${plan.annual} billed annually (monthly ${plan.monthly}) — ${plan.credits} ${plan.creditNote}. Credits annual billing par bhi har mahine granted/reset hote hain. Engines: ${plan.engines}.`
+                    : `**${plan.name} Plan:** ${plan.annual} billed annually (or ${plan.monthly} monthly) — ${plan.credits} ${plan.creditNote}. Credits are granted and reset monthly, even on annual billing. Engines: ${plan.engines}.`;
             }
             return romanUrdu
-                ? `**${plan.name} Plan:** ${plan.monthly} (annual ${plan.annual}) — ${plan.credits} ${plan.creditNote}, har mahine reset hote hain (annual billing par bhi).`
-                : `**${plan.name} Plan:** ${plan.monthly} (or ${plan.annual} billed annually) — ${plan.credits} ${plan.creditNote}, reset monthly including on annual billing.`;
+                ? `**${plan.name} Plan:** ${plan.monthly} (annual ${plan.annual}) — ${plan.credits} ${plan.creditNote}, har mahine reset hote hain (annual billing par bhi). Engines: ${plan.engines}.`
+                : `**${plan.name} Plan:** ${plan.monthly} (or ${plan.annual} billed annually) — ${plan.credits} ${plan.creditNote}, reset monthly including on annual billing. Engines: ${plan.engines}.`;
         });
 
         const footer = romanUrdu

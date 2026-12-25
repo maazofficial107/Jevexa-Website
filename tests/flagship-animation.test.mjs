@@ -6,12 +6,12 @@ const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8")
 
 test("flagship animation assets are built and loaded at r45", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r72-20261225"/);
+  assert.match(build, /ASSET_VERSION = "r73-20261226"/);
   assert.match(build, /flagship-anim\.css/);
   assert.match(build, /"flagship-anim\.js"/);
   const index = read("index.html");
-  assert.match(index, /\/assets\/js\/flagship-anim\.min\.js\?v=r72-20261225/);
-  assert.match(index, /\/assets\/flagship-anim\.min\.css\?v=r72-20261225/);
+  assert.match(index, /\/assets\/js\/flagship-anim\.min\.js\?v=r73-20261226/);
+  assert.match(index, /\/assets\/flagship-anim\.min\.css\?v=r73-20261226/);
   assert.doesNotMatch(index, /r44-20261223/);
 });
 

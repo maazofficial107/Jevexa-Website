@@ -901,12 +901,6 @@ section[id] { scroll-margin-top: 92px; }
 .section-cta strong { color: var(--px-text); }
 /* r62: dead premium blocks removed (integration-pill/live-demo/demo-text/review-stars/cta-banner/cta-inner/cta-orb — zero HTML/JS references) so the real icon glyphs in icons.css fit the bundle size budget. */
 .integrations { padding: 90px 0 70px; position: relative; }
-.integrations-marquee { overflow: hidden; position: relative; padding: 10px 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
-.integrations-track { display: flex; gap: 18px; width: max-content; animation: pxMarquee 42s linear infinite; }
-.integrations-track.slow { animation-duration: 58s; }
-.integrations-marquee.reverse .integrations-track { animation-direction: reverse; }
-.integrations-marquee:hover .integrations-track { animation-play-state: paused; }
-@keyframes pxMarquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .review-card p { font-size: 15px; line-height: 1.75; }
 .review-card .verified { color: #6ee7b7; }
 .review-card .verified i { margin-right: 4px; }

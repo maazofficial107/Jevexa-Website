@@ -13254,30 +13254,6 @@ html.jevexa-reduce-motion *::after {
 @media (max-width: 640px) {
     .checkout-plan-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.checkout-gateway-btn {
-    flex: 1;
-    min-width: 150px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 11px 14px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.03);
-    color: var(--text-secondary);
-    font: inherit;
-    font-size: 0.88rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-.checkout-gateway-btn.active {
-    border-color: var(--primary);
-    background: rgba(139, 92, 246, 0.16);
-    color: #fff;
-    box-shadow: 0 0 18px rgba(139, 92, 246, 0.22);
-}
 .guest-try-banner {
     display: flex;
     align-items: center;

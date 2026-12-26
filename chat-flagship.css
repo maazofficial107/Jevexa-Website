@@ -3085,3 +3085,42 @@ body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-
   #chatbotWindow .chat-custom-tab{width:auto;white-space:nowrap}
   #chatbotWindow .chat-custom-tab span{white-space:nowrap}
 }
+
+/* r89 no duplicate top bar (owner 2026-12-27): Jevexa once in sidebar,
+   max space to chat. Header DOM kept wired; only drawer/expand affordance
+   shows when needed. Back/close reachable via sidebar footer. */
+#chatbotWindow .chatbot-header{display:none!important}
+#chatbotWindow[data-sidebar-minimized="true"] .chatbot-header{display:flex!important;min-height:44px;height:44px;padding:4px 10px;border-bottom:0;background:transparent!important}
+#chatbotWindow[data-sidebar-minimized="true"] .chatbot-header :is(.workspace-back-btn,.chatbot-header-center,.studio-tabs,.studio-actions,.chatbot-header-right,.chat-sidebar-drawer-btn){display:none!important}
+@media(max-width:767px){
+  #chatbotWindow .chatbot-header{display:flex!important;min-height:44px;height:44px;padding:max(4px,env(safe-area-inset-top)) 10px 4px;border-bottom:0;background:transparent!important}
+  #chatbotWindow .chatbot-header :is(.workspace-back-btn,.chatbot-header-center,.studio-tabs,.studio-actions,.chatbot-header-right,.chat-sidebar-expand-btn){display:none!important}
+  #chatbotWindow .chat-sidebar-drawer-btn{display:inline-flex!important;min-width:44px;min-height:44px;border-radius:8px;background:transparent!important;border:0!important;color:var(--jv-muted)!important;box-shadow:none!important}
+  #chatbotWindow .chat-drawer-btn-label{display:none!important}
+  #chatbotWindow .chat-composer-dock{margin-bottom:max(8px,env(safe-area-inset-bottom))}
+  #chatbotWindow .chat-input-area textarea{font-size:16px}
+}
+/* r89 theme setting must actually change behaviour: light overrides win
+   over r83/r87/r88 dark !important layers */
+#chatbotWindow[data-chat-theme="light"],#chatbotWindow[data-chat-theme="light"] .chat-main,#chatbotWindow[data-chat-theme="light"] .chatbot-header{background:#ffffff!important;color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-sidebar{background:#f7f7f7!important}
+#chatbotWindow[data-chat-theme="light"] .chat-composer-dock{background:#f4f4f4!important;border-color:rgba(0,0,0,.1)!important}
+#chatbotWindow[data-chat-theme="light"] .chat-input-area textarea{color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .message.user .msg-content{background:#f0f0f0!important;color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-history-search,#chatbotWindow[data-chat-theme="light"] .chat-history-search input{background:#ececec!important;color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-dialog,#chatbotWindow[data-chat-theme="light"] .chat-custom-header,#chatbotWindow[data-chat-theme="light"] .chat-custom-body,#chatbotWindow[data-chat-theme="light"] .chat-custom-pane,#chatbotWindow[data-chat-theme="light"] .chat-custom-footer{background:#ffffff!important;color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-nav{background:#f7f7f7!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-pane :is(h3,h4,strong,label){color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-tab{color:#5d5d5d!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-tab.active{background:rgba(0,0,0,.07)!important;color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-pane :is(select,input[type="text"],input[type="search"],textarea){background:#f4f4f4!important;color:#1a1a1a!important;border-color:rgba(0,0,0,.12)!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-pane :is(.chat-info-callout,.chat-memory-plan-info,.chat-memory-add-box,.chat-memory-status-banner,.chat-about-card,.chat-shortcuts-card){background:#f7f7f7!important;color:#1a1a1a!important;border-color:rgba(0,0,0,.08)!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-save-btn,#chatbotWindow[data-chat-theme="light"] .chat-memory-add-btn{background:#171717!important;color:#fff!important}
+#chatbotWindow[data-chat-theme="light"] .chat-send{background:#171717!important;color:#fff!important}
+@media(prefers-color-scheme:light){
+  #chatbotWindow[data-chat-theme="system"],#chatbotWindow[data-chat-theme="system"] .chat-main{background:#ffffff!important;color:#1a1a1a!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-sidebar{background:#f7f7f7!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-composer-dock{background:#f4f4f4!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-custom-dialog,#chatbotWindow[data-chat-theme="system"] .chat-custom-pane,#chatbotWindow[data-chat-theme="system"] .chat-custom-body{background:#ffffff!important;color:#1a1a1a!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-custom-nav{background:#f7f7f7!important}
+}

@@ -903,16 +903,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 /* --------------------------------------------------------------------------
    12. TOASTS / NOTICES / OFFLINE
    -------------------------------------------------------------------------- */
-.toast, .boost-toast {
-    background: rgba(15, 19, 40, 0.96);
-    border: 1px solid var(--jv-border-strong);
-    color: var(--jv-text);
-    border-radius: 14px;
-    box-shadow: 0 22px 50px -18px rgba(0, 0, 0, 0.85), var(--jv-glow);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    max-width: calc(100vw - 32px);
-}
+.boost-toast{max-width:calc(100vw - 32px)}
 .toast-success { border-color: rgba(52, 211, 153, 0.6); }
 .toast-error { border-color: rgba(248, 113, 113, 0.65); }
 .toast-warning { border-color: rgba(251, 191, 36, 0.6); }
@@ -2695,3 +2686,9 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
 .login-box.has-checkout-summary .login-form-area .login-input-wrapper{height:48px!important;min-height:48px!important;max-height:48px!important;margin-bottom:8px!important}
 .login-box.has-checkout-summary .login-submit{height:50px}
 @media(max-width:860px){.login-box.has-checkout-summary .login-form-area{padding:24px 22px!important}}
+
+/* UltraMax: featured-pill space, in-viewport toast, FAQ anchor offset */
+.price-card.popular{padding-top:60px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom) + var(--keyboard-inset-bottom,0px));max-height:calc(100dvh - 48px)}
+#faq{scroll-margin-top:96px}
+@media(max-width:768px){#faq{scroll-margin-top:84px}}

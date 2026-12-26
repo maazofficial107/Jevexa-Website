@@ -127,7 +127,7 @@ export function getAttachmentSurcharge(files = []) {
 export function calculateUsageCredits({
   tier = "lite", thinkingLevel = "off", promptTokens = null, completionTokens = null,
   totalTokens = null, thinkingTokens = 0, reasoningIncluded = false, inputText = "", outputText = "",
-  attachments = [], searches = 0, generatedImages = 0, documents = 0, executed = true
+  attachments = [], searches = 0, generatedImages = 0, generatedImageCredits = null, documents = 0, executed = true
 } = {}) {
   const modelMultiplier = rates[resolveTier(tier)];
   const pair = count(promptTokens) === promptTokens && count(completionTokens) === completionTokens;
@@ -137,7 +137,7 @@ export function calculateUsageCredits({
   const tokens = count(totalTokens) || (pair ? promptTokens + completionTokens
     : estimateTokens(inputText, outputText)) + (reasoningIncluded ? 0 : count(thinkingTokens));
   const attachmentSurcharge = getAttachmentSurcharge(attachments) + count(documents) * addOns.document;
-  const extraSurcharge = count(searches) * addOns.search + count(generatedImages) * addOns.image;
+  const extraSurcharge = count(searches) * addOns.search + (generatedImageCredits === null ? count(generatedImages) * addOns.image : count(generatedImageCredits));
   const addOnCredits = attachmentSurcharge + extraSurcharge;
   const credits = executed ? computeCreditsExact(tokens, tier, addOnCredits) : 0;
   return { credits, totalTokens: tokens, promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),

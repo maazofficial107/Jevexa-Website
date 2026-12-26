@@ -1316,7 +1316,7 @@ test("zero image quota gives actionable JSON and stream errors with accurate rel
         { status: 429 });
     }
     assert.fail("Unexpected path " + url.pathname);
-  });
+  }, undefined, "pro");
   try {
     for (const stream of [false, true, true]) {
       const res = await worker.fetch(makeRequest("/api/chat", { body: { message: "/image blue sky", stream } }),

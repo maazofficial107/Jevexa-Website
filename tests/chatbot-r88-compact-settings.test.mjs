@@ -117,3 +117,30 @@ test("r91 selected rows neutral grey, settings toast only on change", () => {
   assert.ok(credits.includes("settingsSnapshotOnOpen = JSON.stringify(chatCustomSettings)"));
   assert.match(credits, /const changed = settingsSnapshotOnOpen !== null[\s\S]*?if \(changed\) \{[\s\S]*?Settings saved successfully/);
 });
+
+test("r92 empty bar is ONE row: plus, textarea flex-1, reasoning/mic/send right", () => {
+  const r92 = css.slice(css.indexOf("r92 single-line bar fix"));
+  assert.match(r92, /\.chat-composer-dock\{display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;[^}]*min-height:54px!important;border-radius:28px!important\}/);
+  assert.match(r92, /\.chat-plus-wrap\{order:1!important;flex:0 0 auto!important;width:auto!important/);
+  assert.match(r92, /\.chat-input-area\{order:2!important;flex:1 1 0!important;min-width:0!important;width:auto!important/);
+  assert.match(r92, /\.chat-tier-controls\{order:3!important;flex:0 0 auto!important;width:auto!important;[^}]*margin-left:auto!important/);
+  assert.match(r92, /\.is-multiline \.chat-input-area\{order:1!important;flex:1 1 100%!important;width:100%!important\}/);
+  assert.match(r92, /\.is-multiline \.chat-plus-wrap\{order:2!important\}/);
+  assert.match(r92, /\.is-multiline \.chat-tier-controls\{order:3!important\}/);
+  // DOM order: plus before textarea before tier controls (single row)
+  assert.ok(html.indexOf('id="chatPlusButton"') < html.indexOf('id="chatInput"'));
+  assert.ok(html.indexOf('id="chatInput"') < html.indexOf('class="chat-tier-controls"'));
+});
+
+test("r92 Shift+Enter inserts real newline, Enter sends", () => {
+  assert.match(credits, /if \(!shouldSend\) \{[\s\S]*?input\.setRangeText\('\\n', start, end, 'end'\)/);
+  assert.match(credits, /enterToSend[\s\S]*?!event\.shiftKey/);
+  assert.ok(credits.includes("input.dispatchEvent(new Event('input', { bubbles: true }))"));
+});
+
+test("r92 Escape closes menu/modal only, never navigates home", () => {
+  const premium = fs.readFileSync(new URL("../premium.js", import.meta.url), "utf8");
+  assert.ok(premium.includes("path === '/tools/ai-chatbot'"));
+  assert.ok(premium.includes("#chatPlusMenu:not([hidden])"));
+  assert.match(credits, /Escape' && !plusMenu\.hidden\) \{[\s\S]*?stopImmediatePropagation\(\)/);
+});

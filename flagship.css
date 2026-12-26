@@ -2689,6 +2689,11 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
 
 /* UltraMax: featured-pill space, in-viewport toast, FAQ anchor offset */
 .price-card.popular{padding-top:60px}
+/* r75: flagship-anim.css loads after the bundle on the homepage and its
+   .popular-badge{position:relative} kept the bundle's top/right offsets,
+   shifting the in-flow pill down over the Pro heading. Pin it absolute
+   with higher specificity so sheet order can never reintroduce overlap. */
+.popular .popular-badge{position:absolute}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom) + var(--keyboard-inset-bottom,0px));max-height:calc(100dvh - 48px)}
 #faq{scroll-margin-top:96px}
 @media(max-width:768px){#faq{scroll-margin-top:84px}}

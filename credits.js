@@ -4294,7 +4294,7 @@
 
     function applyBotMetaStatus(content, meta) {
         if (!content || !meta) return;
-        content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip, .studio-route, .chat-capability-notice').forEach(el => el.remove());
+        content.querySelectorAll('.chat-web-grounded-badge, .chat-credit-receipt, .chat-sources-strip, .studio-route, .chat-capability-notice, .chat-verify-indicator').forEach(el => el.remove());
         if (tierOrder.includes(meta.tier)) {
             const route = document.createElement('small');
             route.className = 'studio-route';
@@ -4351,6 +4351,20 @@
             content.appendChild(noticeEl);
         }
         const sourcesEl = buildSourcesStrip(meta.sources);
+        // Honest verification indicator: green only with real source links,
+        // never a correctness guarantee. No sources = unverified.
+        const verifyEl = document.createElement('div');
+        if (meta?.isError) {
+            verifyEl.className = 'chat-verify-indicator is-error';
+            verifyEl.textContent = '✕ Error — not verified';
+        } else if (sourcesEl) {
+            verifyEl.className = 'chat-verify-indicator is-verified';
+            verifyEl.textContent = '✓ Verified · sources below';
+        } else {
+            verifyEl.className = 'chat-verify-indicator is-unverified';
+            verifyEl.textContent = '✕ Unverified — no sources';
+        }
+        content.appendChild(verifyEl);
         if (sourcesEl) content.appendChild(sourcesEl);
         // Per-message credit receipt pills are intentionally NOT rendered inside assistant
         // message bubbles. All credit usage is shown exclusively on the bottom status bar
@@ -6876,7 +6890,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r89-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r90-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -6900,6 +6914,7 @@
         if (!input || !input.clientWidth) return;
         input.style.height = 'auto';
         input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+        input.closest('.chat-composer-dock')?.classList.toggle('is-multiline', input.scrollHeight > 48);
     }
 
     async function writeClipboardText(text) {

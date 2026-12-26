@@ -30,3 +30,27 @@ test("r88 settings flat neutral, opens on General, nav labels visible", () => {
   assert.ok(html.includes('class="chat-custom-pane" id="pane-memory" role="tabpanel" hidden'));
   assert.ok(credits.includes(`modal.querySelector('.chat-custom-tab[data-tab="general"]')?.click();`));
 });
+
+test("r89 no duplicate top bar, sidebar back reachable, light theme applies", () => {
+  const r89 = css.slice(css.indexOf("r89 no duplicate top bar"));
+  assert.match(r89, /\.chatbot-header\{display:none!important\}/);
+  assert.match(r89, /@media\(max-width:767px\)/);
+  assert.match(r89, /\.chat-sidebar-drawer-btn\{display:inline-flex!important;min-width:44px;min-height:44px/);
+  assert.match(r89, /data-sidebar-minimized="true"\] \.chatbot-header\{display:flex!important/);
+  assert.ok(html.includes('id="chatSidebarCloseChatBtn"'));
+  assert.match(r89, /data-chat-theme="light"\][^{]*\{background:#ffffff!important/);
+  assert.match(r89, /data-chat-theme="light"\] \.chat-custom-dialog/);
+});
+
+test("r89 settings wiring: live controls apply + persist, no decorative toggles", () => {
+  for (const id of ["chatLanguageSelect","chatToneSelect","chatModalThemeSelect","chatDefaultTierSelect","chatModalDensitySelect","chatStreamToggle","chatEnterToSendToggle","chatAutoScrollToggle","chatShowTimestampsToggle","chatMarkdownEnabledToggle","chatMathEnabledToggle","chatCodeWrapToggle","chatVoiceSelect","chatVoiceAutoPlayToggle","chatNotifyToastsToggle","chatNotifySoundToggle","chatNotifyErrorsToggle","chatSaveHistoryToggle","chatFontSizeSelect","chatHighContrastToggle"]) {
+    assert.ok(credits.includes(`'${id}'`), id);
+  }
+  assert.ok(credits.includes("saveCustomSettings(historyUserId)"));
+  assert.ok(credits.includes("chatCustomSettings?.markdownEnabled === false"));
+  assert.ok(credits.includes("chatCustomSettings?.mathEnabled !== false"));
+  assert.ok(credits.includes("stream: chatCustomSettings.streamReplies !== false"));
+  assert.ok(credits.includes("chatCustomSettings.enterToSend !== false"));
+  assert.ok(credits.includes("chatCustomSettings.voiceAutoPlay &&"));
+  assert.ok(credits.includes("customSettings: getActiveCustomSettings()"));
+});

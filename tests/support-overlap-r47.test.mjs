@@ -12,7 +12,7 @@ test("hero telemetry strip reserves room for the fixed Support pill", () => {
 });
 
 test("asset version bumped to r49", () => {
-  assert.match(build, /ASSET_VERSION = "r88-20261227"/);
+  assert.match(build, /ASSET_VERSION = "r89-20261227"/);
 });
 
 test("pricing popular card has no rotating sweep over text", () => {

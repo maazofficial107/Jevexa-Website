@@ -13,3 +13,6 @@ supabase/.temp/
 *.js.map
 *.css.map
 *.tsbuildinfo
+# build-assets temp entry files (removed on success; ignore crash leftovers)
+assets/.bundle-entry.css
+assets/js/.studio-truth-entry.js

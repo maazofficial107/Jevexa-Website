@@ -7335,7 +7335,8 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
             latestMessage: parsed.message,
             history: parsed.history,
-            languageResolution: resolveConversationLanguage(parsed.message, parsed.history, "auto")
+            customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
+            languageResolution: resolveConversationLanguage(parsed.message, parsed.history, parsed.customSettings?.language || "auto")
           }) + "\nGUEST PREVIEW FACTS: This visitor has a maximum of 3 free AI Chat tries per 24 hours, then a free account gives 100 welcome credits. Never claim unlimited guest tries.";
       const groqMsgs = [
         ...parsed.history.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text })),
@@ -7538,10 +7539,11 @@ async function handleGuestChat(request, env, ctx) {
     }, 403);
   }
 
-  const languageResolution = resolveConversationLanguage(parsed.message, parsed.history, "auto");
+  const languageResolution = resolveConversationLanguage(parsed.message, parsed.history, parsed.customSettings?.language || "auto");
   const systemInstruction = buildChatSystemPrompt("lite", parsed.thinkingLevel, {
     latestMessage: parsed.message,
     history: parsed.history,
+    customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
     languageResolution
   }) + "\nGUEST PREVIEW FACTS: This visitor is a guest with a maximum of 3 free AI Chat tries per 24 hours (separate from 3 Content Generation tries), then a free account gives 100 welcome credits. Never claim unlimited guest tries.";
 

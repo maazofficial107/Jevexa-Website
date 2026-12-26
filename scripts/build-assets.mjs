@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r82-20261226";
+const ASSET_VERSION = "r83-20261226";
 
 async function loadEsbuild() {
   const candidates = [
@@ -63,13 +63,13 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "flagship-anim.min.css"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "flagship-anim.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
     ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
   ];
   // Wrangler also checks this exact allowlist on reused build directories.
   fs.mkdirSync(output, { recursive: true });
   fs.copyFileSync(path.join(rootDir, "_headers"), path.join(output, "_headers"));
-  const directories = ["assets", "assets/js", "blog", ".well-known"];
+  const directories = ["assets", "assets/js", "assets/media", "blog", ".well-known"];
   fs.writeFileSync(path.join(output, ".assetsignore"),
     ["**", ...directories.map(dir => `!/${dir}/`), ...files.map(file => `!/${file}`)].join("\n") + "\n");
   for (const file of files) {
@@ -98,6 +98,14 @@ function stagePublicSite() {
           throw new Error(`Cache-bust version mismatch in ${file}: found ${found}, expected ${ASSET_VERSION}`);
         }
       }
+    } else if (file === "assets/media/jevexa-proof-video.mp4" || file === "assets/media/jevexa-proof-poster.webp") {
+      // Binary media is stored base64 in media-src/ (snapshot push is text-only);
+      // decode into the staged output at build time.
+      const parts = file.endsWith(".mp4")
+        ? fs.readdirSync(path.join(rootDir, "media-src")).filter(n => n.startsWith("proof-video.b64.")).sort()
+            .map(n => fs.readFileSync(path.join(rootDir, "media-src", n), "utf8")).join("")
+        : fs.readFileSync(path.join(rootDir, "media-src/proof-poster.b64"), "utf8");
+      fs.writeFileSync(target, Buffer.from(parts, "base64"));
     } else {
       fs.copyFileSync(path.join(rootDir, extraCopies[file] || file), target);
       if (file === "assets/js/script.min.js") {

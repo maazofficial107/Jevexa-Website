@@ -2851,3 +2851,25 @@ html.jevexa-reduce-motion *::after {
   #chatbotWindow .chatbot-header{display:flex;grid-template-areas:none;grid-template-columns:none;align-items:center}
   #chatbotWindow .chatbot-header-left,#chatbotWindow .chatbot-header-center,#chatbotWindow .chatbot-header-right{grid-area:auto}
 }
+
+/* r80 ChatGPT-type calm finish (owner 2026-12-26 21:34): flat, no pills,
+   single sign-in prompt, composer controls always visible. */
+#chatbotWindow .workspace-back-btn,#chatbotWindow .workspace-back-btn i{color:var(--jv-muted)!important;background:transparent!important;border:0!important;box-shadow:none!important}
+#chatbotWindow .workspace-back-btn:hover,#chatbotWindow .workspace-back-btn:hover i{color:var(--jv-text)!important;background:rgba(255,255,255,.06)!important}
+#chatbotWindow .chat-history-search{border-radius:10px!important}
+#chatbotWindow .chat-sidebar-view-tabs{border-radius:10px;background:transparent!important;border:0!important;box-shadow:none!important}
+#chatbotWindow .chat-view-tab{border-radius:8px!important;background:transparent!important;box-shadow:none!important}
+#chatbotWindow .chat-view-tab.active{background:var(--jv-panel2)!important;color:var(--jv-text)!important}
+#chatbotWindow .chat-select-trigger{border-radius:10px!important;background:transparent!important;box-shadow:none!important}
+#chatbotWindow .chat-web-search-btn{border-radius:10px!important;box-shadow:none!important}
+#chatbotWindow #chatSignInButton{border-radius:8px!important}
+#chatbotWindow .studio-side :is(a,button){background:transparent!important;box-shadow:none!important;border-radius:8px!important}
+#chatbotWindow .studio-side :is(a,button):hover{background:rgba(255,255,255,.05)!important}
+#chatbotWindow .studio-side :is(a,button).active,#chatbotWindow .studio-side :is(a,button)[aria-current="page"]{background:rgba(255,255,255,.08)!important;box-shadow:inset 2px 0 0 var(--jv-accent)!important}
+#chatbotWindow .chat-profile-plan{white-space:normal;overflow:visible;text-overflow:clip}
+#chatbotWindow .chat-messages{scroll-padding-top:72px;padding-top:28px}
+#chatbotWindow .chat-composer-dock{max-height:min(42dvh,340px);display:flex;flex-direction:column}
+#chatbotWindow .chat-input-area{overflow:hidden;flex:0 1 auto;min-height:0}
+#chatbotWindow .chat-input-area textarea{max-height:min(120px,22dvh);overflow-y:auto}
+#chatbotWindow .chat-tier-controls{flex:none;position:sticky;bottom:0}
+#chatbotWindow .chat-turnstile-notice{flex:none;max-height:64px;overflow-y:auto}

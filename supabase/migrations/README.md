@@ -277,3 +277,5 @@ task says so:
 - `supabase/monetization_ledger_cleanup_migration.sql` — one-off cleanup
 - `supabase/safepay_billing_migration.sql`, `supabase/safepay_service_role_permissions_migration.sql` — retired SafePay gateway
 - `supabase/credit_system_staging_verification.sql`, `supabase/fractional_credits_verification.sql` — read-only verification snippets
+
+Pending (not in the 29 sequence, owner applies after backup): `supabase/migrations/20261226000100_image_generation_events.sql` — image cost telemetry/daily caps; image flag stays OFF until applied + funded.

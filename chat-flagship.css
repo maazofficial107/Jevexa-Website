@@ -3164,3 +3164,41 @@ body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-
 #chatbotWindow .chat-verify-indicator.is-unverified{color:#e0a23c}
 #chatbotWindow .chat-verify-indicator.is-error{color:#e5484d}
 #chatbotWindow .chat-source-pill{background:#2f2f2f!important;color:#ececec!important;border:1px solid #3a3a3a!important;border-radius:8px!important}
+
+/* r91 clean typer bar (owner loop): [+] left, Ask JEVEXA, reasoning +
+   mic + send right only. Attach/Web Search/Tools/Engine live in + menu.
+   Multiline textarea takes full width, controls on bottom row. */
+#chatbotWindow .chat-composer-dock{display:flex!important;flex-wrap:wrap;align-items:flex-end;gap:2px;padding:8px!important}
+#chatbotWindow :is(.chat-turnstile-notice,.chat-attachment-list,.chat-voice-status-bar){order:0;flex:1 1 100%}
+#chatbotWindow .chat-plus-wrap{order:1;position:relative;flex:none;align-self:flex-end}
+#chatbotWindow .chat-input-area{order:2;flex:1 1 0;min-width:0;align-self:center}
+#chatbotWindow .chat-input-area textarea{width:100%!important;max-height:160px;overflow-y:auto}
+#chatbotWindow .chat-tier-controls{order:3;flex:none;margin-left:auto}
+#chatbotWindow .chat-tier-controls .chat-select[data-chat-select="thinking"]{order:1}
+#chatbotWindow .chat-tier-controls .chat-voice-btn{order:2;margin-left:0}
+#chatbotWindow .chat-tier-controls .chat-send{order:3}
+#chatbotWindow .chat-composer-dock.is-multiline .chat-input-area{order:1;flex:1 1 100%}
+#chatbotWindow .chat-composer-dock.is-multiline .chat-plus-wrap{order:2}
+#chatbotWindow .chat-composer-dock.is-multiline .chat-tier-controls{order:3}
+#chatbotWindow .chat-plus-btn{width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:transparent;border:0;color:#ececec;cursor:pointer}
+#chatbotWindow .chat-plus-btn:hover{background:rgba(255,255,255,.08)}
+#chatbotWindow .chat-plus-menu{position:absolute;bottom:calc(100% + 10px);left:0;width:min(320px,calc(100vw - 32px));background:#2f2f2f;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:6px;box-shadow:0 16px 48px rgba(0,0,0,.5);z-index:40}
+#chatbotWindow .chat-plus-menu[hidden]{display:none!important}
+#chatbotWindow .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton){display:flex!important;width:100%;align-items:center;gap:10px;min-height:42px;padding:9px 10px;border-radius:9px;background:transparent!important;border:0!important;color:#ececec!important;font-size:14px;text-align:left;cursor:pointer;box-shadow:none!important}
+#chatbotWindow .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton):hover{background:rgba(255,255,255,.07)!important}
+#chatbotWindow .chat-plus-menu .chat-web-search-label{display:inline!important}
+#chatbotWindow .chat-plus-menu .chat-web-search-pill{margin-left:auto}
+#chatbotWindow .chat-plus-engine{border-top:1px solid rgba(255,255,255,.08);margin-top:4px;padding-top:4px}
+#chatbotWindow .chat-plus-engine .chat-select{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 10px}
+#chatbotWindow .chat-plus-engine .chat-select-label{display:inline!important;color:#b4b4b4;font-size:14px}
+#chatbotWindow .chat-plus-engine .chat-select-trigger{background:transparent!important;border:0!important;color:#ececec!important;box-shadow:none!important}
+@media(max-width:767px){
+  #chatbotWindow .chat-tier-controls :is(.chat-web-search-btn,#chatToolButton){display:flex!important}
+  #chatbotWindow .chat-plus-menu{width:min(320px,calc(100vw - 24px))}
+  #chatbotWindow .chat-plus-btn{min-width:44px;min-height:44px}
+}
+/* r91 selected model/thinking rows flat neutral grey, no tint */
+#chatbotWindow .chat-select-option[aria-selected="true"]{background:rgba(255,255,255,.09)!important;color:#fff!important;box-shadow:none!important}
+#chatbotWindow .chat-select-option[aria-selected="true"] .chat-option-sub{color:#b4b4b4!important}
+#chatbotWindow .chat-select-option:hover,#chatbotWindow .chat-select-option:focus-visible{background:rgba(255,255,255,.07)!important;color:#fff!important}
+#chatbotWindow .chat-select-menu{background:#2f2f2f!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:12px!important;box-shadow:0 16px 48px rgba(0,0,0,.5)!important}

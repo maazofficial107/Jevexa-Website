@@ -151,13 +151,12 @@ test("r93 plus GPT position, Instant right, combined Thinking+Engine menu", () =
   assert.match(r93, /\.chat-plus-btn svg\{width:20px!important;height:20px!important\}/);
   assert.match(r93, /\.chat-input-area\{margin-left:6px!important\}/);
   assert.match(r93, /\.chat-plus-menu\{border-radius:16px!important/);
-  assert.ok(credits.includes("thinkHead.textContent = 'Thinking'"));
-  assert.ok(credits.includes("engineHead.textContent = 'Engine'"));
-  assert.ok(credits.includes("selectorControls.tier.menu = thinkingMenu"));
+  assert.ok(credits.includes("chat-model-top-btn"));
+  assert.ok(credits.includes("tierMenu.classList.add('chat-kimi-menu')"));
   assert.ok(credits.includes("tierWrap.hidden = true"));
   assert.ok(credits.includes("o.dataset.group = 'tier'"));
   assert.match(credits, /selectOption\(target\.dataset\.group \|\| name, target\)/);
-  assert.match(credits, /name === 'thinking' \? 300 : 400/);
+  assert.match(credits, /name === 'tier' \? 420 : 280/);
 });
 
 test("r94 Escape closes combined menu, plus menu has no engine", () => {
@@ -184,5 +183,25 @@ test("r96 menu polish professional flat menus", () => {
   assert.match(r96, /\.chat-option-plan\{margin-left:auto/);
   assert.ok(credits.includes("r96 menu polish: grey SVG lock / white SVG check, no emoji"));
   assert.ok(!credits.includes("locked ? '🔒'"));
-  assert.ok(credits.includes("chat-menu-section chat-menu-section-engine"));
+  assert.ok(css.includes(".chat-menu-section-engine"));
+});
+
+test("r97 Qwen-style model top-left, thinking in composer", () => {
+  assert.ok(credits.includes("r97 Qwen-style layout"));
+  assert.ok(credits.includes("chat-model-top-btn"));
+  assert.ok(credits.includes("Jevexa Core 1.0x"));
+  assert.ok(credits.includes("Everyday fast replies"));
+  assert.ok(credits.includes("Complex professional work"));
+  assert.ok(credits.includes("Flagship maximum depth"));
+  assert.ok(!credits.includes("chat-thinking-effort-row"));
+  assert.ok(!credits.includes(">Kimi"));
+  assert.ok(!credits.includes(">Qwen"));
+  const r97 = css.slice(css.indexOf("r97 Qwen-style layout"));
+  assert.match(r97, /\.chat-model-top-btn\{position:absolute;top:14px;left:20px/);
+  assert.match(r97, /#chatTierOptions\.chat-kimi-menu\{width:min\(420px/);
+  assert.match(r97, /border-radius:20px!important/);
+  assert.match(r97, /#chatTierOptions \.chat-option-title\{font-size:16px!important/);
+  assert.match(r97, /#chatTierOptions \.chat-option-sub\{display:block!important;font-size:13px!important/);
+  assert.match(r97, /#chatThinkingOptions\{width:min\(280px/);
+  assert.match(r97, /@media\(max-width:767px\)/);
 });

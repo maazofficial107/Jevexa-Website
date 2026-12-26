@@ -598,6 +598,10 @@
         const engine = document.getElementById('studioEngine');
         if (name === 'tier' && engine) engine.textContent = value.textContent;
         control.trigger.setAttribute('aria-label', `${control.label}: ${selected?.dataset.label || 'Choose'}`);
+        if (name === 'tier') {
+            const topLabel = document.querySelector('.chat-model-top-label');
+            if (topLabel) topLabel.textContent = 'Jevexa ' + (selected?.dataset.label || 'Core 1.0x');
+        }
     }
 
     function positionChatSelectMenu(name) {
@@ -618,12 +622,12 @@
         control.menu.style.position = 'fixed';
         control.menu.style.zIndex = '100005';
         control.menu.style.maxWidth = `calc(${Math.round(vw)}px - 16px)`;
-        control.menu.style.maxHeight = `calc(${Math.round(Math.min(vh * 0.72, 460))}px)`;
+        control.menu.style.maxHeight = `calc(${Math.round(Math.min(vh * 0.84, 580))}px)`;
         control.menu.style.overflowY = 'auto';
         control.menu.style.overscrollBehavior = 'contain';
         control.menu.style.webkitOverflowScrolling = 'touch';
 
-        control.menu.style.width = Math.min(name === 'thinking' ? 300 : 400, vw - 2 * margin) + 'px';
+        control.menu.style.width = Math.min(name === 'tier' ? 420 : 280, vw - 2 * margin) + 'px'; // r97 Qwen-style: model top, thinking composer
         const menuWidth = control.menu.offsetWidth;
         const menuHeight = Math.max(120, control.menu.scrollHeight || control.menu.offsetHeight || 180);
 
@@ -631,7 +635,12 @@
         const spaceBelow = (vTop + vh) - triggerRect.bottom - margin;
 
         let top;
-        if (name === 'thinking') {
+        if (name === 'tier') {
+            // r97: engine menu opens BELOW top-left model selector.
+            control.menu.dataset.placement = 'below';
+            top = triggerRect.bottom + 8;
+            if (top + menuHeight > vTop + vh - margin) top = Math.max(vTop + margin, vTop + vh - menuHeight - margin);
+        } else if (name === 'thinking') {
             // r95: combined Thinking+Engine menu ALWAYS opens above the
             // Instant selector (empty + multiline), right-aligned, compact
             // rows so every option is visible with no scroll/cut-off.
@@ -649,12 +658,7 @@
             }
         }
 
-        let left;
-        if (name === 'thinking') {
-            left = triggerRect.right - menuWidth;
-        } else {
-            left = triggerRect.left;
-        }
+        let left = name === 'thinking' ? triggerRect.right - menuWidth : triggerRect.left;
 
         if (left + menuWidth > vLeft + vw - margin) {
             left = vLeft + vw - menuWidth - margin;
@@ -732,7 +736,7 @@
             const requiredPlan = name === 'thinking'
                 ? thinkingRequiredPlan[value] || 'Lite'
                 : ({ pro: 'Lite', max: 'Max', ultra: 'Ultra' })[value] || 'Lite';
-            closeSelector(name === 'tier' ? 'thinking' : name);
+            closeSelector(name);
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                 window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, name === 'thinking' ? `${option.dataset.label} thinking` : (option.dataset.label || control.label), control.trigger);
             } else if (typeof window.showToast === 'function') {
@@ -740,13 +744,13 @@
             } else {
                 setStatus(`Upgrade to ${requiredPlan} Plan to unlock this feature.`);
             }
-            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL !== 'function') (name === 'tier' ? selectorControls.thinking.trigger : control.trigger).focus({ preventScroll: true });
+            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL !== 'function') control.trigger.focus({ preventScroll: true });
             return;
         }
         control.input.value = value;
         control.input.dispatchEvent(new Event('change', { bubbles: true }));
         updateSelectorDisplay(name);
-        closeSelector(name === 'tier' ? 'thinking' : name, true);
+        closeSelector(name, true);
     }
 
     function wireCustomSelector(name) {
@@ -770,7 +774,7 @@
             }
         });
         control.menu.addEventListener('keydown', event => {
-            const options = selectorOptions(name);
+            const options = Array.from(control.menu.querySelectorAll('[role="option"]')).filter(option => !option.closest('[hidden]'));
             const currentIndex = options.indexOf(event.target);
             let nextIndex = currentIndex;
             if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1 + options.length) % options.length;
@@ -6919,7 +6923,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r96-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r97-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7311,39 +7315,65 @@
         if (attachButton) plusMenu.appendChild(attachButton);
         if (webBtn) plusMenu.appendChild(webBtn);
         if (toolBtn) plusMenu.appendChild(toolBtn);
-        // r93 combined Instant menu: Thinking section + Engine section in
-        // one compact menu above the Instant selector (right side).
-        // Engine select no longer lives in the + menu.
+        // r97 Qwen-style layout (owner screenshot): model selector
+        // top-left opens Kimi-style engine menu below it; composer right
+        // Instant dropdown holds reasoning levels only. Jevexa brand.
         const tierWrap = document.querySelector('.chat-select[data-chat-select="tier"]');
         const thinkingMenu = document.getElementById('chatThinkingOptions');
         const tierMenu = document.getElementById('chatTierOptions');
         if (thinkingMenu && tierMenu && tierWrap) {
-            thinkingMenu.querySelectorAll('[role="option"]').forEach(o => { o.dataset.group = 'thinking'; });
-            const thinkHead = document.createElement('div');
-            thinkHead.className = 'chat-menu-section';
-            thinkHead.textContent = 'Thinking';
-            thinkingMenu.prepend(thinkHead);
-            const engineHead = document.createElement('div');
-            engineHead.className = 'chat-menu-section chat-menu-section-engine';
-            engineHead.textContent = 'Engine';
-            thinkingMenu.appendChild(engineHead);
-            [...tierMenu.querySelectorAll('[role="option"]')].forEach(o => {
+            const engineDesc = {
+                lite: 'Everyday fast replies',
+                pro: 'Stronger quality for analysis and writing',
+                max: 'Complex professional work',
+                ultra: 'Flagship maximum depth'
+            };
+            const enginePlan = { lite: 'Free', pro: 'Lite+', max: 'Pro+', ultra: 'Max+' };
+            const thinkingPlan = { instant: '', low: '', medium: 'Lite+', high: 'Pro+', maximum: 'Ultra' };
+            tierMenu.classList.add('chat-kimi-menu');
+            tierMenu.querySelectorAll('[role="option"]').forEach(o => {
                 o.dataset.group = 'tier';
-                thinkingMenu.appendChild(o);
+                const title = o.querySelector('.chat-option-title');
+                if (title) title.textContent = title.textContent.replace(/\(([^)]+)\)/, '$1');
+                const sub = o.querySelector('.chat-option-sub');
+                if (sub) sub.textContent = engineDesc[o.dataset.value] || '';
+                if (!o.querySelector('.chat-option-plan')) {
+                    const plan = document.createElement('span');
+                    plan.className = 'chat-option-plan';
+                    plan.textContent = enginePlan[o.dataset.value] || '';
+                    o.insertBefore(plan, o.querySelector('.chat-option-state'));
+                }
             });
-            // r96: plan/multiplier as muted right-aligned text, not in title.
             thinkingMenu.querySelectorAll('[role="option"]').forEach(o => {
+                o.dataset.group = 'thinking';
                 const title = o.querySelector('.chat-option-title');
                 const match = title?.textContent.match(/^(.*?)\s*\(([^)]+)\)$/);
-                if (!title || !match || o.querySelector('.chat-option-plan')) return;
-                title.textContent = match[1];
-                const plan = document.createElement('span');
-                plan.className = 'chat-option-plan';
-                plan.textContent = match[2];
-                o.insertBefore(plan, o.querySelector('.chat-option-state'));
+                if (title && match) title.textContent = match[1];
+                const planText = thinkingPlan[o.dataset.value] || '';
+                if (planText && !o.querySelector('.chat-option-plan')) {
+                    const plan = document.createElement('span');
+                    plan.className = 'chat-option-plan';
+                    plan.textContent = planText;
+                    o.insertBefore(plan, o.querySelector('.chat-option-state'));
+                }
             });
-            selectorControls.tier.menu = thinkingMenu;
             tierWrap.hidden = true;
+            const main = document.querySelector('#chatbotWindow .chat-main');
+            if (main && !main.querySelector('.chat-model-top-btn')) {
+                const topBtn = document.createElement('button');
+                topBtn.type = 'button';
+                topBtn.className = 'chat-model-top-btn';
+                topBtn.setAttribute('aria-haspopup', 'listbox');
+                topBtn.setAttribute('aria-controls', 'chatTierOptions');
+                topBtn.setAttribute('aria-expanded', 'false');
+                topBtn.innerHTML = '<span class="chat-model-top-label">Jevexa Core 1.0x</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+                topBtn.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    if (selectorControls.tier.menu.hidden) openSelector('tier', true, topBtn);
+                    else closeSelector('tier', true);
+                });
+                main.appendChild(topBtn);
+            }
             updateSelectorDisplay('thinking');
             updateSelectorDisplay('tier');
         }

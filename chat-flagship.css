@@ -3276,3 +3276,58 @@ body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-
 #chatbotWindow .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton):focus-visible{background:rgba(255,255,255,.07)!important;outline:1px solid rgba(255,255,255,.25)!important;outline-offset:-1px}
 #chatbotWindow .chat-plus-menu .jv-composer-icon{width:18px;height:18px;color:#b4b4b4;flex:none}
 #chatbotWindow .chat-plus-menu .chat-web-search-pill{margin-left:auto;color:#8e8e8e!important;background:transparent!important;border:0!important;box-shadow:none!important}
+
+/* r97 Kimi-style menu (owner screenshot): large flat menu, engine rows
+   title+description, divider, Thinking effort row + side submenu */
+#chatbotWindow #chatThinkingOptions.chat-kimi-menu{width:min(420px,calc(100vw - 16px))!important;background:#262626!important;border:1px solid rgba(255,255,255,.09)!important;border-radius:20px!important;padding:10px!important;box-shadow:0 18px 56px rgba(0,0,0,.55)!important;overflow:visible!important}
+#chatbotWindow #chatThinkingOptions .chat-select-option[data-group="tier"]{min-height:64px!important;height:auto!important;padding:10px 12px!important;border-radius:12px!important;align-items:flex-start!important;gap:10px!important}
+#chatbotWindow #chatThinkingOptions .chat-select-option[data-group="tier"] .chat-option-main{display:flex;flex-direction:column;gap:3px;flex:1 1 auto;min-width:0}
+#chatbotWindow #chatThinkingOptions .chat-select-option[data-group="tier"] .chat-option-title{font-size:16px!important;font-weight:500!important;line-height:1.3!important;color:#f2f2f2!important;white-space:normal}
+#chatbotWindow #chatThinkingOptions .chat-select-option[data-group="tier"] .chat-option-sub{display:block!important;font-size:13px!important;line-height:1.4!important;color:#9a9a9a!important;white-space:normal}
+#chatbotWindow #chatThinkingOptions .chat-select-option[data-group="tier"] .chat-option-plan{margin-left:auto;padding-top:3px;font-size:12px;color:#8e8e8e;white-space:nowrap}
+#chatbotWindow #chatThinkingOptions .chat-select-option[data-group="tier"] .chat-option-state{padding-top:3px;color:#fff}
+#chatbotWindow #chatThinkingOptions .chat-select-option[data-group="tier"].is-locked .chat-option-state{color:#8e8e8e}
+#chatbotWindow #chatThinkingOptions .chat-select-option[aria-selected="true"]{background:rgba(255,255,255,.07)!important}
+#chatbotWindow #chatThinkingOptions .chat-select-option:hover{background:rgba(255,255,255,.05)!important}
+#chatbotWindow .chat-thinking-effort-wrap{position:relative;border-top:1px solid rgba(255,255,255,.09);margin-top:8px;padding-top:8px}
+#chatbotWindow .chat-thinking-effort-row{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 12px;border:0;border-radius:12px;background:rgba(255,255,255,.06);color:#f2f2f2;font-size:15px;font-weight:500;cursor:pointer;text-align:left}
+#chatbotWindow .chat-thinking-effort-row:hover,#chatbotWindow .chat-thinking-effort-row:focus-visible{background:rgba(255,255,255,.09);outline:none}
+#chatbotWindow .chat-thinking-effort-value{margin-left:auto;color:#9a9a9a;font-weight:400}
+#chatbotWindow .chat-thinking-effort-row svg{color:#9a9a9a;flex:none}
+#chatbotWindow .chat-thinking-submenu{position:absolute;left:calc(100% + 10px);bottom:-10px;width:240px;background:#262626;border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:8px;box-shadow:0 18px 56px rgba(0,0,0,.55);z-index:5}
+#chatbotWindow .chat-thinking-submenu.is-flipped{left:auto;right:calc(100% + 10px)}
+#chatbotWindow .chat-thinking-submenu[hidden]{display:none!important}
+#chatbotWindow .chat-thinking-submenu .chat-select-option{min-height:42px!important;height:42px;padding:0 10px!important;border-radius:10px!important;font-size:14.5px!important}
+#chatbotWindow .chat-thinking-submenu .chat-option-sub{display:none!important}
+#chatbotWindow .chat-thinking-submenu .chat-option-title{font-size:14.5px!important}
+@media(max-width:640px){
+  #chatbotWindow #chatThinkingOptions.chat-kimi-menu{padding:8px!important;border-radius:18px!important}
+  #chatbotWindow #chatThinkingOptions .chat-select-option[data-group="tier"]{min-height:58px!important;padding:9px 10px!important}
+  #chatbotWindow .chat-thinking-submenu,#chatbotWindow .chat-thinking-submenu.is-flipped{left:0;right:0;width:auto;bottom:calc(100% + 8px)}
+}
+#chatbotWindow .chat-thinking-submenu::before{content:"";position:absolute;top:0;bottom:0;left:-12px;width:12px}
+#chatbotWindow .chat-thinking-submenu.is-flipped::before{left:auto;right:-12px}
+
+/* r97 Qwen-style layout: model top-left, thinking in composer */
+#chatbotWindow .chat-main{position:relative}
+#chatbotWindow .chat-model-top-btn{position:absolute;top:14px;left:20px;z-index:30;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:#ececec;font-size:17px;font-weight:600;cursor:pointer}
+#chatbotWindow .chat-model-top-btn:hover,#chatbotWindow .chat-model-top-btn:focus-visible{background:rgba(255,255,255,.07);outline:none}
+#chatbotWindow .chat-model-top-btn svg{color:#9a9a9a}
+#chatbotWindow #chatTierOptions.chat-kimi-menu{width:min(420px,calc(100vw - 16px))!important;background:#262626!important;border:1px solid rgba(255,255,255,.09)!important;border-radius:20px!important;padding:10px!important;box-shadow:0 18px 56px rgba(0,0,0,.55)!important}
+#chatbotWindow #chatTierOptions .chat-select-option{min-height:64px!important;height:auto!important;padding:10px 12px!important;border-radius:12px!important;align-items:flex-start!important;gap:10px!important}
+#chatbotWindow #chatTierOptions .chat-option-main{display:flex;flex-direction:column;gap:3px;flex:1 1 auto;min-width:0}
+#chatbotWindow #chatTierOptions .chat-option-title{font-size:16px!important;font-weight:500!important;line-height:1.3!important;color:#f2f2f2!important;white-space:normal}
+#chatbotWindow #chatTierOptions .chat-option-sub{display:block!important;font-size:13px!important;line-height:1.4!important;color:#9a9a9a!important;white-space:normal}
+#chatbotWindow #chatTierOptions .chat-option-plan{margin-left:auto;padding-top:3px;font-size:12px;color:#8e8e8e;white-space:nowrap}
+#chatbotWindow #chatTierOptions .chat-option-state{padding-top:3px;color:#fff;width:18px;min-width:18px;display:inline-flex;justify-content:center}
+#chatbotWindow #chatTierOptions .chat-select-option.is-locked .chat-option-state{color:#8e8e8e}
+#chatbotWindow #chatTierOptions .chat-select-option[aria-selected="true"]{background:rgba(255,255,255,.07)!important}
+#chatbotWindow #chatTierOptions .chat-select-option:hover{background:rgba(255,255,255,.05)!important}
+#chatbotWindow #chatThinkingOptions{width:min(280px,calc(100vw - 16px))!important;background:#262626!important;border-radius:16px!important;padding:8px!important}
+#chatbotWindow #chatThinkingOptions .chat-select-option{min-height:42px!important;height:42px;padding:0 10px!important;border-radius:10px!important;font-size:14.5px!important}
+#chatbotWindow #chatThinkingOptions .chat-option-sub{display:none!important}
+#chatbotWindow #chatThinkingOptions .chat-option-title{font-size:14.5px!important}
+@media(max-width:767px){
+  #chatbotWindow .chat-model-top-btn{top:8px;left:56px;font-size:15px;min-height:44px;padding:0 8px}
+  #chatbotWindow #chatTierOptions .chat-select-option{min-height:58px!important;padding:9px 10px!important}
+}

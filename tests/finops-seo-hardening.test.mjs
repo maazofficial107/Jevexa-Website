@@ -300,8 +300,8 @@ test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier p
   }
 
   // Four-engine selector: Jevexa Max 5.0x (Pro+) vs Jevexa Ultra 8.0x (Max+)
-  assert.match(indexHtml, /data-value="max"[^>]*data-label="Jevexa Max \(5\.0x\)"/);
-  assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Jevexa Ultra \(8\.0x\)"/);
+  assert.match(indexHtml, /data-value="max"[^>]*data-label="Max 5\.0x"/);
+  assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Ultra 8\.0x"/);
 
   // Interactive Web Search toggle wiring, clean label, lock/active pill, composer dock, and upgrade modal gating
   assert.match(indexHtml, /id="chatWebSearchBtn"[^>]*aria-pressed="false"[^>]*aria-disabled="false"[^>]*data-locked="true"/);

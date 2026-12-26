@@ -559,7 +559,7 @@
     }
 
     function selectorOptions(name) {
-        return Array.from(selectorControls[name]?.menu?.querySelectorAll('[role="option"]') || []);
+        return Array.from(selectorControls[name]?.menu?.querySelectorAll('[role="option"]') || []).filter(option => !option.dataset.group || option.dataset.group === name);
     }
 
     function updateSelectorDisplay(name) {
@@ -618,7 +618,7 @@
         control.menu.style.overscrollBehavior = 'contain';
         control.menu.style.webkitOverflowScrolling = 'touch';
 
-        control.menu.style.width = Math.min(400, vw - 2 * margin) + 'px';
+        control.menu.style.width = Math.min(name === 'thinking' ? 320 : 400, vw - 2 * margin) + 'px';
         const menuWidth = control.menu.offsetWidth;
         const menuHeight = Math.max(120, control.menu.offsetHeight || 180);
 
@@ -719,7 +719,7 @@
             const requiredPlan = name === 'thinking'
                 ? thinkingRequiredPlan[value] || 'Lite'
                 : ({ pro: 'Lite', max: 'Max', ultra: 'Ultra' })[value] || 'Lite';
-            closeSelector(name);
+            closeSelector(name === 'tier' ? 'thinking' : name);
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                 window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, name === 'thinking' ? `${option.dataset.label} thinking` : (option.dataset.label || control.label), control.trigger);
             } else if (typeof window.showToast === 'function') {
@@ -727,13 +727,13 @@
             } else {
                 setStatus(`Upgrade to ${requiredPlan} Plan to unlock this feature.`);
             }
-            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL !== 'function') control.trigger.focus({ preventScroll: true });
+            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL !== 'function') (name === 'tier' ? selectorControls.thinking.trigger : control.trigger).focus({ preventScroll: true });
             return;
         }
         control.input.value = value;
         control.input.dispatchEvent(new Event('change', { bubbles: true }));
         updateSelectorDisplay(name);
-        closeSelector(name, true);
+        closeSelector(name === 'tier' ? 'thinking' : name, true);
     }
 
     function wireCustomSelector(name) {
@@ -753,7 +753,7 @@
             const target = event.target instanceof Element ? event.target.closest('[role="option"]') : null;
             if (target && control.menu.contains(target)) {
                 event?.stopPropagation?.();
-                selectOption(name, target);
+                selectOption(target.dataset.group || name, target);
             }
         });
         control.menu.addEventListener('keydown', event => {
@@ -771,7 +771,7 @@
                 return;
             } else if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
-                selectOption(name, options[currentIndex]);
+                selectOption(options[currentIndex]?.dataset.group || name, options[currentIndex]);
                 return;
             } else return;
             event.preventDefault();
@@ -6906,7 +6906,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r92-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r93-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7293,17 +7293,35 @@
         };
         const webBtn = document.getElementById('chatWebSearchBtn');
         const toolBtn = document.getElementById('chatToolButton');
-        const tierWrap = document.querySelector('.chat-select[data-chat-select="tier"]');
         addLabel(attachButton, 'Attach file');
         addLabel(toolBtn, 'Tools');
         if (attachButton) plusMenu.appendChild(attachButton);
         if (webBtn) plusMenu.appendChild(webBtn);
         if (toolBtn) plusMenu.appendChild(toolBtn);
-        if (tierWrap) {
-            const engineRow = document.createElement('div');
-            engineRow.className = 'chat-plus-engine';
-            engineRow.appendChild(tierWrap);
-            plusMenu.appendChild(engineRow);
+        // r93 combined Instant menu: Thinking section + Engine section in
+        // one compact menu above the Instant selector (right side).
+        // Engine select no longer lives in the + menu.
+        const tierWrap = document.querySelector('.chat-select[data-chat-select="tier"]');
+        const thinkingMenu = document.getElementById('chatThinkingOptions');
+        const tierMenu = document.getElementById('chatTierOptions');
+        if (thinkingMenu && tierMenu && tierWrap) {
+            thinkingMenu.querySelectorAll('[role="option"]').forEach(o => { o.dataset.group = 'thinking'; });
+            const thinkHead = document.createElement('div');
+            thinkHead.className = 'chat-menu-section';
+            thinkHead.textContent = 'Thinking';
+            thinkingMenu.prepend(thinkHead);
+            const engineHead = document.createElement('div');
+            engineHead.className = 'chat-menu-section';
+            engineHead.textContent = 'Engine';
+            thinkingMenu.appendChild(engineHead);
+            [...tierMenu.querySelectorAll('[role="option"]')].forEach(o => {
+                o.dataset.group = 'tier';
+                thinkingMenu.appendChild(o);
+            });
+            selectorControls.tier.menu = thinkingMenu;
+            tierWrap.hidden = true;
+            updateSelectorDisplay('thinking');
+            updateSelectorDisplay('tier');
         }
         const setOpen = (open) => {
             plusMenu.hidden = !open;

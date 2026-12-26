@@ -86,7 +86,7 @@ test("r64 guest: Instant+Low execute, Medium+ rejected before inference", () => 
   assert.match(worker, /if \(!thinkingLevelIsAllowed\(parsed\.thinkingLevel, "lite", "free"\)\) \{\s*return thinkingTierError\(parsed\.thinkingLevel, "lite"\);/);
   assert.ok((worker.match(/thinkingLevel: parsed\.thinkingLevel/g) || []).length >= 5);
   // Frontend guest payload actually sends the selected level.
-  assert.match(credits, /thinkingLevel: preferences\.thinkingLevel, \.\.\.\(token \? \{ turnstileToken: token \} : \{\}\)/);
+  assert.match(credits, /thinkingLevel: preferences\.thinkingLevel, customSettings:/);
 });
 
 test("r64 frontend menu names, locks and plan mapping match backend", () => {
@@ -123,6 +123,6 @@ test("r64 temperature differentiation is sampling-only, levels distinct", () => 
 });
 
 test("r64 asset version bumped for cache refresh", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r83-20261226"/);
-  assert.match(index, /r83-20261226/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r84-20261226"/);
+  assert.match(index, /r84-20261226/);
 });

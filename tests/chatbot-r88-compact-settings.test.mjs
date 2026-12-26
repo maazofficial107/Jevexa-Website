@@ -174,3 +174,15 @@ test("r95 Instant menu always above selector, compact no-cut rows", () => {
   assert.match(r95, /#chatThinkingOptions \.chat-option-sub\{display:none!important\}/);
   assert.match(r95, /#chatThinkingOptions\{width:min\(300px/);
 });
+
+test("r96 menu polish professional flat menus", () => {
+  const r96 = css.slice(css.indexOf("r96 menu polish"));
+  assert.match(r96, /border-radius:16px!important;padding:6px!important/);
+  assert.match(r96, /#chatThinkingOptions \.chat-select-option\{min-height:36px!important/);
+  assert.match(r96, /aria-selected="true"\]\{background:rgba\(255,255,255,\.08\)!important/);
+  assert.match(r96, /\.chat-menu-section-engine\{border-top:1px solid/);
+  assert.match(r96, /\.chat-option-plan\{margin-left:auto/);
+  assert.ok(credits.includes("r96 menu polish: grey SVG lock / white SVG check, no emoji"));
+  assert.ok(!credits.includes("locked ? '🔒'"));
+  assert.ok(credits.includes("chat-menu-section chat-menu-section-engine"));
+});

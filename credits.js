@@ -577,7 +577,12 @@
                 : option.dataset.label || option.textContent.trim());
             option.classList.toggle('is-locked', locked);
             const state = option.querySelector('.chat-option-state');
-            if (state) state.textContent = locked ? '🔒' : isSelected ? '✓' : '';
+            // r96 menu polish: grey SVG lock / white SVG check, no emoji.
+            if (state) state.innerHTML = locked
+                ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+                : isSelected
+                    ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>'
+                    : '';
         });
         const value = control.trigger.querySelector('.chat-select-value');
         if (value) {
@@ -6914,7 +6919,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r95-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r96-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7319,12 +7324,23 @@
             thinkHead.textContent = 'Thinking';
             thinkingMenu.prepend(thinkHead);
             const engineHead = document.createElement('div');
-            engineHead.className = 'chat-menu-section';
+            engineHead.className = 'chat-menu-section chat-menu-section-engine';
             engineHead.textContent = 'Engine';
             thinkingMenu.appendChild(engineHead);
             [...tierMenu.querySelectorAll('[role="option"]')].forEach(o => {
                 o.dataset.group = 'tier';
                 thinkingMenu.appendChild(o);
+            });
+            // r96: plan/multiplier as muted right-aligned text, not in title.
+            thinkingMenu.querySelectorAll('[role="option"]').forEach(o => {
+                const title = o.querySelector('.chat-option-title');
+                const match = title?.textContent.match(/^(.*?)\s*\(([^)]+)\)$/);
+                if (!title || !match || o.querySelector('.chat-option-plan')) return;
+                title.textContent = match[1];
+                const plan = document.createElement('span');
+                plan.className = 'chat-option-plan';
+                plan.textContent = match[2];
+                o.insertBefore(plan, o.querySelector('.chat-option-state'));
             });
             selectorControls.tier.menu = thinkingMenu;
             tierWrap.hidden = true;

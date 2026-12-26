@@ -157,11 +157,20 @@ test("r93 plus GPT position, Instant right, combined Thinking+Engine menu", () =
   assert.ok(credits.includes("tierWrap.hidden = true"));
   assert.ok(credits.includes("o.dataset.group = 'tier'"));
   assert.match(credits, /selectOption\(target\.dataset\.group \|\| name, target\)/);
-  assert.match(credits, /name === 'thinking' \? 320 : 400/);
+  assert.match(credits, /name === 'thinking' \? 300 : 400/);
 });
 
 test("r94 Escape closes combined menu, plus menu has no engine", () => {
   assert.ok(credits.includes("Escape closes combined Thinking/Engine menu"));
   assert.ok(credits.includes("Object.keys(selectorControls).forEach(name => closeSelector(name))"));
   assert.ok(!credits.includes("chat-plus-engine"));
+});
+
+test("r95 Instant menu always above selector, compact no-cut rows", () => {
+  assert.ok(credits.includes("r95: combined Thinking+Engine menu ALWAYS opens above"));
+  assert.match(credits, /if \(name === 'thinking'\) \{[\s\S]*?dataset\.placement = 'above';[\s\S]*?triggerRect\.top - menuHeight - 8/);
+  const r95 = css.slice(css.indexOf("r95 Instant combined menu"));
+  assert.match(r95, /#chatThinkingOptions \.chat-select-option\{min-height:34px!important/);
+  assert.match(r95, /#chatThinkingOptions \.chat-option-sub\{display:none!important\}/);
+  assert.match(r95, /#chatThinkingOptions\{width:min\(300px/);
 });

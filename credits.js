@@ -618,18 +618,26 @@
         control.menu.style.overscrollBehavior = 'contain';
         control.menu.style.webkitOverflowScrolling = 'touch';
 
-        control.menu.style.width = Math.min(name === 'thinking' ? 320 : 400, vw - 2 * margin) + 'px';
+        control.menu.style.width = Math.min(name === 'thinking' ? 300 : 400, vw - 2 * margin) + 'px';
         const menuWidth = control.menu.offsetWidth;
-        const menuHeight = Math.max(120, control.menu.offsetHeight || 180);
+        const menuHeight = Math.max(120, control.menu.scrollHeight || control.menu.offsetHeight || 180);
 
         const spaceAbove = triggerRect.top - vTop - margin;
         const spaceBelow = (vTop + vh) - triggerRect.bottom - margin;
 
         let top;
-        if (spaceAbove >= menuHeight || spaceAbove >= spaceBelow) {
+        if (name === 'thinking') {
+            // r95: combined Thinking+Engine menu ALWAYS opens above the
+            // Instant selector (empty + multiline), right-aligned, compact
+            // rows so every option is visible with no scroll/cut-off.
+            control.menu.dataset.placement = 'above';
+            top = Math.max(vTop + margin, triggerRect.top - menuHeight - 8);
+        } else if (spaceAbove >= menuHeight || spaceAbove >= spaceBelow) {
+            control.menu.dataset.placement = 'above';
             top = triggerRect.top - menuHeight - 6;
             if (top < vTop + margin) top = vTop + margin;
         } else {
+            control.menu.dataset.placement = 'below';
             top = triggerRect.bottom + 6;
             if (top + menuHeight > vTop + vh - margin) {
                 top = Math.max(vTop + margin, vTop + vh - menuHeight - margin);
@@ -6906,7 +6914,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r94-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r95-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

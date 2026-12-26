@@ -170,7 +170,7 @@ test("A-to-Z Audit 5: All indexable HTML pages carry unified WebSite JSON-LD, co
     assert.ok(foundWebSite, `${rel} missing WebSite JSON-LD node`);
     assert.ok(!/WhatsApp\/Email|or WhatsApp\./i.test(html), `${rel} has stale WhatsApp support text`);
     if (html.includes("nav-auth.min.js")) {
-      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r94-20261227"), `${rel} nav-auth version mismatch`);
+      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r95-20261227"), `${rel} nav-auth version mismatch`);
     }
   }
 });

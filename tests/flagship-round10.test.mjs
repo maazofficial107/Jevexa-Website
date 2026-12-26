@@ -22,7 +22,7 @@ async function ocrExtract(text, ip, requestId) {
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/credit_transactions" || url.pathname === "/rest/v1/credit_reservations") return Response.json([]);
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1000, balance: 99 });
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
@@ -81,7 +81,7 @@ test("Round10 social calendar: all drafts per day, sample label, picked date, co
   const index = await read("index.html");
   assert.match(index, /id="socialScheduleDate"/);
   assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
-  assert.match(index, /\?v=r76-20261226/);
+  assert.match(index, /\?v=r77-20261226/);
 });
 
 test("Round10 blog order newest first; analytics expenses include growth", async () => {

@@ -31,7 +31,7 @@ test("Round4 OCR: Rs/PKR totals extract, vendor clean, missing stays Not found",
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/credit_transactions" || url.pathname === "/rest/v1/credit_reservations") return Response.json([]);
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1000, balance: 99 });
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
@@ -88,7 +88,7 @@ test("Round4 social/guest/analytics/forms markers", async () => {
   assert.match(headers, /\/sitemap\.xml[\s\S]*?max-age=0, must-revalidate/);
   assert.match(headers, /\/robots\.txt[\s\S]*?max-age=0, must-revalidate/);
   assert.equal([...sitemap.matchAll(/<loc>https:\/\/jevexaai\.com\/blog\/[^<]+<\/loc>/g)].length, 8);
-  assert.match(index, /\?v=r76-20261226/);
+  assert.match(index, /\?v=r77-20261226/);
   assert.doesNotMatch(index, /r3-20261210/);
   // Contact placeholders are clearly examples.
   assert.doesNotMatch(index, /alex@company\.com|Acme Corp/);

@@ -357,7 +357,15 @@
     }
     document.addEventListener('keydown', (e) => {
         if (window.JEVEXA_SAFE_INTERACTION) return;
-        if (e.key === 'Escape' && chatWin?.classList.contains('open')) chatWin.classList.remove('open');
+        if (e.key !== 'Escape' || !chatWin?.classList.contains('open')) return;
+        // r92: Escape closes menus/modals only. On the chatbot tool page
+        // closing the window reveals the homepage (looks like navigation),
+        // so never close there; also keep chat open while any menu,
+        // dialog or popover inside it is open.
+        const path = window.location.pathname.replace(/\/+$/, '');
+        if (path === '/tools/ai-chatbot' || path === '/tools/ai-chat' || path === '/tools/chatbot') return;
+        if (chatWin.querySelector('#chatPlusMenu:not([hidden]), .chat-select-menu:not([hidden]), [role="dialog"]:not([hidden]), :popover-open')) return;
+        chatWin.classList.remove('open');
     });
     const yearEl = $('#year');
     if (yearEl) yearEl.textContent = String(new Date().getFullYear());

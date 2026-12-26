@@ -202,7 +202,7 @@
             return `${enginePrefix}   Remaining credit: ${rem.toLocaleString()}`;
         }
         if (!activeAuthUserId) {
-            return `${enginePrefix}   Sign in for 100 free credits`;
+            return `${enginePrefix}   Guest preview`;
         }
         return `${enginePrefix}   Ready`;
     }
@@ -488,7 +488,7 @@
                 avatarEl.classList.remove('is-signed-in');
             }
             if (nameEl) nameEl.textContent = 'Guest Preview';
-            if (planEl) planEl.textContent = 'Sign in for 100 free credits';
+            if (planEl) planEl.textContent = 'Free preview';
             if (actionBtn) {
                 actionBtn.setAttribute('aria-label', 'Sign in to account');
                 actionBtn.title = 'Sign in';
@@ -5605,7 +5605,7 @@
         if (promptText) {
             promptText.title = 'Guest preview is limited to 3 free AI Chat tries per 24 hours. The timer starts with the first try.';
             promptText.textContent = rem > 0
-                ? `Free preview: ${rem} of ${GUEST_CHAT_MAX_TRIES} guest tries left · Sign up for 100 free credits`
+                ? `Free preview: ${rem} of ${GUEST_CHAT_MAX_TRIES} guest tries left`
                 : 'Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits';
         }
     }
@@ -6062,7 +6062,7 @@
                 const rem = Math.max(0, GUEST_CHAT_MAX_TRIES - nextUsed);
                 const guestNote = rem > 0
                     ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
-                    : 'Last free guest try used · Sign up for 100 free credits';
+                    : 'Last free guest try used · Sign in to continue';
                 const botMeta = {
                     tier: 'lite', modelName: 'Jevexa Core', creditsUsed: 0, note: guestNote,
                     ...(typeof payload?.thinkingLevel === 'string' && payload.thinkingLevel
@@ -6875,7 +6875,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r79-20261226'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r80-20261226'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

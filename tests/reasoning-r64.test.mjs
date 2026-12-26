@@ -123,6 +123,6 @@ test("r64 temperature differentiation is sampling-only, levels distinct", () => 
 });
 
 test("r64 asset version bumped for cache refresh", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r90-20261227"/);
-  assert.match(index, /r90-20261227/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r91-20261227"/);
+  assert.match(index, /r91-20261227/);
 });

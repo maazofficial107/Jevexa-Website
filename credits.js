@@ -2922,7 +2922,9 @@
         let openFrame = null;
         let returnFocus = null;
 
+        let settingsSnapshotOnOpen = null;
         const openModal = () => {
+            settingsSnapshotOnOpen = JSON.stringify(chatCustomSettings);
             if (closeTimer) {
                 clearTimeout(closeTimer);
                 closeTimer = null;
@@ -3234,13 +3236,17 @@
 
         bindSafe(saveBtn, 'click', () => {
             syncSettingsFromInputs();
-
-            if (saveStatus) {
-                saveStatus.textContent = '✓ Saved';
-                setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
-            }
-            if (typeof window.showToast === 'function') {
-                window.showToast('✓ Settings saved successfully');
+            const changed = settingsSnapshotOnOpen !== null
+                && JSON.stringify(chatCustomSettings) !== settingsSnapshotOnOpen;
+            settingsSnapshotOnOpen = null;
+            if (changed) {
+                if (saveStatus) {
+                    saveStatus.textContent = '✓ Saved';
+                    setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
+                }
+                if (typeof window.showToast === 'function') {
+                    window.showToast('✓ Settings saved successfully');
+                }
             }
             closeModal();
         });
@@ -6890,7 +6896,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r90-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r91-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -6912,9 +6918,15 @@
 
     function resizeChatInput() {
         if (!input || !input.clientWidth) return;
+        const dock = input.closest('.chat-composer-dock');
+        // Measure in single-line layout first, then expand: multiline gets
+        // the full dock width so no line is clipped in a narrow column.
+        dock?.classList.remove('is-multiline');
+        input.style.height = 'auto';
+        const multiline = input.value.includes('\n') || input.scrollHeight > 48;
+        dock?.classList.toggle('is-multiline', multiline);
         input.style.height = 'auto';
         input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
-        input.closest('.chat-composer-dock')?.classList.toggle('is-multiline', input.scrollHeight > 48);
     }
 
     async function writeClipboardText(text) {
@@ -7254,6 +7266,58 @@
             ? event.target.closest('[data-chat-action], .chat-code-copy') || messages
             : messages
     });
+
+    // r91 clean typer bar: [+] left opens Attach / Web Search / Tools /
+    // Engine; inline bar keeps only reasoning + mic + send on the right.
+    // Existing controls move into the menu so handlers/state stay intact.
+    (function initChatPlusMenu() {
+        const plusBtn = document.getElementById('chatPlusButton');
+        const plusMenu = document.getElementById('chatPlusMenu');
+        if (!plusBtn || !plusMenu) return;
+        const addLabel = (btn, text) => {
+            if (!btn || btn.querySelector('.chat-plus-label')) return;
+            const span = document.createElement('span');
+            span.className = 'chat-plus-label';
+            span.textContent = text;
+            btn.appendChild(span);
+        };
+        const webBtn = document.getElementById('chatWebSearchBtn');
+        const toolBtn = document.getElementById('chatToolButton');
+        const tierWrap = document.querySelector('.chat-select[data-chat-select="tier"]');
+        addLabel(attachButton, 'Attach file');
+        addLabel(toolBtn, 'Tools');
+        if (attachButton) plusMenu.appendChild(attachButton);
+        if (webBtn) plusMenu.appendChild(webBtn);
+        if (toolBtn) plusMenu.appendChild(toolBtn);
+        if (tierWrap) {
+            const engineRow = document.createElement('div');
+            engineRow.className = 'chat-plus-engine';
+            engineRow.appendChild(tierWrap);
+            plusMenu.appendChild(engineRow);
+        }
+        const setOpen = (open) => {
+            plusMenu.hidden = !open;
+            plusBtn.setAttribute('aria-expanded', String(open));
+        };
+        plusBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            setOpen(plusMenu.hidden);
+        });
+        plusMenu.addEventListener('click', (event) => {
+            const target = event.target instanceof Element ? event.target : null;
+            // Engine picker stays open; action rows close the menu.
+            if (target?.closest('#chatAttachButton, #chatWebSearchBtn, #chatToolButton')) setOpen(false);
+        });
+        document.addEventListener('pointerdown', (event) => {
+            if (plusMenu.hidden) return;
+            const target = event.target instanceof Element ? event.target : null;
+            if (target?.closest('#chatPlusMenu, #chatPlusButton, .chat-select-menu')) return;
+            setOpen(false);
+        }, { capture: true, passive: true });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !plusMenu.hidden) setOpen(false);
+        });
+    })();
 
     const toolPanel = document.getElementById('chatToolPanel');
     const imagePicker = document.getElementById('chatImagePicker');

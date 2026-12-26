@@ -136,5 +136,5 @@ test("r54 F8/F11/F13/F14: migration guards, data flags, admin revenue, CSP", () 
   assert.doesNotMatch(read("_headers"), /unpkg\.com/);
   assert.match(pricing, /favicon-16x16\.png/);
   assert.match(pricing, /Prices are charged in USD\. PKR figures are estimates at ~280 PKR\/USD/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r83-20261226"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r84-20261226"/);
 });

@@ -151,6 +151,9 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
 
         rawRows.forEach((cols, rowIndex) => {
             const rowNumber = rowIndex + 2;
+            // Snapshot summary counters: if this row is purged as a duplicate,
+            // its email/date/anomaly counts must not inflate the cleaned summary.
+            const counterSnapshot = { emailsCleaned, datesFixed, anomaliesDetected, anomaliesLength: anomalies.length };
 
             const record = {};
             let isAnomaly = false;
@@ -295,6 +298,10 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
 
                 if (uniqueKey && seenKeys.has(uniqueKey)) {
                     duplicatesRemoved++;
+                    emailsCleaned = counterSnapshot.emailsCleaned;
+                    datesFixed = counterSnapshot.datesFixed;
+                    anomaliesDetected = counterSnapshot.anomaliesDetected;
+                    anomalies.length = counterSnapshot.anomaliesLength;
                     return; // Skip duplicate record
                 }
                 if (uniqueKey) seenKeys.add(uniqueKey);
@@ -409,6 +416,9 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
     function renderResults(data, rawText) {
         state.cleanedRecords = data.records || [];
         state.summary = data.summary || {};
+        // Cleaned Rows counter = rows actually kept after dedupe, never a
+        // pre-dedupe summary count from any engine.
+        if (Array.isArray(data.records)) state.summary.cleanedCount = state.cleanedRecords.length;
         state.anomalies = data.anomalies || [];
 
         // Counters

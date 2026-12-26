@@ -3226,3 +3226,18 @@ body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-
 #chatbotWindow .chat-composer-dock.is-multiline .chat-input-area textarea{font-size:16px!important;line-height:1.55!important;padding:0 2px 12px!important}
 #chatbotWindow .chat-composer-dock.is-multiline :is(.chat-plus-wrap,.chat-tier-controls){align-self:flex-end!important}
 @media(max-width:767px){#chatbotWindow .chat-composer-dock.is-multiline{padding:14px 14px 10px!important;border-radius:26px!important}}
+
+/* r93 owner screenshots: + exactly GPT position, Instant right with
+   combined Thinking+Engine menu, compact flat menus */
+#chatbotWindow .chat-composer-dock{padding:8px 8px 8px 12px!important}
+#chatbotWindow .chat-plus-btn{width:38px!important;height:38px!important;color:#fff!important}
+#chatbotWindow .chat-plus-btn svg{width:20px!important;height:20px!important}
+#chatbotWindow .chat-input-area{margin-left:6px!important}
+#chatbotWindow .chat-composer-dock.is-multiline{padding:16px 18px 12px!important}
+#chatbotWindow .chat-composer-dock.is-multiline .chat-input-area{margin-left:0!important}
+#chatbotWindow .chat-plus-menu{border-radius:16px!important;padding:6px!important;width:min(280px,calc(100vw - 32px))!important}
+#chatbotWindow .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton){min-height:38px!important;padding:8px 10px!important;font-size:14px!important}
+#chatbotWindow .chat-select-menu{border-radius:16px!important;padding:6px!important}
+#chatbotWindow .chat-menu-section{padding:8px 10px 4px;font-size:12px;font-weight:600;color:#9a9a9a;letter-spacing:.02em}
+#chatbotWindow .chat-select-option{min-height:38px!important;padding:7px 10px!important;border-radius:9px!important}
+#chatbotWindow .chat-select[data-chat-select="tier"][hidden]{display:none!important}

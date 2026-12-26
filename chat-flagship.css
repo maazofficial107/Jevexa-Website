@@ -2831,3 +2831,23 @@ html.jevexa-reduce-motion *::after {
   #chatEmptyState{padding-top:12px}
   #chatEmptyState .studio-logo{display:none}
 }
+
+/* r79 cascade-leak fixes: earlier :not([data-chat-theme]) layers outrank
+   plain ID selectors, so gradients survived r78. Match their specificity. */
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .chat-sidebar{background:var(--jv-panel);border-right:1px solid var(--jv-line);box-shadow:none}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .chat-new-button{background:var(--jv-panel2);border:1px solid var(--jv-line);color:var(--jv-text);box-shadow:none}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .chat-history-row.active{background:rgba(255,255,255,.08);border-color:transparent;box-shadow:inset 2px 0 0 var(--jv-accent)}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .chat-sidebar-profile{background:transparent;border:0;box-shadow:none}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .chatbot-header{background:var(--jv-ink);border-bottom:1px solid var(--jv-line)}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .message.bot .msg-content{background:transparent;border:0;box-shadow:none;padding:0}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .message.user .msg-content{background:#2f2f2f;border:0;box-shadow:none}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .studio-card{background:transparent;border:1px solid var(--jv-line);box-shadow:none}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .chat-composer-dock{background:#2a2a2a;border:1px solid var(--jv-line);box-shadow:none}
+#chatbotWindow .chat-composer-dock:focus-within{border-color:rgba(255,255,255,.28);box-shadow:none}
+#chatbotWindow .chat-send{background:var(--jv-accent);box-shadow:none}
+#chatbotWindow .chat-web-search-btn[aria-pressed="true"],#chatbotWindow .chat-web-search-btn.is-active{background:rgba(124,108,255,.16);border-color:rgba(124,108,255,.5)}
+/* mobile header: kill legacy 2-row grid (duplicate/tall header) */
+@media(max-width:767px){
+  #chatbotWindow .chatbot-header{display:flex;grid-template-areas:none;grid-template-columns:none;align-items:center}
+  #chatbotWindow .chatbot-header-left,#chatbotWindow .chatbot-header-center,#chatbotWindow .chatbot-header-right{grid-area:auto}
+}

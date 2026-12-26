@@ -5,13 +5,13 @@ const read = f => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const index = read("index.html"), css = read("chat-flagship.css"), credits = read("credits.js");
 
 test("r57 welcome: spec headline, calm chips, no decorative waves/promo", () => {
-  assert.match(index, /What can we <em>create<\/em> today\?/);
+  assert.match(index, /How can I help you today\?/); // r81 owner-approved heading
   assert.match(index, /Your intelligent workspace for ideas, research, creation, and productivity\./);
   assert.doesNotMatch(index, /studio-waves/);
   assert.match(css, /#chatEmptyState \.studio-cards\{display:flex;flex-wrap:wrap/);
   assert.match(css, /\.studio-dashboard\{display:none!important\}/);
   assert.match(index, /Jevexa models ·/);
-  assert.match(index, /placeholder="Ask anything\.\.\."/);
+  assert.match(index, /placeholder="Ask JEVEXA"/);
 });
 
 test("r57 geometry: sidebar 252/rail 60, header 56, column 860", () => {

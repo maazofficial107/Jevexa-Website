@@ -70,3 +70,11 @@ test("r80: composer controls stay visible, first message never clips", () => {
   assert.match(css, /\.chat-tier-controls\{flex:none;position:sticky;bottom:0\}/);
   assert.match(css, /\.chat-messages\{scroll-padding-top:72px/);
 });
+
+test("r81 owner concept: no Workspaces sidebar rows, plain suggestion rows, Ask JEVEXA", () => {
+  assert.match(css, /\.studio-side\{display:none!important\}/);
+  assert.match(css, /\.studio-cards\{flex-direction:column/);
+  assert.match(css, /\.chat-send\{background:#ffffff!important;color:#171717!important;border-radius:50%!important\}/);
+  assert.match(html, /How can I help you today\?/);
+  assert.match(html, /placeholder="Ask JEVEXA"/);
+});

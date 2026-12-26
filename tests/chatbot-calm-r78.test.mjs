@@ -44,3 +44,29 @@ test("r78 chatbot: mobile drawer, touch targets, safe-area composer", () => {
   assert.match(r78, /env\(safe-area-inset-bottom\)/);
   assert.match(r78, /min-width:44px!important;min-height:44px!important/);
 });
+
+test("r79/r80: gradient leaks reset at matching specificity, flat controls", () => {
+  assert.match(css, /:not\(\[data-chat-theme="light"\]\):not\(\[data-chat-theme="system"\]\) \.chat-sidebar\{background:var\(--jv-panel\)/);
+  assert.match(css, /:not\(\[data-chat-theme="light"\]\):not\(\[data-chat-theme="system"\]\) \.chat-new-button\{background:var\(--jv-panel2\)/);
+  assert.match(css, /:not\(\[data-chat-theme="light"\]\):not\(\[data-chat-theme="system"\]\) \.message\.user \.msg-content\{background:#2f2f2f/);
+  assert.match(css, /:not\(\[data-chat-theme="light"\]\):not\(\[data-chat-theme="system"\]\) \.chat-composer-dock\{background:#2a2a2a/);
+  assert.match(css, /\.chat-send\{background:var\(--jv-accent\);box-shadow:none\}/);
+  assert.match(css, /\.workspace-back-btn i\{color:var\(--jv-muted\)!important/);
+  assert.match(css, /\.chat-select-trigger\{border-radius:10px!important/);
+  assert.match(css, /\.chatbot-header\{display:flex;grid-template-areas:none/);
+});
+
+test("r80: single guest sign-in prompt, no repeated 100-credits pitch in chat", () => {
+  const credits = fs.readFileSync(new URL("../credits.js", import.meta.url), "utf8");
+  assert.doesNotMatch(credits, /Sign in for 100 free credits/);
+  assert.doesNotMatch(credits, /guest tries left · Sign up for 100/);
+  assert.match(html, /id="chatGuestTryText">Free preview: 3 of 3 guest tries left</);
+  assert.equal((html.match(/id="chatSignInButton"/g) || []).length, 1);
+});
+
+test("r80: composer controls stay visible, first message never clips", () => {
+  assert.match(css, /\.chat-composer-dock\{max-height:min\(42dvh,340px\)/);
+  assert.match(css, /textarea\{max-height:min\(120px,22dvh\);overflow-y:auto\}/);
+  assert.match(css, /\.chat-tier-controls\{flex:none;position:sticky;bottom:0\}/);
+  assert.match(css, /\.chat-messages\{scroll-padding-top:72px/);
+});

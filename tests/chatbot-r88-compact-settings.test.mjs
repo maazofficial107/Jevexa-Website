@@ -82,3 +82,38 @@ test("r90 verification indicator honest: sources green, none unverified, error r
   assert.match(css, /\.is-verified\{color:#3fb68b\}/);
   assert.match(css, /\.is-error\{color:#e5484d\}/);
 });
+
+test("r91 clean bar: plus left menu, reasoning+mic+send right only", () => {
+  const r91 = css.slice(css.indexOf("r91 clean typer bar"));
+  assert.ok(html.includes('id="chatPlusButton"'));
+  assert.ok(html.includes('id="chatPlusMenu"'));
+  assert.ok(html.indexOf('id="chatPlusButton"') < html.indexOf('id="chatInput"'));
+  for (const id of ["chatAttachButton", "chatWebSearchBtn", "chatToolButton"]) {
+    assert.ok(credits.includes(`plusMenu.appendChild(`), id);
+  }
+  assert.ok(credits.includes("addLabel(attachButton, 'Attach file')"));
+  assert.ok(credits.includes("addLabel(toolBtn, 'Tools')"));
+  assert.ok(credits.includes("engineRow.appendChild(tierWrap)"));
+  assert.match(r91, /\.chat-plus-wrap\{order:1/);
+  assert.match(r91, /\.chat-input-area\{order:2;flex:1 1 0;min-width:0/);
+  assert.match(r91, /\.chat-tier-controls\{order:3;flex:none;margin-left:auto\}/);
+  assert.match(r91, /\.chat-plus-menu\{position:absolute;bottom:calc\(100% \+ 10px\)/);
+});
+
+test("r91 multiline full width, controls bottom row, Enter/Shift+Enter", () => {
+  const r91 = css.slice(css.indexOf("r91 clean typer bar"));
+  assert.match(r91, /\.is-multiline \.chat-input-area\{order:1;flex:1 1 100%\}/);
+  assert.match(r91, /\.is-multiline \.chat-plus-wrap\{order:2\}/);
+  assert.match(r91, /\.is-multiline \.chat-tier-controls\{order:3\}/);
+  assert.ok(credits.includes("input.value.includes('\\n') || input.scrollHeight > 48"));
+  assert.ok(credits.includes("dock?.classList.remove('is-multiline')"));
+  assert.match(credits, /enterToSend[\s\S]*?!event\.shiftKey/);
+});
+
+test("r91 selected rows neutral grey, settings toast only on change", () => {
+  const r91 = css.slice(css.indexOf("r91 selected model"));
+  assert.match(r91, /aria-selected="true"\]\{background:rgba\(255,255,255,\.09\)!important/);
+  assert.doesNotMatch(r91, /139,92,246|purple|#c4b5fd/i);
+  assert.ok(credits.includes("settingsSnapshotOnOpen = JSON.stringify(chatCustomSettings)"));
+  assert.match(credits, /const changed = settingsSnapshotOnOpen !== null[\s\S]*?if \(changed\) \{[\s\S]*?Settings saved successfully/);
+});

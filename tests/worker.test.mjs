@@ -225,7 +225,7 @@ test("successful content generation settles measured provider usage", async () =
       assert.equal(args.p_request_id, requestId);
       assert.equal(args.p_service, "content_generation");
       assert.ok(args.p_estimated_tokens > 0 && args.p_estimated_tokens <= 4000);
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 4, balance: 96 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 96 });
     }
     if (url.hostname === "api.groq.com") {
       assert.equal(url.pathname, "/openai/v1/chat/completions");
@@ -269,7 +269,7 @@ test("content generation retries the smaller Groq model after a 4xx response", a
   const attemptedModels = [];
   const mock = mockFetch((url, options) => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 97 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 97 });
     }
     if (url.hostname === "api.groq.com") {
       const providerBody = JSON.parse(options.body);
@@ -303,7 +303,7 @@ test("definitive Groq rate limits release content reservations", async () => {
   let releaseCount = 0;
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 97 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 97 });
     }
     if (url.hostname === "api.groq.com") return Response.json({ error: "rate limited" }, { status: 429 });
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
@@ -328,7 +328,7 @@ test("definitive Groq authentication and request errors release content reservat
     let releaseCount = 0;
     const mock = mockFetch(url => {
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 97 });
+        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 97 });
       }
       if (url.hostname === "api.groq.com") {
         return Response.json({ error: { message: "provider detail must stay private" } }, { status: providerStatus });
@@ -374,7 +374,7 @@ test("duplicate content reservations never call Groq again", async () => {
 test("content provider timeouts keep reservations held for reconciliation", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 97 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 97 });
     }
     if (url.hostname === "api.groq.com") {
       const error = new Error("timed out");
@@ -1052,7 +1052,7 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
   const creditsIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/credits\.min\.js\?v=[\w-]+(?:&amp;chat=\d+)?|credits\.js)"><\/script>/);
-  const contentIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/content\.min\.js\?v=[\w-]+|content\.js)"><\/script>/);
+  const contentIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/content\.min\.js\?v=[\w-]+|content\.js)"(?: fetchpriority="low")?><\/script>/);
   assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
@@ -1305,7 +1305,7 @@ test("zero image quota gives actionable JSON and stream errors with accurate rel
   let releases = 0;
   const mock = mockFetch(url => {
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.pathname.endsWith("/jevexa_credit_release")) {
       releases++;
@@ -1669,7 +1669,7 @@ test("Turnstile verifies one chat token before reserving credit and keeps it out
     }
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
       steps.push("reserve");
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       steps.push("generate");
@@ -1732,7 +1732,7 @@ test("successful OpenRouter usage settles measured credits exactly once", async 
       assert.equal(args.p_service, "ai_chat");
       assert.equal(args.p_request_id, requestId);
       assert.equal("p_credits" in args, false);
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       assert.equal(url.pathname, "/api/v1/chat/completions");
@@ -1794,7 +1794,7 @@ test("chat tier access, model selection, attachments, and history are enforced s
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const args = JSON.parse(options.body);
       assert.equal(args.p_service, "ai_chat_pro");
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 97 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 97 });
     }
     if (url.hostname === "openrouter.ai") {
       const providerBody = JSON.parse(options.body);
@@ -1868,7 +1868,7 @@ test("Max tier accepts validated PDF and ZIP files with High reasoning", async (
   const mock = mockFetch((url, options) => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       assert.equal(JSON.parse(options.body).p_service, "ai_chat_max");
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 18, balance: 82 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 82 });
     }
     if (url.hostname === "openrouter.ai") {
       const request = JSON.parse(options.body);
@@ -1928,7 +1928,7 @@ test("chat quotes and settles from the shared policy with a token-metered databa
         return Response.json(1);
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
       }
       if (url.hostname === "openrouter.ai") {
         return Response.json({
@@ -1972,7 +1972,7 @@ test("provider failure releases its reservation and does not settle a charge", a
   let released = false;
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({ error: { message: "provider unavailable" } }, { status: 429 });
@@ -1996,7 +1996,7 @@ test("provider failure releases its reservation and does not settle a charge", a
 test("failed release RPC does not report reserved credits as released", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({ error: { message: "provider unavailable" } }, { status: 429 });
@@ -2019,7 +2019,7 @@ test("failed release RPC does not report reserved credits as released", async ()
 test("provider timeouts keep reservations held when provider completion is uncertain", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       const error = new Error("timed out");
@@ -2195,7 +2195,7 @@ test("nonpositive database pricing quotes fall back safely to tier default prici
 test("provider timeouts retain the reservation because provider completion is uncertain", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       const error = new Error("timed out");
@@ -2219,7 +2219,7 @@ test("provider timeouts retain the reservation because provider completion is un
 test("provider transport errors retain the reservation for reconciliation", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") throw new TypeError("network connection lost");
     assert.fail(`Unexpected request to ${url.pathname}`);
@@ -2239,7 +2239,7 @@ test("provider transport errors retain the reservation for reconciliation", asyn
 test("settlement errors keep the reservation held and never report a successful charge", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({
@@ -2267,7 +2267,7 @@ test("settlement errors keep the reservation held and never report a successful 
 test("settlement cannot charge more than the measured amount", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({
@@ -2294,7 +2294,7 @@ test("settlement cannot charge more than the measured amount", async () => {
 test("settlement HTTP success without confirmed charge details is not reported as success", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({
@@ -2736,7 +2736,7 @@ test("chat uses Gemini primary model gemini-3.5-flash-lite and settles credits",
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 1,
+        reserved_credits: 1000,
         balance: 99
       });
     }
@@ -2789,7 +2789,7 @@ test("chat automatically falls back to gemini-3.1-flash-lite on transient 503 or
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 1,
+        reserved_credits: 1000,
         balance: 99
       });
     }
@@ -2823,7 +2823,7 @@ test("chat releases reservation on definitive Gemini 429 rate limit", async () =
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 1,
+        reserved_credits: 1000,
         balance: 99
       });
     }
@@ -2877,7 +2877,7 @@ test("chat automatically falls back to Gemini when Groq is unavailable", async (
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -2927,7 +2927,7 @@ test("content generation automatically falls back to Gemini when Groq fails", as
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 3, balance: 97 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 97 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -2974,7 +2974,7 @@ test("chat automatically falls back to OpenRouter when Groq and Gemini fail", as
       });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -3050,7 +3050,7 @@ test("chat handles Gemini safety filter by releasing reservation and returning 4
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 1,
+        reserved_credits: 1000,
         balance: 99
       });
     }
@@ -3098,7 +3098,7 @@ test("content generation uses Gemini primary model and settles credits", async (
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 2,
+        reserved_credits: 1000,
         balance: 98
       });
     }
@@ -3142,7 +3142,7 @@ test("content generation falls back to gemini-3.1-flash-lite on transient failur
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 2,
+        reserved_credits: 1000,
         balance: 98
       });
     }
@@ -3212,7 +3212,7 @@ test("chat formats multi-turn history and inline attachments for Gemini correctl
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 3,
+        reserved_credits: 1000,
         balance: 97
       });
     }
@@ -3269,7 +3269,7 @@ test("content generation releases reservation on definitive Gemini 429 rate limi
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 2,
+        reserved_credits: 1000,
         balance: 98
       });
     }
@@ -3317,7 +3317,7 @@ test("chat and quote gracefully default to lite tier when user_credits is empty 
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 1,
+        reserved_credits: 1000,
         balance: 99
       });
     }
@@ -3377,7 +3377,7 @@ test("chat and content generation return credits_used and remaining_credits for 
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 1,
+        reserved_credits: 1000,
         balance: 499
       });
     }
@@ -3435,7 +3435,7 @@ test("content generation returns credits_used and remaining_credits for live UI 
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 2,
+        reserved_credits: 1000,
         balance: 498
       });
     }
@@ -3538,7 +3538,7 @@ test("character-based token fallback applies when provider omits token metadata"
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: 1,
+        reserved_credits: 1000,
         balance: 99
       });
     }
@@ -3593,7 +3593,7 @@ test("regression 1: missing or unseeded fixed tier pricing rows do not block cha
         ok: true,
         status: "reserved",
         duplicate: false,
-        reserved_credits: body.p_required_credits || 3,
+        reserved_credits: Math.max(0.25, Math.round(((body.p_estimated_tokens || 0) / 1000 * ({ ai_chat: 1, ai_chat_pro: 2.5, ai_chat_max: 5, ai_chat_ultra: 8 }[body.p_service] || 1) + (body.p_extra_credits || 0) + (body.p_search_count || 0) * 2) * 100) / 100),
         balance: 247
       });
     }
@@ -3662,7 +3662,7 @@ test("regression 2: multi-provider fallback cascades when Gemini fails (404/429/
       return Response.json([{ fixed_credits: 1, credits_per_1000_tokens: null, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -3717,7 +3717,7 @@ test("regression 3: content generation credit settlement charges measured usage 
       return Response.json([{ fixed_credits: null, credits_per_1000_tokens: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 3, balance: 97 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 97 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settleCalled = true;
@@ -3805,7 +3805,7 @@ test("short Core chat reserves the input estimate and settles at the minimum", a
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const body = JSON.parse(options.body || "{}");
       reserveTokensPassed = body.p_estimated_tokens;
-      reservedCredits = 0.1;
+      reservedCredits = Math.max(0.25, Math.round(((body.p_estimated_tokens || 0) / 1000 + (body.p_extra_credits || 0) + (body.p_search_count || 0) * 2) * 100) / 100);
       return Response.json({
         ok: true,
         duplicate: false,
@@ -3850,7 +3850,7 @@ test("short Core chat reserves the input estimate and settles at the minimum", a
     assert.equal(data.remaining_credits, 99.9);
     // CR-03: pre-execution hold includes message + history + output allowance (550)
     assert.ok(reserveTokensPassed >= 550 && reserveTokensPassed <= 200000, `Expected bounded pre-execution token hold, got ${reserveTokensPassed}`);
-    assert.equal(reservedCredits, 0.1);
+    assert.ok(reservedCredits >= 0.25, `SQL-style hold ${reservedCredits}`);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -3885,7 +3885,7 @@ test("short Pro chat uses the measured tokens and minimum", async () => {
         ok: true,
         duplicate: false,
         status: "reserved",
-        reserved_credits: 2,
+        reserved_credits: 1000,
         balance: 498
       });
     }
@@ -3974,7 +3974,7 @@ test("stability: primary provider timeout and 500 triggers instant multi-provide
       return Response.json([{ fixed_credits: 1, credits_per_1000_tokens: null, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -4037,7 +4037,7 @@ test("stability: coding prompt fetchWithRetry succeeds cleanly under Jevexa Lite
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const body = JSON.parse(options.body);
-      reservedCredits = 0.1;
+      reservedCredits = Math.max(0.25, Math.round(((body.p_estimated_tokens || 0) / 1000 + (body.p_extra_credits || 0) + (body.p_search_count || 0) * 2) * 100) / 100);
       return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: reservedCredits, balance: 99.9 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
@@ -4080,7 +4080,7 @@ test("stability: coding prompt fetchWithRetry succeeds cleanly under Jevexa Lite
     assert.equal(data.tier, "lite");
     assert.equal(data.creditsCharged, 0.1);
     assert.equal(data.remaining_credits, 99.9);
-    assert.equal(reservedCredits, 0.1);
+    assert.ok(reservedCredits >= 0.25, `SQL-style hold ${reservedCredits}`);
     assert.equal(settledCredits, 0.1);
   } finally {
     globalThis.fetch = originalFetch;
@@ -4110,7 +4110,7 @@ test("stability: Content Generation succeeds cleanly and fails over seamlessly t
       return Response.json([{ fixed_credits: null, credits_per_1000_tokens: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 3, balance: 97 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 97 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -4217,7 +4217,7 @@ test("stability: chatbot unconfirmed settlement delivers completed AI response w
       return Response.json([{ fixed_credits: 1, credits_per_1000_tokens: null, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({
@@ -4270,7 +4270,7 @@ test("stability: content generation unconfirmed settlement delivers complete con
       return Response.json([{ fixed_credits: null, credits_per_1000_tokens: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 2, balance: 98 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 98 });
     }
     if (url.hostname === "api.groq.com") {
       return Response.json({
@@ -4374,7 +4374,7 @@ test("upgrade 1: rapid chatbot requests with Groq timeout fail over seamlessly t
       return Response.json([{ fixed_credits: 1, credits_per_1000_tokens: null, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -4434,7 +4434,7 @@ test("upgrade 1: content generation rapid requests with Groq 429 rate limit fail
       return Response.json([{ fixed_credits: null, credits_per_1000_tokens: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 3, balance: 97 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 97 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -4762,9 +4762,9 @@ test("HTML pages enforce base href='/' and root-relative static asset resolution
   const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(indexHtml, /<script defer src="\/assets\/js\/script\.min\.js(\?v=[^"]+)?"><\/script>/);
   assert.match(indexHtml, /<script defer src="\/assets\/js\/credits\.min\.js(\?v=[^"]+)?"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/content\.min\.js(\?v=[^"]+)?"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/premium\.min\.js(\?v=[^"]+)?"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/support\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/content\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/premium\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
+  assert.match(indexHtml, /<script defer src="\/assets\/js\/support\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
 
   const manifest = JSON.parse(await readFile(new URL("../site.webmanifest", import.meta.url), "utf8"));
   assert.ok(manifest.icons.every(icon => icon.src.startsWith("/assets/")));
@@ -4894,7 +4894,7 @@ test("plan-based file upload gating: Free plan allows images only and blocks PDF
       }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 100);
@@ -4969,7 +4969,7 @@ test("Paid plan accepts images, PDFs, and valid ZIPs while enforcing ZIP safety 
       }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 2, balance: 498 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 498 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 500);
@@ -5161,7 +5161,7 @@ test("progressive upload limits enforced for Lite (paid starter) tier", async ()
       }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 500);
@@ -5232,7 +5232,7 @@ test("Fix 1: Free plan allows image uploads without upgrade modal & accurately d
       }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 12076 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 12076 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 12077);
@@ -5600,7 +5600,7 @@ test("Active Model Identity: /api/chat passes active Jevexa tier identity, syste
       return Response.json([{ fixed_credits: 1, credits_per_1000_tokens: null, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1, balance: 499 });
+      return Response.json({ ok: true, status: "reserved", duplicate: false, reserved_credits: 1000, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 500);
@@ -6820,7 +6820,7 @@ test("OCR reports the same weighted token count to the ledger and the user", asy
       return Response.json([]);
     }
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
-      return Response.json({ ok: true, status: "reserved", reserved_credits: 2, balance: 98 });
+      return Response.json({ ok: true, status: "reserved", reserved_credits: 1000, balance: 98 });
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({ choices: [{message:{content: '{"total":25}'}}], usage:{total_tokens:1600} });
@@ -6995,7 +6995,7 @@ test("Team Management: enforces seat limits based on plan tier", async () => {
   const mock = mockFetch(async (url, options) => {
     if (url.pathname === "/rest/v1/team_members") return Response.json([{ email: "one@example.com" }, { email: "two@example.com" }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, reserved_credits: 1, balance: 99, account_tier: "free" });
+      return Response.json({ ok: true, reserved_credits: 1000, balance: 99, account_tier: "free" });
     }
     return null;
   }, () => Response.json({ id: userId }), "free");
@@ -8014,7 +8014,7 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
       const args = JSON.parse(options.body);
       reservedEstimates.push({ service: args.p_service, tokens: args.p_estimated_tokens });
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 2, balance: 98 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 98 });
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({

@@ -5097,7 +5097,7 @@
             if (imageProgressState !== state) return;
             const elapsed = Math.max(0, Date.now() - state.startedAt);
             const curvePct = 1 + Math.floor(98 * (1 - Math.exp(-elapsed / 5200)));
-            const targetPct = Math.min(99, Math.max(state.currentPercent, state.floorPercent, curvePct));
+            const targetPct = Math.min(95, Math.max(state.currentPercent, state.floorPercent, curvePct));
             if (targetPct > state.currentPercent) {
                 state.currentPercent = targetPct;
             }
@@ -5107,7 +5107,7 @@
                 else if (state.currentPercent >= 14) state.stageText = 'Connecting model...';
             }
             applyImageProgressDom(state.currentPercent, state.stageText);
-            if (state.currentPercent < 99 && typeof requestAnimationFrame === 'function') {
+            if (state.currentPercent < 95 && typeof requestAnimationFrame === 'function') {
                 state.rafId = requestAnimationFrame(tick);
             }
         };
@@ -5125,14 +5125,14 @@
             image_connecting: { text: 'Connecting visual model...', floor: 24 },
             image_rendering: { text: 'Rendering image...', floor: 46 },
             image_failover: { text: 'Retrying image generation…', floor: 62 },
-            image_credits: { text: 'Calculating credits...', floor: 94 }
+            image_credits: { text: 'Finishing...', floor: 92 }
         };
         const info = phaseMap[statusEvt.phase];
         if (!info) return;
         imageProgressState.hasExplicitStage = true;
         imageProgressState.stageText = info.text;
         imageProgressState.floorPercent = Math.max(imageProgressState.floorPercent, info.floor);
-        imageProgressState.currentPercent = Math.min(99, Math.max(imageProgressState.currentPercent, info.floor));
+        imageProgressState.currentPercent = Math.min(95, Math.max(imageProgressState.currentPercent, info.floor));
         applyImageProgressDom(imageProgressState.currentPercent, imageProgressState.stageText);
     }
 
@@ -6875,7 +6875,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r81-20261226'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r82-20261226'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

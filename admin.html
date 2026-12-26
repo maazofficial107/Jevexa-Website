@@ -1771,7 +1771,7 @@ loginForm.addEventListener('submit', async (e) => {
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r76-20261226');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r77-20261226');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };
@@ -1845,7 +1845,7 @@ resetForm.addEventListener('submit', async (e) => {
 
         const options = { redirectTo: getCanonicalResetRedirectUrl() };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r76-20261226');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r77-20261226');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             options.captchaToken = captchaToken;

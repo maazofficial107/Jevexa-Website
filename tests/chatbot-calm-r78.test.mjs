@@ -87,3 +87,12 @@ test("r85 composer textarea flex-grows, placeholder visible, guest tries once, o
   assert.match(css, /:has\(\.chat-turnstile-notice:not\(\[hidden\]\)\) \.chat-retry-btn\{display:none!important\}/);
   assert.match(css, /body:has\(#chatbotWindow\.open\) \.mesh-bg/);
 });
+
+test("r86 composer grid rebuild, no decoration, heading only", () => {
+  assert.match(css, /\.chat-composer-dock\{\s*display:grid!important;grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css, /\.chat-input-area\{grid-row:2/);
+  assert.match(css, /\.chat-tier-controls\{\s*grid-row:3;display:flex!important/);
+  assert.match(css, /\.studio-card::after,#chatbotWindow \.studio-card::before\{display:none!important/);
+  assert.match(css, /\.studio-heading p\{display:none!important\}/);
+  assert.match(css, /\.chat-history-search input\{background:#262626!important/);
+});

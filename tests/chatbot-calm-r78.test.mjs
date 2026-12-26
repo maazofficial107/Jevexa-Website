@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const css = fs.readFileSync(new URL("../chat-flagship.css", import.meta.url), "utf8");
-const r78 = css.slice(css.indexOf("r78 calm professional chatbot"));
+const r78 = css.slice(css.indexOf("r78 calm professional chatbot"), css.indexOf("r82 image loading"));
 const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 test("r78 chatbot: neutral charcoal, one accent, no gradients in override layer", () => {

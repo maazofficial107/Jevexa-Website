@@ -315,16 +315,16 @@ test("Image Generation: Gemini primary succeeds, Groq never called, exact credit
       thinkingLevel: "off",
       promptTokens: 20,
       completionTokens: 1290,
-      totalTokens: 1310, generatedImages: 1,
+      totalTokens: 1310, generatedImages: 1, generatedImageCredits: 12,
       inputText: promptText,
       outputText: payload.reply
     });
-    assert.equal(expectedUsage.credits, 3.31);
+    assert.equal(expectedUsage.credits, 13.31); // tokens 1.31 + Standard image flat 12
     assert.equal(settleArgs.p_usage_tokens, 1310);
-    assert.equal(settleArgs.p_metadata.charged_credits, 3.31);
+    assert.equal(settleArgs.p_metadata.charged_credits, 13.31);
     assert.equal(settleArgs.p_metadata.image_generation, true);
-    assert.equal(payload.creditsUsed, 3.31);
-    assert.equal(payload.remainingCredits, 96.69);
+    assert.equal(payload.creditsUsed, 13.31);
+    assert.equal(payload.remainingCredits, 86.69);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -392,9 +392,9 @@ test("Image Generation Failover: Gemini 429 fails over to OpenRouter automatical
     assert.equal(payload.modelName, "Jevexa Pro");
 
     assert.equal(settleArgs.p_usage_tokens, 1200);
-    assert.equal(settleArgs.p_metadata.charged_credits, 5);
-    assert.equal(payload.creditsUsed, 5);
-    assert.equal(payload.remainingCredits, 495);
+    assert.equal(settleArgs.p_metadata.charged_credits, 15);
+    assert.equal(payload.creditsUsed, 15);
+    assert.equal(payload.remainingCredits, 485);
   } finally {
     globalThis.fetch = originalFetch;
   }

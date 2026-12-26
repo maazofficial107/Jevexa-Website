@@ -59,8 +59,8 @@ test('r69: migration 28 updates DB rate + config, rollback documented', () => {
 test('r69: spacious chat layout CSS', () => {
   const css = read('chat-flagship.css');
   assert.match(css, /r69 spacious professional chat/);
-  assert.match(css, /--jv-col:min\(1180px,calc\(100% - clamp\(24px,4vw,72px\)\)\)/);
-  assert.match(css, /--jv-col:min\(1320px/);
+  assert.match(css, /--jv-col:min\(800px,calc\(100% - 32px\)\)/); // r78 calm column supersedes r69 widening
+  assert.doesNotMatch(css.slice(css.indexOf('r78 calm')), /--jv-col:min\(1320px/);
   assert.match(css, /@media\(max-width:767px\)/);
   assert.match(css, /height:var\(--vvh,100dvh\)/);
 });

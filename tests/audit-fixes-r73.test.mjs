@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r73: asset version bumped so immutable cache cannot serve stale r72', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r77-20261226"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r78-20261226"/);
 });
 
 test('r73: pricing featured pill fits inside the Pro card, heading below it', () => {

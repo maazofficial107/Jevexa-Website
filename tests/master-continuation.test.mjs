@@ -47,7 +47,7 @@ function proChatFetch(geminiHandler, { settleError = null, reserveError = null }
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       if (reserveError) return Response.json({ ok: false, error: reserveError });
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 10, balance: 3490 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 3490 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       captured.settleMetadata = JSON.parse(options.body).p_metadata;
@@ -175,7 +175,7 @@ test("quota mapping, quote fields, files endpoint and credits client wiring", as
 
 test("asset version r65 everywhere in source/tests; package check covers new modules; pricing truth", async () => {
   const buildSrc = await read("scripts/build-assets.mjs");
-  assert.ok(buildSrc.includes('ASSET_VERSION = "r76-20261226"'));
+  assert.ok(buildSrc.includes('ASSET_VERSION = "r77-20261226"'));
   const pkg = JSON.parse(await read("package.json"));
   assert.ok(pkg.scripts.check.includes("node --check provider-accounting.mjs"));
   assert.ok(pkg.scripts.check.includes("node --check chat-media.mjs"));

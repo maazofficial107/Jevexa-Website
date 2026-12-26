@@ -175,7 +175,7 @@ test("3. Worker chat responses always emit charged_credits, creditsUsed, credits
       return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 119 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 119 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 120);

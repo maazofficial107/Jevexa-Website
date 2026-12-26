@@ -245,7 +245,7 @@ function proSearchFetch(geminiHandler, { releaseStatus = 200 } = {}) {
       return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 10, balance: 3490 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 3490 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_web_search_claim") {
       return Response.json({ allowed: true, used: 0, limit: 15, claim_id: claimId });

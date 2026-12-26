@@ -3450,8 +3450,8 @@ function checkImagePromptSafety(prompt) {
   if (!clean) {
     return { safe: false, message: "Please describe the image you want to generate." };
   }
-  if (clean.length > 4000) {
-    return { safe: false, message: "Image prompt is too long. Please keep it under 4,000 characters." };
+  if (clean.length > 1000) {
+    return { safe: false, message: "Image prompt is too long. Please keep it under 1,000 characters." };
   }
   const blockedPatterns = [
     /\b(?:csam|child\s*(?:porn|sex|nude|naked|erotic)|underage\s*(?:nude|sex|porn)|minor\s*(?:nude|sex|porn)|loli|shota)\b/i,
@@ -3470,10 +3470,23 @@ function checkImagePromptSafety(prompt) {
 }
 
 function imageGenerationEnabled(env) {
-  return env.IMAGE_GENERATION_ENABLED === "true"
+  return env.IMAGE_GENERATION_ENABLED === "true" && env.IMAGE_GENERATION_KILL_SWITCH !== "true"
     && [env.GEMINI_API_KEY, env.OPENROUTER_API_KEY].some(key => typeof key === "string" && key.trim());
 }
 
+// Owner-approved zero-loss image pricing (2026-12-26): flat charge,
+// Standard 12 credits (paid plans), Quality 45 credits (Pro+). Guest/Free: none.
+const IMAGE_QUALITY_PLANS = Object.freeze({
+  standard: Object.freeze({ credits: 12, plans: ["lite", "starter", "pro", "max", "business", "ultra"], dailyCap: null }),
+  quality: Object.freeze({ credits: 45, plans: ["pro", "max", "business", "ultra"], dailyCap: null })
+});
+const IMAGE_DAILY_CAPS = Object.freeze({ lite: 30, starter: 30, pro: 60, max: 120, business: 120, ultra: 200 });
+const IMAGE_ASPECT_RATIOS = new Set(["1:1", "16:9", "9:16", "4:3", "3:4"]);
+function resolveImageQuality(body) {
+  const quality = body?.imageQuality === "quality" ? "quality" : "standard";
+  const aspectRatio = IMAGE_ASPECT_RATIOS.has(body?.imageAspectRatio) ? body.imageAspectRatio : "1:1";
+  return { quality, aspectRatio, credits: IMAGE_QUALITY_PLANS[quality].credits };
+}
 function imageGenerationUnavailable() {
   return json({
     code: "image_generation_unavailable",
@@ -5157,6 +5170,17 @@ async function handleChat(request, env, ctx) {
   const activePlanKey = isPaidPlan ? userPlan : "free";
   const planCaps = TIER_PLAN_LIMITS[activePlanKey] || TIER_PLAN_LIMITS.free;
 
+  const imageRequest = imageIntent.isImageRequest ? resolveImageQuality(body) : null;
+  if (imageRequest && !IMAGE_QUALITY_PLANS[imageRequest.quality].plans.includes(userPlan)) {
+    return json({
+      error: imageRequest.quality === "quality"
+        ? "Quality image generation requires Pro, Max, or Ultra. No credits were used."
+        : "Image generation requires a paid plan (Lite or higher). No credits were used.",
+      code: "image_plan_required",
+      imageQuality: imageRequest.quality,
+      imageCredits: imageRequest.credits
+    }, 403);
+  }
   const effectiveThinkingLevel = resolveEffectiveThinkingLevel(parsed.thinkingLevel, activePlanKey, accountTier);
   const effectiveThinkingEffort = effectiveThinkingLevel === "instant"
     ? undefined
@@ -5402,7 +5426,8 @@ async function handleChat(request, env, ctx) {
   const reservedSearchCount = parsed.webSearch ? 1 : 0;
   const reservedAttachmentCredits = (Array.isArray(parsed.attachments)
     ? parsed.attachments.reduce((sum, f) => sum + (CHAT_IMAGE_TYPES.has(f?.type) ? addOns.image : addOns.document), 0)
-    : 0) + searchReserveExtraCredits(parsed.webSearch === true);
+    : 0) + searchReserveExtraCredits(parsed.webSearch === true)
+    + (imageRequest ? imageRequest.credits : 0);
   try {
     if (fastReservePromise) {
       const fastOutcome = await fastReservePromise;
@@ -6241,7 +6266,7 @@ async function handleChat(request, env, ctx) {
       outputText: reply,
       service: parsed.service,
       hasVision: hasImageAttachments,
-      searches: searchCount, generatedImages: Number(Boolean(generatedImageResult))
+      searches: searchCount, generatedImages: Number(Boolean(generatedImageResult)), generatedImageCredits: generatedImageResult ? (imageRequest?.credits ?? 12) : 0
     });
     totalTokens = usage.totalTokens;
     tokenCountMeasured = usage.measured;

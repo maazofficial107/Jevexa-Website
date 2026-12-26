@@ -96,7 +96,7 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r93-20261227" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r94-20261227" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);

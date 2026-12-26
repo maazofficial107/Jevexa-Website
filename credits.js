@@ -6906,7 +6906,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r93-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r94-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7343,6 +7343,14 @@
             setOpen(false);
         }, { capture: true, passive: true });
         document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && document.querySelector('.chat-select-menu:not([hidden])')) {
+                // r94: Escape closes combined Thinking/Engine menu too.
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                Object.keys(selectorControls).forEach(name => closeSelector(name));
+                selectorControls.thinking.trigger?.focus({ preventScroll: true });
+                return;
+            }
             if (event.key === 'Escape' && !plusMenu.hidden) {
                 // r92: Escape closes the menu only, never the chat/page.
                 event.preventDefault();

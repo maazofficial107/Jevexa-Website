@@ -159,3 +159,9 @@ test("r93 plus GPT position, Instant right, combined Thinking+Engine menu", () =
   assert.match(credits, /selectOption\(target\.dataset\.group \|\| name, target\)/);
   assert.match(credits, /name === 'thinking' \? 320 : 400/);
 });
+
+test("r94 Escape closes combined menu, plus menu has no engine", () => {
+  assert.ok(credits.includes("Escape closes combined Thinking/Engine menu"));
+  assert.ok(credits.includes("Object.keys(selectorControls).forEach(name => closeSelector(name))"));
+  assert.ok(!credits.includes("chat-plus-engine"));
+});

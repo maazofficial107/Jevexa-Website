@@ -93,7 +93,7 @@ test("r91 clean bar: plus left menu, reasoning+mic+send right only", () => {
   }
   assert.ok(credits.includes("addLabel(attachButton, 'Attach file')"));
   assert.ok(credits.includes("addLabel(toolBtn, 'Tools')"));
-  assert.ok(credits.includes("engineRow.appendChild(tierWrap)"));
+  assert.ok(!credits.includes("engineRow.appendChild(tierWrap)")); // r93 engine moved to Instant menu
   assert.match(r91, /\.chat-plus-wrap\{order:1/);
   assert.match(r91, /\.chat-input-area\{order:2;flex:1 1 0;min-width:0/);
   assert.match(r91, /\.chat-tier-controls\{order:3;flex:none;margin-left:auto\}/);
@@ -143,4 +143,19 @@ test("r92 Escape closes menu/modal only, never navigates home", () => {
   assert.ok(premium.includes("path === '/tools/ai-chatbot'"));
   assert.ok(premium.includes("#chatPlusMenu:not([hidden])"));
   assert.match(credits, /Escape' && !plusMenu\.hidden\) \{[\s\S]*?stopImmediatePropagation\(\)/);
+});
+
+test("r93 plus GPT position, Instant right, combined Thinking+Engine menu", () => {
+  const r93 = css.slice(css.indexOf("r93 owner screenshots"));
+  assert.match(r93, /\.chat-composer-dock\{padding:8px 8px 8px 12px!important\}/);
+  assert.match(r93, /\.chat-plus-btn svg\{width:20px!important;height:20px!important\}/);
+  assert.match(r93, /\.chat-input-area\{margin-left:6px!important\}/);
+  assert.match(r93, /\.chat-plus-menu\{border-radius:16px!important/);
+  assert.ok(credits.includes("thinkHead.textContent = 'Thinking'"));
+  assert.ok(credits.includes("engineHead.textContent = 'Engine'"));
+  assert.ok(credits.includes("selectorControls.tier.menu = thinkingMenu"));
+  assert.ok(credits.includes("tierWrap.hidden = true"));
+  assert.ok(credits.includes("o.dataset.group = 'tier'"));
+  assert.match(credits, /selectOption\(target\.dataset\.group \|\| name, target\)/);
+  assert.match(credits, /name === 'thinking' \? 320 : 400/);
 });

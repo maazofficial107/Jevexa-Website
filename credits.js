@@ -6006,7 +6006,7 @@
                             'Accept': 'text/event-stream, application/json',
                             'Idempotency-Key': requestId
                         },
-                        body: JSON.stringify({ message: text, history: guestHistory, requestId, stream: true, thinkingLevel: preferences.thinkingLevel, ...(token ? { turnstileToken: token } : {}) })
+                        body: JSON.stringify({ message: text, history: guestHistory, requestId, stream: true, thinkingLevel: preferences.thinkingLevel, customSettings: (() => { const s = getActiveCustomSettings(); return { language: s.language, tone: s.tone, behavior: s.behavior, codeDepth: s.codeDepth }; })(), ...(token ? { turnstileToken: token } : {}) })
                     });
                     if (response.ok) acknowledge();
                     return response;
@@ -6875,7 +6875,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r83-20261226'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r84-20261226'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

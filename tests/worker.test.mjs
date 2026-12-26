@@ -6621,10 +6621,10 @@ test("Mobile UX & Ergonomics: Model & Thinking Selectors, Viewport Safety, Z-Ind
   // 1. HTML semantics and ARIA markup for Model and Thinking controls
   assert.match(html, /id="chatTierTrigger"[^>]*role="combobox"[^>]*aria-haspopup="listbox"[^>]*aria-controls="chatTierOptions"/);
   assert.match(html, /id="chatTierOptions"[^>]*role="listbox"/);
-  assert.match(html, /data-value="lite"[^>]*data-label="Jevexa Core \(1\.0x\)"/);
-  assert.match(html, /data-value="pro"[^>]*data-label="Jevexa Pro \(2\.5x\)"/);
-  assert.match(html, /data-value="max"[^>]*data-label="Jevexa Max \(5\.0x\)"/);
-  assert.match(html, /data-value="ultra"[^>]*data-label="Jevexa Ultra \(8\.0x\)"/);
+  assert.match(html, /data-value="lite"[^>]*data-label="Core 1\.0x"/);
+  assert.match(html, /data-value="pro"[^>]*data-label="Pro 2\.5x"/);
+  assert.match(html, /data-value="max"[^>]*data-label="Max 5\.0x"/);
+  assert.match(html, /data-value="ultra"[^>]*data-label="Ultra 8\.0x"/);
 
   assert.match(html, /id="chatThinkingTrigger"[^>]*role="combobox"[^>]*aria-haspopup="listbox"[^>]*aria-controls="chatThinkingOptions"/);
   assert.match(html, /id="chatThinkingOptions"[^>]*role="listbox"/);

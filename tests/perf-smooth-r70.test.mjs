@@ -5,9 +5,9 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r70: asset version bumped once, everywhere', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r89-20261227"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r90-20261227"/);
   const index = read('index.html');
-  assert.match(index, /bundle\.min\.css\?v=r89-20261227/);
+  assert.match(index, /bundle\.min\.css\?v=r90-20261227/);
   assert.doesNotMatch(index, /r69-20261225/);
 });
 
@@ -48,7 +48,7 @@ test('r70: mobile card glass no longer re-blurs while scrolling', () => {
 test('r70: non-critical homepage JS is low fetch priority, all deferred', () => {
   const index = read('index.html');
   for (const name of ['flagship-anim']) {
-    assert.match(index, new RegExp(`<script defer src="/assets/js/${name}\\.min\\.js\\?v=r89-20261227" fetchpriority="low">`), name);
+    assert.match(index, new RegExp(`<script defer src="/assets/js/${name}\\.min\\.js\\?v=r90-20261227" fetchpriority="low">`), name);
   }
   const srcScripts = index.match(/<script[^>]+src="[^"]+"[^>]*>/g) || [];
   assert.ok(srcScripts.length >= 10);

@@ -54,3 +54,31 @@ test("r89 settings wiring: live controls apply + persist, no decorative toggles"
   assert.ok(credits.includes("chatCustomSettings.voiceAutoPlay &&"));
   assert.ok(credits.includes("customSettings: getActiveCustomSettings()"));
 });
+
+test("r90 suggestions centered, composer compact height", () => {
+  const r90 = css.slice(css.indexOf("r90 suggestions centered"));
+  assert.match(r90, /\.studio-cards\{width:var\(--jv-col\)!important[^}]*margin-inline:auto!important;align-self:center/);
+  assert.match(r90, /\.studio-card\{justify-content:flex-start!important;text-align:left!important\}/);
+  assert.match(r90, /\.chat-composer-dock\{[\s\S]*?min-height:54px;position:sticky/);
+  assert.match(r90, /textarea\{min-height:32px!important/);
+  assert.match(r90, /\.chat-tier-controls\{min-height:38px!important;height:38px/);
+});
+
+test("r90 single-line typer bar docks bottom after send", () => {
+  const r90b = css.slice(css.indexOf("r90 ChatGPT typer bar"));
+  assert.match(r90b, /grid-template-columns:minmax\(0,1fr\) auto/);
+  assert.match(r90b, /border-radius:28px!important/);
+  assert.match(r90b, /\.is-multiline\{border-radius:20px!important\}/);
+  assert.match(r90b, /\.chat-messages\{flex:1 1 auto;min-height:0;overflow-y:auto\}/);
+  assert.ok(credits.includes("classList.toggle('is-multiline'"));
+  assert.ok(html.includes('<path d="M12 5v14M5 12h14"/>'));
+});
+
+test("r90 verification indicator honest: sources green, none unverified, error red", () => {
+  assert.ok(credits.includes("'✓ Verified · sources below'"));
+  assert.ok(credits.includes("'✕ Unverified — no sources'"));
+  assert.ok(credits.includes("'✕ Error — not verified'"));
+  assert.match(credits, /meta\?\.isError[\s\S]*?else if \(sourcesEl\)/);
+  assert.match(css, /\.is-verified\{color:#3fb68b\}/);
+  assert.match(css, /\.is-error\{color:#e5484d\}/);
+});

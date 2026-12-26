@@ -111,7 +111,7 @@ test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (2.5x) quote metadata,
     }
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       const body = JSON.parse(init.body || "{}");
-      currentReservationCredits = 0.1;
+      currentReservationCredits = Math.max(0.25, Math.round(((body.p_estimated_tokens || 0) / 1000 * ({ ai_chat: 1, ai_chat_pro: 2.5, ai_chat_max: 5, ai_chat_ultra: 8 }[body.p_service] || 1) + (body.p_extra_credits || 0) + (body.p_search_count || 0) * 2) * 100) / 100);
       walletBalance -= currentReservationCredits;
       reservations.push(body);
       return Response.json({

@@ -60,7 +60,7 @@ function createAuthEnv({ aiFetch = null, creditReleaseTracker = null } = {}) {
       return Response.json([]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, status: "reserved", reserved_credits: 2, balance: 98, account_tier: "pro" });
+      return Response.json({ ok: true, status: "reserved", reserved_credits: 1000, balance: 98, account_tier: "pro" });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       creditReleaseTracker?.(JSON.parse(init.body || "{}"));

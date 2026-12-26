@@ -94,7 +94,7 @@ async function ocrExtract(text, ip) {
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/credit_transactions" || url.pathname === "/rest/v1/credit_reservations") return Response.json([]);
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1, balance: 99 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, status: "reserved", reserved_credits: 1000, balance: 99 });
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json({});
@@ -164,7 +164,7 @@ test("Round7 technical: owner reaches /admin login, admin data stays protected, 
   const dataRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/contacts"), env);
   assert.equal(dataRes.status, 503);
   const index = await read("index.html");
-  assert.match(index, /\?v=r76-20261226/);
+  assert.match(index, /\?v=r77-20261226/);
   assert.doesNotMatch(index, /\?v=r[67]-20261210/);
   assert.match(await read("worker.js"), /const SITE_URL = "https:\/\/jevexaai\.com"/);
   assert.match(await read("studio-truth.mjs"), /export const SITE_URL = "https:\/\/jevexaai\.com"/);

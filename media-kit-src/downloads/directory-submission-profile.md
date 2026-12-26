@@ -8,6 +8,10 @@ JEVEXA AI
 
 JEVEXA AI
 
+## Founder / operator
+
+Muhammad Maaz — JEVEXA (Individual / Sole Proprietorship), Yazman, Punjab, Pakistan
+
 ## Website URL
 
 https://jevexaai.com/
@@ -82,7 +86,7 @@ Freemium with credit-based usage; monthly and annual subscriptions plus one-time
 
 ## Free plan information
 
-Six tools can be tried free without sign-in, subject to guest limits. A free account unlocks all ten tools and includes 100 one-time welcome credits (no monthly reset).
+Six tools can be tried free without sign-in, subject to guest limits. A free account opens all ten tools (paid plans unlock stronger engines, web search and PDF/ZIP uploads) and includes 100 one-time welcome credits (no monthly reset).
 
 ## Paid plan information
 
@@ -138,4 +142,4 @@ youtube: https://www.youtube.com/@JevexaAI; facebook: https://www.facebook.com/j
 
 ## Last updated
 
-2026-12-24
+2026-12-26

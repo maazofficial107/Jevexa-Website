@@ -210,7 +210,7 @@ function createSupabaseMock({ dbRows = [], sessions = [], userTier = "free", tab
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       reserveCalls++;
       if (onReserve) return onReserve(init);
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499, account_tier: userTier });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 499, account_tier: userTier });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       return Response.json({ ok: true, released: true, balance: 500 });

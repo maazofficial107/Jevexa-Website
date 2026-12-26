@@ -276,6 +276,7 @@
         const q = raw.toLowerCase();
         const pricingReply = typeof jevexaPlanPricingReply === 'function' ? jevexaPlanPricingReply(raw) : null;
         if (pricingReply) return pricingReply;
+        if (/boost|top[ -]?up|extra credits/i.test(q) && /refund|cancel|money\s*back/i.test(q)) return "Boost packs add balance only: Mini Boost $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas. **Boost credits are non-refundable once delivered** (except billing errors or where law requires). Subscription refunds are separate: request within **7 days** if less than **10%** of the monthly allowance has been used (/refund-policy).";
         if (/boost|top[ -]?up|extra credits/i.test(q)) return "Boost one-time packs at /pricing add balance only: Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.";
         if (/\b(?:kya|kaise|kese|hai|hain|hoon|mujhe|batao|samjhao|karo|krdo|kar\s+do|shukriya|salam|bhai|madad)\b/i.test(q)) {
             if (/contact|phone|whatsapp|number|rabta|call/i.test(q)) {

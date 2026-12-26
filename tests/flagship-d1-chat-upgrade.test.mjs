@@ -250,7 +250,7 @@ test("worker.js wires scheduleD1Activity(ctx, env, ...) for all activity handler
   assert.equal(voidMatches.length, 0, "no unawaited void logActivityToD1 calls should remain");
   const unbufferedMatches = src.match(/flushImmediately:\s*false/g) || [];
   assert.equal(unbufferedMatches.length, 0, "worker.js must flush D1 activity writes immediately");
-  assert.match(src, /Promise\.all\(\[authPromise, turnstilePromise\]\)/);
+  assert.match(src, /Authenticate before buffering/); // r77: auth-first, Turnstile after parse
   assert.match(src, /Promise\.all\(\s*preparedUploads\.map\(/);
   assert.match(src, /phase:\s*"retrying"/);
   assert.match(src, /\/api\/files\/download\?key=/);

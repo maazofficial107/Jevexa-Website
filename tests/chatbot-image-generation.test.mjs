@@ -121,7 +121,11 @@ class SimpleCdp {
 test("Image creation is opt-in and unavailable requests never quote, reserve, or contact a provider", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
-  globalThis.fetch = async () => { calls++; throw new Error("Unexpected network access"); };
+  globalThis.fetch = async (input) => {
+    const u = new URL(typeof input === "string" ? input : input.url);
+    if (u.pathname === "/auth/v1/user") return Response.json({ id: userId });
+    calls++; throw new Error("Unexpected network access: " + u.pathname);
+  };
   try {
     const disabled = { ...baseEnv };
     delete disabled.IMAGE_GENERATION_ENABLED;
@@ -199,7 +203,7 @@ test("Safety Guardrails: blocks unsafe prompt before reservation and releases re
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       reserveCalled = true;
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       released = true;
@@ -251,7 +255,7 @@ test("Image Generation: Gemini primary succeeds, Groq never called, exact credit
       return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       const body = JSON.parse(options.body);
@@ -340,7 +344,7 @@ test("Image Generation Failover: Gemini 429 fails over to OpenRouter automatical
       return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 497 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 497 });
     }
     if (url.hostname === "generativelanguage.googleapis.com") {
       geminiAttempts += 1;
@@ -410,7 +414,7 @@ test("Image Generation Total Failure & SSE Phases: releases credits (0 deducted)
       return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       releaseCalls += 1;

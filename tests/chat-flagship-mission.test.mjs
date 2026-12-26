@@ -135,7 +135,7 @@ test("Flagship mission: Web search citations, truncation flag, XLSX/CSV extracti
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: mockPlan, balance: 1000 }]);
     if (url.pathname === "/rest/v1/credit_transactions") return Response.json([]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 999 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 999 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 1000);

@@ -110,7 +110,7 @@ test("Phase 1: Automatic language mirroring (Roman Urdu, Urdu script, Hindi, Ara
       return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 500);
@@ -191,7 +191,7 @@ test("Phase 2: Real-time SSE token streaming settles credits on completion and r
       return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settled = true;
@@ -265,7 +265,7 @@ test("Phase 3: Groq gpt-oss failover chain (enterprise llama models removed) the
       return Response.json([{ fixed_credits: 2, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 2, balance: 498 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 498 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 500);
@@ -318,7 +318,7 @@ test("Phase 4: Multimodal routing sends images to vision provider, unpacks ZIP c
       return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 499 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 499 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 500);
@@ -471,8 +471,8 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r76-20261226/);
-  assert.match(indexHtml, /credits\.min\.js\?v=r76-20261226/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r77-20261226/);
+  assert.match(indexHtml, /credits\.min\.js\?v=r77-20261226/);
 });
 
 test("Chat controls expose visible upgrade recovery, desktop tap targets, and retryable guest failures", async () => {

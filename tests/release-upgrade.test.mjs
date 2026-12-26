@@ -85,7 +85,7 @@ test("Release 1: Zero daily credit spend cap lets Free users spend freely from b
     if (url.pathname === "/rest/v1/credit_transactions") return Response.json([{ amount: -30 }]);
     if (url.pathname === "/rest/v1/jevexa_service_pricing") return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 84 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 84 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return settledUsage(options, 85);

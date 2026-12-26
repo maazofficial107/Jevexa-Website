@@ -80,7 +80,7 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
       if (url.pathname === "/rest/v1/credit_transactions") return Response.json([]);
       if (url.pathname === "/rest/v1/jevexa_service_pricing") return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 9997 });
+        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 9997 });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
         assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 3.25);
@@ -136,7 +136,7 @@ test("FinOps: Jevexa Max 5.0x multiplier & Maximum locked below Ultra, High allo
       if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "max", balance: 8000 }]);
       if (url.pathname === "/rest/v1/jevexa_service_pricing") return Response.json([{ fixed_credits: 18, enabled: true, integration_status: "available" }]);
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 18, balance: 21982 });
+        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 21982 });
       }
       if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
         assert.equal(JSON.parse(options.body).p_metadata.charged_credits, 5);
@@ -348,7 +348,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
       return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 9997 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 9997 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       capturedSettleArgs = JSON.parse(options.body);
@@ -400,7 +400,7 @@ test("Audit Fix 1: Web Search & extraCredits ledger sync (extended RPC and 3-arg
       return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 9997 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 9997 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settleAttempts++;
@@ -448,7 +448,7 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +2 surcharge & web_sear
       return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 9997 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 9997 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       retrySettleArgs = JSON.parse(options.body);
@@ -500,7 +500,7 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +2 surcharge & web_sear
       return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 3, balance: 9997 });
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 9997 });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       groqSettleArgs = JSON.parse(options.body);

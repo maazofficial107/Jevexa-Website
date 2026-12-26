@@ -1,10 +1,10 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **27 numbered migrations** applied in strict order,
+The database is built by **29 numbered migrations** applied in strict order,
 plus one fresh-install bootstrap file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 27 entries in the correct order, and that every listed file exists.
+exactly 29 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,7 +20,7 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (27 migrations)
+## Canonical sequence (29 migrations)
 
 | # | Ledger version | File | Purpose |
 | --- | --- | --- | --- |
@@ -80,13 +80,13 @@ created by #16. On a brand-new database that reference fails
 `to_regclass` check can help, so the sequence cannot complete. The
 bootstrap file creates the empty ledger with exactly the DDL, RLS and
 grants of #16 and inserts no rows; #16 then registers the baseline
-versions as usual, so the final ledger (27 rows) is identical to an
+versions as usual, so the final ledger (29 rows) is identical to an
 upgraded database. The bootstrap is idempotent and is **not** recorded in
 `applied_migrations`. Run it before #1 (in any case before #11), and only
 on a fresh/restored database — never use it to paper over a missing ledger
 on a database that has already applied migrations.
 
-Then apply #1 → #27 from the table above, in order, one file at a time
+Then apply #1 → #29 from the table above, in order, one file at a time
 (Supabase SQL Editor or `psql -v ON_ERROR_STOP=1 -f <file>`), stopping on
 the first error. Most files wrap themselves in `begin; … commit;`; the
 early baseline files (#1–#9) are idempotent `create … if not exists`
@@ -102,7 +102,8 @@ This exact fresh sequence (bootstrap + #1–#27, with mocked
 disposable PostgreSQL 17.12 on 2026-12-24: all files applied cleanly,
 the ledger held exactly the versions above, and
 `tests/polar-credit.sql`, `tests/boost-credit.sql` and
-`tests/polar-cycle.sql` passed. Without the bootstrap the same run fails
+`tests/polar-cycle.sql` passed. That 2026-12-24 verification covered
+#1–#27 only; #28 and #29 were added later and were not part of that run. Without the bootstrap the same run fails
 at #11 as described.
 
 ## Upgrading an existing database
@@ -165,7 +166,7 @@ Before applying any migration to production:
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 
--- Service pricing: 12 canonical keys, active engine rates 1.00/2.50/8.00/8.00.
+-- Service pricing: 12 canonical keys, active engine rates 1.00/2.50/5.00/8.00.
 select service_key, fixed_credits, credits_per_1000_tokens,
        integration_status, enabled
 from public.jevexa_service_pricing order by service_key asc;
@@ -258,11 +259,12 @@ balance).
 This README is the canonical sequence, not a record of production.
 Production state must be read from `public.applied_migrations` on the
 production project before applying anything. Owner records at the time of
-writing (2026-12-24) indicate production had applied through
-`20261224000300` and that `20261224000400` had **not** been applied; the
-owner applies #25 manually in the Supabase SQL Editor after a verified
-backup, then runs the verification queries above. Do not apply the full
-historical sequence to production.
+writing (2026-12-26) indicate production had applied through #28
+(`20261225000100`, ledger 28 verified, Max engine rate 5.00) and that #29
+(`20261225000200`) had **not** yet been applied; the owner applies #29
+manually in the Supabase SQL Editor after a verified backup, then runs the
+verification queries above. Do not apply the full historical sequence to
+production.
 
 ## Legacy root-level scripts (not in the sequence)
 

@@ -135,6 +135,7 @@
                     text('summaryCredits', fmt(pack.credits) + ' credits');
                     text('summaryEngines', 'Current plan only');
                     text('summaryPerks', 'No changes to access or quotas');
+                    text('summarySeats', 'Unchanged — current plan seats');
                     text('summaryTotalLabel', 'One-time price');
                     text('summaryTotalPrice', '$' + (pack.cents / 100).toFixed(2));
                     text('summaryRenewalNote', 'No auto-renewal');
@@ -186,6 +187,7 @@
                 text('summaryCredits', paid ? fmt(plan.monthlyCredits) + ' credits / month' +
                     (annual ? ' (' + fmt(plan.annualCredits) + ' over a year, granted and reset monthly)' : '') : '100 one-time welcome credits (no monthly reset)');
                 text('summaryEngines', plan.engines);
+                text('summarySeats', plan.teamSeats + ' Team Admin seats');
                 text('summaryPerks', plan.thinking + ' · ' + (plan.webSearchDailyLimit > 0 ? plan.webSearchDailyLimit + ' searches/day' : 'Web Search locked (Pro+)') + ' · All 10 workspaces');
                 text('summaryTotalPrice', '$' + price.toFixed(2) + (paid ? annual ? '/yr' : '/mo' : ''));
                 text('summaryRenewalNote', paid ? 'Due today: $' + price.toFixed(2) + ' + any tax Polar shows before you confirm. Renews $' + price.toFixed(2) + '/' + (annual ? 'year' : 'month') +

@@ -196,7 +196,7 @@ test("Overhaul 5: Analytics API respects 0/loss inputs without fake strengths or
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 100 }]);
     if (u.pathname === "/rest/v1/profiles") return Response.json([{ plan: "pro", credits: 100 }]);
     if (u.pathname === "/rest/v1/jevexa_service_pricing") return Response.json([{ fixed_credits: 1, enabled: true }]);
-    if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1, balance: 99, account_tier: "pro" });
+    if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99, account_tier: "pro" });
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_release") return Response.json({ok: true, balance: 100});
     if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") return settledUsage(options);
     return Response.json([]);

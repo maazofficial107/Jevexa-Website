@@ -159,7 +159,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
         return Response.json([]);
       }
       if (u.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 18, balance: 21982 });
+        return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 21982 });
       }
       if (u.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
         return settledUsage(init, 22000);

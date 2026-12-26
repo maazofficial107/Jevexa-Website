@@ -3124,3 +3124,43 @@ body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-
   #chatbotWindow[data-chat-theme="system"] .chat-custom-dialog,#chatbotWindow[data-chat-theme="system"] .chat-custom-pane,#chatbotWindow[data-chat-theme="system"] .chat-custom-body{background:#ffffff!important;color:#1a1a1a!important}
   #chatbotWindow[data-chat-theme="system"] .chat-custom-nav{background:#f7f7f7!important}
 }
+
+/* r90 suggestions centered same column + composer 76-90px (visual check) */
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{width:var(--jv-col)!important;max-width:calc(100% - 24px);margin-inline:auto!important;align-self:center;align-items:stretch}
+#chatbotWindow .studio-card{justify-content:center!important;text-align:center!important}
+#chatbotWindow .chat-composer-dock{padding:6px 10px 4px!important;gap:0!important}
+#chatbotWindow .chat-input-area{padding:0!important;margin:0!important}
+#chatbotWindow .chat-input-area textarea{min-height:32px!important;padding:5px 6px!important;line-height:1.4}
+#chatbotWindow .chat-tier-controls{min-height:38px!important;height:38px;padding:0!important;margin:0!important}
+#chatbotWindow :is(.chat-turnstile-notice,.chat-attachment-list,.chat-voice-status-bar)[hidden]{display:none!important}
+
+/* r90 ChatGPT typer bar (owner reference 2026-12-27): single-line bar
+   centered empty, docks bottom after first message, grows multiline */
+#chatbotWindow .chat-main{display:flex;flex-direction:column;min-height:0}
+#chatbotWindow .chat-messages{flex:1 1 auto;min-height:0;overflow-y:auto}
+#chatbotWindow .chat-composer-dock{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;
+  align-items:end;gap:2px;padding:8px 8px 8px 18px!important;border-radius:28px!important;
+  background:#2f2f2f!important;min-height:54px;position:sticky;bottom:max(8px,env(safe-area-inset-bottom));z-index:5;
+}
+#chatbotWindow .chat-composer-dock.is-multiline{border-radius:20px!important}
+#chatbotWindow :is(.chat-turnstile-notice,.chat-attachment-list,.chat-voice-status-bar){grid-column:1/-1}
+#chatbotWindow .chat-input-area{grid-column:1;grid-row:auto;align-self:center}
+#chatbotWindow .chat-input-area textarea{min-height:32px!important;padding:6px 4px!important}
+#chatbotWindow .chat-tier-controls{grid-column:2;grid-row:auto;display:flex!important;flex-wrap:nowrap;align-items:center;gap:2px;height:38px;min-height:38px!important}
+#chatbotWindow .chat-tier-controls .chat-attach{order:0;margin-left:-12px}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{width:var(--jv-col)!important;max-width:calc(100% - 24px);margin-inline:auto!important;align-self:center}
+#chatbotWindow .studio-card{justify-content:flex-start!important;text-align:left!important}
+@media(max-width:767px){
+  #chatbotWindow .chat-composer-dock{padding:6px 6px 6px 14px!important;border-radius:26px!important;bottom:max(6px,env(safe-area-inset-bottom))}
+  #chatbotWindow .chat-tier-controls :is(.chat-web-search-btn,#chatToolButton){display:none!important}
+  #chatbotWindow .chat-select[data-chat-select="tier"] .chat-select-trigger{max-width:92px;padding:0 6px}
+  #chatbotWindow .chat-tier-controls .chat-attach{margin-left:-8px}
+}
+
+/* r90 verification indicator + ChatGPT palette accents */
+#chatbotWindow .chat-verify-indicator{margin-top:8px;font-size:12px;line-height:1.4}
+#chatbotWindow .chat-verify-indicator.is-verified{color:#3fb68b}
+#chatbotWindow .chat-verify-indicator.is-unverified{color:#e0a23c}
+#chatbotWindow .chat-verify-indicator.is-error{color:#e5484d}
+#chatbotWindow .chat-source-pill{background:#2f2f2f!important;color:#ececec!important;border:1px solid #3a3a3a!important;border-radius:8px!important}

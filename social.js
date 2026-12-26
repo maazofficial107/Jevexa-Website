@@ -238,6 +238,20 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
     }
 
+    // An explicit weekday in the brief (e.g. "opens Saturday") wins over the
+    // generic platform best-time: swap the suggested day, keep the time hint.
+    function respectExplicitWeekday(bestTime, topic) {
+        const day = extractSocialCues(topic || '').dayPhrase.replace(/s$/, '');
+        if (!day) return bestTime;
+        const current = String(bestTime || '').trim();
+        if (new RegExp(`\b${day}\b`, 'i').test(current)) return current;
+        const hint = current
+            .replace(/^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:\s*(?:&|and|-|–|—|to)\s*(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun))?\b\s*/i, '')
+            .replace(/^(?:weekdays?|weekends?|mid-?week)\b\s*/i, '')
+            .trim();
+        return hint ? `${day} ${hint.charAt(0).toLowerCase()}${hint.slice(1)}` : `${day} mid-morning (audience local time)`;
+    }
+
     function deterministicClientSocial(topic, platform, tone, goal, cta) {
         const normPlatform = (platform || 'linkedin').toLowerCase();
         const normTone = (tone || 'professional').toLowerCase();
@@ -388,7 +402,7 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
             hooks: hookList,
             post_body: postBody,
             hashtags: hashtags,
-            best_time: bestTime,
+            best_time: respectExplicitWeekday(bestTime, topic),
             char_count: postBody.length,
             platform_limit: platformLimit,
             call_to_action: normCta,
@@ -518,7 +532,7 @@ import { extractSocialCues, removeExcludedTerms, stripPromptInstructions } from 
         }
 
         // Best time & strategy tip
-        if (bestTimeEl) bestTimeEl.textContent = data.best_time || 'Mid-morning (audience local time)';
+        if (bestTimeEl) bestTimeEl.textContent = respectExplicitWeekday(data.best_time || 'Mid-morning (audience local time)', topicInput?.value || '');
         if (strategyTipEl) strategyTipEl.textContent = data.strategy_tip || 'Post with an engaging question to spark early comments.';
     }
 

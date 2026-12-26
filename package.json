@@ -25,5 +25,8 @@
   "homepage": "https://github.com/maazofficial107/Jevexa-Website#readme",
   "devDependencies": {
     "wrangler": "^4.149.0"
+  },
+  "engines": {
+    "node": ">=22.19.0"
   }
 }

@@ -507,3 +507,57 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
     });
   }
 }
+
+// ---------------------------------------------------------------------------
+// Structured worker-error telemetry (lightweight error monitoring).
+// Emits one JSON line per incident to Workers Logs — no external account,
+// no PII/secrets: only an allowlisted category, a normalized route (no query
+// string, no IDs), an HTTP status, and the error *name* (never its message,
+// which can embed user data or credentials). Repeat incidents with the same
+// category+route are throttled so an outage cannot flood the log.
+// ---------------------------------------------------------------------------
+export const WORKER_ERROR_CATEGORIES = Object.freeze(new Set([
+  "unhandled_worker_error",
+  "provider_outage",
+  "billing_webhook_failure",
+  "database_degraded",
+  "cron_task_failure"
+]));
+
+const workerErrorThrottle = new Map();
+const WORKER_ERROR_THROTTLE_MS = 60_000;
+
+export function normalizeErrorRoute(rawPath = "") {
+  const path = String(rawPath || "").split("?")[0].split("#")[0];
+  if (!path.startsWith("/")) return "/";
+  // Collapse ID-like segments (uuids, long tokens, numbers) so routes never
+  // carry identifiers into logs.
+  return path.split("/").map(seg =>
+    /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(seg) || /^\d+$/.test(seg) || seg.length > 40
+      ? ":id" : seg
+  ).join("/").slice(0, 120) || "/";
+}
+
+export function recordWorkerError({ category, route = "", status = null, error = null, task = null } = {}) {
+  const safeCategory = WORKER_ERROR_CATEGORIES.has(category) ? category : "unhandled_worker_error";
+  const safeRoute = normalizeErrorRoute(route);
+  const key = `${safeCategory}:${safeRoute}:${task || ""}`;
+  const now = Date.now();
+  if (now - (workerErrorThrottle.get(key) || 0) < WORKER_ERROR_THROTTLE_MS) return false;
+  workerErrorThrottle.set(key, now);
+  if (workerErrorThrottle.size > 200) {
+    for (const [k, at] of workerErrorThrottle) {
+      if (now - at >= WORKER_ERROR_THROTTLE_MS) workerErrorThrottle.delete(k);
+    }
+  }
+  console.error(JSON.stringify({
+    type: "worker_error",
+    category: safeCategory,
+    route: safeRoute,
+    ...(Number.isInteger(status) ? { status } : {}),
+    ...(typeof task === "string" && /^[a-z0-9_]{1,60}$/.test(task) ? { task } : {}),
+    ...(error && typeof error.name === "string" ? { errorName: error.name.slice(0, 60) } : {}),
+    at: new Date(now).toISOString()
+  }));
+  return true;
+}

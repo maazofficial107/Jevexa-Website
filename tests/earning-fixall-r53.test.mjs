@@ -10,10 +10,10 @@ test("r53 performance: no duplicate blocking CSS, fonts in head, webp logo", () 
   assert.match(head, /rel="preconnect" href="https:\/\/fonts\.gstatic\.com" crossorigin/);
   assert.ok(head.includes("fonts.googleapis.com/css2"));
   assert.equal((index.match(/fonts\.googleapis\.com\/css2/g) || []).length, 2, "font css only async+noscript in head");
-  assert.match(head, /<noscript><link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r73-20261226">/);
-  assert.doesNotMatch(head, /(?<!<noscript>)<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r73-20261226">/);
+  assert.match(head, /<noscript><link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r74-20261226">/);
+  assert.doesNotMatch(head, /(?<!<noscript>)<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r74-20261226">/);
   assert.match(index, /class="studio-logo" src="\/assets\/icon-512\.webp"/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r73-20261226"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r74-20261226"/);
   const flagship = read("flagship.css");
   assert.match(flagship, /@media\(max-width:768px\)\{[^}]*backdrop-filter:blur\(4px\)/s);
   assert.match(flagship, /prefers-reduced-motion:reduce/);
@@ -21,7 +21,7 @@ test("r53 performance: no duplicate blocking CSS, fonts in head, webp logo", () 
 
 test("r53 checkout: externalised and deferred, no parser-blocking scripts", () => {
   assert.ok(existsSync(new URL("../checkout.js", import.meta.url)));
-  assert.match(checkout, /<script defer src="\/assets\/js\/checkout\.min\.js\?v=r73-20261226"><\/script>/);
+  assert.match(checkout, /<script defer src="\/assets\/js\/checkout\.min\.js\?v=r74-20261226"><\/script>/);
   for (const m of checkout.matchAll(/<script([^>]*)>/g)) {
     if (/application\/ld\+json/.test(m[1])) continue;
     assert.match(m[1], /defer/, `checkout script not deferred: ${m[0]}`);
@@ -80,8 +80,10 @@ test("r53 signup/contact/seo/legal", () => {
   assert.equal(org.address.addressLocality, "Yazman");
   assert.match(read("security.html"), /Last Updated: December 23, 2026/);
   const sitemap = read("sitemap.xml");
-  for (const u of ["about","security","contact"])
+  for (const u of ["security","contact"])
     assert.match(sitemap, new RegExp(`jevexaai\\.com/${u}</loc>\\s*<lastmod>2026-12-25`));
+  assert.match(sitemap, /jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-26/);
   assert.match(read("support.js"), /visualViewport\.addEventListener\('resize', syncSupportViewport/);
+  assert.match(sitemap, /jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-26/);
   assert.match(read("support.js"), /--support-vvh/);
 });

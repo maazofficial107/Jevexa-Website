@@ -14,11 +14,11 @@
     // price and credits first — never a generic Free-plan answer. Pure and
     // exposed on window so tests can load this browser file in a vm sandbox.
     const JEVEXA_PLAN_PRICING = [
-        { key: 'free', name: 'Free', monthly: '$0', annual: null, credits: '100', creditNote: 'one-time welcome credits (no monthly reset)', engines: 'Jevexa Core (1.0x)' },
-        { key: 'lite', name: 'Lite', monthly: '$5/mo', annual: '$48/yr', credits: '1,000', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x) & Jevexa Pro (2.5x)' },
-        { key: 'pro', name: 'Pro', monthly: '$15/mo', annual: '$144/yr', credits: '3,500', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x) & Jevexa Max (5.0x)' },
-        { key: 'max', name: 'Max', monthly: '$29/mo', annual: '$278/yr', credits: '7,500', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x)' },
-        { key: 'ultra', name: 'Ultra', monthly: '$49/mo', annual: '$470/yr', credits: '15,000', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x)' }
+        { key: 'free', name: 'Free', monthly: '$0', annual: null, credits: '100', creditNote: 'one-time welcome credits (no monthly reset)', engines: 'Jevexa Core (1.0x)', seats: 3, reasoning: 'Instant & Low', search: null },
+        { key: 'lite', name: 'Lite', monthly: '$5/mo', annual: '$48/yr', credits: '1,000', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x) & Jevexa Pro (2.5x)', seats: 5, reasoning: 'up to Medium', search: null },
+        { key: 'pro', name: 'Pro', monthly: '$15/mo', annual: '$144/yr', credits: '3,500', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x) & Jevexa Max (5.0x)', seats: 15, reasoning: 'up to High', search: 15 },
+        { key: 'max', name: 'Max', monthly: '$29/mo', annual: '$278/yr', credits: '7,500', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x)', seats: 50, reasoning: 'up to High', search: 50 },
+        { key: 'ultra', name: 'Ultra', monthly: '$49/mo', annual: '$470/yr', credits: '15,000', creditNote: 'credits/month', engines: 'Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x)', seats: 250, reasoning: 'up to Maximum', search: 150 }
     ];
 
     function jevexaPlanPricingReply(userMessage) {
@@ -27,7 +27,7 @@
         if (!raw) return null;
         // Refund/cancel questions keep their dedicated answer.
         if (/refund|cancel|money\s*back/.test(q)) return null;
-        const hasPricingIntent = /price|pricing|cost|how\s+much|credits?|kitna|kitne|kharch|annual|yearly|per\s+(?:month|year)|\/mo|\/yr|include|includes|engines?|models?/.test(q);
+        const hasPricingIntent = /price|pricing|cost|how\s+much|credits?|kitna|kitni|kitne|kharch|annual|yearly|per\s+(?:month|year)|\/mo|\/yr|include|includes|seats?|team|members?|reasoning|thinking|tiers?|web\s?search|search|uploads?|engines?|models?/.test(q);
         if (!hasPricingIntent) return null;
 
         const mentions = [];
@@ -41,7 +41,7 @@
         mentions.sort((a, b) => a.index - b.index);
 
         const wantsAnnual = /annual|yearly|per\s+year|\/yr|\byear\b/.test(q);
-        const romanUrdu = /\b(?:kya|kaise|kese|hai|hain|mujhe|batao|samjhao|kitna|kitne|kharch)\b/.test(q);
+        const romanUrdu = /\b(?:kya|kaise|kese|hai|hain|mujhe|batao|samjhao|kitna|kitni|kitne|kharch|mein)\b/.test(q);
 
         const lines = mentions.map(({ plan }) => {
             if (plan.key === 'boost') {
@@ -49,19 +49,22 @@
                     ? '**Boost (one-time top-up):** Mini Boost $5 for 750 credits, Standard Boost $10 for 2,000 credits, Power Boost $25 for 5,500 credits. Boost credits account active rehne tak expire nahi hote, renew nahi hote aur plan features unlock nahi karte.'
                     : '**Boost (one-time top-up):** Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 credits, and Power Boost $25 for 5,500 credits. Boost credits never expire while your account is active, never renew, and do not unlock plan features.';
             }
+            const facts = romanUrdu
+                ? `Engines: ${plan.engines}. Reasoning: ${plan.reasoning}. Team Admin seats: ${plan.seats}. ${plan.search ? `Live Web Search: ${plan.search}/day (+2 credits/search).` : 'Live Web Search shamil nahi.'}`
+                : `Engines: ${plan.engines}. Reasoning: ${plan.reasoning}. Team Admin seats: ${plan.seats}. ${plan.search ? `Live Web Search: ${plan.search}/day (+2 credits/search).` : 'Live Web Search not included.'}`;
             if (plan.key === 'free') {
                 return romanUrdu
-                    ? `**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, koi card nahi chahiye). Engines: ${plan.engines}.`
-                    : `**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, no card required). Engines: ${plan.engines}.`;
+                    ? `**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, koi card nahi chahiye). ${facts}`
+                    : `**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, no card required). ${facts}`;
             }
             if (wantsAnnual) {
                 return romanUrdu
-                    ? `**${plan.name} Plan:** ${plan.annual} billed annually (monthly ${plan.monthly}) — ${plan.credits} ${plan.creditNote}. Credits annual billing par bhi har mahine granted/reset hote hain. Engines: ${plan.engines}.`
-                    : `**${plan.name} Plan:** ${plan.annual} billed annually (or ${plan.monthly} monthly) — ${plan.credits} ${plan.creditNote}. Credits are granted and reset monthly, even on annual billing. Engines: ${plan.engines}.`;
+                    ? `**${plan.name} Plan:** ${plan.annual} billed annually (monthly ${plan.monthly}) — ${plan.credits} ${plan.creditNote}. Credits annual billing par bhi har mahine granted/reset hote hain. ${facts}`
+                    : `**${plan.name} Plan:** ${plan.annual} billed annually (or ${plan.monthly} monthly) — ${plan.credits} ${plan.creditNote}. Credits are granted and reset monthly, even on annual billing. ${facts}`;
             }
             return romanUrdu
-                ? `**${plan.name} Plan:** ${plan.monthly} (annual ${plan.annual}) — ${plan.credits} ${plan.creditNote}, har mahine reset hote hain (annual billing par bhi). Engines: ${plan.engines}.`
-                : `**${plan.name} Plan:** ${plan.monthly} (or ${plan.annual} billed annually) — ${plan.credits} ${plan.creditNote}, reset monthly including on annual billing. Engines: ${plan.engines}.`;
+                ? `**${plan.name} Plan:** ${plan.monthly} (annual ${plan.annual}) — ${plan.credits} ${plan.creditNote}, har mahine reset hote hain (annual billing par bhi). ${facts}`
+                : `**${plan.name} Plan:** ${plan.monthly} (or ${plan.annual} billed annually) — ${plan.credits} ${plan.creditNote}, reset monthly including on annual billing. ${facts}`;
         });
 
         const footer = romanUrdu
@@ -279,7 +282,7 @@
                 return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• Ya **Talk to Human Agent** par click karke ticket bhejein.";
             }
             if (/price|pricing|plan|pro|max|ultra|lite|cost|kharch|kitna/i.test(q)) {
-                return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/mo, Jevexa Pro (2.5x), PDF/ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/mo, Jevexa Max (5.0x), Reasoning up to High, Web Search (15/day)\n• **Max ($29/mo · $278/yr):** 7,500 credits/mo, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day)\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/mo, Jevexa Ultra (8.0x), Web Search (150/day)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Details /pricing par dekhein ya human support form use karein.";
+                return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Reasoning Instant & Low, 3 Team Admin seats, no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/mo, Jevexa Pro (2.5x), Reasoning up to Medium, PDF/ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo · $144/yr):** 3,500 credits/mo, Jevexa Max (5.0x), Reasoning up to High, Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo · $278/yr):** 7,500 credits/mo, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/mo, Jevexa Ultra (8.0x), Reasoning up to Maximum, Web Search (150/day), 250 Team Admin seats\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Details /pricing par dekhein ya human support form use karein.";
             }
             if (/credit|token|balance|refund|welcome|daily|cap/i.test(q)) {
                 return "Naye accounts ko **100 free welcome credits** milte hain (kisi card ki zaroorat nahi). Total wallet par **zero daily credit spend cap** hai, lekin specific features par alag daily limits laagu hoti hain (maslan Web Search: Pro 15/day, Max 50/day, Ultra 150/day). Refund terms (/refund-policy) <10% usage aur 7 days par laagu hongi.";
@@ -302,7 +305,7 @@
             return "Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans.\n• Eligible purchases carry a **7-day refund** window if less than **10%** of credits are used (/refund-policy). Review details or email support@jevexaai.com.";
         }
         if (/\bpro\b.*(?:cost|price|pricing|much|include)|(?:cost|price|pricing).*\bpro\b/i.test(q)) {
-            return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **zero daily credit spend cap** on your wallet\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
+            return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **zero daily credit spend cap** on your wallet\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin seats**\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
         }
         if (/welcome\s*credit|how many.*credit|new account.*credit|daily.*cap|spend cap/i.test(q)) {
             return "New JEVEXA accounts receive **100 free welcome credits** upon sign-up (no card required).\n• **Overall Daily Spend Cap:** **Zero daily credit spend cap** — spend freely from your available balance anytime.\n• **Separate Feature Limits:** Rate-guarded features carry per-feature daily quotas (Live Web Search: **15/day** Pro, **50/day** Max, **150/day** Ultra; Free cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day).";
@@ -314,10 +317,10 @@
             return "JEVEXA Studio includes 10 tools with clear guest vs. sign-in access:\n• **6 Guest-Accessible Tools (Try free — no sign-in):** AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, and Data Management.\n• **4 Sign-In Required Tools (Free account + 100 welcome credits):** Team Admin, Workflow Automation, Mini CRM, and Email & Outreach AI.";
         }
         if (/\blite\b/i.test(q) && !/\b(?:pro|max|ultra|free|all|compare|vs)\b/i.test(q) && /cost|price|pricing|much|include|plan|credit|boost/i.test(q)) {
-            return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 credits only (available while your account stays active)** (no renewal, no Jevexa Pro or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Pro + PDF/ZIP**.\nCompare plans at /pricing.";
+            return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats** · **Live Web Search not included**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 credits only (available while your account stays active)** (no renewal, no Jevexa Pro or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Pro + PDF/ZIP**.\nCompare plans at /pricing.";
         }
         if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
-            return "JEVEXA offers 5 plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), zero daily credit spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Pro (2.5x), PDF & ZIP uploads\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Max (5.0x), Reasoning up to High, Live Web Search (15/day)\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Ultra (8.0x), High Thinking, Web Search (50/day)\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Ultra (8.0x), Maximum reasoning, Web Search (150/day)\n*Checkout Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Visit /pricing for full specs.";
+            return "JEVEXA offers 5 plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Reasoning Instant & Low, 3 Team Admin seats, zero daily credit spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Pro (2.5x), Reasoning up to Medium, PDF & ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Max (5.0x), Reasoning up to High, Live Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Ultra (8.0x), Reasoning up to Maximum, Web Search (150/day), 250 Team Admin seats\n*Checkout Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Visit /pricing for full specs.";
         }
         if (/credit|token|balance|cost|quota|rate limit/i.test(q)) {
             return "JEVEXA includes **100 free welcome credits** on new accounts (no card required) with **no wallet-wide daily limit** on your wallet.\n• **Engines:** Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x), Jevexa Ultra (8.0x)\n• **Add-ons & Feature Quotas:** Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day), Image (+2 credits), PDF (+1 credit), ZIP (+1 credit)\nEvery response displays **Used credit** and **Remaining credit** underneath.";

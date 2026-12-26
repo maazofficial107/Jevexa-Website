@@ -4860,15 +4860,8 @@ async function handleCreditQuote(request, env) {
   if (request.headers.get("CF-Connecting-IP") && !allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP"), 60_000, 60)) {
     return json({ error: "Too many chat requests. Please wait a minute and try again.", code: "rate_limited" }, 429);
   }
-  const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
-  if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
-  const body = parsedBody.body;
-  const parsed = parseChatPayload(body, { allowQuoteOnly: true });
-  if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
-  if (!imageGenerationEnabled(env) && detectChatImageIntent(parsed.message, parsed.attachments).isImageRequest) {
-    return imageGenerationUnavailable();
-  }
-
+  // Authenticate before buffering the (up to 32 MiB) body: a fake Bearer
+  // token must not make the Worker read/parse a large payload pre-auth.
   let cfg;
   try {
     cfg = getSupabaseConfig(env);
@@ -4882,6 +4875,15 @@ async function handleCreditQuote(request, env) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before using AI chat." }, 401);
+
+  const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
+  if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
+  const body = parsedBody.body;
+  const parsed = parseChatPayload(body, { allowQuoteOnly: true });
+  if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
+  if (!imageGenerationEnabled(env) && detectChatImageIntent(parsed.message, parsed.attachments).isImageRequest) {
+    return imageGenerationUnavailable();
+  }
 
   const { userPlan, accountTier } = await getChatAccess(cfg, user.id);
   if (!requestedTierIsAllowed(parsed.tier, accountTier)) {
@@ -5026,6 +5028,22 @@ async function handleChat(request, env, ctx) {
   if (request.headers.get("CF-Connecting-IP") && !allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP"), 60_000, 60)) {
     return json({ error: "Too many chat requests. Please wait a minute and try again.", code: "rate_limited" }, 429);
   }
+  // Authenticate before buffering the (up to 32 MiB) body: a fake Bearer
+  // token must not make the Worker read/parse a large payload pre-auth.
+  // Turnstile still runs after parse (its token lives in the body).
+  let cfg;
+  try {
+    cfg = getSupabaseConfig(env);
+  } catch {
+    return json({ error: "Credit service is not configured." }, 503);
+  }
+  let user;
+  try {
+    user = await getAuthenticatedUser(request, cfg);
+  } catch {
+    return json({ error: "Could not verify your session. Please sign in again." }, 503);
+  }
+  if (!user) return json({ error: "Please sign in before using AI chat." }, 401);
   const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body;
@@ -5047,26 +5065,12 @@ async function handleChat(request, env, ctx) {
     return json({ error: "A valid request ID is required. Please retry the message." }, 400);
   }
 
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Credit service is not configured." }, 503);
-  }
-  let user;
   let turnstileCheck;
-  const hasBearerAuth = /^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "");
-  if (!hasBearerAuth) {
-    return json({ error: "Please sign in before using AI chat." }, 401);
-  }
   try {
-    const authPromise = getAuthenticatedUser(request, cfg);
-    const turnstilePromise = verifyTurnstileGraceful(request, env, parsed.turnstileToken);
-    [user, turnstileCheck] = await Promise.all([authPromise, turnstilePromise]);
+    turnstileCheck = await verifyTurnstileGraceful(request, env, parsed.turnstileToken);
   } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
+    return json({ error: "Security verification is temporarily unavailable. Please retry." }, 503);
   }
-  if (!user) return json({ error: "Please sign in before using AI chat." }, 401);
 
   if (!allowChatBurstRequest(request, user.id)) {
     return json({ error: "Too many rapid chat requests. Please wait a few seconds and try again.", code: "rate_limited" }, 429);
@@ -5441,12 +5445,17 @@ async function handleChat(request, env, ctx) {
       // bills at 1x, so scale estimated tokens by the tier multiplier and
       // keep attachment/search surcharges (previously message-only at 1x
       // under-held premium requests).
+      // SQL caps p_estimated_tokens at 200,000; scaled premium estimates
+      // can exceed it, so cap the token count and carry the excess hold
+      // as extra credits (ceil to cents — SQL rejects >2dp extras).
+      const scaledFallbackTokens = Math.max(1, Math.ceil(estimatedChatTokens * (rates[parsed.tier] || 1)));
+      const fallbackOverflowCredits = Math.ceil(Math.max(0, scaledFallbackTokens - 200000) / 10) / 100;
       const fallbackResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
         p_user_id: user.id,
         p_request_id: requestId,
         p_service: "ai_chat",
-        p_estimated_tokens: Math.max(1, Math.ceil(estimatedChatTokens * (rates[parsed.tier] || 1))),
-        p_extra_credits: reservedAttachmentCredits,
+        p_estimated_tokens: Math.min(200000, scaledFallbackTokens),
+        p_extra_credits: reservedAttachmentCredits + fallbackOverflowCredits,
         p_search_count: reservedSearchCount
       });
       const fallbackReservation = await readJsonResponse(fallbackResponse);
@@ -5494,6 +5503,24 @@ async function handleChat(request, env, ctx) {
       error: "The credit reservation outcome could not be confirmed and may be held for reconciliation. Do not retry with a new request ID.",
       requestId
     }, 503);
+  }
+  // Under-hold guard: if DB pricing drifted below the tier rate, the held
+  // amount would not cover settle at the tier rate. Release and fail
+  // closed before any provider call instead of running under-held.
+  if (reservation.ok === true && reservation.duplicate === false && reservation.status === "reserved") {
+    const expectedHoldTokens = fastReservePromise ? estimatedFastCoreTokens : estimatedChatTokens;
+    const expectedHold = Math.max(0.1,
+      (expectedHoldTokens / 1000) * (rates[parsed.tier] || 1)
+      + (fastReservePromise ? 0 : reservedAttachmentCredits + reservedSearchCount * addOns.search));
+    if (reservation.reserved_credits < expectedHold - 0.02) {
+      await releaseChatReservation(cfg, user.id, requestId);
+      console.error("Credit reservation under-held:", reservation.reserved_credits, expectedHold, requestId);
+      await cleanupOrphanInlineAttachments();
+      return json({
+        error: "The credit reservation could not be confirmed at the required amount. Please retry.",
+        requestId
+      }, 503);
+    }
   }
   if (reservation.duplicate) {
     await cleanupOrphanInlineAttachments();
@@ -12064,6 +12091,12 @@ function generateContextualSupportResponse(message, history = []) {
     }
     return SUPPORT_PLAN_ANSWERS[namedPlans[0]];
   }
+  if (/boost|top[ -]?up|extra credits/i.test(q) && /refund|cancel|money\s*back/i.test(q)) {
+    if (detectScriptAndLanguage(raw).code === "roman_urdu") {
+      return "Boost packs: Mini $5/750 credits, Standard $10/2,000, Power $25/5,500 — balance only, account active rehne tak expire nahi hote. **Boost credits delivery ke baad non-refundable hain** (sirf billing error ya law ki surat mein exception hai). Subscription ka refund alag hai: **7 din ke andar, agar monthly allowance ka 10% se kam use hua ho** (/refund-policy).";
+    }
+    return "Boost packs add balance only: Mini Boost $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas. **Boost credits are non-refundable once delivered** (except billing errors or where law requires). Subscription refunds are separate: request within **7 days** if less than **10%** of the monthly allowance has been used (/refund-policy).";
+  }
   if (/boost|top[ -]?up|extra credits/i.test(q)) return "Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.";
   const detectedLang = detectScriptAndLanguage(raw);
 
@@ -12165,7 +12198,7 @@ async function handleSupportAi(request, env, ctx) {
   // answers, never an LLM guess (LLM omitted Ultra pricing live,
   // and "email" matched the tools branch before contact).
   if (/contact|phone|whatsapp|rabta|e-?mail address|call (?:us|me|number)|number (?:kya|batao|do)/i.test(message)
-      || /\b(?:pricing|prices?|plans?|subscription|annual|discount|checkout|lite|pro|max|ultra|seats?|reasoning|thinking|tiers?|engines?|models?)\b|free plan|web ?search|kitne ka|kitni seats|qimat/i.test(message)) {
+      || /\b(?:pricing|prices?|plans?|subscription|annual|discount|checkout|lite|pro|max|ultra|seats?|reasoning|thinking|tiers?|engines?|models?)\b|free plan|web ?search|kitne ka|kitni seats|qimat|boost|top[ -]?up|refund|cancel|money\s*back/i.test(message)) {
     return json({ reply: generateContextualSupportResponse(message, history) });
   }
 
@@ -14056,6 +14089,19 @@ function withoutChatOverlay(html) {
     .replace(/<script defer src="\/assets\/js\/credits\.min\.js[^"]*"><\/script>/, "");
 }
 
+const TOOL_RELATED_LINKS = Object.freeze({
+  "/tools/ai-chatbot": [["/tools/content-generator", "Content Generation"], ["/tools/ocr-extractor", "Document OCR"], ["/tools/business-analytics", "Business Analytics"]],
+  "/tools/content-generator": [["/tools/social-media-assistant", "Social Media Assistant"], ["/tools/outreach-generator", "Email & Outreach AI"], ["/tools/ai-chatbot", "AI Chat"]],
+  "/tools/ocr-extractor": [["/tools/data-management", "Data Management"], ["/tools/business-analytics", "Business Analytics"], ["/tools/ai-chatbot", "AI Chat"]],
+  "/tools/social-media-assistant": [["/tools/content-generator", "Content Generation"], ["/tools/business-analytics", "Business Analytics"], ["/tools/mini-crm", "Mini CRM"]],
+  "/tools/business-analytics": [["/tools/data-management", "Data Management"], ["/tools/ocr-extractor", "Document OCR"], ["/tools/workflow-automation", "Workflow Automation"]],
+  "/tools/team-admin": [["/tools/workflow-automation", "Workflow Automation"], ["/tools/mini-crm", "Mini CRM"], ["/tools/ai-chatbot", "AI Chat"]],
+  "/tools/workflow-automation": [["/tools/team-admin", "Team Admin"], ["/tools/mini-crm", "Mini CRM"], ["/tools/outreach-generator", "Email & Outreach AI"]],
+  "/tools/data-management": [["/tools/business-analytics", "Business Analytics"], ["/tools/ocr-extractor", "Document OCR"], ["/tools/mini-crm", "Mini CRM"]],
+  "/tools/mini-crm": [["/tools/outreach-generator", "Email & Outreach AI"], ["/tools/team-admin", "Team Admin"], ["/tools/workflow-automation", "Workflow Automation"]],
+  "/tools/outreach-generator": [["/tools/mini-crm", "Mini CRM"], ["/tools/content-generator", "Content Generation"], ["/tools/social-media-assistant", "Social Media Assistant"]]
+});
+
 async function applyToolSeoMetadata(response, seoMeta) {
   if (!seoMeta || !response || !response.ok) return response;
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
@@ -14071,6 +14117,9 @@ async function applyToolSeoMetadata(response, seoMeta) {
   const faqsHtml = Array.isArray(seoMeta.faqs) && seoMeta.faqs.length
     ? `<div class="tool-ssr-faq"><h3>Frequently Asked Questions</h3>${seoMeta.faqs.map(item => `<div class="tool-ssr-faq-item"><h4>${escapeHtml(item.q)}</h4><p>${escapeHtml(item.a)}</p></div>`).join("")}</div>`
     : "";
+  const relatedLinksHtml = (TOOL_RELATED_LINKS[seoMeta.canonical] || [])
+    .map(([href, label]) => `<a href="${escapeHtml(href)}" class="btn btn-ghost btn-sm">Related: ${escapeHtml(label)}</a>`)
+    .join("");
   const guideLinkHtml = seoMeta.guideHref
     ? `<a href="${escapeHtml(seoMeta.guideHref)}" class="btn btn-ghost btn-sm">${escapeHtml(seoMeta.guideTitle || "Related Guide")}</a>`
     : `<a href="/blog" class="btn btn-ghost btn-sm">Studio Blog Guides</a>`;
@@ -14088,6 +14137,8 @@ async function applyToolSeoMetadata(response, seoMeta) {
       <a href="/pricing" class="btn btn-ghost btn-sm">Plans from $5/mo &amp; Credit Limits</a>
       <a href="/" class="btn btn-ghost btn-sm">Back to Studio Overview</a>
       ${guideLinkHtml}
+      <a href="/#samples" class="btn btn-ghost btn-sm">See Illustrative Samples</a>
+      ${relatedLinksHtml}
     </div>
   </section>`;
 
@@ -14191,7 +14242,7 @@ async function applyAuthPageMetadata(response, routePath) {
   const mode = isSignup ? "signup" : isForgot ? "forgot" : "login";
   const authMain = '<main id="main" class="public-page"><div class="container page-hero"><h1>' +
     escapeHtml(pageTitle.split(" | ")[0]) + '</h1><p>' + escapeHtml(pageDesc) +
-    '</p>' + (isSignup ? '<ul class="signup-benefits"><li>No card required</li><li>100 free welcome credits = 100,000 Core tokens</li><li>All 10 workspaces unlocked, saved history and credit wallet</li><li>6 tools also work as guest without sign-in</li></ul>' : '') +
+    '</p>' + (isSignup ? '<ul class="signup-benefits"><li>No card required</li><li>100 free welcome credits = 100,000 Core tokens</li><li>All 10 workspaces open on Free (paid plans unlock stronger engines, web search and PDF/ZIP uploads), saved history and credit wallet</li><li>6 tools also work as guest without sign-in</li></ul>' : '') +
     '<noscript>Enable JavaScript for secure sign-in, or email support@jevexaai.com.</noscript>' +
     '<button class="btn btn-primary" type="button" data-auth-entry="' + mode + '">Open account form</button> <a href="/">Back to studio</a></div></main>';
   let updatedHtml = withoutChatOverlay(html)

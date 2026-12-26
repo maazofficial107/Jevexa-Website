@@ -2953,3 +2953,25 @@ html.jevexa-reduce-motion *::after {
 /* r83 proof video (owner OK 2026-12-26) */
 .jv-proof-video{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 auto 28px}
 .jv-proof-video video{width:min(360px,100%);aspect-ratio:9/16;max-height:min(640px,80dvh);border-radius:16px;background:#141414;border:1px solid rgba(255,255,255,.1)}
+
+/* r85 composer collapse fix (live check 2026-12-26): textarea flex-grows,
+   placeholder + typed text always visible, controls compact one row */
+#chatbotWindow .chat-composer-dock{display:flex!important;flex-direction:row!important;align-items:center;flex-wrap:nowrap}
+#chatbotWindow .chat-input-area{flex:1 1 240px!important;min-width:200px!important;overflow:visible}
+#chatbotWindow .chat-input-area textarea{width:100%!important;min-width:180px;min-height:30px;color:var(--jv-text)!important;opacity:1!important;visibility:visible!important}
+#chatbotWindow .chat-input-area textarea::placeholder{color:#9a9a9a!important;opacity:1!important}
+#chatbotWindow .chat-tier-controls{flex:0 1 auto;flex-wrap:nowrap;min-width:0}
+#chatbotWindow .chat-select-trigger{max-width:150px;overflow:hidden;text-overflow:ellipsis;border-radius:8px!important}
+#chatbotWindow .chat-web-search-btn{border-radius:8px!important}
+#chatbotWindow .chat-history-search{background:#262626!important;border:1px solid var(--jv-line)!important;box-shadow:none!important}
+#chatbotWindow .chat-history-search:focus-within{box-shadow:none!important;border-color:rgba(255,255,255,.28)!important}
+#chatbotWindow .chat-turnstile-notice{background:#262626!important;border:1px solid var(--jv-line)!important;color:var(--jv-text)!important;box-shadow:none!important}
+body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-canvas{display:none!important}
+#chatbotWindow:has(#chatSignInPrompt:not([hidden])) .chat-credit-notice{display:none!important}
+#chatbotWindow:has(.chat-turnstile-notice:not([hidden])) .chat-retry-btn{display:none!important}
+@media(max-width:900px){
+  #chatbotWindow .chat-composer-dock{flex-wrap:wrap!important}
+  #chatbotWindow .chat-input-area{flex:1 1 100%!important;min-width:0!important}
+  #chatbotWindow .chat-tier-controls{flex:1 1 100%;justify-content:flex-start}
+  #chatbotWindow .chat-tier-controls .chat-send{margin-left:auto}
+}

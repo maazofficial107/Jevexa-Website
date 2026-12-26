@@ -94,10 +94,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r90-20261227" media="print" fetchpriority="high" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r90-20261227" media="print" fetchpriority="low" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r90-20261227&amp;chat=5" media="print" fetchpriority="low" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r90-20261227"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r90-20261227"><link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r90-20261227&amp;chat=5"></noscript></head>
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r91-20261227" media="print" fetchpriority="high" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r91-20261227" media="print" fetchpriority="low" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r91-20261227&amp;chat=5" media="print" fetchpriority="low" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r91-20261227"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r91-20261227"><link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r91-20261227&amp;chat=5"></noscript></head>
 
 <body data-page="home" class="flagship-home">
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -3061,7 +3061,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r90-20261227" fetchpriority="low"></script>
+            <script defer src="/assets/js/boost.min.js?v=r91-20261227" fetchpriority="low"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2>Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -3879,13 +3879,17 @@
                 <button type="button" class="chat-voice-stop-link" id="chatVoiceStopInline">Stop</button>
             </div>
 
+            <div class="chat-plus-wrap">
+                <button type="button" id="chatPlusButton" class="chat-plus-btn" aria-label="Add files, web search, tools and engine" aria-haspopup="menu" aria-expanded="false" aria-controls="chatPlusMenu" title="Add"><svg class="jv-composer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
+                <div id="chatPlusMenu" class="chat-plus-menu" role="menu" aria-label="Add to chat" hidden></div>
+            </div>
             <div class="chat-input-area">
                 <textarea id="chatInput" rows="1" placeholder="Ask JEVEXA" title="Enter to send · Shift+Enter for new line" autocomplete="off" enterkeyhint="send" aria-label="Message Jevexa AI"></textarea>
             </div>
 
             <div class="chat-tier-controls">
                 <input type="file" id="chatFileInput" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/markdown,text/csv,text/tab-separated-values,application/json,application/xml,text/yaml,text/javascript,text/html,text/css,text/x-python,application/sql,.jpg,.jpeg,.png,.webp,.gif,.pdf,.zip,.xlsx,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.js,.mjs,.ts,.tsx,.jsx,.py,.html,.css,.sql" multiple hidden>
-                <button type="button" id="chatAttachButton" class="chat-attach" aria-label="Attach an image, PDF, spreadsheet, document, or ZIP file" title="Attach image, PDF, XLSX, CSV, TXT, code, or ZIP"><svg class="jv-composer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
+                <button type="button" id="chatAttachButton" class="chat-attach" aria-label="Attach an image, PDF, spreadsheet, document, or ZIP file" title="Attach image, PDF, XLSX, CSV, TXT, code, or ZIP"><svg class="jv-composer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
                 <button type="button" id="chatVoiceBtn" class="chat-voice-btn" aria-label="Voice input (speech to text)" aria-pressed="false" title="Voice input (Speech-to-Text)"><svg class="jv-composer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button>
                 <input type="hidden" id="chatTier" value="lite">
                 <div class="chat-select" data-chat-select="tier">
@@ -4434,10 +4438,10 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/studio-truth.min.js?v=r90-20261227"></script>
- <script defer src="/assets/js/script.min.js?v=r90-20261227"></script>
- <script defer src="/assets/js/credits.min.js?v=r90-20261227&amp;chat=4"></script>
- <script defer src="/assets/js/content.min.js?v=r90-20261227" fetchpriority="low"></script>
+ <script defer src="/assets/js/studio-truth.min.js?v=r91-20261227"></script>
+ <script defer src="/assets/js/script.min.js?v=r91-20261227"></script>
+ <script defer src="/assets/js/credits.min.js?v=r91-20261227&amp;chat=4"></script>
+ <script defer src="/assets/js/content.min.js?v=r91-20261227" fetchpriority="low"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4793,7 +4797,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r90-20261227" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r91-20261227" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4842,8 +4846,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r90-20261227" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r90-20261227" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r91-20261227" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r91-20261227" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

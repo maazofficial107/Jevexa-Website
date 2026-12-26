@@ -2975,3 +2975,42 @@ body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-
   #chatbotWindow .chat-tier-controls{flex:1 1 100%;justify-content:flex-start}
   #chatbotWindow .chat-tier-controls .chat-send{margin-left:auto}
 }
+
+/* r86 structural composer rebuild (owner screenshot 2026-12-27):
+   grid rows: notices / textarea full width / controls one bottom row.
+   Compact empty height, no decoration, heading only. */
+#chatbotWindow .studio-card::after,#chatbotWindow .studio-card::before{display:none!important;content:none!important}
+#chatbotWindow .studio-card{background:transparent!important;box-shadow:none!important}
+#chatbotWindow .studio-card:hover{background:rgba(255,255,255,.05)!important;transform:none!important}
+#chatEmptyState .studio-heading p{display:none!important}
+#chatbotWindow .ai-disclaimer{display:none!important}
+#chatbotWindow .chat-history-search input{background:#262626!important;color:var(--jv-text)!important;border:0!important;box-shadow:none!important;border-radius:8px!important}
+#chatbotWindow .chat-composer-dock{
+  display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;
+  align-items:stretch;gap:2px;padding:10px 12px 8px;border-radius:24px;
+  max-height:min(42dvh,340px);height:auto!important;min-height:0!important;
+}
+#chatbotWindow .chat-turnstile-notice,#chatbotWindow .chat-attachment-list,#chatbotWindow .chat-voice-status-bar{grid-row:1}
+#chatbotWindow .chat-input-area{grid-row:2;flex:none!important;min-width:0!important;width:100%}
+#chatbotWindow .chat-input-area textarea{
+  width:100%!important;min-width:0;min-height:28px;max-height:min(140px,24dvh);
+  padding:4px 6px;text-align:left;overflow-y:auto;
+}
+#chatbotWindow .chat-tier-controls{
+  grid-row:3;display:flex!important;flex-direction:row!important;flex-wrap:nowrap;
+  align-items:center;gap:4px;min-height:40px;padding:2px 0 0;width:100%;
+}
+#chatbotWindow .chat-tier-controls .chat-attach{order:1}
+#chatbotWindow .chat-tier-controls .chat-select[data-chat-select="tier"]{order:2;margin-left:0}
+#chatbotWindow .chat-tier-controls .chat-select[data-chat-select="thinking"]{order:3}
+#chatbotWindow .chat-tier-controls .chat-web-search-btn{order:4}
+#chatbotWindow .chat-tier-controls #chatToolButton{order:5}
+#chatbotWindow .chat-tier-controls .chat-voice-btn{order:6;margin-left:auto}
+#chatbotWindow .chat-tier-controls .chat-send{order:7}
+#chatbotWindow .chat-select-trigger,#chatbotWindow .chat-web-search-btn{border-radius:8px!important;height:38px!important;min-height:38px!important}
+#chatEmptyState .studio-cards{width:var(--jv-col);max-width:calc(100% - 24px)}
+@media(max-width:767px){
+  #chatbotWindow .chat-composer-dock{border-radius:20px;padding:8px 10px 6px}
+  #chatbotWindow .chat-tier-controls{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #chatbotWindow .chat-select-trigger{max-width:118px}
+}

@@ -3014,3 +3014,29 @@ body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-
   #chatbotWindow .chat-tier-controls{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   #chatbotWindow .chat-select-trigger{max-width:118px}
 }
+
+/* r87 ChatGPT-look finish: #212121 main / #171717 sidebar, settings modal
+   left-nav + right content flat neutral, clean toggles/dropdowns */
+#chatbotWindow{--jv-ink:#212121;--jv-panel:#171717;--jv-panel2:#2f2f2f}
+#chatbotWindow,#chatbotWindow .chat-main,#chatbotWindow .chatbot-header{background:#212121!important}
+#chatbotWindow .chat-sidebar{background:#171717!important}
+#chatbotWindow .chat-composer-dock{background:#2f2f2f!important;border-color:rgba(255,255,255,.08)!important}
+#chatbotWindow:not([data-chat-theme="light"]):not([data-chat-theme="system"]) .chat-composer-dock{background:#2f2f2f!important}
+#chatbotWindow .chat-custom-dialog{background:#212121!important;border-radius:16px;max-width:min(920px,calc(100vw - 32px))}
+#chatbotWindow .chat-custom-shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:0}
+#chatbotWindow .chat-custom-nav{background:#171717!important;padding:12px 8px;display:flex;flex-direction:column;gap:2px}
+#chatbotWindow .chat-custom-tab{display:flex;align-items:center;gap:10px;min-height:38px;padding:7px 10px;font-size:14px;text-align:left;width:100%}
+#chatbotWindow .chat-custom-pane{padding:20px 24px;overflow-y:auto}
+#chatbotWindow .chat-custom-pane :is(h3,h4){font-size:15px;font-weight:600;color:var(--jv-text)}
+#chatbotWindow .chat-custom-pane label{font-size:14px;color:var(--jv-text)}
+#chatbotWindow .chat-custom-pane :is(select,input[type="text"],textarea){background:#2f2f2f!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:10px!important;min-height:38px;padding:7px 10px}
+#chatbotWindow .chat-custom-pane input[type="checkbox"]{appearance:none;width:40px;height:24px;border-radius:999px;background:#4a4a4a;position:relative;cursor:pointer;flex:none;transition:background .15s}
+#chatbotWindow .chat-custom-pane input[type="checkbox"]::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+#chatbotWindow .chat-custom-pane input[type="checkbox"]:checked{background:#ececec}
+#chatbotWindow .chat-custom-pane input[type="checkbox"]:checked::after{left:19px;background:#171717}
+@media(max-width:767px){
+  #chatbotWindow .chat-custom-shell{grid-template-columns:minmax(0,1fr)}
+  #chatbotWindow .chat-custom-nav{flex-direction:row;overflow-x:auto;padding:8px}
+  #chatbotWindow .chat-custom-tab{width:auto;white-space:nowrap}
+  #chatbotWindow .chat-custom-pane{padding:16px}
+}

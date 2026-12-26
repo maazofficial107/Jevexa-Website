@@ -10,10 +10,10 @@ test("r53 performance: no duplicate blocking CSS, fonts in head, webp logo", () 
   assert.match(head, /rel="preconnect" href="https:\/\/fonts\.gstatic\.com" crossorigin/);
   assert.ok(head.includes("fonts.googleapis.com/css2"));
   assert.equal((index.match(/fonts\.googleapis\.com\/css2/g) || []).length, 2, "font css only async+noscript in head");
-  assert.match(head, /<noscript><link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r75-20261226">/);
-  assert.doesNotMatch(head, /(?<!<noscript>)<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r75-20261226">/);
+  assert.match(head, /<noscript><link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r76-20261226">/);
+  assert.doesNotMatch(head, /(?<!<noscript>)<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r76-20261226">/);
   assert.match(index, /class="studio-logo" src="\/assets\/icon-512\.webp"/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r75-20261226"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r76-20261226"/);
   const flagship = read("flagship.css");
   assert.match(flagship, /@media\(max-width:768px\)\{[^}]*backdrop-filter:blur\(4px\)/s);
   assert.match(flagship, /prefers-reduced-motion:reduce/);
@@ -21,7 +21,7 @@ test("r53 performance: no duplicate blocking CSS, fonts in head, webp logo", () 
 
 test("r53 checkout: externalised and deferred, no parser-blocking scripts", () => {
   assert.ok(existsSync(new URL("../checkout.js", import.meta.url)));
-  assert.match(checkout, /<script defer src="\/assets\/js\/checkout\.min\.js\?v=r75-20261226"><\/script>/);
+  assert.match(checkout, /<script defer src="\/assets\/js\/checkout\.min\.js\?v=r76-20261226"><\/script>/);
   for (const m of checkout.matchAll(/<script([^>]*)>/g)) {
     if (/application\/ld\+json/.test(m[1])) continue;
     assert.match(m[1], /defer/, `checkout script not deferred: ${m[0]}`);

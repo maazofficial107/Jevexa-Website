@@ -250,3 +250,41 @@
     clearTimeout(scrollTimer);scrollTimer=setTimeout(function(){root.classList.remove('is-scrolling');setSmilPaused(false);},140);
   },{passive:true});
 })();
+
+/* r76: samples filter tabs (homepage). Cards are crawlable HTML; this only
+   toggles visibility, so no-JS visitors still see all 10 samples. */
+(function () {
+  'use strict';
+  function initSampleFilter() {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-sample-filter]'));
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.jv-sample-card'));
+    var status = document.querySelector('.jv-sample-status');
+    if (!tabs.length || !cards.length) return;
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        var filter = tab.getAttribute('data-sample-filter');
+        var shown = 0;
+        tabs.forEach(function (other) {
+          var active = other === tab;
+          other.classList.toggle('is-active', active);
+          other.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        cards.forEach(function (card) {
+          var show = filter === 'All' || card.getAttribute('data-sample-category') === filter;
+          card.hidden = !show;
+          if (show) shown += 1;
+        });
+        if (status) {
+          status.textContent = filter === 'All'
+            ? 'Showing all 10 tool samples.'
+            : 'Showing ' + shown + ' ' + filter + ' tool samples.';
+        }
+      });
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initSampleFilter, { once: true });
+  } else {
+    initSampleFilter();
+  }
+})();

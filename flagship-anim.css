@@ -557,3 +557,33 @@ html.is-scrolling .ct-glow,html.is-scrolling .ct-ring,html.is-scrolling .avatar-
  .glass,.tool-launcher-card,.price-card,.flagship-preview,.feature-card,.showcase-card,.about-card,.guide-card-mini{
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 }
+
+/* r76 samples + honest early-users (homepage only; shared bundle is at its
+   size budget, so this lives with the other homepage styles). No infinite
+   animation, no extra backdrop blur: cards use the flagship gradient. */
+.flagship-samples{position:relative}
+.jv-sample-tabs{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:0 0 28px}
+.jv-sample-tab{min-height:48px;padding:11px 20px;border-radius:999px;border:1px solid var(--jv-border-soft,rgba(139,92,246,.34));background:rgba(13,16,36,.65);color:var(--jv-muted,#A5B0CC);font:inherit;font-weight:700;cursor:pointer;transition:border-color .2s ease,color .2s ease,background .2s ease}
+.jv-sample-tab:hover{color:var(--jv-text,#EEF3FF);border-color:var(--jv-border-strong,rgba(34,211,238,.55))}
+.jv-sample-tab.is-active{background:var(--jv-gradient,linear-gradient(90deg,#8B5CF6,#22D3EE));color:#fff;border-color:transparent}
+.jv-sample-tab:focus-visible,.jv-early-users a:focus-visible{outline:none;box-shadow:var(--jv-focus,0 0 0 3px rgba(34,211,238,.35))}
+.jv-samples-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:18px}
+.jv-sample-card{background:radial-gradient(320px 180px at 88% -12%,rgba(34,211,238,.13),transparent 66%),linear-gradient(160deg,rgba(26,34,70,.86),rgba(11,14,32,.94));border:1px solid rgba(139,92,246,.34);border-radius:var(--jv-radius,18px);box-shadow:var(--jv-shadow-card,0 18px 40px -18px rgba(0,0,0,.7)),inset 0 1px 0 rgba(255,255,255,.09);padding:22px;min-width:0}
+.jv-sample-card[hidden]{display:none}
+@media(hover:hover) and (pointer:fine){.jv-sample-card{transition:transform .28s var(--jv-ease,ease),border-color .28s ease}.jv-sample-card:hover{transform:translateY(-4px);border-color:var(--jv-border-strong,rgba(34,211,238,.55))}}
+.jv-sample-top{display:flex;align-items:center;gap:12px}
+.jv-sample-top h3{margin:0;font-size:1.08rem;color:var(--jv-text,#EEF3FF);flex:1;min-width:0}
+.jv-sample-icon{display:grid;place-items:center;flex:0 0 auto;width:42px;height:42px;border-radius:13px;color:#fff;background:linear-gradient(140deg,#8B5CF6,#315BFF 58%,#22D3EE);border:1px solid rgba(255,255,255,.3)}
+.jv-sample-badge{flex:0 0 auto;font-size:.68rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#A5F3FC;border:1px solid rgba(34,211,238,.45);background:rgba(34,211,238,.12);padding:5px 9px;border-radius:999px}
+.jv-sample-label{margin:18px 0 6px;font-size:.7rem;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:var(--jv-cyan,#22D3EE)}
+.jv-sample-in{margin:0;color:var(--jv-muted,#A5B0CC);line-height:1.6;overflow-wrap:anywhere}
+.jv-sample-out{margin:0;color:#D7DEEF;line-height:1.65;overflow-wrap:anywhere}
+.jv-sample-why{margin:16px 0 0;padding-top:13px;border-top:1px solid rgba(139,92,246,.28);color:var(--jv-muted,#A5B0CC);line-height:1.6}
+.jv-sample-note{margin:20px auto 0;max-width:820px;text-align:center;color:var(--jv-muted,#A5B0CC);font-size:.92rem;line-height:1.65}
+.jv-early-users{margin-top:24px;padding:32px 28px;text-align:center}
+.jv-early-pill{display:inline-block;margin-bottom:14px;padding:6px 14px;border-radius:999px;border:1px solid rgba(34,211,238,.45);background:rgba(34,211,238,.12);color:#A5F3FC;font-size:.78rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.jv-early-users h3{margin:0 0 10px}
+.jv-early-users p{color:var(--text-secondary,#A5B0CC);max-width:660px;margin:0 auto 12px;line-height:1.65}
+.jv-early-actions{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-top:18px}
+@media(max-width:640px){.jv-sample-tabs{justify-content:flex-start}.jv-sample-tab{flex:1 1 auto}.jv-sample-card{padding:18px}.jv-early-users{padding:26px 18px}.jv-early-actions .btn{width:100%;justify-content:center}}
+@media(prefers-reduced-motion:reduce){.jv-sample-card,.jv-sample-tab{transition:none}.jv-sample-card:hover{transform:none}}

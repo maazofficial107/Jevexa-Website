@@ -2916,3 +2916,40 @@ html.jevexa-reduce-motion *::after {
 #chatbotWindow .chat-image-loader-bar{background:rgba(255,255,255,.1);border-radius:999px}
 #chatbotWindow .chat-image-loader-bar-fill{background:#ececec;border-radius:999px;transition:width .25s ease}
 @media(prefers-reduced-motion:reduce){#chatbotWindow .chat-image-loader-shimmer{animation:none}}
+
+/* r83 visual re-check fixes: flat near-black everywhere, no decoration,
+   one sign-in, centered empty composition, one-row composer */
+#chatbotWindow,#chatbotWindow .chat-main,#chatbotWindow .chatbot-header{background:#1a1a1a!important}
+#chatbotWindow .chat-sidebar{background:#141414!important}
+#chatbotWindow::before,#chatbotWindow::after,#chatbotWindow .chat-main::before,#chatbotWindow .chat-main::after{display:none!important;content:none!important}
+#chatbotWindow :is(.chat-sidebar,.chatbot-header,.chat-empty-state) :is(i,svg){color:#b4b4b4!important}
+#chatbotWindow button{border-radius:10px!important}
+#chatbotWindow .chat-send{border-radius:50%!important}
+#chatbotWindow .chat-sidebar-view-tabs,#chatbotWindow .studio-plan{display:none!important}
+#chatbotWindow .chat-tools-row{display:flex;align-items:center;min-height:38px;padding:6px 10px;border-radius:8px;color:var(--jv-text);font-size:14px}
+#chatbotWindow .chat-tools-row:hover{background:rgba(255,255,255,.05)}
+#chatbotWindow:has(#chatSignInPrompt:not([hidden])) #chatProfileActionBtn{display:none!important}
+#chatbotWindow:has(.chat-turnstile-notice:not([hidden])) .chat-credit-notice{display:none!important}
+/* centered empty composition: heading, composer, suggestions below */
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-main{display:flex;flex-direction:column}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) #chatEmptyState{display:contents}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-hero{order:1;margin-top:auto}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-signin-prompt{order:2}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-composer-dock{order:3}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{order:4;margin-bottom:auto}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-credit-notice{order:5}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-messages{display:none}
+/* one-row composer */
+#chatbotWindow .chat-composer-dock{flex-direction:row;align-items:center;gap:4px}
+#chatbotWindow .chat-input-area{flex:1 1 auto;min-width:0}
+#chatbotWindow .chat-tier-controls{flex:none}
+#chatbotWindow .chat-tier-controls .chat-voice-btn{order:6}
+#chatbotWindow .chat-tier-controls .chat-send{order:7}
+@media(max-width:767px){
+  #chatbotWindow .chat-composer-dock{flex-wrap:wrap}
+  #chatbotWindow .chat-input-area{flex:1 1 100%}
+}
+
+/* r83 proof video (owner OK 2026-12-26) */
+.jv-proof-video{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 auto 28px}
+.jv-proof-video video{width:min(360px,100%);aspect-ratio:9/16;max-height:min(640px,80dvh);border-radius:16px;background:#141414;border:1px solid rgba(255,255,255,.1)}

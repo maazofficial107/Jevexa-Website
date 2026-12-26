@@ -6870,7 +6870,17 @@
         const shouldSend = enterToSend
             ? !event.shiftKey
             : (event.ctrlKey || event.metaKey);
-        if (!shouldSend) return;
+        if (!shouldSend) {
+            // r92: Shift+Enter (or Enter when enter-to-send is off) must
+            // insert a real newline; do not rely on native behaviour.
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const start = input.selectionStart ?? input.value.length;
+            const end = input.selectionEnd ?? start;
+            input.setRangeText('\n', start, end, 'end');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            return;
+        }
         event.preventDefault();
         event.stopImmediatePropagation();
         if (isSendingRef.current || sending) return;
@@ -6896,7 +6906,7 @@
         }
         if (window.turnstile?.render) return;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r91-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r92-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7315,8 +7325,14 @@
             setOpen(false);
         }, { capture: true, passive: true });
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && !plusMenu.hidden) setOpen(false);
-        });
+            if (event.key === 'Escape' && !plusMenu.hidden) {
+                // r92: Escape closes the menu only, never the chat/page.
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                setOpen(false);
+                plusBtn.focus({ preventScroll: true });
+            }
+        }, true);
     })();
 
     const toolPanel = document.getElementById('chatToolPanel');

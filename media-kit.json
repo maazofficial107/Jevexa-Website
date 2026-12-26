@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "last_updated": "2026-12-24",
+  "last_updated": "2026-12-26",
   "brand": {
     "name": "JEVEXA AI",
     "product_name": "JEVEXA AI Studio",
@@ -8,6 +8,9 @@
     "media_kit_url": "https://jevexaai.com/media-kit",
     "media_kit_json_url": "https://jevexaai.com/media-kit.json",
     "business_email": "support@jevexaai.com",
+    "founder": "Muhammad Maaz",
+    "legal_entity": "JEVEXA (Individual / Sole Proprietorship)",
+    "location": "Yazman, Punjab, Pakistan",
     "official_tagline": "ONE WORKSPACE. TEN AI TOOLS. SMARTER WORK.",
     "site_tagline": "Premium AI Automation Studio. Build once. Scale forever.",
     "proposed_taglines": [
@@ -388,8 +391,8 @@
     "model": "Freemium with credit-based usage; monthly and annual subscriptions plus one-time credit top-ups",
     "currency": "USD",
     "pricing_url": "https://jevexaai.com/pricing",
-    "last_verified": "2026-12-24",
-    "free_access": "Six tools can be tried free without sign-in, subject to guest limits. A free account unlocks all ten tools and includes 100 one-time welcome credits (no monthly reset).",
+    "last_verified": "2026-12-26",
+    "free_access": "Six tools can be tried free without sign-in, subject to guest limits. A free account opens all ten tools (paid plans unlock stronger engines, web search and PDF/ZIP uploads) and includes 100 one-time welcome credits (no monthly reset).",
     "guest_access": "AI Chat, Content Generation, Document AI & OCR (local extraction), Social Media Assistant (local drafting), Business Analytics (local calculator/ingestion) and Data Management (local cleaning) are open to guests. User & Admin Management, Workflow Automation, Mini CRM and Email & Outreach AI require free sign-in.",
     "account_requirement": "No account for six guest tools; free account for the other four tools and for paid plans.",
     "supported_platforms": [
@@ -660,7 +663,7 @@
     "contact_url": "https://jevexaai.com/contact",
     "note": "Use support@jevexaai.com for support, business, media, press, directory, marketing and partnership enquiries."
   },
-  "accuracy_note": "Product information in this media kit was verified against the live JEVEXA AI website and codebase on 2026-12-24. Pricing and limits can change; the pricing page is the current source for prices. Features are described with their guest, account and plan limits. No user counts, ratings, reviews or awards are claimed.",
+  "accuracy_note": "Product information in this media kit was verified against the live JEVEXA AI website and codebase on 2026-12-26. Pricing and limits can change; the pricing page is the current source for prices. Features are described with their guest, account and plan limits. Homepage tool samples (https://jevexaai.com/#samples) are illustrative example outputs, not customer reviews or ratings. No user counts, ratings, reviews or awards are claimed.",
   "assets": {
     "logos": {
       "svg": "https://jevexaai.com/media-kit/assets/logos/jevexa-logo.svg",
@@ -827,7 +830,7 @@
     "complete_zip": "https://jevexaai.com/media-kit/downloads/JEVEXA-AI-Official-Media-Kit.zip",
     "directory_profile": "https://jevexaai.com/media-kit/downloads/directory-submission-profile.json",
     "business_email": "support@jevexaai.com",
-    "last_updated": "2026-12-24",
+    "last_updated": "2026-12-26",
     "guidance": "Use the descriptions, categories, tags, pricing and asset URLs in this file for directory submissions. Six tools are guest-accessible and four require free sign-in; do not claim all ten need no registration, automatic social publishing, automatic email sending, user counts, ratings or awards. Respect each directory's own policies, authentication, CAPTCHA and rate limits."
   }
 }

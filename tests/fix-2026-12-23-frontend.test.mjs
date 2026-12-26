@@ -172,8 +172,8 @@ test("FIX5a: sitemap core pages refreshed, blog dates not fabricated", () => {
     assert.equal(lastmod(`https://jevexaai.com/tools/${tool}`), "2026-12-26", tool);
   }
   // Blog lastmod = article dateModified (r54 F13), not fabricated.
-  assert.equal(lastmod("https://jevexaai.com/blog/invoice-ocr-without-invented-totals"), "2026-12-26");
-  assert.equal(lastmod("https://jevexaai.com/blog/understanding-jevexa-credits"), "2026-12-26");
+  assert.equal(lastmod("https://jevexaai.com/blog/invoice-ocr-without-invented-totals"), "2026-12-10");
+  assert.equal(lastmod("https://jevexaai.com/blog/understanding-jevexa-credits"), "2026-12-24");
 });
 
 test("FIX5b: Organization sameAs matches footer profile URLs", () => {

@@ -46,7 +46,7 @@ test("new shell code carries no showcase fake numbers", () => {
 
 test("asset version is r45 and critical CSS uses flagship tokens", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r84-20261226"/);
+  assert.match(build, /ASSET_VERSION = "r85-20261226"/);
   const critical = read("critical.css");
   for (const token of ["#070916", "#0D1024", "#121831", "#8B5CF6", "#315BFF",
     "#22D3EE", "#F8FAFC", "#A5B0CC", "#252D50"]) {

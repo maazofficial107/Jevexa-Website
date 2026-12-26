@@ -78,3 +78,12 @@ test("r81 owner concept: no Workspaces sidebar rows, plain suggestion rows, Ask 
   assert.match(html, /How can I help you today\?/);
   assert.match(html, /placeholder="Ask JEVEXA"/);
 });
+
+test("r85 composer textarea flex-grows, placeholder visible, guest tries once, one Retry", () => {
+  assert.match(css, /\.chat-input-area\{flex:1 1 240px!important;min-width:200px!important/);
+  assert.match(css, /textarea\{width:100%!important;min-width:180px/);
+  assert.match(css, /textarea::placeholder\{color:#9a9a9a!important;opacity:1!important\}/);
+  assert.match(css, /:has\(#chatSignInPrompt:not\(\[hidden\]\)\) \.chat-credit-notice\{display:none!important\}/);
+  assert.match(css, /:has\(\.chat-turnstile-notice:not\(\[hidden\]\)\) \.chat-retry-btn\{display:none!important\}/);
+  assert.match(css, /body:has\(#chatbotWindow\.open\) \.mesh-bg/);
+});

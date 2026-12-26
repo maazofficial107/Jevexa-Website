@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r73: asset version bumped so immutable cache cannot serve stale r72', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r80-20261226"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r81-20261226"/);
 });
 
 test('r72: credit usage examples disclose system/context tokens honestly', () => {

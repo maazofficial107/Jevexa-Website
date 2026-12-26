@@ -41,6 +41,29 @@ export function consumeCachedTurnstileToken() {
 const TURNSTILE_LOAD_ATTEMPTS = 3;
 const TURNSTILE_LOAD_BACKOFF_MS = [600, 1500];
 
+// Proactive load state so UI/support can explain a blocked security check
+// ("script could not load — ad-blocker/offline") instead of a generic fail.
+// Status: idle | loading | ready | failed. No token or site key is exposed.
+let turnstileLoadState = { status: 'idle', attempts: 0, lastErrorAt: null };
+function setTurnstileLoadState(status, attempts = turnstileLoadState.attempts) {
+    turnstileLoadState = {
+        status,
+        attempts,
+        lastErrorAt: status === 'failed' ? Date.now() : turnstileLoadState.lastErrorAt
+    };
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function'
+        && typeof CustomEvent === 'function') {
+        try {
+            window.dispatchEvent(new CustomEvent('jevexa:turnstile-state', {
+                detail: { ...turnstileLoadState }
+            }));
+        } catch { /* State exposure must never break the check itself. */ }
+    }
+}
+export function getTurnstileLoadState() {
+    return { ...turnstileLoadState };
+}
+
 function loadTurnstileOnce() {
     return new Promise((resolve, reject) => {
         if (window.turnstile?.render) return resolve(window.turnstile);
@@ -69,8 +92,12 @@ function loadTurnstileOnce() {
 }
 
 function loadTurnstile() {
-    if (window.turnstile?.render) return Promise.resolve(window.turnstile);
+    if (window.turnstile?.render) {
+        setTurnstileLoadState('ready');
+        return Promise.resolve(window.turnstile);
+    }
     if (!turnstileLoader) {
+        setTurnstileLoadState('loading', 0);
         // Bounded retry: a single transient script failure (network blip,
         // late ad-blocker decision) must not permanently block guest chat.
         // The security check itself is unchanged — a token is still
@@ -78,15 +105,23 @@ function loadTurnstile() {
         turnstileLoader = (async () => {
             let lastError;
             for (let attempt = 0; attempt < TURNSTILE_LOAD_ATTEMPTS; attempt++) {
+                setTurnstileLoadState('loading', attempt + 1);
                 try {
-                    return await loadTurnstileOnce();
+                    // Each attempt re-injects a fresh script element (the
+                    // failed one is removed in loadTurnstileOnce).
+                    const api = await loadTurnstileOnce();
+                    setTurnstileLoadState('ready', attempt + 1);
+                    return api;
                 } catch (error) {
                     lastError = error;
                     const backoff = TURNSTILE_LOAD_BACKOFF_MS[attempt];
                     if (backoff) await new Promise(r => setTimeout(r, backoff));
                 }
             }
+            // Reset so the next user action retries from scratch instead of
+            // being permanently blocked by one transient failure.
             turnstileLoader = null;
+            setTurnstileLoadState('failed', TURNSTILE_LOAD_ATTEMPTS);
             throw lastError;
         })();
     }
@@ -138,6 +173,7 @@ export function resetChatTurnstile({ remove = false } = {}) {
 }
 
 if (typeof window !== 'undefined') {
+    window.JEVEXA_TURNSTILE_STATE = getTurnstileLoadState;
     window.JEVEXA_IS_TURNSTILE_ACTIVE = isTurnstilePending;
     window.JEVEXA_RESET_TURNSTILE = resetChatTurnstile;
     window.JEVEXA_PREWARM_TURNSTILE = prewarmChatTurnstile;
@@ -146,6 +182,12 @@ if (typeof window !== 'undefined') {
         pageshowBound = true;
         window.addEventListener('pageshow', event => {
             if (event.persisted) resetChatTurnstile({ remove: false });
+        });
+        window.addEventListener('online', () => {
+            if (turnstileLoadState.status === 'failed') {
+                setTurnstileLoadState('idle', 0);
+                void prewarmChatTurnstile();
+            }
         });
     }
 }

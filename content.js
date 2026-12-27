@@ -562,19 +562,10 @@
             }
             if (!response.ok) {
                 clearContentProcessing();
-                if (payload?.content && typeof payload.content === 'string' && payload.content.trim()) {
-                    output.textContent = cleanGeneratedContent(payload.content);
+                if (payload?.unconfirmedSettlement) {
+                    // P1: output is withheld until settlement confirms.
                     rememberPendingRequest(session, requestId);
-                    copyButton.disabled = false;
-                    downloadButton.disabled = false;
-                    if (downloadMdButton) downloadMdButton.disabled = false;
-                    setStatus('Content is ready. Credit settlement is pending.', 'info');
-                    if (typeof window.JEVEXA_SETTINGS?.refreshCredits === 'function') {
-                        try {
-                            await window.JEVEXA_SETTINGS.refreshCredits();
-                            window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
-                        } catch { /* ignore */ }
-                    }
+                    setStatus('Credit settlement is pending. Please check your history before retrying.', 'error');
                     return;
                 }
                 output.textContent = '';

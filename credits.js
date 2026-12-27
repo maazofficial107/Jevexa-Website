@@ -7046,18 +7046,10 @@
                 }
                 removeTyping();
                 await refreshDisplayedCredits();
-                if (error.payload?.reply) {
-                    const replyText = String(error.payload.reply).trim();
-                    const replyMeta = {
-                        tier: selectedTier,
-                        unconfirmedSettlement: true
-                    };
-                    conversation.push({ role: 'assistant', text: replyText, meta: replyMeta });
-                    trimConversationToMax(100);
-                    appendMessage(replyText, false, conversation.length - 1, replyMeta);
-                    persistConversation(session.user.id);
+                if (error.payload?.unconfirmedSettlement) {
+                    // P1: output is withheld until settlement confirms.
                     rememberPendingRequest(session, requestId);
-                    setStatus(`Reply saved. Credit settlement is pending.`);
+                    setStatus('Credit settlement is pending. Please check your history before retrying.', true);
                     await refreshDisplayedCredits();
                     return;
                 }

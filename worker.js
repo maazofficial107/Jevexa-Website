@@ -1724,6 +1724,9 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
 const RESERVE_SAFETY_FACTOR = 1.15;
 const SEARCH_RESERVE_QUERIES = 3;
 const SEARCH_GROUNDING_TOKENS_PER_QUERY = 2000;
+// P1: worst-case provider cascade can run past the 300s default hold.
+// 900s is the SQL clamp maximum; the #31 sweeper respects expires_at.
+const RESERVATION_TTL_SECONDS = 900;
 function reserveTokenHold(estimatedTokens, { webSearch = false } = {}) {
   const base = Math.max(1, Number(estimatedTokens) || 1);
   const grounding = webSearch ? SEARCH_RESERVE_QUERIES * SEARCH_GROUNDING_TOKENS_PER_QUERY : 0;
@@ -1754,7 +1757,8 @@ async function reserveServiceCredits({
       p_user_id: user.id,
       p_request_id: requestId,
       p_service: serviceKey,
-      p_estimated_tokens: holdTokens
+      p_estimated_tokens: holdTokens,
+      p_ttl_seconds: RESERVATION_TTL_SECONDS
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (err) {
@@ -1768,7 +1772,8 @@ async function reserveServiceCredits({
         p_user_id: user.id,
         p_request_id: requestId,
         p_service: fallbackServiceKey,
-        p_estimated_tokens: holdTokens
+        p_estimated_tokens: holdTokens,
+        p_ttl_seconds: RESERVATION_TTL_SECONDS
       });
       const fbData = await readJsonResponse(fbRes);
       if (fbRes.ok && (fbData?.ok || fbData?.error === "insufficient_credits" || fbData?.error === "rate_limited" || fbData?.duplicate)) {
@@ -1864,7 +1869,11 @@ async function settleServiceCredits({ cfg, user, requestId, usage, signal, metad
       tier: usage.tier, estimated: !usage.measured }
   };
   // Settlement is idempotent by request ID. Never cap measured usage to a hold.
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // P1: output is withheld until settlement is confirmed, so retry hard
+  // and then read the reservation back: a committed settle whose response
+  // was lost still delivers (paid), anything else delivers nothing.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, [250, 750, 2000][attempt - 1]));
     try {
       const response = await callCreditRpc(cfg, "jevexa_credit_settle", payload);
       const result = await readJsonResponse(response);
@@ -1879,9 +1888,26 @@ async function settleServiceCredits({ cfg, user, requestId, usage, signal, metad
       if (result?.error === "insufficient_credits") {
         return { errorResponse: json({ error: "Insufficient credits. The hold was released.", code: result.error, requestId }, 402) };
       }
+      if (result?.error === "reservation_released") {
+        return { errorResponse: json({ error: "Credit reservation expired before settlement. No credits were charged; please retry.", code: "reservation_released", requestId }, 503) };
+      }
       if (response.status < 500) break;
     } catch { /* A lost response can follow a committed ledger write. */ }
   }
+  try {
+    const res = await sbRequest(cfg,
+      `/rest/v1/credit_reservations?select=status,charged_credits&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
+    const rows = await readJsonResponse(res);
+    if (res.ok && Array.isArray(rows) && rows[0]?.status === "settled"
+        && rows[0].charged_credits === usage.credits) {
+      const balRes = await sbRequest(cfg,
+        `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(user.id)}&limit=1`);
+      const balRows = await readJsonResponse(balRes);
+      const balance = balRows?.[0]?.balance;
+      if (balRes.ok && Number.isFinite(balance) && balance >= 0)
+        return { chargedCredits: usage.credits, remainingCredits: balance };
+    }
+  } catch { /* Settlement stays unconfirmed; output stays withheld. */ }
   return { errorResponse: json({ error: "Credit settlement is unconfirmed. Check your history before retrying.",
     requestId, unconfirmedSettlement: true }, 503) };
 }
@@ -5216,6 +5242,7 @@ async function handleChat(request, env, ctx) {
             p_request_id: requestId,
             p_service: parsed.service,
             p_estimated_tokens: estimatedFastCoreTokens,
+            p_ttl_seconds: RESERVATION_TTL_SECONDS,
             p_extra_credits: 0,
             p_search_count: 0
           });
@@ -5530,6 +5557,7 @@ async function handleChat(request, env, ctx) {
         p_request_id: requestId,
         p_service: parsed.service,
         p_estimated_tokens: estimatedChatTokens,
+        p_ttl_seconds: RESERVATION_TTL_SECONDS,
         p_extra_credits: reservedAttachmentCredits,
         p_search_count: reservedSearchCount
       });
@@ -5570,6 +5598,7 @@ async function handleChat(request, env, ctx) {
         p_request_id: requestId,
         p_service: "ai_chat",
         p_estimated_tokens: Math.min(200000, scaledFallbackTokens),
+        p_ttl_seconds: RESERVATION_TTL_SECONDS,
         p_extra_credits: reservedAttachmentCredits + fallbackOverflowCredits,
         p_search_count: reservedSearchCount
       });
@@ -6286,35 +6315,6 @@ async function handleChat(request, env, ctx) {
   let providerStart;
   const settleChatCredits = async () => {
     timing.generationMs = Date.now() - providerStart;
-    let generatedImageFile = null;
-    let fileStorageWarning = null;
-    if (generatedImageResult?.imageDataUrl && env?.FILES_BUCKET) {
-      const decodedImg = parseDataUrlOrBase64(generatedImageResult.imageDataUrl, generatedImageResult.imageMimeType || "image/png");
-      if (!decodedImg.error && decodedImg.bytes) {
-        const savedImg = await storeUserFile({
-          bucket: env.FILES_BUCKET,
-          cfg,
-          sbRequest,
-          userId: user.id,
-          tier: activePlanKey,
-          category: "image",
-          fileName: `jevexa-generated-${requestId.slice(0, 8)}.${(decodedImg.mimeType || "image/png").split("/")[1] === "jpeg" ? "jpg" : ((decodedImg.mimeType || "image/png").split("/")[1] || "png")}`,
-          mimeType: decodedImg.mimeType || generatedImageResult.imageMimeType || "image/png",
-          bytes: decodedImg.bytes,
-          metadata: {
-            sourceTool: "ai_chat_image",
-            requestId,
-            prompt: String(generatedImageResult.imagePrompt || "").slice(0, 300)
-          }
-        });
-        if (savedImg.ok) {
-          generatedImageFile = savedImg.file;
-        } else {
-          fileStorageWarning = savedImg.error || "Generated image could not be archived to cloud storage.";
-        }
-      }
-    }
-
     // Honest applied capabilities from the shared trace (P1-03/P1-04):
     // search is charged only when the delivering attempt is grounded
     // (provider queries + valid sources); otherwise no surcharge and a
@@ -6398,9 +6398,40 @@ async function handleChat(request, env, ctx) {
       emitProviderAttemptEvents(chatTrace, {        requestId, service: parsed.service, tier: parsed.tier, creditsCharged: null
       });
       const payload = await settlement.errorResponse.json();
-      if (payload.unconfirmedSettlement) payload.reply = reply;
+      // P1: never deliver output whose settlement is unconfirmed.
       return { ok: false, status: settlement.errorResponse.status, payload };
     }
+    // P1: archive the generated image only after settlement succeeds,
+    // so a failed settle cannot leave a free image in Files.
+    let generatedImageFile = null;
+    let fileStorageWarning = null;
+    if (generatedImageResult?.imageDataUrl && env?.FILES_BUCKET) {
+      const decodedImg = parseDataUrlOrBase64(generatedImageResult.imageDataUrl, generatedImageResult.imageMimeType || "image/png");
+      if (!decodedImg.error && decodedImg.bytes) {
+        const savedImg = await storeUserFile({
+          bucket: env.FILES_BUCKET,
+          cfg,
+          sbRequest,
+          userId: user.id,
+          tier: activePlanKey,
+          category: "image",
+          fileName: `jevexa-generated-${requestId.slice(0, 8)}.${(decodedImg.mimeType || "image/png").split("/")[1] === "jpeg" ? "jpg" : ((decodedImg.mimeType || "image/png").split("/")[1] || "png")}`,
+          mimeType: decodedImg.mimeType || generatedImageResult.imageMimeType || "image/png",
+          bytes: decodedImg.bytes,
+          metadata: {
+            sourceTool: "ai_chat_image",
+            requestId,
+            prompt: String(generatedImageResult.imagePrompt || "").slice(0, 300)
+          }
+        });
+        if (savedImg.ok) {
+          generatedImageFile = savedImg.file;
+        } else {
+          fileStorageWarning = savedImg.error || "Generated image could not be archived to cloud storage.";
+        }
+      }
+    }
+
     // Degraded success: answer delivered without grounded search and
     // without a search surcharge, so the daily claim slot is returned.
     let searchClaimWasReleased = false;
@@ -6849,7 +6880,8 @@ async function handleContent(request, env, ctx) {
       p_user_id: user.id,
       p_request_id: parsed.requestId,
       p_service: "content_generation",
-      p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens)
+      p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens),
+      p_ttl_seconds: RESERVATION_TTL_SECONDS
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
@@ -6867,7 +6899,8 @@ async function handleContent(request, env, ctx) {
         p_user_id: user.id,
         p_request_id: parsed.requestId,
         p_service: "ai_chat",
-        p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens)
+        p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens),
+        p_ttl_seconds: RESERVATION_TTL_SECONDS
       });
       const fallbackReservation = await readJsonResponse(fallbackResponse);
       if (fallbackResponse.ok && fallbackReservation?.ok) {
@@ -7124,7 +7157,7 @@ async function handleContent(request, env, ctx) {
   const settlement = await settleServiceCredits({ cfg, user, requestId: parsed.requestId, usage, signal: request.signal });
   if (settlement.errorResponse) {
     const payload = await settlement.errorResponse.json();
-    if (payload.unconfirmedSettlement) payload.content = stripContentMarkdown(content);
+    // P1: never deliver output whose settlement is unconfirmed.
     return json(payload, settlement.errorResponse.status);
   }
   const { chargedCredits, remainingCredits } = settlement;
@@ -7960,7 +7993,8 @@ async function handleCrmScore(request, env, ctx) {
       p_user_id: user.id,
       p_request_id: parsed.requestId,
       p_service: "mini_crm",
-      p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens)
+      p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens),
+      p_ttl_seconds: RESERVATION_TTL_SECONDS
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
@@ -7978,7 +8012,8 @@ async function handleCrmScore(request, env, ctx) {
         p_user_id: user.id,
         p_request_id: parsed.requestId,
         p_service: "ai_chat",
-        p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens)
+        p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens),
+        p_ttl_seconds: RESERVATION_TTL_SECONDS
       });
       const fallbackReservation = await readJsonResponse(fallbackResponse);
       if (fallbackResponse.ok && (fallbackReservation?.ok || fallbackReservation?.error === "insufficient_credits" || fallbackReservation?.error === "rate_limited" || fallbackReservation?.duplicate)) {
@@ -8751,7 +8786,8 @@ async function handleOutreachGenerate(request, env, ctx) {
       p_user_id: user.id,
       p_request_id: parsed.requestId,
       p_service: "email_outreach",
-      p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens)
+      p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens),
+      p_ttl_seconds: RESERVATION_TTL_SECONDS
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
@@ -8769,7 +8805,8 @@ async function handleOutreachGenerate(request, env, ctx) {
         p_user_id: user.id,
         p_request_id: parsed.requestId,
         p_service: "ai_chat",
-        p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens)
+        p_estimated_tokens: reserveTokenHold(parsed.estimatedTokens),
+        p_ttl_seconds: RESERVATION_TTL_SECONDS
       });
       const fallbackReservation = await readJsonResponse(fallbackResponse);
       if (fallbackResponse.ok && (fallbackReservation?.ok || fallbackReservation?.error === "insufficient_credits" || fallbackReservation?.error === "rate_limited" || fallbackReservation?.duplicate)) {

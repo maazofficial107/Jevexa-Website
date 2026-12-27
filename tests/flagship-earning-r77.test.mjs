@@ -67,8 +67,8 @@ test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh",
 
 test("r77: migration README counts/rates/production state corrected", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*30 numbered migrations\*\*/);
-  assert.match(readme, /Canonical sequence \(30 migrations\)/);
+  assert.match(readme, /\*\*31 numbered migrations\*\*/);
+  assert.match(readme, /Canonical sequence \(31 migrations\)/);
   assert.match(readme, /active engine rates 1\.00\/2\.50\/5\.00\/8\.00/);
   assert.doesNotMatch(readme, /27 numbered|27 migrations|2\.50\/8\.00\/8\.00/);
   assert.match(readme, /applied through #28/);

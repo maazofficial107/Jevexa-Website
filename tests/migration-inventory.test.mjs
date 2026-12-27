@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // P2-07: supabase/migrations/README.md must document every migration file,
-// in the correct order, through 20261227000100 (30 numbered migrations),
+// in the correct order, through 20261228000100 (31 numbered migrations),
 // with the fresh-install bootstrap documented before fractional_credits.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -44,6 +44,7 @@ const EXPECTED = [
   ["20261225000100", "supabase/migrations/20261225000100_four_engine_activation.sql"],
   ["20261225000200", "supabase/migrations/20261225000200_feature_quota_release.sql"],
   ["20261227000100", "supabase/migrations/20261227000100_webhook_engine.sql"],
+  ["20261228000100", "supabase/migrations/20261228000100_polar_money_edges.sql"],
 ];
 
 const BOOTSTRAP = "supabase/migrations/00000000000000_bootstrap_ledger.sql";
@@ -58,14 +59,14 @@ function documentedSequence() {
   return rows;
 }
 
-test("README documents exactly 30 numbered migrations in canonical order", () => {
+test("README documents exactly 31 numbered migrations in canonical order", () => {
   const rows = documentedSequence();
-  assert.equal(rows.length, 30, `expected 30 numbered rows, found ${rows.length}`);
+  assert.equal(rows.length, 31, `expected 31 numbered rows, found ${rows.length}`);
   assert.deepEqual(rows.map(r => r.n), EXPECTED.map((_, i) => i + 1));
   assert.deepEqual(rows.map(r => [r.version, r.file]), EXPECTED);
   const versions = rows.map(r => r.version);
   assert.deepEqual(versions, [...versions].sort(), "versions must ascend");
-  assert.equal(new Set(versions).size, 30, "versions must be unique");
+  assert.equal(new Set(versions).size, 31, "versions must be unique");
 });
 
 test("every documented migration file exists on disk", () => {

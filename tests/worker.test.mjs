@@ -1059,7 +1059,7 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
   assert.match(script, /'Idempotency-Key': requestId/);
-  assert.match(script, /output\.textContent = cleanGeneratedContent\(payload\.content\)/);
+  assert.match(script, /const cleanContent = cleanGeneratedContent\(payload\.content\)/);
   assert.match(script, /window\.JEVEXA_SETTINGS\?\.refreshCredits/);
   assert.match(script, /window\.openLogin\(\)/);
   assert.match(script, /navigator\.clipboard\?\.writeText/);
@@ -2252,6 +2252,9 @@ test("settlement errors keep the reservation held and never report a successful 
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return Response.json({ message: "database unavailable" }, { status: 503 });
     }
+    if (url.pathname === "/rest/v1/credit_reservations") {
+      return Response.json([{ status: "reserved", charged_credits: null }]);
+    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -2280,6 +2283,9 @@ test("settlement cannot charge more than the measured amount", async () => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return Response.json({ ok: true, charged_credits: 2, balance: 97 });
     }
+    if (url.pathname === "/rest/v1/credit_reservations") {
+      return Response.json([{ status: "reserved", charged_credits: null }]);
+    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -2306,6 +2312,9 @@ test("settlement HTTP success without confirmed charge details is not reported a
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       return Response.json({ ok: true });
+    }
+    if (url.pathname === "/rest/v1/credit_reservations") {
+      return Response.json([{ status: "reserved", charged_credits: null }]);
     }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
@@ -4204,7 +4213,7 @@ test("stability: client pending-request recovery preserves active reservations u
   }
 });
 
-test("stability: chatbot unconfirmed settlement delivers completed AI response without losing output", async () => {
+test("P1 money: chatbot unconfirmed settlement withholds output until paid", async () => {
   const customRequestId = "00000000-0000-4000-8000-000000000888";
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
@@ -4247,8 +4256,9 @@ test("stability: chatbot unconfirmed settlement delivers completed AI response w
     const res = await worker.fetch(req, env);
     assert.equal(res.status, 503);
     const data = await res.json();
-    // Non-negotiable requirement: generated assistant reply MUST be delivered in full
-    assert.equal(data.reply, "Here is your full code implementation:\n```js\nconsole.log('clean recovery');\n```");
+    // P1 money rule: unconfirmed settlement must not deliver free output.
+    assert.equal(data.reply, undefined);
+    assert.doesNotMatch(JSON.stringify(data), /clean recovery/);
     assert.equal(data.unconfirmedSettlement, true);
     assert.equal(data.requestId, customRequestId);
     assert.match(data.error, /Credit settlement is unconfirmed/);
@@ -4257,7 +4267,7 @@ test("stability: chatbot unconfirmed settlement delivers completed AI response w
   }
 });
 
-test("stability: content generation unconfirmed settlement delivers complete content without losing output", async () => {
+test("P1 money: content unconfirmed settlement withholds output until paid", async () => {
   const customRequestId = "00000000-0000-4000-8000-000000000999";
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
@@ -4298,8 +4308,9 @@ test("stability: content generation unconfirmed settlement delivers complete con
     const res = await worker.fetch(req, groqEnv);
     assert.equal(res.status, 503);
     const data = await res.json();
-    // Non-negotiable requirement: generated content MUST NOT be lost
-    assert.equal(data.content, "Complete 500-word SEO article for high conversion.");
+    // P1 money rule: unconfirmed settlement must not deliver free output.
+    assert.equal(data.content, undefined);
+    assert.doesNotMatch(JSON.stringify(data), /Complete 500-word/);
     assert.equal(data.unconfirmedSettlement, true);
     assert.equal(data.requestId, customRequestId);
     assert.match(data.error, /Credit settlement is unconfirmed/);

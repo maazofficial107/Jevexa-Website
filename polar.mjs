@@ -13,9 +13,11 @@ const AMOUNT_TOLERANCE_CENTS = 1;
 const MAX_CATALOG_PAGES = 20;
 
 async function enqueuePolarAlert(env, dbAdjust, alert) {
+  let queued = null;
   try {
-    await dbAdjust({ kind: "alert_only", ...alert });
+    queued = await dbAdjust({ kind: "alert_only", ...alert });
   } catch { /* Non-fatal if migration not applied yet */ }
+  if (queued?.duplicate) return; // DB queue deduped; do not re-post externally.
   const hook = String(env?.BILLING_ALERT_WEBHOOK_URL || "").trim();
   if (hook && hook.startsWith("https://")) {
     try {
@@ -380,7 +382,9 @@ export function normalizeEvent(event, id, env) {
     if (!(Date.parse(start) < Date.parse(end))) return null;
     Object.assign(out, { order_id: d.id, cents: listCents, interval: sub.recurring_interval, start, end,
       paid_cents: amounts.paidCents, discount_cents: amounts.discountCents,
-      tax_cents: amounts.taxCents, total_cents: amounts.totalCents });
+      tax_cents: amounts.taxCents, total_cents: amounts.totalCents,
+      refunded_cents: Number.isInteger(d.refunded_amount) && d.refunded_amount > 0
+        ? d.refunded_amount : 0 });
   }
   return out;
 }
@@ -411,16 +415,21 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
   // The checkout switch must never strand a paid order or stop renewals.
   if (webhook ? !env?.POLAR_WEBHOOK_SECRET?.trim() : (!status && !alertsEndpoint && !portal && !polarEnabled(env))) return unavailable();
   if (portal && (!env?.POLAR_ACCESS_TOKEN?.trim() || env?.JEVEXA_ENVIRONMENT !== "production")) return unavailable();
+  // Set only after signature verification (webhook) or auth (checkout), so
+  // the outer catch can alert the operator about a stranded paid order
+  // without ever alerting on unverified requests.
+  let alertCtx = null;
   try {
     const cfg = config(env);
     const db = async (payload, boost = false) => {
-      const res = await rpc(cfg, boost ? "jevexa_boost" : "jevexa_polar", {p:payload});
-      if (!res.ok) throw new Error("Billing database unavailable");
+      const name = boost ? "jevexa_boost" : "jevexa_polar";
+      const res = await rpc(cfg, name, {p:payload});
+      if (!res.ok) throw new Error(name + " RPC failed (" + res.status + ")");
       return res.json();
     };
     const dbAdjust = async (payload) => {
       const res = await rpc(cfg, "jevexa_polar_adjust", {p:payload});
-      if (!res.ok) throw new Error("Billing adjustment database unavailable");
+      if (!res.ok) throw new Error("jevexa_polar_adjust RPC failed (" + res.status + ")");
       return res.json();
     };
     if (alertsEndpoint) {
@@ -443,6 +452,15 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       if (event.api_version !== VERSION || !event.data) return json({error:"Unexpected event version or data."}, 400);
       const eventId = request.headers.get("webhook-id");
       const d = event.data;
+      alertCtx = {
+        event_id: eventId, kind: event.type,
+        order_id: UUID.test(d.id) ? d.id
+          : (UUID.test(d.order_id) ? d.order_id : null),
+        subscription_id: UUID.test(d.subscription_id) ? d.subscription_id
+          : (UUID.test(d.subscription?.id) ? d.subscription.id : null),
+        user_id: UUID.test(d.customer?.external_id) ? d.customer.external_id
+          : (UUID.test(d.external_customer_id) ? d.external_customer_id : null)
+      };
       if (["order.refunded", "chargeback.created", "dispute.created", "dispute.updated"].includes(event.type)) {
         const orderId = event.type === "order.refunded" ? d.id : (d.order_id || d.order?.id || null);
         const subId = d.subscription_id || d.subscription?.id || d.order?.subscription_id || null;
@@ -450,20 +468,34 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         const refundedAmount = Number.isInteger(d.refunded_amount) ? d.refunded_amount
           : (Number.isInteger(d.amount) ? d.amount : 0);
         const disputeStatus = typeof d.status === "string" ? d.status.trim().toLowerCase().slice(0, 40) : "";
+        const orderAmounts = d.subtotal_amount !== undefined ? d : (d.order || {});
+        const checkoutId = d.checkout_id || d.order?.checkout_id || null;
         const adjusted = await dbAdjust({
           kind: event.type,
           event_id: eventId,
           order_id: UUID.test(orderId) ? orderId : "",
           subscription_id: UUID.test(subId) ? subId : "",
+          checkout_id: UUID.test(checkoutId) ? checkoutId : "",
           user_id: UUID.test(userId) ? userId : "",
           refunded_amount: refundedAmount,
+          subtotal_amount: Number.isInteger(orderAmounts.subtotal_amount) ? orderAmounts.subtotal_amount : null,
+          net_amount: Number.isInteger(orderAmounts.net_amount) ? orderAmounts.net_amount : null,
+          discount_amount: Number.isInteger(orderAmounts.discount_amount) ? orderAmounts.discount_amount : null,
+          total_amount: Number.isInteger(orderAmounts.total_amount) ? orderAmounts.total_amount : null,
           dispute_status: disputeStatus,
           occurred: event.timestamp
         });
+        // P1: an unmatched refund/dispute (arrived before order.paid) must
+        // be redelivered by Polar, never acknowledged and dropped. The
+        // #31 migration parks it as pending instead (pending:true, 200).
+        if (adjusted?.unmatched) return json(adjusted, 503);
+        const netBasis = Number.isInteger(orderAmounts.net_amount) && orderAmounts.net_amount > 0
+          ? orderAmounts.net_amount : orderAmounts.subtotal_amount;
         const isPartialRefund = event.type === "order.refunded"
-          && Number.isInteger(d.subtotal_amount) && d.subtotal_amount > 0
-          && refundedAmount > 0 && refundedAmount < d.subtotal_amount;
-        if (event.type !== "order.refunded" || isPartialRefund || refundedAmount >= (d.subtotal_amount || 1)) {
+          && Number.isInteger(netBasis) && netBasis > 0
+          && refundedAmount > 0 && refundedAmount < netBasis;
+        if (!adjusted?.duplicate
+          && (event.type !== "order.refunded" || isPartialRefund || refundedAmount >= (netBasis || 1))) {
           await enqueuePolarAlert(env, dbAdjust, {
             severity: (event.type === "order.refunded" || (event.type === "dispute.updated" && ["won", "closed_won", "dismissed"].includes(disputeStatus))) ? "warning" : "critical",
             category: event.type,
@@ -518,16 +550,14 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         const amounts = validatePaidOrderAmounts(d, BOOST_PACKS[pack].cents);
         if (d.paid !== true || d.subscription || d.subscription_id || d.product?.is_recurring
           || (d.billing_reason && d.billing_reason !== "purchase")
-          || d.currency !== "usd" || !amounts || d.refunded_amount > 0
+          || d.currency !== "usd" || !amounts
           || !UUID.test(d.id) || !UUID.test(d.checkout_id) || !UUID.test(userId)
           || (meta.user_id && userId !== meta.user_id) || (metaPack && metaPack !== pack)) {
-          if (d.discount_amount > 0) {
-            await enqueuePolarAlert(env, dbAdjust, {
-              severity: "warning", category: "discounted_pack_rejected", event_id: eventId,
-              user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
-              summary: `Rejected invalid discounted Boost pack order (discount=${d.discount_amount})`
-            });
-          }
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "critical", category: "stranded_paid_order", event_id: eventId,
+            user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
+            summary: `Rejected invalid Boost pack order (discount=${d.discount_amount || 0}); paid order may be stranded`
+          });
           return json({error:"Invalid pack order."}, 422);
         }
         // cents stays the list price for the existing RPC snapshot check;
@@ -536,8 +566,22 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           order_id:d.id, checkout_id:d.checkout_id, product_id:d.product_id, user_id:userId,
           pack, cents:BOOST_PACKS[pack].cents, paid_cents:amounts.paidCents,
           discount_cents:amounts.discountCents, tax_cents:amounts.taxCents,
-          total_cents:amounts.totalCents}, true);
-        if (result.ok && amounts.discountCents > 0) {
+          total_cents:amounts.totalCents,
+          refunded_cents: Number.isInteger(d.refunded_amount) && d.refunded_amount > 0
+            ? d.refunded_amount : 0}, true);
+        // P1: a Boost order already refunded when order.paid arrives must
+        // not keep its credits. Deterministic sync event, idempotent.
+        if (result.ok && Number.isInteger(d.refunded_amount) && d.refunded_amount > 0) {
+          const sync = await dbAdjust({kind:"order.refunded",
+            event_id: eventId + ":refund-sync:" + d.refunded_amount,
+            order_id:d.id, subscription_id:"", checkout_id:d.checkout_id,
+            user_id:userId, refunded_amount:d.refunded_amount,
+            subtotal_amount:d.subtotal_amount ?? null, net_amount:d.net_amount ?? null,
+            discount_amount:d.discount_amount ?? null, total_amount:d.total_amount ?? null,
+            dispute_status:"", occurred:event.timestamp});
+          if (!sync?.ok || sync.unmatched || sync.pending) throw new Error("refund sync unconfirmed");
+        }
+        if (result.ok && !result.duplicate && amounts.discountCents > 0) {
           await enqueuePolarAlert(env, dbAdjust, {
             severity: "warning", category: "discounted_pack_granted", event_id: eventId,
             user_id: UUID.test(userId) ? userId : null, order_id: UUID.test(d.id) ? d.id : null,
@@ -568,11 +612,11 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         return json({ignored:true}, 202);
       const payload = normalizeEvent(event, eventId, env);
       if (!payload) {
-        if (event.type === "order.paid" && d.discount_amount > 0) {
+        if (event.type === "order.paid") {
           await enqueuePolarAlert(env, dbAdjust, {
-            severity: "warning", category: "discounted_order_rejected", event_id: eventId,
+            severity: "critical", category: "stranded_paid_order", event_id: eventId,
             order_id: UUID.test(d.id) ? d.id : null,
-            summary: `Rejected invalid discounted subscription order (discount=${d.discount_amount})`
+            summary: `Rejected invalid subscription order (discount=${d.discount_amount || 0}); paid order may be stranded`
           });
         }
         if (event.type === "subscription.updated") {
@@ -585,7 +629,21 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         return json({error:"Invalid billing event."}, 422);
       }
       const result = await db(payload);
-      if (result.ok && payload.discount_cents > 0) {
+      // P1: order.paid that already carries a refund must reverse in the
+      // same delivery. Deterministic sync event id makes redelivery a
+      // no-op in the adjust RPC.
+      if (result.ok && event.type === "order.paid" && payload.refunded_cents > 0) {
+        const sync = await dbAdjust({kind:"order.refunded",
+          event_id: eventId + ":refund-sync:" + payload.refunded_cents,
+          order_id:payload.order_id, subscription_id:payload.subscription_id,
+          checkout_id: UUID.test(payload.checkout_id) ? payload.checkout_id : "",
+          user_id:payload.user_id, refunded_amount:payload.refunded_cents,
+          subtotal_amount:d.subtotal_amount ?? null, net_amount:d.net_amount ?? null,
+          discount_amount:d.discount_amount ?? null, total_amount:d.total_amount ?? null,
+          dispute_status:"", occurred:event.timestamp});
+          if (!sync?.ok || sync.unmatched || sync.pending) throw new Error("refund sync unconfirmed");
+      }
+      if (result.ok && !result.duplicate && payload.discount_cents > 0) {
         await enqueuePolarAlert(env, dbAdjust, {
           severity: "warning", category: "discounted_order_granted", event_id: eventId,
           user_id: UUID.test(payload.user_id) ? payload.user_id : null,
@@ -678,6 +736,10 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
     }
     const claim = await db({...metadata, kind:"prepare", pack, attempt, ...offer}, !!pack);
     if (!claim.ok) {
+      if (!pack && claim.reason === "recent_checkout") {
+        return json({code:"subscription_or_checkout_exists",
+          error:"A checkout is already open for your account. Finish or abandon it and retry in up to 30 minutes, or contact support@jevexaai.com."}, 409);
+      }
       if (pack)
         return json({code:"checkout_in_progress",
           error:"Check your recent checkout or retry in a minute."}, 409);
@@ -716,11 +778,43 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       || checkout.amount !== offer.cents || checkout.currency !== "usd" || target.protocol !== "https:"
       || !["polar.sh","checkout.polar.sh"].includes(target.host) || target.username || target.password) return unavailable();
     const saved = await db({kind:"link", user_id:user.id, attempt, checkout_id:checkout.id}, !!pack);
-    if (!saved.ok) return unavailable();
+    if (!saved.ok) {
+      await enqueuePolarAlert(env, dbAdjust, {
+        severity: "warning", category: "checkout_link_failed",
+        event_id: "checkout-link:" + checkout.id,
+        user_id: user.id, order_id: null,
+        summary: "Polar checkout " + checkout.id + " was created but could not be linked to attempt " + attempt
+      });
+      return unavailable();
+    }
     return json({provider:"polar", checkoutUrl:target.href});
   } catch (error) {
     console.error("Polar request failed", webhook ? "delivery" : "checkout",
-      /^Polar API unavailable \(\d{3}\)$/.test(error?.message) ? error.message : "configuration or upstream error");
+      /^(Polar API unavailable|jevexa_(polar|boost)(_adjust)? RPC failed) \(\d{3}\)$/.test(error?.message)
+        ? error.message : "configuration or upstream error");
+    // P1: a verified money event that throws (e.g. the SQL
+    // 'Existing subscription requires review' on a second paid
+    // subscription) strands a paid order. Alert the operator once per
+    // event (queue dedups on category+event_id); Polar keeps retrying
+    // on the 503 below.
+    if (webhook && alertCtx && ["order.paid", "order.refunded", "chargeback.created",
+        "dispute.created", "dispute.updated"].includes(alertCtx.kind)) {
+      try {
+        const cfg2 = config(env);
+        await enqueuePolarAlert(env, async (payload) => {
+          const res = await rpc(cfg2, "jevexa_polar_adjust", {p:payload});
+          if (!res.ok) throw new Error("alert enqueue failed");
+          return res.json();
+        }, {
+          severity: "critical", category: "stranded_paid_order",
+          event_id: alertCtx.event_id, user_id: alertCtx.user_id,
+          subscription_id: alertCtx.subscription_id, order_id: alertCtx.order_id,
+          summary: "Polar " + alertCtx.kind + " could not be processed ("
+            + (/RPC failed \(\d{3}\)/.test(error?.message) ? error.message : "upstream error")
+            + "); paid order may be stranded"
+        });
+      } catch { /* Alerting must never mask the retryable 503. */ }
+    }
     return webhook ? json({error:"Delivery could not be processed."}, 503) : unavailable();
   }
 }

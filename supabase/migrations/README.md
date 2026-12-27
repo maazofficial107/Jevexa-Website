@@ -1,10 +1,10 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **30 numbered migrations** applied in strict order,
+The database is built by **31 numbered migrations** applied in strict order,
 plus one fresh-install bootstrap file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 30 entries in the correct order, and that every listed file exists.
+exactly 31 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,7 +20,7 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (30 migrations)
+## Canonical sequence (31 migrations)
 
 | # | Ledger version | File | Purpose |
 | --- | --- | --- | --- |
@@ -54,6 +54,7 @@ Rules that apply everywhere:
 | 28 | `20261225000100` | `supabase/migrations/20261225000100_four_engine_activation.sql` | Four-engine activation (owner instruction 2026-12-25): ai_chat_max rate 8.00 -> 5.00 (Jevexa Max 5.0x, Pro+), Jevexa Ultra 8.0x from Max, platform config four-engine-v1 enabled; owner applies manually |
 | 29 | `20261225000200` | `supabase/migrations/20261225000200_feature_quota_release.sql` | r72 feature-quota claim release RPC (`jevexa_feature_quota_release`, service_role only) so a failed OCR/Social/Analytics/Workflow run does not burn quota; owner applies manually, Worker calls are best-effort until applied |
 | 30 | `20261227000100` | `supabase/migrations/20261227000100_webhook_engine.sql` | Webhook engine Phase 1 (inbound endpoints, outbound subscriptions, events, deliveries, Credit Rule A quota RPCs, service-role-only secrets, owner RLS); flag `JEVEXA_WEBHOOKS_ENABLED` default OFF, owner applies manually after backup, Worker returns honest 503 until applied+enabled |
+| 31 | `20261228000100` | `supabase/migrations/20261228000100_polar_money_edges.sql` | P1 money edges: `polar_orders` net-paid basis + order/cycle refund attribution, pending refund/dispute replay, dispute-won credit restore, 30-minute subscription checkout guard, sweeper respects reservation TTL, expired hold may settle; owner applies manually after backup, Worker compatible before/after |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset

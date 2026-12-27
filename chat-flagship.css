@@ -4049,3 +4049,31 @@ body:not(.jv-chat-ready) #chatbotWindow :is(#chatAttachButton,#chatWebSearchBtn,
  #chatbotWindow .chat-history-row{height:44px;min-height:44px}
  #chatbotWindow .studio-side :is(a,button),#chatbotWindow .chat-new-button{min-height:44px;height:44px}
 }
+
+/* ===== r98p sidebar compact GPT + toast above composer ===== */
+#chatbotWindow .chat-sidebar{gap:2px;padding:10px 8px}
+#chatbotWindow .chat-sidebar-brand-tag{font-size:15px;padding:2px 8px 6px}
+#chatbotWindow .chat-new-button,#chatbotWindow .chat-tools-row{min-height:34px;height:34px;font-size:13.5px;padding:0 8px;gap:8px;border-radius:8px;display:flex;align-items:center;color:var(--jv-side-text);text-decoration:none}
+#chatbotWindow .chat-tools-row:hover{background:var(--jv-side-hover)}
+#chatbotWindow .chat-tools-row i{font-size:15px;width:18px;text-align:center;color:var(--jv-side-muted)}
+#chatbotWindow .chat-history-search{border:1px solid var(--jv-side-border)!important;border-radius:8px;min-height:34px}
+#chatbotWindow .chat-history-search input{font-size:13.5px}
+#chatbotWindow .chat-sidebar-view-tabs{min-height:30px}
+#chatbotWindow .chat-view-tab{font-size:12.5px;padding:4px 10px}
+#chatbotWindow .studio-side>strong,#chatbotWindow .chat-history-heading{font-size:11.5px;padding:10px 8px 3px}
+#chatbotWindow .studio-side :is(a,button),#chatbotWindow .studio-plan{min-height:34px;height:34px;font-size:13.5px;padding:0 8px;gap:8px;border-radius:8px}
+#chatbotWindow .chat-history-row{height:34px;min-height:34px;border-radius:8px}
+#chatbotWindow .chat-history-select{font-size:13.5px;padding:0 8px}
+#chatbotWindow .chat-sidebar-footer{gap:1px;padding-top:6px}
+#chatbotWindow .chat-sidebar-profile{min-height:40px;padding:5px 8px;gap:8px}
+#chatbotWindow .chat-profile-meta{min-width:0;flex:1}
+#chatbotWindow .chat-profile-name{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chatbotWindow .chat-profile-plan{font-size:11.5px;color:var(--jv-side-muted);white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+#chatbotWindow .chat-personalize-trigger{min-height:34px;padding:0 8px;font-size:13.5px;border-radius:8px}
+#chatbotWindow .chat-sidebar::-webkit-scrollbar,#chatbotWindow .chat-history-list::-webkit-scrollbar{width:5px}
+body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bottom))!important;z-index:100002}
+@media(max-width:767px){
+ #chatbotWindow .chat-sidebar.open{width:min(82vw,280px)}
+ #chatbotWindow .chat-history-row{height:40px;min-height:40px}
+ #chatbotWindow .studio-side :is(a,button),#chatbotWindow .chat-new-button,#chatbotWindow .chat-tools-row{min-height:40px;height:40px}
+}

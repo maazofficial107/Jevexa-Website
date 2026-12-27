@@ -6188,19 +6188,27 @@
         // token expired must NEVER fall into the guest-tries path. Refresh
         // once; if that fails, ask to sign in again — not "guest tries used".
         if (!session && hasPersistedUser) {
+            // Silent refresh first (stored refresh token). Only a truly
+            // invalid refresh token reaches the sign-in prompt below.
             try {
-                const refreshed = await window.supabaseClient?.auth?.refreshSession?.();
-                if (refreshed?.data?.session?.access_token) {
-                    session = refreshed.data.session;
+                const refreshed = await window.JEVEXA_REFRESH_SESSION?.();
+                if (refreshed?.access_token) {
+                    session = refreshed;
                     cacheAuthSession(session);
+                    window.JEVEXA_SYNC_CHAT_AUTH?.(session.user, session);
+                    void refreshDisplayedCredits?.();
                 }
             } catch (_) {}
             if (!session) {
                 removeTyping();
                 removeImageProgressCard();
-                const promptMsg = 'Your sign-in session expired. Please sign in again to continue — your plan and credits are unchanged.';
+                // Preserve the draft for one-tap send after sign-in and
+                // clear the stale signed-in UI (plan/credits/profile).
+                try { sessionStorage.setItem('jevexa_pending_chat_prompt', text || retryPromptText || ''); } catch (_) {}
+                window.JEVEXA_CLEAR_STALE_AUTH?.();
+                const promptMsg = 'Your sign-in session expired. Sign in again — your message is saved and ready to send.';
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: promptMsg, retryPrompt: retryPromptText });
-                restoreDraftIfEmpty();
+                if (input && text) { input.value = text; resizeChatInput(); }
                 if (typeof window.showToast === 'function') window.showToast(promptMsg);
                 setStatus(promptMsg, true);
                 releaseComposerLock();
@@ -7096,6 +7104,10 @@
                     }
                 } else if (error.status === 401) {
                     cachedAuthSession = null;
+                    try { sessionStorage.setItem('jevexa_pending_chat_prompt', text || retryPromptText || ''); } catch (_) {}
+                    const refreshed401 = await window.JEVEXA_REFRESH_SESSION?.().catch(() => null);
+                    if (!refreshed401) window.JEVEXA_CLEAR_STALE_AUTH?.();
+                    else { cacheAuthSession(refreshed401); window.JEVEXA_SYNC_CHAT_AUTH?.(refreshed401.user, refreshed401); }
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Session expired.', retryPrompt: retryPromptText });
                     setStatus(error.message || 'Your session expired. Please sign in again.', true);
                     appendMessage(error.message || 'Your session expired. Please sign in again.');
@@ -7263,7 +7275,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r98o-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r98p-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7940,6 +7952,15 @@
             if (signInPrompt) signInPrompt.hidden = true;
             loadConversation(userId);
             void initializeChatSession(explicitSession || { user: user || { id: userId } });
+            try {
+                const pendingPrompt = sessionStorage.getItem('jevexa_pending_chat_prompt');
+                const chatInput = document.getElementById('chatInput');
+                if (pendingPrompt && chatInput && !chatInput.value.trim()) {
+                    chatInput.value = pendingPrompt;
+                    sessionStorage.removeItem('jevexa_pending_chat_prompt');
+                    window.showToast?.('Signed in — your saved message is ready. Tap send.');
+                }
+            } catch (_) {}
         } else {
             const signInPrompt = document.getElementById('chatSignInPrompt');
             if (signInPrompt) signInPrompt.hidden = false;

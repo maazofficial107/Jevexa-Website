@@ -2,9 +2,9 @@
 :root {
     --px-primary: var(--primary, #8b5cf6);
     --px-primary-light: var(--primary-light, #a78bfa);
-    --px-cyan: #22d3ee;
-    --px-magenta: #e879f9;
-    --px-gold: #fbbf24;
+    --px-cyan: var(--jv-accent-text, #A99CFF); /* r98: one accent */
+    --px-magenta: var(--jv-accent, #6A5AF9); /* r98: retired magenta */
+    --px-gold: var(--jv-accent-text, #A99CFF); /* r98: retired gold */
     --px-emerald: #34d399;
     --px-text: var(--text, #f0f0ff);
     --px-muted: var(--text-muted, #a0a0c0);
@@ -22,13 +22,14 @@ section[id] { scroll-margin-top: 92px; }
 .scroll-progress {
     position: fixed; top: 0; left: 0; height: 2.5px; width: 100%;
     transform-origin: left center; transform: scaleX(0);
-    background: linear-gradient(90deg, var(--px-primary), var(--px-cyan), var(--px-magenta));
+    background: var(--jv-accent, #6A5AF9);
     z-index: 10001; border-radius: 0 3px 3px 0;
     box-shadow: 0 0 10px rgba(139, 92, 246, .6);
     pointer-events: none; will-change: transform;
 }
 
 .cursor-glow {
+    display: none; /* r98: retired */
     position: fixed; top: 0; left: 0; width: 340px; height: 340px;
     border-radius: 50%; pointer-events: none; z-index: 1;
     background: radial-gradient(circle, rgba(139, 92, 246, .09) 0%, rgba(34, 211, 238, .05) 40%, transparent 70%);
@@ -84,7 +85,7 @@ section[id] { scroll-margin-top: 92px; }
         rgba(232, 121, 249, 0.72) 195deg,
         transparent 270deg
     );
-    animation: jevexaRimSpin 7.5s linear infinite;
+    animation: jevexaRimSpin 7.5s linear 1;
     will-change: transform;
     pointer-events: none;
     z-index: 0;
@@ -122,7 +123,7 @@ section[id] { scroll-margin-top: 92px; }
 .jevexa-brand-mark .emblem-node {
     transform-box: fill-box;
     transform-origin: center;
-    animation: jevexaNodePulse 2.8s ease-in-out infinite;
+    animation: jevexaNodePulse 2.8s ease-in-out 1;
     will-change: transform, opacity;
 }
 @keyframes jevexaRimSpin {
@@ -181,7 +182,7 @@ section[id] { scroll-margin-top: 92px; }
     mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 18%, transparent 78%);
     -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 35%, #000 18%, transparent 78%);
     opacity: 0.72;
-    animation: heroGridDrift 28s ease-in-out infinite;
+    animation: heroGridDrift 28s ease-in-out 1;
     will-change: transform, opacity;
     pointer-events: none;
 }
@@ -199,7 +200,7 @@ section[id] { scroll-margin-top: 92px; }
         radial-gradient(480px 320px at 78% 30%, rgba(34, 211, 238, 0.16), transparent 68%),
         radial-gradient(420px 260px at 54% 68%, rgba(232, 121, 249, 0.11), transparent 72%);
     opacity: 0.85;
-    animation: heroAuroraBreathe 16s ease-in-out infinite;
+    animation: heroAuroraBreathe 16s ease-in-out 1;
     will-change: transform, opacity;
     pointer-events: none;
 }
@@ -247,7 +248,7 @@ section[id] { scroll-margin-top: 92px; }
     height: 100%;
     background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.22), transparent);
     transform: translateX(-180%) skewX(-20deg);
-    animation: heroBadgeSheen 6s ease-in-out infinite;
+    animation: heroBadgeSheen 6s ease-in-out 1;
     pointer-events: none;
 }
 @keyframes heroBadgeSheen {
@@ -328,7 +329,7 @@ section[id] { scroll-margin-top: 92px; }
     height: 356px;
     margin: -178px 0 0 -178px;
     border: 1px dashed rgba(34, 211, 238, 0.24);
-    animation: orbitTelemetrySpin 34s linear infinite;
+    animation: orbitTelemetrySpin 34s linear 1;
 }
 @keyframes orbitTelemetrySpin {
     from { transform: rotate(0deg); }
@@ -466,7 +467,7 @@ section[id] { scroll-margin-top: 92px; }
     -webkit-font-smoothing: antialiased;
     animation:
         toolCardEntrance 0.52s cubic-bezier(0.16, 1, 0.3, 1) var(--card-enter-delay) backwards,
-        toolCardFloat 5.6s ease-in-out var(--card-phase) infinite;
+        toolCardFloat 5.6s ease-in-out var(--card-phase) 1;
     transition:
         transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
         border-color 0.24s ease,
@@ -564,7 +565,7 @@ section[id] { scroll-margin-top: 92px; }
     -webkit-mask-composite: xor;
     mask-composite: exclude;
     opacity: 0.22;
-    animation: toolCardBorderShimmer 4.8s ease-in-out var(--card-phase) infinite;
+    animation: toolCardBorderShimmer 4.8s ease-in-out var(--card-phase) 1;
     will-change: opacity;
     z-index: 0;
 }
@@ -599,7 +600,7 @@ section[id] { scroll-margin-top: 92px; }
     opacity: 0;
     pointer-events: none;
     z-index: 0;
-    animation: toolCardSheenSweep 7.6s ease-in-out var(--card-phase) infinite;
+    animation: toolCardSheenSweep 7.6s ease-in-out var(--card-phase) 1;
     will-change: transform, opacity;
 }
 .tools-launcher-grid-compact .tool-launcher-card:hover .tool-card-sheen,
@@ -612,7 +613,7 @@ section[id] { scroll-margin-top: 92px; }
     z-index: 1;
 }
 .tools-launcher-grid-compact .tool-launcher-card .tool-card-icon {
-    animation: toolCardIconFloat 4.4s ease-in-out var(--card-phase) infinite;
+    animation: toolCardIconFloat 4.4s ease-in-out var(--card-phase) 1;
     will-change: transform, opacity;
 }
 .tools-launcher-grid-compact .tool-launcher-card:hover .tool-card-icon,
@@ -944,7 +945,7 @@ html[data-jevexa-theme="light"] .back-to-top { background: rgba(255, 255, 255, .
 .px-ripple { position: absolute; border-radius: 50%; pointer-events: none; background: rgba(255, 255, 255, .35); transform: scale(0); animation: pxRipple .65s ease-out forwards; }
 @keyframes pxRipple { to { transform: scale(3.2); opacity: 0; } }
 .price-card.popular { overflow: visible; }
-.price-card.popular::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; background: linear-gradient(130deg, var(--px-primary), var(--px-cyan), var(--px-magenta), var(--px-primary)); background-size: 300% 300%; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: pxBorderFlow 6s linear infinite; pointer-events: none; }
+.price-card.popular::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; background: var(--jv-accent, #6A5AF9); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: pxBorderFlow 6s linear 1; pointer-events: none; }
 @keyframes pxBorderFlow { 0% { background-position: 0% 50%; } 100% { background-position: 300% 50%; } }
 .chatbot-toggle .ct-core img { width: 38px; height: 38px; object-fit: contain; display: block; }
 .hp-field { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; overflow: hidden; }

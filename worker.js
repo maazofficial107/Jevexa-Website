@@ -32,7 +32,7 @@ import {
 const telemetrySequencer = createTelemetrySequencer();
 const providerCircuitBreaker = createCircuitBreaker();
 const guestInFlightGuard = createInFlightGuard();
-import { enabledPacks, polarEnabled, handlePolar } from "./polar.mjs";
+import { enabledPacks, paymentsActive, polarEnabled, handlePolar } from "./polar.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression, recordWorkerError } from "./telemetry.mjs";
 import {
   hasD1Binding,
@@ -12338,9 +12338,13 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
   return json({ reply: generateContextualSupportResponse(message, history) });
 }
 
-// ---- Legacy payment providers require explicit opt-in ----
+// ---- One payments switch for Polar and legacy activation (r98 M10) ----
+// paymentsActive() in polar.mjs is the single source: explicit "true" is
+// active, any other set value is paused, and unset is active only when
+// Polar is fully configured (production + pins + secrets) and paused
+// otherwise. Do not reintroduce a second default here.
 function isPaymentsPaused(env) {
-  return String(env?.JEVEXA_PAYMENTS_ACTIVE || "").trim().toLowerCase() !== "true";
+  return !paymentsActive(env);
 }
 
 function paymentsPausedResponse() {
@@ -12383,7 +12387,12 @@ const BILLING_PLANS = Object.freeze(Object.fromEntries(
 
 function getAnnualPackagePrice(plan) {
   if (Number.isFinite(plan?.annualPrice)) return plan.annualPrice;
-  return Number((plan.monthlyPrice * 12 * (1 - ANNUAL_PACKAGE_DISCOUNT)).toFixed(2));
+  // Dormant fallback (r98 M13): never derive cents such as $278.40/$470.40.
+  // Prefer the canonical truth annual price ($48/$144/$278/$470); for an
+  // unknown plan shape round the discounted year to whole dollars.
+  const truth = Object.values(PLANS_TRUTH).find(p => p.key === plan?.key || p.dbKey === plan?.dbKey);
+  if (Number.isFinite(truth?.annualPrice)) return truth.annualPrice;
+  return Math.round(plan.monthlyPrice * 12 * (1 - ANNUAL_PACKAGE_DISCOUNT));
 }
 
 async function handleActivationRequest(request, env) {
@@ -13712,6 +13721,14 @@ function buildCanonicalHttpsRedirect(request, url) {
   return null;
 }
 
+// Brand logo/icons are unversioned URLs, so they revalidate hourly in both
+// the worker and _headers (/assets/*) instead of the 30-day media cache:
+// a logo change must not stay stale for a month (r98 S-b cache alignment).
+const BRAND_ICON_CACHE_CONTROL = "public, max-age=3600, must-revalidate";
+function isBrandIconPath(pathname) {
+  return /^\/assets\/(?:logo\.svg|icon-[^/]+|favicon[^/]*|apple-touch-icon\.png)$/i.test(pathname || "");
+}
+
 function secureAssetResponse(assetResponse, options = {}) {
   const isBodyless = assetResponse.status === 101 || assetResponse.status === 204 || assetResponse.status === 205 || assetResponse.status === 304 || Boolean(options.isHead);
   const secured = isBodyless ? new Response(null, assetResponse) : new Response(assetResponse.body, assetResponse);
@@ -13732,6 +13749,10 @@ function secureAssetResponse(assetResponse, options = {}) {
     secured.headers.set("X-Frame-Options", "SAMEORIGIN");
   }
   if (options.isHtml && assetResponse.status !== 304) {
+    // r98 M12: isolate the opener chain without breaking OAuth popups
+    // (sign-in uses redirects today; allow-popups keeps popup flows working).
+    // No COEP: it would break Turnstile/fonts/Supabase embeds.
+    secured.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     secured.headers.set("Content-Security-Policy", buildContentSecurityPolicy({ upgradeInsecure: !options.isLocalhost }));
     // r69 CSP hardening step 1 (report-only, cannot break pages): measure
     // what removing 'unsafe-inline' would block. Inline executable scripts
@@ -14129,6 +14150,47 @@ const TOOL_RELATED_LINKS = Object.freeze({
   "/tools/outreach-generator": [["/tools/mini-crm", "Mini CRM"], ["/tools/content-generator", "Content Generation"], ["/tools/social-media-assistant", "Social Media Assistant"]]
 });
 
+// r98 M1: tool routes serve the homepage shell and the workspace dialog
+// only opens after deferred JS runs, so the marketing hero/nav flashed
+// first. The worker marks the route on <html> and injects a critical style
+// plus a tiny head script (tool routes only; other pages are untouched).
+// The script adds the suppression class before <body> is parsed, so the
+// shell never paints; it removes the class when a gated sign-in prompt
+// appears, when an opened dialog closes without navigating away, or after
+// 12s if the app JS never arrives. With JS disabled the class is never
+// added and the page (including the SEO overview, which always stays in
+// the DOM) renders normally -- suppression is presentational, not cloaking.
+const TOOL_ROUTE_SHELL_STYLE = `<style id="jevexa-tool-route-shell">`
+  + `html.jevexa-tool-shell-suppressed .navbar,`
+  + `html.jevexa-tool-shell-suppressed #home,`
+  + `html.jevexa-tool-shell-suppressed #toolSsrOverview,`
+  + `html.jevexa-tool-shell-suppressed #automation-studio,`
+  + `html.jevexa-tool-shell-suppressed #samples,`
+  + `html.jevexa-tool-shell-suppressed #supportAiPhase,`
+  + `html.jevexa-tool-shell-suppressed .footer,`
+  + `html.jevexa-tool-shell-suppressed .jevexa-support-btn,`
+  + `html.jevexa-tool-shell-suppressed .chatbot-toggle,`
+  + `html.jevexa-tool-shell-suppressed .back-to-top{display:none!important}`
+  + `html.jevexa-tool-shell-suppressed body::before{content:"Loading workspace\\2026";`
+  + `position:fixed;inset:0;z-index:900;display:grid;place-items:center;`
+  + `color:#a5b0cc;font:500 15px/1.5 Inter,system-ui,sans-serif;pointer-events:none;`
+  + `animation:jevexa-tool-shell-pulse 1.6s ease-in-out infinite}`
+  + `html.jevexa-tool-shell-suppressed body.workspace-open::before,`
+  + `html.jevexa-tool-shell-suppressed body.chat-modal-open::before{display:none!important}`
+  + `@keyframes jevexa-tool-shell-pulse{0%,100%{opacity:.45}50%{opacity:1}}`
+  + `@media (prefers-reduced-motion:reduce){html.jevexa-tool-shell-suppressed body::before{animation:none}}`
+  + `</style>`;
+const TOOL_ROUTE_SHELL_SCRIPT = `<script id="jevexa-tool-route-shell-script">(function(){`
+  + `var d=document.documentElement;d.classList.add("jevexa-tool-shell-suppressed");`
+  + `var seen=false,t0=Date.now();`
+  + `function overlay(){return document.querySelector(".tool-workspace.open,#chatbotWindow.open,.login-modal.open,#upgradeModal.is-open");}`
+  + `function reveal(){d.classList.remove("jevexa-tool-shell-suppressed");clearInterval(iv);}`
+  + `var iv=setInterval(function(){`
+  + `if(document.querySelector(".gated-tool-prompt"))return reveal();`
+  + `if(overlay()){seen=true;return;}`
+  + `if(seen||Date.now()-t0>12000)reveal();`
+  + `},200);})();</script>`;
+
 async function applyToolSeoMetadata(response, seoMeta) {
   if (!seoMeta || !response || !response.ok) return response;
   const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
@@ -14227,6 +14289,12 @@ async function applyToolSeoMetadata(response, seoMeta) {
     "@graph": [toolOrg, toolSite, toolPage, breadcrumbs].map(({ "@context": _ctx, ...node }) => node)
   }).replace(/</g, "\\u003c")}</script>`;
   updatedHtml = updatedHtml.replace("</head>", () => structured + "</head>");
+
+  // r98 M1 route marker + shell suppression, first in <head> so it applies
+  // before first paint. Canonical route only (aliases already redirected).
+  updatedHtml = updatedHtml
+    .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
+    .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}`);
 
   updatedHtml = updatedHtml.replace(/<body([^>]*)>/i, '<body$1 data-tool-page="true" data-ssr-slim="true">');
 
@@ -14907,7 +14975,9 @@ export default {
           isLocalhost,
           mime: getAssetMimeType(targetPath),
           isHtml: false,
-          cacheControl: "public, max-age=86400, stale-while-revalidate=604800"
+          cacheControl: isBrandIconPath(targetPath)
+            ? BRAND_ICON_CACHE_CONTROL
+            : "public, max-age=86400, stale-while-revalidate=604800"
         });
       }
       let assetResponse = await env.ASSETS.fetch(request);
@@ -14940,6 +15010,8 @@ export default {
         ? "no-store"
         : isSitemapOrRobots
         ? "no-store, max-age=0, must-revalidate"
+        : isBrandIconPath(url.pathname)
+        ? BRAND_ICON_CACHE_CONTROL
         : isVersionedAsset
         ? "public, max-age=31536000, immutable"
         : isHtml || isRevalidateAsset
@@ -14991,5 +15063,6 @@ export {
   resolveOpenRouterTierRouting,
   openRouterFreeOnlyForPlan,
   envFlag,
-  generateContextualSupportResponse
+  generateContextualSupportResponse,
+  getAnnualPackagePrice
 };

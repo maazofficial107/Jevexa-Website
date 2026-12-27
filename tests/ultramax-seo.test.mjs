@@ -91,8 +91,8 @@ test('ultramax-seo: sitemap has 30 canonical URLs incl. 10 tools, 8 posts, media
   assert.equal(locs.filter(u => u.includes('/blog/')).length, 8);
   for (const u of locs) assert.doesNotMatch(u, /\/(login|signup|checkout|admin)/, u);
   // Pages edited in this slice carry the edit date; unedited pages keep honest lastmod.
-  assert.match(sitemap, /<loc>https:\/\/jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-26<\/lastmod>/);
-  assert.match(sitemap, /<loc>https:\/\/jevexaai\.com\/blog<\/loc>\s*<lastmod>2026-12-26<\/lastmod>/);
+  assert.match(sitemap, /<loc>https:\/\/jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-27<\/lastmod>/);
+  assert.match(sitemap, /<loc>https:\/\/jevexaai\.com\/blog<\/loc>\s*<lastmod>2026-12-27<\/lastmod>/);
   const robots = read('robots.txt');
   assert.match(robots, /Sitemap: https:\/\/jevexaai\.com\/sitemap\.xml/);
   assert.match(robots, /Disallow: \/api\//);

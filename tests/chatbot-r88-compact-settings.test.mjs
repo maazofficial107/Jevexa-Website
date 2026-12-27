@@ -24,10 +24,12 @@ test("r88 settings flat neutral, opens on General, nav labels visible", () => {
   assert.match(r88, /\.chat-memory-progress-bar\{background:#ececec!important/);
   assert.match(r88, /\.chat-custom-save-btn\{background:#ececec!important;color:#171717!important/);
   assert.match(r88, /\.chat-custom-footer\{background:#212121!important/);
-  assert.doesNotMatch(r88, /linear-gradient|radial-gradient|#7c6cff|navy|purple/i);
+  // No decorative gradients; the r98 settings tab scroll-fade mask is
+  // an affordance, not decoration, so mask lines are excluded.
+  assert.doesNotMatch(r88.replace(/-?webkit-mask-image:[^;]+;|mask-image:[^;]+;/g, ""), /linear-gradient|radial-gradient|#7c6cff|navy|purple/i);
   assert.ok(html.includes('class="chat-custom-tab active" data-tab="general"'));
   assert.ok(html.includes('class="chat-custom-pane active" id="pane-general"'));
-  assert.ok(html.includes('class="chat-custom-pane" id="pane-memory" role="tabpanel" hidden'));
+  assert.match(html, /class="chat-custom-pane" id="pane-memory" role="tabpanel" aria-labelledby="chat-tab-memory" hidden/);
   assert.ok(credits.includes(`modal.querySelector('.chat-custom-tab[data-tab="general"]')?.click();`));
 });
 
@@ -160,8 +162,8 @@ test("r93 plus GPT position, Instant right, combined Thinking+Engine menu", () =
 });
 
 test("r94 Escape closes combined menu, plus menu has no engine", () => {
-  assert.ok(credits.includes("Escape closes combined Thinking/Engine menu"));
-  assert.ok(credits.includes("Object.keys(selectorControls).forEach(name => closeSelector(name))"));
+  assert.ok(credits.includes("closeSelector(openSelectorName, true)"));
+  assert.ok(!credits.includes("selectorControls.thinking.trigger?.focus"));
   assert.ok(!credits.includes("chat-plus-engine"));
 });
 

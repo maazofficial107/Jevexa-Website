@@ -3442,3 +3442,42 @@ body .nav-link:hover{color:var(--jv-text);background:var(--jv-surface-2)}
   transition:none!important}
  body :is(.tool-launcher-card,.price-card,.pricing-card,.jv-sample-card,#how .step):hover{transform:none!important}
 }
+
+/* r98l: pricing toggle centred professionally */
+body .pricing-toggle{width:fit-content;max-width:calc(100vw - 32px);margin-left:auto!important;margin-right:auto!important;justify-content:center}
+body .pricing-checkout-notice{text-align:center;margin-left:auto;margin-right:auto}
+.billing-toggle{margin-left:auto;margin-right:auto}
+@media(max-width:540px){body .pricing-toggle{justify-content:center;text-align:center}}
+
+/* r98l pricing cards: total professional clean pass */
+body .pricing-grid{align-items:stretch}
+body .price-card,body .pricing-card{display:flex;flex-direction:column;height:100%;border-radius:16px;padding:28px 24px;background:var(--jv-surface)!important;border:1px solid var(--jv-border);box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;overflow:hidden}
+body .price-card::before,body .price-card::after,body .pricing-card::before,body .pricing-card::after{display:none!important;content:none!important}
+@media(hover:hover) and (pointer:fine){body .price-card:hover,body .pricing-card:hover{transform:none;border-color:var(--jv-border-strong);box-shadow:none!important}}
+body .price-card.popular,body .pricing-card.popular,body .pricing-card.pricing-featured{border:1px solid var(--jv-accent);box-shadow:none!important;transform:none!important;padding-top:28px}
+body .popular-badge{position:static;align-self:flex-start;background:transparent;color:var(--jv-accent-text,var(--jv-accent));border:1px solid var(--jv-accent-ring);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;box-shadow:none;margin-bottom:14px}
+body .price-card h3,body .pricing-card h3{font-size:17px;font-weight:600;letter-spacing:0;margin:0 0 6px}
+body .price-desc,body .pricing-desc{font-size:13.5px;line-height:1.5;color:var(--jv-muted);min-height:40px;margin:0}
+body .price-amount,body .pricing-price{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;margin:18px 0 4px}
+body .price-amount .amount,body .pricing-price .amount{font-size:38px;font-weight:700;letter-spacing:-.02em;line-height:1}
+body .price-amount .currency{font-size:18px;font-weight:600;color:var(--jv-muted)}
+body .price-amount .period,body .pricing-price .period{font-size:13px;color:var(--jv-muted)}
+body .save-badge,body .badge-20-off,body .discount-tag,body .free-tag{background:transparent!important;color:var(--jv-muted)!important;border:0!important;border-radius:0;padding:0;font-size:12.5px;font-weight:500;box-shadow:none!important}
+body .toggle-label .save-badge,body .billing-btn .save-badge{border:1px solid var(--jv-border-strong)!important;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:600;color:var(--jv-text)!important}
+body .discount-tag{display:block;margin:8px 0 0;line-height:1.45}
+body .pkr-estimate-note{font-size:12.5px;color:var(--jv-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0 0}
+body .annual-price-note{font-size:12.5px;color:var(--jv-muted);margin:2px 0 0}
+body .old-price{font-size:15px;color:var(--jv-muted);text-decoration:line-through}
+body .price-features,body .pricing-features{list-style:none;margin:20px 0 24px;padding:18px 0 0;border-top:1px solid var(--jv-border);display:grid;gap:11px;flex:1}
+body .price-features li,body .pricing-features li{font-size:13.5px;line-height:1.45;color:var(--jv-text);display:flex;gap:9px;align-items:flex-start}
+body .price-features li i,body .pricing-features li i{font-size:11px;color:var(--jv-muted);margin-top:4px;flex:none}
+body .price-features li.disabled,body .pricing-features li.disabled{color:var(--jv-muted)}
+body .price-card .btn,body .pricing-card .btn{margin-top:auto;width:100%;justify-content:center;border-radius:10px;box-shadow:none!important}
+html[data-jevexa-theme="light"] body .price-card,html[data-jevexa-theme="light"] body .pricing-card{background:#fff!important;border-color:#e5e5e5}
+@media(max-width:768px){body .price-card,body .pricing-card{padding:24px 20px}body .price-desc,body .pricing-desc{min-height:0}}
+body .price-card,body .pricing-card{text-align:left}
+body .price-features li,body .pricing-features li{justify-content:flex-start;text-align:left}
+body .price-features li i,body .pricing-features li i{background:none!important;border:0!important;width:auto;height:auto;color:#8e8e8e!important;box-shadow:none!important}
+body .discount-tag,body .pkr-estimate-note,body .annual-price-note{text-align:left}
+body .pricing-toggle{transform:none!important}
+body .pricing-toggle,body .billing-toggle{display:flex!important;width:fit-content;margin-left:auto!important;margin-right:auto!important}

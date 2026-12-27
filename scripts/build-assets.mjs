@@ -64,13 +64,13 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp", "founder/muhammad-maaz-owner-founder-jevexa-ai.jpg", "founder/muhammad-maaz-owner-founder-jevexa-ai.webp", "founder/muhammad-maaz-founder-jevexa-ai-office.jpg", "founder/muhammad-maaz-founder-jevexa-ai-office.webp", "founder/muhammad-maaz-jevexa-ai-founder-laptop.jpg", "founder/muhammad-maaz-jevexa-ai-founder-laptop.webp"].map(name => `assets/${name}`),
     ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
   ];
   // Wrangler also checks this exact allowlist on reused build directories.
   fs.mkdirSync(output, { recursive: true });
   fs.copyFileSync(path.join(rootDir, "_headers"), path.join(output, "_headers"));
-  const directories = ["assets", "assets/js", "assets/media", "blog", ".well-known"];
+  const directories = ["assets", "assets/js", "assets/media", "assets/founder", "blog", ".well-known"];
   fs.writeFileSync(path.join(output, ".assetsignore"),
     ["**", ...directories.map(dir => `!/${dir}/`), ...files.map(file => `!/${file}`)].join("\n") + "\n");
   for (const file of files) {

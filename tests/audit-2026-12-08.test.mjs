@@ -521,6 +521,8 @@ test("Test L: Quick Workspace Launcher renders all 10 cards with visible titles,
 
   const chromeBin = [
     process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
@@ -731,6 +733,8 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
 
   const chromeBin = [
     process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
@@ -909,6 +913,8 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
 
   const chromeBin = [
     process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
@@ -1111,6 +1117,7 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
       return {
         heroBadgeText: heroBadge ? heroBadge.innerText.replace(/\\s+/g, ' ').trim() : '',
         heroBadgeRect: hbRect ? { top: hbRect.top, right: hbRect.right, width: hbRect.width, height: hbRect.height } : null,
+        heroTop: document.querySelector('.hero')?.getBoundingClientRect().top ?? 0,
         viewportWidth: window.innerWidth,
         normal,
         reduced
@@ -1119,7 +1126,9 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
 
     assert.match(motionReport.heroBadgeText, /10 AI Tools/i);
     assert.match(motionReport.heroBadgeText, /6 Guest Open \+ 4 Free Sign-In/i);
-    assert.ok(motionReport.heroBadgeRect && motionReport.heroBadgeRect.top <= 115, `Hero badge top must remain compact <= 115px (got ${motionReport.heroBadgeRect?.top})`);
+    // Compact within the hero itself; local static-preview notice above
+    // the hero (absent live) must not count against hero padding.
+    assert.ok(motionReport.heroBadgeRect && motionReport.heroBadgeRect.top - motionReport.heroTop <= 115, `Hero badge offset in hero must remain compact <= 115px (got ${motionReport.heroBadgeRect?.top - motionReport.heroTop})`);
     assert.ok(motionReport.heroBadgeRect.right <= motionReport.viewportWidth, "Hero badge must not clip past viewport");
     assert.equal(motionReport.normal.length, 10);
     const phases = new Set(motionReport.normal.map((x) => x.phase));
@@ -1157,6 +1166,8 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
 
   const chromeBin = [
     process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",

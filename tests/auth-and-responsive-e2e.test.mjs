@@ -440,6 +440,8 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
           res.end(JSON.stringify({
             session: {
               access_token: "mock-access-jwt",
+              refresh_token: "mock-refresh-jwt",
+              expires_at: Math.floor(Date.now() / 1000) + 3600,
               user: { id: "u-login-1", email: "user@jevexaai.com", user_metadata: { full_name: "Maaz Ahmad" }, created_at: "2026-01-01T00:00:00Z" }
             }
           }));
@@ -479,7 +481,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
           user: newUser,
-          session: { access_token: "mock-signup-jwt", user: newUser }
+          session: { access_token: "mock-signup-jwt", refresh_token: "mock-signup-refresh", expires_at: Math.floor(Date.now() / 1000) + 3600, user: newUser }
         }));
       });
       return;
@@ -864,7 +866,7 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     `);
     await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
     const confirmMsg = await cdp.eval(`document.getElementById('authInlineMessage')?.textContent`);
-    assert.match(confirmMsg, /check your email/i);
+    assert.match(confirmMsg, /Account created! We sent a verification link to your email — check your inbox and spam folder/i);
 
     // Immediate session signup -> provisions 100 credits via /api/auth/bootstrap & logs in
     const bootstrapBefore = authCalls.bootstrap;
@@ -989,9 +991,11 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     await cdp.eval(`
       localStorage.setItem('sb-test-auth-token', JSON.stringify({
         access_token: 'mock-access-jwt',
+        refresh_token: 'mock-refresh-jwt',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
         user: { id: 'u-login-1', email: 'user@jevexaai.com', user_metadata: { full_name: 'Maaz Ahmad' } }
       }));
-      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-login-1', email: 'user@jevexaai.com', user_metadata: { full_name: 'Maaz Ahmad' } } }));
+      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-login-1', email: 'user@jevexaai.com', user_metadata: { full_name: 'Maaz Ahmad' } }, timestamp: Date.now() }));
     `);
 
     const allRoutes = ["/", "/pricing", "/checkout", "/about", "/contact", "/security", "/privacy-policy", "/terms", "/disclaimer", "/refund-policy", "/service-delivery-policy", "/404.html"];
@@ -1211,6 +1215,8 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     await cdp.eval(`
       window.__JEVEXA_TEST_AUTH.emit('SIGNED_IN', {
         access_token: 'mock-second-jwt',
+        refresh_token: 'mock-second-refresh',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
         user: { id: 'u-second-1', email: 'second@jevexaai.com', user_metadata: { full_name: 'Second User' } }
       });
     `);
@@ -1265,6 +1271,11 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
     assert.equal(standalonePostLogout.ctaShown, true);
     assert.equal(standalonePostLogout.persistedSession, null);
     assert.equal(standalonePostLogout.sbToken, null);
+    // Poll for the delayed logout request instead of a fixed sleep, then
+    // settle briefly so a duplicate concurrent call would also be counted.
+    for (let i = 0; i < 200 && authCalls.logout - standaloneLogoutBefore < 1; i++) {
+      await new Promise(r => setTimeout(r, 25));
+    }
     await cdp.eval(`new Promise(r => setTimeout(r, 250))`);
     serverDelayMs = 0;
     assert.equal(authCalls.logout - standaloneLogoutBefore, 1, "Standalone nav-auth logout must be idempotent across concurrent calls");

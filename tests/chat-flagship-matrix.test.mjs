@@ -403,7 +403,11 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
           const dock = win.querySelector('.chat-composer-dock');
           const dockRect = dock?.getBoundingClientRect();
           const dockStyle = dock ? getComputedStyle(dock) : null;
-          const controls = ['#chatAttachButton', '#chatVoiceBtn', '#chatTierTrigger', '#chatThinkingTrigger', '#chatWebSearchBtn', '#chatSend']
+          // Current composer design: attach/web/tools live in the + menu and
+          // the engine picker sits up top on small screens, so those controls
+          // are intentionally hidden in the dock there. Only visible dock
+          // controls are layout-checked; hidden ones must exist in + menu/top.
+          const allControls = ['#chatPlusButton', '#chatAttachButton', '#chatVoiceBtn', '#chatTierTrigger', '#chatThinkingTrigger', '#chatWebSearchBtn', '#chatSend']
             .map(sel => {
               const el = document.querySelector(sel);
               if (!el) return null;
@@ -412,6 +416,12 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
               return { sel, x: Math.round(r.left), y: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), txt, clipped: r.width > 0 && el.scrollWidth > el.clientWidth + 4 };
             })
             .filter(Boolean);
+          const controls = allControls.filter(c => c.w > 0 && c.h > 0);
+          const hiddenInMenu = ['#chatAttachButton', '#chatWebSearchBtn']
+            .every(sel => document.querySelector('#chatPlusMenu ' + sel) || controls.some(c => c.sel === sel));
+          const tierReachable = controls.some(c => c.sel === '#chatTierTrigger')
+            || Boolean(document.querySelector('.chat-model-top-btn')?.getBoundingClientRect().width)
+            || Boolean(document.querySelector('[data-selector="tier"]')?.getBoundingClientRect().width);
           const overlaps = [];
           for (let i = 0; i < controls.length; i++) {
             for (let j = i + 1; j < controls.length; j++) {
@@ -427,8 +437,8 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
           const botMsg = Array.from(document.querySelectorAll('.message .msg-content')).pop();
           const botWidth = botMsg ? Math.round(botMsg.getBoundingClientRect().width) : 0;
           const sendBtn = controls.find(c => c.sel === '#chatSend');
-          const attachBtn = controls.find(c => c.sel === '#chatAttachButton');
-          const composerSingleRow = Boolean(sendBtn && attachBtn && Math.abs(sendBtn.y - attachBtn.y) <= 8);
+          const plusBtn = controls.find(c => c.sel === '#chatPlusButton');
+          const composerSingleRow = Boolean(sendBtn && plusBtn && Math.abs(sendBtn.y - plusBtn.y) <= 8);
           return {
             docOverflow: document.documentElement.scrollWidth > ${w} + 1,
             winOverflow: win.scrollWidth > ${w} + 2,
@@ -443,7 +453,9 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
             botWidth,
             tierW: controls.find(c => c.sel === '#chatTierTrigger')?.w || 0,
             thinkW: controls.find(c => c.sel === '#chatThinkingTrigger')?.w || 0,
-            clippedControls: controls.filter(c => c.clipped).map(c => c.sel + ':' + c.w)
+            clippedControls: controls.filter(c => c.clipped).map(c => c.sel + ':' + c.w),
+            hiddenInMenu,
+            tierReachable
           };
         })()`);
         report.push({ theme, w, h, ...probe });
@@ -454,6 +466,8 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
         assert.deepEqual(probe.outOfViewport, [], `${theme} ${w}x${h} controls outside viewport`);
         assert.deepEqual(probe.shortMobile, [], `${theme} ${w}x${h} mobile controls < 44px: ${probe.shortMobile.join(',')}`);
         assert.equal(probe.composerSingleRow, true, `${theme} ${w}x${h} composer controls wrapped onto multiple rows`);
+        assert.equal(probe.hiddenInMenu, true, `${theme} ${w}x${h} attach/web must be in dock or + menu`);
+        assert.equal(probe.tierReachable, true, `${theme} ${w}x${h} engine picker must be reachable (dock or top)`);
         if (w >= 2560) assert.ok(probe.botWidth <= 1050, `ultrawide reading width too wide: ${probe.botWidth}`);
 
         if (w === 320 && theme === "dark") await pageCdp.shot("matrix-320-dark.png");

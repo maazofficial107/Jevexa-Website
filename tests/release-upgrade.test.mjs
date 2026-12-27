@@ -20,11 +20,17 @@ test("Guest chat SSE opens immediately and fast-fails over when the first model 
   const originalFetch = globalThis.fetch;
   const guard = guestGuard();
   const requestedModels = [];
+  // Deterministic preflight gate (not a 100ms wall-clock race, which
+  // flakes when browser suites saturate the CPU): guest-limit stays
+  // pending until the test releases it, so SSE headers arriving first
+  // proves they are not blocked by preflight on any machine speed.
+  let releaseGuestLimit;
+  const guestLimitGate = new Promise(resolve => { releaseGuestLimit = resolve; });
   globalThis.fetch = async (input, options = {}) => {
     if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname.endsWith("/jevexa_guest_limit")) {
-      await new Promise(resolve => setTimeout(resolve, 120));
+      await guestLimitGate;
     }
     const guarded = guard(url, options);
     if (guarded) return guarded;
@@ -59,8 +65,9 @@ test("Guest chat SSE opens immediately and fast-fails over when the first model 
     const responsePromise = worker.fetch(request, { ...baseEnv, ...verification, GROQ_API_KEY: "unit-groq" });
     const response = await Promise.race([
       responsePromise,
-      new Promise((_, reject) => setTimeout(() => reject(new Error("SSE headers were blocked by guest preflight")), 100))
+      new Promise((_, reject) => setTimeout(() => reject(new Error("SSE headers were blocked by guest preflight")), 5000))
     ]);
+    releaseGuestLimit();
     assert.equal(response.status, 200);
     assert.match(response.headers.get("Content-Type"), /text\/event-stream/);
     assert.equal(response.headers.get("Cache-Control"), "no-cache, no-transform");

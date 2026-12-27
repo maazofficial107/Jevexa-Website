@@ -364,6 +364,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
       let widgetSeq = 0;
       let tokenSeq = 0;
       let storedOpts = null;
+      let generation = 0;
       window.__tsEvents = { renders: 0, resets: 0, executes: 0, removes: 0, openedInteractively: 0, mode: 'passive' };
       window.turnstile = {
         render(mount, opts) {
@@ -371,15 +372,29 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
           window.__tsEvents.execution = opts.execution;
           window.__tsEvents.appearance = opts.appearance;
           storedOpts = opts;
+          if (opts.execution === 'render') {
+            // Visible managed widget auto-runs on render (real Turnstile);
+            // simulate the user completing it and receiving a token.
+            window.__tsEvents.visibleRenders = (window.__tsEvents.visibleRenders || 0) + 1;
+            const current = ++tokenSeq;
+            const gen = generation;
+            setTimeout(() => {
+              if (gen !== generation) return;
+              opts.callback('fresh-tok-' + current);
+            }, window.__tsEvents.delayMs || 15);
+          }
           return 'persistent-w-' + (++widgetSeq);
         },
         reset() {
           window.__tsEvents.resets++;
+          generation++;
         },
         execute() {
           window.__tsEvents.executes++;
           const current = ++tokenSeq;
+          const gen = generation;
           setTimeout(() => {
+            if (gen !== generation) return; // reset/remove cancels pending execute
             const dlg = document.getElementById('jevexaTurnstileDialog');
             if (window.__tsEvents.mode === 'interactive') {
               storedOpts['before-interactive-callback']?.();
@@ -397,6 +412,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
         },
         remove() {
           window.__tsEvents.removes++;
+          generation++;
         }
       };
     })()`);
@@ -412,9 +428,21 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
     assert.deepEqual(prewarmState, { active: false, renders: 1, executes: 1 },
       "Background prewarm caches a silent single-use token ready for 0ms send");
 
-    // 1. Open chat workspace & verify live pre-send composer estimate updates cleanly
+    // 1. Open chat workspace & verify live pre-send composer estimate updates cleanly.
+    // Chat JS/CSS lazy-load on first chat intent, so wait for the estimate
+    // to initialise (and the send handler to exist) before reading it.
+    await cdp.eval(`window.openExactServiceWorkspace('ai-chatbot', true)`);
+    await cdp.eval(`new Promise((r, rej) => {
+      const deadline = Date.now() + 8000;
+      const tick = () => {
+        const el = document.getElementById('chatCreditEstimate');
+        if (window.JEVEXA_CHAT_ASSETS_READY?.() && /Draft estimate/.test(el?.textContent || '')) return r();
+        if (Date.now() > deadline) return rej(new Error('Chat assets/estimate timeout: ' + (el?.textContent || '')));
+        setTimeout(tick, 25);
+      };
+      tick();
+    })`);
     const estCheck = await cdp.eval(`(() => {
-      window.openExactServiceWorkspace('ai-chatbot', true);
       const estEl = document.getElementById('chatCreditEstimate');
       const shortEst = estEl?.textContent?.trim() || '';
       const inp = document.getElementById('chatInput');
@@ -482,6 +510,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
 
     // 3. Trigger genuine interactive challenge via before-interactive-callback -> opens modal, then closes on completion
     const interactiveRes = await cdp.eval(`(async () => {
+      window.JEVEXA_RESET_TURNSTILE();
       window.__tsEvents.mode = 'interactive';
       const tok = await window.JEVEXA_REQUEST_TURNSTILE('chat');
       const dlg = document.getElementById('jevexaTurnstileDialog');
@@ -495,18 +524,37 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
     assert.equal(interactiveRes.openedInteractively, 1);
     assert.equal(interactiveRes.closedAfter, true);
 
-    // 4. Expired callback rejects cleanly, resets widget, never leaks token to storage, then recovers on passive mode
+    // 4. Expired invisible check escalates to the visible completable
+    // check (round 4: never a dead-end), completes, closes, never leaks
+    // a token to storage, then passive mode recovers cleanly.
     const recoveryRes = await cdp.eval(`(async () => {
+      window.JEVEXA_RESET_TURNSTILE();
+      const deadline = Date.now() + 5000;
+      while (window.JEVEXA_IS_TURNSTILE_ACTIVE() && Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 25));
+      }
       window.__tsEvents.mode = 'expire';
-      let expiredRejected = false;
-      try { await window.JEVEXA_REQUEST_TURNSTILE('chat'); } catch (e) { expiredRejected = /expired/i.test(e.message); }
+      const visibleBefore = window.__tsEvents.visibleRenders || 0;
+      const tok = await window.JEVEXA_REQUEST_TURNSTILE('chat');
+      const dlg = document.getElementById('jevexaTurnstileDialog');
+      const closedAfter = !dlg.open && dlg.classList.contains('is-turnstile-stealth');
       window.__tsEvents.mode = 'passive';
+      window.JEVEXA_RESET_TURNSTILE();
       const nextTok = await window.JEVEXA_REQUEST_TURNSTILE('chat');
       const storageDump = JSON.stringify(localStorage) + JSON.stringify(sessionStorage);
-      return { expiredRejected, nextTok, tokenLeaked: storageDump.includes('fresh-tok-') };
+      return {
+        tok,
+        visibleRenders: (window.__tsEvents.visibleRenders || 0) - visibleBefore,
+        closedAfter,
+        nextTok,
+        tokenLeaked: storageDump.includes('fresh-tok-')
+      };
     })()`);
-    assert.equal(recoveryRes.expiredRejected, true);
+    assert.match(recoveryRes.tok, /^fresh-tok-\d+$/, "Expired invisible check must complete via visible escalation, not dead-end");
+    assert.equal(recoveryRes.visibleRenders, 1, "Expiry must escalate to exactly one visible widget");
+    assert.equal(recoveryRes.closedAfter, true);
     assert.match(recoveryRes.nextTok, /^fresh-tok-\d+$/);
+    assert.notEqual(recoveryRes.nextTok, recoveryRes.tok, "Each turn gets a fresh single-use token");
     assert.equal(recoveryRes.tokenLeaked, false);
   } finally {
     cdp.close();

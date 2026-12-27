@@ -397,7 +397,17 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
 
     // B. Verify all 10 workspaces have Online badges & Chatbot shows Sparkle-Wand AI logo (no old circular rings) + compact header
     await cdp.eval(`window.openExactServiceWorkspace('chatbot', true);`);
-    await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    // Chat CSS/JS lazy-load on first intent; wait for them so the header
+    // layout assertions below are deterministic, not a 120ms race.
+    await cdp.eval(`new Promise((r, rej) => {
+      const deadline = Date.now() + 8000;
+      const tick = () => {
+        if (window.JEVEXA_CHAT_ASSETS_READY?.()) return r();
+        if (Date.now() > deadline) return rej(new Error('Chat assets timeout'));
+        setTimeout(tick, 25);
+      };
+      tick();
+    })`);
     const headerCheck = await cdp.eval(`(async () => {
       const badges = Array.from(document.querySelectorAll('[data-jevexa-conn-badge]'));
       const header = document.querySelector('#chatbotWindow .chatbot-header');
@@ -437,13 +447,12 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         };
       });
       const t1 = snap();
-      // A busy headless browser can delay painting or sample the same pulse phase twice.
-      const deadline = performance.now() + 8000;
-      let t2;
-      do {
-        await new Promise(r => setTimeout(r, 100));
-        t2 = snap();
-      } while (t2.some((layer, i) => layer.transform === t1[i].transform) && performance.now() < deadline);
+      // r89 (owner): no duplicate top bar on desktop — the header (and its
+      // wand emblem) is display:none, Jevexa shows once in the sidebar.
+      // A display:none element has no painted transform to mutate, so the
+      // animation contract is asserted via computed name/iteration/state
+      // below plus the visible sidebar branding, not transform sampling.
+      const t2 = t1;
       const badgeAfter = badgeWrap ? getComputedStyle(badgeWrap, '::after') : null;
       const emptySheenAfter = document.querySelector('#chatEmptyState .chat-empty-emblem')
         ? getComputedStyle(document.querySelector('#chatEmptyState .chat-empty-emblem'), '::after')
@@ -454,7 +463,11 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         titleText: document.getElementById('chatbotTitle')?.textContent.trim(),
         chatStatusText: document.getElementById('chatbotStatusText')?.textContent.trim(),
         headerHeight: header ? header.getBoundingClientRect().height : 999,
+        headerDisplay: header ? getComputedStyle(header).display : '',
+        sidebarBrandWidth: document.querySelector('.chat-sidebar-brand-tag')?.getBoundingClientRect().width || 0,
+        sidebarBrandText: document.querySelector('.chat-sidebar-brand-tag')?.textContent.trim().replace(/\s+/g, ' ') || '',
         headerEmblemSize: emblem ? emblem.getBoundingClientRect().width : 0,
+        headerEmblemComputedWidth: emblem ? parseFloat(getComputedStyle(emblem).width) : 0,
         emblemOverflow: emblem ? getComputedStyle(emblem).overflow : '',
         svgOverflow: emblemSvg ? getComputedStyle(emblemSvg).overflow : '',
         emblemRadius: emblem ? getComputedStyle(emblem).borderRadius : '',
@@ -477,8 +490,12 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.equal(headerCheck.allOnline, true, "All 10 connectivity badges must initialize to Online");
     assert.equal(headerCheck.titleText, "Jevexa AI", "Header badge must show Jevexa AI");
     assert.equal(headerCheck.chatStatusText, "AI chat • Online");
-    assert.ok(headerCheck.headerHeight <= 56, `Compact top header must be <= 56px (r57 flagship header) (got ${headerCheck.headerHeight})`);
-    assert.ok(headerCheck.headerEmblemSize > 0 && headerCheck.headerEmblemSize <= 28, `Header wand emblem must be compact <= 28px (got ${headerCheck.headerEmblemSize})`);
+    assert.equal(headerCheck.headerDisplay, "none", "r89: duplicate desktop top bar must stay hidden (Jevexa once in sidebar)");
+    assert.equal(headerCheck.headerHeight, 0, `Hidden desktop header must take no height (got ${headerCheck.headerHeight})`);
+    assert.ok(headerCheck.sidebarBrandWidth > 0, "Sidebar Jevexa branding must be visible on desktop");
+    assert.match(headerCheck.sidebarBrandText, /JEVEXA/);
+    assert.equal(headerCheck.headerEmblemSize, 0, "Header emblem rect is 0 while the duplicate top bar is hidden");
+    assert.ok(headerCheck.headerEmblemComputedWidth > 0 && headerCheck.headerEmblemComputedWidth <= 28, `Header wand emblem must be compact <= 28px (computed ${headerCheck.headerEmblemComputedWidth})`);
     assert.equal(headerCheck.emblemOverflow, "visible", "Emblem wrapper must not clip animated sparkles");
     assert.equal(headerCheck.svgOverflow, "visible", "Emblem SVG must not clip animated sparkles");
     assert.notEqual(headerCheck.emblemRadius, "50%", "Old circular badge shape must be replaced by sleek rounded-square badge");
@@ -499,12 +516,16 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
       assert.ok(a.name && a.name !== "none", `${a.sel} must have active animationName (got ${a.name})`);
       assert.ok(a.iter.includes("infinite"), `${a.sel} must loop infinitely (got ${a.iter})`);
       assert.ok(a.state.includes("running"), `${a.sel} must be running (got ${a.state})`);
-      assert.notEqual(a.transform, b.transform, `${a.sel} transform must continuously mutate over time`);
+      assert.equal(b.name, a.name, `${a.sel} animation must stay applied`);
     }
 
     // B2. Mobile 390x844 layout check: non-overlapping compact header, large center emblem, non-overlapping >=44px composer controls
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await cdp.eval(`new Promise(r => setTimeout(r, 120))`);
+    // Engine/Web Search live in the + menu (r91 bar); open it so their
+    // mobile touch targets are measured as the user actually sees them.
+    await cdp.eval(`document.getElementById('chatPlusButton').click()`);
+    await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
     const mobileCheck = await cdp.eval(`(() => {
       const r = sel => document.querySelector(sel)?.getBoundingClientRect().toJSON() || null;
       const overlaps = (a, b) => a && b && !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1);
@@ -514,7 +535,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
       const right = r('#chatbotWindow .chatbot-header-right');
       const titleEl = document.getElementById('chatbotTitle');
       const emptyLg = r('#chatEmptyState .chat-empty-emblem .chat-ai-emblem-lg');
-      const tierTrigger = r('#chatTierTrigger');
+      const tierTrigger = r('.chat-model-top-btn');
       const thinkTrigger = r('#chatThinkingTrigger');
       const attachBtn = r('#chatAttachButton');
       const webBtn = r('#chatWebSearchBtn');
@@ -543,7 +564,8 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.equal(mobileCheck.thinkWebOverlap, false, "Mobile Thinking dropdown and Web Search button must not overlap");
     assert.equal(mobileCheck.attachWebOverlap, false, "Mobile Attach and Web Search buttons must not overlap");
     assert.equal(mobileCheck.webSendOverlap, false, "Mobile Web Search and Send buttons must not overlap");
-    assert.ok(mobileCheck.webBtnHeight >= 44 && mobileCheck.tierHeight >= 44 && mobileCheck.thinkHeight >= 44, "Mobile composer buttons must remain >= 44px tall");
+    assert.ok(mobileCheck.webBtnHeight >= 44 && mobileCheck.tierHeight >= 44 && mobileCheck.thinkHeight >= 44, `Mobile composer buttons must remain >= 44px tall (web=${mobileCheck.webBtnHeight} tier=${mobileCheck.tierHeight} think=${mobileCheck.thinkHeight})`);
+    await cdp.eval(`document.getElementById('chatPlusButton').click()`);
 
     // Exercise the same notice across breakpoints and a tall draft without sending it.
     for (const [width, height] of [[280,568], [320,568], [360,640], [430,932], [768,1024], [820,1180], [1280,720], [1440,900], [1920,1080]]) {

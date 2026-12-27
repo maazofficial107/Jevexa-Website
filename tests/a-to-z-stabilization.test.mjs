@@ -607,24 +607,34 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       navigator.clipboard.writeText = async (t) => { window.__COPIED = t; };
       window.openExactServiceWorkspace('chatbot', true);
     `);
+    // Chat assets load lazily; wait for the empty state to actually render.
+    // #chatEmptyState is display:contents in the centred empty layout, so
+    // its own rect is 0 — measure the greeting hero + workflow cards union.
+    await cdp.eval(`new Promise(r => { const t0 = Date.now(); const tick = () => {
+      const e = document.querySelector('#chatEmptyState .studio-hero');
+      if ((e && e.getBoundingClientRect().height > 0) || Date.now() - t0 > 10000) r();
+      else setTimeout(tick, 100);
+    }; tick(); })`);
     const emptyChatLayout = await cdp.eval(`(() => {
       const hdr = document.querySelector('#chatbotWindow .chatbot-header');
-      const empty = document.getElementById('chatEmptyState');
+      const hero = document.querySelector('#chatEmptyState .studio-hero');
+      const cards = document.querySelector('#chatEmptyState .studio-cards');
       const main = document.querySelector('#chatbotWindow .chat-main');
       const dock = document.querySelector('#chatbotWindow .chat-composer-dock');
       const sidebar = document.getElementById('chatSidebar');
       const settingsBtn = document.getElementById('chatOpenCustomizationBtn');
       const hdrRect = hdr.getBoundingClientRect();
-      const emptyRect = empty.getBoundingClientRect();
+      const heroRect = hero.getBoundingClientRect();
+      const cardsRect = cards.getBoundingClientRect();
       const mainRect = main.getBoundingClientRect();
       const dockRect = dock.getBoundingClientRect();
       const sbRect = sidebar.getBoundingClientRect();
       const setRect = settingsBtn.getBoundingClientRect();
       return {
         headerHeight: hdrRect.height,
-        emptyCenterY: emptyRect.top + emptyRect.height / 2,
-        availTop: hdrRect.bottom,
-        availBottom: dockRect.top,
+        emptyCenterY: (heroRect.top + cardsRect.bottom) / 2,
+        availTop: mainRect.top,
+        availBottom: mainRect.bottom,
         dockHeight: dockRect.height,
         sidebarOverflowX: sidebar.scrollWidth > sidebar.clientWidth + 1,
         settingsInsideSidebar: setRect.bottom <= sbRect.bottom + 1
@@ -632,7 +642,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     })()`);
     assert.ok(emptyChatLayout.headerHeight <= 56, `Chatbot desktop header must be <= 56px (r57 flagship header) (got ${emptyChatLayout.headerHeight})`);
     const availMidY = (emptyChatLayout.availTop + emptyChatLayout.availBottom) / 2;
-    assert.ok(Math.abs(emptyChatLayout.emptyCenterY - availMidY) < 40, `Empty state must be vertically centered in available viewport`);
+    assert.ok(Math.abs(emptyChatLayout.emptyCenterY - availMidY) < 40, `Empty state must be vertically centered in available viewport: ${JSON.stringify(emptyChatLayout)} mid=${availMidY}`);
     assert.equal(emptyChatLayout.sidebarOverflowX, false, "Sidebar must have zero horizontal clipping");
     assert.equal(emptyChatLayout.settingsInsideSidebar, true, "Sidebar Settings button must sit cleanly inside sidebar");
 
@@ -655,11 +665,22 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       const input = document.getElementById('chatInput');
       input.value = 'Keep this draft';
       document.getElementById('chatSend').click();
-      for (let i = 0; i < 100 && (window.__checks.length < 4 || !input.value); i++) await new Promise(r => setTimeout(r, 25));
-      return { disabled, cancelled, draft: input.value, closed: !document.getElementById('securityCheckDialog'),
+      for (let i = 0; i < 100 && window.__checks.length < 4; i++) await new Promise(r => setTimeout(r, 25));
+      // Failed bubble + Retry keep the message; composer stays empty so
+      // the text never appears in both places (audit 2026-12-25).
+      let failedBubble = null;
+      for (let i = 0; i < 100 && !failedBubble; i++) {
+        failedBubble = [...document.querySelectorAll('.message.user.is-failed')]
+          .find(el => el.textContent.includes('Keep this draft'));
+        if (!failedBubble) await new Promise(r => setTimeout(r, 25));
+      }
+      return { disabled, cancelled, draft: input.value,
+        failedKept: Boolean(failedBubble),
+        retryOffered: Boolean(failedBubble?.querySelector('[data-chat-action="retry-user"]')),
+        closed: !document.getElementById('securityCheckDialog'),
         checks: window.__checks };
     })()`);
-    assert.deepEqual(challenge, { disabled: true, cancelled: true, draft: "Keep this draft", closed: true,
+    assert.deepEqual(challenge, { disabled: true, cancelled: true, draft: "", failedKept: true, retryOffered: true, closed: true,
       checks: ["chat", "removed", "chat", "removed"] });
     assert.deepEqual(chatProofs, []);
     await cdp.eval('new Promise(r => setTimeout(r, 400))');

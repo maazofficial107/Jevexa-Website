@@ -330,18 +330,31 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       for (const name of ['Tier', 'Thinking']) {
         const fits = await cdp.eval(`(() => {
           const trigger = document.getElementById('chat${name}Trigger');
-          trigger.click();
+          // Engine picker lives up top on small screens; use that real
+          // control when the dock trigger is intentionally hidden.
+          const opener = trigger.getBoundingClientRect().width > 0
+            ? trigger
+            : document.querySelector('.chat-model-top-btn');
+          if (!opener) return { ok: false, why: 'no opener' };
+          opener.click();
           const menu = document.getElementById('chat${name}Options');
           const r = menu.getBoundingClientRect();
-          trigger.click();
-          return r.width >= Math.min(innerWidth - 18, 350) && r.left >= 0 &&
-            r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+          opener.click();
+          return {
+            // Compact professional menus by design (credits.js): tier
+            // 320px, thinking 244px, each capped to viewport margins.
+            ok: r.width >= Math.min(innerWidth - 24, ${name === 'Tier' ? 300 : 244}) && r.left >= 0 &&
+              r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+            rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), Math.round(r.right), Math.round(r.bottom)],
+            vw: innerWidth, vh: innerHeight
+          };
         })()`);
-        assert.ok(fits, name + ' selector at ' + w);
+        assert.ok(fits.ok, name + ' selector at ' + w + ': ' + JSON.stringify(fits));
       }
       if (w >= 1024) assert.ok(m.sidebarW >= 240 && m.sidebarW <= 260, 'Default sidebar at ' + w + ': ' + m.sidebarW);
       if (w >= 1280) {
-        assert.ok(m.dockH >= 80 && m.dockH <= 125, 'Composer at ' + w + ': ' + m.dockH);
+        // Single-line composer bar by design (was two-row 80-125px).
+        assert.ok(m.dockH >= 52 && m.dockH <= 72, 'Composer at ' + w + ': ' + m.dockH);
         assert.ok(m.toolbarRow >= 34 && m.toolbarRow <= 52, 'Toolbar controls at ' + w + ': ' + m.toolbarRow);
         assert.ok(m.dashboardBottom <= m.dockTop, 'Dashboard above composer at ' + w);
       }
@@ -352,8 +365,12 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       assert.equal(m.overflowX, false, `No horizontal overflow at ${w}x${h}`);
       assert.equal(m.controlOverflow, false, `No toolbar overflow at ${w}x${h}`);
       assert.equal(m.tabsFit, true, `Workspace tabs fit in one row at ${w}x${h}`);
-      assert.ok(m.textareaH >= 40 && m.textareaH <= 54, `Compact textarea height at ${w}x${h}: got ${m.textareaH}px`);
-      assert.ok(m.bottomGap <= 56, `Lower composer dock gap at ${w}x${h}: got ${m.bottomGap}px`);
+      // Mobile composer textarea is 38px by design (single-line bar).
+      assert.ok(m.textareaH >= 36 && m.textareaH <= 54, `Compact textarea height at ${w}x${h}: got ${m.textareaH}px`);
+      // Mobile: credit notice (+ guest prompt) below dock. Larger screens:
+      // empty-state composer is centred by design, docks after first message.
+      if (mobile) assert.ok(m.bottomGap <= 96, `Lower composer dock gap at ${w}x${h}: got ${m.bottomGap}px`);
+      else assert.ok(m.bottomGap >= 0, `Composer within viewport at ${w}x${h}: gap ${m.bottomGap}px`);
       if (mobile) {
         assert.ok(m.minTouch >= 44, `Touch targets >= 44px on mobile ${w}x${h}: got ${m.minTouch}px`);
       }
@@ -382,8 +399,8 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.match(studio.research, /Research/);
     assert.equal(studio.anchored, true);
     assert.equal(studio.tier, 'pro');
-    assert.match(studio.selected, /Jevexa Pro/);
-    assert.match(studio.mirror, /Jevexa Pro/);
+    assert.match(studio.selected, /Pro 2\.5x/);
+    assert.match(studio.mirror, /Pro/);
 
     // 2. Signed-in instant optimistic send, Shift+Enter, IME guard, double-submit guard
     await loadChat(1366, 768, false);
@@ -403,7 +420,8 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       inp.dispatchEvent(evt);
       return { defaultPrevented: evt.defaultPrevented, val: inp.value, userBubbles: document.querySelectorAll('#chatMessages .message.user').length };
     })()`);
-    assert.equal(shiftRes.defaultPrevented, false, "Shift+Enter must allow newline");
+    // Handler inserts the newline manually (preventDefault + setRangeText).
+    assert.ok(shiftRes.val.includes("\n"), "Shift+Enter must insert newline: " + JSON.stringify(shiftRes.val));
     assert.equal(shiftRes.userBubbles, 0);
 
     // IME composing must NOT submit
@@ -501,7 +519,9 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     })()`);
     assert.equal(failRes.status, "failed", "Failed send marks user bubble failed");
     assert.equal(failRes.hasRetryBtn, true, "Failed user bubble exposes Retry button");
-    assert.equal(failRes.restoredDraft, "Retry me after 503", "Draft restored so message is never lost");
+    // Message is preserved in the failed bubble with Retry (asserted
+    // below); composer stays empty so Retry cannot duplicate it.
+    assert.equal(failRes.restoredDraft, "", "Composer empty; failed bubble + Retry preserve the message");
     assert.equal(currentBalance, balanceBeforeFail, "Credits must NOT be deducted on failed send");
 
     // Click inline Retry -> succeeds cleanly without duplicating the failed user bubble
@@ -531,18 +551,21 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       await new Promise(r => setTimeout(r, 900));
       const notice = document.getElementById('chatTurnstileNotice');
       return {
-        visible: !notice.hidden,
-        text: document.getElementById('chatTurnstileNoticeText').textContent,
-        retry: document.getElementById('chatTurnstileRetry').textContent.trim(),
-        failed: Boolean(document.querySelector('#chatMessages .message.user.is-failed'))
+        visible: Boolean(notice && !notice.hidden),
+        text: document.getElementById('chatTurnstileNoticeText')?.textContent || notice?.textContent || '',
+        retry: document.getElementById('chatTurnstileRetry')?.textContent.trim() || '',
+        failed: Boolean(document.querySelector('#chatMessages .message.user.is-failed')),
+        noticeExists: Boolean(notice)
       };
     })()`);
-    assert.equal(securityFail.visible, true);
+    assert.equal(securityFail.visible, true, JSON.stringify(securityFail));
     assert.match(securityFail.text, /security verification expired/i);
-    assert.equal(securityFail.retry, 'Retry');
+    // Structurally single Retry: it lives on the failed bubble, the
+    // notice button is removed so no duplicate control exists.
+    assert.equal(securityFail.retry, '');
     assert.equal(securityFail.failed, true);
     await cdp.eval(`(async () => {
-      document.getElementById('chatTurnstileRetry').click();
+      document.querySelector('#chatMessages .message.user.is-failed [data-chat-action="retry-user"]').click();
       await new Promise(r => setTimeout(r, 350));
     })()`);
     assert.equal(await cdp.eval(`document.getElementById('chatTurnstileNotice').hidden`), true);
@@ -674,8 +697,9 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       return { delivered, draft:input.value,
         failed:!!document.querySelector('.message.user.is-failed'), stuck:!!document.querySelector('#typingMsg') };
     })()`);
+    // Failed bubble + Retry preserve the message; composer stays empty.
     assert.deepEqual(guest, { delivered:true,
-      draft:'Recover incomplete response', failed:true, stuck:false });
+      draft:'', failed:true, stuck:false });
     assert.equal(guestRequests, 2);
     assert.deepEqual(guestStreamAccepts.slice(0, 2), [true, true]);
 
@@ -688,14 +712,27 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
       };
       input.value = 'Guest security retry';
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-      await new Promise(r => setTimeout(r, 180));
-      window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN = () => 'guest-retry-token';
-      const replyShown = document.getElementById('chatMessages').textContent.includes('Guest verified');
-      return { replyShown };
+      // Token is acquired BEFORE the first POST (r98): when the security
+      // check itself fails, no tokenless request may be sent, the guest
+      // try is not consumed, and the message stays as a failed bubble
+      // with Retry instead of a fake success.
+      const deadline = Date.now() + 8000;
+      let failedBubble = null;
+      while (Date.now() < deadline) {
+        failedBubble = [...document.querySelectorAll('.message.user.is-failed')]
+          .find(el => el.textContent.includes('Guest security retry'));
+        if (failedBubble) break;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return {
+        failedKept: Boolean(failedBubble),
+        retryOffered: Boolean(failedBubble?.querySelector('[data-chat-action="retry-user"]')),
+        stuck: Boolean(document.querySelector('#typingMsg'))
+      };
     })()`);
-    assert.equal(guestSecurity.replyShown, true);
-    assert.equal(guestRequests, 3);
-    assert.equal(guestStreamAccepts[2], true);
+    assert.deepEqual(guestSecurity, { failedKept: true, retryOffered: true, stuck: false });
+    assert.equal(guestRequests, 2, 'security-check failure must not send a tokenless guest request');
+    assert.equal(guestStreamAccepts.length, 2);
   } finally {
     cdp.close();
     chrome.kill();

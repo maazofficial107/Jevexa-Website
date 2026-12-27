@@ -249,7 +249,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
   }
 });
 
-test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Clipboard Toast across Services, Mobile Wrap", async (t) => {
+test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /checkout, Clipboard Toast across Services, Mobile Wrap", async (t) => {
   const browserBin = findBrowserExecutable();
   if (!browserBin) {
     t.skip("No Chromium/Edge executable available for headless CDP verification");
@@ -370,7 +370,7 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Cli
     await cdp.send("Page.navigate", { url: baseUrl });
     await cdp.eval(`new Promise(r => { if (document.readyState === 'complete') r(); else window.addEventListener('load', r, { once: true }); })`);
 
-    // Open Chatbot and click Web Search on Free plan -> must immediately open Upgrade Modal linking to /pricing
+    // Open Chatbot and click Web Search on Free plan -> must immediately open Upgrade Modal linking straight to /checkout for the required plan
     await cdp.eval(`document.getElementById('chatbotToggle').click()`);
     await cdp.eval(`new Promise(r => setTimeout(r, 150))`);
     await cdp.eval(`document.getElementById('chatWebSearchBtn').click()`);
@@ -385,7 +385,7 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Cli
     assert.equal(modal1.hidden, false);
     assert.equal(modal1.isOpen, true);
     assert.equal(modal1.plan, "pro");
-    assert.match(modal1.href, /^\/pricing\?plan=pro/);
+    assert.equal(modal1.href, '/checkout?plan=pro&cycle=monthly');
     assert.match(modal1.msg, /Pro \(\$15\/mo/);
 
     // Verify rapid close -> immediate reopen is NOT hidden by stale closeTimer
@@ -460,9 +460,13 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Cli
       assert.equal(copyRes.toastShow, true, `${btnId} must trigger visible floating toast`);
     }
 
-    // Check Mobile 390x844 Web Search button hitbox & zero horizontal overflow
+    // Check Mobile 390x844 Web Search button hitbox & zero horizontal overflow.
+    // Web Search lives in the + menu (r91 bar: + | Ask | reasoning | mic | send),
+    // so open the menu first, then measure its touch target.
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await cdp.eval(`new Promise(r => setTimeout(r, 150))`);
+    await cdp.eval(`document.getElementById('chatPlusButton').click()`);
+    await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
     const mobileWebCheck = await cdp.eval(`(() => {
       const btn = document.getElementById('chatWebSearchBtn');
       const r = btn.getBoundingClientRect();
@@ -478,7 +482,7 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Cli
     assert.ok(mobileWebCheck.rightEdge <= mobileWebCheck.vw + 1, "Mobile Web Search button must stay inside viewport");
     assert.equal(mobileWebCheck.docOverflow, false);
 
-    // Check clicking #upgradeModalPlans navigates to /pricing?plan=pro
+    // Check clicking #upgradeModalPlans navigates to /checkout?plan=pro&cycle=monthly
     await cdp.eval(`document.getElementById('chatWebSearchBtn').click()`);
     await cdp.eval(`new Promise(r => setTimeout(r, 60))`);
     await Promise.all([
@@ -486,7 +490,7 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /pricing, Cli
       new Promise(r => setTimeout(r, 700))
     ]);
     const finalHref = await cdp.eval(`window.location.pathname + window.location.search`);
-    assert.equal(finalHref, "/pricing?plan=pro");
+    assert.equal(finalHref, "/checkout?plan=pro&cycle=monthly");
   } finally {
     cdp?.close();
     proc.kill();

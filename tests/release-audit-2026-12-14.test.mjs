@@ -555,11 +555,13 @@ test("#6, #8 & #26 E2E (Headless Chrome): Back to Studio clears overlays, hero n
         for (const width of [375, 1280]) {
           await send("Emulation.setDeviceMetricsOverride", { width, height: 840, deviceScaleFactor: 1, mobile: width === 375 });
           await evalJs('new Promise(r => setTimeout(r, 350))');
-          for (const id of ["chatTierTrigger", "chatThinkingTrigger", "chatTierTrigger"]) {
-            const opened = await evalJs('(() => { const el = document.getElementById("' + id + '"); const b = el.getBoundingClientRect(); if (!el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))) return "covered"; el.click(); return el.getAttribute("aria-expanded"); })()');
-            assert.equal(opened, "true", id + " at " + width + " was " + opened);
+          // Engine picker is the top model button; reasoning (Instant)
+          // stays in the composer bar. Both must be uncovered + open.
+          for (const sel of [".chat-model-top-btn", "#chatThinkingTrigger", ".chat-model-top-btn"]) {
+            const opened = await evalJs('(() => { const el = document.querySelector("' + sel + '"); if (!el) return "missing"; const b = el.getBoundingClientRect(); if (!b.width || !el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))) return "covered"; el.click(); return ("' + sel + '" === ".chat-model-top-btn" ? document.getElementById("chatTierTrigger") : el).getAttribute("aria-expanded"); })()');
+            assert.equal(opened, "true", sel + " at " + width + " was " + opened);
           }
-          await evalJs('document.getElementById("chatTierTrigger").click()');
+          await evalJs('document.querySelector(".chat-model-top-btn").click()');
         }
       }
     }

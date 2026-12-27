@@ -785,11 +785,18 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     let quotaShown = false;
     for (let attempt = 0; attempt < 30 && !quotaShown; attempt++) {
       await new Promise(r => setTimeout(r, 100));
-      quotaShown = await cdp.eval(`document.getElementById('chatMessages').textContent.includes('no available quota')
-        && document.getElementById('chatInput').value === '/image blue sky'
-        && document.getElementById('creditsCount').textContent === '97'`);
+      // Failed bubble + Retry keep the prompt; composer stays empty so
+      // the text never appears in both places (audit 2026-12-25).
+      quotaShown = await cdp.eval(`(() => {
+        const failed = [...document.querySelectorAll('.message.user.is-failed')]
+          .find(el => el.textContent.includes('/image blue sky'));
+        return document.getElementById('chatMessages').textContent.includes('no available quota')
+          && Boolean(failed?.querySelector('[data-chat-action="retry-user"]'))
+          && document.getElementById('chatInput').value === ''
+          && document.getElementById('creditsCount').textContent === '97';
+      })()`);
     }
-    assert.ok(quotaShown, "Show the permanent quota message, restore the prompt and preserve the balance");
+    assert.ok(quotaShown, "Show the permanent quota message, keep the prompt in the failed bubble and preserve the balance");
 
     const disabled = await cdp.eval(`(() => {
       window.JEVEXA_SUPABASE_CONFIG.imageGenerationEnabled = false;

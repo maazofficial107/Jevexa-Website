@@ -7284,6 +7284,8 @@ const JEVEXA_PLANS = {
         switch (key) {
             case '01':
             case 'chatbot':
+            case 'ai-chatbot':
+            case 'ai-chat':
             case 'chat':
                 openChatWorkspace(pushState);
                 break;

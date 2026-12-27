@@ -4089,6 +4089,8 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
  #chatbotWindow .chat-history-view-all{min-height:44px}
  #chatbotWindow .chat-history-view-all{display:inline-flex;align-items:center;padding:6px 10px}
  #chatbotWindow #chatSignInButton{min-height:44px!important;height:44px!important}
+ #chatbotWindow .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton){min-height:44px!important}
+ #chatbotWindow .chat-select-trigger{min-height:44px!important;height:44px!important}
 }
 @media(max-width:430px){
  #chatbotWindow .chat-composer-dock{gap:1px!important;padding:6px!important}

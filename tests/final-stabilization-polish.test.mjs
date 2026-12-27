@@ -312,9 +312,11 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     await cdp.eval(`
       localStorage.setItem('sb-test-auth-token', JSON.stringify({
         access_token: 'mock-jwt',
+        refresh_token: 'test-refresh-token',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
         user: { id: 'u-1', email: 'founder@jevexaai.com', user_metadata: { full_name: 'Maaz' } }
       }));
-      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-1', email: 'founder@jevexaai.com' } }));
+      localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: { id: 'u-1', email: 'founder@jevexaai.com' }, timestamp: Date.now() }));
       window.JEVEXA_NAV_AUTH.refresh();
     `);
     await cdp.eval(`new Promise(r => {
@@ -389,11 +391,24 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
       proText: document.querySelector('.js-plan-trigger[data-plan="pro"]')?.textContent?.trim()
     })`);
     assert.equal(activePricing.proDisabled, false);
-    assert.match(activePricing.proText, /Upgrade to Pro/);
+    assert.equal(activePricing.proText, 'Choose Pro — $15/mo');
 
     assert.equal(await cdp.eval("document.querySelectorAll('[data-boost]').length"), 3);
+    // r98n: mini is absent from config.boostPacks, but with card checkout
+    // on that is not proof of unavailability — the click must reach
+    // checkout (750 credits / $5), which resolves packs server-side.
     await cdp.eval("document.querySelector('[data-boost=mini]').click()");
-    assert.match(await cdp.eval("document.querySelector('.boost-toast').textContent"), /not available for purchase right now/);
+    await cdp.eval(`new Promise((r, rej) => {
+      const deadline = Date.now() + 8000;
+      const tick = () => {
+        if (location.pathname + location.search === '/checkout?pack=mini'
+          && document.getElementById('summaryCredits')?.textContent === '750 credits') return r();
+        if (Date.now() > deadline) return rej(new Error('Boost checkout timeout: ' + location.pathname + location.search));
+        setTimeout(tick, 25);
+      };
+      tick();
+    })`);
+    assert.equal(await cdp.eval("document.getElementById('summaryTotalPrice').textContent"), "$5.00");
     await goto(baseUrl + "/checkout?pack=standard");
     assert.equal(await cdp.eval("document.getElementById('summaryCredits').textContent"), "2,000 credits");
     assert.equal(await cdp.eval("document.getElementById('summaryTotalPrice').textContent"), "$10.00");

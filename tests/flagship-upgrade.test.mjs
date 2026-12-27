@@ -601,17 +601,30 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     assert.equal(hydrated.hasAccountUI, true);
     assert.equal(hydrated.credits, "100");
 
-    // 5. Open AI Chatbot, send message, stream response, verify user Copy & Edit + Regenerate
+    // 5. Open AI Chatbot, send message, stream response, verify user Copy & Edit + Regenerate.
+    // Chat JS/CSS lazy-load on first intent; a send click before the
+    // handler binds is lost, so wait for assets ready first.
     await cdp.eval(`document.getElementById('chatbotToggle').click()`);
+    await cdp.eval(`new Promise((r, rej) => {
+      const deadline = Date.now() + 15000;
+      const tick = () => {
+        if (window.JEVEXA_CHAT_ASSETS_READY?.()) r();
+        else if (Date.now() > deadline) rej(new Error('Chat assets timeout'));
+        else setTimeout(tick, 25);
+      };
+      tick();
+    })`);
     await cdp.eval(`
       const inp = document.getElementById('chatInput');
       inp.value = 'Write a JS hello function';
       document.getElementById('chatSend').click();
     `);
-    await cdp.eval(`new Promise(r => {
+    await cdp.eval(`new Promise((r, rej) => {
+      const deadline = Date.now() + 15000;
       const check = () => {
         const botMsg = document.querySelector('#chatMessages .message.bot:not([data-chat-welcome]) .chat-bot-actions');
         if (botMsg) r();
+        else if (Date.now() > deadline) rej(new Error('Bot actions timeout: ' + document.getElementById('chatMessages')?.textContent.slice(-400)));
         else setTimeout(check, 50);
       };
       check();
@@ -640,7 +653,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     assert.equal(firstChatState.botActionsOutsideBubble, true);
     assert.equal(firstChatState.webBtnLabel, "Web Search");
     assert.equal(firstChatState.webBtnLocked, "true");
-    assert.equal(firstChatState.webBtnAriaDisabled, "false");
+    assert.equal(firstChatState.webBtnAriaDisabled, "true", "Batch C: locked Web Search aria-disabled is truthful");
     assert.match(firstChatState.statusText, /Jevexa Core\s+Used credit:\s*1\s+Remaining credit:\s*99/);
     assert.doesNotMatch(firstChatState.statusText, /Token-weighted|Credits used:/);
     assert.match(firstChatState.botText, /const hello/);
@@ -706,10 +719,12 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
       ta.value = 'Write a Python hello function';
       document.querySelector('.chat-user-edit-save').click();
     `);
-    await cdp.eval(`new Promise(r => {
+    await cdp.eval(`new Promise((r, rej) => {
+      const deadline = Date.now() + 15000;
       const check = () => {
         const botBody = document.querySelector('#chatMessages .message.bot:not([data-chat-welcome]) .msg-body');
         if (botBody && /def hello/.test(botBody.textContent) && document.querySelector('#chatMessages .message.bot:not([data-chat-welcome]) .chat-bot-actions')) r();
+        else if (Date.now() > deadline) rej(new Error('Edit regenerate timeout: ' + document.getElementById('chatMessages')?.textContent.slice(-400)));
         else setTimeout(check, 50);
       };
       check();
@@ -761,10 +776,12 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
       inp.value = 'Latest AI news';
       document.getElementById('chatSend').click();
     })()`);
-    await cdp.eval(`new Promise(r => {
+    await cdp.eval(`new Promise((r, rej) => {
+      const deadline = Date.now() + 15000;
       const check = () => {
         const badge = document.querySelector('#chatMessages .message.bot:not([data-chat-welcome]) .chat-web-grounded-badge');
         if (badge) r();
+        else if (Date.now() > deadline) rej(new Error('Web grounded badge timeout: ' + document.getElementById('chatMessages')?.textContent.slice(-400)));
         else setTimeout(check, 50);
       };
       check();

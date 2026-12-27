@@ -28,7 +28,7 @@ test("widget error code is captured and explicit retry presents interactive chec
   assert.match(turnstile, /logTurnstileDiagnostic\('widget-error'/);
   // Round 3: explicit-send widget error escalates to a VISIBLE managed
   // widget (appearance 'always'), not another stealth dead-end.
-  assert.match(turnstile, /if \(!visibleEscalated && escalateToVisible\(\)\) return true;/);
+  assert.match(turnstile, /if \(!visibleEscalated\) \{\s+if \(escalateToVisible\(\)\) return true;/);
   assert.match(turnstile, /appearance: visible \? 'always' : 'interaction-only'/);
 });
 

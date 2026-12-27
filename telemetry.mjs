@@ -32,7 +32,11 @@ export const TELEMETRY_EVENTS = Object.freeze(new Set([
   "checkout_pack_removed",
   "checkout_submit",
   "checkout_redirect",
-  "checkout_returned"
+  "checkout_returned",
+  // r98n earning funnel (privacy-safe: plan/cycle/pack/outcome only, no PII)
+  "signup_completed",
+  "upgrade_completed",
+  "purchase_completed"
 ]));
 
 export const TELEMETRY_ALLOWED_PLANS = Object.freeze(new Set([

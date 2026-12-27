@@ -129,8 +129,9 @@ test("Checkout Switch Plan and Remove Boost Pack controls transition cleanly bet
   assert.equal(h.nodes.summaryResetPolicyItem.hidden, true);
   assert.equal(h.nodes.summaryBoostRulesItem.hidden, false);
   assert.match(h.nodes.summaryBoostRulesText.textContent, /One-time payment.*no auto-renewal.*spent after plan credits/i);
-  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Checkout unavailable");
-  assert.equal(h.nodes.checkoutProceedBtn.disabled, true);
+  // r98n: unlisted pack (cold isolate) no longer dead-ends; backend resolves catalog
+  assert.equal(h.nodes.checkoutProceedBtn.disabled, false);
+  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Sign in / create account to continue");
 
   // Toggle Switch Plan open & close with Escape
   h.nodes.summarySwitchPlanBtn.dispatch("click");

@@ -87,7 +87,7 @@ test("r98j #2: TURNSTILE_AUTH_ENABLED gates auth check; off = skipped, on+no tok
 // in script-src/style-src, worker policy == _headers policy.
 test("r98j #3: CSP hash-allowlist covers every inline block; worker == _headers", async () => {
   const headers = read("_headers");
-  const csp = headers.match(/^\s+Content-Security-Policy: (.+)$/m)[1];
+  const csp = [...headers.matchAll(/^\s+Content-Security-Policy: (.+)$/gm)].map((m) => m[1]).join("; ");
   const scriptSrc = csp.match(/script-src ([^;]+);/)[1];
   const styleSrc = csp.match(/style-src ([^;]+);/)[1];
   assert.doesNotMatch(scriptSrc, /unsafe-inline/);

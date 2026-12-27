@@ -149,23 +149,24 @@ test("M10: worker legacy activation and /config.js follow the same default", asy
 
 test("M12: _headers has one CSP pair + COOP, exact policy, no COEP", () => {
   const headers = read("_headers");
-  assert.equal((headers.match(/^\s+Content-Security-Policy:/gm) || []).length, 1);
-  assert.equal((headers.match(/^\s+Content-Security-Policy-Report-Only:/gm) || []).length, 1);
+  assert.equal((headers.match(/^\s+Content-Security-Policy:/gm) || []).length, 2); // split: Cloudflare _headers 2000-char line limit
+  assert.equal((headers.match(/^\s+Content-Security-Policy-Report-Only:/gm) || []).length, 2);
+  for (const line of headers.split("\n")) assert.ok(line.length <= 2000, `header line too long: ${line.length}`);
   assert.equal((headers.match(/Cross-Origin-Opener-Policy: same-origin-allow-popups/g) || []).length, 1);
   assert.doesNotMatch(headers, /Cross-Origin-Embedder-Policy/);
   // Batch B (audit 12): script-src/style-src hash-allowlisted;
   // script-src-attr is 'unsafe-hashes' + fixed handler hashes (no
   // 'unsafe-inline'); style-src-attr keeps it for style="" attributes;
   // jsDelivr narrowed to the pinned Supabase UMD path.
-  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com; script-src-attr 'unsafe-hashes'( 'sha256-[^']+')+; style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
+  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com; script-src-attr 'unsafe-hashes'( 'sha256-[^']+')+\n  Content-Security-Policy: style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
   assert.doesNotMatch(headers, /cdnjs/);
   assert.doesNotMatch(headers, /script-src-attr 'unsafe-inline'/);
   assert.match(headers, /img-src 'self' data: blob: https:\/\/\*\.supabase\.co;/);
   assert.match(headers, /Reporting-Endpoints: jevexa-csp="\/api\/csp-report"/);
   assert.match(headers, /frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; report-to jevexa-csp; report-uri \/api\/csp-report; upgrade-insecure-requests/);
   // Report-only twin measures removing style="" only.
-  const csp = headers.match(/^\s+Content-Security-Policy: (.+)$/m)[1];
-  const reportOnly = headers.match(/^\s+Content-Security-Policy-Report-Only: (.+)$/m)[1];
+  const csp = [...headers.matchAll(/^\s+Content-Security-Policy: (.+)$/gm)].map((m) => m[1]).join("; ");
+  const reportOnly = [...headers.matchAll(/^\s+Content-Security-Policy-Report-Only: (.+)$/gm)].map((m) => m[1]).join("; ");
   assert.equal(reportOnly, csp
     .replace("style-src-attr 'unsafe-inline'", "style-src-attr 'none'"));
   // Every HTML route keeps its no-cache rule.

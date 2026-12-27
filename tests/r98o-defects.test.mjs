@@ -21,7 +21,7 @@ test("r98o Roman Urdu detection + final language rule last", () => {
 
 test("r98o signed-in never guest tries; session refresh + honest expiry", () => {
   const c = read("credits.js");
-  assert.match(c, /refreshSession/);
+  assert.match(c, /JEVEXA_REFRESH_SESSION/);
   assert.match(c, /Your sign-in session expired/);
   const seg = c.slice(c.indexOf("r98o: a signed-in user"), c.indexOf("Bounded guest preview"));
   assert.ok(seg.indexOf("hasPersistedUser") >= 0 && seg.indexOf("session expired") >= 0);

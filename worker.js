@@ -13682,6 +13682,7 @@ function isLocalDevelopmentHost(hostname = "") {
 // report-only twin measures removing those next (stage 3). cdnjs dropped
 // (unused); worker-src/media-src/child-src now explicit.
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
+  "sha256-/RBALkXvD/i9h8kzqPK44opBMguU5SkyS2IFBTcOTDw=",
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-4sKg3EUa/DrdiIjDW3NmrJ8xXd78vrTWrdQLJ6zE5qo=",

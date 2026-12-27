@@ -1200,3 +1200,27 @@ html.jevexa-reduce-motion .gated-tool-prompt-dismiss {
 .boost-badge { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); border: 1px solid var(--primary-light); background: #2a2048; padding: 2px 12px; border-radius: 20px; white-space: nowrap; font-size: .75rem; }
 .boost-packs > p { color: var(--text-secondary); font-size: .88rem; line-height: 1.65; margin: 4px auto; }
 .boost-toast { margin-top: 10px; padding: 8px; background: #25204a; color: #fff; font-size: .88rem; border-radius: 10px; }
+
+/* r98o: Features cards — clean flat professional (like pricing/chatbot).
+   No gradient, glow, blur or lift; theme vars keep light+dark correct. */
+.feature-card {
+    background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 16px;
+    padding: 24px 22px;
+    transition: border-color 0.2s ease;
+}
+.feature-card::before { display: none !important; }
+.feature-card:hover {
+    transform: none !important;
+    box-shadow: none !important;
+    border-color: var(--border-glow) !important;
+}
+.feature-card:hover .card-glow { opacity: 0 !important; }
+.feature-card:hover .feature-icon { transform: none !important; }
+@media (max-width: 640px) {
+    .feature-card { padding: 20px 18px; border-radius: 14px; }
+}

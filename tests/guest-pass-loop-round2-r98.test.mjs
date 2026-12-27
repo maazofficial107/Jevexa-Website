@@ -4,9 +4,9 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL('../'+f, import.meta.url),'utf8');
 
 test('asset version bumped consistently past immutable-cache r98', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98d-20261227"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98e-20261227"/);
   for (const f of ['index.html','script.js','credits.js']) {
-    assert.match(read(f), /r98d-20261227/, f);
+    assert.match(read(f), /r98e-20261227/, f);
     assert.doesNotMatch(read(f), /r98-20261227/, f);
   }
   assert.match(read('_headers'), /\/assets\/js\/\*\n  Cache-Control: public, max-age=31536000, immutable/);
@@ -31,8 +31,8 @@ test('duplicate Retry is structurally removed, recreated only without bubble ret
 
 test('turnstile module import retries with distinct URLs (no cached import failure)', () => {
   const s = read('script.js');
-  assert.match(s, /async function loadTurnstileModule\(\)/);
+  assert.match(s, /async function loadTurnstileModule\(attemptOffset = 0\)/);
   assert.match(s, /attempt < 3/);
-  assert.match(s, /TURNSTILE_MODULE_URL\}&retry=\$\{attempt\}/);
+  assert.match(s, /TURNSTILE_MODULE_URL\}&retry=\$\{retryIndex\}/);
   assert.match(s, /const challenge = await loadTurnstileModule\(\)/);
 });

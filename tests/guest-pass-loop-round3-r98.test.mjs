@@ -9,9 +9,9 @@ const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const turnstile = read('turnstile.js');
 
 test('asset version bumped past r98c immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98d-20261227"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98e-20261227"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r98d-20261227/, f);
+    assert.match(read(f), /r98e-20261227/, f);
     assert.doesNotMatch(read(f), /r98c-20261227/, f);
   }
 });
@@ -20,7 +20,7 @@ test('visible escalation waits a generous 60s, passive bound unchanged', async (
   const { TURNSTILE_TIMEOUTS } = await import('../turnstile.js');
   assert.equal(TURNSTILE_TIMEOUTS.passiveMs, 10000);
   assert.equal(TURNSTILE_TIMEOUTS.visibleMs, 60000);
-  assert.match(turnstile, /timer = setTimeout\(\(\) => fail\(FINAL_TIMEOUT_MESSAGE\), TURNSTILE_VISIBLE_TIMEOUT_MS\)/);
+  assert.match(turnstile, /timer = setTimeout\(\(\) => fail\(FINAL_TIMEOUT_MESSAGE, 'visible-timeout', 'token'\), TURNSTILE_VISIBLE_TIMEOUT_MS\)/);
 });
 
 test('passive timeout escalates explicit sends, never silent prewarm', () => {

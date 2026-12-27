@@ -99,24 +99,47 @@ export function getTurnstileLoadState() {
     return { ...turnstileLoadState };
 }
 
-function loadTurnstileOnce() {
+// Round 4 diagnostics: stage + code only (never a token/site key), so a
+// script-load block, a widget render failure, and a token timeout are
+// distinguishable in the console and in support reports.
+export function logTurnstileDiagnostic(stage, code) {
+    try {
+        console.warn('[turnstile]', String(stage).slice(0, 32), String(code ?? 'unknown').slice(0, 64));
+    } catch { /* logging must never break the check */ }
+}
+
+export function turnstileLoadError(stage = 'script-load') {
+    const err = new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.');
+    err.code = stage === 'module-load' ? 'turnstile_module_load' : 'turnstile_script_load';
+    err.turnstileStage = stage;
+    return err;
+}
+
+let turnstileScriptAttempt = 0;
+function loadTurnstileOnce({ reload = false } = {}) {
     return new Promise((resolve, reject) => {
-        if (window.turnstile?.render) return resolve(window.turnstile);
+        if (!reload && window.turnstile?.render) return resolve(window.turnstile);
+        turnstileScriptAttempt += 1;
+        const attempt = turnstileScriptAttempt;
         const script = document.createElement('script');
         let settled = false;
-        const timer = setTimeout(fail, TURNSTILE_SCRIPT_TIMEOUT_MS);
-        function fail() {
+        const timer = setTimeout(() => fail('script-timeout'), TURNSTILE_SCRIPT_TIMEOUT_MS);
+        function fail(reason) {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
             script.remove();
-            reject(new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.'));
+            logTurnstileDiagnostic('script-load', `${reason} attempt=${attempt}`);
+            reject(turnstileLoadError('script-load'));
         }
-        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        // Distinct retry URL per attempt: a blocked/failed script fetch
+        // must never be replayed from cache on the next attempt.
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+            + (attempt > 1 ? `&retry=${attempt}` : '');
         script.async = true;
-        script.onerror = fail;
+        script.onerror = () => fail('script-error');
         script.onload = () => {
-            if (!window.turnstile?.render) return fail();
+            if (!window.turnstile?.render) return fail('render-missing');
             if (settled) return;
             settled = true;
             clearTimeout(timer);
@@ -126,8 +149,8 @@ function loadTurnstileOnce() {
     });
 }
 
-function loadTurnstile({ force = false } = {}) {
-    if (window.turnstile?.render) {
+function loadTurnstile({ force = false, reload = false } = {}) {
+    if (!reload && window.turnstile?.render) {
         setTurnstileLoadState('ready');
         return Promise.resolve(window.turnstile);
     }
@@ -151,7 +174,7 @@ function loadTurnstile({ force = false } = {}) {
                 try {
                     // Each attempt re-injects a fresh script element (the
                     // failed one is removed in loadTurnstileOnce).
-                    const api = await loadTurnstileOnce();
+                    const api = await loadTurnstileOnce({ reload });
                     lastTurnstileLoadError = null;
                     lastTurnstileLoadFailureAt = 0;
                     setTurnstileLoadState('ready', attempt + 1);
@@ -285,7 +308,7 @@ function ensurePersistentChatDialog() {
     return persistentChatState;
 }
 
-async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm = false, action = 'chat' } = {}) {
+async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm = false, action = 'chat', startVisible = false } = {}) {
     if (persistentChatState && persistentChatState.siteKey && persistentChatState.siteKey !== siteKey) {
         resetChatTurnstile({ remove: true });
     }
@@ -338,7 +361,13 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         'after-interactive-callback': () => {
             state.activeCallbacks?.hideInteractive();
             clearTimeout(timer);
-            timer = setTimeout(() => state.activeCallbacks?.fail(FINAL_TIMEOUT_MESSAGE), 5000);
+            timer = setTimeout(() => {
+                // Interaction finished but no token arrived: an explicit
+                // send escalates to the visible widget before any
+                // terminal error (round 4: every failure mode escalates).
+                if (!silentPrewarm && state.activeCallbacks?.escalateToVisible?.()) return;
+                state.activeCallbacks?.fail(FINAL_TIMEOUT_MESSAGE, 'token-timeout', 'token');
+            }, 5000);
         },
         // Turnstile passes a diagnostic error code (e.g. 600010); keep it
         // (code only, never a token) so a flagged automated browser is
@@ -346,7 +375,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         'error-callback': code => state.activeCallbacks?.onWidgetError?.(code),
         'expired-callback': () => state.activeCallbacks?.onWidgetError?.('expired'),
         'timeout-callback': () => state.activeCallbacks?.onWidgetError?.('timeout'),
-        'unsupported-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.')
+        'unsupported-callback': () => state.activeCallbacks?.onWidgetError?.('unsupported')
     });
 
     return await new Promise((resolve, reject) => {
@@ -386,13 +415,17 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             }
         };
 
-        const fail = (message = 'Security check failed or expired. Please try again.', widgetCode) => {
+        const fail = (message = 'Security check failed or expired. Please try again.', widgetCode, stage = 'widget') => {
             clearPrewarmToken();
             state.needsReset = true;
             resetWidgetQuietly();
             const err = new Error(message);
-            err.code = 'turnstile_widget_error';
+            err.code = stage === 'render' ? 'turnstile_render_error'
+                : stage === 'token' ? 'turnstile_token_timeout'
+                : 'turnstile_widget_error';
+            err.turnstileStage = stage;
             if (widgetCode != null) err.turnstileErrorCode = String(widgetCode).slice(0, 32);
+            logTurnstileDiagnostic(stage, widgetCode ?? err.code);
             settle(reject, err);
             return true;
         };
@@ -440,20 +473,24 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             state.mount.replaceChildren();
             try {
                 const visibleId = renderWidget(true);
-                if (visibleId == null) return false;
+                if (visibleId == null) {
+                    logTurnstileDiagnostic('render', 'visible-render-null');
+                    return false;
+                }
                 state.widgetId = visibleId;
                 state.rendered = true;
                 state.needsReset = false;
             } catch {
+                logTurnstileDiagnostic('render', 'visible-render-threw');
                 return false;
             }
-            timer = setTimeout(() => fail(FINAL_TIMEOUT_MESSAGE), TURNSTILE_VISIBLE_TIMEOUT_MS);
+            timer = setTimeout(() => fail(FINAL_TIMEOUT_MESSAGE, 'visible-timeout', 'token'), TURNSTILE_VISIBLE_TIMEOUT_MS);
             return true;
         };
 
         const onWidgetError = (widgetCode) => {
             // Diagnostic only: error code, never a token/site key.
-            try { console.warn('[turnstile] widget error', String(widgetCode ?? 'unknown').slice(0, 32), silentPrewarm ? '(prewarm)' : '(explicit)'); } catch { /* logging must never break the check */ }
+            logTurnstileDiagnostic('widget-error', `${String(widgetCode ?? 'unknown').slice(0, 32)} ${silentPrewarm ? '(prewarm)' : '(explicit)'}`);
             if (silentPrewarm || settled) {
                 return fail('Security check failed or expired. Please try again.', widgetCode);
             }
@@ -478,17 +515,31 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             if (!silentPrewarm && escalateToVisible()) return;
             fail(silentPrewarm
                 ? 'Security check requires interaction.'
-                : 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.');
+                : 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.',
+                silentPrewarm ? 'passive-timeout' : 'visible-render-failed',
+                silentPrewarm ? 'token' : 'render');
         }, TURNSTILE_PASSIVE_TIMEOUT_MS);
-        callbacks = { onToken, showInteractive, hideInteractive, fail, cancel, onWidgetError };
+        callbacks = { onToken, showInteractive, hideInteractive, fail, cancel, onWidgetError, escalateToVisible };
         state.activeCallbacks = callbacks;
+
+        if (startVisible) {
+            // Round 4 recovery: the dialog is already visible with a
+            // loading instruction; render the managed widget in it now.
+            clearTimeout(timer);
+            if (!escalateToVisible()) {
+                fail('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.', 'visible-render-failed', 'render');
+            }
+            return;
+        }
 
         try {
             if (!state.rendered || state.widgetId == null) {
                 state.mount.replaceChildren();
                 const widgetId = renderWidget();
                 if (widgetId == null) {
-                    fail('Security check unavailable. Please try again.');
+                    logTurnstileDiagnostic('render', 'invisible-render-null');
+                    if (!silentPrewarm && escalateToVisible()) return;
+                    fail('Security check unavailable. Please try again.', 'render-null', 'render');
                     return;
                 }
                 state.widgetId = widgetId;
@@ -510,7 +561,9 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             try {
                 const retryId = renderWidget();
                 if (retryId == null) {
-                    fail('Security check unavailable. Please try again.');
+                    logTurnstileDiagnostic('render', 'invisible-retry-render-null');
+                    if (!silentPrewarm && escalateToVisible()) return;
+                    fail('Security check unavailable. Please try again.', 'render-null', 'render');
                     return;
                 }
                 state.widgetId = retryId;
@@ -518,7 +571,9 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
                 state.needsReset = false;
                 api.execute(retryId);
             } catch {
-                fail('Security check unavailable. Please try again.');
+                logTurnstileDiagnostic('render', 'invisible-render-threw');
+                if (!silentPrewarm && escalateToVisible()) return;
+                fail('Security check unavailable. Please try again.', 'render-threw', 'render');
             }
         }
     });
@@ -540,7 +595,8 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
     try {
         dialog.showModal();
         return await new Promise((resolve, reject) => {
-            const fail = () => {
+            const fail = (code) => {
+                logTurnstileDiagnostic('widget-error', String(code ?? 'single-shot').slice(0, 32));
                 reject(new Error('Security check failed or expired. Please try again.'));
                 return true;
             };
@@ -615,6 +671,83 @@ export async function prewarmChatTurnstile() {
     return prewarmInFlight;
 }
 
+// Round 4: EVERY explicit guest failure mode escalates to the visible
+// dialog FIRST — including script-load failure, which previously threw
+// before any dialog existed (live: terminal could-not-load within 30s,
+// dialog never appeared). The dialog opens with a loading instruction,
+// fresh script attempts run inside it (distinct retry URLs, backoff),
+// then the visible managed widget renders with a 60s completion wait.
+// Only after those attempts are exhausted does the honest terminal
+// error surface. If challenges.cloudflare.com is network-blocked in
+// that browser, the dialog + attempts prove it.
+async function requestVisibleRecoveryToken(action, signal, siteKey) {
+    const state = ensurePersistentChatDialog();
+    state.siteKey = siteKey;
+    state.previousFocus = document.activeElement;
+    const showLoadingDialog = () => {
+        if (state.instruction) {
+            state.instruction.textContent = 'The security check is loading. Please wait — your request is kept.';
+        }
+        state.mount.replaceChildren();
+        const loading = document.createElement('p');
+        loading.className = 'security-loading';
+        loading.setAttribute('role', 'status');
+        loading.textContent = 'Loading security check…';
+        state.mount.appendChild(loading);
+        state.dialog.classList.remove('is-turnstile-stealth');
+        state.dialog.removeAttribute('aria-hidden');
+        if (state.dialog.isConnected && !state.dialog.open) {
+            try { state.dialog.showModal(); } catch { /* Already open as non-modal. */ }
+        }
+    };
+    let rejectCancel;
+    const cancelPromise = new Promise((_, reject) => { rejectCancel = reject; });
+    const callbacks = {
+        cancel: () => rejectCancel(new Error('Security check cancelled.'))
+    };
+    const onAbort = () => callbacks.cancel();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    state.activeCallbacks = callbacks;
+    showLoadingDialog();
+    logTurnstileDiagnostic('visible-recovery', 'dialog-shown');
+    try {
+        for (let cycle = 0; cycle < 2; cycle++) {
+            if (signal?.aborted) throw new Error('Security check cancelled.');
+            // Fresh load attempts inside the visible dialog. Cycle 2
+            // reloads the script even if an api object exists (render
+            // failure recovery), always with distinct retry URLs.
+            const api = await Promise.race([
+                loadTurnstile({ force: true, reload: cycle > 0 }),
+                cancelPromise
+            ]);
+            if (signal?.aborted) throw new Error('Security check cancelled.');
+            // Hand the same open dialog to the persistent flow, which
+            // renders the visible widget in it (startVisible).
+            if (state.activeCallbacks === callbacks) state.activeCallbacks = null;
+            try {
+                return await requestPersistentChatToken(api, siteKey, signal, { action, startVisible: true });
+            } catch (error) {
+                if (error?.code === 'turnstile_render_error' && cycle === 0
+                    && !signal?.aborted) {
+                    logTurnstileDiagnostic('visible-recovery', 'render-retry-fresh-script');
+                    state.activeCallbacks = callbacks;
+                    showLoadingDialog();
+                    continue;
+                }
+                throw error;
+            }
+        }
+        throw turnstileLoadError('script-load');
+    } catch (error) {
+        logTurnstileDiagnostic('visible-recovery', error?.code || 'failed');
+        throw error;
+    } finally {
+        signal?.removeEventListener('abort', onAbort);
+        if (state.activeCallbacks === callbacks) state.activeCallbacks = null;
+        hideDialogSafely(state.dialog, state.previousFocus);
+    }
+}
+
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 export async function requestTurnstileToken(action, signal) {
     if (signal?.aborted) throw new Error('Security check cancelled.');
@@ -622,6 +755,7 @@ export async function requestTurnstileToken(action, signal) {
     const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
     if (!config.turnstileSiteKey || document.getElementById('securityCheckDialog')) {
+        logTurnstileDiagnostic('config', !config.turnstileSiteKey ? 'sitekey-missing' : 'dialog-already-open');
         throw new Error('Security check unavailable. Please try again.');
     }
     if (action === 'chat' || action === 'content') {
@@ -639,7 +773,19 @@ export async function requestTurnstileToken(action, signal) {
     }
     turnstilePending = true;
     try {
-        const api = await loadTurnstile({ force: true });
+        let api;
+        try {
+            api = await loadTurnstile({ force: true });
+        } catch (loadError) {
+            if (signal?.aborted) throw new Error('Security check cancelled.');
+            // Script-load failure on an explicit guest send/generate:
+            // visible dialog first, fresh attempts inside it — never a
+            // terminal error with no dialog (round 4 root cause).
+            if (action === 'chat' || action === 'content') {
+                return await requestVisibleRecoveryToken(action, signal, config.turnstileSiteKey);
+            }
+            throw loadError;
+        }
         if (signal?.aborted) throw new Error('Security check cancelled.');
         const usePersistentChat = (action === 'chat' || action === 'content')
             && typeof api.reset === 'function'

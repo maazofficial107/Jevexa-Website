@@ -33,7 +33,7 @@ test("Round3 cache: versioned assets and revalidating JS/CSS/sitemap", async () 
     assert.match(res.headers.get("Cache-Control") || "", /max-age=0, must-revalidate/, p);
   }
   const logo = await worker.fetch(new Request("https://jevexaai.com/assets/logo.svg"), env);
-  assert.match(logo.headers.get("Cache-Control") || "", /max-age=2592000/);
+  assert.match(logo.headers.get("Cache-Control") || "", /max-age=3600, must-revalidate/); // r98 aligned brand-icon cache
 });
 
 test("Round3 content: guest output strips raw ** marks, facts preserved", async () => {

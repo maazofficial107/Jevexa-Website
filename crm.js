@@ -16,6 +16,15 @@
         }
     };
 
+    // D8: shared status/error surface (script.js helper, toast fallback).
+    const surfaceError = (message) => {
+        if (typeof window.JEVEXA_SURFACE_TOOL_STATUS === 'function') {
+            window.JEVEXA_SURFACE_TOOL_STATUS(null, message, 'error', { toast: true });
+        } else if (typeof window.showToast === 'function') {
+            window.showToast(message);
+        }
+    };
+
     // Helper: normalize external website links safely without allowing unsafe URI schemes
     function normalizeExternalUrl(rawUrl) {
         const trimmed = String(rawUrl || '').trim();
@@ -249,9 +258,7 @@
         } catch (err) {
             if (revision !== contactsRevision) return;
             console.error('Error fetching contacts:', err);
-            if (typeof window.showToast === 'function') {
-                window.showToast('Could not load workspace contacts. Please try again.');
-            }
+            surfaceError('Could not load workspace contacts. Please try again.');
         } finally {
             if (revision === contactsRevision) {
                 state.isLoadingContacts = false;
@@ -729,7 +736,7 @@
             renderAll();
         } catch (err) {
             console.error('Error saving contact:', err);
-            if (typeof window.showToast === 'function') window.showToast('Could not save contact: ' + (err.message || 'Error'));
+            surfaceError('Could not save contact: ' + (err.message || 'Error'));
         } finally {
             if (saveBtn) saveBtn.disabled = false;
         }
@@ -1352,23 +1359,23 @@
         }
     }
 
+    // D8: init guard — re-running init must never double-bind handlers.
+    let eventsInitialized = false;
     function initEvents() {
+        if (eventsInitialized) return;
+        eventsInitialized = true;
         closeContactModal();
         closeContactDrawer();
 
+        // M9: script.js is the single owner of Back/Close navigation
+        // (returnToStudio); this module only cleans up its own modal/drawer.
         bindSafe(backBtn, 'click', () => {
             closeContactModal();
             closeContactDrawer();
-            if (typeof window.returnToStudio === 'function') {
-                window.returnToStudio();
-            }
         });
         bindSafe(closeBtn, 'click', () => {
             closeContactModal();
             closeContactDrawer();
-            if (typeof window.returnToStudio === 'function') {
-                window.returnToStudio();
-            }
         });
 
         bindSafe(viewKanbanBtn, 'click', () => {

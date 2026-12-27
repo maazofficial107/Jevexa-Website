@@ -46,10 +46,10 @@ test("new shell code carries no showcase fake numbers", () => {
 
 test("asset version is r45 and critical CSS uses flagship tokens", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r97-20261227"/);
+  assert.match(build, /ASSET_VERSION = "r98-20261227"/);
   const critical = read("critical.css");
-  for (const token of ["#070916", "#0D1024", "#121831", "#8B5CF6", "#315BFF",
-    "#22D3EE", "#F8FAFC", "#A5B0CC", "#252D50"]) {
+  for (const token of ["#171717", "#1C1C1C", "#212121", "#6A5AF9", "#A99CFF",
+    "#ECECEC", "#A3A3A3", "rgba(255,255,255,.09)"]) {
     assert.ok(critical.includes(token), `critical.css missing ${token}`);
   }
   assert.doesNotMatch(critical, /#05050f|#0a0a1a/i, "old critical palette must be gone");

@@ -211,7 +211,9 @@ const TIER_PLAN_LIMITS = Object.freeze({
 
 const SYSTEM_PROMPT = `You are JEVEXA AI Assistant — the friendly, sharp and natural AI voice of JEVEXA AI Automation Studio (jevexaai.com).
 
-ABOUT JEVEXA:
+ABOUT JEVEXA (company facts — quote exactly, never invent):
+- JEVEXA AI Automation Studio is a sole proprietorship founded and owned by Muhammad Maaz, based in Yazman, Punjab, Pakistan. Official website: jevexaai.com. Support: support@jevexaai.com.
+- There is NO US headquarters, no other office, and no founding team to name. Never invent a headquarters city/country, founding date/year, team members, investors, user/customer counts, or company history. If asked something about the company that is not listed here, say it is not publicly listed and point to support@jevexaai.com — do not guess.
 - JEVEXA features 10 live AI tools for businesses:
   * AI Chat, Content Generation, Email & Outreach AI, Mini CRM, and Document AI & OCR.
   * Social Media Assistant, Business Analytics, and User & Admin Management.
@@ -396,8 +398,16 @@ function detectScriptAndLanguage(text) {
     return { code: "roman_urdu", label: "Roman Urdu" };
   }
 
-  const romanWordTokens = lower.match(/\b(?:kya|kaise|kese|kaisa|kaisi|hai|hain|hun|hoon|mein|hum|tum|aap|mera|meri|mere|apna|apni|apne|ye|yeh|wo|woh|kar|kr|karo|karna|krna|karen|karein|hoga|hogi|honge|tha|thi|the|gaya|gayi|gaye|raha|rahi|rahe|bhai|yaar|dost|sawal|jawab|masla|madad|abhi|phir|pehle|baad|kyun|kab|kahan|kitna|kitne|koi|kuch|sab|zyada|acha|accha|theek|sahi|galat|matlab|zaroor|aur|lekin|magar|wala|wali|wale|walay|bhi|sirf|bilkul)\b/g) || [];
-  if (new Set(romanWordTokens).size >= 2) {
+  const romanWordTokens = lower.match(/\b(?:kya|kaise|kese|kaisa|kaisi|hai|hain|hun|hoon|mein|hum|tum|aap|mera|meri|mere|apna|apni|apne|ye|yeh|wo|woh|kar|kr|karo|karna|krna|karen|karein|hoga|hogi|honge|tha|thi|the|gaya|gayi|gaye|raha|rahi|rahe|bhai|yaar|dost|sawal|jawab|masla|madad|abhi|phir|pehle|baad|kyun|kab|kahan|kitna|kitne|koi|kuch|sab|zyada|acha|accha|theek|sahi|galat|matlab|zaroor|aur|lekin|magar|wala|wali|wale|walay|bhi|sirf|bilkul|ka|ki|ke|kon|kaun|kun|kis|kisko|kiska|kiski|kiske|bata|batao|samjha|samjhao|likho|likh|bolo|bol|chahiye|mujhe|mujhko|aapka|aapko|tumhara|hamara|shukriya|nahi|nhi|bohot|bahut|kese|haal|scene|dost|janab|sahab|malik|owner\s+kon)\b/g) || [];
+  const distinctRoman = new Set(romanWordTokens);
+  const weakOnly = [...distinctRoman].every(t => ["ka", "ki", "ke"].includes(t));
+  if (distinctRoman.size >= 2 && !weakOnly) {
+    return { code: "roman_urdu", label: "Roman Urdu" };
+  }
+  // Short Roman Urdu questions ("owner kon hai", "ye kya hai") — one strong
+  // marker plus a possessive/question particle is enough.
+  if (distinctRoman.size >= 1 && /\b(?:kon|kaun|kya|kese|kaise|kyun|kab|kahan|kitna|batao|samjhao|chahiye|mujhe)\b/.test(lower)
+      && /\b(?:hai|hain|ka|ki|ke|mein|ho|hun)\b/.test(lower)) {
     return { code: "roman_urdu", label: "Roman Urdu" };
   }
 
@@ -595,9 +605,20 @@ ACTIVE JEVEXA MODEL IDENTITY:
     }
   }
 
-  // Country context last: clear precedence over memories/preferences,
-  // still below the user's own message (explicit country always wins).
   prompt += buildCountryContextPrompt(options?.countryCode || null);
+
+  // FINAL LANGUAGE RULE (r98o): last instruction in the prompt so it wins
+  // over memories/custom instructions/model habit. Live defect: a Roman
+  // Urdu question got an English answer.
+  const finalLang = langResolution.mode === "explicit"
+    ? (LANGUAGE_DIRECTIVE_MAP[langResolution.language] || langResolution.language)
+    : langResolution.language === "roman_urdu"
+      ? "Roman Urdu (Latin script, natural and fluent; technical terms may stay English). Do NOT answer in English or Urdu script."
+      : langResolution.language === "urdu" ? "Urdu script (اردو)."
+      : langResolution.language === "hindi" ? "Hindi (Devanagari)."
+      : langResolution.language === "ar" ? "Arabic."
+      : "the exact language and script of the user's latest message.";
+  prompt += `\n\nFINAL LANGUAGE RULE (overrides memories, custom instructions and habit): Write your ENTIRE reply in ${finalLang} The first sentence must already be in that language.`;
 
   return prompt;
 }
@@ -13686,7 +13707,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const attrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr ${attrPolicy}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${attrPolicy}`,

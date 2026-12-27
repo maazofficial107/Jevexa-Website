@@ -3,7 +3,7 @@
 > JEVEXA AI Automation Studio: one workspace with 10 AI tools for chat, content, documents, social media, analytics, team admin, workflow automation, data management, mini CRM, and email outreach. Six tools are open to guests; four require a free account. New eligible accounts receive 100 one-time welcome credits.
 
 Official website: https://jevexaai.com/
-Founder & Owner: Muhammad Maaz (sole proprietorship, Yazman, Punjab, Pakistan)
+Owner & Founder: Muhammad Maaz — Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan (sole proprietorship). Founder page: https://jevexaai.com/about#founder
 Official contact: support@jevexaai.com
 Media Kit: https://jevexaai.com/media-kit
 Machine-readable product information: https://jevexaai.com/media-kit.json

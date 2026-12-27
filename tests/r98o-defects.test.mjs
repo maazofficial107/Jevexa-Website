@@ -48,11 +48,11 @@ test("r98o sidebar GPT pass flat neutral both themes", () => {
 
 test("r98o founder Muhammad Maaz prominent everywhere, no phone", () => {
   for (const f of ["index.html", "pricing.html", "about.html", "contact.html", "checkout.html"])
-    assert.match(read(f), /Founded &amp; owned by <strong>Muhammad Maaz<\/strong>/, f);
-  assert.match(read("index.html"), /"founder": \{ "@type": "Person", "name": "Muhammad Maaz"/);
+    assert.match(read(f), /Founded &amp; owned by <a href="\/about#founder"[^>]*><strong>Muhammad Maaz<\/strong><\/a>/, f);
+  assert.match(read("index.html"), /"founder": \{ "@id": "https:\/\/jevexaai\.com\/about#founder" \}/);
   assert.match(read("index.html"), /Founder-led from Pakistan/);
   assert.match(read("index.html"), /name="author" content="Muhammad Maaz/);
-  assert.match(read("llms.txt"), /Founder & Owner: Muhammad Maaz/);
+  assert.match(read("llms.txt"), /Owner & Founder: Muhammad Maaz/);
   assert.match(read("media-kit.json"), /"founder_detail"/);
   for (const f of ["llms.txt", "media-kit.json"])
     assert.doesNotMatch(read(f), /7776107|\+92 3/);

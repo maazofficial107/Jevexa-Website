@@ -55,7 +55,7 @@ test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh",
   assert.match(privacy, /Cloudflare Web Analytics \(Cloudflare Insights\)/);
   assert.match(privacy, /Last Updated: December 26, 2026/);
   const kit = read("media-kit.html");
-  assert.match(kit, /Muhammad Maaz — JEVEXA \(Individual \/ Sole Proprietorship\), Yazman, Punjab, Pakistan/);
+  assert.match(kit, /Muhammad Maaz, Owner &amp; Founder of JEVEXA AI — JEVEXA \(Individual \/ Sole Proprietorship\), Yazman, Punjab, Pakistan/);
   assert.match(kit, /Updated 2026-12-26/);
   assert.match(kit, /captured 2026-12-24/); // screenshot date stays honest
   assert.match(kit, /illustrative example outputs, not customer reviews or ratings/);

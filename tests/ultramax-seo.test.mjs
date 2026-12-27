@@ -27,9 +27,9 @@ const ldJson = html => [...html.matchAll(/<script type="application\/ld\+json">(
 test('ultramax-seo: About targets company/founder intent, distinct from homepage product intent', () => {
   const about = read('about.html');
   const home = read('index.html');
-  assert.match(about, /<title>About the Founder &amp; Company | JEVEXA<\/title>/);
-  assert.match(about, /<h1 class="page-title">About <span class="gradient-text">JEVEXA<\/span>, Built by Muhammad Maaz<\/h1>/);
-  assert.match(about, /sole proprietorship founded by Muhammad Maaz in Yazman, Punjab, Pakistan/);
+  assert.match(about, /<title>Muhammad Maaz — Owner &amp; Founder of JEVEXA AI<\/title>/);
+  assert.match(about, /<h1 class="page-title">Muhammad Maaz — Owner &amp; Founder of <span class="gradient-text">JEVEXA AI<\/span><\/h1>/);
+  assert.match(about, /Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan/);
   assert.match(about, /<link rel="canonical" href="https:\/\/jevexaai\.com\/about">/);
   assert.doesNotMatch(about, /<meta name="keywords"/);
   assert.doesNotMatch(about, /Automating the Future of/);
@@ -41,7 +41,8 @@ test('ultramax-seo: About targets company/founder intent, distinct from homepage
   );
   const graph = ldJson(about)[0]['@graph'];
   const org = graph.find(n => n['@type'] === 'Organization');
-  assert.equal(org.founder.name, 'Muhammad Maaz');
+  assert.equal(org.founder['@id'], 'https://jevexaai.com/about#founder');
+  assert.equal(graph.find(n => n['@type'] === 'Person').name, 'Muhammad Maaz');
   assert.deepEqual(org.sameAs, SAMEAS);
   assert.ok(graph.some(n => n['@type'] === 'AboutPage'));
 });
@@ -91,7 +92,7 @@ test('ultramax-seo: sitemap has 30 canonical URLs incl. 10 tools, 8 posts, media
   assert.equal(locs.filter(u => u.includes('/blog/')).length, 8);
   for (const u of locs) assert.doesNotMatch(u, /\/(login|signup|checkout|admin)/, u);
   // Pages edited in this slice carry the edit date; unedited pages keep honest lastmod.
-  assert.match(sitemap, /<loc>https:\/\/jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-27<\/lastmod>/);
+  assert.match(sitemap, /<loc>https:\/\/jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-28<\/lastmod>/);
   assert.match(sitemap, /<loc>https:\/\/jevexaai\.com\/blog<\/loc>\s*<lastmod>2026-12-27<\/lastmod>/);
   const robots = read('robots.txt');
   assert.match(robots, /Sitemap: https:\/\/jevexaai\.com\/sitemap\.xml/);

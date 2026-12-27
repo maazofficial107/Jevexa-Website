@@ -5643,9 +5643,9 @@ test("Response Quality & Markdown: Structured headings, bullet points, fenced co
   const stylesCode = await readFile(new URL("../styles.css", import.meta.url), "utf8");
 
   // Worker SYSTEM_PROMPT instructs clean markdown structure (headings, lists, code blocks)
-  assert.match(workerCode, /Response formatting & structure:/);
-  assert.match(workerCode, /Deliver well-structured, easy-to-scan, and satisfying responses/);
-  assert.match(workerCode, /fenced code blocks with language tags/);
+  assert.match(workerCode, /FLAGSHIP RESPONSE STYLE/);
+  assert.match(workerCode, /Format only when it helps the reader/);
+  assert.match(workerCode, /fenced code blocks with a language tag/);
 
   // credits.js markdown renderer parses code blocks, headings, and lists
   assert.match(creditsCode, /@@JEVEXA_CODE_BLOCK_/);

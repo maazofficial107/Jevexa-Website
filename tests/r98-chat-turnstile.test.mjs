@@ -33,7 +33,7 @@ test("M6 token is acquired before the first POST on guest and signed-in chat", (
   // explicit request; throws honestly instead of sending tokenless.
   assert.match(credits, /async function acquireChatTurnstileToken\(signal\)/);
   assert.match(credits, /TURNSTILE_PREWARM_AWAIT_MS = 5000/);
-  assert.match(credits, /setStatus\('Running security check…'\)/);
+  assert.match(credits, /setStatus\('Verifying security check…'\)/);
   // Guest: acquire precedes postGuest; no tokenless first fire remains.
   const guestAcquire = credits.indexOf("await acquireChatTurnstileToken(guestCtrl.signal)");
   const guestPost = credits.indexOf("let res = await postGuest(turnstileToken)");

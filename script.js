@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r98-20261227&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r98-20261227&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r98c-20261227&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r98c-20261227&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -842,17 +842,34 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r98-20261227';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r98c-20261227';
 let loadedTurnstileModule = null;
+async function loadTurnstileModule() {
+    if (loadedTurnstileModule) return loadedTurnstileModule;
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            // A failed dynamic import can be cached by URL in the module
+            // map; retry with a distinct query so a transient/stale module
+            // fetch cannot permanently dead-end explicit sends.
+            const url = attempt === 0 ? TURNSTILE_MODULE_URL : `${TURNSTILE_MODULE_URL}&retry=${attempt}`;
+            loadedTurnstileModule = await import(url);
+            return loadedTurnstileModule;
+        } catch (error) {
+            lastError = error;
+            if (attempt < 2) await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 400 : 1200));
+        }
+    }
+    throw lastError || new Error('Security check unavailable. Please try again.');
+}
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
     const config = window.JEVEXA_SUPABASE_CONFIG;
     const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
-    const challenge = loadedTurnstileModule || await import(TURNSTILE_MODULE_URL).catch(() => {
-        throw new Error('Security check unavailable. Please try again.');
+    const challenge = await loadTurnstileModule().catch(() => {
+        throw new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.');
     });
-    loadedTurnstileModule = challenge;
     return challenge.requestTurnstileToken(action, signal);
 }
 window.JEVEXA_REQUEST_TURNSTILE = requestTurnstileToken;
@@ -865,8 +882,7 @@ window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN = () => {
 window.JEVEXA_PREWARM_TURNSTILE = async () => {
     if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return;
     try {
-        const challenge = loadedTurnstileModule || await import(TURNSTILE_MODULE_URL);
-        loadedTurnstileModule = challenge;
+        const challenge = await loadTurnstileModule();
         await challenge.prewarmChatTurnstile();
     } catch {
         // Silent background prewarm; a real server 403 triggers a single retry.
@@ -5958,14 +5974,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r98c-20261227', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r98c-20261227', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r98c-20261227', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r98c-20261227', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r98c-20261227', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r98c-20261227', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r98c-20261227', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r98c-20261227', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

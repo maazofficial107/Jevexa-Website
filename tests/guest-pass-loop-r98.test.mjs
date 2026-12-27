@@ -10,7 +10,7 @@ test('explicit turnstile load bypasses prewarm cooldown, 3 attempts 8s',()=>{
   assert.match(s,/!force && !turnstileLoader && lastTurnstileLoadError/);
 });
 test('exactly one retry: notice button hidden when bubble retry exists',()=>{
-  assert.match(read('credits.js'),/turnstileRetryButton\.style\.display = bubbleRetry \? 'none' : ''/);
+  assert.match(read('credits.js'),/turnstileRetryButton\?\.remove\(\);/);
   assert.match(read('chat-flagship.css'),/\.chat-turnstile-notice button\[hidden\] \{display:none!important\}/);
 });
 test('content tries sync uses known count, header cache skeleton',()=>{

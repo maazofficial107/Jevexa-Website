@@ -33,7 +33,7 @@ test("widget error code is captured and explicit retry presents interactive chec
 });
 
 test("chat error shows exactly one Retry control", () => {
-  assert.match(credits, /turnstileRetryButton\.hidden = Boolean\(bubbleRetry\)/);
+  assert.match(credits, /if \(bubbleRetry\) removeTurnstileNoticeRetry\(\);/);
   assert.match(credits, /You can also sign in free to continue\./);
   assert.match(credits, /console\.warn\('\[turnstile\] guest chat failed'/);
 });

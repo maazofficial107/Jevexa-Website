@@ -50,7 +50,7 @@
     const attachmentList = document.getElementById('chatAttachmentList');
     const turnstileNotice = document.getElementById('chatTurnstileNotice');
     const turnstileNoticeText = document.getElementById('chatTurnstileNoticeText');
-    const turnstileRetryButton = document.getElementById('chatTurnstileRetry');
+    let turnstileRetryButton = document.getElementById('chatTurnstileRetry');
     const warmingMessage = 'AI assistant is warming up — please try again shortly.';
     // Only application-generated notices are filtered. Never rewrite a user's prompt or an answer.
     function publicChatNotice(value) {
@@ -73,17 +73,44 @@
         return error?.payload?.code === 'turnstile_failed'
             || /security (?:check|verification)/i.test(String(error?.message || ''));
     }
+    function handleTurnstileNoticeRetry() {
+        const failedRow = [...(messages?.querySelectorAll('.message.user.is-failed') || [])].pop();
+        const retryButton = failedRow?.querySelector('[data-chat-action="retry-user"]');
+        if (retryButton) retryButton.click();
+        else if (input?.value.trim()) handleSend();
+    }
+    function ensureTurnstileNoticeRetry() {
+        if (!turnstileNotice) return null;
+        if (!turnstileRetryButton?.isConnected) {
+            turnstileRetryButton = document.createElement('button');
+            turnstileRetryButton.type = 'button';
+            turnstileRetryButton.id = 'chatTurnstileRetry';
+            turnstileRetryButton.textContent = 'Retry';
+            turnstileNotice.appendChild(turnstileRetryButton);
+            bindSafe(turnstileRetryButton, 'click', handleTurnstileNoticeRetry);
+        }
+        turnstileRetryButton.hidden = false;
+        turnstileRetryButton.style.display = '';
+        return turnstileRetryButton;
+    }
+    function removeTurnstileNoticeRetry() {
+        // Structurally single Retry: remove (not merely hide) the notice
+        // button whenever the failed bubble carries its own Retry, so no
+        // CSS/cache state can resurrect a second identical control.
+        turnstileRetryButton?.remove();
+    }
     function showTurnstileNotice(message) {
         if (!turnstileNotice || !turnstileNoticeText) return;
         turnstileNoticeText.textContent = message;
-        // Exactly one Retry control: the failed bubble already carries its
-        // own Retry, so the notice button only shows when no bubble retry
-        // exists (otherwise two identical Retry buttons confuse recovery).
-        if (turnstileRetryButton) {
-            const bubbleRetry = document.querySelector('[data-chat-action="retry-user"], [data-chat-action="retry"]');
-            turnstileRetryButton.hidden = Boolean(bubbleRetry);
-            turnstileRetryButton.style.display = bubbleRetry ? 'none' : '';
-        }
+        const bubbleRetry = document.querySelector('[data-chat-action="retry-user"], [data-chat-action="retry"]');
+        if (bubbleRetry) removeTurnstileNoticeRetry();
+        else ensureTurnstileNoticeRetry();
+        turnstileNotice.hidden = false;
+    }
+    function showTurnstileVerifying() {
+        if (!turnstileNotice || !turnstileNoticeText) return;
+        turnstileNoticeText.textContent = 'Verifying security check…';
+        removeTurnstileNoticeRetry();
         turnstileNotice.hidden = false;
     }
     function clearTurnstileNotice() {
@@ -107,7 +134,8 @@
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
         const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
         if (cached) return cached;
-        setStatus('Running security check…');
+        setStatus('Verifying security check…');
+        showTurnstileVerifying();
         if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
             let timer = null;
             try {
@@ -120,12 +148,14 @@
             }
             if (signal?.aborted) throw new Error('Security check cancelled.');
             const afterPrewarm = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
-            if (afterPrewarm) return afterPrewarm;
+            if (afterPrewarm) { clearTurnstileNotice(); return afterPrewarm; }
         }
         if (typeof window.JEVEXA_REQUEST_TURNSTILE !== 'function') {
             throw new Error('Security check unavailable. Please try again.');
         }
-        return window.JEVEXA_REQUEST_TURNSTILE('chat', signal);
+        const token = await window.JEVEXA_REQUEST_TURNSTILE('chat', signal);
+        clearTurnstileNotice();
+        return token;
     }
     // r98 (S-a): client read-idle bound for SSE streams. The server sends
     // a heartbeat every 15s, so 25s with zero bytes means the connection
@@ -7128,12 +7158,7 @@
         listenerOptions: true
     });
 
-    bindSafe(turnstileRetryButton, 'click', () => {
-        const failedRow = [...(messages?.querySelectorAll('.message.user.is-failed') || [])].pop();
-        const retryButton = failedRow?.querySelector('[data-chat-action="retry-user"]');
-        if (retryButton) retryButton.click();
-        else if (input?.value.trim()) handleSend();
-    });
+    bindSafe(turnstileRetryButton, 'click', handleTurnstileNoticeRetry);
 
     document.addEventListener('keydown', event => {
         if (event.target !== input || event.key !== 'Enter') return;
@@ -7185,7 +7210,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r98-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r98c-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

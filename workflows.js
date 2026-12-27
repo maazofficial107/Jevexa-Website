@@ -1,7 +1,11 @@
 /**
  * JEVEXA AI Studio - Workflow Automation Workspace Controller
  * Handles multi-step workflow builder (Workspace Note -> AI Summary -> Content Draft -> Social Draft -> Analytics),
- * step-by-step visual execution progress, run history logs, and workflow templates.
+ * step-by-step visual execution progress, run history logs, workflow templates,
+ * and mounting the Integrations/Webhooks panel (webhooks.js, lazy-loaded).
+ * Honest state: the builder/simulator is internal; external webhooks live in
+ * the Integrations panel below and stay "being prepared" until the backend
+ * flag is enabled — no step here claims an external call happened.
  */
 (() => {
     'use strict';
@@ -416,7 +420,7 @@
         const catalog = [
             { type: "analytics_log", name: "Record Workspace Metrics & Log KPIs", desc: "Records workspace milestone event into Business Analytics dashboard." },
             { type: "summarize_record", name: "AI Context Enrichment & Tagging", desc: "Enriches payload with historical workspace context, priority tags, and summary." },
-            { type: "webhook", name: "Save Internal Run Digest", desc: "Formats a structured JSON summary inside JEVEXA run history (no external Slack/webhook integration)." },
+            { type: "webhook", name: "Save Internal Run Digest", desc: "Formats a structured JSON summary inside JEVEXA run history. External delivery is managed in the Integrations panel below (webhooks being prepared — not enabled yet)." },
             { type: "draft_content", name: "AI Content Summary & Formatting", desc: "Generates a clean summary or internal brief from workflow context." }
         ];
 
@@ -752,6 +756,52 @@
         window.showToast?.('Workflow run history exported to CSV!');
     }
 
+    // Integrations / Webhooks panel (webhooks.js). Lazy-loaded like the other
+    // workspace modules so the homepage payload does not grow; the raw-file
+    // fallback keeps local (non-built) serving working. If both fail, the
+    // panel says so honestly instead of pretending integrations exist.
+    let webhooksLoadPromise = null;
+    function ensureWebhooksPanel() {
+        let mount = document.getElementById('webhookIntegrationsPanel');
+        if (!mount && workspace) {
+            mount = document.createElement('section');
+            mount.id = 'webhookIntegrationsPanel';
+            const historyCard = workspace.querySelector('.workflow-history-card');
+            if (historyCard?.parentNode) historyCard.after(mount);
+            else workspace.querySelector('.workspace-container')?.appendChild(mount);
+        }
+        if (!mount) return;
+        if (window.JEVEXA_WEBHOOKS?.init) {
+            window.JEVEXA_WEBHOOKS.init(mount);
+            return;
+        }
+        if (!mount.dataset.whLoading) {
+            mount.dataset.whLoading = '1';
+            mount.innerHTML = '<p class="pane-sub" role="status">Loading integrations…</p>';
+        }
+        if (!webhooksLoadPromise) {
+            const loadScript = src => new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.defer = true;
+                script.onload = () => resolve();
+                script.onerror = () => { script.remove(); reject(new Error(src)); };
+                document.head.appendChild(script);
+            });
+            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r98g-20261227')
+                .catch(() => loadScript('/webhooks.js'))
+                .catch(() => {
+                    webhooksLoadPromise = null;
+                    delete mount.dataset.whLoading;
+                    mount.innerHTML = '<p class="pane-sub" role="status">Integrations panel could not load. Refresh the page to try again — webhooks are being prepared and are not enabled yet.</p>';
+                });
+        }
+        webhooksLoadPromise.then(() => {
+            delete mount.dataset.whLoading;
+            window.JEVEXA_WEBHOOKS?.init?.(mount);
+        });
+    }
+
     let initialized = false;
     function init() {
         if (initialized) return;
@@ -797,6 +847,7 @@
         }
 
         restoreWorkflow();
+        ensureWebhooksPanel();
     }
 
     function restoreWorkflow() {
@@ -841,6 +892,7 @@
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#workflowsWorkspace .workflows-builder-card'), 'workflowCreditReceipt');
             if (templateSelect) templateSelect.value = 'workspace_triage';
             loadTemplate('workspace_triage', false);
+            window.JEVEXA_WEBHOOKS?.resetOnLogout?.();
         },
         closeExecModal: () => {
             const execModal = document.getElementById('workflowExecModal');
@@ -860,6 +912,7 @@
         const note = document.getElementById('workflowInputNote');
         if (note) note.value = '';
         restoreWorkflow();
+        ensureWebhooksPanel();
     });
 
     if (document.readyState === 'loading') {

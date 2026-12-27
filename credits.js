@@ -6184,6 +6184,31 @@
                 session = null;
             }
         }
+        // r98o: a signed-in user (persisted identity/plan on screen) whose
+        // token expired must NEVER fall into the guest-tries path. Refresh
+        // once; if that fails, ask to sign in again — not "guest tries used".
+        if (!session && hasPersistedUser) {
+            try {
+                const refreshed = await window.supabaseClient?.auth?.refreshSession?.();
+                if (refreshed?.data?.session?.access_token) {
+                    session = refreshed.data.session;
+                    cacheAuthSession(session);
+                }
+            } catch (_) {}
+            if (!session) {
+                removeTyping();
+                removeImageProgressCard();
+                const promptMsg = 'Your sign-in session expired. Please sign in again to continue — your plan and credits are unchanged.';
+                setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: promptMsg, retryPrompt: retryPromptText });
+                restoreDraftIfEmpty();
+                if (typeof window.showToast === 'function') window.showToast(promptMsg);
+                setStatus(promptMsg, true);
+                releaseComposerLock();
+                if (typeof window.openAuthModal === 'function') window.openAuthModal('login');
+                else if (typeof window.openLogin === 'function') window.openLogin();
+                return;
+            }
+        }
 
         if (activeChatRequestId !== requestId) return;
         if (!session) {
@@ -7238,7 +7263,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r98n-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r98o-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

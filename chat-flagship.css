@@ -4012,3 +4012,40 @@ body:not(.jv-chat-ready) #chatbotWindow :is(#chatAttachButton,#chatWebSearchBtn,
  #chatbotWindow .chat-sidebar.open{width:min(84vw,300px)}
  #chatbotWindow .chat-history-row{height:44px;min-height:44px}
 }
+
+/* ===== r98o sidebar deep GPT pass: calm neutral, flat, professional =====
+   Proportions/rows/icons/spacing/selected/profile/scrollbar, both themes.
+   Brand stays JEVEXA; no gradients, glow, tinted selected rows. */
+#chatbotWindow{--jv-side-bg:#171717;--jv-side-hover:#212121;--jv-side-selected:#2a2a2a;--jv-side-text:#ececec;--jv-side-muted:#a3a3a3;--jv-side-border:rgba(255,255,255,.08)}
+#chatbotWindow[data-chat-theme="light"]{--jv-side-bg:#f9f9f9;--jv-side-hover:#ececec;--jv-side-selected:#e8e8e8;--jv-side-text:#0d0d0d;--jv-side-muted:#6e6e6e;--jv-side-border:rgba(0,0,0,.08)}
+@media(min-width:768px){#chatbotWindow{grid-template-columns:clamp(248px,var(--chat-sidebar-width,260px),300px) 1px minmax(0,1fr)}}
+#chatbotWindow .chat-sidebar{background:var(--jv-side-bg)!important;color:var(--jv-side-text);border-right:1px solid var(--jv-side-border);gap:6px;padding:12px 10px;scrollbar-width:thin;scrollbar-color:transparent transparent}
+#chatbotWindow .chat-sidebar:hover{scrollbar-color:rgba(140,140,140,.45) transparent}
+#chatbotWindow .chat-sidebar::-webkit-scrollbar{width:6px}
+#chatbotWindow .chat-sidebar::-webkit-scrollbar-thumb{background:transparent;border-radius:3px}
+#chatbotWindow .chat-sidebar:hover::-webkit-scrollbar-thumb{background:rgba(140,140,140,.45)}
+#chatbotWindow .chat-sidebar-brand-tag{font-size:16px;font-weight:650;letter-spacing:0;padding:4px 8px 8px}
+#chatbotWindow .chat-sidebar-brand-tag small{font-size:10px;letter-spacing:.14em;color:var(--jv-side-muted)}
+#chatbotWindow .chat-new-button,#chatbotWindow .studio-side [data-studio=chat]{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--jv-side-text)!important;min-height:38px;border-radius:10px;font-size:14px;font-weight:500;padding:0 10px;display:flex;align-items:center;gap:10px;width:100%}
+#chatbotWindow .chat-new-button:hover,#chatbotWindow .studio-side [data-studio=chat]:hover{background:var(--jv-side-hover)!important}
+#chatbotWindow .studio-side{border-top:0;padding-top:4px;gap:1px}
+#chatbotWindow .studio-side>strong,#chatbotWindow .chat-history-heading{text-transform:none;font-size:12px;font-weight:600;letter-spacing:0;color:var(--jv-side-muted);padding:12px 10px 4px}
+#chatbotWindow .studio-side :is(a,button),#chatbotWindow .studio-plan{min-height:38px;height:38px;border-radius:10px;font-size:14px;font-weight:450;padding:0 10px;gap:10px;color:var(--jv-side-text)}
+#chatbotWindow .studio-side i{font-size:16px;width:18px;text-align:center;color:var(--jv-side-muted)}
+#chatbotWindow :is(.studio-side,.studio-actions,.studio-recent,.studio-tabs) :is(a,button):hover,#chatbotWindow .studio-plan:hover{background-color:var(--jv-side-hover)}
+#chatbotWindow .studio-plan{border:0!important;background:transparent!important;font-size:14px;font-weight:500}
+#chatbotWindow .studio-plan i{color:var(--jv-side-muted)}
+#chatbotWindow .chat-history-list{max-height:none;flex:1 1 auto;scrollbar-width:thin}
+#chatbotWindow .chat-history-row{height:38px;min-height:38px;border-radius:10px;border:0!important;background:transparent}
+#chatbotWindow .chat-history-row:hover{background:var(--jv-side-hover)}
+#chatbotWindow .chat-history-row.active,#chatbotWindow .chat-history-select[aria-current="true"]{background:var(--jv-side-selected)!important;border-color:transparent!important}
+#chatbotWindow .chat-history-select{font-size:14px;color:var(--jv-side-text);padding:0 10px}
+#chatbotWindow .chat-sidebar-footer{border-top:1px solid var(--jv-side-border);padding-top:8px;gap:2px}
+#chatbotWindow .chat-sidebar-profile,#chatbotWindow .chat-personalize-trigger{min-height:44px;border-radius:10px;padding:6px 10px;background:transparent!important;border:0!important;box-shadow:none!important;color:var(--jv-side-text);width:100%;text-align:left}
+#chatbotWindow .chat-sidebar-profile:hover,#chatbotWindow .chat-personalize-trigger:hover{background:var(--jv-side-hover)!important}
+#chatbotWindow .chat-sidebar-view-tabs{background:var(--jv-side-hover);border-radius:10px;border:0}
+@media(max-width:767px){
+ #chatbotWindow .chat-sidebar.open{width:min(84vw,300px);box-shadow:none}
+ #chatbotWindow .chat-history-row{height:44px;min-height:44px}
+ #chatbotWindow .studio-side :is(a,button),#chatbotWindow .chat-new-button{min-height:44px;height:44px}
+}

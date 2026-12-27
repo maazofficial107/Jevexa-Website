@@ -184,26 +184,48 @@ function isBlockedIPv4(octets) {
   return false;
 }
 
-function isBlockedIPv6(host) {
-  const h = host.toLowerCase();
-  if (h === "::" || h === "::1") return true;                     // unspecified, loopback
-  const first = parseInt(h.split(":")[0] || "0", 16);
-  if ((first & 0xffc0) === 0xfe80) return true;                   // link-local fe80::/10
-  if ((first & 0xfe00) === 0xfc00) return true;                   // unique-local fc00::/7
-  if ((first & 0xff00) === 0xff00) return true;                   // multicast ff00::/8
-  if (h.startsWith("2001:db8:") || h === "2001:db8::") return true; // documentation
-  // IPv4-mapped ::ffff:a.b.c.d — the URL parser normalizes to hex groups
-  // (::ffff:7f00:1), so decode both forms and apply the IPv4 rules.
-  const mappedHex = h.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  const mappedDec = h.match(/^::ffff:(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  let octets = null;
-  if (mappedHex) {
-    const hi = parseInt(mappedHex[1], 16), lo = parseInt(mappedHex[2], 16);
-    octets = [hi >> 8, hi & 255, lo >> 8, lo & 255];
-  } else if (mappedDec) {
-    octets = mappedDec.slice(1).map(Number);
+function expandIPv6Groups(host) {
+  let h = host.toLowerCase();
+  // Dotted IPv4 tail (::ffff:127.0.0.1) -> two hex groups.
+  const dotted = h.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (dotted) {
+    const o = dotted.slice(1).map(Number);
+    if (o.some(n => n > 255)) return null;
+    h = h.slice(0, dotted.index)
+      + ((o[0] << 8) | o[1]).toString(16) + ":" + ((o[2] << 8) | o[3]).toString(16);
   }
-  if (octets) return isBlockedIPv4(octets);
+  const halves = h.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if (halves.length === 1 && head.length !== 8) return null;
+  if (head.length + tail.length > 8) return null;
+  const groups = [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail]
+    .map(g => parseInt(g || "0", 16));
+  return groups.length === 8 && groups.every(g => Number.isInteger(g) && g >= 0 && g <= 0xffff)
+    ? groups : null;
+}
+
+function isBlockedIPv6(host) {
+  const g = expandIPv6Groups(host);
+  if (!g) return true; // unparseable literal: fail closed
+  const [g0, g1, g2] = g;
+  if (g.slice(0, 6).every(x => x === 0)) return true;              // ::/96 unspecified, loopback, v4-compatible
+  if ((g0 & 0xffc0) === 0xfe80) return true;                       // link-local fe80::/10
+  if ((g0 & 0xffc0) === 0xfec0) return true;                       // site-local fec0::/10 (deprecated)
+  if ((g0 & 0xfe00) === 0xfc00) return true;                       // unique-local fc00::/7
+  if ((g0 & 0xff00) === 0xff00) return true;                       // multicast ff00::/8
+  if (g0 === 0x2001 && g1 === 0x0db8) return true;                 // documentation 2001:db8::/32
+  if (g0 === 0x2002) return true;                                  // 6to4 2002::/16 (embeds an IPv4 target)
+  if (g0 === 0x2001 && g1 === 0x0000) return true;                 // Teredo 2001:0000::/32 (embeds an IPv4 target)
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) return true; // NAT64 local-use 64:ff9b:1::/48
+  if (g0 === 0x0064 && g1 === 0xff9b && g.slice(2, 6).every(x => x === 0)) return true; // NAT64 64:ff9b::/96
+  // IPv4-translated ::ffff:0:a.b.c.d (RFC 2765) — embeds an IPv4 target.
+  if (g.slice(0, 4).every(x => x === 0) && g[4] === 0xffff && g[5] === 0) return true;
+  // IPv4-mapped ::ffff:a.b.c.d — decode and apply the IPv4 rules.
+  if (g.slice(0, 5).every(x => x === 0) && g[5] === 0xffff) {
+    return isBlockedIPv4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]);
+  }
   return false;
 }
 

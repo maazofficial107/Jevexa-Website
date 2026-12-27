@@ -420,7 +420,7 @@
         const catalog = [
             { type: "analytics_log", name: "Record Workspace Metrics & Log KPIs", desc: "Records workspace milestone event into Business Analytics dashboard." },
             { type: "summarize_record", name: "AI Context Enrichment & Tagging", desc: "Enriches payload with historical workspace context, priority tags, and summary." },
-            { type: "webhook", name: "Save Internal Run Digest", desc: "Formats a structured JSON summary inside JEVEXA run history. External delivery is managed in the Integrations panel below (webhooks being prepared — not enabled yet)." },
+            { type: "webhook", name: "Save Internal Run Digest", desc: "Formats a structured JSON summary inside JEVEXA run history. External delivery is managed in the Integrations panel below (signed webhooks, included monthly quota)." },
             { type: "draft_content", name: "AI Content Summary & Formatting", desc: "Generates a clean summary or internal brief from workflow context." }
         ];
 
@@ -788,12 +788,12 @@
                 script.onerror = () => { script.remove(); reject(new Error(src)); };
                 document.head.appendChild(script);
             });
-            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r98i-20261227')
+            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r98j-20261227')
                 .catch(() => loadScript('/webhooks.js'))
                 .catch(() => {
                     webhooksLoadPromise = null;
                     delete mount.dataset.whLoading;
-                    mount.innerHTML = '<p class="pane-sub" role="status">Integrations panel could not load. Refresh the page to try again — webhooks are being prepared and are not enabled yet.</p>';
+                    mount.innerHTML = '<p class="pane-sub" role="status">Integrations panel could not load. Refresh the page to try again.</p>';
                 });
         }
         webhooksLoadPromise.then(() => {

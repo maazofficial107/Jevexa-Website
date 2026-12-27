@@ -145,18 +145,22 @@ test("M12: _headers has one CSP pair + COOP, exact policy, no COEP", () => {
   assert.equal((headers.match(/^\s+Content-Security-Policy-Report-Only:/gm) || []).length, 1);
   assert.equal((headers.match(/Cross-Origin-Opener-Policy: same-origin-allow-popups/g) || []).length, 1);
   assert.doesNotMatch(headers, /Cross-Origin-Embedder-Policy/);
-  // Enforcing policy unchanged, including stage-1 'unsafe-inline'.
-  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https:\/\/cdn\.jsdelivr\.net https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com;/);
+  // r98j stage 2: script-src/style-src hash-allowlisted, no 'unsafe-inline'
+  // in either; attr directives keep it for handlers/style="" attributes.
+  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com; script-src-attr 'unsafe-inline'; style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
+  assert.doesNotMatch(headers, /cdnjs/);
   assert.match(headers, /frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests/);
-  // Report-only twin is the same policy without 'unsafe-inline'.
+  // Report-only twin measures stage 3: attr directives 'none'.
   const csp = headers.match(/^\s+Content-Security-Policy: (.+)$/m)[1];
   const reportOnly = headers.match(/^\s+Content-Security-Policy-Report-Only: (.+)$/m)[1];
-  assert.equal(reportOnly, csp.replaceAll(" 'unsafe-inline'", ""));
+  assert.equal(reportOnly, csp
+    .replace("script-src-attr 'unsafe-inline'", "script-src-attr 'none'")
+    .replace("style-src-attr 'unsafe-inline'", "style-src-attr 'none'"));
   // Every HTML route keeps its no-cache rule.
   for (const route of ["/", "/pricing", "/checkout", "/tools/*", "/login",
     "/disclaimer", "/forgot-password", "/reset-password", "/media-kit"])
     assert.ok(headers.includes("\n" + route + "\n  Cache-Control: public, max-age=0, must-revalidate"), route);
-  // Worker sends the same COOP and keeps 'unsafe-inline' for stage 1.
+  // Worker sends the same COOP and the stage-2 hash policy.
   const workerSrc = read("worker.js");
   assert.match(workerSrc, /"Cross-Origin-Opener-Policy", "same-origin-allow-popups"/);
   assert.doesNotMatch(workerSrc, /Cross-Origin-Embedder-Policy/);

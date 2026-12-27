@@ -635,21 +635,20 @@ function resolveOpenRouterTierRouting(tier = "lite", env = {}, { hasVisualOrPdfA
 }
 const OPENROUTER_VISION_MODEL = "google/gemini-3.5-flash-lite";
 const OPENROUTER_VISION_FALLBACK = "openai/gpt-4o-mini";
-// LO-06 Image catalog migration note: `gemini-2.5-flash-image` / `google/gemini-2.5-flash-image`
-// is scheduled for retirement on March 15, 2027. Keep active fallback aliases intact while
-// public image generation remains disabled by default; migrate remaining lite defaults to
-// `gemini-3.1-flash-lite-image` / `gemini-3.1-flash-image` before retirement.
+// LO-06 Image catalog: `gemini-2.5-flash-image` (retiring March 15, 2027) was
+// removed from every chain in r98j; the gemini-3.1 replacements were already
+// present. Public image generation remains disabled by default (flag OFF).
 const GEMINI_IMAGE_MODELS_BY_TIER = Object.freeze({
-  lite: Object.freeze(["gemini-2.5-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"]),
-  pro: Object.freeze(["gemini-3.1-flash-image", "gemini-2.5-flash-image", "gemini-3.1-flash-lite-image"]),
-  max: Object.freeze(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-2.5-flash-image"]),
-  ultra: Object.freeze(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-2.5-flash-image"])
+  lite: Object.freeze(["gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"]),
+  pro: Object.freeze(["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]),
+  max: Object.freeze(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]),
+  ultra: Object.freeze(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"])
 });
 const OPENROUTER_IMAGE_MODELS_BY_TIER = Object.freeze({
-  lite: Object.freeze(["google/gemini-2.5-flash-image", "google/gemini-3.1-flash-lite-image", "google/gemini-3.1-flash-image"]),
-  pro: Object.freeze(["google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image", "google/gemini-3.1-flash-lite-image"]),
-  max: Object.freeze(["google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image"]),
-  ultra: Object.freeze(["google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image"])
+  lite: Object.freeze(["google/gemini-3.1-flash-lite-image", "google/gemini-3.1-flash-image"]),
+  pro: Object.freeze(["google/gemini-3.1-flash-image", "google/gemini-3.1-flash-lite-image"]),
+  max: Object.freeze(["google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-3.1-flash-lite-image"]),
+  ultra: Object.freeze(["google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-3.1-flash-lite-image"])
 });
 const CHAT_GENERATED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const CHAT_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -12919,7 +12918,20 @@ async function authorizeAdminRequest(request, env) {
   return { cfg, user };
 }
 
-async function handleAdminContacts(request, env) {
+// r98j: bounded offset pagination for admin list endpoints. Defaults keep
+// the historical page sizes; limit is clamped so a query string can never
+// turn an admin list into an unbounded export.
+function parseAdminPagination(url, defaultLimit, maxLimit) {
+  const rawLimit = Number.parseInt(url?.searchParams?.get("limit") || "", 10);
+  const rawOffset = Number.parseInt(url?.searchParams?.get("offset") || "", 10);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0
+    ? Math.min(rawLimit, maxLimit) : defaultLimit;
+  const offset = Number.isInteger(rawOffset) && rawOffset > 0
+    ? Math.min(rawOffset, 100000) : 0;
+  return { limit, offset };
+}
+
+async function handleAdminContacts(request, env, url) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
   }
@@ -12928,11 +12940,12 @@ async function handleAdminContacts(request, env) {
   if (authResult.errorResponse) return authResult.errorResponse;
   const { cfg } = authResult;
 
+  const { limit, offset } = parseAdminPagination(url, 200, 500);
   let response;
   try {
     response = await sbRequest(
       cfg,
-      "/rest/v1/Contacts?select=name,email,phone,message,created_at&order=created_at.desc&limit=200"
+      `/rest/v1/Contacts?select=name,email,phone,message,created_at&order=created_at.desc&limit=${limit}&offset=${offset}`
     );
   } catch (error) {
     console.error("Admin contacts query failed:", error?.message || "network");
@@ -12950,22 +12963,23 @@ async function handleAdminContacts(request, env) {
   // Admin audit trail (Workers Logs): who/what is deliberately not logged —
   // only that the allowlisted admin read contact submissions, and how many.
   console.info(JSON.stringify({ type: "admin_audit", action: "contacts_read", count: contacts.length, at: new Date().toISOString() }));
-  return json({ ok: true, contacts });
+  return json({ ok: true, contacts, pagination: { limit, offset, returned: contacts.length, hasMore: contacts.length === limit } });
 }
 
-async function handleAdminSupportTickets(request, env) {
+async function handleAdminSupportTickets(request, env, url) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
   }
   const authResult = await authorizeAdminRequest(request, env);
   if (authResult.errorResponse) return authResult.errorResponse;
   const { cfg } = authResult;
+  const { limit, offset } = parseAdminPagination(url, 100, 500);
   try {
-    const response = await sbRequest(cfg, "/rest/v1/support_tickets?select=id,name,email,subject,message,created_at&order=created_at.desc&limit=100");
+    const response = await sbRequest(cfg, `/rest/v1/support_tickets?select=id,name,email,subject,message,created_at&order=created_at.desc&limit=${limit}&offset=${offset}`);
     const tickets = await readJsonResponse(response);
     if (!response.ok || !Array.isArray(tickets)) throw new Error("support tickets query failed");
     if (request.method === "HEAD") return new Response(null, { status: 200, headers: JSON_HEADERS });
-    return json({ ok: true, tickets });
+    return json({ ok: true, tickets, pagination: { limit, offset, returned: tickets.length, hasMore: tickets.length === limit } });
   } catch (error) {
     console.error("Admin support tickets query failed:", error?.message || "network");
     return json({ ok: false, code: "support_tickets_unavailable", error: "Support tickets are temporarily unavailable." }, 502);
@@ -12991,10 +13005,16 @@ async function handleAdminRevenue(request, env) {
     if (!boostRes.ok || !Array.isArray(boosts)) throw new Error("boost query failed");
     const attempts = subs.map(s => s.attempt).filter(Boolean);
     let checkouts = [];
-    if (attempts.length) {
-      const coRes = await sbRequest(cfg, `/rest/v1/polar_checkouts?select=attempt,plan,billing_interval,cents&attempt=in.(${attempts.join(",")})&limit=1000`);
-      checkouts = await readJsonResponse(coRes);
-      if (!coRes.ok || !Array.isArray(checkouts)) throw new Error("checkouts query failed");
+    let checkoutBatchTruncated = false;
+    // r98j: chunk the in.() list 100 UUIDs per request so the URL stays
+    // ~3.7KB instead of growing ~37 bytes per subscription without bound.
+    for (let i = 0; i < attempts.length; i += 100) {
+      const batch = attempts.slice(i, i + 100);
+      const coRes = await sbRequest(cfg, `/rest/v1/polar_checkouts?select=attempt,plan,billing_interval,cents&attempt=in.(${batch.map(a => encodeURIComponent(a)).join(",")})&limit=1000`);
+      const rows = await readJsonResponse(coRes);
+      if (!coRes.ok || !Array.isArray(rows)) throw new Error("checkouts query failed");
+      if (rows.length >= 1000) checkoutBatchTruncated = true;
+      checkouts = checkouts.concat(rows);
     }
     const byAttempt = new Map(checkouts.map(c => [c.attempt, c]));
     let mrrCents = 0;
@@ -13009,7 +13029,7 @@ async function handleAdminRevenue(request, env) {
     }
     const boostRows = boosts;
     const matchedSubs = subs.filter(s2 => byAttempt.has(s2.attempt)).length;
-    const truncated = subs.length >= 1000 || boostRows.length >= 1000 || checkouts.length >= 1000;
+    const truncated = subs.length >= 1000 || boostRows.length >= 1000 || checkoutBatchTruncated;
     const boostRevenueCents = boostRows.reduce((sum, b) => sum + (Number(b.cents) || 0), 0);
     if (request.method === "HEAD") return new Response(null, { status: 200, headers: JSON_HEADERS });
     return json({
@@ -13571,15 +13591,52 @@ function isLocalDevelopmentHost(hostname = "") {
     || host.endsWith(".local");
 }
 
-function buildContentSecurityPolicy({ upgradeInsecure = true } = {}) {
+// r98j CSP stage 2: 'unsafe-inline' removed from script-src/style-src.
+// The few remaining inline <script>/<style> blocks (shared theme script,
+// critical CSS, page scripts, worker tool-shell injection, settings style)
+// are allowlisted by sha256 hash; tests/r98j-15-issues.test.mjs recomputes
+// every hash from the shipped HTML/JS so a changed inline block fails tests
+// instead of breaking live. Residual: script-src-attr/style-src-attr keep
+// 'unsafe-inline' for onload/onerror handlers and style="" attributes; the
+// report-only twin measures removing those next (stage 3). cdnjs dropped
+// (unused); worker-src/media-src/child-src now explicit.
+const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
+    "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
+    "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
+    "sha256-4sKg3EUa/DrdiIjDW3NmrJ8xXd78vrTWrdQLJ6zE5qo=",
+    "sha256-IFX9/2MUdnErW6rRNOmg/Gm9cKAfpC15hJ6xwBqJG9Y=",
+    "sha256-MEZuYyGbs3+V6viRoPKAoTTHfWE2V22sP/bhodBecck=",
+    "sha256-Q39GJSSsk4F2bh71CpBRx6d8P1Br/BshNmrlbj6S+S4=",
+    "sha256-j1uT3vsT7+s4SWwJGlpfsdU3YSIldFGDWMc+Q5Z7qeY=",
+    "sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=",
+    "sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo="
+  ].map(h => `'${h}'`));
+const CSP_INLINE_STYLE_HASHES = Object.freeze([
+    "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
+    "sha256-7M8xfugve2t3xsrKhtTwNK96S+1aKS+ykAPzk6Ayof8=",
+    "sha256-7kcHppbb331jVBuVf+1gLKAEtNDK4WL09XzynhTPkVs=",
+    "sha256-9rDfMUKBgZ7RUozvtdXxkHUYeJzR9K4UtfSkQosi7/A=",
+    "sha256-U0lF5HO1uHRut5mrCxZpVUG4An9YFUPezW0i130oJQI=",
+    "sha256-dh67qzROBvg9HRbcjkeNQJ4CiZo9y758e1vp29yJdUs=",
+    "sha256-o0jJ5NWAa4R5Z0O+VRDCcLfKYW6hf5v5ElDFAV5DIsQ=",
+    "sha256-x439Q8mfcMpdUyEyDBm3ARwicuYtM+AvgNrXK3guq24="
+  ].map(h => `'${h}'`));
+
+function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = false } = {}) {
+  const attrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
-    "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
+    `script-src 'self' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src-attr ${attrPolicy}`,
+    `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
+    `style-src-attr ${attrPolicy}`,
+    "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
     "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com",
     "frame-src 'self' https://challenges.cloudflare.com",
+    "child-src 'self' https://challenges.cloudflare.com",
+    "worker-src 'self' blob:",
+    "media-src 'self'",
     "frame-ancestors 'self'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -13791,12 +13848,13 @@ function secureAssetResponse(assetResponse, options = {}) {
     // No COEP: it would break Turnstile/fonts/Supabase embeds.
     secured.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     secured.headers.set("Content-Security-Policy", buildContentSecurityPolicy({ upgradeInsecure: !options.isLocalhost }));
-    // r69 CSP hardening step 1 (report-only, cannot break pages): measure
-    // what removing 'unsafe-inline' would block. Inline executable scripts
-    // still exist (index/pricing/contact/media-kit/admin), so the enforcing
-    // policy keeps 'unsafe-inline' until they move into bundles.
+    // r98j CSP stage 3 measurement (report-only, cannot break pages): the
+    // enforcing policy is hash-based with no 'unsafe-inline' in
+    // script-src/style-src; the report-only twin additionally drops
+    // 'unsafe-inline' from script-src-attr/style-src-attr to measure what
+    // removing inline handlers and style="" attributes would block.
     secured.headers.set("Content-Security-Policy-Report-Only",
-      buildContentSecurityPolicy({ upgradeInsecure: !options.isLocalhost }).replaceAll(" 'unsafe-inline'", ""));
+      buildContentSecurityPolicy({ upgradeInsecure: !options.isLocalhost, strictAttrs: true }));
   }
   secured.headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   secured.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
@@ -14807,7 +14865,7 @@ export default {
     }
 
     if (url.pathname === "/api/admin/contacts") {
-      return handleAdminContacts(request, env);
+      return handleAdminContacts(request, env, url);
     }
 
     if (url.pathname === "/api/admin/revenue") {
@@ -14815,7 +14873,7 @@ export default {
     }
 
     if (url.pathname === "/api/admin/support-tickets") {
-      return handleAdminSupportTickets(request, env);
+      return handleAdminSupportTickets(request, env, url);
     }
 
     if (url.pathname === "/api/admin/telemetry") {
@@ -14880,18 +14938,12 @@ export default {
       // Unconfigured outside production (local/static-only) reports
       // ok:false/degraded with HTTP 200 so liveness checks still pass.
       const healthOk = databaseStatus === "ok" && pricingStatus === "active";
+      // r98j: public health is minimal (ok/status/time only). Database and
+      // pricing detail stays internal: it still drives ok + the 503 below,
+      // but config/storage/architecture flags are no longer published.
       const healthPayload = {
         ok: healthOk,
-        status: healthOk ? "ok" : "degraded",
-        service: "jevexa-worker",
-        database: databaseStatus,
-        pricing: pricingStatus,
-        configVersion: CONFIG_VERSION,
-        targetArchitectureEnabled: FEATURE_FLAGS.targetArchitecture,
-        storage: {
-          r2: Boolean(env?.FILES_BUCKET),
-          d1: hasD1Binding(env)
-        }
+        status: healthOk ? "ok" : "degraded"
       };
       if (healthOk) healthCache = { at: Date.now(), payload: healthPayload };
       if (!healthOk) {
@@ -15082,7 +15134,7 @@ export default {
       const cacheControl = assetResponse.status === 404
         ? "no-store"
         : isSitemapOrRobots
-        ? "no-store, max-age=0, must-revalidate"
+        ? "public, max-age=3600, must-revalidate"
         : isBrandIconPath(url.pathname)
         ? BRAND_ICON_CACHE_CONTROL
         : isVersionedAsset

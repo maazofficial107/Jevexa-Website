@@ -42,14 +42,14 @@ test("r98 D3: Boost/metering explainers shortened on index, full text canonical 
   assert.match(index, /Standard 12 credits \(paid\) \/ Quality 45 credits \(Pro\+\)/);
 });
 
-test("r98 proof video: 10-samples caption, honest labelling, lazy + dimensions", () => {
+test("r98 proof video: 10-samples caption, honest labelling, preload none + dimensions", () => {
   assert.match(index, /Ten labelled tool samples are shown below\. Illustrative samples — example outputs, not customer reviews\./);
   assert.match(index, /Illustrative samples — try each tool with your own input/);
   assert.match(index, /No reviews yet — be the first/);
   assert.doesNotMatch(index, /Five labelled/);
   const video = index.match(/<video[^>]*jevexa-proof-poster\.webp[^>]*>/)[0];
   assert.match(video, /preload="none"/);
-  assert.match(video, /loading="lazy"/);
+  assert.doesNotMatch(video, /loading=/); // r98j: loading is invalid on <video>; preload="none" does the work
   assert.match(video, /width="540" height="960"/);
 });
 

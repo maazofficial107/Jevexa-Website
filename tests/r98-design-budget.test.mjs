@@ -27,7 +27,7 @@ test("infinite animation budget: decorative loops cut, functional kept", () => {
   assert.ok(count(stripComments(anim), /\binfinite\b/g) <= 11, "flagship-anim infinite cap");
   assert.ok(count(stripComments(premium), /\binfinite\b/g) <= 4, "premium infinite cap");
   // Kept motion is functional/illustrative only.
-  assert.match(anim, /jvMarquee 30s linear infinite/);
+  assert.doesNotMatch(anim, /jv-marquee-track/); // r98j: dead marquee CSS pruned (no marquee markup)
   assert.match(anim, /jvDash 1\.1s linear infinite/);
 });
 
@@ -76,10 +76,10 @@ test("live defects: annual label, proof video, gated prompt", () => {
   assert.match(r98, /\.flagship-samples \.jv-proof-video \{[\s\S]*?max-width: 400px;/);
   assert.match(r98, /\.flagship-samples \.jv-proof-video video \{[\s\S]*?aspect-ratio: 9 \/ 16;[\s\S]*?max-height: min\(560px, 72dvh\);/);
   assert.match(r98, /\.jv-proof-video \.jv-sample-note \{[\s\S]*?padding: 2px 8px 4px;/);
-  // Gated prompt above workspace dialog (99999), page bottom reachable.
-  assert.match(r98, /\.gated-tool-prompt--floating \{[\s\S]*?z-index: 100002;/);
-  assert.match(styles, /\.gated-tool-prompt--floating \{[\s\S]*?z-index: 100002;/);
-  assert.match(r98, /html:has\(\.gated-tool-prompt--floating\) \{ scroll-padding-bottom: 240px; \}/);
+  // Gated prompt renders in-card (.gated-tool-prompt); the never-applied
+  // --floating variant was pruned as dead CSS in r98j.
+  assert.match(styles, /\.gated-tool-prompt \{/);
+  assert.doesNotMatch(styles, /gated-tool-prompt--floating/);
 });
 
 test("workspace reskin: flat shell, duplicates once", () => {

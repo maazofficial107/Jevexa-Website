@@ -71,13 +71,14 @@ test("service-key validation rejects anon JWT and publishable keys, accepts sb_s
     for (const bad of [jwt("anon"), "sb_publishable_x", "unit-service", ""]) {
       const res = await health({ ...base, SUPABASE_SERVICE_ROLE_KEY: bad });
       const body = await res.json().catch(() => ({}));
-      assert.notEqual(body.database, "ok", `key form must be rejected: ${bad.slice(0, 12)}`);
+      assert.notEqual(body.ok, true, `key form must be rejected: ${bad.slice(0, 12)}`);
     }
     for (const good of [jwt("service_role"), "sb_secret_unit-test"]) {
       const res = await health({ ...base, SUPABASE_SERVICE_ROLE_KEY: good });
       const body = await res.json();
-      assert.equal(body.database, "ok");
-      assert.equal(body.targetArchitectureEnabled, true);
+      assert.equal(body.ok, true);
+      assert.equal(body.status, "ok");
+      assert.deepEqual(Object.keys(body).sort(), ["ok", "status", "time"]);
     }
   } finally {
     globalThis.fetch = originalFetch;

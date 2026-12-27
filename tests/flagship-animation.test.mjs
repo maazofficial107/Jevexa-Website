@@ -6,12 +6,12 @@ const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8")
 
 test("flagship animation assets are built and loaded at r45", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r98i-20261227"/);
+  assert.match(build, /ASSET_VERSION = "r98j-20261227"/);
   assert.match(build, /flagship-anim\.css/);
   assert.match(build, /"flagship-anim\.js"/);
   const index = read("index.html");
-  assert.match(index, /\/assets\/js\/flagship-anim\.min\.js\?v=r98i-20261227/);
-  assert.match(index, /\/assets\/flagship-anim\.min\.css\?v=r98i-20261227/);
+  assert.match(index, /\/assets\/js\/flagship-anim\.min\.js\?v=r98j-20261227/);
+  assert.match(index, /\/assets\/flagship-anim\.min\.css\?v=r98j-20261227/);
   assert.doesNotMatch(index, /r44-20261223/);
 });
 
@@ -34,7 +34,7 @@ test("animation CSS covers cards, toggle contrast and reduced motion", () => {
   const css = read("flagship-anim.css");
   for (const marker of [".tool-launcher-card", "--jv-mx", "@keyframes",
     "prefers-reduced-motion", "html.jv-anim-ready [data-jv-reveal]",
-    ".jv-revealed", ".jv-marquee-track", ".jv-auto-pulse",
+    ".jv-revealed", ".jv-auto-pulse", // r98j: dead marquee CSS pruned
     ".jevexa-support-btn"]) {
     assert.ok(css.includes(marker), `flagship-anim.css missing ${marker}`);
   }

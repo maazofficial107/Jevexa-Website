@@ -28,9 +28,14 @@ test("Round3 cache: versioned assets and revalidating JS/CSS/sitemap", async () 
   assert.doesNotMatch(headers, /\/assets\/\*[\s\S]*?max-age=2592000/);
 
   const env = { ...baseEnv, ASSETS: { fetch: async () => new Response("asset", { status: 200 }) } };
-  for (const p of ["/assets/js/content.min.js", "/assets/bundle.min.css", "/sitemap.xml", "/robots.txt"]) {
+  for (const p of ["/assets/js/content.min.js", "/assets/bundle.min.css"]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com${p}`), env);
     assert.match(res.headers.get("Cache-Control") || "", /max-age=0, must-revalidate/, p);
+  }
+  // r98j: robots/sitemap cache publicly for an hour.
+  for (const p of ["/sitemap.xml", "/robots.txt"]) {
+    const res = await worker.fetch(new Request(`https://jevexaai.com${p}`), env);
+    assert.equal(res.headers.get("Cache-Control"), "public, max-age=3600, must-revalidate", p);
   }
   const logo = await worker.fetch(new Request("https://jevexaai.com/assets/logo.svg"), env);
   assert.match(logo.headers.get("Cache-Control") || "", /max-age=3600, must-revalidate/); // r98 aligned brand-icon cache

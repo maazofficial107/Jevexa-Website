@@ -47,7 +47,7 @@ test("Guest status uses the server allowance even with a forged cookie", async t
   assert.match(contentJs, /querySelector\('\.content-processing-container'\)/);
 });
 
-test("Round5 sitemap/robots: served no-store so plain URL is never stale", async () => {
+test("Round5 sitemap/robots: public max-age=3600 (r98j)", async () => {
   const env = {
     ...baseEnv,
     ASSETS: { fetch: async () => new Response("<urlset></urlset>", { status: 200, headers: { "Content-Type": "application/xml" } }) }
@@ -55,10 +55,10 @@ test("Round5 sitemap/robots: served no-store so plain URL is never stale", async
   for (const p of ["/sitemap.xml", "/robots.txt"]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com${p}`), env);
     assert.equal(res.status, 200, p);
-    assert.match(res.headers.get("Cache-Control") || "", /no-store/, p);
+    assert.equal(res.headers.get("Cache-Control"), "public, max-age=3600, must-revalidate", p);
   }
   const headers = await read("_headers");
-  assert.match(headers, /\/sitemap\.xml\s*\n\s*Cache-Control: no-store/);
+  assert.match(headers, /\/sitemap\.xml\s*\n\s*Cache-Control: public, max-age=3600, must-revalidate/);
   const sitemap = await read("sitemap.xml");
   assert.equal((sitemap.match(/<url>/g) || []).length, 30); // +/media-kit (2026-12-24)
   assert.equal((sitemap.match(/\/blog\//g) || []).length, 8);
@@ -118,7 +118,7 @@ test("Round5 polish: neutral placeholder, aria labels, r6 assets, scroll spacing
   const index = await read("index.html");
   assert.match(index, /id="crmDrawerEditBtn"[^>]*aria-label="Edit Contact"/);
   assert.match(index, /id="crmDrawerDeleteBtn"[^>]*aria-label="Delete Contact"/);
-  assert.match(index, /\?v=r98i-20261227/);
+  assert.match(index, /\?v=r98j-20261227/);
   assert.doesNotMatch(index, /\?v=r4-20261210/);
   const styles = await read("styles.css");
   assert.match(styles, /\.scroll-indicator \{\s*grid-column: 1 \/ -1;\s*justify-self: center;\s*margin: 72px auto 0;/);

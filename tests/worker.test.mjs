@@ -2499,7 +2499,7 @@ test("60fps performance optimizations: GPU transforms, passive scroll listeners,
   assert.match(premiumJs, /btn\.addEventListener\('pointerenter'/);
   assert.match(premiumCss, /transform:\s*translateX\(-180%\)\s*skewX\(-18deg\)/);
   assert.match(premiumCss, /will-change:\s*transform/);
-  assert.match(premiumCss, /\.integrations-track\s*\{[\s\S]*?will-change:\s*transform/);
+  assert.doesNotMatch(premiumCss, /^\.integrations-track\s*\{/m); // r98j dead CSS pruned
   assert.match(script, /window\.addEventListener\('scroll',[\s\S]*?\{ passive:\s*true \}\)/);
   assert.match(script, /if \(!ticking\) \{\s*ticking = true;/);
 });
@@ -5388,8 +5388,8 @@ test("Edge Hardening: /api/health responds fast and deterministically with servi
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.ok, true);
-    assert.equal(data.service, "jevexa-worker");
-    assert.equal(data.pricing, "active");
+    assert.equal(data.status, "ok");
+    assert.deepEqual(Object.keys(data).sort(), ["ok", "status", "time"]);
     assert.ok(data.time);
     assert.equal(res.headers.get("Content-Type"), "application/json; charset=utf-8");
     assert.equal(res.headers.get("Cache-Control"), "no-store");
@@ -6049,7 +6049,7 @@ test("Flagship upgrade: Session resumption continuity, highlighted bottom credit
   // 2. Clean Bottom Credit Highlighting
   assert.match(credits, /chat-credit-rem-val/);
   assert.match(styles, /\.chat-credit-rem-val\s*\{[\s\S]*?tabular-nums;/);
-  assert.match(styles, /\.chat-credit-val\s*\{[\s\S]*?tabular-nums;/);
+  assert.doesNotMatch(styles, /\.chat-credit-val\s*\{/); // r98j dead CSS pruned
 
   // 3. Clean Single-line Settings Button with Standard Icon (No Subtext)
   assert.match(html, /<button type="button" class="chat-personalize-trigger" id="chatOpenCustomizationBtn" aria-label="Open Settings" title="Settings">/);
@@ -6158,7 +6158,7 @@ test("Flagship upgrade: Single-line sidebar chat history items without extra pre
   assert.match(styles, /\.chat-history-select\s*\{[\s\S]*?display:\s*flex;/);
   assert.match(styles, /\.chat-history-select\s*\{[\s\S]*?white-space:\s*nowrap;/);
   assert.match(styles, /\.chat-history-title,\s*\.chat-history-title-text\s*\{[\s\S]*?text-overflow:\s*ellipsis;/);
-  assert.match(styles, /\.chat-history-preview\s*\{[\s\S]*?display:\s*none\s*!important;/);
+  assert.doesNotMatch(styles, /\.chat-history-preview\s*\{/); // r98j dead CSS pruned
   assert.match(styles, /\.chat-history-actions,\s*\.chat-history-menu-wrap\s*\{[\s\S]*?margin-left:\s*auto;/);
 });
 
@@ -6419,7 +6419,7 @@ test("Mini CRM: 100% zoom responsiveness, fast splash dismissal, and instant cac
   assert.match(styles, /#crmWorkspace[\s\S]*?overflow-x:\s*clip/);
   assert.match(styles, /\.crm-metrics-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(styles, /\.crm-kanban-board\s*\{[\s\S]*?grid-auto-flow:\s*column/);
-  assert.match(styles, /\.crm-skeleton-card/);
+  assert.doesNotMatch(styles, /\.crm-skeleton-card/); // r98j dead CSS pruned
 
   // 2. Preloader and splash screen responsiveness
   assert.match(styles, /#preloader\.hidden\s*\{[\s\S]*?opacity:\s*0\s*!important/);
@@ -6456,7 +6456,7 @@ test("Phase 1 & 2: Universal Cross-Device Portability, Form Controls & Touch Erg
 
   // 4. Touch target ergonomics >= 40px
   assert.match(styles, /\.crm-modal-close,\s*\.crm-drawer-close\s*\{[\s\S]*?min-width:\s*42px/);
-  assert.match(styles, /\.coming-soon-close\s*\{[\s\S]*?min-width:\s*42px/);
+  assert.doesNotMatch(styles, /^\.coming-soon-close\s*\{/m); // r98j dead CSS pruned
   assert.match(styles, /\.support-modal-close\s*\{[\s\S]*?min-width:\s*42px/);
 
   // 5. Mobile kanban fluid sizing (320px - 480px)
@@ -7107,7 +7107,7 @@ test("Flagship Release & Viewport Overhaul: Screenshot fixes, keyboard ergonomic
   assert.match(styles, /\.tools-launcher-grid\s*\{[\s\S]*?max-height:\s*none/);
   assert.match(styles, /\.tool-card-footer\s*\{[\s\S]*?flex-wrap:\s*wrap;/);
   assert.match(styles, /\.tool-card-cta\.live-cta\s*\{[\s\S]*?white-space:\s*nowrap;/);
-  assert.match(styles, /\.tool-card-badge-pill\s*\{[\s\S]*?white-space:\s*nowrap;/);
+  assert.doesNotMatch(styles, /^\.tool-card-badge-pill\s*\{/m); // r98j dead CSS pruned
 
   // 5. Mobile Virtual Keyboard & Viewport Tracking
   assert.match(creditsJs, /function scrollToBottom\(smooth = false\)\s*\{/);
@@ -7852,7 +7852,8 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   const prodHtmlRes = await worker.fetch(new Request("https://jevexaai.com/pricing"), mockAssetsEnv);
   assert.equal(prodHtmlRes.status, 200);
   const prodCsp = prodHtmlRes.headers.get("Content-Security-Policy") || "";
-  assert.match(prodCsp, /script-src[^;]*'unsafe-inline'/);
+  assert.doesNotMatch(prodCsp, /script-src 'self' 'unsafe-inline'/);
+  assert.match(prodCsp, /script-src[^;]*'sha256-/);
   assert.match(prodCsp, /script-src[^;]*https:\/\/cdn\.jsdelivr\.net/);
   assert.match(prodCsp, /script-src[^;]*https:\/\/challenges\.cloudflare\.com/);
   assert.match(prodCsp, /style-src[^;]*https:\/\/fonts\.googleapis\.com/);

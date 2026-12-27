@@ -123,7 +123,7 @@ test("ultramax: /api/health never reports ok:true when database is degraded/unco
     assert.equal(degraded.status, 503);
     assert.equal(degradedBody.ok, false);
     assert.equal(degradedBody.status, "degraded");
-    assert.match(degradedBody.database, /^degraded/);
+    assert.deepEqual(Object.keys(degradedBody).sort(), ["ok", "status", "time"]); // r98j minimal public health
 
     // Healthy DB: ok:true + 200 (existing contract preserved).
     globalThis.fetch = async () => Response.json([{ service_key: "ai_chat" }]);
@@ -132,7 +132,7 @@ test("ultramax: /api/health never reports ok:true when database is degraded/unco
     assert.equal(healthy.status, 200);
     assert.equal(healthyBody.ok, true);
     assert.equal(healthyBody.status, "ok");
-    assert.equal(healthyBody.database, "ok");
+    assert.deepEqual(Object.keys(healthyBody).sort(), ["ok", "status", "time"]);
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -5,16 +5,16 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r70: asset version bumped once, everywhere', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98i-20261227"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98j-20261227"/);
   const index = read('index.html');
-  assert.match(index, /bundle\.min\.css\?v=r98i-20261227/);
+  assert.match(index, /bundle\.min\.css\?v=r98j-20261227/);
   assert.doesNotMatch(index, /r69-20261225/);
 });
 
 test('r70: decorative animations pause while scrolling and offscreen', () => {
   const flagship = read('flagship-anim.css');
   assert.match(flagship, /html\.is-scrolling \.mesh-blob/);
-  assert.match(flagship, /html\.is-scrolling \.integrations-track/);
+  assert.doesNotMatch(flagship, /^\.integrations-track\s*\{/m); // r98j: dead CSS pruned
   assert.match(flagship, /\.jv-offscreen \*/);
   // Functional motion must never be paused by the scroll rules.
   assert.doesNotMatch(flagship, /is-scrolling[^{]*typing-indicator/);
@@ -48,7 +48,7 @@ test('r70: mobile card glass no longer re-blurs while scrolling', () => {
 test('r70: non-critical homepage JS is low fetch priority, all deferred', () => {
   const index = read('index.html');
   for (const name of ['flagship-anim']) {
-    assert.match(index, new RegExp(`<script defer src="/assets/js/${name}\\.min\\.js\\?v=r98i-20261227" fetchpriority="low">`), name);
+    assert.match(index, new RegExp(`<script defer src="/assets/js/${name}\\.min\\.js\\?v=r98j-20261227" fetchpriority="low">`), name);
   }
   const srcScripts = index.match(/<script[^>]+src="[^"]+"[^>]*>/g) || [];
   assert.ok(srcScripts.length >= 9); // r98: credits.js lazy-loads on chat intent

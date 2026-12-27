@@ -184,7 +184,8 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     assert.equal(healthRes.status, 200);
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
-    assert.equal(healthJson.database, "ok");
+    assert.equal(healthJson.status, "ok");
+    assert.deepEqual(Object.keys(healthJson).sort(), ["ok", "status", "time"]);
     assert.match(healthQueryUrl, /limit=1/i);
 
     // Paused by default unless JEVEXA_PAYMENTS_ACTIVE="true"

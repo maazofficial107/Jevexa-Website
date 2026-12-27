@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <title>About the Founder &amp; Company | JEVEXA</title>
-    <meta name="description" content="JEVEXA AI Automation Studio is a sole proprietorship founded by Muhammad Maaz in Yazman, Punjab, Pakistan — company background and mission.">
+    <title>Muhammad Maaz — Owner &amp; Founder of JEVEXA AI</title>
+    <meta name="description" content="Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan. JEVEXA AI Automation Studio is his sole proprietorship.">
     <meta name="author" content="Muhammad Maaz — Founder & Owner, JEVEXA AI Automation Studio">
     <meta name="robots" content="index, follow">
     <meta name="theme-color" content="#0a0a1f">
@@ -14,8 +14,8 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="JEVEXA">
     <meta name="application-name" content="JEVEXA">
-    <meta property="og:title" content="About the Founder &amp; Company | JEVEXA">
-    <meta property="og:description" content="JEVEXA AI Automation Studio is a sole proprietorship founded by Muhammad Maaz in Yazman, Punjab, Pakistan — company background and mission.">
+    <meta property="og:title" content="Muhammad Maaz — Owner &amp; Founder of JEVEXA AI">
+    <meta property="og:description" content="Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan. JEVEXA AI Automation Studio is his sole proprietorship.">
     <meta property="og:url" content="https://jevexaai.com/about">
     <meta property="og:image" content="https://jevexaai.com/assets/og-image.png">
     <meta property="og:image:alt" content="JEVEXA AI Automation Studio">
@@ -24,8 +24,8 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="About the Founder &amp; Company | JEVEXA">
-    <meta name="twitter:description" content="JEVEXA AI Automation Studio is a sole proprietorship founded by Muhammad Maaz in Yazman, Punjab, Pakistan — company background and mission.">
+    <meta name="twitter:title" content="Muhammad Maaz — Owner &amp; Founder of JEVEXA AI">
+    <meta name="twitter:description" content="Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan. JEVEXA AI Automation Studio is his sole proprietorship.">
     <meta name="twitter:image" content="https://jevexaai.com/assets/og-image.png">
 
     <base href="/">
@@ -55,7 +55,7 @@
       "url": "https://jevexaai.com/",
       "logo": "https://jevexaai.com/assets/icon-512.png",
       "email": "support@jevexaai.com",
-      "founder": { "@type": "Person", "name": "Muhammad Maaz" },
+      "founder": { "@id": "https://jevexaai.com/about#founder" },
       "address": { "@type": "PostalAddress", "addressLocality": "Yazman", "addressRegion": "Punjab", "addressCountry": "PK" },
       "sameAs": ["https://www.youtube.com/@JevexaAI", "https://www.facebook.com/jevexaai/", "https://www.instagram.com/jevexaai/", "https://www.tiktok.com/@jevexaai", "https://x.com/jevexaai"]
     },
@@ -76,8 +76,10 @@
       "@type": "AboutPage",
       "@id": "https://jevexaai.com/about#webpage",
       "url": "https://jevexaai.com/about",
-      "name": "About JEVEXA AI Automation Studio — Founder & Company",
-      "description": "JEVEXA AI Automation Studio is a sole proprietorship founded by Muhammad Maaz in Yazman, Punjab, Pakistan — company background and mission.",
+      "name": "Muhammad Maaz — Owner & Founder of JEVEXA AI",
+      "description": "Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan. JEVEXA AI Automation Studio is his sole proprietorship.",
+      "about": { "@id": "https://jevexaai.com/about#founder" },
+      "mainEntity": { "@id": "https://jevexaai.com/about#founder" },
       "isPartOf": {
         "@id": "https://jevexaai.com/#website"
       },
@@ -90,6 +92,26 @@
         "width": 1200,
         "height": 630
       }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://jevexaai.com/about#founder",
+      "name": "Muhammad Maaz",
+      "jobTitle": "Owner & Founder",
+      "description": "Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan.",
+      "url": "https://jevexaai.com/about#founder",
+      "worksFor": { "@id": "https://jevexaai.com/#organization" },
+      "founderOf": { "@id": "https://jevexaai.com/#organization" },
+      "address": { "@type": "PostalAddress", "addressLocality": "Yazman", "addressRegion": "Punjab", "addressCountry": "PK" }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://jevexaai.com/about#faq",
+      "mainEntity": [
+        { "@type": "Question", "name": "Who is the owner of JEVEXA AI?", "acceptedAnswer": { "@type": "Answer", "text": "Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan." } },
+        { "@type": "Question", "name": "Who founded JEVEXA?", "acceptedAnswer": { "@type": "Answer", "text": "JEVEXA AI was founded by Muhammad Maaz, who also owns and operates it as a sole proprietorship in Yazman, Punjab, Pakistan." } },
+        { "@type": "Question", "name": "Where is JEVEXA AI based?", "acceptedAnswer": { "@type": "Answer", "text": "JEVEXA AI is based in Yazman, Punjab, Pakistan." } }
+      ]
     },
     {
       "@type": "BreadcrumbList",
@@ -161,8 +183,8 @@
         <div class="container">
             <div class="page-hero">
                 <span class="page-tag"><i class="fas fa-satellite-dish"></i> Company &amp; Founder</span>
-                <h1 class="page-title">About <span class="gradient-text">JEVEXA</span>, Built by Muhammad Maaz</h1>
-                <p class="page-subtitle">JEVEXA brings AI models together with practical small-business workflows. Operated as a sole proprietorship with monthly and annual subscriptions and clear credit allowances.</p>
+                <h1 class="page-title">Muhammad Maaz — Owner &amp; Founder of <span class="gradient-text">JEVEXA AI</span></h1>
+                <p class="page-subtitle">Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan. JEVEXA AI Automation Studio is his sole proprietorship, bringing AI models together with practical small-business workflows.</p>
             </div>
 
             <article class="legal-wrapper glass">
@@ -225,11 +247,11 @@
                     </ul>
                 </section>
 
-                <section class="legal-section" id="ownerIdentitySection">
-                    <h2><i class="fas fa-id-card"></i> Business Identity &amp; Owner</h2>
+                <section class="legal-section" id="founder">
+                    <h2><i class="fas fa-id-card"></i> Muhammad Maaz, Owner &amp; Founder of JEVEXA AI</h2>
                     <p>JEVEXA is owned and operated by <strong>Muhammad Maaz</strong> as <strong>JEVEXA (Individual / Sole Proprietorship)</strong>, based in <strong>Yazman, Punjab, Pakistan</strong>. You can reach the business directly using the contact details below — the same details shown in our footer and on our <a href="/contact" style="color:var(--cyan);">contact page</a>.</p>
                     <ul>
-                        <li><strong>Owner / Operator:</strong> Muhammad Maaz</li>
+                        <li><strong>Owner &amp; Founder:</strong> Muhammad Maaz</li>
                         <li><strong>Legal Entity Type:</strong> JEVEXA (Individual / Sole Proprietorship)</li>
                         <li><strong>Location:</strong> Yazman, Punjab, Pakistan</li>
                         <li><strong>Support &amp; Billing Contact:</strong> <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a></li>
@@ -244,6 +266,16 @@
                         <li><strong>Policies in plain view:</strong> see our <a href="/security" style="color:var(--cyan);">security</a>, <a href="/privacy-policy" style="color:var(--cyan);">privacy</a>, <a href="/refund-policy" style="color:var(--cyan);">refund</a>, and <a href="/service-delivery-policy" style="color:var(--cyan);">service delivery</a> pages before you buy anything.</li>
                     </ul>
                     <p>If anything on this page looks out of date, email <a href="mailto:support@jevexaai.com" style="color:var(--cyan);">support@jevexaai.com</a> and we will correct it.</p>
+                </section>
+
+                <section class="legal-section" id="faq">
+                    <h2><i class="fas fa-circle-question"></i> Founder Questions</h2>
+                    <h3>Who is the owner of JEVEXA AI?</h3>
+                    <p>Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan.</p>
+                    <h3>Who founded JEVEXA?</h3>
+                    <p>JEVEXA AI was founded by Muhammad Maaz, who also owns and operates it as a sole proprietorship in Yazman, Punjab, Pakistan.</p>
+                    <h3>Where is JEVEXA AI based?</h3>
+                    <p>JEVEXA AI is based in Yazman, Punjab, Pakistan.</p>
                 </section>
 
                 <div style="text-align:center; margin-top:40px; padding:28px; background:rgba(139,92,246,0.08); border-radius:16px; border:1px solid rgba(139,92,246,0.25);">
@@ -337,7 +369,7 @@
                 </div>
             </div>
             <div class="footer-bottom">
-                <p>© <span id="year">2026</span> JEVEXA (Individual / Sole Proprietorship) · Founded &amp; owned by <strong>Muhammad Maaz</strong> · Yazman, Punjab, Pakistan. All rights reserved.</p>
+                <p>© <span id="year">2026</span> JEVEXA (Individual / Sole Proprietorship) · Founded &amp; owned by <a href="/about#founder" style="color:inherit;text-decoration:underline;"><strong>Muhammad Maaz</strong></a> · Yazman, Punjab, Pakistan. All rights reserved.</p>
                 <div class="socials" aria-label="Official JEVEXA social channels">
                     <span class="social-handle" aria-label="Official handle @jevexaai"><span class="social-handle-dot" aria-hidden="true"></span>@jevexaai</span>
                     <div class="social-links-row">

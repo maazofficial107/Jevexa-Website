@@ -13739,6 +13739,8 @@ const CANONICAL_PATH_ALIASES = Object.freeze({
   "/service-delivery": "/service-delivery-policy",
   "/shipping-policy": "/service-delivery-policy",
   "/about-us": "/about",
+  "/founder": "/about#founder",
+  "/owner": "/about#founder",
   "/contact-us": "/contact",
   "/register": "/signup",
   "/cookie-policy": "/privacy-policy#cookies",

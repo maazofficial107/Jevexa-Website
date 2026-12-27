@@ -82,9 +82,9 @@ test("r53 signup/contact/seo/legal", () => {
   const sitemap = read("sitemap.xml");
   for (const u of ["security"])
     assert.match(sitemap, new RegExp(`jevexaai\\.com/${u}</loc>\\s*<lastmod>2026-12-25`));
-  assert.match(sitemap, /jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-27/);
-  assert.match(sitemap, /jevexaai\.com\/contact<\/loc>\s*<lastmod>2026-12-27/);
+  assert.match(sitemap, /jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-28/);
+  assert.match(sitemap, /jevexaai\.com\/contact<\/loc>\s*<lastmod>2026-12-28/);
   assert.match(read("support.js"), /visualViewport\.addEventListener\('resize', syncSupportViewport/);
-  assert.match(sitemap, /jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-27/);
+  assert.match(sitemap, /jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-28/);
   assert.match(read("support.js"), /--support-vvh/);
 });

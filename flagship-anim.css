@@ -892,7 +892,7 @@ body .hero-orbit-card{justify-content:flex-start}
 /* ==========================================================================
    r98 PREMIUM HERO ORBIT — owner reference 2026-12-27: floating tool
    cards orbiting a glowing accent orb with thin rings, "ghoomty rehty?"
-   Yes: cards slowly orbit (42s), always upright/readable via counter-
+   Yes: cards orbit (28s, owner 2026-12-27: 42s too slow), always upright/readable via counter-
    rotation in the same keyframes. Transform/opacity only. Pauses on
    hover (JS is-paused), tab hidden (is-paused), scroll (is-scrolling
    rule above), offscreen (JS IntersectionObserver is-paused), and
@@ -940,10 +940,10 @@ body .hero-orbit-card{position:absolute!important;left:50%;top:46%;width:196px!i
  background:rgba(30,30,36,.94);border:1px solid rgba(255,255,255,.16);border-radius:18px;
  color:#ECECEC;box-shadow:0 22px 44px -20px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.09);
  pointer-events:auto;will-change:transform;
- --orbit-r:172px;--anim:jvOrbit;--dur:42s}
-body .hero-orbit-card:nth-child(1){animation-delay:-33s!important}
-body .hero-orbit-card:nth-child(2){animation-delay:-21s!important}
-body .hero-orbit-card:nth-child(3){animation-delay:-6s!important}
+ --orbit-r:172px;--anim:jvOrbit;--dur:28s}
+body .hero-orbit-card:nth-child(1){animation-delay:-22s!important}
+body .hero-orbit-card:nth-child(2){animation-delay:-14s!important}
+body .hero-orbit-card:nth-child(3){animation-delay:-4s!important}
 body .orb-orbit{--anim:jvRing;--dur:70s}
 /* One shared infinite declaration for orbit cards + rings (budget cap). */
 body .hero-orbit-card,body .orb-orbit{animation:var(--anim) var(--dur) linear infinite!important}

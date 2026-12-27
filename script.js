@@ -119,7 +119,8 @@ window.JEVEXA_SAFE_INTERACTION = {
     };
     window.JEVEXA_GUEST_REMAINING = key => guestStatusCache?.[key]?.remainingTries;
     window.JEVEXA_SET_GUEST_TOOL_COUNT = function updateCachedGuestToolCount(toolKey, triesUsed) {
-        if (!guestStatusCache || typeof guestStatusCache !== 'object') return;
+        if (!guestStatusCache || typeof guestStatusCache !== 'object') guestStatusCache = { triesLimit: 3, chat: {}, content: {} };
+        if (!guestStatusCache[toolKey]) guestStatusCache[toolKey] = {};
         const limit = guestStatusCache.triesLimit || 3;
         if (toolKey === 'chat' && guestStatusCache.chat) {
             guestStatusCache.chat.triesUsed = triesUsed;

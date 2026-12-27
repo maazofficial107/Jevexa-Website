@@ -244,7 +244,7 @@
         return clamped;
     }
 
-    async function syncGuestContentBanner() {
+    async function syncGuestContentBanner(knownUsed) {
         const banner = document.getElementById('contentGuestBanner');
         const textEl = document.getElementById('contentGuestText');
         if (!banner || !textEl) return;
@@ -257,8 +257,9 @@
         // Server cookie is authoritative; localStorage can desync when
         // one store is cleared or expires before the other.
         try {
-            const statusPayload = typeof window.JEVEXA_GET_GUEST_STATUS === 'function'
-                ? await window.JEVEXA_GET_GUEST_STATUS()
+            const statusPayload = Number.isFinite(knownUsed) ? null
+                : typeof window.JEVEXA_GET_GUEST_STATUS === 'function'
+                ? await window.JEVEXA_GET_GUEST_STATUS(true)
                 : await (async () => {
                     const statusRes = await fetch('/api/guest/status', { headers: { 'Accept': 'application/json' } });
                     return statusRes.ok ? await statusRes.json().catch(() => null) : null;
@@ -413,7 +414,7 @@
                 const nextUsed = setGuestContentTriesUsed(Number.isFinite(payload.triesUsed) ? payload.triesUsed : triesUsed + 1);
                 window.JEVEXA_SET_GUEST_TOOL_COUNT?.('content', nextUsed);
                 const rem = Math.max(0, GUEST_CONTENT_MAX_TRIES - nextUsed);
-                void syncGuestContentBanner();
+                void syncGuestContentBanner(nextUsed);
                 const guestCleanContent = cleanGeneratedContent(payload.content || '');
                 output.textContent = guestCleanContent;
                 copyButton.disabled = false;

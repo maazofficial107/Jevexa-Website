@@ -6,7 +6,7 @@ const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r68: turnstile loader retries transient script failures, check unchanged', () => {
   const src = read('turnstile.js');
-  assert.match(src, /loadAttempts: 2/);
+  assert.match(src, /loadAttempts: 3/);
   assert.match(src, /loadTurnstileOnce/);
   assert.match(src, /press Retry/);
   // Server verification is untouched: token still requested via widget.

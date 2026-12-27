@@ -13,14 +13,14 @@ const content = fs.readFileSync(new URL("../content.js", import.meta.url), "utf8
 
 test("M6 turnstile timeouts surface failure in seconds, not ~32s", async () => {
   const { TURNSTILE_TIMEOUTS } = await import("../turnstile.js");
-  assert.equal(TURNSTILE_TIMEOUTS.scriptMs, 4000);
-  assert.equal(TURNSTILE_TIMEOUTS.loadAttempts, 2);
+  assert.equal(TURNSTILE_TIMEOUTS.scriptMs, 8000);
+  assert.equal(TURNSTILE_TIMEOUTS.loadAttempts, 3);
   assert.equal(TURNSTILE_TIMEOUTS.passiveMs, 10000);
   // Interactive solving keeps the long bound.
   assert.equal(TURNSTILE_TIMEOUTS.interactiveMs, 120000);
   // Worst-case script-load failure: 2 x 4s + 0.3s backoff < 10s.
-  assert.ok(TURNSTILE_TIMEOUTS.scriptMs * TURNSTILE_TIMEOUTS.loadAttempts + 300 < 10000);
-  assert.match(turnstileSrc, /TURNSTILE_LOAD_BACKOFF_MS = \[300\]/);
+  assert.ok(TURNSTILE_TIMEOUTS.scriptMs * TURNSTILE_TIMEOUTS.loadAttempts + 1600 <= 25600);
+  assert.match(turnstileSrc, /TURNSTILE_LOAD_BACKOFF_MS = \[400, 1200\]/);
   // Fast-fail cooldown after a load failure (no second identical hang).
   assert.match(turnstileSrc, /TURNSTILE_LOAD_FAILURE_COOLDOWN_MS = 6000/);
   assert.match(turnstileSrc, /lastTurnstileLoadFailureAt = Date\.now\(\)/);

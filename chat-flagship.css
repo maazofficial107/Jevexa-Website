@@ -2005,6 +2005,7 @@ html.jevexa-reduce-motion *::after {
     text-align:left;
 }
 .chat-turnstile-notice[hidden] {display:none!important}
+.chat-turnstile-notice button[hidden] {display:none!important}
 .chat-turnstile-notice button {
     flex:none;
     min-height:28px;

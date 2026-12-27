@@ -80,8 +80,9 @@
         // own Retry, so the notice button only shows when no bubble retry
         // exists (otherwise two identical Retry buttons confuse recovery).
         if (turnstileRetryButton) {
-            const bubbleRetry = document.querySelector('#chatMessages .message.user.is-failed [data-chat-action="retry-user"]');
+            const bubbleRetry = document.querySelector('[data-chat-action="retry-user"], [data-chat-action="retry"]');
             turnstileRetryButton.hidden = Boolean(bubbleRetry);
+            turnstileRetryButton.style.display = bubbleRetry ? 'none' : '';
         }
         turnstileNotice.hidden = false;
     }

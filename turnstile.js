@@ -13,14 +13,14 @@ let prewarmInFlight = null;
 let turnstileEpoch = 0;
 
 // r98 (M6): failure must surface in seconds, not ~32s. Script load is
-// 2 attempts x 4s + 0.3s backoff (~8.3s worst case when the CDN hangs;
+// 3 attempts x 8s + backoff for explicit sends (visible Verifying state);
 // a blocked script errors immediately). The passive (no-interaction)
 // widget wait is 10s: a token or an interactive prompt normally arrives
 // well inside that, and the interactive prompt replaces this timer with
 // the long one below, so a user actually solving the check is never cut
 // off by the passive bound. Bot protection is unchanged: a token is
 // still required and still verified server-side on every send.
-const TURNSTILE_SCRIPT_TIMEOUT_MS = 4000;
+const TURNSTILE_SCRIPT_TIMEOUT_MS = 8000;
 const TURNSTILE_PASSIVE_TIMEOUT_MS = 10000;
 const TURNSTILE_INTERACTIVE_TIMEOUT_MS = 120000;
 // After a script-load failure, fail fast for a few seconds instead of
@@ -37,7 +37,7 @@ export const TURNSTILE_TIMEOUTS = Object.freeze({
     scriptMs: TURNSTILE_SCRIPT_TIMEOUT_MS,
     passiveMs: TURNSTILE_PASSIVE_TIMEOUT_MS,
     interactiveMs: TURNSTILE_INTERACTIVE_TIMEOUT_MS,
-    loadAttempts: 2,
+    loadAttempts: 3,
     loadFailureCooldownMs: TURNSTILE_LOAD_FAILURE_COOLDOWN_MS
 });
 // Turnstile tokens are single-use and short-lived (~5 min server-side);
@@ -65,7 +65,7 @@ export function consumeCachedTurnstileToken() {
 }
 
 const TURNSTILE_LOAD_ATTEMPTS = TURNSTILE_TIMEOUTS.loadAttempts;
-const TURNSTILE_LOAD_BACKOFF_MS = [300];
+const TURNSTILE_LOAD_BACKOFF_MS = [400, 1200];
 
 // Proactive load state so UI/support can explain a blocked security check
 // ("script could not load — ad-blocker/offline") instead of a generic fail.
@@ -117,12 +117,12 @@ function loadTurnstileOnce() {
     });
 }
 
-function loadTurnstile() {
+function loadTurnstile({ force = false } = {}) {
     if (window.turnstile?.render) {
         setTurnstileLoadState('ready');
         return Promise.resolve(window.turnstile);
     }
-    if (!turnstileLoader && lastTurnstileLoadError
+    if (!force && !turnstileLoader && lastTurnstileLoadError
         && Date.now() - lastTurnstileLoadFailureAt < TURNSTILE_LOAD_FAILURE_COOLDOWN_MS) {
         // Just failed (e.g. silent prewarm with a blocked script): surface
         // the same honest error immediately instead of hanging the send
@@ -580,7 +580,7 @@ export async function requestTurnstileToken(action, signal) {
     }
     turnstilePending = true;
     try {
-        const api = await loadTurnstile();
+        const api = await loadTurnstile({ force: true });
         if (signal?.aborted) throw new Error('Security check cancelled.');
         const usePersistentChat = (action === 'chat' || action === 'content')
             && typeof api.reset === 'function'

@@ -25,7 +25,7 @@ test("worker logs safe turnstile diagnostics (codes only, never token/secret/IP)
 test("widget error code is captured and explicit retry presents interactive check", () => {
   assert.match(turnstile, /'error-callback': code => state\.activeCallbacks\?\.onWidgetError\?\.\(code\)/);
   assert.match(turnstile, /err\.turnstileErrorCode = String\(widgetCode\)\.slice\(0, 32\)/);
-  assert.match(turnstile, /console\.warn\('\[turnstile\] widget error'/);
+  assert.match(turnstile, /logTurnstileDiagnostic\('widget-error'/);
   // Round 3: explicit-send widget error escalates to a VISIBLE managed
   // widget (appearance 'always'), not another stealth dead-end.
   assert.match(turnstile, /if \(!visibleEscalated && escalateToVisible\(\)\) return true;/);

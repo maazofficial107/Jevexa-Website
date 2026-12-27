@@ -56,7 +56,7 @@ function mockDeps({ used, plan = "free", patches }) {
       if (path.startsWith("/rest/v1/webhook_outbound")) {
         return { ok: true, status: 200, body: [{
           id: "o1", user_id: "u1", url: "https://example.com/hook",
-          secret: "whsec_test", enabled: true, consecutive_failures: 3
+          secret: "test-quota-secret-not-real", enabled: true, consecutive_failures: 3
         }] };
       }
       return { ok: true, status: 200, body: [] };

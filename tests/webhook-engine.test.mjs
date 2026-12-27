@@ -69,7 +69,7 @@ test("EVENT_TYPES includes the five Phase 1 event types", () => {
 });
 
 // ---------- Signing ----------
-const SECRET = "whsec_test_secret_for_contract_tests_only_0123456789";
+const SECRET = "test-signing-secret-not-real-0123456789abcdef";
 const BODY = JSON.stringify({ event: "lead.created", data: { name: "Test Lead" } });
 
 test("signPayload is hex HMAC-SHA256 of `${timestamp}.${body}`", async () => {
@@ -94,7 +94,7 @@ test("verifySignature accepts valid, rejects tampered / wrong secret / expired (
   // Tampered body
   assert.equal(verdict(await verifySignature(SECRET, now, BODY.replace("Test", "Evil"), sig, now, 300)), false, "tampered body must fail");
   // Wrong secret
-  assert.equal(verdict(await verifySignature("whsec_wrong_secret_wrong_secret_wrong_000", now, BODY, sig, now, 300)), false, "wrong secret must fail");
+  assert.equal(verdict(await verifySignature("wrong-test-secret-not-real", now, BODY, sig, now, 300)), false, "wrong secret must fail");
   // Tampered signature
   const badSig = (sig[0] === "0" ? "1" : "0") + sig.slice(1);
   assert.equal(verdict(await verifySignature(SECRET, now, BODY, badSig, now, 300)), false, "tampered signature must fail");
@@ -225,7 +225,7 @@ test("generateWebhookSecret is whsec_-prefixed, >=40 chars, unique", async () =>
 
 test("maskSecret hides the middle of the secret", async () => {
   const maskSecret = fn("maskSecret");
-  const secret = "whsec_abcdefghijklmnopqrstuvwxyz0123456789ABCD";
+  const secret = "test-masking-secret-not-real-0123456789abcdef";
   const masked = await maskSecret(secret);
   assert.equal(typeof masked, "string");
   assert.notEqual(masked, secret, "masked value must differ from the secret");

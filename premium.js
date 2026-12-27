@@ -123,6 +123,16 @@
                     });
                 }, { threshold: 0.06, rootMargin: '0px 0px -32px 0px' });
                 pending.forEach((el) => io.observe(el));
+                // Anchor jump / fast scroll: anything at or above the
+                // viewport reveals immediately, never ghost-invisible.
+                const sweep = () => pending.forEach((el) => {
+                    if (el.classList.contains('px-reveal-pending') &&
+                        el.getBoundingClientRect().top < window.innerHeight + 120) {
+                        revealEl(el); io.unobserve(el);
+                    }
+                });
+                window.addEventListener('hashchange', sweep);
+                window.addEventListener('scroll', sweep, { passive: true });
                 window.setTimeout(() => {
                     pending.forEach((el) => {
                         if (el.classList.contains('px-reveal-pending')) {

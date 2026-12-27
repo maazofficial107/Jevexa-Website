@@ -3331,3 +3331,332 @@ body:has(#chatbotWindow.open) .mesh-bg,body:has(#chatbotWindow.open) #particles-
   #chatbotWindow .chat-model-top-btn{top:8px;left:56px;font-size:15px;min-height:44px;padding:0 8px}
   #chatbotWindow #chatTierOptions .chat-select-option{min-height:58px!important;padding:9px 10px!important}
 }
+
+/* r98 minor (Area E): S-b logo blend + M3 pre-ready duplicate controls.
+   Approved composer/menus/settings look untouched. */
+/* Logo: mix-blend-mode:screen washed out on the light sidebar (#f7f7f7);
+   normal blending keeps the exact brand tile visible on both themes. */
+#chatbotWindow .chat-sidebar-brand-tag img,.studio-logo,.studio-upgrade img{
+ mix-blend-mode:normal;opacity:1}
+@media(prefers-color-scheme:light){
+ #chatbotWindow .chat-sidebar-brand-tag img,.studio-logo,.studio-upgrade img{
+  mix-blend-mode:normal;opacity:1;background:transparent}
+}
+/* M3 safe slice: static HTML carries attach/web/tools/engine inline;
+   credits.js relocates attach/web/tools into the plus menu, hides the
+   engine wrap and adds body.jv-chat-ready. Until then hide those
+   pre-relocation duplicates so the bar shows once, clean. Plus, input,
+   thinking, voice and send (final controls) stay visible. */
+body:not(.jv-chat-ready) #chatbotWindow :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton,#chatTier){
+ display:none!important}
+
+/* r98 visual loop: mobile composer alignment only (desktop untouched).
+   Placeholder sits on the same baseline row as +/Instant/mic/send;
+   Sign in gets its own clear row under the heading on phones. */
+@media(max-width:767px){
+ #chatbotWindow .chat-composer-dock{align-items:center!important;min-height:56px!important}
+ #chatbotWindow .chat-input-area{align-self:center!important;display:flex!important;align-items:center!important}
+ #chatbotWindow .chat-input-area textarea{height:38px!important;min-height:38px!important;
+  padding:8px 4px!important;line-height:22px!important;align-self:center!important}
+ #chatbotWindow .chat-composer-dock.is-multiline .chat-input-area textarea{height:auto!important}
+ #chatbotWindow :is(.chat-plus-wrap,.chat-tier-controls){align-self:center!important}
+ #chatbotWindow .chat-composer-dock.is-multiline :is(.chat-plus-wrap,.chat-tier-controls){align-self:flex-end!important}
+}
+@media(max-width:767px){
+ #chatbotWindow .chat-signin-prompt{margin:14px 0 10px!important;gap:10px!important;align-items:center!important}
+ #chatbotWindow #chatSignInButton{flex:none!important;min-height:40px!important}
+ #chatbotWindow #chatGuestTryText{min-width:0!important}
+}
+@media(max-width:767px){
+ #chatbotWindow .chat-input-area textarea:placeholder-shown{height:38px!important;min-height:38px!important;padding-block:8px!important;line-height:22px!important}
+}
+
+/* ==========================================================================
+   r98 PREMIUM GPT-TARGET PASS — owner 2026-12-27: chatbot overall +
+   mobile fully GPT-like, name/models Jevexa only. Clean neutral,
+   stable states, 44px touch targets, menus never clip, settings clean,
+   composer docked with safe-area, long text grows cleanly.
+   ========================================================================== */
+/* Desktop polish */
+#chatbotWindow{--jv-chat-elev:0 18px 48px -24px rgba(0,0,0,.75)}
+#chatbotWindow .chat-sidebar{background:#171717;border-right:1px solid rgba(255,255,255,.08)}
+#chatbotWindow .chat-composer-dock{background:#2F2F2F;border:1px solid rgba(255,255,255,.10);
+ border-radius:26px;box-shadow:var(--jv-chat-elev);transition:border-color .2s,box-shadow .2s}
+#chatbotWindow .chat-composer-dock:focus-within{border-color:rgba(255,255,255,.24);
+ box-shadow:0 0 0 3px rgba(255,255,255,.06),var(--jv-chat-elev)}
+#chatbotWindow .chat-composer-dock textarea{font-size:16px;line-height:1.55;color:#ECECEC}
+#chatbotWindow .chat-composer-dock textarea::placeholder{color:#9A9A9A}
+#chatbotWindow :is(.chat-plus-btn,.chat-voice-btn,.chat-send){min-width:40px;min-height:40px;border-radius:50%}
+#chatbotWindow :is(.chat-plus-btn,.chat-voice-btn):hover{background:rgba(255,255,255,.09)}
+#chatbotWindow .chat-send{background:#FFF;color:#171717;box-shadow:0 6px 18px -8px rgba(0,0,0,.7)}
+#chatbotWindow .chat-send:hover{background:#E8E8E8}
+#chatbotWindow :is(.chat-select-option,.chat-plus-menu button){border-radius:11px;transition:background .15s}
+#chatbotWindow :is(#chatTierOptions,#chatThinkingOptions,#chatPlusMenu){
+ background:#262626!important;border:1px solid rgba(255,255,255,.10)!important;border-radius:18px!important;
+ box-shadow:0 24px 64px -20px rgba(0,0,0,.8)!important;padding:8px!important}
+#chatbotWindow .chat-custom-dialog{background:#212121;border:1px solid rgba(255,255,255,.10);
+ border-radius:22px;box-shadow:0 32px 80px -28px rgba(0,0,0,.85)}
+#chatbotWindow .chat-custom-nav button{min-height:44px;border-radius:11px;transition:background .15s,color .15s}
+#chatbotWindow .chat-custom-nav button:hover{background:rgba(255,255,255,.06)}
+#chatbotWindow .chat-custom-pane :is(select,input[type="text"],textarea){min-height:48px;border-radius:12px;
+ background:#2A2A2A;border:1px solid rgba(255,255,255,.14);color:#ECECEC;padding-inline:14px}
+#chatbotWindow .chat-custom-pane :is(select,input[type="text"],textarea):focus{
+ border-color:rgba(255,255,255,.34);box-shadow:0 0 0 3px rgba(255,255,255,.07);outline:none}
+#chatbotWindow .chat-signin-prompt{max-width:100%}
+#chatbotWindow #chatSignInButton{min-height:42px;border-radius:999px;padding-inline:20px;font-weight:650}
+
+/* Mobile GPT-like: slim top bar, drawer + scrim, docked composer */
+@media(max-width:767px){
+ #chatbotWindow{height:var(--vvh,100dvh);max-height:var(--vvh,100dvh);overflow-x:hidden}
+ #chatbotWindow .chat-model-top-btn{top:calc(6px + env(safe-area-inset-top));left:54px;min-height:44px;
+  font-size:15.5px;padding:0 10px;border-radius:11px;max-width:calc(100vw - 150px);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #chatbotWindow .chat-sidebar-drawer-btn{position:absolute;top:calc(6px + env(safe-area-inset-top));left:8px;
+  min-width:44px;min-height:44px;border-radius:11px;z-index:40}
+ /* Drawer open: model selector hides, scrim dims main, drawer clean */
+ #chatbotWindow.chat-history-open .chat-model-top-btn{opacity:0;pointer-events:none}
+ #chatbotWindow.chat-history-open::after{content:"";position:absolute;inset:0;z-index:55;
+  background:rgba(0,0,0,.55);pointer-events:none}
+ #chatbotWindow .chat-sidebar{z-index:60}
+ #chatbotWindow .chat-sidebar.open{width:min(84vw,320px);box-shadow:28px 0 64px -28px rgba(0,0,0,.85);
+  padding-top:calc(12px + env(safe-area-inset-top))}
+ #chatbotWindow .chat-sidebar.open :is(button,a){min-height:44px}
+ #chatbotWindow .chat-sidebar-close{min-width:44px;min-height:44px;border-radius:11px}
+ /* Empty state fits, guest row padded once each */
+ #chatbotWindow .chat-empty-state{padding-inline:16px;overflow-x:hidden}
+ #chatbotWindow .chat-signin-prompt{padding-inline:2px;width:100%;box-sizing:border-box}
+ #chatbotWindow #chatGuestTryText{font-size:13px;color:#A3A3A3}
+ /* Composer docked bottom, safe-area, one row, 44px targets */
+ #chatbotWindow .chat-composer-dock{margin-inline:10px;margin-bottom:calc(10px + env(safe-area-inset-bottom));
+  border-radius:26px;min-height:58px;padding:7px 8px 7px 10px;box-sizing:border-box;max-width:calc(100vw - 20px)}
+ #chatbotWindow :is(.chat-plus-btn,.chat-voice-btn,.chat-send){min-width:44px;min-height:44px;flex:none}
+ #chatbotWindow .chat-composer-dock textarea{font-size:16px}
+ #chatbotWindow .chat-composer-dock.is-multiline{border-radius:24px!important;padding:12px 10px 8px!important}
+ #chatbotWindow .chat-composer-dock.is-multiline .chat-input-area textarea{
+  max-height:168px!important;overflow-y:auto!important}
+ /* Menus: anchored sheets, never clip/off-screen */
+ #chatbotWindow :is(#chatTierOptions,#chatThinkingOptions,#chatPlusMenu){
+  max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - 96px)!important;overflow-y:auto!important}
+ #chatbotWindow #chatTierOptions{left:10px!important;right:10px!important;width:auto!important}
+ #chatbotWindow :is(.chat-select-option,#chatPlusMenu button){min-height:48px!important}
+ /* Settings: near-full-screen clean sheet, readable scroll tabs */
+ #chatbotWindow .chat-custom-modal{padding:0!important}
+ #chatbotWindow .chat-custom-dialog{width:100vw!important;max-width:100vw!important;
+  height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important;border-radius:0!important;border:none!important}
+ #chatbotWindow .chat-custom-header{padding-top:calc(16px + env(safe-area-inset-top))}
+ #chatbotWindow .chat-custom-nav{display:flex;overflow-x:auto;scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;padding-bottom:6px}
+ #chatbotWindow .chat-custom-nav::-webkit-scrollbar{display:none}
+ #chatbotWindow .chat-custom-nav button{flex:none;min-height:44px;white-space:nowrap}
+ #chatbotWindow .chat-custom-pane{overflow-y:auto;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+ #chatbotWindow .chat-custom-footer{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+}
+@media(max-width:400px){
+ #chatbotWindow .chat-model-top-btn{font-size:14.5px;left:52px;max-width:calc(100vw - 132px)}
+ #chatbotWindow .chat-composer-dock{margin-inline:8px;max-width:calc(100vw - 16px)}
+ #chatbotWindow #chatGuestTryText{font-size:12.5px}
+}
+@media(prefers-reduced-motion:reduce){
+ #chatbotWindow :is(.chat-composer-dock,.chat-select-option,.chat-custom-nav button){transition:none!important}
+}
+/* Premium pass fixes: long-text height (JS var), settings tab row */
+@media(max-width:767px){
+ #chatbotWindow .chat-composer-dock.is-multiline .chat-input-area textarea{
+  height:var(--chat-input-h,auto)!important;min-height:44px!important}
+ #chatbotWindow .chat-custom-nav{align-items:center}
+ #chatbotWindow .chat-custom-nav button{height:44px;align-self:center}
+}
+
+/* ==========================================================================
+   r98 mobile GPT-dock (owner 2026-12-27): on phones the composer stays
+   docked at the BOTTOM even on a new chat, like GPT mobile. Heading in
+   the upper-middle, suggestions compact below it, guest row + composer
+   anchored to the bottom with safe-area. Desktop centred empty state
+   (r83 composition) is untouched — this block is ≤767px only.
+   Keyboard: #chatbotWindow height already follows --vvh (visualViewport)
+   and .chat-keyboard-open is toggled in credits.js, so the dock rides
+   above the keyboard; suggestions hide while typing/keyboard is open so
+   nothing overlaps and long text grows upward from the dock.
+   ========================================================================== */
+@media(max-width:767px){
+ /* Empty state: reorder the r83 centred stack into GPT mobile order */
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-main{
+  display:flex;flex-direction:column;height:100%;min-height:0}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-hero{
+  order:1;margin-top:clamp(56px,17dvh,150px)!important;margin-bottom:0!important;flex:none}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{
+  order:2;margin-top:20px!important;margin-bottom:0!important;flex:none}
+ /* Guest tries + Sign in: one clean row directly above the dock.
+    margin-top:auto is the spring that docks this row + composer bottom. */
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-signin-prompt{
+  order:3;margin-top:auto!important;margin-bottom:8px!important;
+  margin-inline:12px!important;width:auto!important;max-width:none!important;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-composer-dock{
+  order:4;margin-top:0!important;flex:none;
+  margin-bottom:calc(10px + env(safe-area-inset-bottom))!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-credit-notice{
+  order:5;flex:none;margin-top:-4px}
+ /* Signed-in empty (no guest row): composer itself takes the spring */
+ #chatbotWindow:has(#chatEmptyState:not([hidden])):has(#chatSignInPrompt[hidden]) .chat-composer-dock{
+  margin-top:auto!important}
+ /* Typing / keyboard open: suggestions yield, heading compacts, dock
+    stays glued to the visual-viewport bottom (above the keyboard) */
+ #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .studio-cards,
+ #chatbotWindow:has(#chatEmptyState:not([hidden])):has(.chat-composer-dock.is-multiline) .studio-cards{
+  display:none!important}
+ #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .studio-hero{
+  margin-top:10px!important}
+ #chatbotWindow.chat-keyboard-open:has(#chatEmptyState:not([hidden])) .chat-composer-dock{
+  margin-bottom:max(8px,env(safe-area-inset-bottom))!important}
+ /* Long text grows upward from the dock, controls stay bottom row */
+ #chatbotWindow .chat-composer-dock.is-multiline{
+  max-height:min(46dvh,360px)}
+ #chatbotWindow .chat-composer-dock.is-multiline .chat-input-area textarea{
+  max-height:min(168px,30dvh)!important;overflow-y:auto!important}
+ /* Menus open upward from the docked composer, never clipped:
+    + menu is absolute above the bar; Instant menu is JS-positioned
+    above its trigger (positionChatSelectMenu). Cap heights to the
+    visual viewport so a bottom dock + keyboard cannot push them off. */
+ #chatbotWindow .chat-plus-menu{
+  bottom:calc(100% + 10px)!important;top:auto!important;
+  max-height:calc(var(--vvh,100dvh) - 120px);overflow-y:auto}
+ #chatbotWindow :is(#chatThinkingOptions,#chatTierOptions){
+  max-height:calc(var(--vvh,100dvh) - 96px)!important;overflow-y:auto!important}
+}
+@media(max-width:767px) and (max-height:700px){
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-hero{
+  margin-top:clamp(24px,8dvh,64px)!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{margin-top:12px!important}
+}
+
+/* ==========================================================================
+   r98 chatbot stability round: settings controls must do what they say.
+   Density previously set a data attribute with no CSS behind it.
+   ========================================================================== */
+#chatbotWindow[data-chat-density="compact"] .message{margin-block:6px!important}
+#chatbotWindow[data-chat-density="compact"] .msg-body,
+#chatbotWindow[data-chat-density="compact"] .msg-content{line-height:1.55}
+#chatbotWindow[data-chat-density="comfortable"] .message{margin-block:14px}
+#chatbotWindow :is(button,select,input,textarea,[role="option"],[role="tab"]):focus-visible{
+ outline:2px solid #8b7fff;outline-offset:2px}
+#chatbotWindow .chat-custom-pane select,
+#chatbotWindow .chat-custom-pane input[type="text"],
+#chatbotWindow .chat-custom-pane textarea{max-width:100%;box-sizing:border-box}
+@media(max-width:767px){
+ #chatbotWindow .chat-custom-pane select{min-height:48px;font-size:16px}
+ #chatbotWindow .chat-custom-pane :is(button,.chat-toggle-row){min-height:44px}
+ #chatbotWindow .chat-custom-nav{scroll-padding-inline:12px;-webkit-overflow-scrolling:touch}
+ #chatbotWindow .chat-custom-tab{scroll-snap-align:start}
+}
+
+/* r98 settings honesty: guest lock note + System theme on light OS must
+   match explicit Light in Settings (labels were near-white on white) */
+#chatbotWindow .chat-guest-lock-note{margin:0 0 12px;padding:10px 12px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(255,255,255,.05);font-size:13px;line-height:1.45}
+#chatbotWindow .chat-guest-lock-note[hidden]{display:none!important}
+#chatbotWindow :is(#chatNewMemoryInput,#chatCustomAbout,#chatCustomResponse):disabled{opacity:.45;cursor:not-allowed}
+@media(prefers-color-scheme:light){
+#chatbotWindow[data-chat-theme="system"] .chat-custom-dialog,#chatbotWindow[data-chat-theme="system"] .chat-custom-header,#chatbotWindow[data-chat-theme="system"] .chat-custom-body,#chatbotWindow[data-chat-theme="system"] .chat-custom-pane,#chatbotWindow[data-chat-theme="system"] .chat-custom-footer{background:#ffffff!important;color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="system"] .chat-custom-nav{background:#f7f7f7!important}
+#chatbotWindow[data-chat-theme="system"] .chat-custom-pane :is(h3,h4,strong,label){color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="system"] .chat-custom-tab{color:#5d5d5d!important}
+#chatbotWindow[data-chat-theme="system"] .chat-custom-tab.active{background:rgba(0,0,0,.07)!important;color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="system"] .chat-custom-pane :is(select,input[type="text"],input[type="search"],textarea){background:#f4f4f4!important;color:#1a1a1a!important;border-color:rgba(0,0,0,.12)!important}
+#chatbotWindow[data-chat-theme="system"] .chat-custom-pane :is(.chat-info-callout,.chat-memory-plan-info,.chat-memory-add-box,.chat-memory-status-banner,.chat-about-card,.chat-shortcuts-card){background:#f7f7f7!important;color:#1a1a1a!important;border-color:rgba(0,0,0,.08)!important}
+#chatbotWindow[data-chat-theme="system"] .chat-custom-save-btn,#chatbotWindow[data-chat-theme="system"] .chat-memory-add-btn{background:#171717!important;color:#fff!important}
+#chatbotWindow[data-chat-theme="system"] .chat-guest-lock-note{background:#f7f7f7;border-color:rgba(0,0,0,.1);color:#1a1a1a}
+}
+@media(max-width:767px){#chatbotWindow .chat-memory-item button{min-width:44px;min-height:44px}}
+
+/* ==========================================================================
+   r98 chatbot disclaimer (owner 2026-12-27): small GPT-style line under
+   the composer on every device. Dedicated element after the dock (the
+   shared .ai-disclaimer template stays hidden in chat and keeps serving
+   the other tools), so it never moves, duplicates or shifts layout.
+   Desktop empty: heading / guest row / composer / disclaimer /
+   suggestions. Mobile empty: disclaimer is the last row, inside the
+   safe-area, composer docked directly above it. Keyboard open: hidden
+   (same chrome-shrink rule as credit/sign-in rows) so the dock rides
+   above the keyboard with no overlap.
+   ========================================================================== */
+#chatbotWindow .chat-disclaimer{
+ flex:none;width:var(--jv-col);max-width:calc(100% - 24px);
+ margin:6px auto 0;padding:0 12px max(8px,env(safe-area-inset-bottom));
+ box-sizing:border-box;text-align:center;
+ font-size:11.5px;line-height:1.35;color:#9a9a9a}
+#chatbotWindow .chat-composer-dock{position:relative}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-disclaimer{
+ order:4;padding-bottom:0;margin-bottom:10px}
+#chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{order:5}
+#chatbotWindow[data-chat-theme="light"] .chat-disclaimer{color:#5d5d5d}
+@media(prefers-color-scheme:light){
+ #chatbotWindow[data-chat-theme="system"] .chat-disclaimer{color:#5d5d5d}
+}
+#chatbotWindow.chat-keyboard-open .chat-disclaimer{display:none!important}
+@media(max-height:500px){
+ #chatbotWindow .chat-disclaimer{display:none!important}
+}
+@media(max-width:767px){
+ #chatbotWindow .chat-disclaimer{
+  max-width:calc(100% - 16px);margin-top:4px;padding-inline:16px;
+  padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ #chatbotWindow .chat-composer-dock{margin-bottom:2px!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-disclaimer{
+  order:5;margin-bottom:0;
+  padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .chat-composer-dock{
+  margin-bottom:2px!important}
+ #chatbotWindow.chat-keyboard-open .chat-composer-dock{
+  margin-bottom:max(8px,env(safe-area-inset-bottom))!important}
+}
+
+/* ==========================================================================
+   r98 final polish (owner 2026-12-27 "fully stable flagship professional"):
+   mobile void balance, tablet single-line composer, drawer scrim,
+   settings tab scroll fade. Chatbot only.
+   ========================================================================== */
+/* Mobile empty: suggestions back above the guest row (disclaimer order
+   rule must not push them below the dock), heading lower + roomier
+   suggestion rows so the middle void reads intentional, GPT-like. */
+@media(max-width:767px){
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{order:2}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-hero{
+  margin-top:clamp(96px,24dvh,210px)!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{
+  margin-top:28px!important;gap:6px!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-card{
+  min-height:52px;padding:12px 14px;font-size:15.5px}
+ /* Drawer scrim: r83 killed ::after with !important; restore dim.
+    Tap-outside close already wired in credits.js. */
+ #chatbotWindow.chat-history-open::after{
+  display:block!important;content:"";position:absolute;inset:0;z-index:55;
+  background:rgba(0,0,0,.55);pointer-events:none}
+ /* Settings tabs: right-edge fade reads as "scroll for more" */
+ #chatbotWindow .chat-custom-nav{
+  -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);
+  mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);
+  padding-right:36px;scroll-padding-inline:12px 36px}
+}
+@media(max-width:767px) and (max-height:700px){
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-hero{
+  margin-top:clamp(40px,12dvh,96px)!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{margin-top:16px!important}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-card{min-height:46px;padding:10px 14px}
+}
+/* Tablet: composer column uses the real main width so the bar stays
+   single-line like desktop; guest row/disclaimer/suggestions align. */
+@media(min-width:768px) and (max-width:1024px){
+ #chatbotWindow .chat-composer-dock{
+  width:min(800px,calc(100% - 24px))!important;max-width:calc(100% - 24px);
+  margin-inline:auto}
+ #chatbotWindow :is(.chat-signin-prompt,.chat-disclaimer){
+  width:min(800px,calc(100% - 24px))!important;max-width:calc(100% - 24px)}
+ #chatbotWindow:has(#chatEmptyState:not([hidden])) .studio-cards{
+  width:min(800px,calc(100% - 24px))!important;max-width:calc(100% - 24px)}
+ #chatbotWindow .chat-input-area textarea{padding-block:4px!important}
+}
+@media(min-width:768px) and (max-width:1024px){
+ #chatbotWindow .chat-input-area textarea:placeholder-shown{
+  height:38px!important;min-height:38px!important;
+  padding-block:8px!important;line-height:22px!important}
+}

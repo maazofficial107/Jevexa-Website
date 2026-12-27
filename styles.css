@@ -14168,7 +14168,12 @@ h3[id],
     left: max(16px, env(safe-area-inset-left));
     right: max(16px, env(safe-area-inset-right));
     bottom: max(16px, env(safe-area-inset-bottom));
-    z-index: 9000;
+    /* r98 M5: above .tool-workspace dialog (99999), below chat menus. */
+    z-index: 100002;
+    max-height: min(46dvh, 420px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-margin-bottom: 24px;
     max-width: 560px;
     margin: 0 auto;
     background: var(--bg-2);

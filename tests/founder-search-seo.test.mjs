@@ -35,3 +35,13 @@ test("founder photo: hosted+schema+sitemap only, never visible on website",()=>{
   assert.match(read("sitemap.xml"),/xmlns:image=/);
   assert.match(read("sitemap.xml"),/image:caption>Muhammad Maaz, Owner and Founder of JEVEXA AI/);
 });
+test("founder photo route serves all 3 hosted JPEGs (200, schema-only)", async () => {
+  const worker = (await import("../worker.js")).default;
+  const env = { ASSETS: { fetch: async () => new Response("nf", { status: 404 }) } };
+  for (const name of ["muhammad-maaz-owner-founder-jevexa-ai.jpg","muhammad-maaz-founder-jevexa-ai-office.jpg","muhammad-maaz-jevexa-ai-founder-laptop.jpg"]) {
+    const res = await worker.fetch(new Request("https://jevexaai.com/founder-photo/" + name), env, { waitUntil() {} });
+    assert.equal(res.status, 200, name);
+    assert.equal(res.headers.get("content-type"), "image/jpeg", name);
+    assert.ok((await res.arrayBuffer()).byteLength > 10000, name);
+  }
+});

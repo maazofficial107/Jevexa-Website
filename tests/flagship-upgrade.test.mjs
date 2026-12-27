@@ -126,7 +126,7 @@ test("Phase 1 & 2: Worker canonicalizes www/HTTP redirects and enforces optimal 
   // 4. Long-lived cache for /assets/logo.svg and /assets/icon-192.png
   const logoRes = await worker.fetch(new Request("https://jevexaai.com/assets/logo.svg"), mockAssetsEnv);
   assert.equal(logoRes.status, 200);
-  assert.match(logoRes.headers.get("Cache-Control") || "", /max-age=2592000/);
+  assert.match(logoRes.headers.get("Cache-Control") || "", /max-age=3600, must-revalidate/); // r98 aligned brand-icon cache
 
   // 5. _headers file configures edge static asset caching
   const headersFile = await readAsset("_headers");

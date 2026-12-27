@@ -10,10 +10,36 @@ let prewarmToken = null;
 let prewarmTokenSiteKey = null;
 let prewarmTokenExpiresAt = 0;
 let prewarmInFlight = null;
+let turnstileEpoch = 0;
 
-const TURNSTILE_SCRIPT_TIMEOUT_MS = 10000;
-const TURNSTILE_PASSIVE_TIMEOUT_MS = 30000;
+// r98 (M6): failure must surface in seconds, not ~32s. Script load is
+// 2 attempts x 4s + 0.3s backoff (~8.3s worst case when the CDN hangs;
+// a blocked script errors immediately). The passive (no-interaction)
+// widget wait is 10s: a token or an interactive prompt normally arrives
+// well inside that, and the interactive prompt replaces this timer with
+// the long one below, so a user actually solving the check is never cut
+// off by the passive bound. Bot protection is unchanged: a token is
+// still required and still verified server-side on every send.
+const TURNSTILE_SCRIPT_TIMEOUT_MS = 4000;
+const TURNSTILE_PASSIVE_TIMEOUT_MS = 10000;
 const TURNSTILE_INTERACTIVE_TIMEOUT_MS = 120000;
+// After a script-load failure, fail fast for a few seconds instead of
+// re-running the whole load sequence: a silent prewarm that just failed
+// (ad-blocker/offline) must not make the following send wait through a
+// second identical load before showing the honest error + Retry. A
+// manual Retry a few seconds later, or the browser 'online' event,
+// retries the load for real.
+const TURNSTILE_LOAD_FAILURE_COOLDOWN_MS = 6000;
+let lastTurnstileLoadFailureAt = 0;
+let lastTurnstileLoadError = null;
+// Exported for regression tests pinning the fast-failure bounds.
+export const TURNSTILE_TIMEOUTS = Object.freeze({
+    scriptMs: TURNSTILE_SCRIPT_TIMEOUT_MS,
+    passiveMs: TURNSTILE_PASSIVE_TIMEOUT_MS,
+    interactiveMs: TURNSTILE_INTERACTIVE_TIMEOUT_MS,
+    loadAttempts: 2,
+    loadFailureCooldownMs: TURNSTILE_LOAD_FAILURE_COOLDOWN_MS
+});
 // Turnstile tokens are single-use and short-lived (~5 min server-side);
 // cache a prewarmed token for at most 60s so a stale token is never sent.
 const TURNSTILE_PREWARM_TTL_MS = 60000;
@@ -38,8 +64,8 @@ export function consumeCachedTurnstileToken() {
     return token;
 }
 
-const TURNSTILE_LOAD_ATTEMPTS = 3;
-const TURNSTILE_LOAD_BACKOFF_MS = [600, 1500];
+const TURNSTILE_LOAD_ATTEMPTS = TURNSTILE_TIMEOUTS.loadAttempts;
+const TURNSTILE_LOAD_BACKOFF_MS = [300];
 
 // Proactive load state so UI/support can explain a blocked security check
 // ("script could not load — ad-blocker/offline") instead of a generic fail.
@@ -96,6 +122,13 @@ function loadTurnstile() {
         setTurnstileLoadState('ready');
         return Promise.resolve(window.turnstile);
     }
+    if (!turnstileLoader && lastTurnstileLoadError
+        && Date.now() - lastTurnstileLoadFailureAt < TURNSTILE_LOAD_FAILURE_COOLDOWN_MS) {
+        // Just failed (e.g. silent prewarm with a blocked script): surface
+        // the same honest error immediately instead of hanging the send
+        // through a second full load sequence.
+        return Promise.reject(lastTurnstileLoadError);
+    }
     if (!turnstileLoader) {
         setTurnstileLoadState('loading', 0);
         // Bounded retry: a single transient script failure (network blip,
@@ -110,6 +143,8 @@ function loadTurnstile() {
                     // Each attempt re-injects a fresh script element (the
                     // failed one is removed in loadTurnstileOnce).
                     const api = await loadTurnstileOnce();
+                    lastTurnstileLoadError = null;
+                    lastTurnstileLoadFailureAt = 0;
                     setTurnstileLoadState('ready', attempt + 1);
                     return api;
                 } catch (error) {
@@ -121,6 +156,8 @@ function loadTurnstile() {
             // Reset so the next user action retries from scratch instead of
             // being permanently blocked by one transient failure.
             turnstileLoader = null;
+            lastTurnstileLoadError = lastError;
+            lastTurnstileLoadFailureAt = Date.now();
             setTurnstileLoadState('failed', TURNSTILE_LOAD_ATTEMPTS);
             throw lastError;
         })();
@@ -147,6 +184,7 @@ function hideDialogSafely(dialog, previousFocus) {
 
 /** @param {{ remove?: boolean }} [options] */
 export function resetChatTurnstile({ remove = false } = {}) {
+    turnstileEpoch += 1;
     clearPrewarmToken();
     prewarmInFlight = null;
     if (!persistentChatState) return;
@@ -184,6 +222,10 @@ if (typeof window !== 'undefined') {
             if (event.persisted) resetChatTurnstile({ remove: false });
         });
         window.addEventListener('online', () => {
+            // Connectivity returned: a real retry is worthwhile immediately,
+            // so clear the fast-fail cooldown before prewarming again.
+            lastTurnstileLoadError = null;
+            lastTurnstileLoadFailureAt = 0;
             if (turnstileLoadState.status === 'failed') {
                 setTurnstileLoadState('idle', 0);
                 void prewarmChatTurnstile();
@@ -289,13 +331,14 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
 
     return await new Promise((resolve, reject) => {
         let settled = false;
+        let callbacks = null;
 
         const settle = (fn, value) => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
             signal?.removeEventListener('abort', cancel);
-            if (state.activeCallbacks) state.activeCallbacks = null;
+            if (state.activeCallbacks === callbacks) state.activeCallbacks = null;
             hideInteractive();
             fn(value);
         };
@@ -364,7 +407,8 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             () => fail('Security check timed out. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.'),
             TURNSTILE_PASSIVE_TIMEOUT_MS
         );
-        state.activeCallbacks = { onToken, showInteractive, hideInteractive, fail, cancel, onWidgetError };
+        callbacks = { onToken, showInteractive, hideInteractive, fail, cancel, onWidgetError };
+        state.activeCallbacks = callbacks;
 
         try {
             if (!state.rendered || state.widgetId == null) {
@@ -468,15 +512,18 @@ export async function prewarmChatTurnstile() {
     if (turnstilePending || prewarmInFlight || document.getElementById('securityCheckDialog')) return;
     if (prewarmToken && prewarmTokenSiteKey === config.turnstileSiteKey && Date.now() < prewarmTokenExpiresAt) return;
 
-    prewarmInFlight = (async () => {
+    const epoch = turnstileEpoch;
+    const flight = (async () => {
         try {
             const api = await loadTurnstile();
+            if (epoch !== turnstileEpoch) return;
             if (typeof api.reset !== 'function' || typeof api.execute !== 'function') return;
             if (turnstilePending || document.getElementById('securityCheckDialog')) return;
             if (prewarmToken && prewarmTokenSiteKey === config.turnstileSiteKey && Date.now() < prewarmTokenExpiresAt) return;
             turnstilePending = true;
             try {
                 const token = await requestPersistentChatToken(api, config.turnstileSiteKey, undefined, { silentPrewarm: true });
+                if (epoch !== turnstileEpoch) return;
                 if (typeof token === 'string' && token.trim() && token.length <= 2048) {
                     prewarmToken = token;
                     prewarmTokenSiteKey = config.turnstileSiteKey;
@@ -488,9 +535,10 @@ export async function prewarmChatTurnstile() {
         } catch {
             // Silent background prewarm; a real 403/turnstile_failed triggers a single silent retry.
         } finally {
-            prewarmInFlight = null;
+            if (prewarmInFlight === flight) prewarmInFlight = null;
         }
     })();
+    prewarmInFlight = flight;
     return prewarmInFlight;
 }
 

@@ -50,6 +50,12 @@ function cacheResolvedPack(env, pack, id) {
   resolvedPacksCache.packs[pack] = id;
 }
 
+// Synchronous config surface for Boost packs. A pack is listed only when it
+// has a valid POLAR_PRODUCT_PACK_* pin (or was resolved from the catalog
+// earlier in this isolate); the checkout UI treats an unlisted pack as
+// honestly unavailable instead of sending the buyer to a dead checkout.
+// The pins are intentionally absent from wrangler.jsonc: the owner must copy
+// the three pack product IDs from the Polar dashboard (never invent them).
 export function enabledPacks(env) {
   if (!polarEnabled(env)) return [];
   const cached = resolvedPacksCache?.env === env && resolvedPacksCache.until > Date.now()
@@ -57,12 +63,35 @@ export function enabledPacks(env) {
   return Object.keys(BOOST_PACKS).filter(key => packId(env, key) || cached.includes(key));
 }
 
-export function polarEnabled(env) {
+// Polar is fully configured only in production with the enable flag, all
+// eight pinned subscription products, and the required secrets present.
+function polarConfigured(env) {
   return env?.JEVEXA_ENVIRONMENT === "production" && env.POLAR_ENABLED === "true"
     && plans.every(p => ["monthly","annual"].every(c => UUID.test(env.POLAR_PRODUCTS?.[p.key + "_" + c])))
-    && String(env.JEVEXA_PAYMENTS_ACTIVE ?? "true").trim().toLowerCase() === "true"
     && [env.POLAR_ACCESS_TOKEN, env.POLAR_WEBHOOK_SECRET, env.SUPABASE_SERVICE_ROLE_KEY]
       .every(value => typeof value === "string" && value.trim());
+}
+
+// Single payments switch shared by Polar checkout and the worker's legacy
+// activation path (r98, audit M10). Previously unset meant "on" here and
+// "paused" in worker.js. The one default now is:
+//   "true"          -> active (explicit opt-in, incl. legacy activation)
+//   any other value -> paused (explicit kill switch, e.g. "false")
+//   unset / empty   -> active ONLY when Polar is fully configured above;
+//                      otherwise paused, so an unconfigured deploy can
+//                      never start selling by accident.
+// Live behaviour is unchanged: production Polar is configured and the
+// variable is unset there, so checkout stays active exactly as before,
+// while /config.js paymentsPaused output is identical in every state.
+export function paymentsActive(env) {
+  const flag = String(env?.JEVEXA_PAYMENTS_ACTIVE ?? "").trim().toLowerCase();
+  if (flag === "true") return true;
+  if (flag) return false;
+  return polarConfigured(env);
+}
+
+export function polarEnabled(env) {
+  return polarConfigured(env) && paymentsActive(env);
 }
 
 async function api(env, path, body) {

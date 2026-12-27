@@ -29,7 +29,7 @@ test("hero orbit: owner reference cards, upright counter-rotation, pauses", () =
   assert.match(index, /hero-orbit-title">Content Generation</);
   assert.match(anim, /@keyframes jvOrbit\{[\s\S]*rotate\(360deg\) translateX\(var\(--orbit-r\)\) rotate\(-360deg\)/);
   assert.match(anim, /body \.hero-orbit-card,body \.orb-orbit\{animation:var\(--anim\) var\(--dur\) linear infinite!important\}/);
-  assert.match(anim, /animation-delay:-33s!important/);
+  assert.match(anim, /animation-delay:-22s!important/);
   assert.match(anim, /#heroFeatureOrbit\.is-paused \.hero-orbit-card/);
   assert.match(anim, /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*\.hero-orbit-card,body \.orb-orbit\{animation:none!important\}/);
   // Offscreen pause + true states in JS groups.

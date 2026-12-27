@@ -760,7 +760,7 @@
         control.menu.style.overscrollBehavior = 'contain';
         control.menu.style.webkitOverflowScrolling = 'touch';
 
-        control.menu.style.width = Math.min(name === 'tier' ? 420 : 280, vw - 2 * margin) + 'px'; // r97 Qwen-style: model top, thinking composer
+        control.menu.style.width = Math.min(name === 'tier' ? 320 : 244, vw - 2 * margin) + 'px'; // r98h owner: compact professional menus
         const menuWidth = control.menu.offsetWidth;
         const maxMenuHeight = Math.min(vh * 0.84, 580, vh - 2 * margin);
         const menuHeight = Math.min(Math.max(120, control.menu.scrollHeight || control.menu.offsetHeight || 180), Math.max(120, maxMenuHeight));
@@ -775,11 +775,17 @@
             top = triggerRect.bottom + 8;
             if (top + menuHeight > vTop + vh - margin) top = Math.max(vTop + margin, vTop + vh - menuHeight - margin);
         } else if (name === 'thinking') {
-            // r95: combined Thinking+Engine menu ALWAYS opens above the
-            // Instant selector (empty + multiline), right-aligned, compact
-            // rows so every option is visible with no scroll/cut-off.
-            control.menu.dataset.placement = 'above';
-            top = Math.max(vTop + margin, triggerRect.top - menuHeight - 8);
+            // r98h owner: open DOWNWARD from the click trigger like GPT
+            // whenever it fits below (centred empty-state composer);
+            // flip above only when docked at the bottom with no room,
+            // so the menu never clips off-screen.
+            if (spaceBelow >= menuHeight + 8) {
+                control.menu.dataset.placement = 'below';
+                top = triggerRect.bottom + 8;
+            } else {
+                control.menu.dataset.placement = 'above';
+                top = Math.max(vTop + margin, triggerRect.top - menuHeight - 8);
+            }
         } else if (spaceAbove >= menuHeight || spaceAbove >= spaceBelow) {
             control.menu.dataset.placement = 'above';
             top = triggerRect.top - menuHeight - 6;
@@ -7210,7 +7216,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r98g-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r98h-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

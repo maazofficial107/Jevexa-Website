@@ -69,9 +69,9 @@ test("filter behaviour and styles ship in the homepage flagship assets", () => {
   assert.match(animCss, /\.jv-sample-tab:focus-visible/);
   assert.match(animCss, /@media\(prefers-reduced-motion:reduce\)\{\.jv-sample-card/);
   // No new infinite decorative animation for this section.
-  const r76Css = animCss.slice(animCss.indexOf("r76 samples"));
+  const r76Css = animCss.slice(animCss.indexOf("r76 samples"), animCss.indexOf("r98 CALM LAYER")); // premium orbit infinite lives after, budget-capped elsewhere
   assert.doesNotMatch(r76Css, /animation:[^;]*infinite/);
-  assert.doesNotMatch(r76Css, /backdrop-filter/);
+  assert.doesNotMatch(r76Css, /backdrop-filter:\s*blur/); // r98: backdrop-filter:none (glass off) allowed, blur is not
 });
 
 test("prices and credits are unchanged by r76", () => {
@@ -87,7 +87,7 @@ test("prices and credits are unchanged by r76", () => {
 });
 
 test("asset version is r76 and staged dist carries the section", () => {
-  assert.match(indexHtml, /flagship-anim\.min\.css\?v=r97-20261227/);
+  assert.match(indexHtml, /flagship-anim\.min\.css\?v=r98-20261227/);
   assert.doesNotMatch(indexHtml, /r75-20261226/);
   if (!existsSync("dist/index.html")) return;
   const dist = readFileSync("dist/index.html", "utf8");

@@ -6,7 +6,7 @@ const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r68: turnstile loader retries transient script failures, check unchanged', () => {
   const src = read('turnstile.js');
-  assert.match(src, /TURNSTILE_LOAD_ATTEMPTS = 3/);
+  assert.match(src, /loadAttempts: 2/);
   assert.match(src, /loadTurnstileOnce/);
   assert.match(src, /press Retry/);
   // Server verification is untouched: token still requested via widget.
@@ -76,6 +76,6 @@ test('r68: compact auth layout keeps signup button reachable', () => {
 });
 
 test('r68: asset version bumped', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r97-20261227"/);
-  assert.match(read('index.html'), /r97-20261227/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98-20261227"/);
+  assert.match(read('index.html'), /r98-20261227/);
 });

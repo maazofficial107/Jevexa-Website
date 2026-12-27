@@ -468,7 +468,7 @@ section[id] { scroll-margin-top: 96px; }
     -webkit-text-fill-color: #0B1026;
     font-family: var(--font-alt);
     font-size: 12px;
-    font-weight: 850;
+    font-weight: 800;
     letter-spacing: 0.04em;
     box-shadow: 0 10px 24px -10px rgba(34, 211, 238, 0.95), inset 0 1px 0 #FFFFFF;
 }
@@ -833,7 +833,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
     border: 1.5px solid rgba(165, 243, 252, 0.65);
     box-shadow: 0 18px 42px -16px rgba(99, 102, 241, 0.95), 0 0 30px -10px rgba(34, 211, 238, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.32);
     font-size: 13.5px;
-    font-weight: 750;
+    font-weight: 700;
     letter-spacing: 0.01em;
 }
 .jevexa-support-btn .support-icon {
@@ -951,7 +951,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 }
 .faq-question {
     color: var(--jv-text);
-    font-weight: 650;
+    font-weight: 600;
     font-family: var(--font-alt);
     min-height: 56px;
     padding: 18px 22px;
@@ -1053,7 +1053,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 .footer-bottom .socials:hover::after { transform: translateX(130%) skewX(-18deg); }
 .social-handle {
     color: #F1F5F9;
-    font-weight: 750;
+    font-weight: 700;
     letter-spacing: 0.015em;
     border-right-color: rgba(148, 163, 184, 0.24);
 }
@@ -1151,7 +1151,7 @@ tbody tr:hover { background: rgba(49, 91, 255, 0.07); }
 .footer-bottom .socials::before {
     background: linear-gradient(115deg, rgba(196,181,253,.9), rgba(139,92,246,.25) 30%, rgba(34,211,238,.9) 55%, rgba(232,121,249,.55) 78%, rgba(196,181,253,.9));
     background-size: 220% 220%;
-    animation: jvSocialBorderSheen 7s ease-in-out infinite;
+    animation: jvSocialBorderSheen 7s ease-in-out 1;
 }
 .social-profile svg { transition: transform 0.28s var(--jv-ease), filter 0.25s ease; }
 @media (hover: hover) and (pointer: fine) {
@@ -1567,7 +1567,7 @@ body.jv-rail-collapsed .tool-workspace.open:has(> .jv-app-rail) {
     min-height: 44px; margin-top: 10px; padding: 9px 14px; width: 100%;
     box-sizing: border-box; border-radius: 11px; border: 0; cursor: pointer;
     background: var(--jv-gradient); color: #FFFFFF;
-    font: inherit; font-size: 13px; font-weight: 750; text-decoration: none;
+    font: inherit; font-size: 13px; font-weight: 700; text-decoration: none;
     transition: transform 0.2s var(--jv-ease), box-shadow 0.2s ease, filter 0.2s ease;
 }
 .jv-rail-wallet a:hover, .jv-rail-wallet button:hover {
@@ -1579,7 +1579,7 @@ body.jv-rail-collapsed .tool-workspace.open:has(> .jv-app-rail) {
     min-width: 44px; min-height: 44px; margin-top: 10px; padding: 9px 12px;
     border-radius: 12px; border: 1px solid var(--jv-border-soft);
     background: rgba(18, 24, 49, 0.72); color: var(--jv-muted);
-    font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
     transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 .jv-rail-collapse:hover { color: var(--jv-text); border-color: var(--jv-border-strong); background: rgba(139, 92, 246, 0.14); }
@@ -1632,7 +1632,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 }
 .jv-breadcrumb a { color: var(--jv-muted); text-decoration: none; border-radius: 6px; }
 .jv-breadcrumb a:hover { color: var(--jv-cyan); }
-.jv-breadcrumb [aria-current], .jv-breadcrumb strong, .jv-breadcrumb b { color: var(--jv-text); font-weight: 750; }
+.jv-breadcrumb [aria-current], .jv-breadcrumb strong, .jv-breadcrumb b { color: var(--jv-text); font-weight: 700; }
 .jv-breadcrumb i, .jv-breadcrumb svg { width: 12px; height: 12px; font-size: 10px; opacity: 0.65; }
 .workspace-credits-badge {
     min-height: 44px; padding: 6px 16px;
@@ -1704,7 +1704,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 .social-view-toggles button, .ocr-tabs button {
     min-height: 44px; padding: 9px 16px; border-radius: 11px;
     border: 1px solid transparent; background: transparent;
-    color: var(--jv-muted); font: inherit; font-size: 13.5px; font-weight: 650;
+    color: var(--jv-muted); font: inherit; font-size: 13.5px; font-weight: 600;
     cursor: pointer;
     transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -1727,7 +1727,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 .tool-workspace .btn-generate {
     min-height: 50px; padding: 13px 26px; border-radius: 14px;
     background: var(--jv-gradient); color: #FFFFFF; border: 0;
-    font-weight: 780; letter-spacing: 0.01em;
+    font-weight: 800; letter-spacing: 0.01em;
     box-shadow: 0 16px 34px -14px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.25);
     transition: transform 0.2s var(--jv-ease), box-shadow 0.2s ease, filter 0.2s ease;
 }
@@ -1800,7 +1800,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 .chart-badge, .tool-status-badge {
     display: inline-flex; align-items: center; gap: 5px;
     padding: 4px 11px; border-radius: 999px;
-    font-size: 11px; font-weight: 780; letter-spacing: 0.04em;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.04em;
     background: rgba(34, 211, 238, 0.12); color: #7DD3FC;
     border: 1px solid rgba(34, 211, 238, 0.38);
 }
@@ -1966,7 +1966,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     min-height: 48px; padding: 11px 18px; border-radius: 14px;
     border: 1px solid var(--jv-border-soft);
     background: rgba(18, 24, 49, 0.78); color: var(--jv-text);
-    font: inherit; font-size: 14px; font-weight: 680; text-decoration: none; cursor: pointer;
+    font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer;
     transition: transform 0.2s var(--jv-ease), border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 .jv-quick-action i, .jv-quick-action svg { width: 18px; height: 18px; font-size: 16px; color: var(--jv-cyan); flex: 0 0 auto; }
@@ -2086,7 +2086,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 #settingsPanel.flagship-settings .settings-secondary-btn {
     min-height: 48px; padding: 12px 20px; border-radius: 13px;
     border: 1px solid var(--jv-border-soft); background: rgba(18, 24, 49, 0.78);
-    color: var(--jv-text); font: inherit; font-weight: 680; cursor: pointer;
+    color: var(--jv-text); font: inherit; font-weight: 700; cursor: pointer;
     transition: border-color 0.2s ease, background 0.2s ease;
 }
 #settingsPanel.flagship-settings .settings-secondary-btn:hover {
@@ -2132,7 +2132,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     box-shadow: 0 26px 54px -24px rgba(99, 102, 241, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .jv-wallet-card strong, .jv-wallet-card b {
-    font-size: clamp(1.9rem, 4.5vw, 2.6rem); font-weight: 850; letter-spacing: -0.02em;
+    font-size: clamp(1.9rem, 4.5vw, 2.6rem); font-weight: 800; letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums; color: #FFFFFF;
     -webkit-text-fill-color: #FFFFFF; background: none;
 }
@@ -2141,7 +2141,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     min-height: 46px; padding: 11px 20px; border-radius: 12px;
     background: rgba(255, 255, 255, 0.96); color: #3730A3; border: 0;
-    font: inherit; font-weight: 780; text-decoration: none; cursor: pointer;
+    font: inherit; font-weight: 800; text-decoration: none; cursor: pointer;
     transition: transform 0.2s var(--jv-ease), box-shadow 0.2s ease;
 }
 .jv-wallet-card a:hover, .jv-wallet-card button:hover {
@@ -2294,7 +2294,7 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
     .jv-rail-link, body.jv-rail-collapsed .jv-rail-link {
         flex: 0 0 auto; flex-direction: column; justify-content: center;
         gap: 3px; width: auto; min-width: 66px; min-height: 58px;
-        padding: 7px 9px; font-size: 10.5px; font-weight: 680; text-align: center;
+        padding: 7px 9px; font-size: 10.5px; font-weight: 700; text-align: center;
     }
     .jv-rail-link > *:not(:first-child):not(.jv-rail-lock),
     body.jv-rail-collapsed .jv-rail-link > *:not(:first-child):not(.jv-rail-lock) {
@@ -2521,7 +2521,7 @@ img,video,canvas,svg{max-width:100%;height:auto}
 .jv-hero-flow{position:relative;inset:auto;width:auto;height:auto;margin:22px 0 18px;opacity:1;min-height:92px}
 .jv-flow-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .jv-flow-nodes{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;list-style:none;margin:0;padding:0}
-.jv-flow-node{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:13px 6px;border:1px solid rgba(139,92,246,.4);border-radius:14px;background:rgba(18,24,49,.72);font-size:.82rem;font-weight:650;color:var(--jv-text)}
+.jv-flow-node{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:13px 6px;border:1px solid rgba(139,92,246,.4);border-radius:14px;background:rgba(18,24,49,.72);font-size:.82rem;font-weight:600;color:var(--jv-text)}
 .jv-flow-node i{font-size:1.05rem;color:#67e8f9}
 @media(max-width:480px){.jv-flow-nodes{grid-template-columns:repeat(2,1fr)}}
 .ai-core-container{container-type:inline-size}
@@ -2697,3 +2697,760 @@ input.jv-rail-search{width:100%;min-height:44px;font-size:16px;border-radius:12p
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom) + var(--keyboard-inset-bottom,0px));max-height:calc(100dvh - 48px)}
 #faq{scroll-margin-top:96px}
 @media(max-width:768px){#faq{scroll-margin-top:84px}}
+
+/* ==========================================================================
+   r98 CALM DESIGN SYSTEM — one professional system, chatbot-matched.
+   Owner direction 2026-12-27: marketing + 9 tools stop looking like an
+   older different site; same calm neutral dark as the approved chatbot
+   (sidebar #171717 / main #212121), ONE solid accent, no decorative
+   gradient/glow/pill-everything/cards-in-cards, duplicates once.
+   This is a documented override/token layer at the end of flagship.css
+   (last in bundle) instead of rewriting ~15k legacy lines. Rules that
+   must beat flagship-anim.css (loaded after the bundle) carry a `body`
+   prefix for specificity. Brand/logo untouched. No price/credit copy.
+   Contrast (computed): #ECECEC on #171717 = 15.2:1, muted #A3A3A3 on
+   #171717 = 7.1:1, accent-text #A99CFF on #171717 = 7.6:1, white on
+   accent #6A5AF9 = 4.7:1.
+   D6 FOUC note: async-CSS trade-off stays (HTML is another area); the
+   CSS-side mitigation here is a flat html background + color-scheme so
+   pre-CSS paint is already the final neutral, no coloured flash.
+   ========================================================================== */
+
+/* ---- 1. TOKENS: one calm palette, legacy + premium vars remapped ---- */
+:root {
+    --jv-bg: #171717;
+    --jv-bg2: #1C1C1C;
+    --jv-surface: #212121;
+    --jv-surface-2: #262626;
+    --jv-surface-soft: #212121;
+    --jv-surface-strong: #262626;
+    --jv-accent: #6A5AF9;
+    --jv-accent-hover: #7A6BFF;
+    --jv-accent-text: #A99CFF;
+    --jv-purple: var(--jv-accent);
+    --jv-blue: var(--jv-accent);
+    --jv-cyan: var(--jv-accent-text);
+    --jv-text: #ECECEC;
+    --jv-muted: #A3A3A3;
+    --jv-border: rgba(255, 255, 255, 0.09);
+    --jv-border-soft: rgba(255, 255, 255, 0.09);
+    --jv-border-strong: rgba(255, 255, 255, 0.22);
+    /* Solid, not gradient: every var(--gradient) consumer goes flat. */
+    --jv-gradient: var(--jv-accent);
+    --jv-gradient-text: var(--jv-accent-text);
+    --jv-cta: var(--jv-accent);
+    --jv-glow: none;
+    --jv-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --jv-radius: 16px;
+    --jv-radius-sm: 10px;
+    --jv-radius-lg: 16px;
+    --jv-focus: 0 0 0 2px #171717, 0 0 0 4px var(--jv-accent-text);
+    --bg: var(--jv-bg);
+    --bg-2: var(--jv-bg2);
+    --surface: var(--jv-surface);
+    --surface-2: var(--jv-surface-2);
+    --border: var(--jv-border);
+    --border-glow: var(--jv-border-strong);
+    --text: var(--jv-text);
+    --text-heading: var(--jv-text);
+    --text-body: #D4D4D4;
+    --text-muted: var(--jv-muted);
+    --text-secondary: var(--jv-muted);
+    --primary: var(--jv-accent);
+    --primary-light: var(--jv-accent-text);
+    --cyan: var(--jv-accent-text);
+    --magenta: var(--jv-accent-text); /* retired */
+    --gold: var(--jv-accent-text);    /* retired */
+    --pink: var(--jv-accent-text);    /* retired */
+    --gradient: var(--jv-accent);
+    --gradient-gold: var(--jv-accent);
+    --gradient-text: var(--jv-accent-text);
+    --shadow-glow: none;
+    --radius: var(--jv-radius);
+    --radius-sm: var(--jv-radius-sm);
+    --px-primary: var(--jv-accent);
+    --px-primary-light: var(--jv-accent-text);
+    --px-cyan: var(--jv-accent-text);
+    --px-magenta: var(--jv-accent-text);
+    --px-gold: var(--jv-accent-text);
+    --px-border: var(--jv-border);
+    --px-obsidian: var(--jv-surface);
+    --px-surface: var(--jv-surface);
+    /* D4: one display face (Space Grotesk, already loaded); Orbitron
+       retired for headings. Logo wordmark keeps its own rules. */
+    --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+    color-scheme: dark;
+}
+html { background: #171717; scroll-padding-top: 88px; }
+body {
+    background: #171717;
+    color: var(--jv-text);
+}
+/* Ambient decorative stack retired: mesh blobs, floating orbs, hero
+   glow/aurora. Particle canvas stays (desktop-only, scroll-paused). */
+body .mesh-bg, body .floating-orbs, body .hero-glow,
+body .hero-ambient-aurora, body .jv-aurora-orbs, body .cursor-glow {
+    display: none;
+}
+body .hero-grid-lines { animation: none; opacity: 0.5; }
+::selection { background: rgba(106, 90, 249, 0.45); color: #FFFFFF; }
+:focus-visible { outline: 2px solid var(--jv-accent-text); outline-offset: 2px; }
+
+/* D4: one container width for marketing and workspaces. */
+.container, .tool-workspace .workspace-container { max-width: 1240px; }
+h1, h2, h3, h4 { font-family: var(--font-alt); font-weight: 700; color: var(--jv-text); }
+p { color: var(--text-body); }
+.legal-section a, .legal-wrapper a, .page-subtitle a { color: var(--jv-accent-text); }
+.legal-section a:hover, .legal-wrapper a:hover { color: #C4B9FF; }
+
+/* Gradient text -> solid accent text (headings, prices, workspace). */
+.gradient-text, .text-gradient,
+body .flagship-hero .hero-title .gradient-text,
+.tool-workspace .gradient-text, .tool-workspace .text-gradient {
+    background: none;
+    -webkit-background-clip: initial;
+    background-clip: initial;
+    -webkit-text-fill-color: var(--jv-accent-text);
+    color: var(--jv-accent-text);
+    animation: none;
+}
+.amount, .price-amount .amount, .pricing-price .amount {
+    background: none;
+    -webkit-text-fill-color: var(--jv-text);
+    color: var(--jv-text);
+    font-family: var(--font-alt);
+}
+.currency { color: var(--jv-accent-text); }
+
+/* ---- 2. CONTROLS & CARDS: professional radius, flat, subtle shadow ---- */
+.btn, .btn-primary, .btn-secondary, .btn-hero-explore,
+button.btn, a.btn { border-radius: 12px; font-weight: 600; }
+.btn-primary, .checkout-plan-tab.active {
+    background: var(--jv-accent);
+    color: #FFFFFF;
+    border: 1px solid transparent;
+    box-shadow: none;
+}
+body .btn-primary::before { display: none; } /* shine sweep retired */
+@media (hover: hover) and (pointer: fine) {
+    body .btn-primary:hover {
+        background: var(--jv-accent-hover);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.7);
+    }
+    body .btn-secondary:hover, body .btn-hero-explore:hover {
+        transform: translateY(-1px);
+        box-shadow: none;
+        border-color: var(--jv-border-strong);
+    }
+}
+.btn-secondary, .btn-hero-explore {
+    background: #262626;
+    color: var(--jv-text);
+    border: 1px solid var(--jv-border);
+    box-shadow: none;
+}
+.glass, .feature-card, .showcase-card, .about-card, .guide-card-mini,
+.faq-item, .price-card, .pricing-card, .boost-card, .checkout-panel,
+.jv-sample-card, .pricing-catalog-item {
+    background: #212121;
+    border: 1px solid var(--jv-border);
+    border-radius: 16px;
+    box-shadow: var(--jv-shadow-card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+body .tool-launcher-card, body .flagship-preview, body .hero-orbit-card,
+body .jv-auto-node, body #how .step {
+    background: #212121;
+    border: 1px solid var(--jv-border);
+    border-radius: 16px;
+    box-shadow: var(--jv-shadow-card);
+}
+body .tool-launcher-card::before, body .tool-launcher-card::after,
+body .flagship-preview::after, body .jv-auto-node::before,
+body #how .step::before, body .hero-orbit-card::before,
+body .tool-card-sheen::before, body .popular-badge::after {
+    display: none; /* beam/ring/shine décor retired */
+}
+body .tool-launcher-card:hover, body .price-card:hover,
+body .pricing-card:hover, body .faq-item:hover {
+    transform: translateY(-2px);
+    border-color: var(--jv-border-strong);
+    box-shadow: 0 10px 28px -18px rgba(0, 0, 0, 0.8);
+}
+body .tool-card-icon, body .jv-auto-node-icon, body #how .step-icon,
+body .hero-orbit-card > i {
+    background: #2F2F2F;
+    color: var(--jv-accent-text);
+    border: 1px solid var(--jv-border);
+    box-shadow: none;
+    animation: none;
+}
+body .tool-card-icon::after, body #how .step-icon::after { display: none; }
+body .tool-card-cta { border-radius: 8px; box-shadow: none; }
+body .jv-marquee-track > * {
+    background: #212121;
+    border: 1px solid var(--jv-border);
+    box-shadow: none;
+    font-weight: 600;
+}
+body .navbar::after, body .flagship-footer::after { display: none; }
+body .nav-link::after { background: var(--jv-accent); box-shadow: none; }
+body .faq-item::before { background: var(--jv-accent); box-shadow: none; }
+body .jevexa-support-btn {
+    background: var(--jv-accent);
+    border: 1px solid transparent;
+    box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.8);
+}
+body .jevexa-support-btn::before, body .jevexa-support-btn::after { display: none; }
+.scroll-progress { background: var(--jv-accent); box-shadow: none; }
+/* Navbar: reduced desktop glass blur, solid translucent. */
+.navbar, .navbar.scrolled {
+    background: rgba(23, 23, 23, 0.92);
+    border-bottom: 1px solid var(--jv-border);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: none;
+}
+.logo-icon { box-shadow: none; }
+.logo-icon::before, .logo-icon::after { display: none; } /* logo exact, no spin ring */
+
+/* Small badges/toggles keep true pill; flat fills, no glow. */
+.badge, .tool-status-badge, .workspace-badge, .preview-badge,
+.guide-card-kicker {
+    background: #2F2F2F;
+    border: 1px solid var(--jv-border);
+    color: var(--jv-accent-text);
+}
+.popular-badge, .boost-badge, .save-badge {
+    background: var(--jv-accent);
+    color: #FFFFFF;
+    border: 1px solid transparent;
+    box-shadow: none;
+}
+body .popular-badge { animation: none; }
+.discount-tag, .badge-20-off {
+    background: #2F2F2F;
+    border: 1px solid var(--jv-border);
+    color: var(--jv-accent-text);
+}
+.price-features .fa-check, .pricing-features .fa-check,
+body .feature-list li .fa-check {
+    color: #6EE7B7;
+    background: rgba(52, 211, 153, 0.12);
+    box-shadow: none;
+}
+
+/* ---- 3. PRICING: flat cards; Annual label never clipped by badge ---- */
+.price-card.popular, .pricing-card.pricing-featured,
+.pricing-card.pricing-card-highlight, .boost-card.boost-featured {
+    background: #212121;
+    border-color: var(--jv-accent);
+    box-shadow: 0 0 0 1px var(--jv-accent);
+}
+body .price-card.popular::before { background: var(--jv-accent); animation: none; }
+body .price-card.popular::after { background: #212121; box-shadow: none; }
+@media (min-width: 769px) {
+    body .price-card.popular { transform: none; }
+    body .price-card.popular:hover { transform: translateY(-2px); }
+}
+body .pricing-toggle {
+    flex-wrap: wrap;
+    max-width: calc(100vw - 32px);
+    padding: 10px 16px;
+    border-radius: 14px;
+    background: #212121;
+    border: 1px solid var(--jv-border);
+    box-shadow: none;
+}
+body .pricing-toggle .toggle-label {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    color: var(--jv-muted);
+    opacity: 1;
+    text-shadow: none;
+    transform: none;
+}
+body .pricing-toggle .toggle-label.active,
+body .pricing-toggle:not(:has(#billingToggle:checked)) #monthlyToggleLabel,
+body .pricing-toggle:has(#billingToggle:checked) #annualToggleLabel {
+    color: var(--jv-text);
+    font-weight: 700;
+    text-shadow: none;
+    transform: none;
+}
+body .pricing-toggle:not(:has(#billingToggle:checked)) #annualToggleLabel,
+body .pricing-toggle:has(#billingToggle:checked) #monthlyToggleLabel {
+    color: var(--jv-muted);
+    font-weight: 600;
+    text-shadow: none;
+    transform: none;
+}
+/* Live defect: "Annual Plan" clipped by Save badge — badge stays in
+   flow, label wraps instead of overflowing, on both toggles. */
+.billing-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    max-width: 100%;
+    background: #212121;
+    border: 1px solid var(--jv-border);
+    border-radius: 14px;
+    padding: 6px;
+}
+.billing-toggle .billing-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+    border-radius: 10px;
+    color: var(--jv-muted);
+}
+.billing-btn.active { background: var(--jv-accent); color: #FFFFFF; box-shadow: none; }
+.billing-btn .save-badge, .toggle-label .save-badge,
+body .pricing-toggle .save-badge {
+    position: static;
+    flex: none;
+    margin: 0;
+    white-space: nowrap;
+    background: var(--jv-accent);
+    color: #FFFFFF;
+    border: 1px solid transparent;
+    box-shadow: none;
+}
+body .pricing-toggle .switch .slider {
+    background: #2F2F2F;
+    border: 1px solid var(--jv-border-strong);
+    box-shadow: none;
+}
+body .pricing-toggle .switch .slider::before {
+    background: #FFFFFF;
+    border: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+body .pricing-toggle .switch input:checked + .slider {
+    background: var(--jv-accent);
+    border-color: transparent;
+    box-shadow: none;
+}
+body .pricing-toggle .switch input:checked + .slider::before {
+    background: #FFFFFF;
+    border: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.switch input:checked + .slider { background: var(--jv-accent); }
+.slider::before { background: #FFFFFF; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.pricing-checkout-notice, .pricing-pause-notice, .checkout-notice-banner,
+.pricing-trial-note, .credit-explainer-strip {
+    background: #212121;
+    border: 1px solid var(--jv-border);
+    border-radius: 12px;
+}
+
+/* ---- 7. SMOOTHNESS: scroll pause, mobile glass off, reduced motion ---- */
+/* D5: phones get solid surfaces, no backdrop re-blur while scrolling. */
+@media (max-width: 768px) {
+    .glass, .feature-card, .tool-launcher-card, .price-card,
+    .pricing-card, .flagship-preview, .showcase-card, .about-card,
+    .guide-card-mini, .faq-item, .boost-card, .jv-sample-card,
+    .content-tool-panel, .workspace-panel, .tool-pane-setup,
+    .tool-pane-preview, .outreach-pane-setup, .outreach-pane-preview,
+    .analytics-control-panel, .data-operations-box,
+    .workflows-builder-card, .workflow-history-card, .team-roster-card,
+    .team-rbac-card, .team-audit-card, .analytics-report-card,
+    .forecast-card, .jv-auto-node, #how .step, .hero-orbit-card {
+        background: #212121;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none;
+    }
+    .navbar, .navbar.scrolled {
+        background: rgba(23, 23, 23, 0.97);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+    .container { padding-left: 16px; padding-right: 16px; }
+    body .pricing-toggle { width: 100%; justify-content: center; }
+    .billing-toggle { width: 100%; }
+    .billing-toggle .billing-btn { flex: 1 1 140px; }
+    .flagship-samples .jv-proof-video { max-width: 100%; padding: 12px; }
+    .flagship-samples .jv-proof-video video { max-width: min(320px, 100%); }
+    .gated-tool-prompt--floating { max-height: 52dvh; }
+}
+/* Expanded scroll pause: everything decorative holds still mid-scroll
+   (loading spinners excluded so progress never looks frozen). */
+html.is-scrolling body *:not([class*="spinner"]):not([class*="loading"]),
+html.is-scrolling body *::before, html.is-scrolling body *::after {
+    animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    body *, body *::before, body *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+    body .jv-marquee-track { animation: none !important; }
+}
+
+/* ---- 8. LIGHT THEME (visual loop): only when user chose Light or
+   System resolving light. Theme truth: default DARK (script.js
+   initializeJevexaTheme; live r97 same). OS preference alone must
+   never flip marketing light while chatbot/tools stay dark. ---- */
+html[data-jevexa-theme="light"] {
+    --jv-bg:#F7F7F8;--jv-bg2:#FFF;--jv-surface:#FFF;--jv-surface-2:#F0F0F1;
+    --jv-surface-soft:#FFF;--jv-surface-strong:#F0F0F1;--jv-accent:#5B4BD6;
+    --jv-accent-hover:#4C3EC4;--jv-accent-text:#4C3EC4;--jv-text:#171717;
+    --jv-muted:#4A4A4A;--jv-border:rgba(0,0,0,.12);--jv-border-soft:rgba(0,0,0,.12);
+    --jv-border-strong:rgba(0,0,0,.32);--jv-shadow-card:0 1px 2px rgba(0,0,0,.08);
+    --bg:#F7F7F8;--bg-2:#FFF;--surface:#FFF;--surface-2:#F0F0F1;
+    --border:rgba(0,0,0,.12);--text:#171717;--text-heading:#171717;
+    --text-body:#2B2B2B;--text-muted:#4A4A4A;--text-secondary:#4A4A4A;
+    --cyan:#4C3EC4;--primary-light:#4C3EC4;color-scheme:light;background:#F7F7F8;
+}
+html[data-jevexa-theme="light"] body { background:#F7F7F8;color:#171717; }
+html[data-jevexa-theme="light"] .navbar,html[data-jevexa-theme="light"] .navbar.scrolled { background:rgba(255,255,255,.96); }
+html[data-jevexa-theme="light"] .glass,html[data-jevexa-theme="light"] .feature-card,html[data-jevexa-theme="light"] .showcase-card,html[data-jevexa-theme="light"] .about-card,
+html[data-jevexa-theme="light"] .guide-card-mini,html[data-jevexa-theme="light"] .faq-item,html[data-jevexa-theme="light"] .price-card,html[data-jevexa-theme="light"] .pricing-card,
+html[data-jevexa-theme="light"] .boost-card,html[data-jevexa-theme="light"] .checkout-panel,html[data-jevexa-theme="light"] .jv-sample-card,
+html[data-jevexa-theme="light"] .pricing-catalog-item,html[data-jevexa-theme="light"] .tool-launcher-card,html[data-jevexa-theme="light"] .flagship-preview,
+html[data-jevexa-theme="light"] .hero-orbit-card,html[data-jevexa-theme="light"] .jv-auto-node,html[data-jevexa-theme="light"] #how .step,
+html[data-jevexa-theme="light"] .flagship-samples .jv-proof-video,html[data-jevexa-theme="light"] .pricing-toggle,
+html[data-jevexa-theme="light"] .billing-toggle,html[data-jevexa-theme="light"] .stat,html[data-jevexa-theme="light"] .legal-wrapper,html[data-jevexa-theme="light"] .contact-card-box {
+    background:#FFF;border-color:rgba(0,0,0,.12);color:#171717;
+}
+html[data-jevexa-theme="light"] .price-card.popular,html[data-jevexa-theme="light"] .pricing-card.pricing-featured { background:#FFF; }
+html[data-jevexa-theme="light"] .price-card.popular::after { background:#FFF; }
+html[data-jevexa-theme="light"] .btn-secondary,html[data-jevexa-theme="light"] .btn-hero-explore,html[data-jevexa-theme="light"] .badge,
+html[data-jevexa-theme="light"] .tool-status-badge,html[data-jevexa-theme="light"] .discount-tag,html[data-jevexa-theme="light"] .badge-20-off,
+html[data-jevexa-theme="light"] .jv-marquee-track > *,html[data-jevexa-theme="light"] .btn-nav-login {
+    background:#F0F0F1;color:#171717;border-color:rgba(0,0,0,.14);
+}
+html[data-jevexa-theme="light"] .tool-card-icon,html[data-jevexa-theme="light"] .jv-auto-node-icon,html[data-jevexa-theme="light"] #how .step-icon,
+html[data-jevexa-theme="light"] .hero-orbit-card > i,html[data-jevexa-theme="light"] .workspace-avatar {
+    background:#F0F0F1;color:#4C3EC4;
+}
+html[data-jevexa-theme="light"] .tool-workspace,html[data-jevexa-theme="light"] .jv-app-rail,
+html[data-jevexa-theme="light"] .tool-workspace .workspace-header,
+html[data-jevexa-theme="light"] .tool-workspace .workspace-top-bar { background:#F7F7F8;color:#171717; }
+html[data-jevexa-theme="light"] .content-tool-panel,html[data-jevexa-theme="light"] .tool-pane-setup,html[data-jevexa-theme="light"] .tool-pane-preview,
+html[data-jevexa-theme="light"] .outreach-pane-setup,html[data-jevexa-theme="light"] .outreach-pane-preview,html[data-jevexa-theme="light"] .workspace-panel,
+html[data-jevexa-theme="light"] .analytics-control-panel,html[data-jevexa-theme="light"] .crm-ai-score-card,
+html[data-jevexa-theme="light"] .data-operations-box,html[data-jevexa-theme="light"] .workflows-builder-card,
+html[data-jevexa-theme="light"] .workflow-history-card,html[data-jevexa-theme="light"] .team-roster-card,html[data-jevexa-theme="light"] .team-rbac-card,
+html[data-jevexa-theme="light"] .team-audit-card,html[data-jevexa-theme="light"] .analytics-report-card,html[data-jevexa-theme="light"] .forecast-card,
+html[data-jevexa-theme="light"] .gated-tool-prompt,html[data-jevexa-theme="light"] .content-tool-output,html[data-jevexa-theme="light"] .social-editor-box,
+html[data-jevexa-theme="light"] .outreach-email-editor,html[data-jevexa-theme="light"] .ocr-result-card,html[data-jevexa-theme="light"] .analytics-chart-box,
+html[data-jevexa-theme="light"] .analytics-table-card,html[data-jevexa-theme="light"] .crm-card,html[data-jevexa-theme="light"] .crm-kanban-card {
+    background:#FFF;border-color:rgba(0,0,0,.12);color:#171717;
+}
+html[data-jevexa-theme="light"] .tool-workspace input,html[data-jevexa-theme="light"] .tool-workspace textarea,
+html[data-jevexa-theme="light"] .tool-workspace select,html[data-jevexa-theme="light"] .workspace-credits-badge,
+html[data-jevexa-theme="light"] .workspace-back-btn,html[data-jevexa-theme="light"] .workspace-close-btn,html[data-jevexa-theme="light"] .jv-breadcrumb,
+html[data-jevexa-theme="light"] .form-group input,html[data-jevexa-theme="light"] .form-group textarea,html[data-jevexa-theme="light"] .form-group select {
+    background:#FFF;color:#171717;border-color:rgba(0,0,0,.2);
+}
+html[data-jevexa-theme="light"] .analytics-tab-btn.active,html[data-jevexa-theme="light"] .outreach-step-tab.active,
+html[data-jevexa-theme="light"] .crm-view-btn.active { background:#F0F0F1;color:#171717; }
+html[data-jevexa-theme="light"] .footer,html[data-jevexa-theme="light"] .flagship-footer { background:#FFF;color:#171717; }
+@media (max-width:768px) {
+    html[data-jevexa-theme="light"] .glass,html[data-jevexa-theme="light"] .feature-card,html[data-jevexa-theme="light"] .tool-launcher-card,html[data-jevexa-theme="light"] .price-card,
+    html[data-jevexa-theme="light"] .pricing-card,html[data-jevexa-theme="light"] .faq-item,html[data-jevexa-theme="light"] .content-tool-panel,
+    html[data-jevexa-theme="light"] .workspace-panel { background:#FFF; }
+    html[data-jevexa-theme="light"] .navbar,html[data-jevexa-theme="light"] .navbar.scrolled { background:rgba(255,255,255,.98); }
+}
+
+/* ---- 9. r98 VISUAL LOOP: contrast both themes (vars flip in light) ---- */
+/* Logo wordmark: solid readable JEVEXA, icon/brand exact untouched. */
+body .logo-text{background:none;-webkit-text-fill-color:var(--jv-text);color:var(--jv-text)}
+body .logo-sub{color:var(--jv-muted)}
+/* Pricing cards: every text row readable on its card, featured too. */
+body :is(.price-card,.pricing-card,.boost-card){color:var(--jv-text)}
+body :is(.price-card,.pricing-card) :is(h3,.price-desc,.pricing-desc,.period,.price-features li,.pricing-features li,.annual-price-static,.old-price){color:var(--jv-text)}
+body :is(.price-card,.pricing-card) :is(.price-desc,.pricing-desc,.period,.annual-price-static){color:var(--jv-muted)}
+body :is(.price-card,.pricing-card) .price-features li.disabled{color:var(--jv-muted);opacity:1}
+/* Notices: readable in both themes, beats inline amber/cyan styles. */
+body :is(.pricing-checkout-notice,.pricing-pause-notice,.checkout-notice-banner,.pricing-trial-note,.credit-explainer-strip){
+ background:var(--jv-surface)!important;border:1px solid var(--jv-border-strong)!important;
+ color:var(--jv-text)!important}
+body :is(.pricing-trial-note,.credit-explainer-strip) :is(strong,span,p){color:var(--jv-text)}
+body .credit-exp-badge{background:var(--jv-surface-2);border:1px solid var(--jv-border-strong);color:var(--jv-accent-text)}
+body .section-tag,body .hero-badge{background:var(--jv-surface-2);border:1px solid var(--jv-border-strong);color:var(--jv-text)}
+body .hero-badge :is(.hero-badge-total,.hero-badge-split){color:var(--jv-text)}
+/* Config/static banner: in-flow below fixed nav, pushes content down,
+   never covers logo/links/buttons; readable both themes. */
+body :is(.app-config-error,#staticPreviewNotice){
+ position:relative!important;inset:auto!important;z-index:900!important;
+ max-width:1240px;margin:84px auto 0;padding:12px 18px;
+ background:var(--jv-surface)!important;border:1px solid var(--jv-border-strong)!important;
+ color:var(--jv-text)!important;pointer-events:auto!important;box-shadow:none}
+body :is(.app-config-error,#staticPreviewNotice)[hidden]{display:none!important}
+@media(max-width:768px){body :is(.app-config-error,#staticPreviewNotice){margin:76px 12px 0}}
+/* Tool workspaces (all 9): chatbot-level contrast, flat neutral. */
+body .tool-workspace :is(label,.form-label,.preset-label,.char-count,small,.pane-title,.content-output-title,h2,h3,h4){color:var(--jv-text)}
+body .tool-workspace :is(small,.char-count,.preset-label,.workspace-tool-tagline,.pane-sub){color:var(--jv-muted)}
+body .tool-workspace :is(input,textarea,select){background:var(--jv-surface-2)!important;color:var(--jv-text)!important;border:1px solid var(--jv-border-strong)!important}
+body .tool-workspace :is(input,textarea)::placeholder{color:var(--jv-muted);opacity:1}
+body .tool-workspace .content-preset-chip,body .tool-workspace .btn-outline{
+ background:var(--jv-surface-2);color:var(--jv-text);border:1px solid var(--jv-border-strong)}
+body .tool-workspace :is(.guest-try-banner,.demo-preview-banner,.analytics-dataset-banner,.chat-credit-notice){
+ background:var(--jv-surface-2)!important;border:1px solid var(--jv-border-strong);color:var(--jv-text)!important}
+body .jv-rail-link{color:var(--jv-muted)}
+body .jv-rail-link:is(.active,[aria-current="page"]){background:var(--jv-surface-2)!important;color:var(--jv-text)!important;box-shadow:none!important}
+body .tool-workspace .btn-generate{background:var(--jv-accent);color:#FFF;box-shadow:none}
+/* Mobile support button: compact icon, clear of card text. */
+@media(max-width:768px){
+ body .jevexa-support-btn{width:48px;height:48px;padding:0;border-radius:50%;
+  right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom))}
+ body .jevexa-support-btn .support-label,body .jevexa-support-btn span:not(:first-child){display:none}
+ body{padding-bottom:72px}
+}
+/* Reveal fallback: content never stays invisible (anchor/fast scroll). */
+html.aos-fallback [data-aos]{opacity:1!important;transform:none!important}
+@media(prefers-reduced-motion:reduce){[data-aos],[data-jv-reveal],.px-reveal-pending{opacity:1!important;transform:none!important;transition:none!important}}
+html[data-jevexa-theme="light"] .logo-text{background:none!important;-webkit-text-fill-color:#171717!important;color:#171717!important}
+body :is(.price-card,.pricing-card,.boost-card){background:var(--jv-surface)!important}
+body .workspace-scroll-wrap,body .workspace-content-scroll{background:var(--jv-bg)!important;color:var(--jv-text)}
+body .tool-workspace :is(.content-output,.generated-content,.output-box,.result-box){background:var(--jv-surface-2)!important;color:var(--jv-text)!important}
+body .guest-try-cta,body .guest-try-banner .btn{background:var(--jv-accent)!important;color:#FFF!important;border-color:transparent!important}
+body .jv-rail-search input::placeholder,body .tool-workspace input::placeholder{color:var(--jv-muted)!important;opacity:1}
+body .annual-note,body .discount-tag,body .free-tag{background:var(--jv-surface-2)!important;color:var(--jv-text)!important;border:1px solid var(--jv-border-strong)}
+body .tool-workspace :is(.content-output-area,.output-area,.generated-output,.content-result){background:var(--jv-surface-2)!important;color:var(--jv-text)!important}
+body #contentOutput{background:var(--jv-surface-2)!important;color:var(--jv-text)!important}
+
+/* ==========================================================================
+   r98 PREMIUM LAYER — owner 2026-12-27: "Design aur heavy/premium karo,
+   but fully clean or professional lage." Premium through depth,
+   composition, typography and micro-interaction. One accent, neutral
+   surfaces, controlled light only in the hero orbit (flagship-anim.css).
+   Transform/opacity motion only; no new infinite animations here;
+   mobile backdrop-blur stays OFF; both themes readable.
+   ========================================================================== */
+:root{
+ --jv-elev-1:0 1px 2px rgba(0,0,0,.4),0 8px 24px -16px rgba(0,0,0,.65);
+ --jv-elev-2:0 2px 4px rgba(0,0,0,.45),0 24px 48px -24px rgba(0,0,0,.8);
+ --jv-elev-accent:0 12px 32px -14px rgba(106,90,249,.55);
+ --jv-edge:inset 0 1px 0 rgba(255,255,255,.07);
+ --jv-accent-soft:rgba(106,90,249,.16);
+ --jv-accent-ring:rgba(169,156,255,.55);
+}
+html[data-jevexa-theme="light"]{
+ --jv-elev-1:0 1px 2px rgba(23,23,23,.06),0 10px 28px -18px rgba(23,23,23,.22);
+ --jv-elev-2:0 2px 6px rgba(23,23,23,.07),0 28px 52px -26px rgba(23,23,23,.28);
+ --jv-edge:inset 0 1px 0 rgba(255,255,255,.9);
+ --jv-accent-soft:rgba(106,90,249,.10);
+ --jv-accent-ring:rgba(76,62,196,.45);
+}
+
+/* ---- Section rhythm + typography scale ---- */
+body section{scroll-margin-top:88px}
+body .section-header{max-width:760px;margin-inline:auto;text-align:center}
+body .section-tag{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;
+ background:var(--jv-accent-soft);border:1px solid var(--jv-accent-ring);
+ color:var(--jv-accent-text);font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+body .section-title{font-size:clamp(2rem,4.2vw,2.9rem);line-height:1.12;letter-spacing:-.022em;font-weight:700;margin:18px 0 14px}
+body .section-desc{font-size:1.05rem;line-height:1.7;color:var(--jv-muted);max-width:640px;margin-inline:auto}
+body .hero-title{font-size:clamp(2.9rem,5.6vw,4.5rem);line-height:1.04;letter-spacing:-.028em;font-weight:700}
+body .hero-subtitle{font-size:1.13rem;line-height:1.72;color:var(--jv-muted);max-width:560px}
+body .hero-badge{padding:8px 16px;border-radius:999px;background:var(--jv-surface);
+ border:1px solid var(--jv-border-strong);box-shadow:var(--jv-elev-1),var(--jv-edge);
+ font-size:13px;font-weight:600;color:var(--jv-text)}
+body .hero-ctas .btn{padding:15px 26px;border-radius:14px;font-size:15.5px}
+body .btn-primary{box-shadow:var(--jv-elev-accent),var(--jv-edge)}
+@media(hover:hover) and (pointer:fine){
+ body .btn-primary:hover{transform:translateY(-2px);box-shadow:0 18px 40px -16px rgba(106,90,249,.65),var(--jv-edge)}
+ body .btn-secondary:hover,body .btn-hero-explore:hover{transform:translateY(-2px);border-color:var(--jv-accent-ring)}
+}
+body .btn:active{transform:translateY(0) scale(.985)}
+
+/* ---- Hero wallet + stats: integrated premium cards ---- */
+body .jv-wallet{background:var(--jv-surface);border:1px solid var(--jv-border-strong);border-radius:20px;
+ box-shadow:var(--jv-elev-2),var(--jv-edge);padding:26px 28px;position:relative;overflow:hidden}
+body .jv-wallet::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--jv-accent)}
+body .flagship-preview-title{font-size:1.45rem;letter-spacing:-.015em}
+body .jv-wallet-ring{width:104px;height:104px;border:2px solid var(--jv-accent);background:var(--jv-surface-2);
+ box-shadow:0 0 0 6px var(--jv-accent-soft)}
+body .hero-stats .stat{background:var(--jv-surface);border:1px solid var(--jv-border);border-radius:16px;
+ box-shadow:var(--jv-elev-1),var(--jv-edge);padding:18px}
+body .hero-stats .stat-number{font-size:1.7rem;font-weight:700;color:var(--jv-text)}
+body .hero-stats .stat-label{color:var(--jv-muted);font-size:.86rem;line-height:1.5}
+body .jv-flow-node{background:var(--jv-surface);border:1px solid var(--jv-border-strong);border-radius:14px;
+ box-shadow:var(--jv-elev-1),var(--jv-edge);color:var(--jv-text);font-weight:600}
+body .jv-flow-node i{color:var(--jv-accent-text)}
+
+/* ---- Tool cards: premium depth + card animation ---- */
+body .tools-launcher-grid{align-items:stretch}
+body .tool-launcher-card{position:relative;height:100%;padding:26px 24px;border-radius:20px;
+ background:var(--jv-surface);border:1px solid var(--jv-border);
+ box-shadow:var(--jv-elev-1),var(--jv-edge);
+ transition:transform .28s cubic-bezier(.22,.8,.3,1),border-color .28s,box-shadow .28s}
+body .tool-launcher-card::after{content:"";display:block;position:absolute;left:24px;right:24px;top:0;height:2px;
+ border-radius:2px;background:var(--jv-accent);opacity:0;transform:scaleX(.35);transform-origin:left;
+ transition:opacity .28s,transform .34s cubic-bezier(.22,.8,.3,1)}
+@media(hover:hover) and (pointer:fine){
+ body .tool-launcher-card:hover{transform:translateY(-5px);border-color:var(--jv-accent-ring);
+  box-shadow:var(--jv-elev-2),var(--jv-edge)}
+ body .tool-launcher-card:hover::after{opacity:1;transform:scaleX(1)}
+ body .tool-launcher-card:hover .tool-card-icon{transform:translateY(-2px) scale(1.05)}
+}
+body .tool-card-icon{width:54px;height:54px;border-radius:15px;display:grid;place-items:center;font-size:22px;
+ background:var(--jv-accent-soft);color:var(--jv-accent-text);border:1px solid var(--jv-accent-ring);
+ box-shadow:var(--jv-edge);transition:transform .28s cubic-bezier(.22,.8,.3,1)}
+body .tool-card-num{font-weight:700;color:var(--jv-accent-text);letter-spacing:.06em}
+body .tool-status-badge{border-radius:999px;padding:5px 11px;font-size:11.5px;font-weight:700;letter-spacing:.02em}
+body .tool-launcher-card h3{font-size:1.22rem;letter-spacing:-.012em;margin:14px 0 8px}
+body .tool-launcher-card p{color:var(--jv-muted);line-height:1.65}
+body .tool-card-cta{font-weight:700;color:var(--jv-accent-text)}
+body .launcher-tab{border-radius:999px;padding:10px 20px;font-weight:600;color:var(--jv-muted);
+ background:var(--jv-surface);border:1px solid var(--jv-border);transition:color .2s,background .2s,border-color .2s,transform .2s}
+body .launcher-tab:hover{color:var(--jv-text);transform:translateY(-1px)}
+body .launcher-tab.active{background:var(--jv-accent);color:#FFF;border-color:transparent;box-shadow:var(--jv-elev-accent)}
+
+/* ---- Process steps: premium numbered timeline ---- */
+body #how .jv-process-steps{gap:22px}
+body #how .step{border-radius:20px;padding:30px 26px;background:var(--jv-surface);
+ border:1px solid var(--jv-border);box-shadow:var(--jv-elev-1),var(--jv-edge);
+ transition:transform .28s cubic-bezier(.22,.8,.3,1),border-color .28s,box-shadow .28s}
+@media(hover:hover) and (pointer:fine){
+ body #how .step:hover{transform:translateY(-5px);border-color:var(--jv-accent-ring);box-shadow:var(--jv-elev-2),var(--jv-edge)}
+}
+body #how .step-icon{width:58px;height:58px;border-radius:16px;display:grid;place-items:center;font-size:23px;
+ background:var(--jv-accent-soft);color:var(--jv-accent-text);border:1px solid var(--jv-accent-ring);box-shadow:var(--jv-edge)}
+body #how .step-number{font-size:.95rem;font-weight:800;letter-spacing:.14em;color:var(--jv-accent-text);
+ background:none;border:none}
+body #how .step h3{font-size:1.18rem;letter-spacing:-.01em}
+body #how .step p{color:var(--jv-muted);line-height:1.68}
+
+/* ---- Samples + proof video framing ---- */
+body .jv-sample-tabs{display:inline-flex;flex-wrap:wrap;gap:6px;padding:6px;border-radius:999px;
+ background:var(--jv-surface);border:1px solid var(--jv-border-strong);box-shadow:var(--jv-elev-1)}
+body .jv-sample-tab{border-radius:999px;padding:9px 18px;font-weight:600;color:var(--jv-muted);
+ background:transparent;border:1px solid transparent;transition:color .2s,background .2s,transform .2s}
+body .jv-sample-tab:hover{color:var(--jv-text)}
+body .jv-sample-tab.is-active{background:var(--jv-accent);color:#FFF;box-shadow:var(--jv-elev-accent)}
+body .jv-sample-card{border-radius:20px;padding:24px;background:var(--jv-surface);
+ border:1px solid var(--jv-border);box-shadow:var(--jv-elev-1),var(--jv-edge);
+ transition:transform .28s cubic-bezier(.22,.8,.3,1),border-color .28s,box-shadow .28s}
+@media(hover:hover) and (pointer:fine){
+ body .jv-sample-card:hover{transform:translateY(-4px);border-color:var(--jv-accent-ring);box-shadow:var(--jv-elev-2),var(--jv-edge)}
+}
+body .jv-sample-icon{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;
+ background:var(--jv-accent-soft);color:var(--jv-accent-text);border:1px solid var(--jv-accent-ring)}
+body .flagship-samples .jv-proof-video{border-radius:24px;padding:18px;background:var(--jv-surface);
+ border:1px solid var(--jv-border-strong);box-shadow:var(--jv-elev-2),var(--jv-edge)}
+body .flagship-samples .jv-proof-video video{border-radius:16px}
+
+/* ---- Pricing: featured emphasis + unmistakable toggle ---- */
+body .billing-toggle,body .pricing-toggle{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;
+ gap:6px;padding:6px;border-radius:999px;background:var(--jv-surface-2);
+ border:1px solid var(--jv-border-strong);box-shadow:var(--jv-elev-1),var(--jv-edge)}
+body .billing-toggle .billing-btn{border-radius:999px;padding:11px 22px;font-weight:600;color:var(--jv-muted);
+ background:transparent;border:1px solid transparent;transition:color .2s,background .2s,box-shadow .2s,transform .2s}
+body .billing-toggle .billing-btn:hover{color:var(--jv-text)}
+body .billing-toggle .billing-btn.active{background:var(--jv-accent);color:#FFF;border-color:transparent;
+ box-shadow:var(--jv-elev-accent);font-weight:700}
+body .billing-btn.active .save-badge{background:rgba(255,255,255,.22);color:#FFF;border-color:transparent}
+body .price-card,body .pricing-card{border-radius:22px;padding:30px 26px;background:var(--jv-surface);
+ border:1px solid var(--jv-border);box-shadow:var(--jv-elev-1),var(--jv-edge);
+ transition:transform .28s cubic-bezier(.22,.8,.3,1),border-color .28s,box-shadow .28s}
+@media(hover:hover) and (pointer:fine){
+ body .price-card:hover,body .pricing-card:hover{transform:translateY(-5px);border-color:var(--jv-border-strong);
+  box-shadow:var(--jv-elev-2),var(--jv-edge)}
+}
+body .price-card.popular,body .pricing-card.popular{border:1.5px solid var(--jv-accent);
+ box-shadow:0 0 0 4px var(--jv-accent-soft),var(--jv-elev-2),var(--jv-edge);position:relative}
+@media(min-width:1025px){
+ body .price-card.popular,body .pricing-card.popular{transform:translateY(-10px)}
+ body .price-card.popular:hover,body .pricing-card.popular:hover{transform:translateY(-15px)}
+}
+body .popular-badge{background:var(--jv-accent);color:#FFF;border-radius:999px;padding:8px 16px;
+ font-weight:700;box-shadow:var(--jv-elev-accent)}
+body .price-amount .amount,body .pricing-price .amount{font-size:2.6rem;font-weight:800;letter-spacing:-.02em}
+body .credit-exp-badge,body .pricing-credit-pill{border-radius:12px;padding:10px 14px;font-weight:700;
+ background:var(--jv-accent-soft);border:1px solid var(--jv-accent-ring);color:var(--jv-text)}
+
+/* ---- Support + social: clean premium ---- */
+body .jevexa-support-btn{border-radius:999px;padding:13px 22px;font-weight:700;
+ box-shadow:var(--jv-elev-accent),var(--jv-edge);transition:transform .22s,box-shadow .22s}
+@media(hover:hover) and (pointer:fine){
+ body .jevexa-support-btn:hover{transform:translateY(-2px);box-shadow:0 18px 40px -16px rgba(106,90,249,.65),var(--jv-edge)}
+}
+body .support-modal-card{border-radius:24px;background:var(--jv-surface);
+ border:1px solid var(--jv-border-strong);box-shadow:var(--jv-elev-2),var(--jv-edge)}
+body .support-channel-pill{border-radius:999px;padding:9px 16px;font-weight:600;
+ background:var(--jv-surface-2);border:1px solid var(--jv-border-strong);color:var(--jv-text)}
+body .social-handle{display:inline-flex;align-items:center;gap:9px;padding:9px 18px;border-radius:999px;
+ background:var(--jv-surface);border:1px solid var(--jv-border-strong);box-shadow:var(--jv-elev-1),var(--jv-edge);
+ font-weight:700;letter-spacing:.02em;color:var(--jv-text)}
+body .social-handle-dot{background:#3ECF8E;box-shadow:0 0 0 4px rgba(62,207,142,.18)}
+body .social-profile{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;
+ background:var(--jv-surface);border:1px solid var(--jv-border);color:var(--jv-muted);
+ transition:transform .22s,color .22s,border-color .22s,box-shadow .22s}
+@media(hover:hover) and (pointer:fine){
+ body .social-profile:hover{transform:translateY(-3px);color:var(--jv-accent-text);
+  border-color:var(--jv-accent-ring);box-shadow:var(--jv-elev-1)}
+}
+
+/* ---- Tool workspaces: premium depth, chatbot untouched ---- */
+body .tool-workspace :is(.content-tool-panel,.tool-pane-setup,.tool-pane-preview,.workspace-panel,
+ .analytics-control-panel,.data-operations-box,.workflows-builder-card,.team-roster-card,
+ .analytics-report-card,.forecast-card,.social-editor-box,.outreach-email-editor,.ocr-result-card,
+ .analytics-chart-box,.analytics-table-card,.crm-card){
+ border-radius:20px;border:1px solid var(--jv-border);box-shadow:var(--jv-elev-1),var(--jv-edge)}
+body .tool-workspace :is(input,textarea,select){border-radius:12px;transition:border-color .2s,box-shadow .2s}
+body .tool-workspace :is(input,textarea,select):focus{border-color:var(--jv-accent)!important;
+ box-shadow:0 0 0 3px var(--jv-accent-soft);outline:none}
+body .tool-workspace .btn-generate{border-radius:13px;padding:14px 26px;font-weight:700;
+ box-shadow:var(--jv-elev-accent),var(--jv-edge);transition:transform .22s,box-shadow .22s}
+@media(hover:hover) and (pointer:fine){
+ body .tool-workspace .btn-generate:hover{transform:translateY(-2px)}
+}
+body .jv-rail-link{border-radius:12px;transition:background .2s,color .2s,transform .2s}
+body .jv-rail-link:hover{color:var(--jv-text);transform:translateX(2px)}
+body .jv-rail-link:is(.active,[aria-current="page"]){box-shadow:inset 3px 0 0 var(--jv-accent)}
+body .content-preset-chip{border-radius:999px;font-weight:600;transition:border-color .2s,transform .2s,color .2s}
+body .content-preset-chip:hover{border-color:var(--jv-accent-ring);color:var(--jv-text);transform:translateY(-1px)}
+
+/* ---- Trust strip, FAQ, footer rhythm ---- */
+body .flagship-trust-strip{border-block:1px solid var(--jv-border);background:var(--jv-bg2)}
+body .flagship-trust-strip-list{gap:14px}
+body .faq-item{border-radius:18px;box-shadow:var(--jv-elev-1),var(--jv-edge);
+ transition:border-color .25s,transform .25s}
+body .faq-item:hover{border-color:var(--jv-border-strong)}
+body .flagship-footer{border-top:1px solid var(--jv-border-strong);background:var(--jv-bg2)}
+body .footer-heading{font-size:.92rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--jv-text)}
+body .footer-links a{color:var(--jv-muted);transition:color .2s,transform .2s}
+body .footer-links a:hover{color:var(--jv-accent-text)}
+body .navbar{box-shadow:0 10px 32px -24px rgba(0,0,0,.8)}
+body .nav-link{font-weight:600;border-radius:10px;transition:color .2s,background .2s}
+body .nav-link:hover{color:var(--jv-text);background:var(--jv-surface-2)}
+
+/* Mobile: depth stays, blur stays OFF, no overlap */
+@media(max-width:768px){
+ body .hero-title{font-size:clamp(2.35rem,10.5vw,3rem)}
+ body .hero-subtitle{font-size:1.04rem}
+ body .jv-wallet{padding:22px 20px;border-radius:18px}
+ body .tool-launcher-card,body #how .step,body .jv-sample-card{border-radius:18px;padding:22px 20px}
+ body .price-card,body .pricing-card{border-radius:20px;padding:26px 22px}
+ body .billing-toggle,body .pricing-toggle{border-radius:20px;width:100%}
+ body .billing-toggle .billing-btn{flex:1 1 140px}
+ body .section-title{font-size:clamp(1.75rem,7.5vw,2.2rem)}
+ body :is(.tool-launcher-card,.price-card,.pricing-card,.jv-sample-card,.support-modal-card){
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+@media(prefers-reduced-motion:reduce){
+ body :is(.tool-launcher-card,.price-card,.pricing-card,.jv-sample-card,#how .step,
+  .btn,.jevexa-support-btn,.social-profile,.launcher-tab,.jv-sample-tab){
+  transition:none!important}
+ body :is(.tool-launcher-card,.price-card,.pricing-card,.jv-sample-card,#how .step):hover{transform:none!important}
+}

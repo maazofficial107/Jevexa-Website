@@ -1,6 +1,10 @@
 /// <reference path="./types/turnstile.d.ts" />
 /* Authenticated credit controls for the existing JEVEXA account and chatbot UI. */
 (function () {
+    // Idempotent init: a duplicate bundle inclusion must not double-bind
+    // every handler (toggles would open+close instantly).
+    if (window.__JEVEXA_CHAT_INIT__) return;
+    window.__JEVEXA_CHAT_INIT__ = true;
     const bindSafe = (target, type, handler, options) => {
         if (window.JEVEXA_SAFE_INTERACTION?.bind) {
             window.JEVEXA_SAFE_INTERACTION.bind(target, type, handler, options);
@@ -78,6 +82,64 @@
         if (turnstileNotice) turnstileNotice.hidden = true;
         if (turnstileNoticeText) turnstileNoticeText.textContent = '';
     }
+    // r98 (M6): acquire the Turnstile token BEFORE the first POST. The
+    // server requires a token on guest and signed-in chat whenever the
+    // check is enabled, so firing tokenless first was a guaranteed 403
+    // round-trip and, on a cold/blocked check, a 30-40s hang before the
+    // honest error. Fast path stays 0ms: a prewarmed in-memory token is
+    // consumed synchronously. Otherwise await the in-flight prewarm for
+    // a bounded ~5s, then fall through to the explicit request (which
+    // may show the interactive check). Total wait is bounded by the
+    // turnstile.js script/passive timeouts. Throws the honest security
+    // error on failure — callers keep the message/tries and show Retry;
+    // no tokenless send and no fake success. The single 403 retry with
+    // the same requestId remains as a fallback for an expired-token race.
+    const TURNSTILE_PREWARM_AWAIT_MS = 5000;
+    async function acquireChatTurnstileToken(signal) {
+        if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
+        const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
+        if (cached) return cached;
+        setStatus('Running security check…');
+        if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
+            let timer = null;
+            try {
+                await Promise.race([
+                    Promise.resolve(window.JEVEXA_PREWARM_TURNSTILE()).catch(() => {}),
+                    new Promise(resolve => { timer = setTimeout(resolve, TURNSTILE_PREWARM_AWAIT_MS); })
+                ]);
+            } finally {
+                if (timer !== null) clearTimeout(timer);
+            }
+            if (signal?.aborted) throw new Error('Security check cancelled.');
+            const afterPrewarm = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
+            if (afterPrewarm) return afterPrewarm;
+        }
+        if (typeof window.JEVEXA_REQUEST_TURNSTILE !== 'function') {
+            throw new Error('Security check unavailable. Please try again.');
+        }
+        return window.JEVEXA_REQUEST_TURNSTILE('chat', signal);
+    }
+    // r98 (S-a): client read-idle bound for SSE streams. The server sends
+    // a heartbeat every 15s, so 25s with zero bytes means the connection
+    // is dead/stalled, not a slow first token. On stall the reader is
+    // cancelled and a non-AbortError with no HTTP status is thrown, so
+    // signed-in recovery reconciles the SAME requestId (no duplicate
+    // charge path) and guest recovery keeps the try + offers Retry.
+    const STREAM_READ_IDLE_TIMEOUT_MS = 25000;
+    function readStreamChunk(reader) {
+        let timer = null;
+        const idle = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+                const err = new Error('The connection stalled. Your message is kept above — press Retry to send it again.');
+                err.code = 'stream_stalled';
+                void reader.cancel().catch(() => {});
+                reject(err);
+            }, STREAM_READ_IDLE_TIMEOUT_MS);
+        });
+        return Promise.race([reader.read(), idle]).finally(() => {
+            if (timer !== null) clearTimeout(timer);
+        });
+    }
     const maxRenderedMessages = 32;
     let sending = false;
     const isSendingRef = { current: false };
@@ -108,6 +170,39 @@
     const thinkingMaximumByPlan = { free: 'low', starter: 'medium', lite: 'medium', pro: 'high', business: 'high', max: 'high', ultra: 'maximum' };
     const activeThinkingCeilings = window.JEVEXA_CREDIT_POLICY?.thinkingCeilings || thinkingMaximumByPlan;
     const thinkingRequiredPlan = { medium: 'Lite', high: 'Pro', maximum: 'Ultra' };
+    // r98 (M8): one shared required-plan truth for locked rows. Engine
+    // Pro unlocks on Lite+, Max on Pro+, Ultra on Max+ (the old inline
+    // maps told users to buy Max/Ultra — one plan too high). Reasoning
+    // Medium=Lite+, High=Pro+, Maximum=Ultra was already correct.
+    const engineRequiredPlan = { pro: 'Lite', max: 'Pro', ultra: 'Max' };
+    function requiredPlanFor(kind, value) {
+        return kind === 'thinking'
+            ? thinkingRequiredPlan[value] || 'Lite'
+            : engineRequiredPlan[value] || 'Lite';
+    }
+    // r98 (M9): Escape closes only the topmost layer. Several document
+    // keydown handlers exist (lightbox, confirm, settings, history menu,
+    // sidebar drawer; select/plus menus already win via capture phase).
+    // stopPropagation does not stop sibling listeners on the same node,
+    // so each handler checks this priority list, bails if a higher layer
+    // is open, and uses stopImmediatePropagation when it acts.
+    const ESCAPE_LAYER_PRIORITY = ['lightbox', 'confirm', 'settings', 'historyMenu', 'sidebar'];
+    function topEscapeLayer() {
+        const lightbox = document.getElementById('chatImageLightbox');
+        if (lightbox && !lightbox.hidden) return 'lightbox';
+        const confirm = document.getElementById('chatConfirmModal');
+        if (confirm && !confirm.hidden && confirm.classList.contains('open')) return 'confirm';
+        const settings = document.getElementById('chatCustomizationModal');
+        if (settings && !settings.hidden && settings.classList.contains('open')) return 'settings';
+        if (document.querySelector('.chat-history-dropdown-menu')) return 'historyMenu';
+        const win = document.getElementById('chatbotWindow');
+        if (win?.classList.contains('chat-history-open')) return 'sidebar';
+        return null;
+    }
+    function isTopEscapeLayer(name) {
+        const top = topEscapeLayer();
+        return top === null || ESCAPE_LAYER_PRIORITY.indexOf(name) <= ESCAPE_LAYER_PRIORITY.indexOf(top);
+    }
     function canonicalThinkingPref(value) {
         const raw = String(value || '').trim().toLowerCase();
         const mapped = { off: 'instant', none: 'instant', standard: 'medium', max: 'maximum' }[raw] || raw;
@@ -629,7 +724,8 @@
 
         control.menu.style.width = Math.min(name === 'tier' ? 420 : 280, vw - 2 * margin) + 'px'; // r97 Qwen-style: model top, thinking composer
         const menuWidth = control.menu.offsetWidth;
-        const menuHeight = Math.max(120, control.menu.scrollHeight || control.menu.offsetHeight || 180);
+        const maxMenuHeight = Math.min(vh * 0.84, 580, vh - 2 * margin);
+        const menuHeight = Math.min(Math.max(120, control.menu.scrollHeight || control.menu.offsetHeight || 180), Math.max(120, maxMenuHeight));
 
         const spaceAbove = triggerRect.top - vTop - margin;
         const spaceBelow = (vTop + vh) - triggerRect.bottom - margin;
@@ -667,10 +763,14 @@
             left = vLeft + margin;
         }
 
-        control.menu.style.top = `${Math.round(top)}px`;
-        control.menu.style.left = `${Math.round(left)}px`;
-        control.menu.style.right = 'auto';
-        control.menu.style.bottom = 'auto';
+        // !important: legacy mobile CSS pins .chat-select-menu with
+        // top:auto!important / left:12px!important, which silently beat
+        // these inline values and left the menu stuck at the screen top
+        // once the composer docked at the bottom (r98 mobile GPT-dock).
+        control.menu.style.setProperty('top', `${Math.round(top)}px`, 'important');
+        control.menu.style.setProperty('left', `${Math.round(left)}px`, 'important');
+        control.menu.style.setProperty('right', 'auto', 'important');
+        control.menu.style.setProperty('bottom', 'auto', 'important');
     }
 
     function closeSelector(name, returnFocus = false) {
@@ -733,18 +833,20 @@
             || (name === 'tier' && tierOrder.indexOf(value) > tierOrder.indexOf(currentMaximumChatTier))
             || (name === 'thinking' && thinkingOrder.indexOf(value) > thinkingOrder.indexOf(currentMaximumThinkingLevel));
         if (isLocked) {
-            const requiredPlan = name === 'thinking'
-                ? thinkingRequiredPlan[value] || 'Lite'
-                : ({ pro: 'Lite', max: 'Max', ultra: 'Ultra' })[value] || 'Lite';
+            const requiredPlan = requiredPlanFor(name, value);
+            // Capture the visible anchor before closeSelector clears it
+            // (the tier trigger itself is hidden/disabled behind the
+            // model top button — r98 M8).
+            const visibleAnchor = control.anchor || control.trigger;
             closeSelector(name);
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, name === 'thinking' ? `${option.dataset.label} thinking` : (option.dataset.label || control.label), control.trigger);
+                window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, name === 'thinking' ? `${option.dataset.label} thinking` : (option.dataset.label || control.label), visibleAnchor);
             } else if (typeof window.showToast === 'function') {
                 window.showToast(`Upgrade to ${requiredPlan} Plan to unlock this feature.`);
             } else {
                 setStatus(`Upgrade to ${requiredPlan} Plan to unlock this feature.`);
             }
-            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL !== 'function') control.trigger.focus({ preventScroll: true });
+            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL !== 'function') visibleAnchor.focus({ preventScroll: true });
             return;
         }
         control.input.value = value;
@@ -800,14 +902,14 @@
     Object.keys(selectorControls).forEach(wireCustomSelector);
     function handleOutsideSelectClick(event) {
         const target = event.target instanceof Element ? event.target : null;
-        if (target?.closest('.chat-select, .chat-select-menu, [data-selector]')) return;
+        if (target?.closest('.chat-select, .chat-select-menu, [data-selector], .chat-model-top-btn')) return;
         Object.keys(selectorControls).forEach(name => closeSelector(name));
     }
     document.addEventListener('pointerdown', handleOutsideSelectClick, { capture: true, passive: true });
 
     const repositionOpenSelectors = () => {
         Object.keys(selectorControls).forEach(name => {
-            if (!selectorControls[name]?.menu?.hidden) {
+            if (selectorControls[name]?.menu && !selectorControls[name].menu.hidden) {
                 positionChatSelectMenu(name);
             }
         });
@@ -958,8 +1060,9 @@
         return `jevexa_${userId}_explicit_new_chat`;
     }
 
-    function draftKey(userId) {
-        return userId ? `jevexa_${userId}_chat_draft` : 'jevexa_guest_chat_draft';
+    function draftKey(userId, chatId = activeChatId) {
+        const bucket = chatId || 'new';
+        return userId ? `jevexa_${userId}_chat_draft_${bucket}` : `jevexa_guest_chat_draft_${bucket}`;
     }
 
     function saveChatDraft(userIdOverride = undefined) {
@@ -980,7 +1083,7 @@
         } catch (_) {}
     }
 
-    function restoreChatDraft(userIdOverride = undefined) {
+    function restoreChatDraft(userIdOverride = undefined, force = false) {
         if (!input) return;
         // Guests always start with an empty input: never restore a previous
         // visitor's draft on a shared browser.
@@ -999,8 +1102,11 @@
                     if (!savedDraft) localStorage.removeItem(draftKey(uid));
                 } catch (_) { savedDraft = ''; localStorage.removeItem(draftKey(uid)); }
             }
-            if (typeof savedDraft === 'string' && savedDraft.length > 0 && !input.value) {
+            if (typeof savedDraft === 'string' && (force || (savedDraft.length > 0 && !input.value))) {
                 input.value = savedDraft;
+                resizeChatInput();
+            } else if (force) {
+                input.value = '';
                 resizeChatInput();
             }
         } catch (_) {}
@@ -1149,9 +1255,9 @@
         };
 
         const handleKey = (e) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && isTopEscapeLayer('confirm')) {
                 e.preventDefault();
-                e.stopPropagation();
+                e.stopImmediatePropagation();
                 handleCancel();
             } else if (e.key === 'Enter') {
                 if (document.activeElement === cancelBtn) {
@@ -1695,9 +1801,9 @@
         }
     }, { getKey: () => document, debounceMs: 0, preventDefaultOnDebounce: false });
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && openMenuSessionId) {
+        if (e.key === 'Escape' && openMenuSessionId && isTopEscapeLayer('historyMenu')) {
             e.preventDefault();
-            e.stopPropagation();
+            e.stopImmediatePropagation();
             closeChatMenu();
         }
     });
@@ -1833,6 +1939,7 @@
 
     function hydrateChatSessionToCanvas(session) {
         if (!session) return;
+        if (activeChatId !== session.id) saveChatDraft();
         stopSpeechPlayback();
         stopVoiceRecognition();
         revokeAllChatBlobUrls();
@@ -1864,10 +1971,13 @@
         if (emptyState) emptyState.hidden = conversation.length > 0;
         updateChatWelcome();
         renderChatHistory();
+        restoreChatDraft(undefined, true);
     }
 
     function createChatSession() {
+        saveChatDraft();
         abortInFlightChatRequest();
+        saveChatDraft(); // cancelled prompt returns to its own chat bucket
         stopSpeechPlayback();
         stopVoiceRecognition();
         revokeAllChatBlobUrls();
@@ -1900,6 +2010,7 @@
         renderChatHistory();
         updateChatHeaderTitle('Jevexa AI');
         setStatus(formatMinimalStatus());
+        restoreChatDraft(undefined, true);
         document.getElementById('chatInput')?.focus({ preventScroll: true });
     }
 
@@ -2260,13 +2371,20 @@
         applyCustomSettingsToUI();
     }
 
+    // r98 (M7): returns true only when the settings actually persisted,
+    // so the Done toast can match reality (quota/private-mode failures
+    // previously still toasted "Settings saved successfully").
     function saveCustomSettings(userId) {
         try {
             const key = customSettingsKey(userId || null);
-            const payload = userId ? chatCustomSettings : stripPersonalSettings(chatCustomSettings);
+            const trimmed = { ...chatCustomSettings, aboutUser: (chatCustomSettings.aboutUser || '').trim(), responseStyle: (chatCustomSettings.responseStyle || '').trim() };
+            const payload = userId ? trimmed : stripPersonalSettings(trimmed);
             localStorage.setItem(key, JSON.stringify(payload));
-            if (userId) localStorage.setItem(customSettingsKey(null), JSON.stringify(stripPersonalSettings(chatCustomSettings)));
-        } catch (_) {}
+            if (userId) localStorage.setItem(customSettingsKey(null), JSON.stringify(stripPersonalSettings(trimmed)));
+            return true;
+        } catch (_) {
+            return false;
+        }
     }
 
     function populateVoicePicker() {
@@ -2332,7 +2450,7 @@
             themeInput.value = chatCustomSettings.theme || 'dark';
             updateSelectorDisplay('theme');
         }
-        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; };
         const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
 
         setVal('chatCustomAbout', chatCustomSettings.aboutUser || '');
@@ -2709,6 +2827,14 @@
         window.JEVEXA_SCROLL_TO_BOTTOM = scrollToBottom;
         let baselineH = 0, baselineW = 0, lastKey = '', frame = 0, settleTimer = 0;
         const editable = () => document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]');
+        // r98 (S-c): the chat keyboard inset must only react to the chat
+        // composer area — typing in settings/confirm modal inputs used to
+        // toggle chat-keyboard-open behind the modal.
+        const chatEditable = () => {
+            const el = document.activeElement;
+            return !!editable() && !!chatbotWin?.contains(el)
+                && !el.closest('#chatCustomizationModal, #chatConfirmModal');
+        };
         function readVV() {
             const vv = window.visualViewport;
             return vv ? { h: vv.height, top: vv.offsetTop || 0, left: vv.offsetLeft || 0, w: vv.width, scale: vv.scale || 1 }
@@ -2717,11 +2843,23 @@
         function updateViewport() {
             const v = readVV();
             const widthBucket = Math.round(v.w / 40);
-            if (widthBucket !== baselineW) { baselineW = widthBucket; baselineH = v.h; }
             const isEditable = !!editable();
+            // r98 (S-c): never capture the no-keyboard baseline while an
+            // editable is focused — the visual viewport may already be
+            // keyboard-shrunk (first open with restored focus, rotation
+            // with keyboard open), which made the inset compute as 0.
+            // Width changes still re-baseline, but only from a
+            // keyboard-closed measurement; until then fall back to
+            // innerHeight (unchanged by the keyboard on iOS; on Android
+            // resize-mode it equals the shrunk height, i.e. no worse
+            // than before) and refine on the first closed measurement.
+            if (widthBucket !== baselineW) {
+                baselineW = widthBucket;
+                baselineH = isEditable ? Math.max(v.h, window.innerHeight || 0) : v.h;
+            }
             if (!isEditable && v.scale <= 1.01 && v.h >= baselineH * 0.9) baselineH = Math.max(baselineH, v.h);
-            if (!baselineH) baselineH = v.h;
-            const kb = isEditable && v.scale <= 1.01 ? Math.min(Math.max(baselineH - v.h, 0), baselineH * 0.75) : 0;
+            if (!baselineH) baselineH = isEditable ? Math.max(v.h, window.innerHeight || 0) : v.h;
+            const kb = chatEditable() && v.scale <= 1.01 ? Math.min(Math.max(baselineH - v.h, 0), baselineH * 0.75) : 0;
             const kbOpen = kb > 80 || kb > baselineH * 0.15;
             const key = [Math.round(v.h), Math.round(v.top), Math.round(v.left), Math.round(v.w), Math.round(kb)].join(':');
             if (key === lastKey) return;
@@ -2736,6 +2874,9 @@
             chatbotWin?.classList.toggle('chat-keyboard-open', kbOpen);
             if (kbOpen && nearBottom) requestAnimationFrame(() => scrollToBottom(false));
             repositionOpenSelectors();
+            // Composer height depends on dock width: rotation/resize/
+            // keyboard changes must recalculate or long text clips.
+            if (typeof resizeChatInput === 'function') resizeChatInput();
         }
         function scheduleViewportUpdate() {
             if (frame) return;
@@ -2879,7 +3020,7 @@
         });
 
         document.addEventListener('keydown', (e) => {
-            if ((e.key === 'Escape' || e.key === 'Esc') && chatbotWin?.classList.contains('chat-history-open')) {
+            if ((e.key === 'Escape' || e.key === 'Esc') && chatbotWin?.classList.contains('chat-history-open') && isTopEscapeLayer('sidebar')) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 closeSidebar(true);
@@ -2947,6 +3088,18 @@
                 closeTimer = null;
             }
             applyCustomSettingsToUI();
+            // r98: guest Memory + Custom Instructions cannot persist or
+            // reach the model (privacy design) — lock them honestly
+            // instead of accepting input that silently vanishes.
+            const guestLocked = !historyUserId;
+            ['chatGuestMemoryLock', 'chatGuestInstructionsLock'].forEach(id => {
+                const note = document.getElementById(id);
+                if (note) note.hidden = !guestLocked;
+            });
+            ['chatNewMemoryInput', 'chatAddMemoryBtn', 'chatCustomAbout', 'chatCustomResponse'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = guestLocked;
+            });
             modal.querySelector('.chat-custom-tab[data-tab="general"]')?.click();
             renderMemoriesUI();
             populateVoicePicker();
@@ -3001,52 +3154,26 @@
             if (e.target === modal) closeModal();
         });
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !modal.hidden && modal.classList.contains('open')) {
+            if (e.key === 'Escape' && !modal.hidden && modal.classList.contains('open') && isTopEscapeLayer('settings')) {
                 e.preventDefault();
-                e.stopPropagation();
+                e.stopImmediatePropagation();
                 closeModal();
             }
         });
 
-        const modalTheme = document.getElementById('chatModalThemeSelect');
-        if (modalTheme) {
-            bindSafe(modalTheme, 'change', () => {
-                chatCustomSettings.theme = modalTheme.value || 'dark';
-                applyCustomSettingsToUI();
-                if (historyUserId) {
-                    try {
-                        localStorage.setItem(`jevexa_${historyUserId}_chat_theme`, modalTheme.value || 'dark');
-                    } catch (_) {}
-                }
-            });
-        }
-        const modalDensity = document.getElementById('chatModalDensitySelect');
-        if (modalDensity) {
-            bindSafe(modalDensity, 'change', () => {
-                chatCustomSettings.density = modalDensity.value || 'comfortable';
-                applyCustomSettingsToUI();
-            });
-        }
-        const modalMotion = document.getElementById('chatModalReducedMotion');
-        if (modalMotion) {
-            bindSafe(modalMotion, 'change', () => {
-                chatCustomSettings.reducedMotion = Boolean(modalMotion.checked);
-                applyCustomSettingsToUI();
-                if (historyUserId) {
-                    try {
-                        localStorage.setItem(`jevexa_${historyUserId}_chat_reduced_motion`, String(modalMotion.checked));
-                    } catch (_) {}
-                }
-            });
-        }
+        // r98 (M9): theme/density/reduced-motion selects are bound once
+        // via liveControls -> syncSettingsFromInputs below (which reads
+        // these same inputs and persists the theme/motion mirror keys).
+        // The former extra bindSafe handlers here double-fired every
+        // change; removed so each control has a single owner.
 
         let lastSettingsSourceEl = null;
         const syncSettingsFromInputs = () => {
             const sourceEl = lastSettingsSourceEl;
             lastSettingsSourceEl = null;
             const prevLang = chatCustomSettings.language;
-            chatCustomSettings.aboutUser = document.getElementById('chatCustomAbout')?.value.trim() || '';
-            chatCustomSettings.responseStyle = document.getElementById('chatCustomResponse')?.value.trim() || '';
+            chatCustomSettings.aboutUser = document.getElementById('chatCustomAbout')?.value || '';
+            chatCustomSettings.responseStyle = document.getElementById('chatCustomResponse')?.value || '';
             chatCustomSettings.language = document.getElementById('chatLanguageSelect')?.value || 'auto';
             if (chatCustomSettings.language !== prevLang) {
                 const activeSess = chatSessions.find(item => item.id === activeChatId);
@@ -3060,7 +3187,12 @@
             } else {
                 chatCustomSettings.theme = document.getElementById('chatModalThemeSelect')?.value || chatCustomSettings.theme || 'dark';
             }
-            chatCustomSettings.defaultTier = document.getElementById('chatDefaultTierSelect')?.value || 'lite';
+            // r98: only the tier select itself may change the saved
+            // default; a plan-clamped display value must not overwrite
+            // a higher saved preference on unrelated setting changes.
+            if (sourceEl?.id === 'chatDefaultTierSelect') {
+                chatCustomSettings.defaultTier = sourceEl.value || 'lite';
+            }
             chatCustomSettings.density = document.getElementById('chatModalDensitySelect')?.value || 'comfortable';
             if (sourceEl?.id === 'chatA11yReducedMotionMirror') {
                 chatCustomSettings.reducedMotion = Boolean(sourceEl.checked);
@@ -3075,7 +3207,11 @@
             chatCustomSettings.markdownEnabled = document.getElementById('chatMarkdownEnabledToggle')?.checked !== false;
             chatCustomSettings.mathEnabled = document.getElementById('chatMathEnabledToggle')?.checked !== false;
             chatCustomSettings.codeWrap = Boolean(document.getElementById('chatCodeWrapToggle')?.checked);
-            chatCustomSettings.voiceURI = document.getElementById('chatVoiceSelect')?.value || '';
+            // r98: same guard for voice — a picker that has not loaded
+            // the saved voice yet must not wipe it on unrelated changes.
+            if (sourceEl?.id === 'chatVoiceSelect') {
+                chatCustomSettings.voiceURI = sourceEl.value || '';
+            }
             const nextRate = Number(document.getElementById('chatVoiceRateRange')?.value);
             if (Number.isFinite(nextRate)) chatCustomSettings.voiceRate = Math.min(1.8, Math.max(0.7, nextRate));
             chatCustomSettings.voiceAutoPlay = Boolean(document.getElementById('chatVoiceAutoPlayToggle')?.checked);
@@ -3094,12 +3230,13 @@
             }
 
             const prevFmt = sourceEl && ['chatMarkdownEnabledToggle', 'chatMathEnabledToggle'].includes(sourceEl.id);
-            saveCustomSettings(historyUserId);
+            const saved = saveCustomSettings(historyUserId);
             applyCustomSettingsToUI();
             if (prevFmt && activeChatId) {
                 const cur = chatSessions.find(s => s.id === activeChatId);
                 if (cur) hydrateChatSessionToCanvas(cur);
             }
+            return saved;
         };
 
         const liveControls = [
@@ -3169,6 +3306,10 @@
 
         // Privacy export/import/delete controls
         bindSafe(document.getElementById('chatExportAllJsonBtn'), 'click', () => {
+            if (!historyUserId && !chatSessions.length) {
+                notifyChat('No saved conversations to export. Sign in free to save and export chats.', { isError: true });
+                return;
+            }
             const payload = {
                 exportedAt: new Date().toISOString(),
                 app: 'Jevexa AI Studio v2.0',
@@ -3180,12 +3321,28 @@
             notifyChat('Exported all conversations & settings (JSON)');
         });
         bindSafe(document.getElementById('chatExportAllMdBtn'), 'click', () => {
+            if (!historyUserId && !chatSessions.length) {
+                notifyChat('No saved conversations to export. Sign in free to save and export chats.', { isError: true });
+                return;
+            }
             const md = chatSessions.map(sessionToMarkdown).join('\n\n') || '# Jevexa AI Chats\n\nNo saved conversations.';
             downloadTextFile(`jevexa-chats-${new Date().toISOString().slice(0, 10)}.md`, md, 'text/markdown;charset=utf-8');
             notifyChat('Exported all conversations (Markdown)');
         });
         const importInput = /** @type {HTMLInputElement | null} */ (document.getElementById('chatImportJsonInput'));
-        bindSafe(document.getElementById('chatImportJsonBtn'), 'click', () => importInput?.click());
+        bindSafe(document.getElementById('chatImportJsonBtn'), 'click', () => {
+            // r98: importing as guest / with Save History off wrote
+            // nothing yet toasted success. Block honestly up front.
+            if (!historyUserId) {
+                notifyChat('Sign in free to import conversations — guest chats are not saved.', { isError: true });
+                return;
+            }
+            if (chatCustomSettings.saveHistory === false) {
+                notifyChat('Turn on Save History first, then import your backup.', { isError: true });
+                return;
+            }
+            importInput?.click();
+        });
         importInput?.addEventListener('change', async () => {
             const file = importInput.files?.[0];
             importInput.value = '';
@@ -3221,7 +3378,40 @@
                 }
                 chatSessions.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
                 saveChatSessions();
-                notifyChat(added > 0 ? `Imported ${added} conversation${added === 1 ? '' : 's'}` : 'No new conversations found in backup');
+                // r98: Export includes settings + memories; Import now
+                // restores them too instead of silently dropping them.
+                let restoredExtras = false;
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    if (parsed.settings && typeof parsed.settings === 'object') {
+                        const clean = {};
+                        Object.keys(DEFAULT_CHAT_SETTINGS).forEach(k => {
+                            if (k in parsed.settings && typeof parsed.settings[k] === typeof DEFAULT_CHAT_SETTINGS[k]) {
+                                clean[k] = typeof parsed.settings[k] === 'string' ? parsed.settings[k].slice(0, 1000) : parsed.settings[k];
+                            }
+                        });
+                        chatCustomSettings = { ...chatCustomSettings, ...clean };
+                        saveCustomSettings(historyUserId);
+                        applyCustomSettingsToUI();
+                        restoredExtras = true;
+                    }
+                    if (Array.isArray(parsed.memories)) {
+                        const seen = new Set(userMemories.map(m => String(m?.text || '').toLowerCase()));
+                        parsed.memories.slice(0, 150).forEach(m => {
+                            const text = typeof m?.text === 'string' ? m.text.trim().slice(0, 300) : '';
+                            if (text && !seen.has(text.toLowerCase())) {
+                                userMemories.push({ id: null, text, createdAt: Number.isFinite(m.createdAt) ? m.createdAt : Date.now() });
+                                seen.add(text.toLowerCase());
+                                restoredExtras = true;
+                            }
+                        });
+                        saveMemories(historyUserId);
+                        renderMemoriesUI();
+                    }
+                }
+                renderChatHistory();
+                notifyChat(added > 0
+                    ? `Imported ${added} conversation${added === 1 ? '' : 's'}${restoredExtras ? ' + settings/memories' : ''}`
+                    : (restoredExtras ? 'Settings/memories restored from backup' : 'No new conversations found in backup'));
             } catch {
                 notifyChat('Could not import backup JSON file.', { isError: true });
             }
@@ -3252,17 +3442,30 @@
         });
 
         bindSafe(saveBtn, 'click', () => {
-            syncSettingsFromInputs();
+            const saved = syncSettingsFromInputs();
             const changed = settingsSnapshotOnOpen !== null
                 && JSON.stringify(chatCustomSettings) !== settingsSnapshotOnOpen;
             settingsSnapshotOnOpen = null;
             if (changed) {
-                if (saveStatus) {
-                    saveStatus.textContent = '✓ Saved';
-                    setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
-                }
-                if (typeof window.showToast === 'function') {
-                    window.showToast('✓ Settings saved successfully');
+                if (saved) {
+                    if (saveStatus) {
+                        saveStatus.textContent = '✓ Saved';
+                        setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
+                    }
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('✓ Settings saved successfully');
+                    }
+                } else {
+                    // r98 (M7): persistence failed (quota/private mode) —
+                    // say so instead of a false success toast. Settings
+                    // still apply for this session only.
+                    if (saveStatus) {
+                        saveStatus.textContent = '⚠ Not saved on this device';
+                        setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 4000);
+                    }
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('⚠ Settings could not be saved on this device. They apply for this session only.');
+                    }
                 }
             }
             closeModal();
@@ -4567,9 +4770,21 @@
             }
         });
         document.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab' && chatLightboxEl && !chatLightboxEl.hidden) {
+                const focusables = [...chatLightboxEl.querySelectorAll('button:not(:disabled), a[href]')]
+                    .filter(el => el.getClientRects().length);
+                if (focusables.length) {
+                    const first = focusables[0];
+                    const last = focusables[focusables.length - 1];
+                    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+                    else if (!chatLightboxEl.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+                }
+                return;
+            }
             if (e.key === 'Escape' && chatLightboxEl && !chatLightboxEl.hidden) {
                 e.preventDefault();
-                e.stopPropagation();
+                e.stopImmediatePropagation();
                 closeChatImageLightbox();
             }
         });
@@ -5551,7 +5766,7 @@
 
                 try {
                     while (true) {
-                        const { value, done } = await reader.read();
+                        const { value, done } = await readStreamChunk(reader) // r98 S-a read-idle bound;
                         if (done) {
                             buffer += decoder.decode();
                             if (buffer.trim()) {
@@ -5796,6 +6011,8 @@
             input.value = '';
             input.style.height = '';
         }
+        clearChatDraft();
+        try { localStorage.removeItem(draftKey(historyUserId || activeAuthUserId || getPersistedUserId(), null)); } catch (_) {}
         pendingAttachments.length = 0;
         if (rawAttachments.length) renderAttachments();
         // setStatus below updates the estimate even for text-only messages.
@@ -5879,7 +6096,11 @@
             }
             if (input) {
                 input.disabled = false;
-                input.focus({ preventScroll: true });
+                const modalOpen = document.querySelector('#chatCustomizationModal.open, #chatConfirmModal.open');
+                const chatOpen = document.getElementById('chatbotWindow')?.classList.contains('open');
+                const focusInChat = !document.activeElement || document.activeElement === document.body
+                    || document.getElementById('chatbotWindow')?.contains(document.activeElement);
+                if (chatOpen && !modalOpen && focusInChat) input.focus({ preventScroll: true });
             }
             if (attachButton) attachButton.disabled = false;
         };
@@ -5998,7 +6219,7 @@
 
                 try {
                     while (true) {
-                        const { value, done } = await reader.read();
+                        const { value, done } = await readStreamChunk(reader) // r98 S-a read-idle bound;
                         if (done) {
                             buffer += decoder.decode();
                             if (buffer.trim()) buffer += '\n';
@@ -6030,8 +6251,6 @@
             };
             try {
                 const needsCheck = window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true;
-                // Synchronously consume prewarmed in-memory token without awaiting a challenge.
-                let turnstileToken = needsCheck ? window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.() : undefined;
                 const postGuest = async (token) => {
                     clearGuestTimer();
                     guestTimer = setTimeout(() => guestCtrl.abort(), 60000);
@@ -6049,9 +6268,16 @@
                     if (response.ok) acknowledge();
                     return response;
                 };
-                if (needsCheck && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function' && !turnstileToken) {
-                    void window.JEVEXA_PREWARM_TURNSTILE();
-                }
+                // r98 (M6): token BEFORE the first POST (bounded prewarm
+                // await, then explicit check). A failure here throws into
+                // the catch below: message kept, guest try NOT consumed
+                // (tries only increment on a successful payload), honest
+                // security notice + Retry. The guest request timer starts
+                // inside postGuest, so check time never eats it.
+                const turnstileToken = needsCheck
+                    ? await acquireChatTurnstileToken(guestCtrl.signal)
+                    : undefined;
+                if (guestCtrl.signal.aborted || activeChatRequestId !== requestId) return;
                 let res = await postGuest(turnstileToken);
                 if (activeChatRequestId !== requestId) return;
                 let { payload, streamError } = await readGuestResponse(res);
@@ -6133,6 +6359,8 @@
                     appendMessage(replyText, false, conversation.length - 1, botMeta);
                 }
                 setStatus(guestNote);
+                playCompletionChime();
+                if (chatCustomSettings.voiceAutoPlay && replyText) speakTextAloud(replyText, null, conversation.length - 1);
             } catch (err) {
                 if (activeChatRequestId !== requestId) return;
                 removeTyping();
@@ -6247,11 +6475,11 @@
         }
 
         if (activeChatRequestId !== requestId) return;
-        // Consume any prewarmed in-memory Turnstile token synchronously (0ms) without
-        // awaiting a challenge or displaying pre-send security stages on normal sends.
-        // If the server actually returns 403 turnstile_failed, we perform one silent retry.
+        // r98 (M6): the token is acquired just before dispatch (below),
+        // after the credit gate and any uploads, so it is fresh and a
+        // blocked send never wastes a single-use token. A prewarmed
+        // token still makes that a 0ms synchronous consume.
         const turnstileEnabledNow = window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true;
-        let turnstileToken = turnstileEnabledNow ? window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.() : undefined;
 
         // Setup unique AbortController and RequestId for this exact send
         const currentAbortController = new AbortController();
@@ -6295,6 +6523,8 @@
                 setStatus(uploadMsg, true);
                 appendMessage(uploadMsg, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
                 restoreDraftIfEmpty();
+                if (activeChatAbortController === currentAbortController) activeChatAbortController = null;
+                releaseComposerLock();
                 await refreshDisplayedCredits();
                 return;
             }
@@ -6406,7 +6636,6 @@
             };
 
             try {
-                if (turnstileToken) chatPayload.turnstileToken = turnstileToken;
                 const callChatStream = (payloadObj) => streamChatRequest('/api/chat', session, payloadObj, {
                     stream: preferences.stream,
                     onHeaders: acknowledge,
@@ -6449,9 +6678,18 @@
                         scheduleStreamRender();
                     }
                 });
-                showDispatch();
                 let result;
                 try {
+                    // r98 (M6): token before the first POST — no tokenless
+                    // guaranteed-403 fire. Failure throws to the outer
+                    // catch (security notice, message kept, no charge).
+                    // The 403 retry below remains only for an
+                    // expired-token race, with the same requestId.
+                    if (turnstileEnabledNow) {
+                        chatPayload.turnstileToken = await acquireChatTurnstileToken(currentAbortController.signal);
+                        if (currentAbortController.signal.aborted || activeChatRequestId !== requestId) return;
+                    }
+                    showDispatch();
                     result = await callChatStream(chatPayload);
                 } catch (firstErr) {
                     const isExpiredTurnstile = firstErr?.status === 403 && firstErr?.payload?.code === 'turnstile_failed';
@@ -6859,6 +7097,11 @@
         }
         if (button.matches('.chat-welcome-chip') && input) {
             if (sending) return;
+            if (input.value.trim()) {
+                setStatus('Your draft is kept — send or clear it before using a suggestion.', true);
+                input.focus();
+                return;
+            }
             button.closest('[popover]')?.hidePopover();
             input.value = button.dataset.prompt || button.textContent.trim();
         }
@@ -6869,7 +7112,6 @@
         getKey: event => event.target instanceof Element
             ? event.target.closest('#chatSend, #chatWelcomeChips .chat-welcome-chip, #chatToolPanel .chat-welcome-chip') || document
             : document,
-        debounceMs: 100,
         listenerOptions: true
     });
 
@@ -6914,16 +7156,23 @@
         updateComposerCreditEstimate();
     });
 
-    // Warm the Turnstile module and script on focus; token acquisition belongs to Send.
+    // r98 (M6): prewarm the security check as soon as chat opens (and on
+    // focus/input) so a fresh single-use token is already cached when
+    // Send is pressed. prewarmChatTurnstile dedupes internally (valid
+    // cached token / in-flight), so repeat triggers are cheap; they are
+    // intentionally not { once: true } so an expired/consumed token is
+    // re-warmed on the next focus/keystroke instead of at Send time.
+    let turnstilePreloadLinksAdded = false;
     const triggerTurnstilePrewarm = () => {
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return;
         if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
             void window.JEVEXA_PREWARM_TURNSTILE();
             return;
         }
-        if (window.turnstile?.render) return;
+        if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
+        turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r97-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r98-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -6933,14 +7182,30 @@
             document.head.appendChild(link);
         }
     };
-    input?.addEventListener('focus', triggerTurnstilePrewarm, { once: true });
-    input?.addEventListener('input', triggerTurnstilePrewarm, { once: true });
-    if (document.getElementById('chatbotWindow')?.classList.contains('open')) {
+    input?.addEventListener('focus', triggerTurnstilePrewarm);
+    input?.addEventListener('input', triggerTurnstilePrewarm);
+    const chatbotWindowEl = document.getElementById('chatbotWindow');
+    if (chatbotWindowEl?.classList.contains('open')) {
         if (typeof window.requestIdleCallback === 'function') {
             window.requestIdleCallback(triggerTurnstilePrewarm, { timeout: 1500 });
         } else {
             window.setTimeout(triggerTurnstilePrewarm, 250);
         }
+    }
+    if (chatbotWindowEl && typeof MutationObserver === 'function') {
+        // Chat can be opened from many entry points (launcher, tool
+        // routes, welcome chips) owned by other modules; observing the
+        // open class covers all of them without coupling to each caller.
+        let wasChatOpen = chatbotWindowEl.classList.contains('open');
+        new MutationObserver(() => {
+            const isChatOpen = chatbotWindowEl.classList.contains('open');
+            if (isChatOpen && !wasChatOpen) {
+                triggerTurnstilePrewarm();
+                // Restored long draft was measured while hidden (width 0).
+                requestAnimationFrame(() => resizeChatInput());
+            }
+            wasChatOpen = isChatOpen;
+        }).observe(chatbotWindowEl, { attributes: true, attributeFilter: ['class'] });
     }
 
     function resizeChatInput() {
@@ -6950,10 +7215,14 @@
         // the full dock width so no line is clipped in a narrow column.
         dock?.classList.remove('is-multiline');
         input.style.height = 'auto';
-        const multiline = input.value.includes('\n') || input.scrollHeight > 48;
+        // Empty composer is always single-line (tablet measure could
+        // otherwise latch multiline from a transient narrow layout).
+        const multiline = Boolean(input.value.trim()) &&
+            (input.value.includes('\n') || input.scrollHeight > 48);
         dock?.classList.toggle('is-multiline', multiline);
         input.style.height = 'auto';
         input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+        input.style.setProperty('--chat-input-h', input.style.height);
     }
 
     async function writeClipboardText(text) {
@@ -7228,6 +7497,8 @@
             return;
         }
         if (action === 'continue') {
+            if (sending) { setStatus('Wait for the current reply to finish first.', true); return; }
+            if (input && input.value.trim()) { setStatus('Your draft is kept — send or clear it first.', true); input.focus(); return; }
             if (input) {
                 input.value = 'Please continue from exactly where you stopped above, without repeating earlier content.';
                 handleSend();
@@ -7235,6 +7506,8 @@
             return;
         }
         if (action === 'retry-user') {
+            if (sending) { setStatus('Wait for the current reply to finish first.', true); return; }
+            if (input && input.value.trim()) { setStatus('Your draft is kept — send or clear it before retrying.', true); input.focus(); return; }
             const promptToRetry = button.dataset.retryPrompt || conversation[index]?.text || '';
             if (promptToRetry && input) {
                 // Remove trailing bot error bubble tied to this failed user message, if present
@@ -7265,6 +7538,8 @@
             return;
         }
         if (action === 'retry') {
+            if (sending) { setStatus('Wait for the current reply to finish first.', true); return; }
+            if (input && input.value.trim()) { setStatus('Your draft is kept — send or clear it before retrying.', true); input.focus(); return; }
             const promptToRetry = button.dataset.retryPrompt || '';
             if (promptToRetry && input) {
                 row?.remove();
@@ -7300,7 +7575,12 @@
     (function initChatPlusMenu() {
         const plusBtn = document.getElementById('chatPlusButton');
         const plusMenu = document.getElementById('chatPlusMenu');
-        if (!plusBtn || !plusMenu) return;
+        if (!plusBtn || !plusMenu) {
+            // No relocation will happen: mark ready so CSS never hides
+            // the static controls waiting for a relocation that is absent.
+            document.body.classList.add('jv-chat-ready');
+            return;
+        }
         const addLabel = (btn, text) => {
             if (!btn || btn.querySelector('.chat-plus-label')) return;
             const span = document.createElement('span');
@@ -7328,8 +7608,11 @@
                 max: 'Complex professional work',
                 ultra: 'Flagship maximum depth'
             };
-            const enginePlan = { lite: 'Free', pro: 'Lite+', max: 'Pro+', ultra: 'Max+' };
-            const thinkingPlan = { instant: '', low: '', medium: 'Lite+', high: 'Pro+', maximum: 'Ultra' };
+            // r98 (M8): menu plan labels derive from the shared
+            // required-plan maps so labels and upgrade modal can never
+            // disagree (engine Pro=Lite+, Max=Pro+, Ultra=Max+).
+            const enginePlan = { lite: 'Free', pro: `${engineRequiredPlan.pro}+`, max: `${engineRequiredPlan.max}+`, ultra: `${engineRequiredPlan.ultra}+` };
+            const thinkingPlan = { instant: '', low: '', medium: `${thinkingRequiredPlan.medium}+`, high: `${thinkingRequiredPlan.high}+`, maximum: thinkingRequiredPlan.maximum };
             tierMenu.classList.add('chat-kimi-menu');
             tierMenu.querySelectorAll('[role="option"]').forEach(o => {
                 o.dataset.group = 'tier';
@@ -7374,13 +7657,43 @@
                 });
                 main.appendChild(topBtn);
             }
+            if (main?.querySelector('.chat-model-top-btn')) {
+                // r98 (M8): the model top button is the visible engine
+                // trigger; the hidden composer tier trigger must not stay
+                // keyboard-focusable / screen-reader visible.
+                tierWrap.setAttribute('aria-hidden', 'true');
+                const tierTrigger = selectorControls.tier.trigger;
+                if (tierTrigger) {
+                    tierTrigger.disabled = true;
+                    tierTrigger.tabIndex = -1;
+                }
+            }
             updateSelectorDisplay('thinking');
             updateSelectorDisplay('tier');
         }
+        // r98 (M3): composer DOM relocation is complete — CSS can now
+        // reveal the final bar / stop hiding pre-relocation duplicates.
+        document.body.classList.add('jv-chat-ready');
         const setOpen = (open) => {
             plusMenu.hidden = !open;
             plusBtn.setAttribute('aria-expanded', String(open));
+            if (open) {
+                plusMenu.querySelectorAll('button').forEach(btn => btn.setAttribute('role', 'menuitem'));
+            }
         };
+        window.JEVEXA_CLOSE_PLUS_MENU = () => setOpen(false);
+        plusMenu.addEventListener('keydown', (event) => {
+            const items = [...plusMenu.querySelectorAll('button:not([disabled])')];
+            const idx = items.indexOf(document.activeElement);
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const next = event.key === 'ArrowDown'
+                    ? items[(idx + 1 + items.length) % items.length]
+                    : items[(idx - 1 + items.length) % items.length];
+                next?.focus({ preventScroll: true });
+            } else if (event.key === 'Home') { event.preventDefault(); items[0]?.focus({ preventScroll: true }); }
+            else if (event.key === 'End') { event.preventDefault(); items[items.length - 1]?.focus({ preventScroll: true }); }
+        });
         plusBtn.addEventListener('click', (event) => {
             event.stopPropagation();
             setOpen(plusMenu.hidden);
@@ -7397,12 +7710,16 @@
             setOpen(false);
         }, { capture: true, passive: true });
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && document.querySelector('.chat-select-menu:not([hidden])')) {
-                // r94: Escape closes combined Thinking/Engine menu too.
+            // Menu must exist: theme/density have no menu element in the
+            // DOM, and !undefined === true would always "find" theme,
+            // swallow Escape here, and block plus/settings/drawer close.
+            const openSelectorName = Object.keys(selectorControls).find(name => selectorControls[name].menu && !selectorControls[name].menu.hidden);
+            if (event.key === 'Escape' && openSelectorName) {
+                // Close only the open selector; focus returns to its own
+                // anchor (engine top button or Instant), never a guess.
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                Object.keys(selectorControls).forEach(name => closeSelector(name));
-                selectorControls.thinking.trigger?.focus({ preventScroll: true });
+                closeSelector(openSelectorName, true);
                 return;
             }
             if (event.key === 'Escape' && !plusMenu.hidden) {
@@ -7737,6 +8054,13 @@
         document.addEventListener('keydown', (e) => {
             const win = document.getElementById('chatbotWindow');
             if (!win || !win.classList.contains('open')) return;
+            // r98: never fire behind Settings/confirm or while editing a
+            // settings field (Ctrl+Shift+N aborted replies mid-typing).
+            if (document.getElementById('chatCustomizationModal')?.classList.contains('open')) return;
+            if (document.getElementById('chatConfirmModal')?.classList.contains('open')) return;
+            const t = e.target;
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+                && t.id !== 'chatInput' && t.id !== 'chatHistorySearchInput') return;
             const mod = e.ctrlKey || e.metaKey;
             if (!mod) return;
             const key = e.key.toLowerCase();
@@ -7841,7 +8165,7 @@
         if (tierOrder.indexOf(tier) > tierOrder.indexOf(currentMaximumChatTier)) {
             tierSelect.value = currentTier;
             updateSelectorDisplay('tier');
-            const requiredPlan = ({ pro: 'Lite', max: 'Max', ultra: 'Ultra' })[tier] || 'Lite';
+            const requiredPlan = requiredPlanFor('tier', tier);
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                 window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlan, 'this model tier');
             } else if (typeof window.showToast === 'function') {
@@ -7949,9 +8273,10 @@
             }
         }
     });
-    bindSafe(document.getElementById('chatClearAll') || document.getElementById('chatSettingsClearAllBtn'), 'click', () => {
-        clearAllConversations();
-    });
+    // r98: settings Clear All is bound once in the settings suite; the
+    // former fallback binding here opened the confirm modal twice.
+    const standaloneClearAllBtn = document.getElementById('chatClearAll');
+    if (standaloneClearAllBtn) bindSafe(standaloneClearAllBtn, 'click', () => clearAllConversations());
 
     bindSafe(document.getElementById('chatbotWindow'), 'click', event => {
         if (event.target === document.getElementById('chatbotWindow')) {

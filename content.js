@@ -813,7 +813,11 @@
             charWarn.hidden = !msg;
         }
     }
-    bindSafe(topicInput, 'input', () => updateContentCharFeedback());
+    // r98: pre-warm the security check while the guest types so the token is
+    // ready before Generate is clicked (same shared widget as chat).
+    const prewarmContentTurnstile = () => { try { void window.JEVEXA_PREWARM_TURNSTILE?.(); } catch { /* send path surfaces errors */ } };
+    bindSafe(topicInput, 'focus', prewarmContentTurnstile);
+    bindSafe(topicInput, 'input', () => { updateContentCharFeedback(); prewarmContentTurnstile(); });
     bindSafe(topicInput, 'paste', (e) => {
         const pasted = e.clipboardData?.getData('text') || '';
         const selectedLen = Math.max(0, (topicInput.selectionEnd || 0) - (topicInput.selectionStart || 0));

@@ -1704,7 +1704,7 @@ loginForm.addEventListener('submit', async (e) => {
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r98i-20261227');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r98j-20261227');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };
@@ -1778,7 +1778,7 @@ resetForm.addEventListener('submit', async (e) => {
 
         const options = { redirectTo: getCanonicalResetRedirectUrl() };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r98i-20261227');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r98j-20261227');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             options.captchaToken = captchaToken;
@@ -2246,12 +2246,12 @@ async function loadPlatformHealth() {
         const res = await fetch('/api/health', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
         const latencyMs = Math.round(performance.now() - started);
         const data = await res.json().catch(() => ({}));
-        const dbOk = data.database === 'ok' || (res.ok && data.ok === true && data.database !== 'error');
+        const dbOk = res.ok && data.ok === true;
         const siteOk = res.ok;
         if (siteVal) siteVal.textContent = siteOk ? 'LIVE' : `HTTP ${res.status}`;
         if (siteDetail) siteDetail.textContent = `jevexaai.com · ${latencyMs} ms`;
-        if (dbVal) dbVal.textContent = dbOk ? 'ONLINE' : (data.database ? String(data.database).toUpperCase() : 'DEGRADED');
-        if (dbDetail) dbDetail.textContent = data.pricing ? `Supabase · pricing: ${data.pricing}` : 'Live /api/health probe';
+        if (dbVal) dbVal.textContent = dbOk ? 'ONLINE' : 'DEGRADED';
+        if (dbDetail) dbDetail.textContent = `Live /api/health probe · status: ${data.status || 'unknown'}`;
         if (sysText) sysText.textContent = siteOk && dbOk ? 'System Online (Live Verified)' : 'System Degraded — Check Services';
         if (sysDot) sysDot.style.background = siteOk && dbOk ? '#34d399' : '#fbbf24';
     } catch {

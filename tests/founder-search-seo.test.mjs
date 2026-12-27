@@ -29,9 +29,9 @@ test("founder search: internal anchors, aliases, llms, sitemap",()=>{
 });
 test("founder photo: hosted+schema+sitemap only, never visible on website",()=>{
   const a=read("about.html");
-  assert.match(a,/"image": \["https:\/\/jevexaai\.com\/assets\/founder\/muhammad-maaz-owner-founder-jevexa-ai\.jpg"/);
-  assert.doesNotMatch(a,/<img[^>]+assets\/founder/);
-  assert.doesNotMatch(read("index.html"),/<img[^>]+assets\/founder/);
+  assert.match(a,/"image": \["https:\/\/jevexaai\.com\/founder-photo\/muhammad-maaz-owner-founder-jevexa-ai\.jpg"/);
+  assert.doesNotMatch(a,/<img[^>]+founder-photo/);
+  assert.doesNotMatch(read("index.html"),/<img[^>]+founder-photo/);
   assert.match(read("sitemap.xml"),/xmlns:image=/);
   assert.match(read("sitemap.xml"),/image:caption>Muhammad Maaz, Owner and Founder of JEVEXA AI/);
 });

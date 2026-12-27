@@ -15057,8 +15057,8 @@ export default {
         ? url.pathname.slice(0, -1)
         : url.pathname;
 
-      if (normalizedPath.startsWith("/assets/founder/")) {
-        const name = normalizedPath.slice("/assets/founder/".length);
+      if (normalizedPath.startsWith("/founder-photo/")) {
+        const name = normalizedPath.slice("/founder-photo/".length);
         const b64 = FOUNDER_IMAGES[name];
         if (!b64 || request.method !== "GET" && request.method !== "HEAD") return serveBranded404(request, env, isLocalhost);
         const bin = atob(b64); const bytes = new Uint8Array(bin.length);

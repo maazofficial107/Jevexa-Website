@@ -32,7 +32,7 @@ import {
 const telemetrySequencer = createTelemetrySequencer();
 const providerCircuitBreaker = createCircuitBreaker();
 const guestInFlightGuard = createInFlightGuard();
-import { enabledPacks, paymentsActive, polarEnabled, handlePolar } from "./polar.mjs";
+import { enabledPacksAsync, paymentsActive, polarEnabled, handlePolar } from "./polar.mjs";
 import { handleWebhooks, processDueDeliveries, webhooksEnabled } from "./webhooks.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression, recordWorkerError } from "./telemetry.mjs";
 import {
@@ -11903,27 +11903,49 @@ async function handleContact(request, env) {
     return json({ error: "Please enter a valid email address." }, 400);
   }
 
-  if (!env.RESEND_API_KEY) {
-    return json({ error: "Contact email service is not configured. Please email support@jevexaai.com." }, 503);
+  // Persist first, then notify (r98n): an inquiry must never be lost just
+  // because the email provider is unconfigured or down. Success = stored
+  // OR emailed; failure only when both paths fail.
+  let persisted = Boolean(body.savedToContacts);
+  if (!persisted) {
+    try {
+      const cfg = getSupabaseConfig(env);
+      if (cfg) {
+        const insertRes = await sbRequest(cfg, "/rest/v1/Contacts", {
+          method: "POST",
+          body: JSON.stringify([{
+            name,
+            email,
+            phone: phone || company || "",
+            message: company ? `[${company}] ${message}` : message
+          }])
+        });
+        persisted = insertRes.ok;
+        if (!insertRes.ok) console.warn("Contact persistence notice:", insertRes.status);
+      }
+    } catch (err) {
+      console.warn("Contact persistence notice:", err?.message || "unavailable");
+    }
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-  try {
-    const emailResponse = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${env.RESEND_API_KEY}`
-      },
-      body: JSON.stringify({
-        from: supportMailbox(env.CONTACT_FROM_EMAIL),
-        to: [supportMailbox(env.CONTACT_TO_EMAIL)],
-        reply_to: email,
-        subject: `New JEVEXA Inquiry — ${name.replace(/[\r\n]+/g, " ").trim()}`,
-        html: `
+  let notified = false;
+  if (env.RESEND_API_KEY) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    try {
+      const emailResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${env.RESEND_API_KEY}`
+        },
+        body: JSON.stringify({
+          from: supportMailbox(env.CONTACT_FROM_EMAIL),
+          to: [supportMailbox(env.CONTACT_TO_EMAIL)],
+          reply_to: email,
+          subject: `New JEVEXA Inquiry — ${name.replace(/[\r\n]+/g, " ").trim()}`,
+          html: `
           <div style="font-family:Arial,sans-serif;line-height:1.7">
             <h2>New JEVEXA Contact Form Submission</h2>
             <p><strong>Name:</strong> ${escapeHtml(name)}</p>
@@ -11934,42 +11956,26 @@ async function handleContact(request, env) {
             <p>${escapeHtml(message).replace(/\r?\n/g, "<br>")}</p>
           </div>
         `
-      })
-    });
-
-    if (!emailResponse.ok) {
-      console.error("Resend status:", emailResponse.status);
-      return json({ error: "Your inquiry could not be sent. Please email support@jevexaai.com directly." }, 502);
+        })
+      });
+      notified = emailResponse.ok;
+      if (!emailResponse.ok) console.error("Resend status:", emailResponse.status);
+    } catch (error) {
+      console.error("Contact email failed:", error?.message || "unknown");
+    } finally {
+      clearTimeout(timeoutId);
     }
-
-    if (!body.savedToContacts) {
-      try {
-        const cfg = getSupabaseConfig(env);
-        if (cfg) {
-          await sbRequest(cfg, "/rest/v1/Contacts", {
-            method: "POST",
-            body: JSON.stringify([{
-              name,
-              email,
-              phone: phone || company || "",
-              message: company ? `[${company}] ${message}` : message
-            }])
-          });
-        }
-      } catch (_) {}
-    }
-
-    return json({
-      success: true,
-      message: "Your inquiry has been submitted successfully."
-    });
-
-  } catch (error) {
-    console.error("Contact failed:", error?.message || "unknown");
-    return json({ error: "Unable to submit your inquiry right now." }, 502);
-  } finally {
-    clearTimeout(timeoutId);
   }
+
+  if (!persisted && !notified) {
+    return json({ error: "Your inquiry could not be sent. Please email support@jevexaai.com directly." }, 502);
+  }
+  return json({
+    success: true,
+    persisted,
+    notified,
+    message: "Your inquiry has been submitted successfully."
+  });
 }
 
 async function handleSupportTicket(request, env) {
@@ -12770,7 +12776,7 @@ function getSupabaseConfig(env) {
   return { ...publicConfig, service };
 }
 
-function handleClientConfig(request, env) {
+async function handleClientConfig(request, env) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method not allowed.", {
       status: 405,
@@ -12811,7 +12817,7 @@ function handleClientConfig(request, env) {
     cardCheckoutAvailable: polar,
     telemetryEnabled: isTelemetryEnabled(env),
     webhooksEnabled: webhooksEnabled(env),
-    boostPacks: enabledPacks(env),
+    boostPacks: await enabledPacksAsync(env),
     paymentProviders: {
       polar
     }
@@ -13680,7 +13686,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const attrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr ${attrPolicy}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${attrPolicy}`,

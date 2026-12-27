@@ -5644,7 +5644,7 @@ test("Response Quality & Markdown: Structured headings, bullet points, fenced co
 
   // Worker SYSTEM_PROMPT instructs clean markdown structure (headings, lists, code blocks)
   assert.match(workerCode, /FLAGSHIP RESPONSE STYLE/);
-  assert.match(workerCode, /Format only when it helps the reader/);
+  assert.match(workerCode, /Lead with the answer/);
   assert.match(workerCode, /fenced code blocks with a language tag/);
 
   // credits.js markdown renderer parses code blocks, headings, and lists

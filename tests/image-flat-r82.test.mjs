@@ -19,7 +19,8 @@ test("r82 image flat charge 12/45, no token+2 for generated images", () => {
 test("r82 copy truth: generated image 12/45, attachment +2 separate", () => {
   for (const f of ["../index.html", "../pricing.html"]) {
     const html = fs.readFileSync(new URL(f, import.meta.url), "utf8");
-    assert.match(html, /generated image Standard 12 credits \(paid\) \/ Quality 45 credits \(Pro\+\)/);
+    assert.match(html, /image generation (is <strong>)?coming soon/i); // r98n flag OFF: planned 12/45, not sold as live
+    assert.match(html, /Standard 12 credits/); assert.match(html, /Quality 45 credits/);
     assert.match(html, /image attachment \+2/);
   }
 });

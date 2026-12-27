@@ -389,8 +389,9 @@
                         <h4 id="whInboundTitle"><i class="fas fa-download" aria-hidden="true"></i> Inbound endpoints</h4>
                         <button type="button" class="btn btn-primary btn-sm jv-wh-btn" data-wh-action="show-inbound-form" aria-expanded="false" aria-controls="whInboundForm"><i class="fas fa-plus" aria-hidden="true"></i> New endpoint</button>
                     </div>
-                    <p class="jv-wh-card-sub">Your website or form POSTs signed events to the endpoint URL.
-                    Verify with headers <code>x-jevexa-signature</code> and <code>x-jevexa-timestamp</code>.</p>
+                    <p class="jv-wh-card-sub">Your website or form POSTs events to the endpoint URL, signed with
+                    HMAC-SHA256 over <code>timestamp + '.' + rawBody</code> in <code>x-jevexa-signature</code>
+                    (with <code>x-jevexa-timestamp</code>). Never send the secret itself.</p>
                     <form id="whInboundForm" class="jv-wh-form" hidden novalidate>
                         <label for="whInboundName">Endpoint name</label>
                         <input id="whInboundName" class="crm-input jv-wh-input" type="text" maxlength="80" required
@@ -501,7 +502,7 @@
             <label class="jv-wh-dialog-label" for="whSecretValue">Signing secret</label>
             <div class="jv-wh-url"><code id="whSecretValue" data-wh-secret></code>
             <button type="button" class="btn btn-primary btn-sm jv-wh-btn" data-wh-action="copy-secret" data-wh-dialog-initial>Copy secret</button></div>
-            <p class="jv-wh-note">Send it back as <code>x-jevexa-signature</code> with <code>x-jevexa-timestamp</code> on each request.</p>
+            <p class="jv-wh-note"><strong>Never send this secret itself.</strong> For each inbound request, compute <code>HMAC-SHA256(secret, timestamp + '.' + rawBody)</code> as hex and send it as <code>x-jevexa-signature: sha256=&lt;hex&gt;</code> with <code>x-jevexa-timestamp</code> (Unix seconds). Outbound events from JEVEXA are signed the same way — verify them with this secret.</p>
             <div class="jv-wh-form-actions">
                 <button type="button" class="btn btn-outline jv-wh-btn" data-wh-action="close-dialog">I saved it — close</button>
             </div>`, 'whSecretTitle');

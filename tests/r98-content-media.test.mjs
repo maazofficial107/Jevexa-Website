@@ -39,7 +39,7 @@ test("r98 D3: Boost/metering explainers shortened on index, full text canonical 
   assert.match(pricing, /What credits get you/);
   assert.match(pricing, /<strong>1 credit = 1,000 tokens<\/strong>/);
   assert.match(index, /What credits get you — usage examples/);
-  assert.match(index, /Standard 12 credits \(paid\) \/ Quality 45 credits \(Pro\+\)/);
+  assert.match(index, /image generation coming soon \(planned Standard 12 credits paid \/ Quality 45 credits Pro\+/);
 });
 
 test("r98 proof video: 10-samples caption, honest labelling, preload none + dimensions", () => {
@@ -92,7 +92,7 @@ test("r98 D7 sitemap: homepage, pricing and tool URLs bumped to 2026-12-27", () 
     const entry = sitemap.match(new RegExp(
       `<loc>https://jevexaai\\.com${loc.replace(/\//g, "\\/")}</loc>\\s*<lastmod>([^<]+)</lastmod>`));
     assert.ok(entry, loc);
-    assert.equal(entry[1], "2026-12-27", loc);
+    assert.equal(entry[1], ["/", "/pricing"].includes(loc) ? "2026-12-28" : "2026-12-27", loc); // r98n changed pages
   }
   assert.equal(count(sitemap, /<url>/g), 30);
 });

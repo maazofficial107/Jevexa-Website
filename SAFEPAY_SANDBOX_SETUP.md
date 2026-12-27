@@ -1,3 +1,8 @@
+> **RETIRED — do not follow this setup.** SafePay is not a live JEVEXA
+> payment route; the legacy gateway endpoints return HTTP 410. Polar is
+> the live checkout route — see [POLAR.md](./POLAR.md). This file is kept
+> only as historical record; do not run its SQL or add its secrets.
+
 # JEVEXA Safepay Sandbox Setup
 
 This package adds a one-time hosted checkout flow for the current Starter, Pro and Business price cards. It uses the Safepay **sandbox** endpoint only. It does not enable recurring auto-renewal. Yearly checkout charges the displayed yearly monthly price x 12 as one prepaid purchase.

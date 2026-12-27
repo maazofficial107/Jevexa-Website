@@ -506,6 +506,10 @@ export async function queryD1TelemetrySummary(db, days = 30) {
         checkoutPackRemovals: counts.checkout_pack_removed || 0,
         checkoutSubmits: counts.checkout_submit || 0,
         checkoutRedirects: counts.checkout_redirect || 0,
+        checkoutReturned: counts.checkout_returned || 0,
+        signupsCompleted: counts.signup_completed || 0,
+        upgradesCompleted: counts.upgrade_completed || 0,
+        purchasesCompleted: counts.purchase_completed || 0,
         uniqueDailySessions
       }
     };

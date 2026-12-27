@@ -1,4 +1,5 @@
 import { BOOST_PACKS, PLANS_TRUTH, SITE_URL } from "./studio-truth.mjs";
+import { recordServerTelemetryEvent } from "./telemetry.mjs";
 
 const VERSION = "2026-10";
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -403,6 +404,37 @@ async function lookupCurrentSubscription(env, userId) {
   return { subscription: chosen, offer: offerForProduct(env, chosen.product_id) };
 }
 
+// Phase 3 reconciliation (Batch A): alert/dead-letter only, never grants.
+// Dead-letters stale pending adjustments in the DB, then (only when a
+// Polar token is present) reads recent Polar orders and alerts on paid
+// orders unknown to the JEVEXA ledger (off-site/stranded purchases).
+// Guarded: absent token or unapplied #32 migration is a skip, not a crash.
+export async function reconcilePolar(env, { config, rpc }) {
+  const cfg = config(env);
+  const call = async (payload) => {
+    const res = await rpc(cfg, "jevexa_polar_reconcile", { p: payload });
+    if (!res.ok) return null;
+    return res.json().catch(() => null);
+  };
+  const dead = await call({ kind: "dead_letter" });
+  if (!dead?.ok) return { ok: true, skipped: "reconciliation_unavailable" };
+  if (!env?.POLAR_ACCESS_TOKEN?.trim())
+    return { ok: true, deadLettered: dead.dead_lettered ?? 0, skipped: "polar_token_absent" };
+  const orderIds = [];
+  for (let page = 1; page <= 2; page++) {
+    const data = await api(env, "orders/?limit=100&page=" + page);
+    if (!Array.isArray(data.items)) throw new Error("Incomplete orders list");
+    for (const order of data.items)
+      if (order?.paid === true && UUID.test(order.id || "")) orderIds.push(order.id);
+    const maxPage = Number.isInteger(data.pagination?.max_page) ? data.pagination.max_page : page;
+    if (page >= maxPage) break;
+  }
+  const seen = await call({ kind: "seen_orders", order_ids: orderIds });
+  if (!seen?.ok) return { ok: true, deadLettered: dead.dead_lettered ?? 0, skipped: "reconciliation_unavailable" };
+  return { ok: true, deadLettered: dead.dead_lettered ?? 0,
+    checkedOrders: orderIds.length, unknownOrders: seen.unknown_count ?? 0 };
+}
+
 export async function handlePolar(request, env, { config, auth, authorizeAdmin, rpc, read, json }) {
   const url = new URL(request.url);
   const webhook = url.pathname === "/api/webhooks/polar";
@@ -419,6 +451,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
   // the outer catch can alert the operator about a stranded paid order
   // without ever alerting on unverified requests.
   let alertCtx = null;
+  let checkoutClaim = null;
   try {
     const cfg = config(env);
     const db = async (payload, boost = false) => {
@@ -588,6 +621,13 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
             summary: `Granted discounted Boost pack order (list=${amounts.listCents}, discount=${amounts.discountCents}, paid=${amounts.paidCents})`
           });
         }
+        // Batch C funnel: server-recorded purchase, only on the first
+        // (non-duplicate) grant so Polar redelivery never double-counts.
+        // No PII: pack/outcome only. Never blocks/fails the webhook.
+        if (result.ok && !result.duplicate) {
+          await recordServerTelemetryEvent(env, "purchase_completed",
+            { pack, outcome: "success", path: "/checkout" }, { config, rpc });
+        }
         if (!result.ok) {
           await enqueuePolarAlert(env, dbAdjust, {
             severity: "warning", category: "pack_order_conflict", event_id: eventId,
@@ -608,8 +648,17 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         });
         return json({ignored:true}, 202);
       }
-      if (event.type === "order.paid" && !["subscription_create", "subscription_cycle"].includes(event.data.billing_reason))
+      if (event.type === "order.paid" && !["subscription_create", "subscription_cycle"].includes(event.data.billing_reason)) {
+        // Paid but not a grantable subscription cycle (e.g. off-site
+        // purchase): never acknowledge silently.
+        if (d.paid === true) await enqueuePolarAlert(env, dbAdjust, {
+          severity: "critical", category: "stranded_paid_order", event_id: eventId,
+          user_id: UUID.test(d.customer?.external_id) ? d.customer.external_id : null,
+          order_id: UUID.test(d.id) ? d.id : null,
+          summary: `Paid order with ungrantable billing_reason=${String(d.billing_reason || "none").slice(0, 40)}; possible off-site purchase`
+        });
         return json({ignored:true}, 202);
+      }
       const payload = normalizeEvent(event, eventId, env);
       if (!payload) {
         if (event.type === "order.paid") {
@@ -617,6 +666,13 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
             severity: "critical", category: "stranded_paid_order", event_id: eventId,
             order_id: UUID.test(d.id) ? d.id : null,
             summary: `Rejected invalid subscription order (discount=${d.discount_amount || 0}); paid order may be stranded`
+          });
+        }
+        if (["subscription.active", "subscription.revoked", "subscription.canceled"].includes(event.type)) {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "warning", category: "subscription_lifecycle_unmapped", event_id: eventId,
+            subscription_id: UUID.test(d.id) ? d.id : null,
+            summary: `Polar ${event.type} could not be mapped; access state may drift`
           });
         }
         if (event.type === "subscription.updated") {
@@ -650,6 +706,28 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           subscription_id: UUID.test(payload.subscription_id) ? payload.subscription_id : null,
           order_id: UUID.test(payload.order_id) ? payload.order_id : null,
           summary: `Granted discounted subscription order (list=${payload.cents}, discount=${payload.discount_cents}, paid=${payload.paid_cents})`
+        });
+      }
+      // Batch C funnel: first non-duplicate paid subscription order is a
+      // purchase; a subscription_create (not a renewal cycle) is also the
+      // upgrade completion. Plan/cycle only, no PII, never fails webhook.
+      if (result.ok && !result.duplicate && event.type === "order.paid" && payload.plan_id) {
+        await recordServerTelemetryEvent(env, "purchase_completed",
+          { plan: payload.plan_id, cycle: payload.billing_interval, outcome: "success", path: "/checkout" },
+          { config, rpc });
+        if (d.billing_reason === "subscription_create") {
+          await recordServerTelemetryEvent(env, "upgrade_completed",
+            { plan: payload.plan_id, cycle: payload.billing_interval, outcome: "success", path: "/checkout" },
+            { config, rpc });
+        }
+      }
+      if (result.stranded_revoked) {
+        await enqueuePolarAlert(env, dbAdjust, {
+          severity: "critical", category: "stranded_revoked_order", event_id: eventId,
+          user_id: UUID.test(payload.user_id) ? payload.user_id : null,
+          subscription_id: UUID.test(payload.subscription_id) ? payload.subscription_id : null,
+          order_id: UUID.test(payload.order_id) ? payload.order_id : null,
+          summary: "Paid order for revoked subscription requires operator review"
         });
       }
       if (!result.ok) {
@@ -735,6 +813,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       back = SITE_URL + "/checkout?plan=" + plan.key + "&cycle=" + cycle;
     }
     const claim = await db({...metadata, kind:"prepare", pack, attempt, ...offer}, !!pack);
+    if (claim.ok) checkoutClaim = { attempt, pack: pack || null, user_id: user.id };
     if (!claim.ok) {
       if (!pack && claim.reason === "recent_checkout") {
         return json({code:"subscription_or_checkout_exists",
@@ -742,7 +821,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       }
       if (pack)
         return json({code:"checkout_in_progress",
-          error:"Check your recent checkout or retry in a minute."}, 409);
+          error:"A checkout is already open for your account. Finish or abandon it and retry in up to 30 minutes, or contact support@jevexaai.com."}, 409);
       // An existing subscription blocks a second checkout (no double
       // charge). A different requested plan is a plan change, which Polar
       // handles with proration in the customer portal; the same plan is
@@ -798,7 +877,8 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
     // event (queue dedups on category+event_id); Polar keeps retrying
     // on the 503 below.
     if (webhook && alertCtx && ["order.paid", "order.refunded", "chargeback.created",
-        "dispute.created", "dispute.updated"].includes(alertCtx.kind)) {
+        "dispute.created", "dispute.updated", "subscription.updated",
+        "subscription.revoked", "subscription.active"].includes(alertCtx.kind)) {
       try {
         const cfg2 = config(env);
         await enqueuePolarAlert(env, async (payload) => {
@@ -814,6 +894,25 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
             + "); paid order may be stranded"
         });
       } catch { /* Alerting must never mask the retryable 503. */ }
+    }
+    if (!webhook && checkoutClaim) {
+      // A prepared checkout whose Polar creation/link threw strands the
+      // attempt behind the 30-minute guard; alert the operator once.
+      try {
+        const cfg2 = config(env);
+        await enqueuePolarAlert(env, async (payload) => {
+          const res = await rpc(cfg2, "jevexa_polar_adjust", {p:payload});
+          if (!res.ok) throw new Error("alert enqueue failed");
+          return res.json();
+        }, {
+          severity: "warning", category: "checkout_create_failed",
+          event_id: "checkout-create:" + checkoutClaim.attempt,
+          user_id: checkoutClaim.user_id, order_id: null,
+          summary: "Checkout attempt " + checkoutClaim.attempt
+            + (checkoutClaim.pack ? " (Boost " + checkoutClaim.pack + ")" : "")
+            + " was prepared but Polar checkout creation failed"
+        });
+      } catch { /* Alerting must never mask the unavailable response. */ }
     }
     return webhook ? json({error:"Delivery could not be processed."}, 503) : unavailable();
   }

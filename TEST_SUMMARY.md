@@ -1,3 +1,11 @@
+> **STALE — historical snapshot (2026-12-09).** Gateways, prices, test
+> counts and deployment details below are superseded. Current truth:
+> Polar is the live checkout route ([POLAR.md](./POLAR.md)), migrations
+> are inventoried in
+> [supabase/migrations/README.md](./supabase/migrations/README.md), and
+> the test suite is whatever `npm test` reports today. Do not use this
+> file to decide setup or release steps.
+
 # JEVEXA (`jevexaai.com`) Permanent Migration, Audit & Verification Summary
 
 - **Updated:** 2026-12-09

@@ -17,6 +17,9 @@ const baseEnv = {
 function stubAuthAndData(t, userByToken, contacts = []) {
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const parsed = new URL(String(url));
+    if (parsed.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (parsed.pathname === "/auth/v1/user") {
       const headers = init.headers instanceof Headers ? init.headers : new Headers(init.headers);
       const auth = headers.get("Authorization") || "";

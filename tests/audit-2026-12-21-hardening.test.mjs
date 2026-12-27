@@ -69,7 +69,10 @@ test("CR-01: exact integer-scaled credit rounding matches PostgreSQL numeric acr
           generatedImages: addOns === 3 ? 1 : 0,
           executed: true
         });
-        assert.equal(calc.credits, expected, `calculateUsageCredits mismatch for tier=${tier}, tokens=${tokens}, addOns=${addOns}`);
+        // addOns=3 = document +1 and generated image at the Standard
+        // 12 floor (audit 16), i.e. 10 more than the old +2 image.
+        const calcExpected = addOns === 3 ? sqlExactCredits(tokens, tenths, 13) : expected;
+        assert.equal(calc.credits, calcExpected, `calculateUsageCredits mismatch for tier=${tier}, tokens=${tokens}, addOns=${addOns}`);
       }
     }
   }
@@ -106,6 +109,7 @@ test("CR-02, HI-01, HI-02, HI-08, HI-11, ME-01, ME-02, ME-11: follow-up migratio
 test("HI-02 & HI-11: admin billing alerts listing needs no event_id, and dispute.updated routes status cleanly", async t => {
   const adjustPayloads = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = new URL(url);
     if (u.pathname === "/auth/v1/user") {
       return Response.json({ id: randomUUID(), email: "admin@jevexaai.com", email_confirmed_at: new Date().toISOString() });
@@ -156,6 +160,7 @@ test("HI-02 & HI-11: admin billing alerts listing needs no event_id, and dispute
 test("HI-03: daily/monthly feature quota enforcement blocks OCR, Social, Analytics, and Workflows with 429 at limit", async t => {
   const userId = randomUUID();
   t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = new URL(url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "u@example.test" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
@@ -226,6 +231,7 @@ test("HI-06, LO-01, LO-02, LO-03, LO-04, LO-06, HI-07, HI-09: routing, portal, p
 test("HI-10: scheduled cleanup runs reservation sweep, R2 deletes, and rate-limit prune even when Polar tick fails", async t => {
   const called = [];
   t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = new URL(url);
     called.push(u.pathname);
     if (u.pathname.endsWith("/jevexa_polar")) {
@@ -254,6 +260,7 @@ test("HI-10: scheduled cleanup runs reservation sweep, R2 deletes, and rate-limi
 test("ME-03/F5: guest try claimed before inference and released on provider failure (net zero)", async t => {
   const rpcTools = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = new URL(url);
     if (u.hostname === "challenges.cloudflare.com") {
       return Response.json({ success: true, hostname: "jevexaai.com", action: "chat" });

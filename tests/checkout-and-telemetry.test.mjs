@@ -285,6 +285,7 @@ test("Worker telemetry endpoints enforce origin, rate limits, bot filtering, adm
   // Enabled mode sends RPC with hashed session (and null hash on Sec-GPC: 1)
   const rpcCalls = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = String(url);
     if (u.endsWith("/rpc/jevexa_telemetry_record")) {
       rpcCalls.push(JSON.parse(init.body).p);

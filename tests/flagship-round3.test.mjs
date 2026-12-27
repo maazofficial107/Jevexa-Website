@@ -45,6 +45,7 @@ test("Round3 content: guest output strips raw ** marks, facts preserved", async 
   const originalFetch = globalThis.fetch;
   const guard = guestGuard();
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     const guarded = guard(url, options);
     if (guarded) return guarded;
@@ -77,6 +78,7 @@ test("Round3 guest counter: same IP cannot reset tries by clearing storage", asy
   const originalFetch = globalThis.fetch;
   const guard = guestGuard();
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     const guarded = guard(url, options);
     if (guarded) return guarded;
@@ -113,6 +115,7 @@ test("Round3 guest counter: same IP cannot reset tries by clearing storage", asy
 test("Round3 OCR: exact single-line audit input extracts vendor and items", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);

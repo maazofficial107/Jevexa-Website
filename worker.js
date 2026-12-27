@@ -1,7 +1,7 @@
 import { cleanSocialPost, extractSocialCues } from "./social-copy.mjs";
 import { FOUNDER_IMAGES } from "./founder-images.mjs";
 import { PLANS_TRUTH } from "./studio-truth.mjs";
-import { calculateUsageCredits, rates, addOns, estimateTokens, generationRange } from "./credit-policy.mjs";
+import { calculateUsageCredits, rates, addOns, estimateTokens, generationRange, isKnownTier } from "./credit-policy.mjs";
 import {
   normalizeUsage, attemptTrace, beginAttempt, finishAttempt, traceSummary,
   appliedCapabilities, rejectedOption, marginAlert, BINDING_USD_PER_CREDIT,
@@ -33,9 +33,9 @@ import {
 const telemetrySequencer = createTelemetrySequencer();
 const providerCircuitBreaker = createCircuitBreaker();
 const guestInFlightGuard = createInFlightGuard();
-import { enabledPacksAsync, paymentsActive, polarEnabled, handlePolar } from "./polar.mjs";
+import { enabledPacksAsync, paymentsActive, polarEnabled, handlePolar, reconcilePolar } from "./polar.mjs";
 import { handleWebhooks, processDueDeliveries, webhooksEnabled } from "./webhooks.mjs";
-import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression, recordWorkerError } from "./telemetry.mjs";
+import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression, recordWorkerError, recordServerTelemetryEvent } from "./telemetry.mjs";
 import {
   hasD1Binding,
   logActivityToD1,
@@ -1619,22 +1619,14 @@ function isPlainTextAttachmentType(type) {
   return CHAT_TEXT_TYPES.has(String(type || "").toLowerCase());
 }
 
-function allowChatBurstRequest(request, userId) {
+// Chat burst is a distributed, fail-closed limit (audit 13): the old
+// per-isolate Map let a burst spread across edge isolates multiply the
+// effective limit. The in-memory store remains only as the fallback
+// when Supabase is not configured at all (downstream then 503s).
+async function allowChatBurstRequest(env, request, userId) {
   const key = userId || request.headers.get("CF-Connecting-IP") || "anon";
-  const now = Date.now();
-  const timestamps = (chatBurstRequests.get(key) || []).filter(t => now - t < CHAT_BURST_RATE_WINDOW_MS);
-  if (timestamps.length >= CHAT_BURST_RATE_LIMIT) {
-    chatBurstRequests.set(key, timestamps);
-    return false;
-  }
-  timestamps.push(now);
-  chatBurstRequests.set(key, timestamps);
-  if (chatBurstRequests.size > 1000) {
-    for (const [k, vals] of chatBurstRequests) {
-      if (!vals.some(t => now - t < CHAT_BURST_RATE_WINDOW_MS)) chatBurstRequests.delete(k);
-    }
-  }
-  return true;
+  return allowEdgeRateLimit(env, "chat_burst", key,
+    CHAT_BURST_RATE_WINDOW_MS, CHAT_BURST_RATE_LIMIT, chatBurstRequests);
 }
 
 // Production needs an independent opt-in. Copying staging settings is insufficient.
@@ -5004,6 +4996,9 @@ async function handleCreditQuote(request, env) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Please sign in before using AI chat." }, 401);
+  if (!await allowEdgeRateLimit(env, "quote_user", user.id, 60_000, 60, guestRequests)) {
+    return json({ error: "Too many chat requests. Please wait a minute and try again.", code: "rate_limited" }, 429);
+  }
 
   const parsedBody = await readRequestJson(request, 32 * 1024 * 1024);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -5104,10 +5099,26 @@ async function handleCreditPricing(request, env) {
       if (service?.display_name === "Legacy service (disabled)") return false;
       return true;
     });
-    return json({ services: filteredServices.map(service => ({
-      ...service, fixed_credits: null,
-      credits_per_1000_tokens: rates[service.service_key.replace(/^ai_chat_/, "")] || 1
-    })) });
+    // Fail closed on unknown service keys (audit 17): never present an
+    // unrecognised service as billing at the Core rate. Known non-chat
+    // services bill 1.0x; chat tiers use their exact multipliers.
+    const KNOWN_SERVICE_RATES = {
+      ai_chat: rates.lite, ai_chat_pro: rates.pro,
+      ai_chat_max: rates.max, ai_chat_ultra: rates.ultra,
+      content_generation: 1, email_outreach: 1, mini_crm: 1,
+      document_ocr: 1, social_assistant: 1, business_analytics: 1,
+      workflow_automation: 1, data_management: 1
+    };
+    return json({ services: filteredServices.map(service => {
+      const key = typeof service?.service_key === "string"
+        ? service.service_key.trim().toLowerCase() : "";
+      const known = Object.hasOwn(KNOWN_SERVICE_RATES, key);
+      return {
+        ...service, fixed_credits: null,
+        credits_per_1000_tokens: known ? KNOWN_SERVICE_RATES[key] : null,
+        enabled: known ? service.enabled : false
+      };
+    }) });
   } catch (error) {
     console.error("Credit pricing request failed:", error?.message || "network");
     return json({ error: "Service pricing is temporarily unavailable." }, 503);
@@ -5201,7 +5212,7 @@ async function handleChat(request, env, ctx) {
     return json({ error: "Security verification is temporarily unavailable. Please retry." }, 503);
   }
 
-  if (!allowChatBurstRequest(request, user.id)) {
+  if (!await allowChatBurstRequest(env, request, user.id)) {
     return json({ error: "Too many rapid chat requests. Please wait a few seconds and try again.", code: "rate_limited" }, 429);
   }
   if (turnstileCheck.unavailable) return json({ error: "Security verification is temporarily unavailable. Please retry." }, 503);
@@ -5591,7 +5602,8 @@ async function handleChat(request, env, ctx) {
       // SQL caps p_estimated_tokens at 200,000; scaled premium estimates
       // can exceed it, so cap the token count and carry the excess hold
       // as extra credits (ceil to cents — SQL rejects >2dp extras).
-      const scaledFallbackTokens = Math.max(1, Math.ceil(estimatedChatTokens * (rates[parsed.tier] || 1)));
+      if (!isKnownTier(parsed.tier)) throw new Error("unknown_tier");
+      const scaledFallbackTokens = Math.max(1, Math.ceil(estimatedChatTokens * rates[parsed.tier]));
       const fallbackOverflowCredits = Math.ceil(Math.max(0, scaledFallbackTokens - 200000) / 10) / 100;
       const fallbackResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
         p_user_id: user.id,
@@ -5653,8 +5665,12 @@ async function handleChat(request, env, ctx) {
   // closed before any provider call instead of running under-held.
   if (reservation.ok === true && reservation.duplicate === false && reservation.status === "reserved") {
     const expectedHoldTokens = fastReservePromise ? estimatedFastCoreTokens : estimatedChatTokens;
+    if (!isKnownTier(parsed.tier)) {
+      await releaseChatReservation(cfg, user.id, requestId);
+      return json({ error: "Unknown AI tier. Please retry.", requestId }, 400);
+    }
     const expectedHold = Math.max(0.1,
-      (expectedHoldTokens / 1000) * (rates[parsed.tier] || 1)
+      (expectedHoldTokens / 1000) * rates[parsed.tier]
       + (fastReservePromise ? 0 : reservedAttachmentCredits + reservedSearchCount * addOns.search));
     if (reservation.reserved_credits < expectedHold - 0.02) {
       await releaseChatReservation(cfg, user.id, requestId);
@@ -6370,6 +6386,10 @@ async function handleChat(request, env, ctx) {
         web_search_surcharge: webSearchSurcharge,
         search_count: searchCount,
         image_generation: Boolean(generatedImageResult),
+        ...(generatedImageResult ? {
+          image_quality: imageRequest?.quality === "quality" ? "quality" : "standard",
+          image_generation_credits: imageRequest?.credits ?? 12
+        } : {}),
         provider: activeProviderName,
         ...(activeModelUsed ? { model_used: activeModelUsed } : {}),
         fallback_used: fallbackUsed,
@@ -7336,7 +7356,8 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
   }
 
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  if (!allowWindowRateLimit(guestRequests, ip, 60_000, 20)) {
+  if (!allowWindowRateLimit(guestRequests, ip, 60_000, 20)
+      || !await allowEdgeRateLimit(env, "guest_chat", ip, 60_000, 20, guestRequests)) {
     return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
   }
 
@@ -7946,7 +7967,7 @@ async function handleCrmScore(request, env, ctx) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  if (!allowWindowRateLimit(crmScoreRequests, request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20)) {
+  if (!await allowEdgeRateLimit(env, "crm_score", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20, crmScoreRequests)) {
     return json({ error: "Too many CRM score requests. Please wait a minute and try again." }, 429);
   }
 
@@ -11850,6 +11871,16 @@ async function handleNewsletter(request, env) {
   }
   const body = parsedBody.body;
 
+  // Honeypot (audit 15): real forms leave `website` empty; bots that
+  // fill it get the same generic success and nothing is stored.
+  const newsletterGeneric = () => json({
+    success: true,
+    message: "Thank you — if this email can be subscribed, it is now on the Jevexa updates list."
+  }, 200);
+  if (typeof body?.website === "string" && body.website.trim().length > 0) {
+    return newsletterGeneric();
+  }
+
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return json({ error: "Please enter a valid email address." }, 400);
@@ -11872,13 +11903,20 @@ async function handleNewsletter(request, env) {
       headers: { Prefer: "return=minimal" },
       body: JSON.stringify({ email, created_at: new Date().toISOString() })
     });
+    // Generic response (audit 15): new and already-subscribed emails
+    // are indistinguishable, so the endpoint cannot be used to
+    // enumerate who is on the list. Double opt-in confirmation-token
+    // columns are prepared in migration #33 (status/confirmed_at);
+    // enabling confirmation email is an owner step once a sender is
+    // configured — until then rate-limit (fail-closed) + honeypot
+    // bound abuse and no confirmation is claimed to the user.
     if (sbRes.status === 409) {
-      return json({ success: true, alreadySubscribed: true, message: "You are already subscribed to Jevexa updates!" }, 200);
+      return newsletterGeneric();
     }
     if (!sbRes.ok) {
       const errBody = await sbRes.text().catch(() => "");
       if (/23505|duplicate key|already exists/i.test(errBody)) {
-        return json({ success: true, alreadySubscribed: true, message: "You are already subscribed to Jevexa updates!" }, 200);
+        return newsletterGeneric();
       }
       return json({ error: "Could not save your subscription right now. Please try again later." }, 502);
     }
@@ -11886,7 +11924,7 @@ async function handleNewsletter(request, env) {
     return json({ error: "Newsletter subscription service is temporarily unavailable." }, 502);
   }
 
-  return json({ success: true, message: "Thank you for subscribing to Jevexa updates!" }, 200);
+  return newsletterGeneric();
 }
 
 async function newsletterUnsubscribeToken(env, email) {
@@ -11910,6 +11948,15 @@ async function handleNewsletterUnsubscribe(request, env) {
   const expected = await newsletterUnsubscribeToken(env, email);
   if (!expected || token.length !== expected.length || token !== expected) {
     return page("Unsubscribe", "This unsubscribe link is not valid. Email support@jevexaai.com and we will remove you manually.");
+  }
+  // Prefetch-safe (audit 15): mail scanners/prefetchers issue GETs, so
+  // GET only renders a confirmation form; the delete happens on POST.
+  if (request.method !== "POST") {
+    const action = `/api/newsletter/unsubscribe?email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}`;
+    return page("Unsubscribe",
+      `Confirm removal from JEVEXA product updates.<br><br>`
+      + `<form method="POST" action="${action}">`
+      + `<button type="submit" style="background:#0891b2;color:#fff;border:0;border-radius:8px;padding:12px 22px;font-size:15px;cursor:pointer">Unsubscribe me</button></form>`);
   }
   try {
     const cfg = getSupabaseConfig(env);
@@ -12045,6 +12092,9 @@ async function handleSupportTicket(request, env) {
 
   const parsedBody = await readRequestJson(request, 8192);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
+  if (typeof parsedBody.body?.website === "string" && parsedBody.body.website.trim().length > 0) {
+    return json({ success: true, ticketId: null, notified: false }, 201);
+  }
   const name = typeof parsedBody.body?.name === "string" ? parsedBody.body.name.trim() : "";
   const email = typeof parsedBody.body?.email === "string" ? parsedBody.body.email.trim() : "";
   const subject = typeof parsedBody.body?.subject === "string" && parsedBody.body.subject.trim()
@@ -12138,33 +12188,70 @@ async function allowMeteredUserRequest(env, bucket, userId) {
   return allowEdgeRateLimit(env, `metered_${bucket}`, String(userId || "unknown"), 60_000, 30, meteredUserRequests);
 }
 
+// Audit 13: sensitive buckets FAIL CLOSED when the distributed limiter
+// is configured but errors — falling back to a per-isolate Map would
+// silently multiply the effective limit across edge isolates exactly
+// when the backend is degraded. Low-risk buckets keep the memory
+// fallback for availability. When Supabase is not configured at all,
+// the memory fallback applies and downstream handlers return their
+// honest 503 (never a fake success).
+const FAIL_CLOSED_RATE_BUCKETS = new Set([
+  "newsletter", "contact", "support_ticket", "support_ai", "activation",
+  "auth_turnstile", "auth_bootstrap", "guest_chat", "guest_content",
+  "webhook_inbound", "webhook_inbound_ip", "webhook_test", "admin",
+  "chat_burst", "quote_user", "analytics_fetch_url", "crm_score"
+]);
+function rateBucketFailsClosed(bucket) {
+  return FAIL_CLOSED_RATE_BUCKETS.has(bucket) || String(bucket).startsWith("metered_");
+}
+
 async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore) {
   const safeIp = String(ip || "unknown").trim().slice(0, 100);
   const windowSec = Math.max(1, Math.floor(windowMs / 1000));
+  let cfg = null;
   try {
-    const cfg = getSupabaseConfig(env);
-    const rateSalt = String(env?.RATE_LIMIT_SALT || env?.TURNSTILE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || "jevexa-rate-limit");
-    const keyHashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${bucket}:${rateSalt}:${safeIp}`));
-    const keyHash = Array.from(new Uint8Array(keyHashBuf), b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
-    const bucketKey = `${bucket}:${keyHash}`;
-    const res = await callCreditRpc(cfg, "jevexa_rate_limit_check", {
-      p_key: bucketKey,
-      p_window_seconds: windowSec,
-      p_max_hits: limit
-    });
-    if (res.ok) {
-      const data = await readJsonResponse(res);
-      if (typeof data?.allowed === "boolean") {
-        return data.allowed;
+    cfg = getSupabaseConfig(env);
+  } catch {
+    cfg = null; // not configured: memory fallback, downstream 503s
+  }
+  if (cfg) {
+    try {
+      const rateSalt = String(env?.RATE_LIMIT_SALT || env?.TURNSTILE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || "jevexa-rate-limit");
+      const keyHashBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${bucket}:${rateSalt}:${safeIp}`));
+      const keyHash = Array.from(new Uint8Array(keyHashBuf), b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+      const bucketKey = `${bucket}:${keyHash}`;
+      const res = await callCreditRpc(cfg, "jevexa_rate_limit_check", {
+        p_key: bucketKey,
+        p_window_seconds: windowSec,
+        p_max_hits: limit
+      });
+      if (res.ok) {
+        const data = await readJsonResponse(res);
+        if (typeof data?.allowed === "boolean") {
+          return data.allowed;
+        }
       }
+      // Config-absence (function not yet migrated / schema cache /
+      // rejected service key) is not a limiter outage an attacker can
+      // induce: downstream service-role calls fail the same way, and
+      // the per-isolate memory limit still applies. Transport errors
+      // and 5xx are outages and fail closed for sensitive buckets.
+      if ([401, 403, 404].includes(res.status) || res.ok) {
+        console.warn(JSON.stringify({
+          type: "rate_limit_config_absent", bucket, status: res.status
+        }));
+      } else {
+        throw new Error(`rate_limit_rpc_${res.status}`);
+      }
+    } catch (err) {
+      const failClosed = rateBucketFailsClosed(bucket);
+      console.warn(JSON.stringify({
+        type: failClosed ? "rate_limit_fail_closed" : "rate_limit_fallback",
+        bucket,
+        reason: String(err?.message || "rpc_unavailable").slice(0, 80)
+      }));
+      if (failClosed) return false;
     }
-  } catch (err) {
-    // ME-08: Log structured fallback visibility so degraded distributed rate limiting is observable.
-    console.warn(JSON.stringify({
-      type: "rate_limit_fallback",
-      bucket,
-      reason: String(err?.message || "rpc_unavailable").slice(0, 80)
-    }));
   }
   return allowWindowRateLimit(memoryStore, `${bucket}:${safeIp}`, windowMs, limit);
 }
@@ -12271,7 +12358,7 @@ function generateContextualSupportResponse(message, history = []) {
       return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Reasoning Instant & Low, 3 Team Admin seats\n• **Lite ($5/mo, $48/yr):** 1,000 credits/mo, Jevexa Pro (2.5x), Reasoning up to Medium, PDF/ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo, $144/yr):** 3,500 credits/mo, Jevexa Max (5.0x), Reasoning up to High, Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo, $278/yr):** 7,500 credits/mo, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo, $470/yr):** 15,000 credits/mo, Jevexa Ultra (8.0x), Reasoning up to Maximum, Web Search (150/day), 250 Team Admin seats\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Mukammal details ke liye /pricing dekhein ya 'Talk to Human Agent' par click karein.";
     }
     if (/credit|token|balance|cost|refund/i.test(q)) {
-      return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Jevexa Core 1.0x, Jevexa Pro 2.5x, Jevexa Max 5.0x, Jevexa Ultra 8.0x; Web Search +2 credits; Image +2 / PDF +1 / ZIP +1). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
+      return "Naye accounts ko **100 free welcome credits** milte hain. AI Chat token-weighted billing use karta hai (Jevexa Core 1.0x, Jevexa Pro 2.5x, Jevexa Max 5.0x, Jevexa Ultra 8.0x; Web Search +2 credits; image attachment +2 / PDF +1 / ZIP +1; image generation Standard 12 / Quality 45 credits, paid plans, coming soon). **7-day refund policy** (/refund-policy) <10% usage par laagu hoti hai.";
     }
     return "Assalam-o-Alaikum! Main JEVEXA Support Assistant hoon. Aap mujhse pricing (/pricing), 100 free credits, 10 AI tools, Web Search ya account madad ke baare mein pooch sakte hain. Agar account issue ho toh 'Talk to Human Agent' par click karein ya support@jevexaai.com par email karein.";
   }
@@ -12632,6 +12719,9 @@ async function handleAuthBootstrap(request, env) {
     return json({ error: "Could not verify your session. Please sign in again." }, 503);
   }
   if (!user) return json({ error: "Authentication required." }, 401);
+  if (!await allowEdgeRateLimit(env, "auth_bootstrap", user.id, 60_000, 10, guestRequests)) {
+    return json({ error: "Too many account setup requests. Please wait a minute and try again." }, 429);
+  }
 
   try {
     // ME-01: Prefer atomic RPC so wallet + welcome ledger commit together.
@@ -12640,6 +12730,13 @@ async function handleAuthBootstrap(request, env) {
       if (atomicRes.ok) {
         const atomicData = await readJsonResponse(atomicRes);
         if (atomicData?.ok === true && Number.isFinite(Number(atomicData.balance))) {
+          if (atomicData.provisioned === true) {
+            // Server-recorded signup completion (audit 15): only the
+            // Worker, having verified first provisioning, records it.
+            void recordServerTelemetryEvent(env, "signup_completed",
+              { plan: "free", outcome: "success", path: "/signup" },
+              { config: getSupabaseConfig, rpc: callCreditRpc });
+          }
           return json({
             ok: true,
             provisioned: Boolean(atomicData.provisioned),
@@ -12982,6 +13079,41 @@ async function billingStatus(request, env) {
   return json({ status: rows?.[0]?.status || "not_found", plan: rows?.[0]?.plan || null, credits: rows?.[0]?.credits || 0 });
 }
 
+// Admin MFA (audit 11). Supabase access tokens carry an `aal` claim
+// (aal1 = password only, aal2 = MFA verified) and `amr` methods. The
+// token signature is already verified by getAuthenticatedUser's
+// /auth/v1/user call before claims are read here, so decoding the
+// payload for aal/amr is safe. Enforcement is env-gated so the owner
+// is never locked out before enrolment:
+//   JEVEXA_ADMIN_REQUIRE_AAL2 unset/"log" -> log-only (default)
+//   "enforce"/"true"                      -> 403 admin_mfa_required
+//   "off"                                 -> no check, no log
+// Owner enrolment: enable TOTP MFA for the admin account in Supabase
+// Auth, sign in with MFA once (aal2), then set the env to "enforce".
+// Optional reauth window: JEVEXA_ADMIN_MAX_AUTH_AGE_SECONDS > 0 also
+// requires the newest amr timestamp to be within that age when
+// enforcing (step-up / re-login note in the 403 body).
+function decodeJwtClaims(token) {
+  try {
+    const part = String(token || "").split(".")[1];
+    if (!part) return null;
+    const jsonText = atob(part.replace(/-/g, "+").replace(/_/g, "/")
+      .padEnd(Math.ceil(part.length / 4) * 4, "="));
+    const claims = JSON.parse(jsonText);
+    return claims && typeof claims === "object" ? claims : null;
+  } catch {
+    return null;
+  }
+}
+
+function adminAuditLog(action, fields = {}) {
+  // Workers Logs audit trail: action + counts/flags only — never email,
+  // IP, token, or record contents.
+  console.info(JSON.stringify({
+    type: "admin_audit", action, ...fields, at: new Date().toISOString()
+  }));
+}
+
 async function authorizeAdminRequest(request, env) {
   const adminEmail = String(env?.JEVEXA_ADMIN_EMAIL || "").trim().toLowerCase();
   if (!adminEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
@@ -13023,11 +13155,54 @@ async function authorizeAdminRequest(request, env) {
 
   const normalizedUserEmail = String(user.email || "").trim().toLowerCase();
   if (!normalizedUserEmail || normalizedUserEmail !== adminEmail) {
+    adminAuditLog("admin_forbidden");
     return {
       errorResponse: json({ ok: false, code: "admin_forbidden", error: "Admin access is not authorized for this account." }, 403)
     };
   }
-  return { cfg, user };
+
+  // Rate limit the verified admin (distributed, fail-closed bucket):
+  // bounds credential-stuffing value and accidental export loops.
+  if (!await allowEdgeRateLimit(env, "admin",
+      request.headers.get("CF-Connecting-IP") || user.id, 60_000, 60, contactRequests)) {
+    adminAuditLog("admin_rate_limited");
+    return {
+      errorResponse: json({ ok: false, code: "admin_rate_limited", error: "Too many admin requests. Please wait a minute and try again." }, 429)
+    };
+  }
+
+  const claims = decodeJwtClaims(
+    (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""));
+  const aal = typeof claims?.aal === "string" ? claims.aal : "aal1";
+  const mfaModeRaw = String(env?.JEVEXA_ADMIN_REQUIRE_AAL2 || "log").trim().toLowerCase();
+  const mfaMode = ["enforce", "true", "1", "required"].includes(mfaModeRaw)
+    ? "enforce" : (mfaModeRaw === "off" ? "off" : "log");
+  const maxAuthAgeSec = Number.parseInt(env?.JEVEXA_ADMIN_MAX_AUTH_AGE_SECONDS || "", 10);
+  let authAgeSec = null;
+  if (Array.isArray(claims?.amr)) {
+    const stamps = claims.amr
+      .map(entry => Number(entry?.timestamp)).filter(Number.isFinite);
+    if (stamps.length) authAgeSec = Math.max(0, Math.floor(Date.now() / 1000) - Math.max(...stamps));
+  }
+  const aalOk = aal === "aal2";
+  const reauthOk = !(Number.isInteger(maxAuthAgeSec) && maxAuthAgeSec > 0)
+    || (authAgeSec !== null && authAgeSec <= maxAuthAgeSec);
+  if (mfaMode !== "off" && (!aalOk || !reauthOk)) {
+    adminAuditLog("admin_mfa_below_required", { aal, mode: mfaMode, reauthOk });
+    if (mfaMode === "enforce") {
+      return {
+        errorResponse: json({
+          ok: false,
+          code: "admin_mfa_required",
+          error: "Admin access requires MFA (AAL2) and a recent sign-in. Sign out, sign in again completing the authenticator step, then retry."
+        }, 403)
+      };
+    }
+  }
+  let adminPath = "";
+  try { adminPath = new URL(request.url).pathname; } catch { adminPath = ""; }
+  adminAuditLog("admin_authorized", { aal, path: adminPath.slice(0, 80) });
+  return { cfg, user, aal };
 }
 
 // r98j: bounded offset pagination for admin list endpoints. Defaults keep
@@ -13091,6 +13266,7 @@ async function handleAdminSupportTickets(request, env, url) {
     const tickets = await readJsonResponse(response);
     if (!response.ok || !Array.isArray(tickets)) throw new Error("support tickets query failed");
     if (request.method === "HEAD") return new Response(null, { status: 200, headers: JSON_HEADERS });
+    adminAuditLog("support_tickets_read", { count: tickets.length });
     return json({ ok: true, tickets, pagination: { limit, offset, returned: tickets.length, hasMore: tickets.length === limit } });
   } catch (error) {
     console.error("Admin support tickets query failed:", error?.message || "network");
@@ -13144,6 +13320,7 @@ async function handleAdminRevenue(request, env) {
     const truncated = subs.length >= 1000 || boostRows.length >= 1000 || checkoutBatchTruncated;
     const boostRevenueCents = boostRows.reduce((sum, b) => sum + (Number(b.cents) || 0), 0);
     if (request.method === "HEAD") return new Response(null, { status: 200, headers: JSON_HEADERS });
+    adminAuditLog("revenue_read", { activeSubscriptions: subs.length });
     return json({
       ok: true,
       currency: "USD",
@@ -13545,15 +13722,30 @@ async function handleChatSessions(request, env) {
       updated_at: updatedAtIso
     };
     try {
+      // Service-role upsert with a verified owner (audit 14): direct
+      // authenticated insert/update on chat_sessions is revoked in
+      // migration #33, so the Worker is the only write path. user_id is
+      // forced from the verified token; an existing row owned by
+      // someone else is never overwritten (migration #33 also makes
+      // user_id immutable at the DB level).
+      const ownerRes = await sbRequest(cfg,
+        `/rest/v1/chat_sessions?select=user_id&id=eq.${encodeURIComponent(id)}&limit=1`);
+      const ownerRows = await readJsonResponse(ownerRes);
+      if (!ownerRes.ok || !Array.isArray(ownerRows)) {
+        return json({ error: "Conversation saved on this device. Cloud sync is unavailable.", storage: "local" }, 503);
+      }
+      if (ownerRows.length && ownerRows[0]?.user_id !== user.id) {
+        return json({ error: "Conversation ID is already in use.", storage: "local" }, 409);
+      }
       let upsertRes = await sbRequest(
         cfg,
         // Use the database primary key (user_id + id in production, id in staging).
         "/rest/v1/chat_sessions",
         {
           method: "POST",
-          headers: { Authorization: request.headers.get("Authorization"), Prefer: "resolution=merge-duplicates,return=minimal" },
+          headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
           body: JSON.stringify({ ...baseRow, archived })
-        }, false
+        }
       );
       if (!upsertRes.ok) {
         const errBody = await upsertRes.clone().text().catch(() => "");
@@ -13563,9 +13755,9 @@ async function handleChatSessions(request, env) {
             "/rest/v1/chat_sessions",
             {
               method: "POST",
-              headers: { Authorization: request.headers.get("Authorization"), Prefer: "resolution=merge-duplicates,return=minimal" },
+              headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
               body: JSON.stringify(baseRow)
-            }, false
+            }
           );
         }
       }
@@ -13715,15 +13907,28 @@ function isLocalDevelopmentHost(hostname = "") {
 // critical CSS, page scripts, worker tool-shell injection, settings style)
 // are allowlisted by sha256 hash; tests/r98j-15-issues.test.mjs recomputes
 // every hash from the shipped HTML/JS so a changed inline block fails tests
-// instead of breaking live. Residual: script-src-attr/style-src-attr keep
-// 'unsafe-inline' for onload/onerror handlers and style="" attributes; the
-// report-only twin measures removing those next (stage 3). cdnjs dropped
-// (unused); worker-src/media-src/child-src now explicit.
+// instead of breaking live.
+// Batch B (audit 12): script-src-attr no longer needs 'unsafe-inline' —
+// the only inline handlers in shipped HTML are three fixed bodies
+// (CSS media swap onload, config.js onerror remove, Supabase CDN onerror
+// flag), allowlisted by 'unsafe-hashes' + sha256 of the exact handler
+// body. style-src-attr keeps 'unsafe-inline' for style="" attributes
+// (pervasive in markup/injected UI; the report-only twin measures
+// removing it). jsDelivr is narrowed to the exact pinned Supabase UMD
+// path, img-src drops bare https: (self/data/blob/Supabase only), and
+// connect-src drops jsDelivr (no fetch/XHR to it). Violations report to
+// /api/csp-report via report-to + Reporting-Endpoints (+ legacy
+// report-uri); the endpoint logs directive + origin/path only, no PII.
+const CSP_INLINE_HANDLER_HASHES = Object.freeze([
+  "sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc=", // this.media='all'
+  "sha256-9f8ZK5epjuMsYtXFjPqrgJI0L4QOAUYmJdHtT+RSH/c=", // this.remove()
+  "sha256-JCByXBauBioa8EOauY9MY7Smsns+PGJBKdp48iFAzx8=" // window.__jevexaSupabaseCdnFailed=true
+].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-/RBALkXvD/i9h8kzqPK44opBMguU5SkyS2IFBTcOTDw=",
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
-    "sha256-4sKg3EUa/DrdiIjDW3NmrJ8xXd78vrTWrdQLJ6zE5qo=",
+    "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
     "sha256-RqXYhbo3vmsYaz8mi+GeLSocwfcS0Nz1qTcgpmR60bM=",
     "sha256-MEZuYyGbs3+V6viRoPKAoTTHfWE2V22sP/bhodBecck=",
     "sha256-Q39GJSSsk4F2bh71CpBRx6d8P1Br/BshNmrlbj6S+S4=",
@@ -13742,17 +13947,72 @@ const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-x439Q8mfcMpdUyEyDBm3ARwicuYtM+AvgNrXK3guq24="
   ].map(h => `'${h}'`));
 
+const cspReportRequests = new Map();
+// CSP violation sink (audit 12): rate-limited, body-capped, logs only
+// the violated directive, disposition, blocked origin and document
+// path — never query strings, IPs, user agents, or report contents
+// beyond those allowlisted fields.
+async function handleCspReport(request) {
+  if (request.method !== "POST") {
+    return new Response(null, { status: 405, headers: { Allow: "POST" } });
+  }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (!allowWindowRateLimit(cspReportRequests, ip, 60_000, 30)) {
+    return new Response(null, { status: 429 });
+  }
+  // Browsers send application/csp-report or application/reports+json,
+  // which readRequestJson rejects; read capped text and parse here.
+  let parsedBody = null;
+  try {
+    const text = await request.text();
+    if (text.length <= 8192) parsedBody = JSON.parse(text);
+  } catch { parsedBody = null; }
+  const parsed = { body: parsedBody };
+  const reports = [];
+  const collect = entry => {
+    const body = entry?.["csp-report"] || entry?.body || entry;
+    if (body && typeof body === "object") reports.push(body);
+  };
+  if (Array.isArray(parsed?.body)) parsed.body.slice(0, 5).forEach(collect);
+  else if (parsed?.body) collect(parsed.body);
+  for (const report of reports.slice(0, 5)) {
+    const directive = String(report["violated-directive"] || report.effectiveDirective || "")
+      .replace(/[^a-z-]/gi, "").slice(0, 60);
+    if (!directive) continue;
+    let blockedOrigin = "";
+    try {
+      const blocked = String(report["blocked-uri"] || report.blockedURL || "");
+      blockedOrigin = /^(inline|eval|data|blob)$/.test(blocked)
+        ? blocked : new URL(blocked).origin;
+    } catch { blockedOrigin = "unparseable"; }
+    let documentPath = "";
+    try {
+      documentPath = new URL(String(report["document-uri"] || report.documentURL || "")).pathname.slice(0, 120);
+    } catch { documentPath = ""; }
+    console.warn(JSON.stringify({
+      type: "csp_report",
+      directive,
+      disposition: String(report.disposition || "").slice(0, 20),
+      blockedOrigin: blockedOrigin.slice(0, 120),
+      documentPath
+    }));
+  }
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+}
+
 function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = false } = {}) {
-  const attrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
+  // Report-only twin (strictAttrs) measures removing style="" only;
+  // script handlers are already hash-allowlisted in both policies.
+  const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
-    `script-src-attr ${attrPolicy}`,
+    `script-src 'self' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
-    `style-src-attr ${attrPolicy}`,
+    `style-src-attr ${styleAttrPolicy}`,
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https:",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com",
+    "img-src 'self' data: blob: https://*.supabase.co",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cloudflareinsights.com",
     "frame-src 'self' https://challenges.cloudflare.com",
     "child-src 'self' https://challenges.cloudflare.com",
     "worker-src 'self' blob:",
@@ -13761,7 +14021,9 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "manifest-src 'self'"
+    "manifest-src 'self'",
+    "report-to jevexa-csp",
+    "report-uri /api/csp-report"
   ];
   if (upgradeInsecure) {
     directives.push("upgrade-insecure-requests");
@@ -13970,6 +14232,7 @@ function secureAssetResponse(assetResponse, options = {}) {
     // No COEP: it would break Turnstile/fonts/Supabase embeds.
     secured.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
     secured.headers.set("Content-Security-Policy", buildContentSecurityPolicy({ upgradeInsecure: !options.isLocalhost }));
+    secured.headers.set("Reporting-Endpoints", 'jevexa-csp="/api/csp-report"');
     // r98j CSP stage 3 measurement (report-only, cannot break pages): the
     // enforcing policy is hash-based with no 'unsafe-inline' in
     // script-src/style-src; the report-only twin additionally drops
@@ -14640,6 +14903,17 @@ export default {
       if (!result.ok || !(await result.json()).ok) throw new Error("Polar credit refresh failed");
     }, { critical: true });
 
+    // Phase 3 reconciliation (Batch A): hourly, alert/dead-letter only.
+    // Guarded inside reconcilePolar: absent Polar token or unapplied
+    // migration #32 is a skip, never a cron failure or an auto-grant.
+    const reconMs = Number(_controller?.scheduledTime);
+    if (Number.isFinite(reconMs) && new Date(reconMs).getUTCMinutes() === 0) {
+      await runTask("polar_reconciliation", async () => {
+        const result = await reconcilePolar(env, { config: getSupabaseConfig, rpc: callCreditRpc });
+        console.log(JSON.stringify({ type: "polar_reconciliation", ...result }));
+      });
+    }
+
     await runTask("credit_sweep_expired", async () => {
       const sweepRes = await callCreditRpc(cfg, "jevexa_credit_sweep_expired", { p_limit: 200 });
       const sweepBody = await sweepRes.json().catch(() => null);
@@ -15007,6 +15281,9 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/csp-report") {
+      return handleCspReport(request);
+    }
     if (url.pathname === "/api/telemetry/event") {
       return handleTelemetryIngest(request, env, {
         config: getSupabaseConfig,

@@ -2,7 +2,9 @@
 // supplies billable actions. Estimates never reserve or deduct credits.
 // Rates/add-ons derive from platform-config.mjs (single source of truth);
 // values: Jevexa Core 1 / Pro 2.5 / Max 5 / Ultra 8 (activated 2026-12-25),
-// search +2, image +2, document +1.
+// search +2, image ATTACHMENT (vision input) +2, document +1. Image
+// GENERATION is flat Standard 12 / Quality 45 (owner-approved 2026-12-26),
+// never the +2 attachment surcharge.
 import {
   ACTIVE_ENGINES, ACTIVE_THINKING, CREDIT_FORMULA, DB_PLAN_ALIASES,
   LEGACY_ENGINE_IDS, planAllows, reserveThinkingTokens
@@ -11,11 +13,25 @@ import {
 // Tier keys (lite/pro/max/ultra), current engine ids (jevexa_*) and legacy
 // pre-r69 engine ids (core/deep/deep-ultra) all resolve to one tier, so an
 // old saved preference can never silently bill at the Core rate.
+// Fail closed on an unknown tier (audit 17): silently billing an
+// unrecognised engine at the Core rate under-charges premium work and
+// hides config drift. Callers must pass a canonical tier, a current
+// engine id, or a legacy id; anything else is a programming/config
+// error and must surface, not bill.
 const resolveTier = tier => {
   const canonical = LEGACY_ENGINE_IDS[tier] || tier;
   const engine = ACTIVE_ENGINES.find(e => e.tier === canonical || e.id === canonical);
-  return engine ? engine.tier : "lite";
+  if (!engine) throw new RangeError(`Unknown credit tier: ${String(tier).slice(0, 40)}`);
+  return engine.tier;
 };
+export const isKnownTier = tier => {
+  try { resolveTier(tier); return true; } catch { return false; }
+};
+// Owner-approved flat image-generation charges. The default for a
+// generated image with no explicit quality charge is the Standard
+// floor (12), so no code path can settle a generated image at the
+// +2 attachment surcharge (audit 16).
+export const IMAGE_GENERATION_CREDITS = Object.freeze({ standard: 12, quality: 45 });
 
 export const rates = Object.freeze(Object.fromEntries(
   ACTIVE_ENGINES.map(engine => [engine.tier, engine.multiplier])
@@ -90,16 +106,16 @@ function tokenCredits(tokens, tier) {
  * - Add-ons: web search +2 per query (`queries` defaults to 1 when
  *   `webSearch` is true; queries > 0 implies search), image attachment
  *   +2, document attachment +1. `groundingTokens` are counted as input
- *   only when search is on. Multipliers: Core 1 / Pro 2.5 / Deep 8 /
- *   Deep Ultra 8 (from ACTIVE_ENGINES; `tier` accepts the internal tier
- *   key lite/pro/max/ultra or the engine id core/pro/deep/deep-ultra,
- *   unknown tiers fall back to Core like the rest of this module).
+ *   only when search is on. Multipliers: Core 1 / Pro 2.5 / Max 5 /
+ *   Ultra 8 (from ACTIVE_ENGINES; `tier` accepts the internal tier
+ *   key lite/pro/max/ultra, a current engine id, or a legacy id;
+ *   unknown tiers throw — fail closed, never bill at Core).
  */
 export function generationRange({
   tier = "lite", thinkingLevel = "instant", inputTokens = 0,
   attachments = [], webSearch = false, groundingTokens = 0, queries = 0
 } = {}) {
-  const engine = ACTIVE_ENGINES.find(e => e.tier === resolveTier(tier)) || ACTIVE_ENGINES[0];
+  const engine = ACTIVE_ENGINES.find(e => e.tier === resolveTier(tier));
   const searchQueries = count(queries) || (webSearch ? 1 : 0);
   const searchCredits = searchQueries * addOns.search;
   const attachmentCredits = getAttachmentSurcharge(Array.isArray(attachments) ? attachments : []);
@@ -137,7 +153,9 @@ export function calculateUsageCredits({
   const tokens = count(totalTokens) || (pair ? promptTokens + completionTokens
     : estimateTokens(inputText, outputText)) + (reasoningIncluded ? 0 : count(thinkingTokens));
   const attachmentSurcharge = getAttachmentSurcharge(attachments) + count(documents) * addOns.document;
-  const extraSurcharge = count(searches) * addOns.search + (generatedImageCredits === null ? count(generatedImages) * addOns.image : count(generatedImageCredits));
+  const extraSurcharge = count(searches) * addOns.search + (generatedImageCredits === null
+    ? count(generatedImages) * IMAGE_GENERATION_CREDITS.standard
+    : count(generatedImageCredits));
   const addOnCredits = attachmentSurcharge + extraSurcharge;
   const credits = executed ? computeCreditsExact(tokens, tier, addOnCredits) : 0;
   return { credits, totalTokens: tokens, promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),

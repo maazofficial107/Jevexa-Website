@@ -19,6 +19,9 @@ const baseEnv = {
 function stubAdmin(t, handler) {
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const parsed = new URL(String(url));
+    if (parsed.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (parsed.pathname === "/auth/v1/user") {
       return Response.json({ id: "admin-1", email: "admin@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" });
     }
@@ -47,6 +50,18 @@ test("r98j #1: docs state signed webhooks live with included quota", () => {
 
 // #2 auth Turnstile: exact env var, fail-safe when off, honest error when on+blocked.
 test("r98j #2: TURNSTILE_AUTH_ENABLED gates auth check; off = skipped, on+no token = 403", async t => {
+  // auth_turnstile is a fail-closed rate bucket (audit 13): stub the
+  // distributed limiter as allowing, and siteverify as rejecting.
+  t.mock.method(globalThis, "fetch", async url => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
+    if (parsed.hostname === "challenges.cloudflare.com") {
+      return Response.json({ success: false, "error-codes": ["missing-input-response"] });
+    }
+    throw new Error("unexpected fetch " + parsed.pathname);
+  });
   const workerSrc = read("worker.js");
   assert.match(workerSrc, /env\.TURNSTILE_AUTH_ENABLED === "true"/);
   const off = await worker.fetch(new Request("https://jevexaai.com/api/auth/turnstile", {
@@ -77,8 +92,22 @@ test("r98j #3: CSP hash-allowlist covers every inline block; worker == _headers"
   const styleSrc = csp.match(/style-src ([^;]+);/)[1];
   assert.doesNotMatch(scriptSrc, /unsafe-inline/);
   assert.doesNotMatch(styleSrc, /unsafe-inline/);
-  assert.match(csp, /script-src-attr 'unsafe-inline'/);
+  assert.match(csp, /script-src-attr 'unsafe-hashes'( 'sha256-[^']+')+;/);
+  assert.doesNotMatch(csp, /script-src-attr 'unsafe-inline'/);
   assert.match(csp, /style-src-attr 'unsafe-inline'/);
+  assert.match(csp, /report-to jevexa-csp; report-uri \/api\/csp-report/);
+  // Every inline handler body in shipped HTML is hash-allowlisted.
+  const handlerBodies = new Set();
+  for (const f of [...readdirSync(new URL("..", import.meta.url)).filter(x => x.endsWith(".html")),
+      ...readdirSync(new URL("../blog", import.meta.url)).filter(x => x.endsWith(".html")).map(x => "blog/" + x)]) {
+    for (const m of read(f).matchAll(/\bon(?:click|change|submit|load|error|input)="([^"]*)"/g)) {
+      handlerBodies.add(m[1]);
+    }
+  }
+  assert.ok(handlerBodies.size > 0);
+  for (const body of handlerBodies) {
+    assert.ok(csp.includes(`'${hash(body)}'`), `inline handler hash missing: ${body}`);
+  }
   assert.match(csp, /object-src 'none'; base-uri 'self'; form-action 'self'/);
   assert.doesNotMatch(csp, /cdnjs/);
 
@@ -113,8 +142,9 @@ test("r98j #3: CSP hash-allowlist covers every inline block; worker == _headers"
   const res = await worker.fetch(new Request("https://jevexaai.com/pricing"), env);
   assert.equal(res.headers.get("Content-Security-Policy"), csp);
   const reportOnly = res.headers.get("Content-Security-Policy-Report-Only");
-  assert.match(reportOnly, /script-src-attr 'none'/);
+  assert.match(reportOnly, /script-src-attr 'unsafe-hashes'/);
   assert.match(reportOnly, /style-src-attr 'none'/);
+  assert.equal(res.headers.get("Reporting-Endpoints"), 'jevexa-csp="/api/csp-report"');
 });
 
 // #4 admin pagination + revenue UUID chunking.

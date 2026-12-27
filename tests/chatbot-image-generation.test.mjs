@@ -122,6 +122,7 @@ test("Image creation is opt-in and unavailable requests never quote, reserve, or
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async (input) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = new URL(typeof input === "string" ? input : input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: userId });
     calls++; throw new Error("Unexpected network access: " + u.pathname);
@@ -195,6 +196,7 @@ test("Safety Guardrails: blocks unsafe prompt before reservation and releases re
   let released = false;
 
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 500 }]);
@@ -248,6 +250,7 @@ test("Image Generation: Gemini primary succeeds, Groq never called, exact credit
   let openRouterCalled = false;
 
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 100 }]);
@@ -337,6 +340,7 @@ test("Image Generation Failover: Gemini 429 fails over to OpenRouter automatical
   let settleArgs = null;
 
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 500 }]);
@@ -407,6 +411,7 @@ test("Image Generation Total Failure & SSE Phases: releases credits (0 deducted)
   let failOpenRouter = true;
 
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 100 }]);

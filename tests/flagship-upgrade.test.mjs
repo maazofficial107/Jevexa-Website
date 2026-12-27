@@ -161,14 +161,16 @@ test("Phase 3: Worker /api/chat/sessions lifecycle and fast Groq failover profil
   let storedSession = null;
 
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId, email: "pro@jevexaai.com" });
     if (url.pathname === "/rest/v1/chat_sessions") {
       if (options.method === "POST") {
         assert.equal(url.searchParams.has("on_conflict"), false);
         assert.match(options.headers.get("Prefer"), /resolution=merge-duplicates/);
-        assert.equal(options.headers.get("Authorization"), "Bearer tok");
-        assert.equal(options.headers.get("apikey"), baseEnv.SUPABASE_ANON_KEY);
+        // Service-role write (audit 14): user JWT no longer writes directly.
+        assert.equal(options.headers.get("Authorization"), null);
+        assert.equal(options.headers.get("apikey"), baseEnv.SUPABASE_SERVICE_ROLE_KEY);
         storedSession = JSON.parse(options.body);
         return Response.json([storedSession], { status: 201 });
       }

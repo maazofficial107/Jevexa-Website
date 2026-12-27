@@ -9,6 +9,13 @@ export const SITE_URL = "https://jevexaai.com";
 
 export const ANNUAL_DISCOUNT_RATE = 0.2;
 
+// Batch C: single source for the PKR estimate rate and the cold-checkout
+// default plan. Frontend code must read these from JEVEXA_TRUTH (generated
+// into assets/js/studio-truth.min.js at build); static HTML keeps the same
+// values only as a no-JS/SEO fallback, locked by the drift test.
+export const PKR_PER_USD = 280;
+export const DEFAULT_CHECKOUT_PLAN = "lite";
+
 export const BUSINESS_IDENTITY = Object.freeze({
   brand: "JEVEXA",
   hubName: "JEVEXA AI Studio",
@@ -241,6 +248,8 @@ export const TOOLS_TRUTH = Object.freeze([
 
 export const JEVEXA_TRUTH = Object.freeze({
   annualDiscountRate: ANNUAL_DISCOUNT_RATE,
+  pkrPerUsd: PKR_PER_USD,
+  defaultCheckoutPlan: DEFAULT_CHECKOUT_PLAN,
   business: BUSINESS_IDENTITY,
   billingCopy: BILLING_COPY,
   dailyLimits: DAILY_LIMITS_TRUTH,

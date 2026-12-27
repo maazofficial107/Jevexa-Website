@@ -305,7 +305,7 @@ test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier p
   assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Ultra 8\.0x"/);
 
   // Interactive Web Search toggle wiring, clean label, lock/active pill, composer dock, and upgrade modal gating
-  assert.match(indexHtml, /id="chatWebSearchBtn"[^>]*aria-pressed="false"[^>]*aria-disabled="false"[^>]*data-locked="true"/);
+  assert.match(indexHtml, /id="chatWebSearchBtn"[^>]*aria-pressed="false"[^>]*aria-disabled="true"[^>]*data-locked="true"/); // Batch C: locked state is truthful
   assert.match(indexHtml, /class="chat-web-search-label">Web Search<\/span>/);
   assert.doesNotMatch(indexHtml, /class="chat-web-search-label">Web Search \(\+\d+ c[r]\)<\/span>/);
   assert.match(indexHtml, /class="chat-composer-dock"/);

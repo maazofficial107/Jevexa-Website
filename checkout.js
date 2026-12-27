@@ -46,10 +46,11 @@
                 if (cfg.url && cfg.anonKey) client = window.supabase?.createClient(cfg.url, cfg.anonKey);
             } catch {}
             const token = async () => (await client?.auth.getSession())?.data?.session?.access_token;
-            let key = params.get('plan') || 'pro';
+            const defaultPlan = Object.hasOwn(plans, window.JEVEXA_TRUTH?.defaultCheckoutPlan) ? window.JEVEXA_TRUTH.defaultCheckoutPlan : 'lite';
+            let key = params.get('plan') || defaultPlan;
             if (key === 'starter') key = 'lite';
             if (key === 'business') key = 'max';
-            if (!Object.hasOwn(plans, key)) key = 'pro';
+            if (!Object.hasOwn(plans, key)) key = defaultPlan;
             let cycle = ['annual', 'yearly'].includes(params.get('cycle')) ? 'annual' : 'monthly';
             const choices = document.querySelectorAll('[data-checkout-plan], [data-checkout-cycle]');
             const text = (id, value) => {
@@ -194,7 +195,7 @@
                 text('summaryPerks', plan.thinking + ' · ' + (plan.webSearchDailyLimit > 0 ? plan.webSearchDailyLimit + ' searches/day' : 'Web Search locked (Pro+)') + ' · All 10 workspaces');
                 text('summaryTotalPrice', '$' + price.toFixed(2) + (paid ? annual ? '/yr' : '/mo' : ''));
                 text('summaryRenewalNote', paid ? 'Due today: $' + price.toFixed(2) + ' + any tax Polar shows before you confirm. Renews $' + price.toFixed(2) + '/' + (annual ? 'year' : 'month') +
-                    ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period. ~PKR ' + fmt(Math.round(price * 280)) + ' estimated, before tax.' : 'No card required');
+                    ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period. ~PKR ' + fmt(Math.round(price * (Number(window.JEVEXA_TRUTH?.pkrPerUsd) || 0))) + ' estimated, before tax.' : 'No card required');
                 button.disabled = !ready || !paid || busy || !intentConfirmed;
                 button.setAttribute('aria-disabled', String(button.disabled));
                 button.hidden = !paid;
@@ -400,7 +401,8 @@
                                     if (!sessionStorage.getItem(countedKey)) {
                                         sessionStorage.setItem(countedKey, '1');
                                         track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' });
-                                        track(pack ? 'purchase_completed' : 'upgrade_completed', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' });
+                                        // purchase_completed/upgrade_completed are server-recorded
+                                        // only (audit 15): a browser must not be able to forge them.
                                     }
                                 } catch { track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' }); }
                                 window.JEVEXA_NAV_AUTH?.refresh?.();

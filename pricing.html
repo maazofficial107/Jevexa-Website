@@ -249,7 +249,7 @@
                         <div class="annual-note" data-monthly="1,000 credits/mo · $5 (~PKR 1,400 est.)" data-annual="1,000 credits/mo, reset monthly · $48 billed/yr (≈ $4/mo) (~PKR 13,440 est.)">1,000 credits/mo · $5 (~PKR 1,400 est.)</div>
                         <p class="annual-price-static">Annual: $48/yr billed yearly · 1,000 credits/month, reset monthly — not granted upfront.</p>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> <span><strong>1,000</strong> credits / month, reset monthly (12,000 over a year)</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong data-plan-credits-value>1,000</strong> credits / month, reset monthly (12,000 over a year)</span></li>
                             <li><i class="fas fa-check"></i> <span>Unlocks <strong>Jevexa Pro (2.5x)</strong> + Core (1.0x)</span></li>
                             <li><i class="fas fa-check"></i> <span>Images, PDF (25 pgs) &amp; ZIP (15 MB) · up to 10 MB/file</span></li>
                             <li><i class="fas fa-check"></i> <span><strong>5</strong> team seats · 250 CRM contacts · all 10 workspaces</span></li>
@@ -273,7 +273,7 @@
                         <div class="annual-note" data-monthly="3,500 credits/mo · $15 (~PKR 4,200 est.)" data-annual="3,500 credits/mo, reset monthly · $144 billed/yr (≈ $12/mo) (~PKR 40,320 est.)">3,500 credits/mo · $15 (~PKR 4,200 est.)</div>
                         <p class="annual-price-static">Annual: $144/yr billed yearly · 3,500 credits/month, reset monthly — not granted upfront.</p>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> <span><strong>3,500</strong> credits / month, reset monthly (42,000 over a year)</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong data-plan-credits-value>3,500</strong> credits / month, reset monthly (42,000 over a year)</span></li>
                             <li><i class="fas fa-check"></i> <span>Jevexa Core, Pro &amp; <strong>Jevexa Max (5.0x)</strong> · Reasoning up to High</span></li>
                             <li><i class="fas fa-check"></i> <span><strong>Live Web Search</strong> (15 searches/day)</span></li>
                             <li><i class="fas fa-check"></i> <span>PDF (60 pgs) &amp; ZIP (50 MB) · up to 25 MB/file</span></li>
@@ -295,7 +295,7 @@
                         <div class="annual-note" data-monthly="7,500 credits/mo · $29 (~PKR 8,120 est.)" data-annual="7,500 credits/mo, reset monthly · $278 billed/yr (≈ $23.17/mo) (~PKR 77,840 est.)">7,500 credits/mo · $29 (~PKR 8,120 est.)</div>
                         <p class="annual-price-static">Annual: $278/yr billed yearly · 7,500 credits/month, reset monthly — not granted upfront.</p>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> <span><strong>7,500</strong> credits / month, reset monthly (90,000 over a year)</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong data-plan-credits-value>7,500</strong> credits / month, reset monthly (90,000 over a year)</span></li>
                             <li><i class="fas fa-check"></i> <span>Unlocks <strong>Jevexa Ultra (8.0x)</strong> + Reasoning up to High</span></li>
                             <li><i class="fas fa-check"></i> <span><strong>Live Web Search</strong> (50 searches/day)</span></li>
                             <li><i class="fas fa-check"></i> <span>PDF (150 pgs) &amp; ZIP (120 MB) · up to 50 MB/file</span></li>
@@ -317,7 +317,7 @@
                         <div class="annual-note" data-monthly="15,000 credits/mo · $49 (~PKR 13,720 est.)" data-annual="15,000 credits/mo, reset monthly · $470 billed/yr (≈ $39.17/mo) (~PKR 131,600 est.)">15,000 credits/mo · $49 (~PKR 13,720 est.)</div>
                         <p class="annual-price-static">Annual: $470/yr billed yearly · 15,000 credits/month, reset monthly — not granted upfront.</p>
                         <ul class="pricing-features">
-                            <li><i class="fas fa-check"></i> <span><strong>15,000</strong> credits / month, reset monthly (180,000 over a year)</span></li>
+                            <li><i class="fas fa-check"></i> <span><strong data-plan-credits-value>15,000</strong> credits / month, reset monthly (180,000 over a year)</span></li>
                             <li><i class="fas fa-check"></i> <span><strong>Jevexa Ultra (8.0x)</strong> + Maximum Reasoning</span></li>
                             <li><i class="fas fa-check"></i> <span><strong>Live Web Search</strong> (150 searches/day)</span></li>
                             <li><i class="fas fa-check"></i> <span>PDF (400 pgs, processing up to 50 MB) &amp; ZIP (300 MB) · up to 100 MB/file</span></li>
@@ -350,7 +350,7 @@
                         </article>
                     </div>
                     <p>One-time purchase · Never expires while your account is active · No auto-renewal</p>
-                    <p>Prices are charged in USD. PKR figures are estimates at ~280 PKR/USD before tax/fees; your bank's final PKR amount may differ.</p>
+                    <p data-pkr-rate-note>Prices are charged in USD. PKR figures are estimates at ~280 PKR/USD before tax/fees; your bank's final PKR amount may differ.</p>
                     <p>Monthly plan credits are always used first; top-up credits are used only after your monthly balance reaches 0.</p>
                     <p>Top-up credits add extra balance only and use the engines unlocked by your current plan.</p>
                     <p class="boost-vs-lite"><strong>Boost vs. Lite:</strong> Mini Boost is 750 credits for $5 once — no renewal and no expiry while your account stays active, but balance only: it does not unlock engines, reasoning levels, web search, seats or quotas. Lite is 1,000 credits/month for $5/mo with plan features unlocked; monthly credits reset each month. Choose Boost to top up without a subscription, Lite for recurring monthly credits and features. Standard Boost is 2,000 credits for $10 and Power Boost is 5,500 credits for $25, both one-time.</p>
@@ -542,8 +542,57 @@
 
     <script defer src="/config.js" onerror="this.remove()"></script>
     <script defer src="/assets/js/nav-auth.min.js?v=r98p-20261228"></script>
+    <script defer src="/assets/js/studio-truth.min.js?v=r98p-20261228"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+
+            // Batch C single-source hydration: prices/credits/PKR from
+            // JEVEXA_TRUTH (studio-truth.mjs via build). Static HTML above is
+            // the no-JS/SEO fallback with identical values (drift-tested).
+            const truthPlans = window.JEVEXA_TRUTH?.plans || {};
+            const truthPacks = window.JEVEXA_TRUTH?.packs || {};
+            const pkrRate = Number(window.JEVEXA_TRUTH?.pkrPerUsd) || 0;
+            const fmtNum = n => Number(n).toLocaleString('en-US');
+            const pkrEst = usd => `~PKR ${fmtNum(Math.round(usd * pkrRate))} est.`;
+            document.querySelectorAll('[data-plan-card]').forEach(card => {
+                const plan = truthPlans[card.dataset.planCard];
+                if (!plan || !(plan.monthlyPrice > 0)) return;
+                const amount = card.querySelector('.amount[data-monthly]');
+                if (amount) {
+                    amount.dataset.monthly = `$${plan.monthlyPrice}`;
+                    amount.dataset.annual = `$${plan.annualPrice}`;
+                    amount.textContent = `$${plan.monthlyPrice}`;
+                }
+                const note = card.querySelector('.annual-note[data-monthly]');
+                if (note && pkrRate > 0) {
+                    note.dataset.monthly = `${fmtNum(plan.monthlyCredits)} credits/mo · $${plan.monthlyPrice} (${pkrEst(plan.monthlyPrice)})`;
+                    note.dataset.annual = `${fmtNum(plan.monthlyCredits)} credits/mo, reset monthly · $${plan.annualPrice} billed/yr (≈ $${plan.annualMonthlyEquivalent}/mo) (${pkrEst(plan.annualPrice)})`;
+                    note.textContent = note.dataset.monthly;
+                }
+                const staticNote = card.querySelector('.annual-price-static');
+                if (staticNote) staticNote.textContent = `Annual: $${plan.annualPrice}/yr billed yearly · ${fmtNum(plan.monthlyCredits)} credits/month, reset monthly — not granted upfront.`;
+                const creditsValue = card.querySelector('[data-plan-credits-value]');
+                if (creditsValue) creditsValue.textContent = fmtNum(plan.monthlyCredits);
+                const renew = card.querySelector('[data-renew-note]');
+                if (renew) renew.dataset.annual = `Renews annually ($${plan.annualPrice}/yr)`;
+                const trigger = card.querySelector('[data-checkout-plan-link]');
+                if (trigger) {
+                    trigger.textContent = `Choose ${plan.name} — $${plan.monthlyPrice}/mo`;
+                    trigger.setAttribute('aria-label', `Choose ${plan.name} plan, $${plan.monthlyPrice}/mo monthly, or annual billing at checkout`);
+                }
+            });
+            document.querySelectorAll('[data-boost]').forEach(link => {
+                const pack = truthPacks[link.dataset.boost];
+                if (!pack) return;
+                link.textContent = `$${pack.cents / 100} · Buy once`;
+                link.setAttribute('aria-label', `Buy ${pack.name} for $${pack.cents / 100} one-time`);
+                const creditsEl = link.closest('.boost-card')?.querySelector('p strong');
+                if (creditsEl) creditsEl.textContent = fmtNum(pack.credits);
+            });
+            const pkrNoteEl = document.querySelector('[data-pkr-rate-note]');
+            if (pkrNoteEl && pkrRate > 0) {
+                pkrNoteEl.textContent = `Prices are charged in USD. PKR figures are estimates at ~${pkrRate} PKR/USD before tax/fees; your bank's final PKR amount may differ.`;
+            }
             let billingCycle = 'monthly';
             const toggleBtns = document.querySelectorAll('.billing-btn');
             const amounts = document.querySelectorAll('.pricing-price .amount[data-monthly]');
@@ -568,8 +617,9 @@
                         if (link.getAttribute('aria-disabled') === 'true' || link.dataset.protectedLabel === 'true') return;
                         const planKey = link.getAttribute('data-checkout-plan-link');
                         link.href = `/checkout?plan=${encodeURIComponent(planKey)}&cycle=${billingCycle}`;
-                        const prices = { lite: ['$5/mo', '$48/yr'], pro: ['$15/mo', '$144/yr'], max: ['$29/mo', '$278/yr'], ultra: ['$49/mo', '$470/yr'] };
-                        const names = { lite: 'Lite', pro: 'Pro', max: 'Max', ultra: 'Ultra' };
+                        const planTruth = truthPlans[planKey];
+                        const prices = planTruth ? { [planKey]: [`$${planTruth.monthlyPrice}/mo`, `$${planTruth.annualPrice}/yr`] } : {};
+                        const names = planTruth ? { [planKey]: planTruth.name } : {};
                         if (prices[planKey]) {
                             link.setAttribute('aria-label', `Choose ${names[planKey]} plan, ${billingCycle === 'annual' ? prices[planKey][1] + ' annual' : prices[planKey][0] + ' monthly'} billing`);
                             const label = link.querySelector('span') || link;
@@ -600,7 +650,7 @@
                     pauseNotice.style.color = '#a7f3d0';
                     pauseNotice.innerHTML = '<i class="fas fa-shield-check" aria-hidden="true"></i> <strong>Secure checkout:</strong> you will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Subscriptions renew until canceled. Credits refresh monthly on both billing cycles, including annual plans (not granted upfront).';
                 }
-                const planLabels = { lite: 'Choose Lite — $5/mo', pro: 'Choose Pro — $15/mo', max: 'Choose Max — $29/mo', ultra: 'Choose Ultra — $49/mo' };
+                const planLabels = Object.fromEntries(Object.values(truthPlans).filter(pl => pl.monthlyPrice > 0).map(pl => [pl.key, `Choose ${pl.name} — $${pl.monthlyPrice}/mo`]));
                 document.querySelectorAll('.js-plan-trigger[data-plan]').forEach(btn => {
                     const planKey = btn.getAttribute('data-plan') || 'pro';
                     btn.removeAttribute('aria-disabled');

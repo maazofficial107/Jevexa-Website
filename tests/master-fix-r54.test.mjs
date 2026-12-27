@@ -56,6 +56,7 @@ test("r54 F5: 10 parallel guest chats yield exactly 3 answers", async () => {
   const guard = guestGuard();
   let providerCalls = 0;
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     const guarded = guard(url, options);
     if (guarded) return guarded;
@@ -89,6 +90,7 @@ test("r54 F5: 10 parallel guest chats yield exactly 3 answers", async () => {
 test("r54 F6: fetch-url requires sign-in, https-only, port 443", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname.endsWith("/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     if (url.pathname === "/auth/v1/user") return Response.json({ error: "no" }, { status: 401 });

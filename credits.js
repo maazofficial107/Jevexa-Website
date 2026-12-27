@@ -293,9 +293,15 @@
         const el = document.getElementById('chatCreditEstimate');
         const policy = window.JEVEXA_CREDIT_POLICY;
         if (!el || !policy) return;
-        const estimate = policy.calculateUsageCredits({
-            tier: currentTier, inputText: input?.value || '', attachments: pendingAttachments
-        });
+        let estimate;
+        try {
+            estimate = policy.calculateUsageCredits({
+                tier: currentTier, inputText: input?.value || '', attachments: pendingAttachments
+            });
+        } catch (_) {
+            el.textContent = 'Credit estimate unavailable';
+            return;
+        }
         const range = policy.generationRange?.({
             tier: currentTier, thinkingLevel: currentThinkingLevel,
             inputTokens: (estimate.totalTokens || 0) + 1600, attachments: pendingAttachments,
@@ -381,7 +387,7 @@
         }
         if (btn) {
             btn.dataset.locked = String(!allowed);
-            btn.setAttribute('aria-disabled', 'false');
+            btn.setAttribute('aria-disabled', String(!allowed));
             btn.classList.toggle('is-locked', !allowed);
             btn.setAttribute('aria-pressed', String(webSearchEnabled));
             btn.classList.toggle('active', webSearchEnabled);
@@ -6205,8 +6211,14 @@
                 // Preserve the draft for one-tap send after sign-in and
                 // clear the stale signed-in UI (plan/credits/profile).
                 try { sessionStorage.setItem('jevexa_pending_chat_prompt', text || retryPromptText || ''); } catch (_) {}
-                window.JEVEXA_CLEAR_STALE_AUTH?.();
-                const promptMsg = 'Your sign-in session expired. Sign in again — your message is saved and ready to send.';
+                if (window.JEVEXA_LAST_AUTH_FAILURE === 'unavailable') {
+                    window.JEVEXA_CLEAR_AUTH_UI_UNAVAILABLE?.();
+                } else {
+                    window.JEVEXA_CLEAR_STALE_AUTH?.();
+                }
+                const promptMsg = window.JEVEXA_LAST_AUTH_FAILURE === 'unavailable'
+                    ? 'Could not verify your sign-in (connection problem). Your message is saved — reconnect and tap send.'
+                    : 'Your sign-in session expired. Sign in again — your message is saved and ready to send.';
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: promptMsg, retryPrompt: retryPromptText });
                 if (input && text) { input.value = text; resizeChatInput(); }
                 if (typeof window.showToast === 'function') window.showToast(promptMsg);
@@ -7098,7 +7110,13 @@
                     cachedAuthSession = null;
                     try { sessionStorage.setItem('jevexa_pending_chat_prompt', text || retryPromptText || ''); } catch (_) {}
                     const refreshed401 = await window.JEVEXA_REFRESH_SESSION?.().catch(() => null);
-                    if (!refreshed401) window.JEVEXA_CLEAR_STALE_AUTH?.();
+                    if (!refreshed401) {
+                        if (window.JEVEXA_LAST_AUTH_FAILURE === 'unavailable') {
+                            window.JEVEXA_CLEAR_AUTH_UI_UNAVAILABLE?.();
+                        } else {
+                            window.JEVEXA_CLEAR_STALE_AUTH?.();
+                        }
+                    }
                     else { cacheAuthSession(refreshed401); window.JEVEXA_SYNC_CHAT_AUTH?.(refreshed401.user, refreshed401); }
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Session expired.', retryPrompt: retryPromptText });
                     setStatus(error.message || 'Your session expired. Please sign in again.', true);

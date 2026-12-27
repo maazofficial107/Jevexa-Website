@@ -108,7 +108,15 @@ test("M10: one payments default — unset is active only when Polar is configure
   assert.equal(paymentsActive({ JEVEXA_PAYMENTS_ACTIVE: "" }), false);
 });
 
-test("M10: worker legacy activation and /config.js follow the same default", async () => {
+test("M10: worker legacy activation and /config.js follow the same default", async t => {
+  // activation is a fail-closed rate bucket (audit 13).
+  t.mock.method(globalThis, "fetch", async url => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
+    throw new Error("unexpected fetch " + parsed.pathname);
+  });
   const activation = env => worker.fetch(new Request(
     "https://jevexaai.com/api/billing/request-activation", {
       method: "POST",
@@ -145,16 +153,20 @@ test("M12: _headers has one CSP pair + COOP, exact policy, no COEP", () => {
   assert.equal((headers.match(/^\s+Content-Security-Policy-Report-Only:/gm) || []).length, 1);
   assert.equal((headers.match(/Cross-Origin-Opener-Policy: same-origin-allow-popups/g) || []).length, 1);
   assert.doesNotMatch(headers, /Cross-Origin-Embedder-Policy/);
-  // r98j stage 2: script-src/style-src hash-allowlisted, no 'unsafe-inline'
-  // in either; attr directives keep it for handlers/style="" attributes.
-  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com; script-src-attr 'unsafe-inline'; style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
+  // Batch B (audit 12): script-src/style-src hash-allowlisted;
+  // script-src-attr is 'unsafe-hashes' + fixed handler hashes (no
+  // 'unsafe-inline'); style-src-attr keeps it for style="" attributes;
+  // jsDelivr narrowed to the pinned Supabase UMD path.
+  assert.match(headers, /Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@2\.120\.1\/dist\/umd\/supabase\.js https:\/\/challenges\.cloudflare\.com https:\/\/static\.cloudflareinsights\.com; script-src-attr 'unsafe-hashes'( 'sha256-[^']+')+; style-src 'self' 'sha256-[^']+'( 'sha256-[^']+')* https:\/\/fonts\.googleapis\.com; style-src-attr 'unsafe-inline';/);
   assert.doesNotMatch(headers, /cdnjs/);
-  assert.match(headers, /frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests/);
-  // Report-only twin measures stage 3: attr directives 'none'.
+  assert.doesNotMatch(headers, /script-src-attr 'unsafe-inline'/);
+  assert.match(headers, /img-src 'self' data: blob: https:\/\/\*\.supabase\.co;/);
+  assert.match(headers, /Reporting-Endpoints: jevexa-csp="\/api\/csp-report"/);
+  assert.match(headers, /frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; report-to jevexa-csp; report-uri \/api\/csp-report; upgrade-insecure-requests/);
+  // Report-only twin measures removing style="" only.
   const csp = headers.match(/^\s+Content-Security-Policy: (.+)$/m)[1];
   const reportOnly = headers.match(/^\s+Content-Security-Policy-Report-Only: (.+)$/m)[1];
   assert.equal(reportOnly, csp
-    .replace("script-src-attr 'unsafe-inline'", "script-src-attr 'none'")
     .replace("style-src-attr 'unsafe-inline'", "style-src-attr 'none'"));
   // Every HTML route keeps its no-cache rule.
   for (const route of ["/", "/pricing", "/checkout", "/tools/*", "/login",

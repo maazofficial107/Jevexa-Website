@@ -144,6 +144,7 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
   let persistedBody = null;
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = typeof url === "string" ? new URL(url) : new URL(url.url);
     if (u.pathname === "/auth/v1/user") {
       return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "user@jevexaai.com" });
@@ -187,7 +188,9 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
 
   // 3. Support fallback responds accurately in Roman Urdu and uses valid domain email
   const supportMock = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ error: "offline" }, { status: 503 });
+  globalThis.fetch = async (input) => String(input).includes("/rpc/jevexa_rate_limit_check")
+    ? Response.json({ allowed: true })
+    : Response.json({ error: "offline" }, { status: 503 });
   try {
     const urduSupRes = await worker.fetch(new Request("https://jevexaai.com/api/support/ai", {
       method: "POST",

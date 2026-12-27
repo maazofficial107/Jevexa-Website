@@ -22,6 +22,17 @@ import {
   queryD1TelemetrySummary
 } from "./d1-archive.mjs";
 
+// Server-origin-only events (audit 15): a browser client must never be
+// able to record a purchase/upgrade/signup completion — those are only
+// trustworthy from the payment/auth server path. They stay in the
+// allowlist for server-side recording but the public ingest endpoint
+// rejects them from clients.
+export const TELEMETRY_SERVER_ONLY_EVENTS = Object.freeze(new Set([
+  "signup_completed",
+  "upgrade_completed",
+  "purchase_completed"
+]));
+
 export const TELEMETRY_EVENTS = Object.freeze(new Set([
   "page_view",
   "route_impression",
@@ -265,6 +276,9 @@ export async function handleTelemetryIngest(request, env, { config, rpc, read, a
   const siteHost = new URL(siteUrl).hostname;
   const validated = validateTelemetryPayload(parsed.body, request, siteHost);
   if (validated.error) return json({ ok: false, error: validated.error }, 400);
+  if (TELEMETRY_SERVER_ONLY_EVENTS.has(validated.record.event)) {
+    return json({ ok: false, error: "Event is server-recorded only." }, 403);
+  }
 
   const privacySignalRespected = hasPrivacyOptOut(request);
   if (isLikelyBot(request)) {
@@ -351,6 +365,40 @@ export async function handleTelemetryIngest(request, env, { config, rpc, read, a
   }
 }
 
+// Server-origin recording for TELEMETRY_SERVER_ONLY_EVENTS. Only Worker
+// code that has itself verified the underlying fact (e.g. the welcome
+// wallet was provisioned for a brand-new account) may call this; the
+// public ingest endpoint rejects these events from browsers. No PII,
+// no session hash (server events are not tied to a browsing session).
+export async function recordServerTelemetryEvent(env, event, fields = {}, { config, rpc } = {}) {
+  try {
+    if (!isTelemetryEnabled(env)) return { recorded: false, reason: "telemetry_disabled" };
+    if (!TELEMETRY_SERVER_ONLY_EVENTS.has(event)) return { recorded: false, reason: "not_server_event" };
+    const plan = TELEMETRY_ALLOWED_PLANS.has(fields.plan) ? fields.plan : "";
+    const cycle = TELEMETRY_ALLOWED_CYCLES.has(fields.cycle) ? fields.cycle : "";
+    const pack = TELEMETRY_ALLOWED_PACKS.has(fields.pack) ? fields.pack : "";
+    const outcome = TELEMETRY_ALLOWED_OUTCOMES.has(fields.outcome) ? fields.outcome : "success";
+    const record = {
+      day: new Date().toISOString().slice(0, 10),
+      event,
+      path: normalizeTelemetryPath(fields.path || "/"),
+      plan, cycle, pack, outcome,
+      referrer_host: "direct",
+      device_class: "unknown",
+      session_hash: null
+    };
+    if (hasD1Binding(env)) {
+      const d1Res = await logTelemetryToD1(env, record, { flushImmediately: true });
+      if (d1Res.ok) return { recorded: true, backend: "d1" };
+    }
+    const cfg = config(env);
+    const res = await rpc(cfg, "jevexa_telemetry_record", { p: record });
+    return { recorded: Boolean(res?.ok), backend: "supabase" };
+  } catch {
+    return { recorded: false, reason: "storage_unavailable" };
+  }
+}
+
 export async function recordRouteImpression(request, env, pathname, { config, rpc, siteUrl = "https://jevexaai.com" }) {
   if (!isTelemetryEnabled(env)) return;
   if (request.method !== "GET") return;
@@ -403,6 +451,10 @@ const TELEMETRY_TOTAL_KEYS = [
   "checkoutPackRemovals",
   "checkoutSubmits",
   "checkoutRedirects",
+  "checkoutReturned",
+  "signupsCompleted",
+  "upgradesCompleted",
+  "purchasesCompleted",
   "uniqueDailySessions"
 ];
 
@@ -478,10 +530,14 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
       available: true,
       windowDays: days,
       ...summary,
+      // Batch C funnel: totals always carry every funnel key (values only
+      // from the summary/D1 sources; absent sources contribute 0, never
+      // invented data). Supabase RPC keys beyond TELEMETRY_TOTAL_KEYS
+      // (e.g. checkoutReturnedSuccess) pass through via the merge spread.
+      totals: mergeTelemetryTotals(summary?.totals, hasD1Summary ? d1Archive.totals : null),
       ...(hasD1Summary ? {
         backend: "hybrid",
-        supabaseTotals: summary?.totals || {},
-        totals: mergeTelemetryTotals(summary?.totals, d1Archive.totals)
+        supabaseTotals: summary?.totals || {}
       } : {}),
       ...(d1Archive ? { d1Archive } : {}),
       demographics: DEMOGRAPHICS_DISCLOSURE

@@ -36,6 +36,7 @@ test("All eight offers match pricing HTML, shared checkout catalog and authentic
   assert.match(checkout,/JEVEXA_TRUTH\?\.plans/);
   let order;
   t.mock.method(globalThis, "fetch", async (url, options)=>{
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     if(url.endsWith("/auth/v1/user")) return Response.json(user);
     if(url.includes("/rpc/jevexa_polar")) return Response.json({ok:true});
     assert.equal(options.headers["Polar-Version"],"2026-10");
@@ -73,6 +74,7 @@ test("All eight offers match pricing HTML, shared checkout catalog and authentic
 
 test("Polar refuses missing auth, kill switch, staging, absent keys, unsupported plans and price drift",async t=>{
   t.mock.method(globalThis,"fetch",async url=>{
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     if(url.endsWith("/auth/v1/user"))return Response.json(user);
     return Response.json({items:products.slice(1)});
   });
@@ -112,6 +114,7 @@ const rawEvent=(type,data)=>JSON.stringify({api_version:"2026-10",timestamp:new 
 test("Raw-byte verification, replay window, lifecycle normalization and retry-safe delivery identifiers",async t=>{
   const calls=[];
   t.mock.method(globalThis,"fetch",async (url,init)=>{
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     assert.ok(url.endsWith("/rpc/jevexa_polar"));
     const {p}=JSON.parse(init.body);
     calls.push(p);
@@ -205,6 +208,7 @@ test("Boost checkout validates its own one-time price and never submits a subscr
   let product, checkout, claim;
   const headers = {Authorization:"Bearer fixture"};
   t.mock.method(globalThis, "fetch", async (url,init) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     if (url.endsWith("/auth/v1/user")) return Response.json(user);
     if (url.endsWith("/products/" + product.id)) return Response.json(product);
     const body = JSON.parse(init.body);
@@ -243,6 +247,7 @@ test("Verified pack orders keep stable event and order IDs across retries and re
   const config = {...env,POLAR_PRODUCT_PACK_MINI:id};
   const calls = [];
   t.mock.method(globalThis,"fetch",async (url,init)=>{
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     assert.ok(url.endsWith("/rpc/jevexa_boost"));
     calls.push(JSON.parse(init.body).p);
     return Response.json({ok:true});
@@ -271,6 +276,7 @@ test("Boost balances cannot elevate a Free or Lite wallet before reservation", a
   let plan;
   const unexpected = [];
   t.mock.method(globalThis,"fetch",async url=>{
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     if (url.endsWith("/auth/v1/user")) return Response.json(user);
     if (url.includes("/user_credits?")) return Response.json([{plan,balance:5500,monthly_credits:0,topup_credits:5500}]);
     unexpected.push(url);

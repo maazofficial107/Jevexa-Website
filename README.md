@@ -15,12 +15,11 @@ Polar checkout, webhook verification and credit cycles are documented in [Polar 
 - Reduced blur intensity for better frame rates
 - Prefers-reduced-motion support
 
-### Luxury Visual Design
-- Dark neon theme (purple / cyan / magenta / gold)
-- Glassmorphism cards
-- Animated mesh background + AI orb
-- Smooth hover & micro-interactions
-- Premium preloader
+### Visual Design
+- Clean, professional dark theme with a single accent colour
+- Calm neutral surfaces (no gradients/glow/pill-everything in the chatbot)
+- ChatGPT-like chat layout: slim sidebar, single-line composer
+- Smooth hover & micro-interactions, reduced-motion respected
 
 ### AI Tool Suite
 The studio includes ten workspaces. Some operations require a signed-in account, credits, or configured services.

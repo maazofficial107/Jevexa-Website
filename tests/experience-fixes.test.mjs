@@ -142,6 +142,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
     const reqId = crypto.randomUUID();
     const origFetch = globalThis.fetch;
     globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
       const u = typeof url === "string" ? new URL(url) : new URL(url.url);
       if (u.pathname === "/auth/v1/user") {
         return Response.json({ id: authUserId, email: "pro@jevexaai.com" });
@@ -222,6 +223,7 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
   // Verify Support AI handles Roman Urdu pricing query cleanly with exact platform facts
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = typeof url === "string" ? new URL(url) : new URL(url.url);
     if (u.hostname === "generativelanguage.googleapis.com") {
       const b = JSON.parse(init.body);

@@ -1210,36 +1210,123 @@ async function fetchSessionWithTimeoutAndRetry({ timeoutMs = 4000, maxRetries = 
     return { data: { session: null }, error: lastError };
 }
 window.JEVEXA_GET_SESSION = fetchSessionWithTimeoutAndRetry;
+
+// Batch B (audit 9/10): session expiry validation + expired-vs-
+// unavailable distinction. Optimistic signed-in UI may only be restored
+// from a persisted cache younger than 7 days, or a stored Supabase
+// session whose access token expired at most 30 days ago WITH a
+// refresh token present (verification then decides). Anything older,
+// timestamp-less, or expired-without-refresh is stale and cleared —
+// never rendered as signed-in at any age.
+const PERSISTED_SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const STORED_SESSION_MAX_STALE_MS = 30 * 24 * 60 * 60 * 1000;
+window.JEVEXA_LAST_AUTH_FAILURE = null; // 'expired' | 'unavailable' | null
+
+function classifyAuthFailure(error) {
+    const status = Number(error?.status) || 0;
+    const text = [error?.code, error?.name, error?.message]
+        .filter(Boolean).join(' ').toLowerCase();
+    if (status === 400 || status === 401 || status === 403
+        || /invalid_grant|refresh_token|session_not_found|invalid.*token|token.*expired|jwt expired/.test(text)) {
+        return 'expired';
+    }
+    return 'unavailable'; // network, timeout, 429, 5xx: auth service unreachable
+}
+window.JEVEXA_CLASSIFY_AUTH_FAILURE = classifyAuthFailure;
+
+function storedSessionExpiryMs(sess) {
+    if (Number.isFinite(Number(sess?.expires_at)) && Number(sess.expires_at) > 0) {
+        return Number(sess.expires_at) * 1000;
+    }
+    const token = sess?.access_token;
+    if (typeof token === 'string') {
+        const parts = token.split('.');
+        if (parts.length === 3) {
+            try {
+                const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+                if (Number.isFinite(Number(payload?.exp))) return Number(payload.exp) * 1000;
+            } catch (_) {}
+        }
+    }
+    return null;
+}
+
 // r98p session root-cause fix: silent refresh using the STORED refresh
 // token (refreshSession() with no argument fails when the SDK in-memory
 // session was already dropped, which left stale signed-in UI + Failed).
-window.JEVEXA_REFRESH_SESSION = async function refreshStoredSession() {
-    const client = createSupabaseClientInstance();
-    if (!client?.auth?.refreshSession) return null;
-    let refreshToken = null;
-    try {
-        const storageKey = client.auth.storageKey ||
-            'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token';
-        const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-        refreshToken = saved?.refresh_token || saved?.currentSession?.refresh_token || null;
-    } catch (_) {}
-    try {
-        const call = refreshToken
-            ? client.auth.refreshSession({ refresh_token: refreshToken })
-            : client.auth.refreshSession();
-        const { data, error } = await withTimeout(call, 8000, 'Session refresh timed out');
-        if (!error && data?.session?.access_token) {
-            applyAuthState(data.session.user);
-            return data.session;
+// Batch B: single-flight (parallel callers share one refresh, so the
+// rotating refresh token is never raced), a revision guard (a refresh
+// resolving after logout/sign-in change is discarded), and failure
+// classification — a definitively invalid refresh clears stale auth,
+// a network/timeout failure keeps the stored session for retry and
+// only reports 'unavailable'.
+let refreshInFlightPromise = null;
+window.JEVEXA_REFRESH_SESSION = function refreshStoredSession() {
+    if (refreshInFlightPromise) return refreshInFlightPromise;
+    refreshInFlightPromise = (async () => {
+        const client = createSupabaseClientInstance();
+        if (!client?.auth?.refreshSession) {
+            window.JEVEXA_LAST_AUTH_FAILURE = 'unavailable';
+            return null;
         }
-    } catch (_) {}
-    return null;
+        const startRevision = authStateRevision;
+        let refreshToken = null;
+        try {
+            const storageKey = client.auth.storageKey ||
+                'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token';
+            const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+            refreshToken = saved?.refresh_token || saved?.currentSession?.refresh_token || null;
+        } catch (_) {}
+        try {
+            const call = refreshToken
+                ? client.auth.refreshSession({ refresh_token: refreshToken })
+                : client.auth.refreshSession();
+            const { data, error } = await withTimeout(call, 8000, 'Session refresh timed out');
+            if (logoutInFlightPromise || authStateRevision !== startRevision) {
+                return null; // superseded by logout / newer auth state
+            }
+            if (!error && data?.session?.access_token) {
+                window.JEVEXA_LAST_AUTH_FAILURE = null;
+                applyAuthState(data.session.user);
+                return data.session;
+            }
+            window.JEVEXA_LAST_AUTH_FAILURE = classifyAuthFailure(error);
+            if (window.JEVEXA_LAST_AUTH_FAILURE === 'expired') {
+                window.JEVEXA_CLEAR_STALE_AUTH();
+            }
+        } catch (err) {
+            if (!logoutInFlightPromise && authStateRevision === startRevision) {
+                window.JEVEXA_LAST_AUTH_FAILURE = classifyAuthFailure(err);
+                if (window.JEVEXA_LAST_AUTH_FAILURE === 'expired') {
+                    window.JEVEXA_CLEAR_STALE_AUTH();
+                }
+            }
+        }
+        return null;
+    })().finally(() => { refreshInFlightPromise = null; });
+    return refreshInFlightPromise;
 };
 window.JEVEXA_CLEAR_STALE_AUTH = function clearStaleAuth() {
     authStateRevision += 1;
     clearAllPersistedAuthCaches();
     applyAuthState(null);
     resetPostLogoutUi();
+};
+// Auth service unreachable: clear the optimistic signed-in UI (never
+// leave stale signed-in chrome) but keep the stored refresh token so
+// a later retry can restore the session without re-login.
+window.JEVEXA_CLEAR_AUTH_UI_UNAVAILABLE = function clearAuthUiUnavailable() {
+    authStateRevision += 1;
+    applyAuthState(null, { preserveStoredSession: true });
+    resetPostLogoutUi();
+    const retry = () => { void window.JEVEXA_REFRESH_SESSION(); };
+    window.addEventListener('online', retry, { once: true });
+    document.addEventListener('visibilitychange', function onVisible() {
+        if (document.visibilityState === 'visible') {
+            document.removeEventListener('visibilitychange', onVisible);
+            retry();
+        }
+    });
 };
 
 /**
@@ -1547,11 +1634,21 @@ const initialAuthUrlState = (() => {
 })();
 
 function getPersistedSession() {
+    const now = Date.now();
     try {
         const cached = localStorage.getItem('jevexa_persisted_session');
         if (cached) {
             const parsed = JSON.parse(cached);
-            if (parsed?.user?.id) return parsed;
+            const ts = Number(parsed?.timestamp) || 0;
+            const age = now - ts;
+            if (parsed?.user?.id && ts > 0 && age >= -60_000
+                && age < PERSISTED_SESSION_MAX_AGE_MS) {
+                return parsed;
+            }
+            if (parsed?.user?.id) {
+                // Stale/timestamp-less cache: never render signed-in.
+                try { localStorage.removeItem('jevexa_persisted_session'); } catch (_) {}
+            }
         }
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
@@ -1559,10 +1656,23 @@ function getPersistedSession() {
                 const val = localStorage.getItem(key);
                 if (val) {
                     const parsed = JSON.parse(val);
-                    const user = parsed?.user || parsed?.currentSession?.user;
-                    if (user?.id) {
-                        return { user, session: parsed?.currentSession || parsed };
+                    const sess = parsed?.currentSession || parsed;
+                    const user = sess?.user;
+                    if (!user?.id) continue;
+                    const expiryMs = storedSessionExpiryMs(sess);
+                    const hasRefresh = Boolean(sess?.refresh_token);
+                    if (expiryMs !== null && expiryMs <= now) {
+                        // Expired access token: optimistic UI only when a
+                        // refresh token exists and expiry is recent;
+                        // verification/refresh then decides for real.
+                        if (!hasRefresh || now - expiryMs > STORED_SESSION_MAX_STALE_MS) {
+                            try { localStorage.removeItem(key); } catch (_) {}
+                            continue;
+                        }
+                        return { user, session: sess, needsRefresh: true };
                     }
+                    if (expiryMs === null && !hasRefresh) continue;
+                    return { user, session: sess };
                 }
             }
         }
@@ -2272,7 +2382,8 @@ async function createAccountWithEmail() {
             return;
         }
 
-        try { window.JEVEXA_TELEMETRY?.track('signup_completed', { plan: 'free', outcome: 'success' }); } catch (_) {}
+        // signup_completed is server-recorded only (audit 15): the Worker
+        // records it when the welcome wallet is first provisioned.
         // When email confirmation is enabled, Supabase normally returns a user
         // with no active session until the email is verified.
         if (data?.session) {
@@ -3774,7 +3885,7 @@ function openSettingsView(user) {
     }
 }
 
-function clearAllPersistedAuthCaches() {
+function clearAllPersistedAuthCaches(preserveStoredSession = false) {
     try {
         localStorage.removeItem('jevexa_persisted_plan');
         localStorage.removeItem('jevexa_persisted_session');
@@ -3788,10 +3899,12 @@ function clearAllPersistedAuthCaches() {
         localStorage.removeItem('jevexa_social_calendar_cache');
         sessionStorage.removeItem('jevexa_crm_contacts_cache');
         sessionStorage.removeItem('jevexa_outreach_sequences_cache');
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-            const k = localStorage.key(i);
-            if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
-                localStorage.removeItem(k);
+        if (!preserveStoredSession) {
+            for (let i = localStorage.length - 1; i >= 0; i--) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+                    localStorage.removeItem(k);
+                }
             }
         }
         document.documentElement.classList.remove('jevexa-authenticated-pending');
@@ -4000,15 +4113,25 @@ function syncAuthNavigation(user) {
 
 window.JEVEXA_WORKSPACE_OWNER = () => currentUser?.id || 'guest';
 
-function applyAuthState(user) {
+function applyAuthState(user, options = {}) {
     currentUser = user || null;
     const revision = ++authStateRevision;
     if (currentUser) {
         try {
-            localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: currentUser, timestamp: Date.now() }));
+            // Minimal persisted profile (audit 10 mitigation): id/email/
+            // display name only — never the full auth user object.
+            const minimalUser = {
+                id: currentUser.id,
+                email: currentUser.email || '',
+                user_metadata: {
+                    full_name: currentUser.user_metadata?.full_name || '',
+                    name: currentUser.user_metadata?.name || ''
+                }
+            };
+            localStorage.setItem('jevexa_persisted_session', JSON.stringify({ user: minimalUser, timestamp: Date.now() }));
         } catch (_) {}
     } else {
-        clearAllPersistedAuthCaches();
+        clearAllPersistedAuthCaches(options.preserveStoredSession === true);
     }
     syncAuthNavigation(currentUser);
 
@@ -4067,22 +4190,48 @@ if (document.readyState === 'loading') {
 
 if (supabaseClient) {
     const initialCheckRevision = authStateRevision;
-    fetchSessionWithTimeoutAndRetry({ timeoutMs: 4000, maxRetries: 2 }).then(({ data, error }) => {
+    fetchSessionWithTimeoutAndRetry({ timeoutMs: 4000, maxRetries: 2 }).then(async ({ data, error }) => {
         if (authStateRevision !== initialCheckRevision || logoutInFlightPromise) {
             return;
         }
         if (!error && data?.session?.user) {
+            window.JEVEXA_LAST_AUTH_FAILURE = null;
             applyAuthState(data.session.user);
             if (resumePolarCheckout()) return;
             if ((initialAuthUrlState.hasRecovery || window.location.pathname === '/reset-password') && authViewMode !== 'recovery') {
                 openPasswordRecoveryView();
             }
-        } else if (!error && !data?.session && (earlyPersistedAuth?.user || currentUser)) {
+            return;
+        }
+        if (!earlyPersistedAuth?.user && !currentUser) return;
+        if (!error && !data?.session) {
             // Verified explicitly no active session on this device
+            window.JEVEXA_LAST_AUTH_FAILURE = 'expired';
             applyAuthState(null);
+            return;
+        }
+        // Error/timeout (audit 9): never leave stale signed-in UI.
+        // One silent refresh decides: success restores, a definitively
+        // invalid refresh clears everything, and an unreachable auth
+        // service clears the UI while keeping the stored session for
+        // an online/visibility retry (auth_unavailable, not expired).
+        const refreshed = await window.JEVEXA_REFRESH_SESSION();
+        if (refreshed?.access_token || logoutInFlightPromise) return;
+        if (window.JEVEXA_LAST_AUTH_FAILURE === 'expired') {
+            window.JEVEXA_CLEAR_STALE_AUTH();
+        } else if (currentUser) {
+            window.JEVEXA_CLEAR_AUTH_UI_UNAVAILABLE();
         }
     }).catch(err => {
         console.warn('Initial session restore notice:', err);
+        if (currentUser && !logoutInFlightPromise) {
+            window.JEVEXA_LAST_AUTH_FAILURE = classifyAuthFailure(err);
+            if (window.JEVEXA_LAST_AUTH_FAILURE === 'expired') {
+                window.JEVEXA_CLEAR_STALE_AUTH();
+            } else {
+                window.JEVEXA_CLEAR_AUTH_UI_UNAVAILABLE();
+            }
+        }
     });
     supabaseClient.auth.onAuthStateChange((event, session) => {
         if (logoutInFlightPromise && event !== 'SIGNED_OUT') {
@@ -4631,28 +4780,35 @@ function setupCounterObserver() {
     });
 }
 
-// Pricing Toggle — prices are configured once and annual equivalents are derived.
+// Pricing Toggle — Batch C single-source: plan prices/credits and the PKR
+// estimate rate come from window.JEVEXA_TRUTH (generated at build from
+// studio-truth.mjs, loaded before this script). Static HTML values are the
+// no-JS/SEO fallback only and are drift-tested against studio-truth; if the
+// truth script ever fails, the static values stay untouched (no invented
+// numbers, no blanking).
 // [r98:annual-pricing:start]
+const JEVEXA_TRUTH_PLANS = window.JEVEXA_TRUTH?.plans || {};
+const truthPlanFor = (cardKey) => JEVEXA_TRUTH_PLANS[{ starter: 'lite', business: 'max' }[cardKey] || cardKey] || null;
 const PRICING_CONFIG = Object.freeze({
-    annualDiscountRate: 0.2,
-    plans: Object.freeze({
-        starter: Object.freeze({ monthlyPrice: 5, annualPrice: 48, annualEligible: true }),
-        pro: Object.freeze({ monthlyPrice: 15, annualPrice: 144, annualEligible: true }),
-        business: Object.freeze({ monthlyPrice: 29, annualPrice: 278, annualEligible: true }),
-        ultra: Object.freeze({ monthlyPrice: 49, annualPrice: 470, annualEligible: true })
-    })
+    annualDiscountRate: Number.isFinite(window.JEVEXA_TRUTH?.annualDiscountRate) ? window.JEVEXA_TRUTH.annualDiscountRate : 0.2,
+    plans: Object.freeze(Object.fromEntries(
+        ['starter', 'pro', 'business', 'ultra']
+            .map(cardKey => [cardKey, truthPlanFor(cardKey)])
+            .filter(([, plan]) => plan && Number.isFinite(plan.monthlyPrice) && Number.isFinite(plan.annualPrice))
+            .map(([cardKey, plan]) => [cardKey, Object.freeze({
+                monthlyPrice: plan.monthlyPrice,
+                annualPrice: plan.annualPrice,
+                annualEligible: true,
+                monthlyCredits: plan.monthlyCredits,
+                name: plan.name
+            })])
+    ))
 });
 
-// M13: if annualPrice ever goes missing, fall back to the exact truth
-// annual values ($48/$144/$278/$470), never monthly*12*0.8 cents
-// ($278.40/$470.40). No price change — dormant-path correction only.
-const JEVEXA_ANNUAL_TRUTH = Object.freeze({
-    starter: 48, lite: 48, pro: 144, business: 278, max: 278, ultra: 470
-});
 function annualTotalFor(planKey, plan) {
     if (Number.isFinite(plan?.annualPrice)) return plan.annualPrice;
-    const truth = JEVEXA_ANNUAL_TRUTH[String(planKey || '').toLowerCase()];
-    if (Number.isFinite(truth)) return truth;
+    const truth = truthPlanFor(String(planKey || '').toLowerCase());
+    if (Number.isFinite(truth?.annualPrice)) return truth.annualPrice;
     return Math.round(Number(plan?.monthlyPrice || 0) * 12 * (1 - PRICING_CONFIG.annualDiscountRate));
 }
 window.JEVEXA_ANNUAL_TOTAL = annualTotalFor;
@@ -4671,7 +4827,7 @@ const formatPackagePrice = (value, showCents = false) => {
     return packagePriceFormatters[1].format(num);
 };
 
-const PKR_REFERENCE_RATE = 280;
+const PKR_REFERENCE_RATE = Number(window.JEVEXA_TRUTH?.pkrPerUsd) || 0;
 
 function formatPkrEstimate(usdAmount) {
     const val = Math.round(Number(usdAmount || 0) * PKR_REFERENCE_RATE);
@@ -4700,10 +4856,19 @@ function initializePackagePricing() {
         amount.textContent = formatPackagePrice(plan.monthlyPrice);
         period.dataset.monthlyLabel = plan.annualEligible ? 'per month' : 'per plan';
         period.dataset.yearlyLabel = plan.annualEligible ? 'per year, billed yearly' : 'per plan';
-        if (pkrNote && plan.monthlyPrice > 0) {
-            pkrNote.dataset.monthlyPkr = `${formatPkrEstimate(plan.monthlyPrice)}/mo (~280 PKR/USD)`;
-            pkrNote.dataset.yearlyPkr = `${formatPkrEstimate(annualTotal)} billed annually (~280 PKR/USD)`;
+        if (pkrNote && plan.monthlyPrice > 0 && PKR_REFERENCE_RATE > 0) {
+            pkrNote.dataset.monthlyPkr = `${formatPkrEstimate(plan.monthlyPrice)}/mo (~${PKR_REFERENCE_RATE} PKR/USD)`;
+            pkrNote.dataset.yearlyPkr = `${formatPkrEstimate(annualTotal)} billed annually (~${PKR_REFERENCE_RATE} PKR/USD)`;
             pkrNote.textContent = pkrNote.dataset.monthlyPkr;
+        }
+        const creditsEl = card.querySelector('[data-plan-credits]');
+        if (creditsEl && Number.isFinite(plan.monthlyCredits)) {
+            creditsEl.textContent = `${plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly (${(plan.monthlyCredits * 12).toLocaleString('en-US')} over a year)`;
+        }
+        const checkoutLink = card.querySelector('[data-checkout-plan-link]');
+        if (checkoutLink && plan.name) {
+            checkoutLink.textContent = `Choose ${plan.name} — $${formatPackagePrice(plan.monthlyPrice)}/mo`;
+            checkoutLink.setAttribute('aria-label', `Choose ${plan.name} plan, $${formatPackagePrice(plan.monthlyPrice)}/mo monthly, or annual billing at checkout`);
         }
         if (!plan.annualEligible) return;
         if (!original || !annualNote) {
@@ -4712,14 +4877,27 @@ function initializePackagePricing() {
         }
         original.textContent = `$${formatPackagePrice(plan.monthlyPrice)} / mo`;
         original.hidden = true;
-        annualNote.textContent = `≈ $${formatPackagePrice(annualEquivalent, true)}/mo equivalent · ${formatPkrEstimate(annualTotal)} billed yearly`;
+        annualNote.textContent = PKR_REFERENCE_RATE > 0
+            ? `≈ $${formatPackagePrice(annualEquivalent, true)}/mo equivalent · ${formatPkrEstimate(annualTotal)} billed yearly`
+            : `≈ $${formatPackagePrice(annualEquivalent, true)}/mo equivalent billed yearly`;
         annualNote.hidden = true;
         const badge20 = card.querySelector('[data-badge-20-off]');
         if (badge20) badge20.hidden = true;
         const discountTag = card.querySelector('[data-annual-discount]');
-        if (discountTag) {
-            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr · ${({starter:'1,000',pro:'3,500',business:'7,500',ultra:'15,000'})[planName] || ''} credits/month, reset monthly — not granted upfront)`;
+        if (discountTag && Number.isFinite(plan.monthlyCredits)) {
+            discountTag.textContent = `Save ${formatPackagePrice(PRICING_CONFIG.annualDiscountRate * 100)}% with annual billing ($${formatPackagePrice(annualTotal, true)}/yr · ${plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly — not granted upfront)`;
         }
+    });
+    // Boost packs hydrate from the same truth; static fallback unchanged.
+    const packs = window.JEVEXA_TRUTH?.packs || {};
+    document.querySelectorAll('[data-boost]').forEach(link => {
+        const pack = packs[link.dataset.boost];
+        if (!pack) return;
+        const price = pack.cents / 100;
+        link.textContent = `$${formatPackagePrice(price)} · Buy once`;
+        link.setAttribute('aria-label', `Buy ${pack.name} for $${formatPackagePrice(price)} one-time`);
+        const creditsEl = link.closest('.boost-card')?.querySelector('p strong');
+        if (creditsEl) creditsEl.textContent = pack.credits.toLocaleString('en-US');
     });
 }
 
@@ -4777,7 +4955,8 @@ function syncPricingDisplay() {
         const badge20 = card.querySelector('[data-badge-20-off]');
         const pkrNote = card.querySelector('[data-pkr-estimate]');
         if (pkrNote) {
-            pkrNote.textContent = yearly ? (pkrNote.dataset.yearlyPkr || '') : (pkrNote.dataset.monthlyPkr || '');
+            const nextPkr = yearly ? pkrNote.dataset.yearlyPkr : pkrNote.dataset.monthlyPkr;
+            if (nextPkr) pkrNote.textContent = nextPkr;
         }
         if (!plan || !original || !annualNote) return;
         const showAnnual = yearly && Boolean(plan.annualEligible);
@@ -5590,6 +5769,7 @@ const JEVEXA_PLANS = {
         } catch (_) {}
         const planMeta = JEVEXA_PLANS[planKey] || { name: 'Pro' };
         const priceCfg = PRICING_CONFIG.plans[planKey] || PRICING_CONFIG.plans.pro;
+        if (!priceCfg) { window.location.assign(`/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${billingParam}`); return; }
         const unitMonthly = priceCfg.monthlyPrice;
         const displayTotal = cycle === 'yearly'
             ? annualTotalFor(planKey, priceCfg)

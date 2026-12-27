@@ -823,7 +823,7 @@ test("signed-in navigation hides login/signup CTAs and restores them after logou
   assert.match(script, /function handleAuthNavigation\(event\)[\s\S]*?if \(currentUser\)[\s\S]*?return/);
   assert.match(script, /function handleAuthNavigation\(event\)\s*\{\s*if \(currentUser\)\s*\{\s*event\.preventDefault\(\);\s*event\.stopImmediatePropagation\(\);\s*return;/);
   assert.match(script, /function renderUserAccount\(user\)[\s\S]*?document\.querySelector\('\.nav-actions'\)/);
-  assert.match(script, /function applyAuthState\(user\)[\s\S]*?if \(currentUser\) renderUserAccount\(currentUser\);\s*else removeUserAccountUI\(\);/);
+  assert.match(script, /function applyAuthState\(user, options = \{\}\)[\s\S]*?if \(currentUser\) renderUserAccount\(currentUser\);\s*else removeUserAccountUI\(\);/);
 });
 
 test("the first-party chatbot remains enabled without a second Botpress widget", async () => {
@@ -1408,7 +1408,7 @@ test("admin contacts are read through the service-role Worker route only", async
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
     assert.deepEqual((await response.json()).contacts, contacts);
-    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls.length, 3); // auth + admin rate limit + contacts
   } finally {
     mock.restore();
   }
@@ -1475,7 +1475,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(html, /data-original-monthly/);
   assert.match(html, /data-annual-price/);
   assert.match(html, /Subscriptions renew automatically until canceled/);
-  assert.match(script, /monthlyPrice: 49, annualPrice: 470, annualEligible: true/);
+  assert.match(script, /JEVEXA_TRUTH\?\.plans/); // Batch C: prices derive from studio-truth, drift-tested
   assert.match(html, /Start free with 100 credits/);
   assert.match(html, /src="\/?assets\/logo\.svg" alt="JEVEXA AI"/);
   assert.match(html, /staticPreviewNotice/);
@@ -1651,7 +1651,7 @@ test("Turnstile rejects invalid chat proofs and outages before any reservation o
       }), token === "missing-secret" ? { ...challengeEnv, TURNSTILE_SECRET_KEY: "" } : challengeEnv);
       assert.equal(response.status, expected);
     }
-    const checks = mock.calls.filter(({url}) => url.pathname !== "/auth/v1/user");
+    const checks = mock.calls.filter(({url}) => url.hostname === "challenges.cloudflare.com");
     assert.equal(checks.length, 5);
     assert.ok(checks.every(({url}) => url.href === "https://challenges.cloudflare.com/turnstile/v0/siteverify"));
   } finally {
@@ -2117,22 +2117,21 @@ test("displayed package prices and credits match server-owned billing rules", as
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
   const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
   const plans = Object.values(PLANS_TRUTH).filter(p => p.monthlyPrice).map(p => [null, p.dbKey, p.name, p.monthlyPrice, p.monthlyCredits]);
-  const frontendPlans = [...script.matchAll(
-    /(\w+): Object\.freeze\(\{ monthlyPrice: (\d+), annualPrice: (\d+(?:\.\d+)?), annualEligible: (true|false) \}\)/g
-  )];
+  // Batch C: frontend pricing derives from JEVEXA_TRUTH (studio-truth)
+  // instead of duplicating plan literals; static HTML fallback values are
+  // drift-checked against PLANS_TRUTH below and in batch-c-frontend tests.
   assert.equal(plans.length, 4);
-  assert.equal(frontendPlans.length, 4);
-  assert.match(script, /annualDiscountRate: 0\.2/);
+  assert.match(script, /JEVEXA_TRUTH\?\.plans/);
+  assert.match(script, /monthlyPrice: plan\.monthlyPrice/);
+  assert.match(script, /annualPrice: plan\.annualPrice/);
+  assert.match(script, /annualDiscountRate/);
   assert.match(script, /Number\.isFinite\(plan\?\.annualPrice\)/); // r98 annualTotalFor truth fallback
   assert.match(workerSource, /const ANNUAL_PACKAGE_DISCOUNT = 0\.2/);
   assert.match(workerSource, /getAnnualPackagePrice\(plan\)/);
-  plans.forEach(([, planKey, , monthlyPrice, monthlyCredits]) => {
-    const frontendPlan = frontendPlans.find(([, key]) => key === planKey);
+  plans.forEach(([, planKey, planName, monthlyPrice, monthlyCredits]) => {
     const truthPlan = Object.values(PLANS_TRUTH).find((p) => p.dbKey === planKey);
-    assert.ok(frontendPlan, `${planKey} frontend pricing config`);
-    assert.equal(Number(frontendPlan[2]), Number(monthlyPrice), `${planKey} monthly amount`);
-    assert.equal(Number(frontendPlan[3]), Number(truthPlan.annualPrice), `${planKey} annual amount matches studio truth`);
-    assert.equal(frontendPlan[4], "true", `${planKey} annual pricing is enabled`);
+    assert.ok(html.includes(`Choose ${planName} — $${monthlyPrice}/mo`), `${planKey} static monthly amount`);
+    assert.ok(html.includes(`$${truthPlan.annualPrice}/yr`), `${planKey} static annual amount matches studio truth`);
     assert.ok(html.includes(`data-pricing-plan="${planKey}"`), `${planKey} pricing card`);
     const monthlyCreditText = `${Number(monthlyCredits).toLocaleString()} credits/month, reset monthly (${Number(monthlyCredits * 12).toLocaleString()} over a year)`;
     assert.ok(html.includes(monthlyCreditText), `${planKey} credit package amounts`);
@@ -2157,7 +2156,8 @@ test("mobile navigation keeps Get Started visible and both auth actions in the m
   assert.match(html, /data-auth-action="login">Login<\/a>/);
   assert.match(html, /data-auth-action="signup">Get Started<\/a>/);
   assert.match(html, /aria-controls="navLinks"/);
-  assert.match(html, /class="btn btn-primary btn-magnetic" data-auth-action="signup"/);
+  assert.match(html, /class="btn btn-primary btn-magnetic" data-hero-guest-cta/); // Batch C: guest CTA primary
+  assert.match(html, /class="btn btn-secondary btn-hero-explore" data-auth-action="signup"/);
   assert.match(css, /\.nav-cta-group \.btn-nav\s*\{[\s\S]*?display:\s*inline-flex/);
   assert.doesNotMatch(css, /\.nav-cta-group\s*\{\s*display:\s*none/);
   assert.doesNotMatch(css, /\.btn-nav\s*\{\s*display:\s*none/);
@@ -2174,7 +2174,7 @@ test("authentication navigation resets login mode and clears guest UI after sign
   assert.match(script, /function openAuthModal\(mode = 'login'\)\s*\{\s*if \(currentUser\) \{\s*closeLogin\(\);\s*return;\s*\}\s*const targetMode = mode === 'signup';\s*isSignupMode = targetMode;/);
   assert.match(script, /function syncAuthNavigation\(user\)[\s\S]*?entry\.hidden = signedIn;[\s\S]*?entry\.style\.setProperty\('display', 'none', 'important'\);[\s\S]*?entry\.style\.setProperty\('pointer-events', 'none', 'important'\);/);
   assert.match(script, /if \(creditsCount && !signedIn\) creditsCount\.textContent = '—';/);
-  assert.match(script, /function applyAuthState\(user\)[\s\S]*?if \(currentUser\) renderUserAccount\(currentUser\);\s*else removeUserAccountUI\(\);/);
+  assert.match(script, /function applyAuthState\(user, options = \{\}\)[\s\S]*?if \(currentUser\) renderUserAccount\(currentUser\);\s*else removeUserAccountUI\(\);/);
   assert.match(script, /revision !== authStateRevision \|\| currentUser\?\.id !== user\.id/);
   assert.doesNotMatch(script, /JEVEXA Protected CTA System/);
 });
@@ -2483,7 +2483,7 @@ test("Ultra plan includes 20% annual discount and progressive feature hierarchy"
   assert.match(html, /data-pricing-plan="ultra"[\s\S]*?data-annual-discount/);
   assert.match(html, /15,000 credits\/month, reset monthly \(180,000 over a year\)/);
   assert.match(html, /Jevexa Ultra \(8\.0x\) with Maximum reasoning/);
-  assert.match(script, /ultra:\s*Object\.freeze\(\{\s*monthlyPrice:\s*49,\s*annualPrice:\s*470,\s*annualEligible:\s*true\s*\}\)/);
+  assert.match(script, /JEVEXA_TRUTH\?\.plans/); // Batch C single-source pricing
   assert.match(script, /ultra:\s*\{\s*name:\s*'Ultra'\s*\}/);
 });
 
@@ -3975,6 +3975,9 @@ test("stability: primary provider timeout and 500 triggers instant multi-provide
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (url.pathname === "/auth/v1/user") {
       return Response.json({ id: userId });
     }
@@ -4037,6 +4040,9 @@ test("stability: coding prompt fetchWithRetry succeeds cleanly under Jevexa Lite
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (url.pathname === "/auth/v1/user") {
       return Response.json({ id: userId });
     }
@@ -4111,6 +4117,9 @@ test("stability: Content Generation succeeds cleanly and fails over seamlessly t
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (url.pathname === "/auth/v1/user") {
       return Response.json({ id: userId });
     }
@@ -4218,6 +4227,9 @@ test("P1 money: chatbot unconfirmed settlement withholds output until paid", asy
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (url.pathname === "/auth/v1/user") {
       return Response.json({ id: userId });
     }
@@ -4272,6 +4284,9 @@ test("P1 money: content unconfirmed settlement withholds output until paid", asy
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (url.pathname === "/auth/v1/user") {
       return Response.json({ id: userId });
     }
@@ -4327,6 +4342,9 @@ test("stability: support ticket saves safely to Supabase with 201 even when Rese
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (url.pathname === "/rest/v1/support_tickets") {
       ticketSaved = true;
       assert.equal(options.method, "POST");
@@ -4381,6 +4399,9 @@ test("upgrade 1: rapid chatbot requests with Groq timeout fail over seamlessly t
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 100 }]);
     if (url.pathname === "/rest/v1/jevexa_service_pricing") {
@@ -4441,6 +4462,9 @@ test("upgrade 1: content generation rapid requests with Groq 429 rate limit fail
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
+      return Response.json({ allowed: true });
+    }
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
     if (url.pathname === "/rest/v1/jevexa_service_pricing") {
@@ -4847,7 +4871,8 @@ test("token-weighted credits: formula, multipliers, attachments, and fallback to
   assert.equal(calculateUsageCredits({totalTokens: 200, thinkingTokens: 100}).credits, 0.2);
   const actions = {totalTokens: 50, searches: 2, generatedImages: 1,
     attachments: [{type: "image/png"}, {type:"application/pdf"}, {type:"application/zip"}]};
-  assert.equal(calculateUsageCredits(actions).credits, 10.05);
+  // 0.05 tokens + 4 search + 12 generated-image floor + 4 attachments
+  assert.equal(calculateUsageCredits(actions).credits, 20.05);
   assert.equal(calculateUsageCredits({...actions, executed: false}).credits, 0);
 });
 
@@ -5331,8 +5356,9 @@ test("Fix 3: Pricing toggle applies canonical Polar annual totals (Lite $5->$4, 
   assert.match(stylesCss, /\.toggle-label\s*\{[\s\S]*?cursor:\s*pointer;[\s\S]*?user-select:\s*none;/);
   assert.match(stylesCss, /\.save-badge\s*\{[\s\S]*?pointer-events:\s*none;/);
 
-  // Script has discount rate 0.2
-  assert.match(scriptJs, /annualDiscountRate:\s*0\.2/);
+  // Discount rate comes from studio-truth (0.2) via JEVEXA_TRUTH (Batch C)
+  assert.match(scriptJs, /annualDiscountRate/);
+  assert.match(scriptJs, /JEVEXA_TRUTH\?\.annualDiscountRate/);
 
   // Test the formatPackagePrice helper directly
   const packagePriceFormatters = [

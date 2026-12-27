@@ -3465,7 +3465,7 @@ body .price-amount .period,body .pricing-price .period{font-size:13px;color:var(
 body .save-badge,body .badge-20-off,body .discount-tag,body .free-tag{background:transparent!important;color:var(--jv-muted)!important;border:0!important;border-radius:0;padding:0;font-size:12.5px;font-weight:500;box-shadow:none!important}
 body .toggle-label .save-badge,body .billing-btn .save-badge{border:1px solid var(--jv-border-strong)!important;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:600;color:var(--jv-text)!important}
 body .discount-tag{display:block;margin:8px 0 0;line-height:1.45}
-body .pkr-estimate-note{font-size:12.5px;color:var(--jv-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:2px 0 0}
+body .pkr-estimate-note{font-size:12.5px;color:var(--jv-muted);white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.45;margin:2px 0 0}
 body .annual-price-note{font-size:12.5px;color:var(--jv-muted);margin:2px 0 0}
 body .old-price{font-size:15px;color:var(--jv-muted);text-decoration:line-through}
 body .price-features,body .pricing-features{list-style:none;margin:20px 0 24px;padding:18px 0 0;border-top:1px solid var(--jv-border);display:grid;gap:11px;flex:1}
@@ -3481,3 +3481,63 @@ body .price-features li i,body .pricing-features li i{background:none!important;
 body .discount-tag,body .pkr-estimate-note,body .annual-price-note{text-align:left}
 body .pricing-toggle{transform:none!important}
 body .pricing-toggle,body .billing-toggle{display:flex!important;width:fit-content;margin-left:auto!important;margin-right:auto!important}
+
+
+/* ===== Batch C (Phases 10-12): hero compaction, guest CTA, tap targets =====
+   Incremental only: no redesign, desktop layout preserved, decorative
+   orbit/flow deferred on small screens so the guest CTA and tools are
+   reached without scrolling through ~2.7 viewports of hero. */
+.hero-explore-link{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:6px 4px;font-size:14px;font-weight:600;color:var(--jv-muted,#a3a3a3);text-decoration:underline;text-underline-offset:3px}
+.hero-explore-link:hover{color:var(--jv-text,#ececec)}
+/* Tap targets: logo + nav get a 44px hit area without bloating desktop
+   (coarse pointers / drawer widths only for nav links). */
+.logo{min-height:44px}
+@media(pointer:coarse),(max-width:1024px){
+ .nav-link{display:inline-flex;align-items:center;min-height:44px}
+ .nav-cta-group .btn-nav,.nav-cta-group .btn-nav-login,.nav-actions .btn-nav{min-height:44px}
+}
+/* Desktop hero: trim vertical padding/decorative blocks so the hero fits
+   a 900px viewport instead of overflowing it. */
+@media(min-width:1025px){
+ .hero{padding-top:76px;padding-bottom:36px}
+ body .jv-wallet{padding:18px 20px}
+ body .jv-hero-flow{margin-top:14px;min-height:0}
+ body .hero-stats{margin-top:14px}
+ body .hero-stats .stat{padding:10px 14px}
+}
+/* Mobile/tablet hero: hide decorative orbit visual + flow diagram (the
+   same tools/access states are listed in #features), compact wallet and
+   stats into one row. Content itself is not removed from the page. */
+@media(max-width:768px){
+ .hero{padding-top:96px;padding-bottom:32px;gap:18px;min-height:0}
+ .hero-visual,.jv-hero-flow{display:none!important}
+ .hero-ctas{gap:10px;margin-bottom:16px}
+ .hero-explore-link{justify-content:center;width:100%}
+ body .jv-wallet{padding:16px;text-align:left}
+ .jv-wallet-ring{display:none}
+ .jv-wallet-summary{margin:10px 0}
+ .jv-wallet-foot{gap:8px}
+ body .hero-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ body .hero-stats .stat{padding:10px 6px}
+ .hero-stats .stat-number{font-size:20px}
+ .hero-stats .stat-label{font-size:9.5px}
+ /* Decorative infinite animations pause off small screens (battery/CPU);
+    reduced-motion rules elsewhere still apply on every size. */
+ .hero-glow,.hero-ambient-aurora,.jv-aurora-orbs span,.badge-pulse{animation:none!important}
+}
+@media(max-width:480px){
+ .hero{padding-top:88px}
+ .hero-subtitle{min-height:0}
+}
+@media(max-width:768px){
+ body .jv-wallet .flagship-preview-title{font-size:20px;margin-bottom:6px}
+ body .jv-wallet .flagship-preview-sub{font-size:13.5px;line-height:1.55}
+ body .jv-wallet-foot{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px}
+ body .jv-wallet-summary{font-size:13.5px;line-height:1.55}
+}
+@media(min-width:1025px){
+ body .hero-title{margin-bottom:10px}
+ body .hero-subtitle{margin-bottom:14px}
+ body .hero-ctas{margin-bottom:16px}
+ body .jv-wallet .flagship-preview-sub{line-height:1.55}
+}

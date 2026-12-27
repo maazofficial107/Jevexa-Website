@@ -1,3 +1,9 @@
+> **STALE — historical setup notes.** The Safepay-era migration sequence
+> and pricing/chat-charge details below are superseded and must not be
+> run against production. Current truth: Polar is the live checkout
+> route ([POLAR.md](./POLAR.md)) and the canonical migration sequence is
+> [supabase/migrations/README.md](./supabase/migrations/README.md).
+
 # JEVEXA — SaaS release notes and setup
 
 ## Included in this repair package

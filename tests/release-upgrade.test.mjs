@@ -21,6 +21,7 @@ test("Guest chat SSE opens immediately and fast-fails over when the first model 
   const guard = guestGuard();
   const requestedModels = [];
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname.endsWith("/jevexa_guest_limit")) {
       await new Promise(resolve => setTimeout(resolve, 120));
@@ -79,6 +80,7 @@ test("Guest chat SSE opens immediately and fast-fails over when the first model 
 test("Release 1: Zero daily credit spend cap lets Free users spend freely from balance", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 85 }]);
@@ -122,6 +124,7 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
   const originalFetch = globalThis.fetch;
   const guard = guestGuard();
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     const guarded = guard(url, options);
     if (guarded) return guarded;

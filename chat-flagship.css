@@ -4077,3 +4077,27 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
  #chatbotWindow .chat-history-row{height:40px;min-height:40px}
  #chatbotWindow .studio-side :is(a,button),#chatbotWindow .chat-new-button,#chatbotWindow .chat-tools-row{min-height:40px;height:40px}
 }
+
+/* ===== Batch C (Phases 10-12): composer textarea priority + tap targets =====
+   Owner bar shape stays (+ | Ask JEVEXA | Instant | mic | send); duplicate
+   attach/web/tools/engine controls already collapse into the + menu, so on
+   small screens they take no flex gap and the textarea gets the width. */
+@media(max-width:767px){
+ #chatbotWindow .chat-history-row,#chatbotWindow .studio-side :is(a,button),
+ #chatbotWindow .chat-new-button,#chatbotWindow .chat-tools-row,
+ #chatbotWindow .chat-personalize-trigger,#chatbotWindow .chat-sidebar-profile,
+ #chatbotWindow .chat-history-view-all{min-height:44px}
+ #chatbotWindow .chat-history-view-all{display:inline-flex;align-items:center;padding:6px 10px}
+ #chatbotWindow #chatSignInButton{min-height:44px!important;height:44px!important}
+}
+@media(max-width:430px){
+ #chatbotWindow .chat-composer-dock{gap:1px!important;padding:6px!important}
+ #chatbotWindow .chat-input-area{flex:1 1 0!important;min-width:0!important}
+ #chatbotWindow .chat-input-area textarea{min-width:0!important}
+ #chatbotWindow .chat-tier-controls{gap:1px!important}
+ #chatbotWindow .chat-tier-controls :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton,[data-chat-select="tier"]){display:none!important}
+ #chatbotWindow [data-chat-select="thinking"] .chat-select-trigger{padding:0 6px!important;gap:2px!important}
+ #chatbotWindow [data-chat-select="thinking"] .chat-select-value{font-size:12.5px!important}
+ #chatbotWindow #chatThinkingTrigger svg{display:none!important}
+ #chatbotWindow .chat-plus-btn{min-width:40px;width:40px}
+}

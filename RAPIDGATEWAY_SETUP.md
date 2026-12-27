@@ -1,3 +1,8 @@
+> **RETIRED — do not follow this setup.** RapidGateway was never
+> integrated and is not a live JEVEXA payment route; legacy gateway
+> endpoints return HTTP 410. Polar is the live checkout route — see
+> [POLAR.md](./POLAR.md). This file is kept only as historical record.
+
 # RapidGateway Integration Status
 
 RapidGateway is shown on the pricing and checkout pages as an integration in progress. No RapidGateway API documentation, merchant credentials, or verified endpoint was present in the repository when this scaffold was added.

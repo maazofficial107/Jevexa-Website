@@ -113,10 +113,12 @@ test("M13: annual fallback yields exact truth values, never cents", () => {
   // Both former cents-producing call sites now use the helper.
   assert.doesNotMatch(script, /monthlyPrice \* \(1 - PRICING_CONFIG\.annualDiscountRate\) \* 12\)\.toFixed\(2\)/);
   assert.doesNotMatch(script, /unitMonthly \* 12 \* \(1 - PRICING_CONFIG\.annualDiscountRate\)\)\.toFixed\(2\)/);
-  // Prices unchanged.
-  assert.match(script, /starter: Object\.freeze\(\{ monthlyPrice: 5, annualPrice: 48/);
-  assert.match(script, /business: Object\.freeze\(\{ monthlyPrice: 29, annualPrice: 278/);
-  assert.match(script, /ultra: Object\.freeze\(\{ monthlyPrice: 49, annualPrice: 470/);
+  // Prices unchanged: Batch C derives them from JEVEXA_TRUTH
+  // (studio-truth.mjs) instead of duplicating literals here; exact values
+  // are locked by tests/batch-c-frontend.test.mjs drift checks.
+  assert.match(script, /JEVEXA_TRUTH\?\.plans/);
+  assert.match(script, /monthlyPrice: plan\.monthlyPrice/);
+  assert.match(script, /annualPrice: plan\.annualPrice/);
 });
 
 test("M9: bindSafe dedupes rebinds and rapid click toggles all land", () => {

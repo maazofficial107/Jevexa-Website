@@ -802,9 +802,16 @@ async function handleInbound(request, env, deps, endpointId) {
   if (request.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
   if (!UUID_PATTERN.test(endpointId)) return json({ ok: false, error: "endpoint_not_found" }, 404);
 
-  // Per-endpoint rate limit before any signature work (flood blunting).
+  // Per-endpoint AND per-IP rate limits before any signature work
+  // (flood blunting; audit 15/18 — one source must not be able to burn
+  // another endpoint's budget or spray many endpoints from one IP).
   if (deps.allowRateLimit
       && !await deps.allowRateLimit(env, "webhook_inbound", endpointId, 60_000, 60)) {
+    return json({ ok: false, error: "rate_limited" }, 429);
+  }
+  const inboundIp = String(request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 100);
+  if (deps.allowRateLimit
+      && !await deps.allowRateLimit(env, "webhook_inbound_ip", inboundIp, 60_000, 120)) {
     return json({ ok: false, error: "rate_limited" }, 429);
   }
 
@@ -817,8 +824,16 @@ async function handleInbound(request, env, deps, endpointId) {
   const timestamp = request.headers.get("x-jevexa-timestamp") || "";
   if (!signature || !timestamp) return json({ ok: false, error: "missing_signature" }, 401);
 
-  const idempotencyKey = (request.headers.get("idempotency-key") || "").trim().slice(0, 200)
-    || crypto.randomUUID();
+  // Idempotency is never optional (audit 15/18): a caller-supplied key
+  // is honoured when well-formed; otherwise a deterministic key is
+  // derived AFTER signature verification from endpoint + signature +
+  // body hash, so a retried/replayed delivery of the same signed
+  // payload dedupes instead of re-running hooks (no double CRM leads),
+  // while a genuinely new delivery (new timestamp => new signature)
+  // is a new event.
+  const suppliedIdempotencyKey = (request.headers.get("idempotency-key") || "").trim();
+  let idempotencyKey = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(suppliedIdempotencyKey)
+    ? suppliedIdempotencyKey : "";
 
   let cfg;
   try {
@@ -847,6 +862,12 @@ async function handleInbound(request, env, deps, endpointId) {
       ok: false,
       error: verdict.reason === "timestamp" ? "timestamp_out_of_range" : "invalid_signature"
     }, 401);
+  }
+  if (!idempotencyKey) {
+    const bodyHash = toHex(await crypto.subtle.digest("SHA-256", encoder.encode(raw.text)));
+    const derived = toHex(await crypto.subtle.digest(
+      "SHA-256", encoder.encode(`${endpointId}:${signature.trim().toLowerCase()}:${bodyHash}`)));
+    idempotencyKey = `derived:${derived}`;
   }
 
   const subscribed = Array.isArray(endpoint.event_types)

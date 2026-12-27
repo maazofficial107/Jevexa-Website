@@ -64,13 +64,17 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp", "founder/muhammad-maaz-owner-founder-jevexa-ai.jpg", "founder/muhammad-maaz-founder-jevexa-ai-office.jpg", "founder/muhammad-maaz-jevexa-ai-founder-laptop.jpg"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
+    // Founder photos are NOT staged into dist/assets/founder: nothing
+    // references that path. The Worker serves them at /founder-photo/*.jpg
+    // from founder-images.mjs for schema/sitemap/Google Images only; the
+    // photo is never visible on the website (Batch D dead-path removal).
     ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
   ];
   // Wrangler also checks this exact allowlist on reused build directories.
   fs.mkdirSync(output, { recursive: true });
   fs.copyFileSync(path.join(rootDir, "_headers"), path.join(output, "_headers"));
-  const directories = ["assets", "assets/js", "assets/media", "assets/founder", "blog", ".well-known"];
+  const directories = ["assets", "assets/js", "assets/media", "blog", ".well-known"];
   fs.writeFileSync(path.join(output, ".assetsignore"),
     ["**", ...directories.map(dir => `!/${dir}/`), ...files.map(file => `!/${file}`)].join("\n") + "\n");
   for (const file of files) {
@@ -99,14 +103,6 @@ function stagePublicSite() {
           throw new Error(`Cache-bust version mismatch in ${file}: found ${found}, expected ${ASSET_VERSION}`);
         }
       }
-    } else if (file.startsWith("assets/founder/") && file.endsWith(".jpg")) {
-      // Founder photos are stored base64 in founder-images.mjs (snapshot push
-      // is text-only, binary JPGs are not in the repo); decode at build time.
-      const name = path.basename(file);
-      const src = fs.readFileSync(path.join(rootDir, "founder-images.mjs"), "utf8");
-      const match = src.match(new RegExp(`"${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}":\\s*"([A-Za-z0-9+/=]+)"`));
-      if (!match) throw new Error(`Founder image base64 not found for ${name}`);
-      fs.writeFileSync(target, Buffer.from(match[1], "base64"));
     } else if (file === "assets/media/jevexa-proof-video.mp4" || file === "assets/media/jevexa-proof-poster.webp") {
       // Binary media is stored base64 in media-src/ (snapshot push is text-only);
       // decode into the staged output at build time.

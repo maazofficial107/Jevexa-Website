@@ -48,6 +48,7 @@ function createAuthEnv({ aiFetch = null, creditReleaseTracker = null } = {}) {
   const userId = "22222222-2222-4222-8222-222222222222";
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const rawUrl = typeof input === "string" ? input : input.url;
     const url = new URL(rawUrl);
     if (url.pathname === "/auth/v1/user") {

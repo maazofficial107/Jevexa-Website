@@ -172,7 +172,8 @@ test("reserve thinking allowance covers provider budget (wallet hardening)", () 
   const worker = read("worker.js");
   assert.ok(worker.includes("reserveThinkingTokens(effectiveThinkingLevel)"));
   // Fallback reserve holds tier-scaled tokens + surcharges, not message-only.
-  assert.ok(worker.includes("estimatedChatTokens * (rates[parsed.tier] || 1)"));
+  assert.ok(worker.includes("estimatedChatTokens * rates[parsed.tier]"));
+  assert.ok(!worker.includes("rates[parsed.tier] || 1"), "unknown tier must not bill at Core");
 });
 
 test("credit formula examples for all multipliers incl. staged 5x", () => {

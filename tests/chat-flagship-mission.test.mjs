@@ -130,6 +130,7 @@ test("Flagship mission: Web search citations, truncation flag, XLSX/CSV extracti
   let archivedColumnExists = false;
 
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: USER_ID });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: mockPlan, balance: 1000 }]);
@@ -145,7 +146,7 @@ test("Flagship mission: Web search citations, truncation flag, XLSX/CSV extracti
       if (!archivedColumnExists && url.search.includes("archived")) {
         return Response.json({ message: "column chat_sessions.archived does not exist" }, { status: 400 });
       }
-      return Response.json([{ id: "s1", title: "Saved", pinned: false, language_override: null, messages: [], updated_at: Date.now() }]);
+      return Response.json([{ id: "s1", user_id: USER_ID, title: "Saved", pinned: false, language_override: null, messages: [], updated_at: Date.now() }]);
     }
     if (url.pathname === "/rest/v1/chat_sessions" && options.method === "POST") {
       const payload = JSON.parse(options.body);

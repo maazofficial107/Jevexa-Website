@@ -34,7 +34,8 @@ test('r69: credit formula MAX(0.1, tokens/1000 x multiplier) + add-ons', () => {
   assert.deepEqual({ ...rates }, { lite: 1, pro: 2.5, max: 5, ultra: 8 });
   assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 1000 }).credits, 5);
   assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 2000, searches: 1 }).credits, 12);
-  assert.equal(calculateUsageCredits({ tier: 'ultra', totalTokens: 1000, generatedImages: 1 }).credits, 10);
+  // Ultra 1000 tokens = 8 + generated-image Standard floor 12 = 20.
+  assert.equal(calculateUsageCredits({ tier: 'ultra', totalTokens: 1000, generatedImages: 1 }).credits, 20);
   assert.equal(calculateUsageCredits({ tier: 'lite', totalTokens: 10 }).credits, 0.1);
   assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 5000, executed: false }).credits, 0);
 });

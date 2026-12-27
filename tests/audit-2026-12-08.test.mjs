@@ -148,6 +148,7 @@ test("Test B: Document OCR never invents subtotal/tax and flags arithmetic total
     JEVEXA_ENVIRONMENT: "production"
   };
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
@@ -225,6 +226,7 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
   };
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
@@ -262,6 +264,7 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
     let capturedTemp = null;
     const guard = guestGuard("jevexaai.com");
     globalThis.fetch = async (input, init) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
       const u = typeof input === "string" ? new URL(input) : new URL(input.url);
       const guarded = guard(u, init);
       if (guarded) return guarded;
@@ -317,6 +320,7 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
   };
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
@@ -355,6 +359,7 @@ test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY d
   };
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = typeof input === "string" ? new URL(input) : new URL(input.url);
     if (u.pathname === "/auth/v1/user") return Response.json({ id: "11111111-1111-4111-8111-111111111111", email: "qa@jevexaai.com" });
     if (u.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "free", balance: 100 }]);
@@ -485,7 +490,9 @@ test("Test I, J, K: Auth 8-char passwords, Back-to-Studio title reset, /blog rou
 
   // Newsletter honest failure when Supabase rejects
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("DB down", { status: 500 });
+  globalThis.fetch = async (input) => String(input).includes("/rpc/jevexa_rate_limit_check")
+    ? Response.json({ allowed: true })
+    : new Response("DB down", { status: 500 });
   try {
     const errRes = await worker.fetch(new Request("https://jevexaai.com/api/newsletter", {
       method: "POST",

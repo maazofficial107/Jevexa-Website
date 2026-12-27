@@ -32,18 +32,34 @@
             .toUpperCase() || 'U';
     }
 
-    function isJwtExpiredWithoutRefresh(sess) {
+    // Batch B (audit 9): expiry validation matching script.js — an
+    // expired access token with no refresh token, or expired more
+    // than 30 days ago even with one, is stale and must not render
+    // signed-in UI. A recently-expired token with a refresh token
+    // renders optimistically and is verified by refresh below.
+    function sessionExpiryMs(sess) {
+        if (Number.isFinite(Number(sess?.expires_at)) && Number(sess.expires_at) > 0) {
+            return Number(sess.expires_at) * 1000;
+        }
         const token = sess?.access_token;
-        if (typeof token !== 'string' || sess?.refresh_token) return false;
-        const parts = token.split('.');
-        if (parts.length !== 3) return false;
-        try {
-            const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-            if (typeof payload?.exp === 'number' && payload.exp < Math.floor(Date.now() / 1000) - 30) {
-                return true;
+        if (typeof token === 'string') {
+            const parts = token.split('.');
+            if (parts.length === 3) {
+                try {
+                    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+                    if (typeof payload?.exp === 'number') return payload.exp * 1000;
+                } catch (_) {}
             }
-        } catch (_) {}
-        return false;
+        }
+        return null;
+    }
+
+    function isStaleStoredSession(sess) {
+        const expiryMs = sessionExpiryMs(sess);
+        if (expiryMs === null) return !sess?.refresh_token;
+        if (expiryMs > Date.now()) return false;
+        if (!sess?.refresh_token) return true;
+        return Date.now() - expiryMs > 30 * 24 * 60 * 60 * 1000;
     }
 
     function readAuthSessionFromStorage() {
@@ -57,9 +73,11 @@
                     if (!raw) continue;
                     const parsed = JSON.parse(raw);
                     const sess = parsed?.currentSession || parsed?.session || parsed;
-                    if (sess?.user?.id && !isJwtExpiredWithoutRefresh(sess)) {
+                    if (sess?.user?.id && !isStaleStoredSession(sess)) {
                         user = sess.user;
-                        accessToken = sess.access_token || null;
+                        const expiryMs = sessionExpiryMs(sess);
+                        const expired = expiryMs !== null && expiryMs <= Date.now();
+                        accessToken = expired ? null : (sess.access_token || null);
                         break;
                     }
                 }
@@ -69,7 +87,9 @@
                 if (rawPersisted) {
                     const parsed = JSON.parse(rawPersisted);
                     const ts = Number(parsed?.timestamp) || 0;
-                    const fresh = !ts || (Date.now() - ts) < 7 * 24 * 60 * 60 * 1000;
+                    const age = Date.now() - ts;
+                    const fresh = ts > 0 && age >= -60000
+                        && age < 7 * 24 * 60 * 60 * 1000;
                     if (parsed?.user?.id && fresh) user = parsed.user;
                 }
             }
@@ -576,7 +596,10 @@
                 const res = await fetch('/api/newsletter', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email }),
+                    body: JSON.stringify({
+                        email,
+                        website: form.querySelector('[name="website"]')?.value || ''
+                    }),
                     signal: controller.signal
                 });
                 const data = await res.json().catch(() => ({}));
@@ -623,6 +646,91 @@
         } catch (_) {}
     }
 
+    // Verify a recently-expired stored session by refreshing it
+    // (marketing pages have no script.js/Supabase SDK). Definitive
+    // auth failure clears stale signed-in UI; a network failure keeps
+    // the optimistic UI and stored session (auth_unavailable).
+    let verifyInFlight = null;
+    function verifyStoredSession() {
+        if (verifyInFlight) return verifyInFlight;
+        verifyInFlight = (async () => {
+            const cfg = window.JEVEXA_SUPABASE_CONFIG;
+            if (!cfg?.url || !cfg?.anonKey) return;
+            let storageKey = null;
+            let sess = null;
+            try {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+                        const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+                        const candidate = parsed?.currentSession || parsed?.session || parsed;
+                        if (candidate?.user?.id && candidate?.refresh_token) {
+                            storageKey = k;
+                            sess = candidate;
+                            break;
+                        }
+                    }
+                }
+            } catch (_) {}
+            if (!sess) return;
+            const expiryMs = sessionExpiryMs(sess);
+            if (expiryMs !== null && expiryMs > Date.now()) return; // still valid
+            const rev = authRevision;
+            const controller = new AbortController();
+            const tid = setTimeout(() => controller.abort(), 8000);
+            try {
+                const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
+                    method: 'POST',
+                    signal: controller.signal,
+                    headers: { apikey: cfg.anonKey, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: sess.refresh_token })
+                });
+                if (rev !== authRevision) return;
+                if (res.ok) {
+                    const data = await res.json().catch(() => null);
+                    if (data?.access_token && data?.user?.id) {
+                        try {
+                            localStorage.setItem(storageKey, JSON.stringify({
+                                access_token: data.access_token,
+                                refresh_token: data.refresh_token || sess.refresh_token,
+                                expires_at: data.expires_at
+                                    || Math.floor(Date.now() / 1000) + (Number(data.expires_in) || 3600),
+                                expires_in: data.expires_in,
+                                token_type: data.token_type || 'bearer',
+                                user: data.user
+                            }));
+                            localStorage.setItem('jevexa_persisted_session', JSON.stringify({
+                                user: {
+                                    id: data.user.id,
+                                    email: data.user.email || '',
+                                    user_metadata: {
+                                        full_name: data.user.user_metadata?.full_name || '',
+                                        name: data.user.user_metadata?.name || ''
+                                    }
+                                },
+                                timestamp: Date.now()
+                            }));
+                        } catch (_) {}
+                        const info = readAuthSessionFromStorage();
+                        renderStandaloneNavAuth(info);
+                        if (info) void syncLiveWalletBalance(info);
+                    }
+                    return;
+                }
+                if (res.status === 400 || res.status === 401 || res.status === 403) {
+                    clearAuthStorage();
+                    renderStandaloneNavAuth(null);
+                }
+                // 429/5xx: auth unavailable — keep UI + stored session.
+            } catch (_) {
+                // Network/timeout: keep UI + stored session for retry.
+            } finally {
+                clearTimeout(tid);
+            }
+        })().finally(() => { verifyInFlight = null; });
+        return verifyInFlight;
+    }
+
     function init() {
         initMobileNav();
         document.querySelectorAll('.footer a[href]').forEach(link => {
@@ -635,6 +743,7 @@
         renderStandaloneNavAuth(sessionInfo);
         if (sessionInfo) {
             void syncLiveWalletBalance(sessionInfo);
+            void verifyStoredSession();
         }
         const path = (location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
         if (path !== '/admin' && path !== '/admin.html') {

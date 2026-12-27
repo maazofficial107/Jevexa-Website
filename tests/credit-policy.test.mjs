@@ -13,7 +13,9 @@ test("usage counts provider reasoning once, including when only component counts
   assert.equal(calculateUsageCredits({...base, totalTokens:1000}).credits, 2.5);
   assert.equal(calculateUsageCredits({...base, totalTokens:1100}).credits, 2.75);
   assert.equal(calculateUsageCredits({...base, searches:2, documents:2}).credits, 8.75);
-  assert.equal(calculateUsageCredits({totalTokens:1, generatedImages:1}).credits, 2);
+  // Generated image with no explicit quality charge floors at the
+  // Standard 12 (audit 16), never the +2 attachment surcharge.
+  assert.equal(calculateUsageCredits({totalTokens:1, generatedImages:1}).credits, 12);
   assert.equal(calculateUsageCredits({totalTokens:1, webSearch:true}).credits, 0.1);
   assert.equal(calculateUsageCredits({executed:false, generatedImages:2, searches:1}).credits, 0);
 });
@@ -141,14 +143,18 @@ test("generationRange: minimum, search, grounding and attachment add-ons", () =>
   assert.equal(withFiles.attachmentCredits, 4);
   assert.equal(withFiles.low, 6.5);
   assert.equal(withFiles.high, 9);
-  // Invalid inputs degrade to safe defaults instead of NaN/negative ranges.
-  const junk = generationRange({tier: "nope", thinkingLevel: "nope", inputTokens: -5,
+  // Invalid numeric inputs degrade to safe defaults instead of
+  // NaN/negative ranges; an unknown tier fails closed (audit 17).
+  const junk = generationRange({thinkingLevel: "nope", inputTokens: -5,
     attachments: "nope", queries: -1, groundingTokens: 1.5});
   assert.equal(junk.inputCredits, 0);
   assert.equal(junk.low, 0.1);
   assert.equal(junk.outputTokens, 550);
   assert.equal(junk.reasoningAllowance, 0);
   assert.ok(junk.low <= junk.high);
+  assert.throws(() => generationRange({tier: "nope"}), /Unknown credit tier/);
+  assert.throws(() => calculateUsageCredits({tier: "nope", totalTokens: 1000}), /Unknown credit tier/);
+  assert.throws(() => computeCreditsExact(1000, "nope"), /Unknown credit tier/);
 });
 
 test("existing policy exports and behaviour are unchanged", () => {

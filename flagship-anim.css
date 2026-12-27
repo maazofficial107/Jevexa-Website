@@ -78,16 +78,6 @@ mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-compos
 @media (hover:hover) and (pointer:fine){
 .flagship-preview:hover{will-change:transform;box-shadow:0 38px 84px -30px rgba(0,0,0,.95),0 0 56px -14px rgba(34,211,238,.65)}
 .flagship-preview:hover::before{opacity:1}}
-.jv-tool-marquee{position:relative;overflow:hidden;max-width:100%;padding-block:10px;
--webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);
-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
-.jv-marquee-track{display:flex;align-items:center;gap:14px;width:max-content;margin:0;padding:0;list-style:none;
-animation:jvMarquee 30s linear infinite;will-change:transform}
-.jv-tool-marquee:hover .jv-marquee-track,.jv-tool-marquee:focus-within .jv-marquee-track{animation-play-state:paused}
-.jv-marquee-track>*{flex:0 0 auto;display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:10px 18px;
-border-radius:999px;border:1px solid rgba(139,92,246,.38);white-space:nowrap;color:var(--jv-text,#F8FAFC);
-background:linear-gradient(150deg,rgba(28,36,72,.85),rgba(13,16,36,.9));font-weight:600;font-size:.92rem;
-box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 12px 28px -18px rgba(0,0,0,.85)}
 .tool-launcher-card:nth-child(5n+1){--a:#6A5AF9;--b:#A99CFF;--d:0s}
 .tool-launcher-card:nth-child(5n+2){--a:#6A5AF9;--b:#A99CFF;--d:-.9s}
 .tool-launcher-card:nth-child(5n+3){--a:#6A5AF9;--b:#A99CFF;--d:-1.8s}
@@ -437,7 +427,6 @@ box-shadow:0 24px 52px -18px rgba(99,102,241,1),0 0 44px -10px rgba(34,211,238,.
 @keyframes jvGrid{0%,100%{transform:translate3d(0,0,0);opacity:.62}50%{transform:translate3d(0,-16px,0);opacity:.95}}
 @keyframes jvOrbA{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(56px,38px,0) scale(1.14)}}
 @keyframes jvPulse{0%,100%{opacity:.62}50%{opacity:1}}
-@keyframes jvShimmer{from{background-position:0% 50%}to{background-position:200% 50%}}
 @keyframes jvShine{0%,58%{transform:translate3d(-190%,0,0) skewX(-20deg)}84%,100%{transform:translate3d(360%,0,0) skewX(-20deg)}}
 @keyframes jvSweep{0%,68%{transform:translate3d(-210%,0,0) skewX(-20deg);opacity:0}78%{opacity:1}
 94%,100%{transform:translate3d(340%,0,0) skewX(-20deg);opacity:0}}
@@ -446,7 +435,6 @@ box-shadow:0 24px 52px -18px rgba(99,102,241,1),0 0 44px -10px rgba(34,211,238,.
 @keyframes jvRing{0%{opacity:.75;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.32)}}
 @keyframes jvCheck{0%{transform:scale(.4) rotate(-24deg);opacity:0}65%{transform:scale(1.3) rotate(6deg);opacity:1}
 100%{transform:scale(1) rotate(0);opacity:1}}
-@keyframes jvMarquee{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
 @keyframes jvDash{to{stroke-dashoffset:-13}}
 @keyframes jvPulseTravel{from{stroke-dashoffset:100;opacity:0}12%,88%{opacity:1}to{stroke-dashoffset:0;opacity:0}}
 @keyframes jvNode{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.22);opacity:1}}
@@ -469,7 +457,6 @@ box-shadow:0 24px 52px -18px rgba(99,102,241,1),0 0 44px -10px rgba(34,211,238,.
 .jv-aurora-orbs span{filter:blur(36px);opacity:.38}
 .jv-aurora-orbs span:nth-child(4){display:none}
 .jv-hero-flow{opacity:.45}
-.jv-marquee-track{animation-duration:38s}
 .price-card:hover,.price-card.popular,.jv-auto-node:hover,#how .step:hover,.faq-item:hover{transform:none}}
 @media (max-width:768px){
 .pricing-toggle{gap:4px 12px;padding:8px 14px}
@@ -485,15 +472,12 @@ html{scroll-behavior:auto}
 html.jv-anim-ready [data-jv-reveal],html.jv-anim-ready [data-jv-reveal].jv-revealed{opacity:1!important;transform:none!important}
 .tool-launcher-card,.flagship-preview,.price-card.popular{transform:none!important}
 .flagship-hero .hero-title .gradient-text{background-position:0% 50%}
-.jv-tool-marquee{-webkit-mask-image:none;mask-image:none}
-.jv-marquee-track{transform:none;width:auto;flex-wrap:wrap;justify-content:center;will-change:auto}
 .tool-card-sheen{opacity:0!important}
 .jv-flow-pulse,.jv-auto-pulse{opacity:.65}
 #how .jv-process-steps::after{display:none}
 #how .step::before{opacity:.55}
 .jevexa-support-btn::before,.jevexa-support-btn::after{display:none}}
 html.jevexa-reduce-motion [data-jv-reveal]{opacity:1!important;transform:none!important}
-html.jevexa-reduce-motion .jv-marquee-track{animation:none;transform:none;width:auto;flex-wrap:wrap;justify-content:center}
 html.jevexa-reduce-motion .tool-launcher-card::before,html.jevexa-reduce-motion .price-card.popular::before,
 html.jevexa-reduce-motion .jv-aurora-orbs span,html.jevexa-reduce-motion .hero-ambient-aurora,
 html.jevexa-reduce-motion .jv-automation-studio::before,
@@ -614,7 +598,6 @@ html.is-scrolling .ct-glow,html.is-scrolling .ct-ring,html.is-scrolling .avatar-
  background:#2F2F2F;color:#A99CFF;border:1px solid rgba(255,255,255,.09);
  box-shadow:none;animation:none}
 .tool-card-num{color:#A99CFF;background:#2F2F2F;border:1px solid rgba(255,255,255,.14);box-shadow:none}
-.jv-marquee-track>*{background:#212121;border:1px solid rgba(255,255,255,.09);box-shadow:none;font-weight:600}
 .jv-flow-line{stroke:rgba(169,156,255,.35)}
 .jv-flow-pulse{stroke:#A99CFF;filter:none}
 circle.jv-flow-pulse,.jv-flow-pulse circle{fill:#A99CFF;filter:none}
@@ -669,10 +652,9 @@ html.is-scrolling body *::before,html.is-scrolling body *::after{
  html{scroll-behavior:auto}
  body *,body *::before,body *::after{animation-duration:.01ms!important;
   animation-iteration-count:1!important;transition-duration:.01ms!important}
- .jv-marquee-track{animation:none!important}
-}
+ }
 html[data-jevexa-theme="light"] :is(.tool-launcher-card,.flagship-preview,.hero-orbit-card,.jv-auto-node,.pricing-toggle){background:#FFF;border-color:rgba(0,0,0,.10);color:#171717}
-html[data-jevexa-theme="light"] #how .step,html[data-jevexa-theme="light"] .jv-marquee-track>*{background:#FFF;border-color:rgba(0,0,0,.10);color:#171717}
+html[data-jevexa-theme="light"] #how .step{background:#FFF;border-color:rgba(0,0,0,.10);color:#171717}
 html[data-jevexa-theme="light"] .price-card.popular::after{background:#FFF}
 html[data-jevexa-theme="light"] .pricing-toggle .toggle-label{color:#4A4A4A}
 html[data-jevexa-theme="light"] .pricing-toggle .toggle-label.active{color:#171717}
@@ -728,17 +710,6 @@ body .jv-sample-card { box-shadow: var(--jv-shadow-card); }
     border-radius: 12px;
     color: var(--jv-text);
     box-shadow: var(--jv-shadow-card);
-}
-.gated-tool-prompt--floating {
-    position: fixed;
-    /* Above .tool-workspace (99999), below chat menus (100005). */
-    z-index: 100002;
-    max-height: min(46dvh, 420px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scroll-margin-bottom: 24px;
-    background: #262626;
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
 }
 /* Page bottom stays reachable while the floating prompt is up. */
 html:has(.gated-tool-prompt--floating) { scroll-padding-bottom: 240px; }

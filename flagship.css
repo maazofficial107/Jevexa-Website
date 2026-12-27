@@ -101,8 +101,6 @@ body {
 .blob-1 { background: var(--jv-purple); }
 .blob-2 { background: var(--jv-blue); }
 .blob-3 { background: #5B3DF5; }
-.blob-4 { background: var(--jv-cyan); opacity: 0.10; }
-.f-orb { background: radial-gradient(circle, rgba(139, 92, 246, 0.32), transparent 70%); }
 
 ::selection { background: rgba(139, 92, 246, 0.55); color: #FFFFFF; }
 
@@ -1961,9 +1959,6 @@ body.jv-rail-collapsed .jv-rail-collapse > *:not(:first-child) { display: none; 
 .jv-overview { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
 .jv-overview > h2, .jv-overview > h3, .jv-overview > p,
 .jv-overview-actions { grid-column: 1 / -1; }
-.jv-overview-actions {
-    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
-}
 .jv-quick-action {
     display: inline-flex; align-items: center; gap: 9px;
     min-height: 48px; padding: 11px 18px; border-radius: 14px;
@@ -2513,8 +2508,6 @@ html[data-jevexa-theme="light"] .jevexa-account-menu {
 }
 
 /* Support widget: no empty bubble peeking behind the greeting */
-.jevexa-support-bubble:empty, .support-bubble:empty,
-.jevexa-support-greeting:empty, .support-greeting:empty { display: none !important; }
 
 /* ===== Responsive Perfect r46: all-devices, keyboard, smoothness ===== */
 :root{--vvh:100dvh;--vvh-top:0px;--vv-left:0px;--vv-width:100%;--kb-height:0px;--safe-b:env(safe-area-inset-bottom,0px)}
@@ -2892,12 +2885,6 @@ body .hero-orbit-card > i {
 }
 body .tool-card-icon::after, body #how .step-icon::after { display: none; }
 body .tool-card-cta { border-radius: 8px; box-shadow: none; }
-body .jv-marquee-track > * {
-    background: #212121;
-    border: 1px solid var(--jv-border);
-    box-shadow: none;
-    font-weight: 600;
-}
 body .navbar::after, body .flagship-footer::after { display: none; }
 body .nav-link::after { background: var(--jv-accent); box-shadow: none; }
 body .faq-item::before { background: var(--jv-accent); box-shadow: none; }
@@ -3088,8 +3075,7 @@ body .pricing-toggle .switch input:checked + .slider::before {
     .billing-toggle .billing-btn { flex: 1 1 140px; }
     .flagship-samples .jv-proof-video { max-width: 100%; padding: 12px; }
     .flagship-samples .jv-proof-video video { max-width: min(320px, 100%); }
-    .gated-tool-prompt--floating { max-height: 52dvh; }
-}
+    }
 /* Expanded scroll pause: everything decorative holds still mid-scroll
    (loading spinners excluded so progress never looks frozen). */
 html.is-scrolling body *:not([class*="spinner"]):not([class*="loading"]),
@@ -3103,8 +3089,7 @@ html.is-scrolling body *::before, html.is-scrolling body *::after {
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
     }
-    body .jv-marquee-track { animation: none !important; }
-}
+    }
 
 /* ---- 8. LIGHT THEME (visual loop): only when user chose Light or
    System resolving light. Theme truth: default DARK (script.js

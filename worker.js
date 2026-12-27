@@ -33,6 +33,7 @@ const telemetrySequencer = createTelemetrySequencer();
 const providerCircuitBreaker = createCircuitBreaker();
 const guestInFlightGuard = createInFlightGuard();
 import { enabledPacks, paymentsActive, polarEnabled, handlePolar } from "./polar.mjs";
+import { handleWebhooks, processDueDeliveries, webhooksEnabled } from "./webhooks.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression, recordWorkerError } from "./telemetry.mjs";
 import {
   hasD1Binding,
@@ -704,6 +705,7 @@ const fetchUrlRequests = new Map();
 const crmScoreRequests = new Map();
 const guestRequests = new Map();
 const meteredUserRequests = new Map();
+const webhookRequests = new Map();
 let healthCache = { at: 0, payload: null };
 const CONTENT_MAX_TOKENS = { short: 300, medium: 700, long: 1200 };
 const CONTENT_TYPES = ["blog", "caption", "email", "product", "social"];
@@ -12762,6 +12764,7 @@ function handleClientConfig(request, env) {
     paymentsPaused,
     cardCheckoutAvailable: polar,
     telemetryEnabled: isTelemetryEnabled(env),
+    webhooksEnabled: webhooksEnabled(env),
     boostPacks: enabledPacks(env),
     paymentProviders: {
       polar
@@ -12825,6 +12828,17 @@ async function getUserAccountTier(userId, cfg, wallet = null) {
     }
   } catch (_) {}
   return "free";
+}
+
+// Strict plan lookup for webhook quota: a read failure throws so the
+// delivery pauses instead of silently downgrading a paid user to Free.
+async function getUserPlanStrict(userId, cfg) {
+  const res = await sbRequest(cfg,
+    `/rest/v1/user_credits?select=plan&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
+  if (!res.ok) throw new Error("plan_lookup_unavailable");
+  const rows = await readJsonResponse(res);
+  if (!Array.isArray(rows)) throw new Error("plan_lookup_unavailable");
+  return typeof rows[0]?.plan === "string" ? rows[0].plan.trim().toLowerCase() : "free";
 }
 
 async function getAuthenticatedUser(request, cfg) {
@@ -14488,6 +14502,22 @@ export default {
       }
     }
 
+    // Webhook outbound retries (Phase 1): no-op unless the owner enabled
+    // JEVEXA_WEBHOOKS_ENABLED and applied the webhook migration.
+    if (webhooksEnabled(env)) {
+      await runTask("webhook_deliveries", async () => {
+        const result = await processDueDeliveries(env, {
+          getSupabaseConfig,
+          sbRequest,
+          readJsonResponse,
+          getUserPlan: (userId, cfg) => getUserPlanStrict(userId, cfg)
+        });
+        if (!result.ok && result.skipped !== "webhooks_not_ready") {
+          throw new Error(`Webhook delivery sweep failed (${result.skipped || "unknown"})`);
+        }
+      });
+    }
+
     await runTask("rate_limits_prune", async () => {
       const pruneRes = await callCreditRpc(cfg, "jevexa_rate_limits_prune", {});
       if (!pruneRes.ok) throw new Error(`Rate-limit prune failed (HTTP ${pruneRes.status})`);
@@ -14699,6 +14729,26 @@ export default {
 
     if (url.pathname === "/api/rapidgateway/webhook") {
       return handleRapidGatewayWebhook(request, env);
+    }
+
+    // Webhook engine Phase 1 (flag-gated in webhooks.mjs; /api/webhooks/polar
+    // below is the separate Polar billing webhook and is untouched).
+    if (url.pathname.startsWith("/api/webhooks/") && url.pathname !== "/api/webhooks/polar") {
+      if (env.JEVEXA_WEBHOOKS_ENABLED !== "true") {
+        return applyStrictCors(json({ ok: false, error: "webhooks_not_enabled" }, 503), request);
+      }
+      const webhookResponse = await handleWebhooks(request, env, {
+        json,
+        getSupabaseConfig,
+        getAuthenticatedUser,
+        sbRequest,
+        readJsonResponse,
+        allowRateLimit: (e, bucket, key, windowMs, limit) =>
+          allowEdgeRateLimit(e, bucket, key, windowMs, limit, webhookRequests),
+        getUserPlan: (userId, cfg) => getUserPlanStrict(userId, cfg),
+        ctx
+      });
+      return applyStrictCors(webhookResponse, request);
     }
 
     if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/polar/status", "/api/billing/polar/checkout", "/api/billing/polar/portal", "/api/admin/billing-alerts"].includes(url.pathname)

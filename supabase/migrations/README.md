@@ -1,10 +1,10 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **29 numbered migrations** applied in strict order,
+The database is built by **30 numbered migrations** applied in strict order,
 plus one fresh-install bootstrap file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 29 entries in the correct order, and that every listed file exists.
+exactly 30 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,7 +20,7 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (29 migrations)
+## Canonical sequence (30 migrations)
 
 | # | Ledger version | File | Purpose |
 | --- | --- | --- | --- |
@@ -53,6 +53,7 @@ Rules that apply everywhere:
 | 27 | `20261224000600` | `supabase/migrations/20261224000600_web_search_claim_release.sql` | Web-search daily claim release RPC (`jevexa_web_search_release`, exact claim id + settled-search guard, service_role only) so a definitively failed/non-grounded request does not burn a daily search slot; prepared for owner approval, Worker compatible before/after (missing RPC = release unavailable, request unaffected) |
 | 28 | `20261225000100` | `supabase/migrations/20261225000100_four_engine_activation.sql` | Four-engine activation (owner instruction 2026-12-25): ai_chat_max rate 8.00 -> 5.00 (Jevexa Max 5.0x, Pro+), Jevexa Ultra 8.0x from Max, platform config four-engine-v1 enabled; owner applies manually |
 | 29 | `20261225000200` | `supabase/migrations/20261225000200_feature_quota_release.sql` | r72 feature-quota claim release RPC (`jevexa_feature_quota_release`, service_role only) so a failed OCR/Social/Analytics/Workflow run does not burn quota; owner applies manually, Worker calls are best-effort until applied |
+| 30 | `20261227000100` | `supabase/migrations/20261227000100_webhook_engine.sql` | Webhook engine Phase 1 (inbound endpoints, outbound subscriptions, events, deliveries, Credit Rule A quota RPCs, service-role-only secrets, owner RLS); flag `JEVEXA_WEBHOOKS_ENABLED` default OFF, owner applies manually after backup, Worker returns honest 503 until applied+enabled |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -278,4 +279,4 @@ task says so:
 - `supabase/safepay_billing_migration.sql`, `supabase/safepay_service_role_permissions_migration.sql` — retired SafePay gateway
 - `supabase/credit_system_staging_verification.sql`, `supabase/fractional_credits_verification.sql` — read-only verification snippets
 
-Pending (not in the 29 sequence, owner applies after backup): `supabase/migrations/20261226000100_image_generation_events.sql` — image cost telemetry/daily caps; image flag stays OFF until applied + funded.
+Pending (not in the 30 sequence, owner applies after backup): `supabase/migrations/20261226000100_image_generation_events.sql` — image cost telemetry/daily caps; image flag stays OFF until applied + funded. Apply it before #30 if both are pending (version order).

@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r98f-20261227";
+const ASSET_VERSION = "r98g-20261227";
 
 async function loadEsbuild() {
   const candidates = [
@@ -37,6 +37,7 @@ const JS_MODULES = [
   "analytics.js",
   "team.js",
   "workflows.js",
+  "webhooks.js",
   "data-mgmt.js",
   "premium.js",
   "flagship-anim.js",
@@ -63,7 +64,7 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "flagship-anim.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
     ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
   ];
   // Wrangler also checks this exact allowlist on reused build directories.
@@ -180,6 +181,20 @@ async function buildAssets() {
     await esbuild.build({
       entryPoints: [chatFlagshipCssPath],
       outfile: path.join(assetsDir, "chat-flagship.min.css"),
+      bundle: false,
+      minify: true,
+      charset: "utf8",
+      legalComments: "none"
+    });
+  }
+
+  // Webhook panel stylesheet separately (lazy, workflow-only) so the shared
+  // bundle stays within its CWV size budget.
+  const webhooksCssPath = path.join(rootDir, "webhooks.css");
+  if (fs.existsSync(webhooksCssPath)) {
+    await esbuild.build({
+      entryPoints: [webhooksCssPath],
+      outfile: path.join(assetsDir, "webhooks.min.css"),
       bundle: false,
       minify: true,
       charset: "utf8",

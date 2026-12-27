@@ -174,8 +174,8 @@ test("ultramax: admin contacts query narrows columns (no select=*)", () => {
 
 test("ultramax: turnstile script load retries with backoff, re-injects, exposes proactive state", () => {
   const t = read("turnstile.js");
-  assert.match(t, /TURNSTILE_LOAD_ATTEMPTS = 3/);
-  assert.match(t, /TURNSTILE_LOAD_BACKOFF_MS = \[600, 1500\]/);
+  assert.match(t, /loadAttempts: 2/);
+  assert.match(t, /TURNSTILE_LOAD_BACKOFF_MS = \[300\]/);
   assert.match(t, /script\.remove\(\)/); // failed element removed before re-inject
   assert.match(t, /turnstileLoader = null/); // next action retries from scratch
   assert.match(t, /export function getTurnstileLoadState/);

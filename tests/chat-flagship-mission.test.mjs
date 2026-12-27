@@ -98,7 +98,7 @@ test("Flagship mission: Guest Settings survive signed-out reset without leaking 
   const navAuthSrc = await readFile(new URL("../nav-auth.js", import.meta.url), "utf8");
   assert.match(creditsSrc, /function stripPersonalSettings\(settings\)/);
   assert.match(creditsSrc, /clean\.aboutUser = '';\s*clean\.responseStyle = '';/);
-  assert.match(creditsSrc, /if \(userId\) localStorage\.setItem\(customSettingsKey\(null\), JSON\.stringify\(stripPersonalSettings\(chatCustomSettings\)\)\);/);
+  assert.match(creditsSrc, /if \(userId\) localStorage\.setItem\(customSettingsKey\(null\), JSON\.stringify\(stripPersonalSettings\(trimmed\)\)\);/);
   assert.doesNotMatch(creditsSrc, /memoryDraft\.value = '';\s*chatCustomSettings = \{ \.\.\.DEFAULT_CHAT_SETTINGS \};/);
   assert.match(creditsSrc, /memoryDraft\.value = '';\s*loadCustomSettings\(null\);/);
   assert.doesNotMatch(scriptSrc, /removeItem\('jevexa_chat_settings_global'\)/);

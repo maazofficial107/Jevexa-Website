@@ -1051,9 +1051,11 @@ test("content generation UI is accessible and posts only through the authenticat
   assert.match(html, /<pre id="contentOutput"/);
   assert.match(html, /<button id="contentCopy"[^>]*disabled>Copy/);
   assert.match(html, /<button id="contentDownload"[^>]*disabled>Download/);
-  const creditsIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/credits\.min\.js\?v=[\w-]+(?:&amp;chat=\d+)?|credits\.js)"><\/script>/);
+  // r98 M2: credits.js lazy-loads on chat intent via script.js loader;
+  // content.js stays deferred in index and must not depend on eager credits.
   const contentIdx = html.search(/<script (?:defer )?src="\/(?:assets\/js\/content\.min\.js\?v=[\w-]+|content\.js)"(?: fetchpriority="low")?><\/script>/);
-  assert.ok(creditsIdx !== -1 && contentIdx !== -1 && creditsIdx < contentIdx);
+  assert.ok(contentIdx !== -1);
+  assert.doesNotMatch(html, /<script[^>]+credits\.min\.js/);
   assert.match(script, /fetch\('\/api\/content'/);
   assert.match(script, /'Authorization': `Bearer \$\{session\.access_token\}`/);
   assert.match(script, /'Idempotency-Key': requestId/);
@@ -1415,7 +1417,7 @@ test("admin contacts are read through the service-role Worker route only", async
 test("homepage external asset URLs and contact addresses are not escape-corrupted", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
-  assert.match(html, /fonts\.googleapis\.com\/css2\?family=Orbitron:wght@/);
+  assert.match(html, /fonts\.googleapis\.com\/css2\?family=Inter:wght@/); // r98: Orbitron retired, Space Grotesk display
   assert.doesNotMatch(script, /unpkg\.com\/aos/i);
   assert.doesNotMatch(html, /unpkg\.com\/aos/i);
   assert.match(html, /placeholder="john@company\.com"/);
@@ -2121,7 +2123,7 @@ test("displayed package prices and credits match server-owned billing rules", as
   assert.equal(plans.length, 4);
   assert.equal(frontendPlans.length, 4);
   assert.match(script, /annualDiscountRate: 0\.2/);
-  assert.match(script, /Number\.isFinite\(plan\.annualPrice\)/);
+  assert.match(script, /Number\.isFinite\(plan\?\.annualPrice\)/); // r98 annualTotalFor truth fallback
   assert.match(workerSource, /const ANNUAL_PACKAGE_DISCOUNT = 0\.2/);
   assert.match(workerSource, /getAnnualPackagePrice\(plan\)/);
   plans.forEach(([, planKey, , monthlyPrice, monthlyCredits]) => {
@@ -4761,7 +4763,7 @@ test("HTML pages enforce base href='/' and root-relative static asset resolution
 
   const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
   assert.match(indexHtml, /<script defer src="\/assets\/js\/script\.min\.js(\?v=[^"]+)?"><\/script>/);
-  assert.match(indexHtml, /<script defer src="\/assets\/js\/credits\.min\.js(\?v=[^"]+)?"><\/script>/);
+  assert.doesNotMatch(indexHtml, /<script[^>]+credits\.min\.js/); // r98 lazy chat payload
   assert.match(indexHtml, /<script defer src="\/assets\/js\/content\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
   assert.match(indexHtml, /<script defer src="\/assets\/js\/premium\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
   assert.match(indexHtml, /<script defer src="\/assets\/js\/support\.min\.js(\?v=[^"]+)?"(?: fetchpriority="low")?><\/script>/);
@@ -6562,7 +6564,7 @@ test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergono
 
   // 4. Modal/drawer dismissal safeguards (Escape key and backdrop clicks)
   assert.match(creditsJs, /bindSafe\(chatbotWin,\s*'click',/);
-  assert.match(creditsJs, /if\s*\(\(e\.key === 'Escape' \|\| e\.key === 'Esc'\) && chatbotWin\?\.classList\.contains\('chat-history-open'\)\)/);
+  assert.match(creditsJs, /if\s*\(\(e\.key === 'Escape' \|\| e\.key === 'Esc'\) && chatbotWin\?\.classList\.contains\('chat-history-open'\) && isTopEscapeLayer\('sidebar'\)\)/); // r98 topmost-only Escape
   assert.match(crmJs, /bindSafe\(drawerBackdrop,\s*'click',\s*closeContactDrawer\)/);
   assert.match(scriptJs, /if\s*\(event\.target === loginModalBackdropTarget\)\s*\{\s*closeLogin\(\);/);
 

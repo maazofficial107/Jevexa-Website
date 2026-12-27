@@ -9,9 +9,9 @@ const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const turnstile = read('turnstile.js');
 
 test('asset version bumped past r98c immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98e-20261227"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98f-20261227"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r98e-20261227/, f);
+    assert.match(read(f), /r98f-20261227/, f);
     assert.doesNotMatch(read(f), /r98c-20261227/, f);
   }
 });
@@ -26,7 +26,7 @@ test('visible escalation waits a generous 60s, passive bound unchanged', async (
 test('passive timeout escalates explicit sends, never silent prewarm', () => {
   assert.match(turnstile, /if \(!silentPrewarm && escalateToVisible\(\)\) return;/);
   assert.match(turnstile, /silentPrewarm\n\s+\? 'Security check requires interaction\.'/);
-  assert.match(turnstile, /const escalateToVisible = \(\) => \{\n\s+if \(silentPrewarm \|\| settled \|\| visibleEscalated\) return false;/);
+  assert.match(turnstile, /const escalateToVisible = \(\) => \{\n\s+if \(silentPrewarm \|\| settled \|\| escalationCount >= 3\) return false;/);
 });
 
 test('visible widget is managed appearance always, dialog opened first', () => {
@@ -47,7 +47,7 @@ test('exactly one widget: invisible removed before visible render, cleanup on se
 });
 
 test('widget error escalates once; visible failure is honest final error', () => {
-  assert.match(turnstile, /if \(!visibleEscalated && escalateToVisible\(\)\) return true;/);
+  assert.match(turnstile, /if \(!visibleEscalated\) \{\s+if \(escalateToVisible\(\)\) return true;/);
   assert.match(turnstile, /visibleEscalated && \(widgetCode === 'expired' \|\| widgetCode === 'timeout'\)/);
 });
 

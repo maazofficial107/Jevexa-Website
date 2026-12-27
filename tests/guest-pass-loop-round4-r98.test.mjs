@@ -11,9 +11,9 @@ const turnstile = read('turnstile.js');
 const script = read('script.js');
 
 test('asset version bumped to r98e past immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98e-20261227"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r98f-20261227"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r98e-20261227/, f);
+    assert.match(read(f), /r98f-20261227/, f);
     assert.doesNotMatch(read(f), /r98d-20261227/, f);
   }
 });
@@ -99,4 +99,30 @@ test('protection not weakened: token required, server-verified, no fake pass', (
   assert.match(read('worker.js'), /siteverify/);
   assert.doesNotMatch(turnstile, /requestVisibleRecoveryToken[\s\S]*?return '[^']*token[^']*'/i);
   assert.match(turnstile, /callback: token => state\.activeCallbacks\?\.onToken\(token\)/);
+});
+
+test('cross-check defects fixed: focus, real reload, render recovery, single-flight', () => {
+  // Focus captured by recovery is not overwritten by persistent flow.
+  assert.match(turnstile, /if \(!silentPrewarm && !startVisible\) state\.previousFocus = document\.activeElement;/);
+  // Reload genuinely re-injects script (loader promise cleared).
+  assert.match(turnstile, /if \(reload\) \{[\s\S]*?turnstileLoader = null;/);
+  // Normal-path visible-render failure routes into recovery cycle.
+  assert.match(turnstile, /error\?\.code === 'turnstile_render_error' && !signal\?\.aborted[\s\S]*?requestVisibleRecoveryToken/);
+  assert.match(turnstile, /'visible-render-failed', 'render'\)/);
+  // Invalid token callback escalates.
+  assert.match(turnstile, /invalid-token-callback'\)[\s\S]*?escalateToVisible\(\)\) return;/);
+  // Stale widget cleaned when recovery dialog shows.
+  assert.match(turnstile, /showLoadingDialog[\s\S]*?window\.turnstile\?\.remove\?\.\(state\.widgetId\)/);
+  // Module import bounded + single-flight queue in script.js.
+  assert.match(script, /Security check module load timed out/);
+  assert.match(script, /let turnstileRequestQueue = Promise\.resolve\(\);/);
+  assert.match(script, /turnstileRequestQueue\.then\(run, run\)/);
+});
+
+test('residual gaps fixed: render-fail routing, escalation cap, queued abort', () => {
+  assert.match(turnstile, /escalationCount >= 3/);
+  assert.match(turnstile, /if \(!visibleEscalated\) state\.activeCallbacks\?\.hideInteractive\(\);/);
+  const invalid = turnstile.slice(turnstile.indexOf('invalid-token-callback'));
+  assert.match(invalid, /'visible-render-failed', 'render'\)/);
+  assert.match(script, /requestTurnstileTokenInner\(action, signal\) \{\n    if \(signal\?\.aborted\)/);
 });

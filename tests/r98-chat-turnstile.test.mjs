@@ -61,8 +61,11 @@ test("M6 Content tool shares the turnstile.js path (token before request)", () =
   // content.js already awaits the shared request before its POST, so the
   // turnstile.js timeout/cooldown fixes cover guest Content too.
   const acquire = content.indexOf("await window.JEVEXA_REQUEST_TURNSTILE?.('content')");
-  const post = content.indexOf("fetch('/api/guest/content'");
+  // POST lives in the postGuestContent helper (defined before, invoked
+  // after token acquisition so the 403 fresh-token retry can reuse it).
+  const post = content.indexOf("await postGuestContent(turnstileToken)");
   assert.ok(acquire > -1 && post > acquire);
+  assert.ok(content.includes("fetch('/api/guest/content'"));
 });
 
 test("M7 settings save result drives the Done toast truthfully", () => {

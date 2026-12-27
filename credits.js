@@ -76,6 +76,13 @@
     function showTurnstileNotice(message) {
         if (!turnstileNotice || !turnstileNoticeText) return;
         turnstileNoticeText.textContent = message;
+        // Exactly one Retry control: the failed bubble already carries its
+        // own Retry, so the notice button only shows when no bubble retry
+        // exists (otherwise two identical Retry buttons confuse recovery).
+        if (turnstileRetryButton) {
+            const bubbleRetry = document.querySelector('#chatMessages .message.user.is-failed [data-chat-action="retry-user"]');
+            turnstileRetryButton.hidden = Boolean(bubbleRetry);
+        }
         turnstileNotice.hidden = false;
     }
     function clearTurnstileNotice() {
@@ -6376,7 +6383,12 @@
                 restoreDraftIfEmpty();
                 const turnstileFailure = isTurnstileError(err);
                 setStatus(recoveryMessage, !turnstileFailure);
-                if (turnstileFailure) showTurnstileNotice(recoveryMessage);
+                if (turnstileFailure) {
+                    // Diagnostic reason code only (e.g. timeout-or-duplicate,
+                    // invalid-context) — never the token.
+                    try { console.warn('[turnstile] guest chat failed', String(err?.payload?.reason || err?.turnstileErrorCode || err?.code || 'unknown').slice(0, 64)); } catch { /* ignore */ }
+                    showTurnstileNotice(`${recoveryMessage} You can also sign in free to continue.`);
+                }
                 else window.showToast?.(recoveryMessage);
             } finally {
                 clearGuestTimer();

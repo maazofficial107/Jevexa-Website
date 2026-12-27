@@ -362,22 +362,36 @@
                 // Acquire the security-check token BEFORE starting the request
                 // timeout: aborting mid-check surfaced as a fake
                 // "Security check cancelled." the user never chose.
+                const postGuestContent = async (turnstileToken) => {
+                    clearTimeout(guestTimer);
+                    guestTimer = setTimeout(() => guestCtrl.abort(), 30000);
+                    const response = await fetch('/api/guest/content', {
+                        method: 'POST',
+                        signal: guestCtrl.signal,
+                        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': guestReqId },
+                        body: JSON.stringify({
+                            turnstileToken,
+                            topic: trimmedGuestTopic,
+                            type: typeInput.value,
+                            tone: toneInput.value,
+                            length: lengthInput.value,
+                            requestId: guestReqId
+                        })
+                    });
+                    return { res: response, payload: await response.json().catch(() => ({})) };
+                };
                 const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('content');
-                guestTimer = setTimeout(() => guestCtrl.abort(), 30000);
-                const res = await fetch('/api/guest/content', {
-                    method: 'POST',
-                    signal: guestCtrl.signal,
-                    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': guestReqId },
-                    body: JSON.stringify({
-                        turnstileToken,
-                        topic: trimmedGuestTopic,
-                        type: typeInput.value,
-                        tone: toneInput.value,
-                        length: lengthInput.value,
-                        requestId: guestReqId
-                    })
-                });
-                const payload = await res.json().catch(() => ({}));
+                let { res, payload } = await postGuestContent(turnstileToken);
+                // Single silent retry with a FRESH token on 403
+                // turnstile_failed (expired/duplicate prewarm token race),
+                // mirroring chat. Content previously dead-ended here even
+                // though a fresh check would pass. Same requestId, guest
+                // try only claimed server-side after verification passes.
+                if (res.status === 403 && payload?.code === 'turnstile_failed' && !guestCtrl.signal.aborted) {
+                    try { console.warn('[turnstile] guest content failed', String(payload?.reason || 'unknown').slice(0, 64)); } catch { /* ignore */ }
+                    const freshToken = await window.JEVEXA_REQUEST_TURNSTILE?.('content');
+                    if (freshToken) ({ res, payload } = await postGuestContent(freshToken));
+                }
                 clearContentProcessing();
                 if (!res.ok) {
                     if (payload?.code === 'guest_limit_reached') {
@@ -389,7 +403,9 @@
                         window.openAuthModal?.('signup');
                         return;
                     }
-                    throw new Error(payload.error || 'Guest content preview could not be completed.');
+                    throw new Error(payload?.code === 'turnstile_failed'
+                        ? 'Security check failed. Please press Retry to run a fresh check, or sign in free to continue.'
+                        : (payload.error || 'Guest content preview could not be completed.'));
                 }
                 if (!String(payload.content || '').trim()) {
                     throw new Error('Guest content preview returned an empty response. Please try again.');

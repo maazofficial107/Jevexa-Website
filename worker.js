@@ -1590,16 +1590,33 @@ function turnstileFlags(env) {
   };
 }
 
+// Safe Turnstile diagnostics: error codes + action only, never the token,
+// secret, or client IP. Without this, a guest "security check failed" is
+// indistinguishable in logs between bot-flagging (widget never issues a
+// token), token expiry/reuse (timeout-or-duplicate), and misconfiguration
+// (invalid-input-secret / invalid-context).
+function logTurnstileFailure(action, codes, unavailable = false) {
+  const safeCodes = (Array.isArray(codes) ? codes : [])
+    .map(code => String(code || "").slice(0, 64))
+    .filter(code => /^[a-z0-9-]+$/i.test(code));
+  console.warn(JSON.stringify({
+    event: "turnstile_verify_failed",
+    action: String(action || "chat").slice(0, 32),
+    codes: safeCodes,
+    unavailable: Boolean(unavailable)
+  }));
+}
+
 async function verifyTurnstileGraceful(request, env, token = "", action = "chat") {
   const flags = turnstileFlags(env);
   const isAuthAction = action === "auth";
   const enabledForAction = isAuthAction ? flags.turnstileAuthEnabled : flags.turnstileEnabled;
   if (!enabledForAction) return { ok: true, skipped: true, disabled: true };
   const secret = String(env?.TURNSTILE_SECRET_KEY || "").trim();
-  if (!secret || !String(env.TURNSTILE_SITE_KEY || "").trim()) return { ok: false, unavailable: true };
+  if (!secret || !String(env.TURNSTILE_SITE_KEY || "").trim()) { logTurnstileFailure(action, ["not-configured"], true); return { ok: false, unavailable: true }; }
   const provided = typeof token === "string" && token.trim() ? token.trim() : (request.headers.get("cf-turnstile-response") || "").trim();
-  if (!provided) return { ok: false, codes: ["missing-input-response"] };
-  if (provided.length > 2048) return { ok: false, codes: ["invalid-input-response"] };
+  if (!provided) { logTurnstileFailure(action, ["missing-input-response"]); return { ok: false, codes: ["missing-input-response"] }; }
+  if (provided.length > 2048) { logTurnstileFailure(action, ["invalid-input-response"]); return { ok: false, codes: ["invalid-input-response"] }; }
   try {
     const ip = request.headers.get("CF-Connecting-IP") || "";
     const verifyRes = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
@@ -1609,10 +1626,10 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
       body: new URLSearchParams({ secret, response: provided, ...(ip ? { remoteip: ip } : {}) }),
       signal: AbortSignal.timeout(10000)
     });
-    if (!verifyRes.ok) return { ok: false, unavailable: true };
+    if (!verifyRes.ok) { logTurnstileFailure(action, [`siteverify-http-${verifyRes.status}`], true); return { ok: false, unavailable: true }; }
     const result = await verifyRes.json().catch(() => null);
-    if (typeof result?.success !== "boolean") return { ok: false, unavailable: true };
-    if (!result.success) return { ok: false, codes: result["error-codes"] || [] };
+    if (typeof result?.success !== "boolean") { logTurnstileFailure(action, ["siteverify-malformed"], true); return { ok: false, unavailable: true }; }
+    if (!result.success) { logTurnstileFailure(action, result["error-codes"] || []); return { ok: false, codes: result["error-codes"] || [] }; }
     const expectedHost = new URL(request.url).hostname.toLowerCase();
     const actualHost = String(result.hostname || "").toLowerCase();
     // Apex and www are the same site (www canonical-redirects to apex); a
@@ -1623,10 +1640,16 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
       ? guestToolActions.has(result.action)
       : result.action === action;
     if (!hostVariants.has(actualHost) || !allowedAction) {
+      logTurnstileFailure(action, [
+        "invalid-context",
+        hostVariants.has(actualHost) ? "hostname-ok" : "hostname-mismatch",
+        allowedAction ? "action-ok" : "action-mismatch"
+      ]);
       return { ok: false, codes: ["invalid-context"] };
     }
     return { ok: true };
   } catch {
+    logTurnstileFailure(action, ["siteverify-unreachable"], true);
     return { ok: false, unavailable: true };
   }
 }

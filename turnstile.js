@@ -323,9 +323,12 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             clearTimeout(timer);
             timer = setTimeout(() => state.activeCallbacks?.fail('Security check timed out. Please try again.'), 5000);
         },
-        'error-callback': () => state.activeCallbacks?.onWidgetError?.(),
-        'expired-callback': () => state.activeCallbacks?.onWidgetError?.(),
-        'timeout-callback': () => state.activeCallbacks?.onWidgetError?.(),
+        // Turnstile passes a diagnostic error code (e.g. 600010); keep it
+        // (code only, never a token) so a flagged automated browser is
+        // distinguishable from a site misconfiguration in console logs.
+        'error-callback': code => state.activeCallbacks?.onWidgetError?.(code),
+        'expired-callback': () => state.activeCallbacks?.onWidgetError?.('expired'),
+        'timeout-callback': () => state.activeCallbacks?.onWidgetError?.('timeout'),
         'unsupported-callback': () => state.activeCallbacks?.fail('Security check failed or expired. Please try again.')
     });
 
@@ -353,11 +356,14 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             }
         };
 
-        const fail = (message = 'Security check failed or expired. Please try again.') => {
+        const fail = (message = 'Security check failed or expired. Please try again.', widgetCode) => {
             clearPrewarmToken();
             state.needsReset = true;
             resetWidgetQuietly();
-            settle(reject, new Error(message));
+            const err = new Error(message);
+            err.code = 'turnstile_widget_error';
+            if (widgetCode != null) err.turnstileErrorCode = String(widgetCode).slice(0, 32);
+            settle(reject, err);
             return true;
         };
 
@@ -377,14 +383,22 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         };
 
         let widgetErrorRetried = false;
-        const onWidgetError = () => {
+        const onWidgetError = (widgetCode) => {
+            // Diagnostic only: error code, never a token/site key.
+            try { console.warn('[turnstile] widget error', String(widgetCode ?? 'unknown').slice(0, 32), silentPrewarm ? '(prewarm)' : '(explicit)'); } catch { /* logging must never break the check */ }
             // One fresh-widget retry before failing: a stale/reset widget in
             // the hidden dialog can error even though a clean render passes
             // (support cleared in the same browser where guest chat failed).
             if (widgetErrorRetried || silentPrewarm || settled) {
-                return fail('Security check failed or expired. Please try again.');
+                return fail('Security check failed or expired. Please try again.', widgetCode);
             }
             widgetErrorRetried = true;
+            // Present the check visibly for the retry: a widget erroring in
+            // the stealth (near-invisible) dialog may simply need real
+            // interaction, and a hidden retry is a dead-end the user cannot
+            // act on. Showing the dialog weakens nothing — a server-verified
+            // token is still required.
+            showInteractive();
             try {
                 if (state.widgetId != null) api.remove?.(state.widgetId);
             } catch { /* Ignore broken widget cleanup. */ }

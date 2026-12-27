@@ -80,8 +80,11 @@ test("turnstile prewarm token cached at most 60s, invalidated on failure", () =>
 test("content acquires turnstile token before starting request timeout", () => {
   const content = read("content.js");
   const tokenAt = content.indexOf("JEVEXA_REQUEST_TURNSTILE?.('content')");
-  const timerAt = content.indexOf("guestTimer = setTimeout");
+  // Timer lives inside postGuestContent helper; it only starts when the
+  // helper is invoked, which happens after token acquisition.
+  const timerAt = content.indexOf("await postGuestContent(turnstileToken)");
   assert.ok(tokenAt > -1 && timerAt > tokenAt);
+  assert.ok(content.includes("guestTimer = setTimeout"));
   assert.doesNotMatch(content, /JEVEXA_REQUEST_TURNSTILE\?\.\('chat', guestCtrl\.signal\)/);
 });
 

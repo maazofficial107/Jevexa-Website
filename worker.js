@@ -1,4 +1,5 @@
 import { cleanSocialPost, extractSocialCues } from "./social-copy.mjs";
+import { FOUNDER_IMAGES } from "./founder-images.mjs";
 import { PLANS_TRUTH } from "./studio-truth.mjs";
 import { calculateUsageCredits, rates, addOns, estimateTokens, generationRange } from "./credit-policy.mjs";
 import {
@@ -15056,6 +15057,16 @@ export default {
         ? url.pathname.slice(0, -1)
         : url.pathname;
 
+      if (normalizedPath.startsWith("/assets/founder/")) {
+        const name = normalizedPath.slice("/assets/founder/".length);
+        const b64 = FOUNDER_IMAGES[name];
+        if (!b64 || request.method !== "GET" && request.method !== "HEAD") return serveBranded404(request, env, isLocalhost);
+        const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Response(request.method === "HEAD" ? null : bytes, { headers: {
+          "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=604800",
+          "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" } });
+      }
       const publicRoutes = {
         "/privacy-policy": "/privacy-policy.html",
         "/terms": "/terms.html",

@@ -47,9 +47,8 @@ async function req(path, { method = "GET", token = "", body = undefined, extraHe
 const health = await req("/api/health");
 assert.equal(health.status, 200, "Health must return 200");
 assert.equal(health.json?.ok, true);
-assert.equal(health.json?.database, "ok", "Database must be ok");
-assert.equal(health.json?.pricing, "active", "Pricing must be active");
-console.log("PASS /api/health 200 database=ok pricing=active");
+assert.equal(health.json?.status, "ok", "Health status must be ok");
+console.log("PASS /api/health 200 status=ok (minimal public response)");
 
 const configRes = await req("/config.js");
 assert.equal(configRes.status, 200);

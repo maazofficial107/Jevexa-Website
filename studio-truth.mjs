@@ -205,7 +205,7 @@ export const TOOLS_TRUTH = Object.freeze([
     workspaceId: "workflowsWorkspace",
     guestAccess: false,
     accessLabel: "Free sign-in required",
-    accessNote: "Free sign-in required to build and run internal multi-step workspace routines (external webhooks are not connected)."
+    accessNote: "Free sign-in required to build and run internal multi-step workspace routines, with signed inbound/outbound webhooks and an included monthly quota."
   }),
   Object.freeze({
     num: "08",

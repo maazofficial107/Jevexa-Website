@@ -880,7 +880,6 @@ section[id] { scroll-margin-top: 92px; }
     transform: translateY(-6px) scale(1.02) !important;
     transition: box-shadow .4s ease, transform .4s ease !important;
 }
-.integrations-track { will-change: transform; transform: translateZ(0); }
 .feature-card .feature-icon { transition: transform .45s cubic-bezier(.2, .8, .2, 1), box-shadow .45s ease; }
 .feature-card:hover .feature-icon { transform: translateY(-4px) scale(1.08) rotate(-4deg); box-shadow: 0 12px 34px rgba(139, 92, 246, .45); }
 
@@ -897,15 +896,11 @@ section[id] { scroll-margin-top: 92px; }
     transform: translate3d(0, 0, 0);
 }
 
-.section-cta { margin-top: 46px; padding: 26px 30px; border-radius: 20px; display: flex; align-items: center; justify-content: space-between; gap: 22px; flex-wrap: wrap; border: 1px solid var(--px-border); }
-.section-cta p { margin: 0; font-size: 16px; color: var(--px-muted); }
-.section-cta strong { color: var(--px-text); }
 /* r62: dead premium blocks removed (integration-pill/live-demo/demo-text/review-stars/cta-banner/cta-inner/cta-orb — zero HTML/JS references) so the real icon glyphs in icons.css fit the bundle size budget. */
 .integrations { padding: 90px 0 70px; position: relative; }
 .review-card p { font-size: 15px; line-height: 1.75; }
 .review-card .verified { color: #6ee7b7; }
 .review-card .verified i { margin-right: 4px; }
-@keyframes pxFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(22px); } }
 .newsletter-form { margin-top: 22px; max-width: 340px; }
 .newsletter-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 9px; color: var(--px-text); }
 .newsletter-row { display: flex; gap: 8px; }
@@ -1037,12 +1032,10 @@ html[data-jevexa-theme="light"] .hero-stage-telemetry {
     color: #1e293b;
 }
 html[data-jevexa-theme="light"] .hero-orbit-title { color: #0f172a; }
-html[data-jevexa-theme="light"] .section-cta { background: rgba(255, 255, 255, .7); }
 html[data-jevexa-theme="light"] .service-chip { background: rgba(139, 92, 246, .07); }
 
 @media (max-width: 768px) {
-    .section-cta { flex-direction: column; text-align: center; }
-    .back-to-top { right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); width: 40px; height: 40px; }
+        .back-to-top { right: max(14px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); width: 40px; height: 40px; }
     .newsletter-form { max-width: 100%; }
 }
 @media (max-width: 480px) {

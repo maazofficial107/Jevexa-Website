@@ -248,12 +248,12 @@ test("D1 telemetry routes writes to env.DB, falls back cleanly on quota/outage, 
     assert.equal(adminJson.totals.pageViews, 0);
     assert.equal(adminJson.totals.uniqueDailySessions, 1);
 
-    // 3. /api/health exposes storage flags without leaking IDs
+    // 3. /api/health is minimal public (ok/status/time, r98j): no storage,
+    // config or architecture flags, and never any binding IDs.
     const healthRes = await worker.fetch(new Request("https://jevexaai.com/api/health"), env);
     assert.equal(healthRes.status, 200);
     const healthJson = await healthRes.json();
-    assert.equal(healthJson.storage.d1, true);
-    assert.equal(healthJson.storage.r2, false);
+    assert.deepEqual(Object.keys(healthJson).sort(), ["ok", "status", "time"]);
     assert.ok(!JSON.stringify(healthJson).includes("0119b04e-97f1-45a8-8362-a5ecb9f32fb7"));
 
     // 4. Quota-limited D1 triggers cooldown and safely falls back to Supabase RPC (non-blocking)

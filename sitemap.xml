@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://jevexaai.com/</loc>
     <lastmod>2026-12-28</lastmod>
@@ -17,6 +17,9 @@
     <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+    <image:image><image:loc>https://jevexaai.com/assets/founder/muhammad-maaz-owner-founder-jevexa-ai.jpg</image:loc><image:title>Muhammad Maaz — Owner &amp; Founder of JEVEXA AI</image:title><image:caption>Muhammad Maaz, Owner and Founder of JEVEXA AI, Yazman, Punjab, Pakistan</image:caption></image:image>
+    <image:image><image:loc>https://jevexaai.com/assets/founder/muhammad-maaz-founder-jevexa-ai-office.jpg</image:loc><image:title>Muhammad Maaz, Founder of JEVEXA AI</image:title><image:caption>Muhammad Maaz, Owner and Founder of JEVEXA AI, Yazman, Punjab, Pakistan</image:caption></image:image>
+    <image:image><image:loc>https://jevexaai.com/assets/founder/muhammad-maaz-jevexa-ai-founder-laptop.jpg</image:loc><image:title>Muhammad Maaz, Owner of JEVEXA AI</image:title><image:caption>Muhammad Maaz, Owner and Founder of JEVEXA AI, Yazman, Punjab, Pakistan</image:caption></image:image>
   </url>
   <url>
     <loc>https://jevexaai.com/security</loc>

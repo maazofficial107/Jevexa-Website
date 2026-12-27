@@ -18,6 +18,8 @@ Pricing: https://jevexaai.com/pricing
 - Max: $29/month or $278/year — 7,500 credits/month
 - Ultra: $49/month or $470/year — 15,000 credits/month
 - Credit Boost top-ups: 750 credits/$5, 2,000/$10, 5,500/$25
+- Signed webhooks included on every plan (inbound lead capture + outbound events, no credits used): successful outbound deliveries/month Free 100, Lite 1,000, Pro 5,000, Max 20,000, Ultra 100,000; failed deliveries never count
+- Image generation: coming soon (planned Standard 12 credits on paid plans, Quality 45 on Pro+; not available yet)
 
 ## Tools
 Guest-accessible (no registration, subject to guest limits): AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management.

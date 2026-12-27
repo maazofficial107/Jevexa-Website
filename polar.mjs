@@ -63,6 +63,25 @@ export function enabledPacks(env) {
   return Object.keys(BOOST_PACKS).filter(key => packId(env, key) || cached.includes(key));
 }
 
+// Async config surface (r98n earning fix): on a cold isolate with no env
+// pins, enabledPacks() returned [] and the Boost CTAs dead-ended even though
+// checkout resolves packs from the Polar catalog. Resolve every pack here
+// (catalog is cached 60s per isolate) so config lists what checkout can
+// actually sell. Bounded wait: config.js must never hang on Polar; a slow
+// catalog still populates the cache for the next request, and the click
+// path lets buyers through to backend resolution regardless. Catalog
+// failure falls back to the synchronous list (honestly unavailable).
+export async function enabledPacksAsync(env) {
+  const sync = enabledPacks(env);
+  if (!polarEnabled(env) || sync.length === Object.keys(BOOST_PACKS).length) return sync;
+  const resolveAll = Promise.all(Object.keys(BOOST_PACKS).map(async key => {
+    try { return await resolveBoostPack(env, key) ? key : null; } catch { return null; }
+  })).then(keys => keys.filter(Boolean));
+  const timeout = new Promise(resolve => setTimeout(() => resolve(null), 2500));
+  const resolved = await Promise.race([resolveAll, timeout]);
+  return resolved ?? enabledPacks(env);
+}
+
 // Polar is fully configured only in production with the enable flag, all
 // eight pinned subscription products, and the required secrets present.
 function polarConfigured(env) {

@@ -446,7 +446,11 @@
                 );
             } catch (err) {
                 clearContentProcessing();
-                setStatus(err?.name === 'AbortError' ? 'Request timed out. Your brief is kept above — press Retry to try again.' : (err?.message || 'Could not generate guest preview.'), 'error');
+                const guestErrMessage = err?.message || 'Could not generate guest preview.';
+                setStatus(err?.name === 'AbortError' ? 'Request timed out. Your brief is kept above — press Retry to try again.'
+                    : (/security check/i.test(guestErrMessage) && !/sign in/i.test(guestErrMessage)
+                        ? `${guestErrMessage} You can also sign in free to continue.`
+                        : guestErrMessage), 'error');
                 showContentRetry();
             } finally {
                 clearTimeout(guestTimer);

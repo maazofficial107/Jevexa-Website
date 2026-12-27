@@ -23,6 +23,14 @@ let turnstileEpoch = 0;
 const TURNSTILE_SCRIPT_TIMEOUT_MS = 8000;
 const TURNSTILE_PASSIVE_TIMEOUT_MS = 10000;
 const TURNSTILE_INTERACTIVE_TIMEOUT_MS = 120000;
+// Round 3: if the invisible (interaction-only) widget issues no token
+// within the passive bound during an EXPLICIT guest send/generate, do
+// not dead-end. Escalate to a VISIBLE managed widget (appearance
+// 'always') in the dialog so a flagged-but-human user can complete the
+// check; wait a generous 60s for that completion before the honest
+// error + sign-in alternative. Protection is not weakened: the same
+// server-verified token is still required.
+const TURNSTILE_VISIBLE_TIMEOUT_MS = 60000;
 // After a script-load failure, fail fast for a few seconds instead of
 // re-running the whole load sequence: a silent prewarm that just failed
 // (ad-blocker/offline) must not make the following send wait through a
@@ -37,6 +45,7 @@ export const TURNSTILE_TIMEOUTS = Object.freeze({
     scriptMs: TURNSTILE_SCRIPT_TIMEOUT_MS,
     passiveMs: TURNSTILE_PASSIVE_TIMEOUT_MS,
     interactiveMs: TURNSTILE_INTERACTIVE_TIMEOUT_MS,
+    visibleMs: TURNSTILE_VISIBLE_TIMEOUT_MS,
     loadAttempts: 3,
     loadFailureCooldownMs: TURNSTILE_LOAD_FAILURE_COOLDOWN_MS
 });
@@ -250,9 +259,10 @@ function ensurePersistentChatDialog() {
     dialog.setAttribute('aria-labelledby', 'jevexaTurnstileTitle');
     dialog.setAttribute('aria-hidden', 'true');
     dialog.innerHTML = '<h2 id="jevexaTurnstileTitle">Security check</h2>' +
-        '<p role="status">Complete the check to continue.</p><div class="security-widget"></div>' +
+        '<p role="status" class="security-instruction">Complete the check to continue.</p><div class="security-widget"></div>' +
         '<button type="button" class="btn btn-outline">Cancel</button>';
     const mount = dialog.querySelector('.security-widget');
+    const instruction = dialog.querySelector('.security-instruction');
     const cancelBtn = dialog.querySelector('button');
     dialog.addEventListener('cancel', event => {
         event.preventDefault();
@@ -264,6 +274,7 @@ function ensurePersistentChatDialog() {
     persistentChatState = {
         dialog,
         mount,
+        instruction,
         widgetId: null,
         siteKey: null,
         rendered: false,
@@ -274,7 +285,7 @@ function ensurePersistentChatDialog() {
     return persistentChatState;
 }
 
-async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm = false } = {}) {
+async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm = false, action = 'chat' } = {}) {
     if (persistentChatState && persistentChatState.siteKey && persistentChatState.siteKey !== siteKey) {
         resetChatTurnstile({ remove: true });
     }
@@ -282,7 +293,9 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
     state.siteKey = siteKey;
     if (!silentPrewarm) state.previousFocus = document.activeElement;
     let interactiveShown = false;
+    let visibleEscalated = false;
     let timer;
+    const FINAL_TIMEOUT_MESSAGE = 'Security check timed out. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.';
 
     const showInteractive = () => {
         if (silentPrewarm) {
@@ -291,8 +304,9 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         }
         if (!state.dialog.isConnected) return;
         interactiveShown = true;
+        if (state.instruction) state.instruction.textContent = 'Please complete the security check below to continue. Your request is kept.';
         clearTimeout(timer);
-        timer = setTimeout(() => state.activeCallbacks?.fail('Security check timed out. Please try again.'), TURNSTILE_INTERACTIVE_TIMEOUT_MS);
+        timer = setTimeout(() => state.activeCallbacks?.fail(FINAL_TIMEOUT_MESSAGE), TURNSTILE_INTERACTIVE_TIMEOUT_MS);
         state.dialog.classList.remove('is-turnstile-stealth');
         state.dialog.removeAttribute('aria-hidden');
         if (!state.dialog.open) {
@@ -305,12 +319,15 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         interactiveShown = false;
     };
 
-    const renderWidget = () => api.render(state.mount, {
+    const renderWidget = (visible = false) => api.render(state.mount, {
         sitekey: siteKey,
-        action: 'chat',
-        execution: 'execute',
-        appearance: 'interaction-only',
-        size: 'normal',
+        action,
+        // Invisible fast path defers to execute(); the visible escalation
+        // renders a managed widget immediately (appearance 'always') so
+        // the user sees a real, completable check — never a stealth box.
+        execution: visible ? 'render' : 'execute',
+        appearance: visible ? 'always' : 'interaction-only',
+        size: visible && typeof window !== 'undefined' && window.innerWidth < 380 ? 'compact' : 'normal',
         theme: 'auto',
         retry: 'auto',
         'refresh-expired': 'auto',
@@ -321,7 +338,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         'after-interactive-callback': () => {
             state.activeCallbacks?.hideInteractive();
             clearTimeout(timer);
-            timer = setTimeout(() => state.activeCallbacks?.fail('Security check timed out. Please try again.'), 5000);
+            timer = setTimeout(() => state.activeCallbacks?.fail(FINAL_TIMEOUT_MESSAGE), 5000);
         },
         // Turnstile passes a diagnostic error code (e.g. 600010); keep it
         // (code only, never a token) so a flagged automated browser is
@@ -343,6 +360,19 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             signal?.removeEventListener('abort', cancel);
             if (state.activeCallbacks === callbacks) state.activeCallbacks = null;
             hideInteractive();
+            if (visibleEscalated) {
+                // Remove the visible-mode widget entirely: reusing it in
+                // the stealth container would leave a rendered check in a
+                // near-invisible box and poison the next fast-path send.
+                if (state.widgetId != null) {
+                    try { api.remove?.(state.widgetId); } catch { /* Ignore widget cleanup issues. */ }
+                }
+                state.widgetId = null;
+                state.rendered = false;
+                state.needsReset = false;
+                state.mount.replaceChildren();
+                if (state.instruction) state.instruction.textContent = 'Complete the check to continue.';
+            }
             fn(value);
         };
 
@@ -382,45 +412,74 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             fail();
         };
 
-        let widgetErrorRetried = false;
-        const onWidgetError = (widgetCode) => {
-            // Diagnostic only: error code, never a token/site key.
-            try { console.warn('[turnstile] widget error', String(widgetCode ?? 'unknown').slice(0, 32), silentPrewarm ? '(prewarm)' : '(explicit)'); } catch { /* logging must never break the check */ }
-            // One fresh-widget retry before failing: a stale/reset widget in
-            // the hidden dialog can error even though a clean render passes
-            // (support cleared in the same browser where guest chat failed).
-            if (widgetErrorRetried || silentPrewarm || settled) {
-                return fail('Security check failed or expired. Please try again.', widgetCode);
+        // Escalate an explicit send/generate to a VISIBLE managed widget:
+        // remove the invisible widget (exactly one widget ever exists),
+        // open the dialog first so the check renders in plain sight, then
+        // render appearance:'always' and wait generously for completion.
+        // Returns false only if the visible widget cannot render at all
+        // (e.g. challenges.cloudflare.com network-blocked) — the caller
+        // then surfaces the honest could-not-load error + sign-in path.
+        const escalateToVisible = () => {
+            if (silentPrewarm || settled || visibleEscalated) return false;
+            visibleEscalated = true;
+            interactiveShown = true;
+            clearTimeout(timer);
+            if (state.instruction) {
+                state.instruction.textContent = 'Please complete the security check below to continue. Your request is kept.';
             }
-            widgetErrorRetried = true;
-            // Present the check visibly for the retry: a widget erroring in
-            // the stealth (near-invisible) dialog may simply need real
-            // interaction, and a hidden retry is a dead-end the user cannot
-            // act on. Showing the dialog weakens nothing — a server-verified
-            // token is still required.
-            showInteractive();
+            state.dialog.classList.remove('is-turnstile-stealth');
+            state.dialog.removeAttribute('aria-hidden');
+            if (state.dialog.isConnected && !state.dialog.open) {
+                try { state.dialog.showModal(); } catch { /* Already open as non-modal. */ }
+            }
             try {
                 if (state.widgetId != null) api.remove?.(state.widgetId);
             } catch { /* Ignore broken widget cleanup. */ }
+            state.widgetId = null;
+            state.rendered = false;
             state.mount.replaceChildren();
             try {
-                const retryId = renderWidget();
-                if (retryId == null) return fail('Security check unavailable. Please try again.');
-                state.widgetId = retryId;
+                const visibleId = renderWidget(true);
+                if (visibleId == null) return false;
+                state.widgetId = visibleId;
                 state.rendered = true;
                 state.needsReset = false;
-                api.execute(retryId);
             } catch {
-                fail('Security check unavailable. Please try again.');
+                return false;
             }
+            timer = setTimeout(() => fail(FINAL_TIMEOUT_MESSAGE), TURNSTILE_VISIBLE_TIMEOUT_MS);
+            return true;
+        };
+
+        const onWidgetError = (widgetCode) => {
+            // Diagnostic only: error code, never a token/site key.
+            try { console.warn('[turnstile] widget error', String(widgetCode ?? 'unknown').slice(0, 32), silentPrewarm ? '(prewarm)' : '(explicit)'); } catch { /* logging must never break the check */ }
+            if (silentPrewarm || settled) {
+                return fail('Security check failed or expired. Please try again.', widgetCode);
+            }
+            if (visibleEscalated && (widgetCode === 'expired' || widgetCode === 'timeout')) {
+                // refresh-expired/refresh-timeout 'auto' re-runs the visible
+                // widget; the 60s visible timer still bounds the wait.
+                return true;
+            }
+            // First failure on an explicit send: present the visible
+            // completable check instead of retrying invisibly. A failure
+            // of the visible widget itself is the honest final error.
+            if (!visibleEscalated && escalateToVisible()) return true;
+            return fail('Security check failed or expired. Please try again.', widgetCode);
         };
 
         if (signal?.aborted) return cancel();
         signal?.addEventListener('abort', cancel, { once: true });
-        timer = setTimeout(
-            () => fail('Security check timed out. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.'),
-            TURNSTILE_PASSIVE_TIMEOUT_MS
-        );
+        timer = setTimeout(() => {
+            // Invisible widget issued no token (flagged/blocked browser):
+            // an explicit send gets the visible completable check, not a
+            // dead-end timeout. Silent prewarm just fails quietly.
+            if (!silentPrewarm && escalateToVisible()) return;
+            fail(silentPrewarm
+                ? 'Security check requires interaction.'
+                : 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.');
+        }, TURNSTILE_PASSIVE_TIMEOUT_MS);
         callbacks = { onToken, showInteractive, hideInteractive, fail, cancel, onWidgetError };
         state.activeCallbacks = callbacks;
 
@@ -586,7 +645,7 @@ export async function requestTurnstileToken(action, signal) {
             && typeof api.reset === 'function'
             && typeof api.execute === 'function';
         if (usePersistentChat) {
-            return await requestPersistentChatToken(api, config.turnstileSiteKey, signal);
+            return await requestPersistentChatToken(api, config.turnstileSiteKey, signal, { action });
         }
         return await requestSingleShotToken(api, config.turnstileSiteKey, action, signal);
     } finally {

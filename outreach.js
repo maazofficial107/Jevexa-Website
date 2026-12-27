@@ -115,7 +115,12 @@
             .replace(/'/g, '&#39;');
     }
 
+    // D8: shared status/error surface (script.js helper, local fallback).
     function setStatus(msg, type = 'info') {
+        if (typeof window.JEVEXA_SURFACE_TOOL_STATUS === 'function') {
+            window.JEVEXA_SURFACE_TOOL_STATUS(statusEl, msg, type);
+            return;
+        }
         if (!statusEl) return;
         statusEl.textContent = msg;
         statusEl.className = `crm-status-msg status-${type}`;
@@ -915,22 +920,21 @@
     }
 
     // Event Bindings
+    // D8: init guard — re-running init must never double-bind handlers.
+    let eventsInitialized = false;
     function initEvents() {
+        if (eventsInitialized) return;
+        eventsInitialized = true;
         // Ensure starting closed
         closeHistoryDrawer();
 
-        // Workspace back / close buttons
+        // M9: script.js is the single owner of Back/Close navigation
+        // (returnToStudio); this module only cleans up its own drawer.
         bindSafe(backBtn, 'click', () => {
             closeHistoryDrawer();
-            if (typeof window.returnToStudio === 'function') {
-                window.returnToStudio();
-            }
         });
         bindSafe(closeBtn, 'click', () => {
             closeHistoryDrawer();
-            if (typeof window.returnToStudio === 'function') {
-                window.returnToStudio();
-            }
         });
 
         bindSafe(form, 'submit', handleGenerateSubmit);

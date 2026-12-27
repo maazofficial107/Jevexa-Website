@@ -94,11 +94,23 @@
           observer.unobserve(entry.target);
         }
       });
-    }, { threshold: [0, 0.12], rootMargin: '0px 0px -8% 0px' });
+    }, { threshold: 0, rootMargin: '0px 0px 120px 0px' });
 
     elements.forEach(function (el) {
       if (!el.classList.contains('jv-revealed')) observer.observe(el);
     });
+    // Anchor jump / fast scroll sweep: at-or-above viewport = visible.
+    var sweep = function () {
+      elements.forEach(function (el) {
+        if (!el.classList.contains('jv-revealed') &&
+            el.getBoundingClientRect().top < window.innerHeight + 120) {
+          el.classList.add('jv-revealed');
+          observer.unobserve(el);
+        }
+      });
+    };
+    window.addEventListener('hashchange', sweep);
+    window.addEventListener('scroll', sweep, { passive: true });
 
     // If the user enables reduced motion mid-session, show everything.
     if (typeof window.matchMedia === 'function') {

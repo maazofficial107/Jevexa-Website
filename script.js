@@ -10,13 +10,38 @@ function reportInteractionError(error, message = 'That action could not be compl
     }
 }
 
+// [r98:safe-interaction:start]
+// Shared bind registry (M9): the same target+type+handler can only be bound
+// once, however many times init code runs. Capture-phase binds are tracked
+// separately because the browser treats them as distinct listeners.
+const jevexaSafeBindRegistry = new WeakMap();
 window.JEVEXA_SAFE_INTERACTION = {
     bind(target, type, handler, options = {}) {
-        if (!target || typeof handler !== 'function') return;
+        if (!target || typeof handler !== 'function') return false;
+        const capture = options.listenerOptions === true
+            || Boolean(options.listenerOptions?.capture);
+        let byType = jevexaSafeBindRegistry.get(target);
+        if (!byType) {
+            byType = new Map();
+            jevexaSafeBindRegistry.set(target, byType);
+        }
+        const registryKey = `${type}|${capture ? 'capture' : 'bubble'}`;
+        let boundHandlers = byType.get(registryKey);
+        if (!boundHandlers) {
+            boundHandlers = new WeakSet();
+            byType.set(registryKey, boundHandlers);
+        }
+        if (boundHandlers.has(handler)) return false;
+        boundHandlers.add(handler);
         const states = new WeakMap();
+        // Clicks are not time-debounced by default: legitimate rapid menu /
+        // toggle clicks must all land (M9). Async handlers are still
+        // busy-locked while their promise is pending, and submits keep a
+        // 320ms guard against double submission. Callers can still pass an
+        // explicit debounceMs where a control truly needs one.
         const debounceMs = Number.isFinite(options.debounceMs)
             ? Math.max(0, options.debounceMs)
-            : type === 'click' || type === 'submit' ? 320 : 0;
+            : type === 'submit' ? 320 : 0;
 
         target.addEventListener(type, function (event) {
             let key;
@@ -61,8 +86,10 @@ window.JEVEXA_SAFE_INTERACTION = {
                 release();
             }
         }, options.listenerOptions);
+        return true;
     }
 };
+// [r98:safe-interaction:end]
 
 (() => {
     let guestStatusPromise = null;
@@ -105,28 +132,213 @@ window.JEVEXA_SAFE_INTERACTION = {
     };
 })();
 
-window.JEVEXA_CONFIRM = function showJevexaConfirm(options = {}) {
-    return new Promise(resolve => {
-        if (typeof window.openChatConfirmModal === 'function') {
-            let settled = false;
-            const settle = val => {
-                if (settled) return;
-                settled = true;
-                resolve(val);
-            };
-            window.openChatConfirmModal({
-                title: options.title || 'Confirm action',
-                message: options.message || 'Are you sure you want to continue?',
-                confirmText: options.confirmText || 'Confirm',
-                cancelText: options.cancelText || 'Cancel',
-                danger: options.danger !== false,
-                iconClass: options.iconClass || 'fa-triangle-exclamation',
-                onConfirm: () => settle(true),
-                onCancel: () => settle(false)
-            });
+// [r98:chat-lazy-loader:start]
+// M2: chat CSS + credits.js (~84 KB gzip) are no longer eager on every page.
+// Homepage auth, pricing and the credit balance display are owned by this
+// file (wallet sync + pricing config below), so nothing on the marketing
+// surface needs credits.js up front. It loads on first chat intent
+// (hover/focus/press of a chat entry, direct chat route, confirm dialog,
+// settings transaction history, or a leftover pending-credit request).
+// Keep these URLs in step with the versioned asset tags on release bumps.
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r98-20261227&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r98-20261227&chat=4';
+let chatCssPromise = null;
+let chatJsPromise = null;
+let chatCssReady = false;
+let chatJsReady = false;
+
+function loadChatCss() {
+    if (chatCssReady) return Promise.resolve(true);
+    if (chatCssPromise) return chatCssPromise;
+    chatCssPromise = new Promise(resolve => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = JEVEXA_CHAT_CSS_URL;
+        link.dataset.jevexaChatCss = 'true';
+        link.onload = () => { chatCssReady = true; resolve(true); };
+        link.onerror = () => { link.remove(); chatCssPromise = null; resolve(false); };
+        document.head.appendChild(link);
+    });
+    return chatCssPromise;
+}
+
+function loadChatJs() {
+    if (chatJsReady) return Promise.resolve(true);
+    if (chatJsPromise) return chatJsPromise;
+    chatJsPromise = new Promise(resolve => {
+        const script = document.createElement('script');
+        script.src = JEVEXA_CHAT_JS_URL;
+        script.dataset.jevexaChatJs = 'true';
+        script.onload = () => {
+            chatJsReady = typeof window.openChatConfirmModal === 'function'
+                || Boolean(window.JEVEXA_CREDITS && !window.JEVEXA_CREDITS.__r98Stub);
+            if (!chatJsReady) { script.remove(); chatJsPromise = null; }
+            resolve(chatJsReady);
+        };
+        script.onerror = () => { script.remove(); chatJsPromise = null; resolve(false); };
+        document.body.appendChild(script);
+    });
+    return chatJsPromise;
+}
+
+function ensureChatAssets({ css = true } = {}) {
+    if (chatJsReady && (!css || chatCssReady)) return Promise.resolve(true);
+    const parts = [loadChatJs()];
+    if (css) parts.push(loadChatCss());
+    return Promise.all(parts).then(results => results.every(Boolean));
+}
+window.JEVEXA_LOAD_CHAT_ASSETS = ensureChatAssets;
+window.JEVEXA_CHAT_ASSETS_READY = () => chatCssReady && chatJsReady;
+
+// Open the chat window immediately, but keep its (unstyled) contents hidden
+// behind a calm loading surface until CSS+JS arrive, so first open never
+// flashes unstyled or duplicate composer controls.
+function gateChatWindowUntilStyled() {
+    const win = document.getElementById('chatbotWindow');
+    if (!win || (chatCssReady && chatJsReady)) return;
+    if (win.dataset.chatAssetsLoading === 'true') return;
+    win.dataset.chatAssetsLoading = 'true';
+    win.setAttribute('aria-busy', 'true');
+    win.style.backgroundColor = '#212121';
+    const hiddenChildren = [];
+    [...win.children].forEach(child => {
+        hiddenChildren.push([child, child.style.visibility]);
+        child.style.visibility = 'hidden';
+    });
+    const loading = document.createElement('div');
+    loading.className = 'chat-assets-loading';
+    loading.setAttribute('role', 'status');
+    loading.textContent = 'Loading Jevexa AI…';
+    loading.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ececec;font:500 15px Inter,system-ui,sans-serif;';
+    win.appendChild(loading);
+    void ensureChatAssets().then(ok => {
+        delete win.dataset.chatAssetsLoading;
+        win.removeAttribute('aria-busy');
+        win.style.backgroundColor = '';
+        hiddenChildren.forEach(([child, visibility]) => { child.style.visibility = visibility; });
+        loading.remove();
+        if (!ok) {
+            if (typeof showToast === 'function') {
+                showToast('AI chat could not load. Check your connection and try again.');
+            }
             return;
         }
-        resolve(false);
+        if (win.classList.contains('open')) {
+            window.JEVEXA_RESUME_CHAT?.();
+            window.JEVEXA_UPDATE_VIEWPORT?.();
+            if (window.matchMedia?.('(pointer:fine)').matches) {
+                document.getElementById('chatInput')?.focus({ preventScroll: true });
+            }
+        }
+    });
+}
+window.JEVEXA_GATE_CHAT_WINDOW = gateChatWindowUntilStyled;
+
+// Preload on first chat intent so the click itself opens styled.
+const JEVEXA_CHAT_INTENT_SELECTOR = '#chatbotToggle, .chat-tool-link, [data-service-id="chatbot"], [data-jv-nav="chatbot"], a[href="/tools/ai-chatbot"], a[href="/tools/ai-chat"], a[href="/tools/chatbot"]';
+['pointerover', 'focusin', 'pointerdown'].forEach(type => {
+    document.addEventListener(type, event => {
+        if (chatCssReady && chatJsReady) return;
+        if (event.target instanceof Element && event.target.closest(JEVEXA_CHAT_INTENT_SELECTOR)) {
+            void ensureChatAssets();
+        }
+    }, { passive: true, capture: true });
+});
+
+// Direct chat route (or a leftover pending-credit request from an earlier
+// session) is itself chat intent: start loading straight away.
+if (/^\/tools\/(?:ai-)?chatbot\/?$/i.test(location.pathname)
+    || /^#(?:\/tools\/(?:ai-)?chatbot|chatbot|chatbotWindow|chatTool)$/i.test(location.hash)) {
+    void ensureChatAssets();
+} else {
+    try {
+        const hasPendingChatRequest = Object.keys(localStorage)
+            .some(key => /^jevexa_.+_pending_credit_request$/.test(key));
+        if (hasPendingChatRequest) {
+            void ensureChatAssets({ css: false })
+                .then(ok => { if (ok) return window.JEVEXA_RECONCILE_PENDING?.(); });
+        }
+    } catch (_) { /* storage unavailable: nothing to reconcile */ }
+}
+
+// Balance refresh after non-chat tool runs must not pull in the whole chat
+// payload: script.js already owns the wallet display, so the stub mirrors
+// credits.js refreshDisplayedCredits exactly. Transaction history does need
+// credits.js, so only that path lazy-loads it (JS only, no chat CSS).
+if (!window.JEVEXA_CREDITS) {
+    window.JEVEXA_CREDITS = {
+        __r98Stub: true,
+        fetchBalance: async () => {
+            await window.JEVEXA_SETTINGS?.refreshCredits?.();
+            window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
+        },
+        updateBalance: (newBalance) => {
+            if (newBalance !== undefined && newBalance !== null) {
+                window.JEVEXA_UPDATE_CREDIT_BALANCE?.(newBalance);
+            }
+            return window.JEVEXA_CREDITS.fetchBalance();
+        },
+        refreshHistory: async () => {
+            const ok = await ensureChatAssets({ css: false });
+            if (ok && window.JEVEXA_CREDITS && !window.JEVEXA_CREDITS.__r98Stub) {
+                return window.JEVEXA_CREDITS.refreshHistory();
+            }
+            const list = document.getElementById('settingsTransactions');
+            if (list) list.textContent = 'Transaction history is unavailable right now.';
+            if (typeof showToast === 'function') {
+                showToast('Transaction history is unavailable right now.');
+            }
+            return false;
+        }
+    };
+}
+// [r98:chat-lazy-loader:end]
+
+// D8: one shared status/error surface for tool modules (status element when
+// the tool has one, toast for errors), instead of each module inventing it.
+window.JEVEXA_SURFACE_TOOL_STATUS = function surfaceToolStatus(statusEl, message, type = 'info', { toast = false } = {}) {
+    if (statusEl) {
+        statusEl.textContent = message;
+        statusEl.className = `crm-status-msg status-${type}`;
+        statusEl.hidden = false;
+    }
+    if (toast && typeof showToast === 'function') showToast(message);
+};
+
+window.JEVEXA_CONFIRM = function showJevexaConfirm(options = {}) {
+    return new Promise(resolve => {
+        let settled = false;
+        const settle = val => {
+            if (settled) return;
+            settled = true;
+            resolve(val);
+        };
+        const open = () => window.openChatConfirmModal({
+            title: options.title || 'Confirm action',
+            message: options.message || 'Are you sure you want to continue?',
+            confirmText: options.confirmText || 'Confirm',
+            cancelText: options.cancelText || 'Cancel',
+            danger: options.danger !== false,
+            iconClass: options.iconClass || 'fa-triangle-exclamation',
+            onConfirm: () => settle(true),
+            onCancel: () => settle(false)
+        });
+        if (typeof window.openChatConfirmModal === 'function') {
+            open();
+            return;
+        }
+        // Confirm dialog lives in credits.js; load it (JS only) on demand
+        // rather than silently cancelling the user's action.
+        void ensureChatAssets({ css: false }).then(ok => {
+            if (ok && typeof window.openChatConfirmModal === 'function') {
+                open();
+            } else {
+                if (typeof showToast === 'function') {
+                    showToast('That action is unavailable right now. Please try again.');
+                }
+                settle(false);
+            }
+        });
     });
 };
 
@@ -629,7 +841,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r97-20261227';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r98-20261227';
 let loadedTurnstileModule = null;
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
 async function requestTurnstileToken(action, signal) {
@@ -667,12 +879,14 @@ async function authCaptchaOptions() {
 
 const checkoutPattern = /^(?:(lite|pro|max|ultra):(monthly|annual)|pack:(mini|standard|power))$/;
 let checkoutFromUrl = new URLSearchParams(location.search).get('checkout');
-// A plain /login or /signup visit (no checkout param, no auth callback) is a
-// fresh sign-in, not a checkout resume: clear any stale stored intent so an
-// old plan summary never surprises the user. The real checkout flow arrives
-// with ?checkout=... and email/OAuth callbacks carry their own params, so
-// plan preservation through signup/verification is unaffected.
-const plainAuthEntry = /^\/(login|signup)$/.test(location.pathname)
+// A plain /login, /signup, /forgot-password or /reset-password visit (no
+// checkout param, no auth callback) is a fresh sign-in, not a checkout
+// resume: clear any stale stored intent so an old plan summary never
+// surprises the user (M4: it leaked into the reset/forgot dialog). The real
+// checkout flow arrives with ?checkout=... and email/OAuth callbacks carry
+// their own params, so plan preservation through signup/verification and
+// ?checkout= resume are unaffected.
+const plainAuthEntry = /^\/(login|signup|forgot-password|reset-password)$/.test(location.pathname)
     && !checkoutPattern.test(checkoutFromUrl)
     && !/[?&#](code|access_token|refresh_token|type)=/.test(location.search + location.hash);
 if (plainAuthEntry) {
@@ -741,7 +955,12 @@ function getCheckoutPlanSummaryText(intent) {
 function syncAuthCheckoutPlanSummary() {
     const summaryEl = document.getElementById('authCheckoutPlanSummary');
     if (!summaryEl) return;
-    const text = getCheckoutPlanSummaryText(checkoutFromUrl);
+    // M4: never show a checkout summary inside forgot/recovery views, even
+    // when a stored intent survived (e.g. recovery-link landing). The intent
+    // itself is kept, so resume after sign-in still works.
+    const inRecoveryView = authViewMode === 'forgot' || authViewMode === 'recovery'
+        || /^\/(forgot-password|reset-password)$/.test(location.pathname);
+    const text = inRecoveryView ? '' : getCheckoutPlanSummaryText(checkoutFromUrl);
     // textContent only (never innerHTML): param-derived data stays inert.
     summaryEl.textContent = text ? `You're signing in to continue checkout: ${text}` : '';
     summaryEl.hidden = !text;
@@ -1093,16 +1312,44 @@ window.JEVEXA_RENDER_USED_CREDITS_FOOTER = function renderUsedCreditsFooter(cont
     footer.removeAttribute('hidden');
     return footer;
 };
+// M11: a Supabase CDN failure used to be silent (the onerror flag in
+// index.html had no reader), leaving dead auth buttons. Surface a clear
+// banner and visibly disable the auth actions that cannot work; guest
+// tools are unaffected and stay usable.
+function surfaceSupabaseUnavailable() {
+    const cdnFailed = window.__jevexaSupabaseCdnFailed === true;
+    if (cdnFailed) document.documentElement.dataset.supabaseCdnFailed = 'true';
+    const message = cdnFailed
+        ? 'Sign-in could not load (network problem). Guest tools still work — please refresh or check your connection to sign in.'
+        : 'Service temporarily unavailable. Please refresh or try again shortly.';
+    const configError = document.getElementById('appConfigError');
+    if (configError) {
+        configError.textContent = message;
+        configError.hidden = false;
+    }
+    ['authSubmitButton', 'authGoogleBtn', 'authGithubBtn', 'forgotResetSubmit']
+        .forEach(id => {
+            const button = document.getElementById(id);
+            if (!button) return;
+            button.disabled = true;
+            button.setAttribute('aria-disabled', 'true');
+            button.title = message;
+        });
+    document.querySelectorAll('#passwordRecoveryForm button[type="submit"]')
+        .forEach(button => {
+            button.disabled = true;
+            button.setAttribute('aria-disabled', 'true');
+            button.title = message;
+        });
+    return message;
+}
+
 if (!window.JEVEXA_SUPABASE_READY) {
     if (isStaticPreview) {
         const previewNotice = document.getElementById('staticPreviewNotice');
         if (previewNotice) { previewNotice.textContent = 'Run the local Worker to use account features.'; previewNotice.hidden = false; }
     } else {
-        const configError = document.getElementById('appConfigError');
-        if (configError) {
-            configError.textContent = 'Service temporarily unavailable. Please refresh or try again shortly.';
-            configError.hidden = false;
-        }
+        surfaceSupabaseUnavailable();
         console.error('JEVEXA account features are temporarily unavailable.');
     }
 }
@@ -1111,11 +1358,10 @@ function showSupabaseUnavailable() {
     if (isStaticPreview) {
         const previewNotice = document.getElementById('staticPreviewNotice');
         if (previewNotice) { previewNotice.textContent = 'Run the local Worker to use account features.'; previewNotice.hidden = false; }
-    } else {
-        const configError = document.getElementById('appConfigError');
-        if (configError) configError.hidden = false;
+        showAuthMessage('Account features are temporarily unavailable. Please try again later.');
+        return;
     }
-    showAuthMessage('Account features are temporarily unavailable. Please try again later.');
+    showAuthMessage(surfaceSupabaseUnavailable());
 }
 // ===== JEVEXA THEME SYSTEM =====
 
@@ -3192,10 +3438,12 @@ function openSettingsView(user) {
             </div>`)}`;
         const openChatModalBtn = content.querySelector('#openChatbotSettingsModalBtn');
         if (openChatModalBtn) {
-          window.JEVEXA_SAFE_INTERACTION.bind(openChatModalBtn, 'click', () => {
+          window.JEVEXA_SAFE_INTERACTION.bind(openChatModalBtn, 'click', async () => {
             if (!('openExactServiceWorkspace' in window) || typeof window.openExactServiceWorkspace !== 'function') return;
             backdrop.style.display = 'none';
             window.openExactServiceWorkspace('chatbot', true);
+            // M2: customization handler lives in lazy credits.js.
+            await window.JEVEXA_LOAD_CHAT_ASSETS();
             document.getElementById('chatOpenCustomizationBtn')?.click();
           });
         }
@@ -3856,19 +4104,19 @@ function initHeroFeatureOrbit() {
     // Accurate access states: green dot = guest-open, amber = free sign-in.
     const featureGroups = [
         [
-            { title: 'AI Chat', state: 'Guest Open' },
-            { title: 'Content Generation', state: 'Guest Open' },
-            { title: 'Credit Wallet', state: 'Free Sign-In' }
-        ],
-        [
-            { title: 'Document AI & OCR', state: 'Guest Open' },
-            { title: 'Mini CRM', state: 'Free Sign-In' },
-            { title: 'Email & Outreach AI', state: 'Free Sign-In' }
-        ],
-        [
-            { title: 'Workflow Automation', state: 'Free Sign-In' },
             { title: 'Social Media Assistant', state: 'Guest Open' },
+            { title: 'Document AI & OCR', state: 'Guest Open' },
+            { title: 'Workflow Automation', state: 'Free Sign-In' }
+        ],
+        [
+            { title: 'Mini CRM', state: 'Free Sign-In' },
+            { title: 'Email & Outreach AI', state: 'Free Sign-In' },
             { title: 'Business Analytics', state: 'Guest Open' }
+        ],
+        [
+            { title: 'Content Generation', state: 'Guest Open' },
+            { title: 'AI Chat', state: 'Guest Open' },
+            { title: 'Credit Wallet', state: 'Free Sign-In' }
         ]
     ];
     const cards = Array.from(stage.querySelectorAll('[data-hero-feature-card]'));
@@ -3958,6 +4206,21 @@ function initHeroFeatureOrbit() {
             schedule();
         }
     });
+    // Orbit pauses offscreen (premium hero): no motion cost below fold.
+    if ('IntersectionObserver' in window) {
+        let orbitVisible = true;
+        const orbitObserver = new IntersectionObserver(entries => {
+            orbitVisible = entries.some(entry => entry.isIntersecting);
+            stage.classList.toggle('is-paused', hovered || !orbitVisible || document.hidden);
+            if (!orbitVisible && timerId !== null) {
+                window.clearTimeout(timerId);
+                timerId = null;
+            } else if (orbitVisible) {
+                schedule();
+            }
+        }, { threshold: 0.05 });
+        orbitObserver.observe(hoverTarget);
+    }
     window.addEventListener('jevexa-motion-change', updateMotionPreference);
     if (motionPreference.addEventListener) motionPreference.addEventListener('change', updateMotionPreference);
     else motionPreference.addListener?.(updateMotionPreference);
@@ -4235,6 +4498,7 @@ function setupCounterObserver() {
 }
 
 // Pricing Toggle — prices are configured once and annual equivalents are derived.
+// [r98:annual-pricing:start]
 const PRICING_CONFIG = Object.freeze({
     annualDiscountRate: 0.2,
     plans: Object.freeze({
@@ -4244,6 +4508,21 @@ const PRICING_CONFIG = Object.freeze({
         ultra: Object.freeze({ monthlyPrice: 49, annualPrice: 470, annualEligible: true })
     })
 });
+
+// M13: if annualPrice ever goes missing, fall back to the exact truth
+// annual values ($48/$144/$278/$470), never monthly*12*0.8 cents
+// ($278.40/$470.40). No price change — dormant-path correction only.
+const JEVEXA_ANNUAL_TRUTH = Object.freeze({
+    starter: 48, lite: 48, pro: 144, business: 278, max: 278, ultra: 470
+});
+function annualTotalFor(planKey, plan) {
+    if (Number.isFinite(plan?.annualPrice)) return plan.annualPrice;
+    const truth = JEVEXA_ANNUAL_TRUTH[String(planKey || '').toLowerCase()];
+    if (Number.isFinite(truth)) return truth;
+    return Math.round(Number(plan?.monthlyPrice || 0) * 12 * (1 - PRICING_CONFIG.annualDiscountRate));
+}
+window.JEVEXA_ANNUAL_TOTAL = annualTotalFor;
+// [r98:annual-pricing:end]
 
 const packagePriceFormatters = [
     new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }),
@@ -4279,9 +4558,7 @@ function initializePackagePricing() {
             return;
         }
 
-        const annualTotal = Number.isFinite(plan.annualPrice)
-            ? plan.annualPrice
-            : Number((plan.monthlyPrice * (1 - PRICING_CONFIG.annualDiscountRate) * 12).toFixed(2));
+        const annualTotal = annualTotalFor(planName, plan);
         const annualEquivalent = Number((annualTotal / 12).toFixed(2));
         amount.dataset.monthly = String(plan.monthlyPrice);
         amount.dataset.yearly = String(plan.annualEligible ? annualTotal : plan.monthlyPrice);
@@ -4768,6 +5045,7 @@ function closeChatbot() {
     window.JEVEXA_STOP_CHAT_MEDIA?.();
     window.removeChatTyping?.();
     window.JEVEXA_CLOSE_SELECTORS?.();
+    window.JEVEXA_CLOSE_PLUS_MENU?.();
     window.closeChatCustomizationModal?.();
     window.closeChatMenu?.();
     window.closeChatConfirmModal?.();
@@ -4796,6 +5074,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(chatbotToggle, 'click', () => {
             chatbotWindow.classList.remove('chat-history-open');
             chatbotWindow.hidden = true;
             window.JEVEXA_CLOSE_SELECTORS?.();
+            window.JEVEXA_CLOSE_PLUS_MENU?.();
             document.querySelectorAll('.chat-history-dropdown-menu').forEach(el => el.remove());
         }
         chatbotWindow.setAttribute('aria-hidden', String(!isOpen));
@@ -4811,9 +5090,11 @@ window.JEVEXA_SAFE_INTERACTION.bind(chatbotToggle, 'click', () => {
     if (badge) badge.style.display = 'none';
     clearLastWorkspaceState();
     if (isOpen) {
+        // M2: lazy chat assets — gate contents until styled (no-op if ready).
+        gateChatWindowUntilStyled();
         window.JEVEXA_RESUME_CHAT?.();
         window.JEVEXA_UPDATE_VIEWPORT?.();
-        if (window.matchMedia('(pointer:fine)').matches) document.getElementById('chatInput')?.focus({ preventScroll: true });
+        if (window.JEVEXA_CHAT_ASSETS_READY() && window.matchMedia('(pointer:fine)').matches) document.getElementById('chatInput')?.focus({ preventScroll: true });
     } else {
         chatbotToggle.focus({ preventScroll: true });
     }
@@ -4822,7 +5103,7 @@ window.JEVEXA_SAFE_INTERACTION.bind(chatbotToggle, 'click', () => {
 document.addEventListener('keydown', event => {
     if (!chatbotWindow?.classList.contains('open')) return;
     if (event.key !== 'Tab') return;
-    const focusRoot = chatbotWindow.querySelector('#chatCustomizationModal.open:not([hidden])') || chatbotWindow;
+    const focusRoot = chatbotWindow.querySelector('#chatConfirmModal.open:not([hidden])') || chatbotWindow.querySelector('#chatCustomizationModal.open:not([hidden])') || chatbotWindow;
     const focusable = Array.from(focusRoot.querySelectorAll(
         'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], summary'
     )).filter(element => element.tabIndex >= 0 && element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
@@ -5177,9 +5458,7 @@ const JEVEXA_PLANS = {
         const priceCfg = PRICING_CONFIG.plans[planKey] || PRICING_CONFIG.plans.pro;
         const unitMonthly = priceCfg.monthlyPrice;
         const displayTotal = cycle === 'yearly'
-            ? (Number.isFinite(priceCfg.annualPrice)
-                ? priceCfg.annualPrice
-                : Number((unitMonthly * 12 * (1 - PRICING_CONFIG.annualDiscountRate)).toFixed(2)))
+            ? annualTotalFor(planKey, priceCfg)
             : unitMonthly;
         const creditsLabel = planCreditMap[planKey] || '3,500';
         const titleEl = document.getElementById('activationModalTitle');
@@ -5678,14 +5957,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r97-20261227', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r97-20261227', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r97-20261227', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r97-20261227', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r97-20261227', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r97-20261227', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r97-20261227', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r97-20261227', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r98-20261227', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -5882,6 +6161,10 @@ const JEVEXA_PLANS = {
 
     // Workspaces Control
     function closeAllWorkspaces(except = null) {
+        // A gated prompt lives inside the open workspace; don't leave it
+        // behind to reappear stale on the next visit to that workspace.
+        document.querySelectorAll('.gated-tool-prompt--in-workspace')
+            .forEach(el => el.remove());
         if (except !== 'chat') closeChatWorkspace(false);
         if (except !== 'content') closeContentWorkspace(false);
         if (except !== 'crm') closeCrmWorkspace(false);
@@ -5937,9 +6220,11 @@ const JEVEXA_PLANS = {
             document.body.classList.add('chat-modal-open');
             if (typeof setChatbotToggleHidden === 'function') setChatbotToggleHidden(true);
             activateWorkspace(chatbotWindow);
+            // M2: lazy chat assets — gate contents until styled (no-op if ready).
+            gateChatWindowUntilStyled();
             window.JEVEXA_UPDATE_VIEWPORT?.();
             window.JEVEXA_RESUME_CHAT?.();
-            if (window.matchMedia('(pointer:fine)').matches) document.getElementById('chatInput')?.focus({ preventScroll: true });
+            if (window.JEVEXA_CHAT_ASSETS_READY() && window.matchMedia('(pointer:fine)').matches) document.getElementById('chatInput')?.focus({ preventScroll: true });
         }
         if (pushState) {
             navigateToRoute('/tools/ai-chatbot');
@@ -5950,6 +6235,7 @@ const JEVEXA_PLANS = {
         window.abortChatRequest?.();
         window.removeChatTyping?.();
         window.JEVEXA_CLOSE_SELECTORS?.();
+        window.JEVEXA_CLOSE_PLUS_MENU?.();
         window.closeChatCustomizationModal?.();
         window.closeChatMenu?.();
         window.closeChatConfirmModal?.();
@@ -6628,17 +6914,52 @@ const JEVEXA_PLANS = {
         prompt.append(heading, body, actions);
         // Clicks inside the prompt must not re-trigger the feature card.
         prompt.addEventListener('click', event => event.stopPropagation());
+        // Placement priority (live defect + M5): the prompt must be visible
+        // where the user actually is, and must never float over page text.
+        // 1) Inside the open workspace/chat dialog (clicked from its sidebar
+        //    rail, the old card placement rendered behind the dialog).
+        // 2) Inside the tool page SSR overview (guest deep-link).
+        // 3) Inside the homepage feature card.
+        // 4) In-flow at the top of main content (never position:fixed).
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const openDialog = document.querySelector(
+            '.tool-workspace.open:not([hidden]), #chatbotWindow.open:not([hidden])'
+        );
+        const ssrOverview = document.getElementById('toolSsrOverview');
         const card = document.querySelector(`.feature-card[data-service-id="${serviceKey}"]`);
-        if (card) {
+        if (openDialog) {
+            prompt.classList.add('gated-tool-prompt--in-workspace');
+            prompt.style.margin = '16px';
+            const scrollWrap = openDialog.querySelector(
+                ':scope > .workspace-scroll-wrap, :scope > .workspace-content-scroll'
+            );
+            const chatMain = openDialog.querySelector('.chat-main');
+            if (scrollWrap) {
+                scrollWrap.prepend(prompt);
+                scrollWrap.scrollTop = 0;
+            } else if (chatMain) {
+                const chatHeader = chatMain.querySelector('.chatbot-header');
+                if (chatHeader) chatHeader.after(prompt);
+                else chatMain.prepend(prompt);
+            } else {
+                openDialog.prepend(prompt);
+            }
+            prompt.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+        } else if (ssrOverview && !ssrOverview.hidden) {
+            prompt.classList.add('gated-tool-prompt--in-overview');
+            ssrOverview.appendChild(prompt);
+            prompt.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
+        } else if (card) {
             card.appendChild(prompt);
             const rect = card.getBoundingClientRect();
             if (rect.top < 0 || rect.bottom > window.innerHeight) {
-                const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
                 card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
             }
         } else {
-            prompt.classList.add('gated-tool-prompt--floating');
-            document.body.appendChild(prompt);
+            prompt.classList.add('gated-tool-prompt--in-flow');
+            const host = document.querySelector('main, .hero, #features') || document.body;
+            host.prepend(prompt);
+            prompt.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
         }
         prompt.focus({ preventScroll: true });
     }

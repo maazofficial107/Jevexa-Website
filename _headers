@@ -2,8 +2,9 @@
 # r98 M12: the CSP / report-only CSP / frame / COOP policy lives once on /*
 # (previously duplicated in 18 route blocks). HTML routes below only set
 # cache policy; the worker also sets the same CSP+COOP on HTML responses.
-# 'unsafe-inline' stays for now: inline scripts/handlers/styles remain
-# (stage 2 removes it after they move to bundles/hashes). No COEP.
+# r98j stage 2: script-src/style-src are hash-allowlisted (no 'unsafe-inline');
+# script-src-attr/style-src-attr keep it for handlers/style="" attributes and
+# the report-only twin measures stage 3. No COEP.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
@@ -11,8 +12,8 @@
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: SAMEORIGIN
   Cross-Origin-Opener-Policy: same-origin-allow-popups
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com; frame-src 'self' https://challenges.cloudflare.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com; frame-src 'self' https://challenges.cloudflare.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=' 'sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=' 'sha256-4sKg3EUa/DrdiIjDW3NmrJ8xXd78vrTWrdQLJ6zE5qo=' 'sha256-IFX9/2MUdnErW6rRNOmg/Gm9cKAfpC15hJ6xwBqJG9Y=' 'sha256-MEZuYyGbs3+V6viRoPKAoTTHfWE2V22sP/bhodBecck=' 'sha256-Q39GJSSsk4F2bh71CpBRx6d8P1Br/BshNmrlbj6S+S4=' 'sha256-j1uT3vsT7+s4SWwJGlpfsdU3YSIldFGDWMc+Q5Z7qeY=' 'sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=' 'sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com; script-src-attr 'unsafe-inline'; style-src 'self' 'sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=' 'sha256-7M8xfugve2t3xsrKhtTwNK96S+1aKS+ykAPzk6Ayof8=' 'sha256-7kcHppbb331jVBuVf+1gLKAEtNDK4WL09XzynhTPkVs=' 'sha256-9rDfMUKBgZ7RUozvtdXxkHUYeJzR9K4UtfSkQosi7/A=' 'sha256-U0lF5HO1uHRut5mrCxZpVUG4An9YFUPezW0i130oJQI=' 'sha256-dh67qzROBvg9HRbcjkeNQJ4CiZo9y758e1vp29yJdUs=' 'sha256-o0jJ5NWAa4R5Z0O+VRDCcLfKYW6hf5v5ElDFAV5DIsQ=' 'sha256-x439Q8mfcMpdUyEyDBm3ARwicuYtM+AvgNrXK3guq24=' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com; frame-src 'self' https://challenges.cloudflare.com; child-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; media-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=' 'sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=' 'sha256-4sKg3EUa/DrdiIjDW3NmrJ8xXd78vrTWrdQLJ6zE5qo=' 'sha256-IFX9/2MUdnErW6rRNOmg/Gm9cKAfpC15hJ6xwBqJG9Y=' 'sha256-MEZuYyGbs3+V6viRoPKAoTTHfWE2V22sP/bhodBecck=' 'sha256-Q39GJSSsk4F2bh71CpBRx6d8P1Br/BshNmrlbj6S+S4=' 'sha256-j1uT3vsT7+s4SWwJGlpfsdU3YSIldFGDWMc+Q5Z7qeY=' 'sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=' 'sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://static.cloudflareinsights.com; script-src-attr 'none'; style-src 'self' 'sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=' 'sha256-7M8xfugve2t3xsrKhtTwNK96S+1aKS+ykAPzk6Ayof8=' 'sha256-7kcHppbb331jVBuVf+1gLKAEtNDK4WL09XzynhTPkVs=' 'sha256-9rDfMUKBgZ7RUozvtdXxkHUYeJzR9K4UtfSkQosi7/A=' 'sha256-U0lF5HO1uHRut5mrCxZpVUG4An9YFUPezW0i130oJQI=' 'sha256-dh67qzROBvg9HRbcjkeNQJ4CiZo9y758e1vp29yJdUs=' 'sha256-o0jJ5NWAa4R5Z0O+VRDCcLfKYW6hf5v5ElDFAV5DIsQ=' 'sha256-x439Q8mfcMpdUyEyDBm3ARwicuYtM+AvgNrXK3guq24=' https://fonts.googleapis.com; style-src-attr 'none'; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cdn.jsdelivr.net https://cloudflareinsights.com; frame-src 'self' https://challenges.cloudflare.com; child-src 'self' https://challenges.cloudflare.com; worker-src 'self' blob:; media-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests
 
 /assets/js/*
   Cache-Control: public, max-age=31536000, immutable
@@ -26,10 +27,10 @@
   Cache-Control: public, max-age=3600, must-revalidate
 
 /sitemap.xml
-  Cache-Control: no-store, max-age=0, must-revalidate
+  Cache-Control: public, max-age=3600, must-revalidate
 
 /robots.txt
-  Cache-Control: no-store, max-age=0, must-revalidate
+  Cache-Control: public, max-age=3600, must-revalidate
 
 /*.css
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

@@ -9,6 +9,7 @@
     "media_kit_json_url": "https://jevexaai.com/media-kit.json",
     "business_email": "support@jevexaai.com",
     "founder": "Muhammad Maaz",
+    "founder_detail": { "name": "Muhammad Maaz", "role": "Founder & Owner", "location": "Yazman, Punjab, Pakistan", "bio_short": "Muhammad Maaz is the founder and owner of JEVEXA AI Automation Studio (jevexaai.com), a founder-led AI studio from Yazman, Punjab, Pakistan building one workspace with ten AI tools for chat, content, documents, social, analytics and workflow automation.", "bio_one_line": "Muhammad Maaz — Founder & Owner of JEVEXA AI (jevexaai.com), Yazman, Punjab, Pakistan." },
     "legal_entity": "JEVEXA (Individual / Sole Proprietorship)",
     "location": "Yazman, Punjab, Pakistan",
     "official_tagline": "ONE WORKSPACE. TEN AI TOOLS. SMARTER WORK.",

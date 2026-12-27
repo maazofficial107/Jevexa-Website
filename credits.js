@@ -1656,7 +1656,14 @@
             archivedBadge.hidden = archivedTotal === 0;
         }
         const headingEl = document.getElementById('chatHistoryHeading');
-        if (headingEl) headingEl.textContent = chatViewFilter === 'archived' ? 'Archived chats' : 'Recent chats';
+        if (headingEl) {
+            // Update only the label span; setting textContent on the heading
+            // itself would destroy the View All button inside it.
+            const headingLabel = headingEl.querySelector('span');
+            const headingText = chatViewFilter === 'archived' ? 'Archived chats' : 'Recent chats';
+            if (headingLabel) headingLabel.textContent = headingText;
+            else headingEl.textContent = headingText;
+        }
 
         const matchingSessions = chatSessions
             .filter(session => chatViewFilter === 'archived' ? Boolean(session?.archived) : !session?.archived)
@@ -4576,7 +4583,10 @@
             const depth = hasThinkingLevel
                 ? selectorOptions('thinking').find(option => option.dataset.value === canonicalThinkingPref(meta.thinkingLevel))
                 : null;
-            route.textContent = [getPublicResponseBrandLabel(meta.tier), depth && 'Reasoning ' + depth.dataset.label]
+            // Instant is the default fast path; naming it on every reply is
+            // clutter. Show reasoning only when Low+ actually ran.
+            const showDepth = depth && canonicalThinkingPref(meta.thinkingLevel) !== 'instant';
+            route.textContent = [getPublicResponseBrandLabel(meta.tier), showDepth && 'Reasoning ' + depth.dataset.label]
                 .filter(Boolean).join(' · ');
             content.append(route);
         }
@@ -4605,7 +4615,9 @@
         if (used !== null && remaining !== null) {
             setStatus(formatMinimalStatus({ tier: meta.tier || currentTier, webSearch: webGrounded, used, remaining }));
         }
-        if (webGrounded) {
+        // Badge only when there is no sources strip to say it already
+        // (badge + verified line + sources would say the same thing thrice).
+        if (webGrounded && !(Array.isArray(meta.sources) && meta.sources.length)) {
             const webBadge = document.createElement('div');
             webBadge.className = 'chat-web-grounded-badge';
             webBadge.title = `Real-time web grounding applied (+${webSurcharge} credits)`;
@@ -4621,20 +4633,30 @@
             content.appendChild(noticeEl);
         }
         const sourcesEl = buildSourcesStrip(meta.sources);
-        // Honest verification indicator: green only with real source links,
-        // never a correctness guarantee. No sources = unverified.
+        // Honest verification indicator, shown only when it means something:
+        // green tick ONLY with real source links (never a correctness
+        // guarantee); amber only when live search was requested/needed but
+        // produced no sources (failed/empty/unavailable) — that is the
+        // factual/current-claim-without-source case we can actually detect.
+        // Search off (guest, greetings, code, creative) renders nothing:
+        // the composer disclaimer already covers general fallibility, and a
+        // per-message warning on "Hello!" is noise, not honesty.
+        const searchState = meta.searchStatus?.state;
         const verifyEl = document.createElement('div');
         if (meta?.isError) {
             verifyEl.className = 'chat-verify-indicator is-error';
             verifyEl.textContent = '✕ Error — not verified';
+            content.appendChild(verifyEl);
         } else if (sourcesEl) {
             verifyEl.className = 'chat-verify-indicator is-verified';
             verifyEl.textContent = '✓ Verified · sources below';
-        } else {
+            content.appendChild(verifyEl);
+        } else if (searchState && searchState !== 'off' && searchState !== 'grounded'
+            && !meta.isImageGeneration && !meta.stoppedEarly) {
             verifyEl.className = 'chat-verify-indicator is-unverified';
-            verifyEl.textContent = '✕ Unverified — no sources';
+            verifyEl.textContent = '⚠ No live sources — may be outdated';
+            content.appendChild(verifyEl);
         }
-        content.appendChild(verifyEl);
         if (sourcesEl) content.appendChild(sourcesEl);
         // Per-message credit receipt pills are intentionally NOT rendered inside assistant
         // message bubbles. All credit usage is shown exclusively on the bottom status bar
@@ -7216,7 +7238,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r98j-20261227'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r98k-20261227'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

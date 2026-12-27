@@ -36,7 +36,10 @@
             let pack = Object.hasOwn(packs, packKey) ? packs[packKey] : null;
             const invalidPack = params.has('pack') && !pack;
             const basePolarReady = cfg.paymentsPaused === false && cfg.paymentProviders?.polar === true;
-            const isReady = () => (!pack || Boolean(cfg.boostPacks?.includes(packKey))) && basePolarReady;
+            // r98n: pack readiness is decided server-side (catalog resolution at
+            // checkout submit, honest error if truly missing). An unlisted pack
+            // in a cold-isolate config must not dead-end a real buyer.
+            const isReady = () => basePolarReady;
             let ready = isReady();
             let client;
             try {
@@ -352,7 +355,7 @@
                     } else if (!access) show('Sign in to continue with this plan.');
                 }).catch(() => show('Could not restore sign-in. Please try again.'));
             }
-            if (!ready && !invalidPack) show(pack ? 'This Boost pack is not available for purchase right now. Your current plan and credits are unchanged — contact support@jevexaai.com for help.' : 'Paid checkout is unavailable right now. You can still start free or contact support@jevexaai.com.');
+            if (!ready && !invalidPack) show('Paid checkout is unavailable right now. You can still start free or contact support@jevexaai.com.');
             if (params.get('payment') === 'cancelled') {
                 show('You returned from Polar. Check your wallet before retrying.');
                 track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'cancelled' });
@@ -397,6 +400,7 @@
                                     if (!sessionStorage.getItem(countedKey)) {
                                         sessionStorage.setItem(countedKey, '1');
                                         track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' });
+                                        track(pack ? 'purchase_completed' : 'upgrade_completed', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' });
                                     }
                                 } catch { track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'success' }); }
                                 window.JEVEXA_NAV_AUTH?.refresh?.();

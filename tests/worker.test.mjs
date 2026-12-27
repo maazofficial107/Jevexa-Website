@@ -1176,7 +1176,7 @@ test("hero rotation, chat controls, and footer interactions stay separate and ac
 
   assert.match(html, /id="chatWelcomeTitle"/);
   assert.match(html, /id="chatWelcomeChips"/);
-  assert.match(html, /Search chats\.\.\./);
+  assert.match(html, /placeholder="Search chats"/);
   assert.match(html, /role="combobox"/);
   assert.match(html, /role="listbox"/);
   assert.doesNotMatch(html, /<select id="chat(?:Tier|Thinking|Theme)"/);

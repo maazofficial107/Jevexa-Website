@@ -471,7 +471,7 @@ test("Chat mobile layout keeps the header, keyboard viewport, and composer contr
   assert.match(creditsJs, /visualViewport\.addEventListener\('scroll', scheduleViewportUpdate, \{\s*passive:\s*true\s*\}\)/);
   assert.match(premiumJs, /rectClearFrame = requestAnimationFrame/);
   assert.match(creditsJs, /'chat-keyboard-open'/);
-  assert.match(indexHtml, /bundle\.min\.css\?v=r98j-20261227/);
+  assert.match(indexHtml, /bundle\.min\.css\?v=r98k-20261227/);
   // r98 M2: chat payload lazy-loads on intent, not eager in index.html.
   assert.doesNotMatch(indexHtml, /<script[^>]+credits\.min\.js/);
 });

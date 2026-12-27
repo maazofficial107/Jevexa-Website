@@ -788,7 +788,7 @@
                 script.onerror = () => { script.remove(); reject(new Error(src)); };
                 document.head.appendChild(script);
             });
-            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r98j-20261227')
+            webhooksLoadPromise = loadScript('/assets/js/webhooks.min.js?v=r98k-20261227')
                 .catch(() => loadScript('/webhooks.js'))
                 .catch(() => {
                     webhooksLoadPromise = null;

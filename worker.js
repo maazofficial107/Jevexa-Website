@@ -432,6 +432,28 @@ function resolveConversationLanguage(message, history = [], customLanguage = "au
   };
 }
 
+// Country-aware replies: read ONLY the edge country code (never city,
+// region, coordinates or postal code). It is used transiently in this
+// request's system prompt and is never stored, logged or returned.
+function getRequestCountryCode(request) {
+  const raw = String(request?.cf?.country || "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(raw) || ["XX", "T1", "A1", "A2"].includes(raw)) return null;
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "region" }).of(raw);
+    if (!name || name === raw) return null;
+  } catch { return null; }
+  return raw;
+}
+
+function buildCountryContextPrompt(code) {
+  if (!code) {
+    return "\n\nLOCAL CONTEXT: The user's country is unknown. If an answer depends on country (emergency/police numbers, laws, currency, government services) and the user has not stated a country, ask which country, or give the common cases clearly labelled by country. Never silently assume the United States or any other country.";
+  }
+  let name = code;
+  try { name = new Intl.DisplayNames(["en"], { type: "region" }).of(code) || code; } catch { /* keep code */ }
+  return `\n\nLOCAL CONTEXT: This request's network location country is ${name} (${code}). Treat this as the user's likely current country — not their nationality or permanent residence (they may be travelling or using a VPN). When an answer depends on country (emergency/police numbers, laws, government services, currency, units, date formats, local availability and examples), default to ${name}. If the user explicitly names or asks about a different country, that country wins completely — never override it with this context. Do not announce or assume their location unprompted, and do not stereotype. If unsure of a country-specific fact (for example an exact emergency number), say so and advise checking the official local source rather than guessing. This context does not change the reply language.`;
+}
+
 function buildChatSystemPrompt(tier = "lite", thinkingLevel = "instant", options = {}) {
   const activeModel = JEVEXA_MODEL_NAMES[tier] || "Jevexa Core";
   const normThinking = canonicalThinking(thinkingLevel) || "instant";
@@ -561,6 +583,10 @@ ACTIVE JEVEXA MODEL IDENTITY:
       prompt += `\n\nPERSISTENT USER MEMORIES (Context retained from user; apply facts silently without overriding the active language directive):\n${memoryLines.join("\n")}\n*Use these saved facts to maintain personalized continuity across conversations without making the user repeat themselves.*`;
     }
   }
+
+  // Country context last: clear precedence over memories/preferences,
+  // still below the user's own message (explicit country always wins).
+  prompt += buildCountryContextPrompt(options?.countryCode || null);
 
   return prompt;
 }
@@ -5696,6 +5722,7 @@ async function handleChat(request, env, ctx) {
     latestMessage: parsed.message,
     history: parsed.history,
     languageResolution,
+    countryCode: getRequestCountryCode(request),
     webSearch: parsed.webSearch === true,
     hasAttachments: Array.isArray(parsed.attachments) && parsed.attachments.length > 0,
     taskProfile: classifyTaskProfile(parsed.message, {
@@ -7355,12 +7382,13 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
 
       const isShortFirstTurn = parsed.history.length === 0 && parsed.message.length <= 120;
       const systemInstruction = isShortFirstTurn
-        ? "You are JEVEXA Jevexa Core (1.0x), a fast and helpful assistant. Reply directly and concisely in the user's language. For a greeting, respond naturally in one short sentence. Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Core."
+        ? "You are JEVEXA Jevexa Core (1.0x), a fast and helpful assistant. Reply directly and concisely in the user's language. For a greeting, respond naturally in one short sentence. Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Core." + buildCountryContextPrompt(getRequestCountryCode(request))
         : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
             latestMessage: parsed.message,
             history: parsed.history,
             customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
-            languageResolution: resolveConversationLanguage(parsed.message, parsed.history, parsed.customSettings?.language || "auto")
+            languageResolution: resolveConversationLanguage(parsed.message, parsed.history, parsed.customSettings?.language || "auto"),
+            countryCode: getRequestCountryCode(request)
           }) + "\nGUEST PREVIEW FACTS: This visitor has a maximum of 3 free AI Chat tries per 24 hours, then a free account gives 100 welcome credits. Never claim unlimited guest tries.";
       const groqMsgs = [
         ...parsed.history.map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.text })),
@@ -7568,7 +7596,8 @@ async function handleGuestChat(request, env, ctx) {
     latestMessage: parsed.message,
     history: parsed.history,
     customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
-    languageResolution
+    languageResolution,
+    countryCode: getRequestCountryCode(request)
   }) + "\nGUEST PREVIEW FACTS: This visitor is a guest with a maximum of 3 free AI Chat tries per 24 hours (separate from 3 Content Generation tries), then a free account gives 100 welcome credits. Never claim unlimited guest tries.";
 
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
@@ -13290,6 +13319,13 @@ function sanitizeSessionMessages(rawMessages, userId = "") {
             const safeSources = mergeGroundingSources([], m.meta.sources, 8);
             if (safeSources.length > 0) cleanMeta.sources = safeSources;
           }
+          if (typeof m.meta.thinkingLevel === "string" && ["instant", "low", "medium", "high", "maximum"].includes(m.meta.thinkingLevel)) {
+            cleanMeta.thinkingLevel = m.meta.thinkingLevel;
+          }
+          if (m.meta.searchStatus && typeof m.meta.searchStatus === "object"
+            && ["off", "unavailable", "grounded", "failed", "empty"].includes(m.meta.searchStatus.state)) {
+            cleanMeta.searchStatus = { state: m.meta.searchStatus.state };
+          }
           if (m.meta.truncated === true) cleanMeta.truncated = true;
           if (m.meta.stoppedEarly === true) cleanMeta.stoppedEarly = true;
           if (m.meta.feedback === "up" || m.meta.feedback === "down") cleanMeta.feedback = m.meta.feedback;
@@ -13604,7 +13640,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-4sKg3EUa/DrdiIjDW3NmrJ8xXd78vrTWrdQLJ6zE5qo=",
-    "sha256-IFX9/2MUdnErW6rRNOmg/Gm9cKAfpC15hJ6xwBqJG9Y=",
+    "sha256-JgJ8c2XkR0d3ekBYn2v4RCHbvGCmldFYcNJGLmUZxwM=",
     "sha256-MEZuYyGbs3+V6viRoPKAoTTHfWE2V22sP/bhodBecck=",
     "sha256-Q39GJSSsk4F2bh71CpBRx6d8P1Br/BshNmrlbj6S+S4=",
     "sha256-j1uT3vsT7+s4SWwJGlpfsdU3YSIldFGDWMc+Q5Z7qeY=",

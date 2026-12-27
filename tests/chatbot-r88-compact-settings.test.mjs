@@ -76,11 +76,13 @@ test("r90 single-line typer bar docks bottom after send", () => {
   assert.ok(html.includes('<path d="M12 5v14M5 12h14"/>'));
 });
 
-test("r90 verification indicator honest: sources green, none unverified, error red", () => {
+test("r98k verification indicator: green only with sources, amber only when search failed, else hidden", () => {
   assert.ok(credits.includes("'✓ Verified · sources below'"));
-  assert.ok(credits.includes("'✕ Unverified — no sources'"));
+  assert.ok(credits.includes("'⚠ No live sources — may be outdated'"));
+  assert.ok(!credits.includes("✕ Unverified — no sources"), "per-message unverified noise removed");
   assert.ok(credits.includes("'✕ Error — not verified'"));
-  assert.match(credits, /meta\?\.isError[\s\S]*?else if \(sourcesEl\)/);
+  assert.match(credits, /meta\?\.isError[\s\S]*?else if \(sourcesEl\)[\s\S]*?searchState !== 'off'/);
+  assert.match(credits, /canonicalThinkingPref\(meta\.thinkingLevel\) !== 'instant'/);
   assert.match(css, /\.is-verified\{color:#3fb68b\}/);
   assert.match(css, /\.is-error\{color:#e5484d\}/);
 });

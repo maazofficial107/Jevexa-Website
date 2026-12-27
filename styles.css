@@ -3958,6 +3958,8 @@ body.chat-is-resizing {
 #jevexaTurnstileDialog p { margin-top: 6px; color: #cbd5e1; }
 #securityCheckDialog .security-widget,
 #jevexaTurnstileDialog .security-widget { display: grid; justify-items: center; min-height: 65px; margin: 16px 0; }
+#securityCheckDialog .security-widget iframe,
+#jevexaTurnstileDialog .security-widget iframe { max-width: 100%; }
 #securityCheckDialog button:focus-visible,
 #jevexaTurnstileDialog button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; }
 #jevexaTurnstileDialog:not([open]).is-turnstile-stealth {

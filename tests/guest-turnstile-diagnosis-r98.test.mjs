@@ -26,10 +26,10 @@ test("widget error code is captured and explicit retry presents interactive chec
   assert.match(turnstile, /'error-callback': code => state\.activeCallbacks\?\.onWidgetError\?\.\(code\)/);
   assert.match(turnstile, /err\.turnstileErrorCode = String\(widgetCode\)\.slice\(0, 32\)/);
   assert.match(turnstile, /console\.warn\('\[turnstile\] widget error'/);
-  // Fresh-widget retry on an explicit send must be visible/interactive,
-  // not another stealth dead-end.
-  const retryBlock = turnstile.slice(turnstile.indexOf("widgetErrorRetried = true;"));
-  assert.match(retryBlock.slice(0, 900), /showInteractive\(\);/);
+  // Round 3: explicit-send widget error escalates to a VISIBLE managed
+  // widget (appearance 'always'), not another stealth dead-end.
+  assert.match(turnstile, /if \(!visibleEscalated && escalateToVisible\(\)\) return true;/);
+  assert.match(turnstile, /appearance: visible \? 'always' : 'interaction-only'/);
 });
 
 test("chat error shows exactly one Retry control", () => {

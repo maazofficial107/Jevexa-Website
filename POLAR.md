@@ -27,6 +27,10 @@ The legacy `balance` remains the spendable total. Available `monthly_credits` in
 
 Run `tests/polar-credit.sql` and `tests/boost-credit.sql` in an isolated database with the credit schema, auth fixtures, profiles and all three migrations. The scripts roll back their fixtures.
 
+## Planned: image generation wording (not live yet)
+
+Image generation is coming soon and is not live yet; do not add it to Polar product descriptions until launch. Planned wording for launch: "Image generation: Standard 12 credits on paid plans (Lite and above), Quality 45 credits on Pro, Max, and Ultra. Guests and Free accounts cannot generate images. Failed generations release their full held credits, so failed generations cost 0 credits. Credits spent on a successfully generated image count toward the refund-policy 10% usage limit and are non-refundable once delivered, except where required by applicable law or in the case of a verified billing error. Image attachment (+2 credits) is separate from image generation." Plan prices, credit allowances, and engine multipliers are unchanged by this planned wording.
+
 ## Configuration and delivery
 
 1. Apply `supabase/migrations/polar_billing.sql` after the existing credit schema. The migration adds three RLS-protected tables and a service-role RPC. It does not modify existing balances. Test `tests/polar-credit.sql` only in an isolated PostgreSQL database with the master credit schema, auth fixtures and a profiles table.

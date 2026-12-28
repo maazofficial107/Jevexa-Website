@@ -8,6 +8,10 @@ const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
 const ASSET_VERSION = "r103-20261228";
+// Admin MFA enrolment fix ships on its own cache-bust version so the
+// immutable-cached r103 admin-mfa asset can never serve the old code,
+// without touching billing/pricing/credits assets or their versions.
+const ADMIN_MFA_ASSET_VERSION = "r104-20261228";
 
 async function loadEsbuild() {
   const candidates = [
@@ -132,11 +136,17 @@ function stagePublicSite() {
       // ASSET_VERSION above is the single source of truth: rewrite every
       // cache-bust query in staged HTML so a version bump is one line.
       compact = compact.replace(/(\/assets\/[^"'&\s>]+)\?v=[^"'&\s>]+/g, `$1?v=${ASSET_VERSION}`);
+      // Admin MFA asset carries its own newer cache-bust version (above).
+      compact = compact.replace(
+        /(\/assets\/js\/admin-mfa\.min\.js)\?v=[^"'&\s>]+/g,
+        `$1?v=${ADMIN_MFA_ASSET_VERSION}`);
       fs.writeFileSync(target, compact, "utf8");
-      const versionMatches = [...compact.matchAll(/\/assets\/[^"'&\s>]+\?v=([^"'&\s>]+)/g)];
-      for (const [, found] of versionMatches) {
-        if (found !== ASSET_VERSION) {
-          throw new Error(`Cache-bust version mismatch in ${file}: found ${found}, expected ${ASSET_VERSION}`);
+      const versionMatches = [...compact.matchAll(/(\/assets\/[^"'&\s>]+)\?v=([^"'&\s>]+)/g)];
+      for (const [, assetPath, found] of versionMatches) {
+        const expected = assetPath.endsWith("/admin-mfa.min.js")
+          ? ADMIN_MFA_ASSET_VERSION : ASSET_VERSION;
+        if (found !== expected) {
+          throw new Error(`Cache-bust version mismatch in ${file}: found ${found}, expected ${expected}`);
         }
       }
     } else if (file === "assets/media/jevexa-proof-video.mp4" || file === "assets/media/jevexa-proof-poster.webp") {

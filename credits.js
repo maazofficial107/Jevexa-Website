@@ -850,9 +850,12 @@
             const locked = option.dataset.locked === 'true';
             option.setAttribute('aria-selected', String(isSelected));
             option.removeAttribute('aria-disabled');
+            const optionSubtitle = name === 'thinking'
+                ? (option.querySelector('.chat-option-sub')?.textContent.trim() || '')
+                : '';
             option.setAttribute('aria-label', locked
-                ? `${option.dataset.label || option.textContent.trim()}${name === 'thinking' ? ' reasoning' : ''}, locked. Requires ${thinkingRequiredPlan[option.dataset.value] || 'a higher'} plan${option.dataset.value === 'maximum' ? '' : ' or higher'}.`
-                : option.dataset.label || option.textContent.trim());
+                ? `${option.dataset.label || option.textContent.trim()}${optionSubtitle ? ' — ' + optionSubtitle : ''}${name === 'thinking' ? ' reasoning' : ''}, locked. Requires ${thinkingRequiredPlan[option.dataset.value] || 'a higher'} plan${option.dataset.value === 'maximum' ? '' : ' or higher'}.`
+                : `${option.dataset.label || option.textContent.trim()}${optionSubtitle ? ' — ' + optionSubtitle : ''}`);
             option.classList.toggle('is-locked', locked);
             const state = option.querySelector('.chat-option-state');
             // r96 menu polish: grey SVG lock / white SVG check, no emoji.
@@ -905,7 +908,7 @@
         control.menu.style.overscrollBehavior = 'contain';
         control.menu.style.webkitOverflowScrolling = 'touch';
 
-        control.menu.style.width = Math.min(name === 'tier' ? 320 : 244, vw - 2 * margin) + 'px'; // r98h owner: compact professional menus
+        control.menu.style.width = Math.min(name === 'tier' ? 320 : 280, vw - 2 * margin) + 'px'; // r98h owner: compact professional menus
         const menuWidth = control.menu.offsetWidth;
         const maxMenuHeight = Math.min(vh * 0.84, 580, vh - 2 * margin);
         const menuHeight = Math.min(Math.max(120, control.menu.scrollHeight || control.menu.offsetHeight || 180), Math.max(120, maxMenuHeight));
@@ -7594,7 +7597,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r105-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r106-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

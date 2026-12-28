@@ -1,0 +1,103 @@
+# Fallback copy of .github/workflows/ci.yml (identical body below).
+# The GitHub integration used by the assistant previously could not push
+# workflow files (403, r71); if the real workflow file is rejected on
+# push, the owner copies this file to .github/workflows/ci.yml in VS Code
+# or the GitHub web UI to enable CI. Keep the two bodies in sync —
+# tests/batch-d-ci-docs-telemetry.test.mjs asserts they match.
+# This workflow only installs, builds assets, runs tests and dry-runs the
+# Worker build. It reads no credentials and publishes nothing.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Least privilege: the job only reads the checked-out code.
+permissions:
+  contents: read
+
+# One run per branch/PR at a time; a newer push cancels the stale run,
+# except on main where every run is allowed to finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Build assets and run tests
+    runs-on: ubuntu-latest
+    # Full suite is over 1,100 tests incl. headless-browser E2E; 25 min is
+    # a hard ceiling so a hung browser test cannot burn runner time.
+    timeout-minutes: 25
+    env:
+      CI: "true"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Node 22 LTS: package.json engines requires >=22.19.0 (wrangler 4
+      # floor); "22" resolves to the latest 22.x patch at run time.
+      # cache: npm keys the download cache on package-lock.json.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Show toolchain versions
+        run: |
+          node --version
+          npm --version
+
+      # npm ci installs exactly the locked tree (wrangler + its esbuild)
+      # and fails if package.json and package-lock.json disagree.
+      - name: Install dependencies
+        run: npm ci
+
+      # Resolve a real Chrome/Chromium for the headless E2E tests and fail
+      # loudly if none exists — browser tests must never silently skip in CI.
+      - name: Resolve Chrome for browser tests
+        run: |
+          set -euo pipefail
+          CHROME=""
+          for candidate in google-chrome-stable google-chrome chromium chromium-browser; do
+            if command -v "$candidate" >/dev/null 2>&1; then CHROME="$(command -v "$candidate")"; break; fi
+          done
+          if [ -z "$CHROME" ]; then
+            echo "::error::No Chrome/Chromium found on PATH; browser E2E tests would skip. Install Chrome in this workflow."
+            exit 1
+          fi
+          "$CHROME" --version
+          {
+            echo "CHROME_PATH=$CHROME"
+            echo "CHROME_BIN=$CHROME"
+            echo "PUPPETEER_EXECUTABLE_PATH=$CHROME"
+          } >> "$GITHUB_ENV"
+
+      # npm test = build:assets (esbuild minify + dist staging)
+      #          + check (node --check on every source module)
+      #          + node --test --test-concurrency=2 (full suite).
+      - name: Run tests
+        run: npm test
+
+      # Build verification: package.json "build" re-runs build:assets and
+      # then a Wrangler dry run of the Worker + staged dist/ assets. It
+      # needs no credentials, publishes nothing and changes no live state.
+      - name: Verify Worker build (dry run)
+        run: npm run build
+
+      # Committed assets/ must match what the build just produced from the
+      # committed sources. A diff here means someone edited a source file
+      # without re-running npm run build:assets before committing.
+      # (dist/ is generated output, gitignored and not committed.)
+      - name: Verify committed assets match build output
+        run: |
+          if ! git diff --exit-code -- assets/; then
+            echo "::error::assets/ is stale. Run 'npm run build:assets' locally and commit the regenerated assets/."
+            exit 1
+          fi

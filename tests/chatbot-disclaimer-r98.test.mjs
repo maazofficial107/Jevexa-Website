@@ -11,7 +11,7 @@ test("r98 disclaimer: one small line under the composer, exact wording", () => {
   const matches = html.match(/class="chat-disclaimer"/g) || [];
   assert.equal(matches.length, 1, "exactly one chat disclaimer element");
   assert.ok(
-    html.includes('<p class="chat-disclaimer">JEVEXA can make mistakes. Check important information.</p>'),
+    html.includes('<p class="chat-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>'),
   );
   // Sits after the composer dock, before the settings modal
   const dock = html.indexOf('class="chat-composer-dock"');

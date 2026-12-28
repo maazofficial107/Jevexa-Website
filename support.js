@@ -73,6 +73,21 @@
         return `${lines.join('\n')}\n${footer}`;
     }
     window.JEVEXA_SUPPORT_PRICING_REPLY = jevexaPlanPricingReply;
+    // Shared deterministic truth table (support-knowledge.mjs), bundled in
+    // by scripts/build-assets.mjs. Same module the server uses, so known
+    // facts (owner, pricing, refund, ...) answer instantly and identically
+    // here — they can never be hallucinated. Image/webhook status is
+    // env-gated server-side, so those questions still go to the server.
+    function jevexaSupportKnowledgeReply(userMessage) {
+        try {
+            const knowledge = window.JEVEXA_SUPPORT_KNOWLEDGE;
+            if (knowledge && typeof knowledge.supportDeterministicReply === 'function') {
+                return knowledge.supportDeterministicReply(userMessage) || null;
+            }
+        } catch (error) { /* fall through to server / legacy fallback */ }
+        return null;
+    }
+    window.JEVEXA_SUPPORT_KNOWLEDGE_REPLY = jevexaSupportKnowledgeReply;
     function initSupportModal() {
         const modal = document.getElementById('supportModal');
     const form = document.getElementById('supportTicketForm');
@@ -274,6 +289,8 @@
     function generateClientSupportReply(userMessage) {
         const raw = String(userMessage || '').trim();
         const q = raw.toLowerCase();
+        const knowledgeReply = typeof jevexaSupportKnowledgeReply === 'function' ? jevexaSupportKnowledgeReply(raw) : null;
+        if (knowledgeReply) return knowledgeReply;
         const pricingReply = typeof jevexaPlanPricingReply === 'function' ? jevexaPlanPricingReply(raw) : null;
         if (pricingReply) return pricingReply;
         if (/boost|top[ -]?up|extra credits/i.test(q) && /refund|cancel|money\s*back/i.test(q)) return "Boost packs add balance only: Mini Boost $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas. **Boost credits are non-refundable once delivered** (except billing errors or where law requires). Subscription refunds are separate: request within **7 days** if less than **10%** of the monthly allowance has been used (/refund-policy).";
@@ -320,11 +337,14 @@
         if (/\blite\b/i.test(q) && !/\b(?:pro|max|ultra|free|all|compare|vs)\b/i.test(q) && /cost|price|pricing|much|include|plan|credit|boost/i.test(q)) {
             return "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** (reset monthly, including on annual plans)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats** · **Live Web Search not included**\n• **Lite vs. Boost Mini ($5 one-time):** Boost Mini adds **750 credits only (available while your account stays active)** (no renewal, no Jevexa Pro or PDF/ZIP unlock). Lite gives **1,000 credits/mo + Jevexa Pro + PDF/ZIP**.\nCompare plans at /pricing.";
         }
+        if (/image\s*(generation|generator)|generat\w*\s+(an?\s+)?image|text[\s-]*to[\s-]*image|create\s+(an?\s+)?image|draw\s+(an?\s+)?image/i.test(q)) {
+            return "Image generation is **coming soon** at JEVEXA — it is not available yet and no credits are charged for it.\n• **Planned pricing:** Standard image generation **12 credits** on paid plans (Lite and above); Quality image generation **45 credits** on **Pro, Max, and Ultra**\n• **Guests and Free accounts** will not be able to generate images\n• A **failed generation** will release its full held credits automatically, so failed generations cost 0 credits\n• **Image attachment (+2 credits)** for attaching an image to a chat is separate from image generation";
+        }
         if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
             return "JEVEXA offers 5 plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Reasoning Instant & Low, 3 Team Admin seats, zero daily credit spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Pro (2.5x), Reasoning up to Medium, PDF & ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Max (5.0x), Reasoning up to High, Live Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Ultra (8.0x), Reasoning up to Maximum, Web Search (150/day), 250 Team Admin seats\n*Checkout Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Visit /pricing for full specs.";
         }
         if (/credit|token|balance|cost|quota|rate limit/i.test(q)) {
-            return "JEVEXA includes **100 free welcome credits** on new accounts (no card required) with **no wallet-wide daily limit** on your wallet.\n• **Engines:** Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x), Jevexa Ultra (8.0x)\n• **Add-ons & Feature Quotas:** Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day), Image (+2 credits), PDF (+1 credit), ZIP (+1 credit)\nEvery response displays **Used credit** and **Remaining credit** underneath.";
+            return "JEVEXA includes **100 free welcome credits** on new accounts (no card required) with **no wallet-wide daily limit** on your wallet.\n• **Engines:** Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x), Jevexa Ultra (8.0x)\n• **Add-ons & Feature Quotas:** Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day), Image attachment (+2 credits), PDF (+1 credit), ZIP (+1 credit)\n• **Image Generation:** Coming soon — planned Standard 12 credits on paid plans (Lite and above), Quality 45 credits on Pro, Max, and Ultra; guests and Free accounts cannot generate images, and no credits are charged for generation yet. A failed generation will release its full held credits. Image attachment (+2 credits) is separate from image generation.\nEvery response displays **Used credit** and **Remaining credit** underneath.";
         }
         if (/think|reasoning|model|search|upload|attachment|pdf|zip|file/i.test(q)) {
             return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Jevexa Core (1.0x, Free+), Jevexa Pro (2.5x, Lite+), Jevexa Max (5.0x, Pro+), Jevexa Ultra (8.0x, Max+)\n• **Reasoning:** Instant/Low on Guest & Free · Medium on Lite · High on Pro & Max · Maximum on Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+2 credits/search)\n• **Uploads:** Free allows 5 images (5 MB); Lite+ unlocks PDF & ZIP archives.";
@@ -353,9 +373,9 @@
             addAiMessage('⚠️ You are currently offline. Please check your internet connection and try again.');
             return;
         }
-        // Plan price/credit questions get the deterministic exact answer
+        // Known-fact questions get the deterministic exact answer
         // immediately, without depending on the server reply.
-        const deterministicReply = jevexaPlanPricingReply(message);
+        const deterministicReply = jevexaSupportKnowledgeReply(message) || jevexaPlanPricingReply(message);
         if (deterministicReply) {
             addAiMessage(message, true);
             aiInput.value = '';
@@ -371,6 +391,8 @@
         addAiMessage(message, true);
         aiInput.value = '';
         const typing = addAiMessage('Thinking…');
+        typing.classList.add('support-typing');
+        typing.setAttribute('role', 'status');
         let controller = null;
         let timeoutId = null;
         try {
@@ -395,7 +417,18 @@
             typing.remove();
             console.warn('Support AI request failed, serving fallback:', error);
             const fallback = generateClientSupportReply(message);
-            addAiMessage(fallback);
+            const fallbackMessage = addAiMessage(fallback);
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'support-retry-btn';
+            retry.textContent = 'Retry question';
+            retry.addEventListener('click', () => {
+                retry.remove();
+                aiInput.value = message;
+                aiForm.requestSubmit();
+            });
+            fallbackMessage.appendChild(document.createElement('br'));
+            fallbackMessage.appendChild(retry);
             aiHistory.push({ role: 'user', content: message }, { role: 'assistant', content: fallback });
             if (aiHistory.length > 12) aiHistory.splice(0, aiHistory.length - 12);
         } finally {
@@ -405,6 +438,14 @@
             aiInput.disabled = false;
             aiInput.focus({preventScroll:true});
         }
+    });
+
+    document.querySelectorAll('[data-support-chip]').forEach(chip => {
+        bindSafe(chip, 'click', () => {
+            if (aiBusy) return;
+            aiInput.value = chip.getAttribute('data-support-chip') || '';
+            aiForm.requestSubmit();
+        });
     });
 
     bindSafe(document.getElementById('supportHumanButton'), 'click', async () => {

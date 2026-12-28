@@ -290,4 +290,4 @@ task says so:
 - `supabase/safepay_billing_migration.sql`, `supabase/safepay_service_role_permissions_migration.sql` — retired SafePay gateway
 - `supabase/credit_system_staging_verification.sql`, `supabase/fractional_credits_verification.sql` — read-only verification snippets
 
-Pending (not in the 34 sequence, owner applies after backup): `supabase/migrations/20261226000100_image_generation_events.sql` — image cost telemetry/daily caps; image flag stays OFF until applied + funded. #30 is already applied, so apply this file standalone when image generation is enabled; it registers no ledger row.
+Pending (not in the 34 sequence, owner applies after backup): `supabase/migrations/20261228000500_image_generation_events.sql` — image cost telemetry, per-plan daily caps and the $2/day global spend ceiling (`jevexa_image_claim`/`jevexa_image_event_update`), flat Standard 12 / Quality 45 floor; supersedes the retired `20261226000100` draft. Image flag stays OFF until applied + funded + controlled test; apply standalone when image generation is enabled.

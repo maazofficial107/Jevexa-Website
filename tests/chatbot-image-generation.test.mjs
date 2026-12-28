@@ -205,7 +205,19 @@ test("Safety Guardrails: blocks unsafe prompt before reservation and releases re
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       reserveCalled = true;
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 499 });
+      const args = JSON.parse(options.body);
+      assert.equal(args.p_estimated_tokens, 1);
+      assert.equal(args.p_extra_credits, 45); // pro tier token component 0.00
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 45, balance: 455 });
+    }
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_claim") {
+      return Response.json({ allowed: true, used_today: 1, daily_cap: 60 });
+    }
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_event_update") {
+      const args = JSON.parse(options.body);
+      assert.equal(args.p_status, "failed"); // safety: cap retained, may have billed
+      assert.equal(args.p_model, "gemini-3.1-flash-lite-image");
+      return Response.json({ ok: true, updated: true });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
       released = true;
@@ -232,7 +244,7 @@ test("Safety Guardrails: blocks unsafe prompt before reservation and releases re
 
     // 2. Provider safety block releases reservation cleanly (0 credits deducted)
     const providerBlockedRes = await worker.fetch(makeChatReq({
-      message: "create a pic of a stormy ocean wave"
+      message: "create a pic of a stormy ocean wave", imageQuality: "quality", tier: "pro"
     }), baseEnv);
     assert.equal(providerBlockedRes.status, 400);
     assert.equal(reserveCalled, true);
@@ -242,227 +254,186 @@ test("Safety Guardrails: blocks unsafe prompt before reservation and releases re
   }
 });
 
-test("Image Generation: Gemini primary succeeds, Groq never called, exact credit formula & deduction applied", async () => {
+test("Image Generation Standard: FLUX Klein via OpenRouter Image API, flat 12 reserve+settle, Gemini/Groq never called", async () => {
   const originalFetch = globalThis.fetch;
-  let geminiPromptSent = "";
-  let settleArgs = null;
-  let groqCalled = false;
-  let openRouterCalled = false;
-
+  let orBody = null, orPath = "", reserveArgs = null, settleArgs = null, claimArgs = null, eventArgs = null;
+  let geminiCalled = false, groqCalled = false;
   globalThis.fetch = async (input, options = {}) => {
     if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
-    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 100 }]);
-    if (url.pathname === "/rest/v1/jevexa_service_pricing") {
-      return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
-    }
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "lite", balance: 100 }]);
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
+      reserveArgs = JSON.parse(options.body);
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 12, balance: 88 });
     }
-    if (url.hostname === "generativelanguage.googleapis.com") {
-      const body = JSON.parse(options.body);
-      geminiPromptSent = body.contents[0].parts[0].text;
-      assert.deepEqual(body.generationConfig.responseModalities, ["IMAGE", "TEXT"]);
-      return Response.json({
-        candidates: [{
-          finishReason: "STOP",
-          content: {
-            parts: [
-              { text: "A golden dragon soaring above emerald peaks at dawn." },
-              { inlineData: { mimeType: "image/png", data: samplePngB64 } }
-            ]
-          }
-        }],
-        usageMetadata: {
-          promptTokenCount: 20,
-          candidatesTokenCount: 1290,
-          totalTokenCount: 1310
-        }
-      });
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_claim") {
+      claimArgs = JSON.parse(options.body);
+      return Response.json({ allowed: true, used_today: 1, daily_cap: 30 });
     }
-    if (url.hostname === "api.groq.com") {
-      groqCalled = true;
-      return Response.json({ error: "Groq should not run for images" }, { status: 500 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_event_update") {
+      eventArgs = JSON.parse(options.body);
+      return Response.json({ ok: true, updated: true });
     }
+    if (url.hostname === "generativelanguage.googleapis.com") { geminiCalled = true; return Response.json({}, { status: 500 }); }
+    if (url.hostname === "api.groq.com") { groqCalled = true; return Response.json({}, { status: 500 }); }
     if (url.hostname === "openrouter.ai") {
-      openRouterCalled = true;
-      return Response.json({ error: "OpenRouter not needed when Gemini succeeds" }, { status: 500 });
+      orPath = url.pathname;
+      orBody = JSON.parse(options.body);
+      return Response.json({ data: [{ b64_json: samplePngB64 }], usage: { cost: 0.008 } });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
       settleArgs = JSON.parse(options.body);
       return settledUsage(options, 100);
     }
-    if (url.pathname === "/rest/v1/profiles") {
-      return Response.json({});
-    }
+    if (url.pathname === "/rest/v1/profiles") return Response.json({});
     assert.fail(`Unexpected fetch to ${url.toString()}`);
   };
-
   try {
     const promptText = "create a pic of a golden dragon soaring above emerald peaks at dawn, oil painting style";
-    const res = await worker.fetch(makeChatReq({ message: promptText, tier: "lite" }), baseEnv);
+    const res = await worker.fetch(makeChatReq({ message: promptText, tier: "lite", imageAspectRatio: "16:9" }), baseEnv);
     assert.equal(res.status, 200);
     const payload = await res.json();
-
+    assert.equal(geminiCalled, false);
     assert.equal(groqCalled, false);
-    assert.equal(openRouterCalled, false);
-    assert.ok(geminiPromptSent.includes(promptText), "User's exact subject & style must be preserved faithfully");
+    assert.equal(orPath, "/api/v1/images");
+    assert.equal(orBody.model, "black-forest-labs/flux-3-image-klein");
+    assert.equal(orBody.resolution, "768");
+    assert.equal(orBody.aspect_ratio, "16:9");
+    assert.equal(orBody.n, 1);
+    assert.ok(orBody.prompt.includes(promptText));
     assert.equal(payload.isImageGeneration, true);
     assert.equal(payload.imageDataUrl, samplePngDataUrl);
-    assert.equal(payload.providerUsed, "Gemini");
+    assert.equal(payload.providerUsed, "OpenRouter");
     assert.equal(payload.modelName, "Jevexa Core");
-
-    const expectedUsage = calculateUsageCredits({
-      tier: "lite",
-      thinkingLevel: "off",
-      promptTokens: 20,
-      completionTokens: 1290,
-      totalTokens: 1310, generatedImages: 1, generatedImageCredits: 12,
-      inputText: promptText,
-      outputText: payload.reply
-    });
-    assert.equal(expectedUsage.credits, 13.31); // tokens 1.31 + Standard image flat 12
-    assert.equal(settleArgs.p_usage_tokens, 1310);
-    assert.equal(settleArgs.p_metadata.charged_credits, 13.31);
-    assert.equal(settleArgs.p_metadata.image_generation, true);
-    assert.equal(payload.creditsUsed, 13.31);
-    assert.equal(payload.remainingCredits, 86.69);
+    assert.equal(payload.actualModelUsed, "black-forest-labs/flux-3-image-klein");
+    // Exact flat hold + settle: 12, no token/attachment stacking.
+    assert.equal(reserveArgs.p_estimated_tokens, 1);
+    assert.equal(reserveArgs.p_extra_credits, 12);
+    assert.equal(reserveArgs.p_search_count, 0);
+    assert.equal(claimArgs.p_daily_cap, 30);
+    assert.equal(claimArgs.p_credits, 12);
+    assert.equal(claimArgs.p_global_daily_cap_usd, 2);
+    assert.ok(claimArgs.p_estimated_cost_usd <= 0.0088);
+    assert.equal(eventArgs.p_status, "succeeded");
+    assert.equal(eventArgs.p_model, "black-forest-labs/flux-3-image-klein");
+    assert.equal(eventArgs.p_provider_cost_usd, 0.008);
+    assert.equal(settleArgs.p_usage_tokens, 0);
+    assert.equal(settleArgs.p_metadata.charged_credits, 12);
+    assert.equal(settleArgs.p_metadata.extra_surcharge, 12);
+    assert.equal(settleArgs.p_metadata.attachment_surcharge, 0);
+    assert.equal(payload.creditsUsed, 12);
+    assert.equal(payload.remainingCredits, 88);
+    const flat = calculateUsageCredits({ tier: "ultra", totalTokens: 5000, generatedImages: 1, generatedImageCredits: 12, attachments: [{ type: "image/png" }], searches: 2 });
+    assert.equal(flat.credits, 12);
+    assert.equal(flat.totalTokens, 0);
+    assert.equal(flat.providerTokens, 5000);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("Image Generation Failover: Gemini 429 fails over to OpenRouter automatically (Pro tier 2.5x credit formula)", async () => {
+test("Image Generation Quality: Gemini lite pinned, clean 429 fails over once to OpenRouter lite, flat 45", async () => {
   const originalFetch = globalThis.fetch;
-  let geminiAttempts = 0;
-  let openRouterBodies = [];
-  let settleArgs = null;
-
+  let geminiAttempts = 0, geminiBody = null, openRouterBodies = [], settleArgs = null, reserveArgs = null, eventArgs = null;
   globalThis.fetch = async (input, options = {}) => {
     if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 500 }]);
-    if (url.pathname === "/rest/v1/jevexa_service_pricing") {
-      return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
-    }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 497 });
+      reserveArgs = JSON.parse(options.body);
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 45, balance: 455 });
     }
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_claim") return Response.json({ allowed: true, used_today: 1, daily_cap: 60 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_event_update") { eventArgs = JSON.parse(options.body); return Response.json({ ok: true, updated: true }); }
     if (url.hostname === "generativelanguage.googleapis.com") {
       geminiAttempts += 1;
+      assert.ok(url.pathname.includes("gemini-3.1-flash-lite-image"), url.pathname);
+      geminiBody = JSON.parse(options.body);
       return Response.json({ error: { message: "Quota exceeded" } }, { status: 429 });
     }
     if (url.hostname === "openrouter.ai") {
-      const body = JSON.parse(options.body);
-      openRouterBodies.push(body);
-      return Response.json({
-        choices: [{
-          message: {
-            content: "Here is your picture.",
-            images: [{ type: "image_url", image_url: { url: samplePngDataUrl } }]
-          }
-        }],
-        usage: {
-          prompt_tokens: 30,
-          completion_tokens: 1170,
-          total_tokens: 1200
-        }
-      });
+      openRouterBodies.push(JSON.parse(options.body));
+      return Response.json({ data: [{ b64_json: samplePngB64 }], usage: { prompt_tokens: 30, completion_tokens: 1170, total_tokens: 1200 } });
     }
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      settleArgs = JSON.parse(options.body);
-      return settledUsage(options, 500);
-    }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") { settleArgs = JSON.parse(options.body); return settledUsage(options, 500); }
     if (url.pathname === "/rest/v1/profiles") return Response.json({});
     assert.fail(`Unexpected fetch to ${url.toString()}`);
   };
-
   try {
     const res = await worker.fetch(makeChatReq({
       message: "tasveer banao ek futuristic Lahore skyline ki",
-      tier: "pro"
+      tier: "pro", imageQuality: "quality", imageAspectRatio: "9:16"
     }), baseEnv);
     assert.equal(res.status, 200);
     const payload = await res.json();
-
-    assert.ok(geminiAttempts >= 1);
+    assert.equal(geminiAttempts, 1);
+    assert.deepEqual(geminiBody.generationConfig.imageConfig, { aspectRatio: "9:16", imageSize: "1K" });
     assert.equal(openRouterBodies.length, 1);
-    assert.deepEqual(openRouterBodies[0].modalities, ["image", "text"]);
-    assert.equal(payload.isImageGeneration, true);
-    assert.equal(payload.imageDataUrl, samplePngDataUrl);
+    assert.equal(openRouterBodies[0].model, "google/gemini-3.1-flash-lite-image");
+    assert.equal(openRouterBodies[0].resolution, "1K");
+    assert.equal(openRouterBodies[0].aspect_ratio, "9:16");
     assert.equal(payload.providerUsed, "OpenRouter");
-    assert.equal(payload.modelName, "Jevexa Pro");
-
-    assert.equal(settleArgs.p_usage_tokens, 1200);
-    assert.equal(settleArgs.p_metadata.charged_credits, 15);
-    assert.equal(payload.creditsUsed, 15);
-    assert.equal(payload.remainingCredits, 485);
+    assert.equal(payload.actualModelUsed, "google/gemini-3.1-flash-lite-image");
+    assert.equal(reserveArgs.p_extra_credits, 45);
+    assert.equal(settleArgs.p_usage_tokens, 0);
+    assert.equal(settleArgs.p_metadata.charged_credits, 45);
+    assert.equal(payload.creditsUsed, 45);
+    assert.equal(payload.remainingCredits, 455);
+    assert.equal(eventArgs.p_status, "succeeded");
+    assert.equal(eventArgs.p_attempts.length, 2);
+    assert.equal(eventArgs.p_attempts[0].costUsd, 0);
+    assert.ok(eventArgs.p_provider_cost_usd <= 0.038);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("Image Generation Total Failure & SSE Phases: releases credits (0 deducted) when both providers fail, and emits stages when streaming", async () => {
+test("Image Generation Total Failure & SSE Phases: one attempt on 5xx, credits released, SSE failover stages", async () => {
   const originalFetch = globalThis.fetch;
-  let releaseCalls = 0;
-  let settleCalls = 0;
-  let failOpenRouter = true;
-
+  let releaseCalls = 0, settleCalls = 0, orCalls = 0, geminiCalls = 0, eventStatuses = [];
+  let mode = "fail";
   globalThis.fetch = async (input, options = {}) => {
     if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const url = new URL(input);
     if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
     if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan: "pro", balance: 100 }]);
-    if (url.pathname === "/rest/v1/jevexa_service_pricing") {
-      return Response.json([{ fixed_credits: 1, enabled: true, integration_status: "available" }]);
-    }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
+      const args = JSON.parse(options.body);
+      const held = args.p_extra_credits + (args.p_service === "ai_chat_pro" ? 0 : 0);
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: held, balance: 100 - held });
     }
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
-      releaseCalls += 1;
-      return Response.json({ ok: true, duplicate: false, balance: 100 });
-    }
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") {
-      settleCalls += 1;
-      return settledUsage(options, 100);
-    }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") { releaseCalls += 1; return Response.json({ ok: true, duplicate: false, balance: 100 }); }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") { settleCalls += 1; return settledUsage(options, 100); }
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_claim") return Response.json({ allowed: true, used_today: 1, daily_cap: 60 });
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_event_update") { eventStatuses.push(JSON.parse(options.body).p_status); return Response.json({ ok: true, updated: true }); }
     if (url.pathname === "/rest/v1/profiles") return Response.json({});
     if (url.hostname === "generativelanguage.googleapis.com") {
-      return Response.json({ error: { message: "Upstream busy" } }, { status: 503 });
+      geminiCalls += 1;
+      return Response.json({ error: { message: "Quota exceeded" } }, { status: 429 });
     }
     if (url.hostname === "openrouter.ai") {
-      if (failOpenRouter) {
-        return Response.json({ error: { message: "OpenRouter busy" } }, { status: 503 });
-      }
-      return Response.json({
-        choices: [{
-          message: {
-            content: [{ type: "image_url", image_url: { url: samplePngDataUrl } }]
-          }
-        }],
-        usage: { prompt_tokens: 15, completion_tokens: 400, total_tokens: 415 }
-      });
+      orCalls += 1;
+      if (mode === "fail") return Response.json({ error: { message: "OpenRouter busy" } }, { status: 503 });
+      return Response.json({ data: [{ b64_json: samplePngB64 }], usage: { total_tokens: 415 } });
     }
     assert.fail(`Unexpected fetch to ${url.toString()}`);
   };
-
   try {
-    // 1. Both fail -> 0 credits deducted
-    const failRes = await worker.fetch(makeChatReq({
-      message: "create a pic of a blue butterfly"
-    }), baseEnv);
+    // Standard 5xx: exactly ONE paid attempt, 0 deducted, cap retained (ambiguous).
+    const failRes = await worker.fetch(makeChatReq({ message: "create a pic of a blue butterfly" }), baseEnv);
     assert.equal(failRes.status, 502);
+    assert.equal(orCalls, 1);
+    assert.equal(geminiCalls, 0);
     assert.equal(releaseCalls, 1);
     assert.equal(settleCalls, 0);
+    assert.deepEqual(eventStatuses, ["failed"]);
 
-    // 2. SSE streaming mode with Gemini -> OpenRouter failover emits rich progress stages
-    failOpenRouter = false;
+    // SSE quality: Gemini clean 429 -> OpenRouter success, stages emitted.
+    mode = "ok";
     const sseRes = await worker.fetch(makeChatReq({
-      message: "create a pic of a blue butterfly",
-      stream: true
+      message: "create a pic of a blue butterfly", stream: true, imageQuality: "quality", tier: "pro"
     }), baseEnv);
     assert.equal(sseRes.status, 200);
     const sseText = await sseRes.text();
@@ -473,6 +444,7 @@ test("Image Generation Total Failure & SSE Phases: releases credits (0 deducted)
     assert.match(sseText, /"phase":"image_credits"/);
     assert.match(sseText, /event: done/);
     assert.match(sseText, /"isImageGeneration":true/);
+    assert.match(sseText, /"creditsUsed":45/);
     assert.equal(settleCalls, 1);
   } finally {
     globalThis.fetch = originalFetch;
@@ -504,6 +476,163 @@ test("Supabase Free Plan Protection: sanitizeSessionMessages strips base64 image
   assert.equal(sanitized[1].meta.imagePrompt, "create pic of sunset");
   assert.equal(sanitized[1].meta.creditsUsed, 3);
   assert.equal(sanitized[1].meta.remainingCredits, 97);
+});
+
+// Shared signed-in mock: plan/balance/claim/provider behaviour injected.
+function installImageMock({ plan = "lite", balance = 500, claim = { allowed: true },
+  provider = null, reserveHeld = null } = {}) {
+  const calls = { reserve: [], claim: [], event: [], release: 0, settle: [], provider: [] };
+  globalThis.fetch = async (input, options = {}) => {
+    if (String(input).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return Response.json({ id: userId });
+    if (url.pathname === "/rest/v1/user_credits") return Response.json([{ plan, balance }]);
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
+      const args = JSON.parse(options.body); calls.reserve.push(args);
+      const held = reserveHeld ?? args.p_extra_credits;
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: held, balance: balance - held });
+    }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") { calls.release += 1; return Response.json({ ok: true, duplicate: false, balance }); }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_settle") { calls.settle.push(JSON.parse(options.body)); return settledUsage(options, balance); }
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_claim") {
+      calls.claim.push(JSON.parse(options.body));
+      if (claim === "missing") return Response.json({ code: "PGRST202", message: "Could not find the function" }, { status: 404 });
+      return Response.json(claim);
+    }
+    if (url.pathname === "/rest/v1/rpc/jevexa_image_event_update") { calls.event.push(JSON.parse(options.body)); return Response.json({ ok: true, updated: true }); }
+    if (url.pathname === "/rest/v1/profiles") return Response.json({});
+    if (url.hostname === "openrouter.ai" || url.hostname === "generativelanguage.googleapis.com") {
+      calls.provider.push({ host: url.hostname, path: url.pathname, body: JSON.parse(options.body) });
+      if (provider) return provider(url, options);
+      return Response.json({ data: [{ b64_json: samplePngB64 }] });
+    }
+    assert.fail(`Unexpected fetch to ${url.toString()}`);
+  };
+  return calls;
+}
+
+test("Image plan gating: free 403, lite quality 403, pro quality flat 45, kill switch blocks, guest plan-required", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    let calls = installImageMock({ plan: "free" });
+    let res = await worker.fetch(makeChatReq({ message: "create a pic of a cat" }), baseEnv);
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).code, "image_plan_required");
+    assert.equal(calls.reserve.length + calls.provider.length, 0);
+
+    calls = installImageMock({ plan: "lite" });
+    res = await worker.fetch(makeChatReq({ message: "create a pic of a cat", imageQuality: "quality" }), baseEnv);
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).imageCredits, 45);
+    assert.equal(calls.reserve.length + calls.provider.length, 0);
+
+    // Kill switch: honest unavailable even with flag ON, no reserve/provider.
+    calls = installImageMock({ plan: "pro" });
+    res = await worker.fetch(makeChatReq({ message: "create a pic of a cat", imageQuality: "quality", tier: "pro" }),
+      { ...baseEnv, IMAGE_GENERATION_KILL_SWITCH: "true" });
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).code, "image_generation_unavailable");
+    assert.equal(calls.reserve.length + calls.provider.length, 0);
+
+    // Guest with flag ON: plan-required, never text chat / guest try.
+    globalThis.fetch = async () => { throw new Error("guest image must not fetch"); };
+    res = await worker.fetch(new Request("https://jevexaai.com/api/guest/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "create a pic of a cat", requestId: crypto.randomUUID() })
+    }), baseEnv);
+    assert.equal(res.status, 403);
+    const guestPayload = await res.json();
+    assert.equal(guestPayload.code, "image_plan_required");
+    assert.match(guestPayload.error, /paid plan/i);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Image quote flat + plan check, explicit mode forces image path, attachments rejected", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    let calls = installImageMock({ plan: "lite" });
+    let res = await worker.fetch(new Request("https://jevexaai.com/api/credits/quote",
+      makeChatReq({ message: "a red panda in snow", imageQuality: "standard" })), baseEnv);
+    assert.equal(res.status, 200);
+    let payload = await res.json();
+    assert.equal(payload.estimatedCredits, 12);
+    assert.equal(payload.reservedCredits, 12);
+    assert.deepEqual(payload.estimatedRange, { low: 12, high: 12 });
+    assert.equal(payload.flatImageCredits, 12);
+    assert.equal(calls.reserve.length + calls.provider.length, 0);
+
+    calls = installImageMock({ plan: "lite" });
+    res = await worker.fetch(new Request("https://jevexaai.com/api/credits/quote",
+      makeChatReq({ message: "a red panda", imageQuality: "quality" })), baseEnv);
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).code, "image_plan_required");
+
+    // Explicit mode: prompt without image-intent words still generates.
+    calls = installImageMock({ plan: "lite" });
+    res = await worker.fetch(makeChatReq({ message: "a red panda in snow at dawn", mode: "image" }), baseEnv);
+    assert.equal(res.status, 200);
+    payload = await res.json();
+    assert.equal(payload.isImageGeneration, true);
+    assert.equal(payload.creditsUsed, 12);
+    assert.equal(calls.provider.length, 1);
+
+    // Attachments on image request: rejected before reserve/claim/provider.
+    calls = installImageMock({ plan: "pro" });
+    res = await worker.fetch(makeChatReq({
+      message: "create a pic of this cat in space", imageQuality: "quality", tier: "pro",
+      attachments: [{ name: "cat.png", type: "image/png", data: samplePngDataUrl }]
+    }), baseEnv);
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).code, "image_attachments_not_supported");
+    assert.equal(calls.reserve.length + calls.claim.length + calls.provider.length, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Image caps enforced: daily limit, global spend cap, missing claim RPC fails closed", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const [claim, code] of [
+      [{ allowed: false, code: "image_daily_limit", used_today: 30, daily_cap: 30 }, "image_daily_limit"],
+      [{ allowed: false, code: "image_global_spend_cap" }, "image_global_spend_cap"],
+      ["missing", "image_claim_unavailable"]
+    ]) {
+      const calls = installImageMock({ plan: "lite", claim });
+      const res = await worker.fetch(makeChatReq({ message: "create a pic of a cat" }), baseEnv);
+      assert.equal(res.status, code === "image_claim_unavailable" ? 503 : 429, code);
+      assert.equal((await res.json()).code, code);
+      assert.equal(calls.provider.length, 0, code);
+      assert.equal(calls.settle.length, 0, code);
+      assert.equal(calls.release, 1, code);
+    }
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Image one paid attempt: quality timeout never falls back; env model overrides ignored; FREE_ONLY plan gate", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    // Provider timeout (AbortError) is ambiguous/may-have-billed:
+    // exactly one attempt, no fallback, cap retained as failed.
+    let calls = installImageMock({
+      plan: "pro",
+      provider: () => { throw Object.assign(new Error("The operation was aborted"), { name: "AbortError" }); }
+    });
+    let res = await worker.fetch(makeChatReq({
+      message: "create a pic of a cat", imageQuality: "quality", tier: "pro"
+    }), { ...baseEnv, GEMINI_IMAGE_MODEL: "gemini-3-pro-image", OPENROUTER_IMAGE_MODEL: "google/gemini-3-pro-image" });
+    assert.equal(res.status, 504);
+    assert.equal(calls.provider.length, 1);
+    assert.ok(calls.provider[0].path.includes("gemini-3.1-flash-lite-image"), calls.provider[0].path);
+    assert.equal(calls.settle.length, 0);
+    assert.equal(calls.event[0].p_status, "failed");
+
+    // OPENROUTER_FREE_ONLY on: entitled lite plan standard still routes
+    // (plan+quality allowlist, not engine tier); model stays pinned.
+    calls = installImageMock({ plan: "lite" });
+    res = await worker.fetch(makeChatReq({ message: "create a pic of a cat", tier: "lite" }),
+      { ...baseEnv, OPENROUTER_FREE_ONLY: "true", OPENROUTER_IMAGE_MODEL: "google/gemini-3-pro-image" });
+    assert.equal(res.status, 200);
+    assert.equal(calls.provider[0].body.model, "black-forest-labs/flux-3-image-klein");
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Download button, preserved credit footer & zero freeze on failure", async (t) => {
@@ -785,14 +914,14 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     let quotaShown = false;
     for (let attempt = 0; attempt < 30 && !quotaShown; attempt++) {
       await new Promise(r => setTimeout(r, 100));
-      // Failed bubble + Retry keep the prompt; composer stays empty so
-      // the text never appears in both places (audit 2026-12-25).
+      // Failed bubble + Retry keep the prompt, and the image draft is
+      // restored to the composer (with image mode) for a one-tap resend.
       quotaShown = await cdp.eval(`(() => {
         const failed = [...document.querySelectorAll('.message.user.is-failed')]
           .find(el => el.textContent.includes('/image blue sky'));
         return document.getElementById('chatMessages').textContent.includes('no available quota')
           && Boolean(failed?.querySelector('[data-chat-action="retry-user"]'))
-          && document.getElementById('chatInput').value === ''
+          && document.getElementById('chatInput').value === '/image blue sky'
           && document.getElementById('creditsCount').textContent === '97';
       })()`);
     }

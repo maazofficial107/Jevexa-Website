@@ -69,10 +69,18 @@ test("CR-01: exact integer-scaled credit rounding matches PostgreSQL numeric acr
           generatedImages: addOns === 3 ? 1 : 0,
           executed: true
         });
-        // addOns=3 = document +1 and generated image at the Standard
-        // 12 floor (audit 16), i.e. 10 more than the old +2 image.
-        const calcExpected = addOns === 3 ? sqlExactCredits(tokens, tenths, 13) : expected;
+        // addOns=3 = document +1 and one generated image. Image
+        // generation settles EXACTLY flat Standard 12 (owner-approved
+        // 2026-12-26): tokens x multiplier and the document add-on
+        // never stack on top, at any tier/token boundary.
+        const calcExpected = addOns === 3 ? 12 : expected;
         assert.equal(calc.credits, calcExpected, `calculateUsageCredits mismatch for tier=${tier}, tokens=${tokens}, addOns=${addOns}`);
+        if (addOns === 3) {
+          assert.equal(calc.totalTokens, 0, `flat image totalTokens tier=${tier}, tokens=${tokens}`);
+          assert.equal(calc.providerTokens, tokens, `flat image providerTokens tier=${tier}, tokens=${tokens}`);
+          assert.equal(calc.extraSurcharge, 12);
+          assert.equal(calc.attachmentSurcharge, 0);
+        }
       }
     }
   }

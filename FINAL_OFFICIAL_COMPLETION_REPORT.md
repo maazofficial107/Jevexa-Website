@@ -27,7 +27,7 @@
    - Verified JSON-LD structured data (`Organization`, `WebSite`, `SoftwareApplication`, `FAQPage`) and zero broken internal links (`1,710` checked locally).
 
 3. **Security & Functional Integrity Preservation:**
-   - Preserved all 10 workspaces (6 instant guest tools + 4 free sign-in tools), Supabase auth, OAuth callbacks, password reset query params, Safepay paused checkout messaging, `/admin` auth gate (`401` unauthenticated API), SSRF protections, and strict CORS/OPTIONS/HEAD handling.
+   - Preserved all 10 workspaces (6 instant guest tools + 4 free sign-in tools), Supabase auth, OAuth callbacks, password reset query params, legacy gateway paused checkout messaging, `/admin` auth gate (`401` unauthenticated API), SSRF protections, and strict CORS/OPTIONS/HEAD handling.
 
 ---
 

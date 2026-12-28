@@ -19,7 +19,7 @@
 ## 1. Permanent Domain Migration (legacy host → `jevexaai.com`)
 
 - **Codebase & Assets (`f86adf9` + follow-up cleanup):**
-  - Replaced all active domain references across HTML pages (`index.html`, `pricing.html`, `about.html`, `security.html`, `contact.html`, `checkout.html`, `admin.html`, `404.html`, `privacy-policy.html`, `terms.html`, `refund-policy.html`, `service-delivery-policy.html`, `blog.html`, and `blog/*.html`), JS controllers (`script.js`, `outreach.js`, `social.js`, `support.js`, `studio-truth.mjs`, and minified bundles in `assets/js/`), `worker.js`, SEO files (`sitemap.xml`, `robots.txt`), and docs (`SAAS_SETUP_AND_RELEASE.md`, `SAFEPAY_SANDBOX_SETUP.md`, `TEST_SUMMARY.md`).
+  - Replaced all active domain references across HTML pages (`index.html`, `pricing.html`, `about.html`, `security.html`, `contact.html`, `checkout.html`, `admin.html`, `404.html`, `privacy-policy.html`, `terms.html`, `refund-policy.html`, `service-delivery-policy.html`, `blog.html`, and `blog/*.html`), JS controllers (`script.js`, `outreach.js`, `social.js`, `support.js`, `studio-truth.mjs`, and minified bundles in `assets/js/`), `worker.js`, SEO files (`sitemap.xml`, `robots.txt`), and docs (`SAAS_SETUP_AND_RELEASE.md`, `LEGACY_GATEWAY_SANDBOX_SETUP.md`, `TEST_SUMMARY.md`).
   - Updated canonical links, OpenGraph (`og:url`, `og:image`), Twitter cards, JSON-LD `Organization` / `WebSite` / `SoftwareApplication` schemas, and `sitemap.xml` `<loc>` entries exclusively to `https://jevexaai.com`.
   - Updated Worker canonical redirects and frontend auth redirects to use `jevexaai.com`; legacy host handling is limited to redirect/auth compatibility.
   - Added a regression test in `tests/codebase-integrity.test.mjs` to prevent legacy-domain and email regressions across HTML, JS, CSS, SEO, and Worker config files.
@@ -35,15 +35,15 @@
 
 ---
 
-## 3. Cloudflare, Supabase, Auth, CORS/CSP & Safepay Audit
+## 3. Cloudflare, Supabase, Auth, CORS/CSP & legacy gateway Audit
 
 - **Supabase Auth & `/config.js`:**
   - Verified `/config.js` serves only the production `SUPABASE_URL` (`https://byopcuspgnhwsrmsxqvm.supabase.co`) and publishable `SUPABASE_ANON_KEY`, keeping `SUPABASE_SERVICE_ROLE_KEY` server-only.
   - Verified `getCanonicalAuthRedirectUrl()` in `script.js` returns `https://jevexaai.com` for `jevexaai.com` and `www.jevexaai.com` across `signInWithOAuth` (Google/GitHub), `signUp` (`emailRedirectTo`), and `resetPasswordForEmail` (`redirectTo`), matching Supabase Auth `Site URL` (`https://jevexaai.com`) and `Redirect URLs` (`https://jevexaai.com/`, `https://jevexaai.com/**`, `https://www.jevexaai.com/**`).
 - **Cloudflare Worker, CORS & CSP:**
-  - Verified `wrangler.jsonc` (`run_worker_first: true`), `JSON_HEADERS` / `SSE_HEADERS` CORS preflight (`OPTIONS` -> `204`, `Access-Control-Allow-Origin: *`), and CSP in `worker.js` / `_headers` allow Supabase (`https://*.supabase.co`, `wss://*.supabase.co`), Cloudflare Turnstile, Safepay (`https://api.getsafepay.com`, `https://sandbox.api.getsafepay.com`), and PayFast origins cleanly.
-- **Safepay & Checkout:**
-  - Confirmed `/api/billing/checkout`, `/api/safepay/webhook`, and `/api/billing/status` remain intact in `worker.js`, with `createSafepayCheckout` normalizing `www.jevexaai.com` callback origins to `https://jevexaai.com` and paid checkout remaining honestly paused (`paymentsPaused: true`) until live gateway credentials are activated.
+  - Verified `wrangler.jsonc` (`run_worker_first: true`), `JSON_HEADERS` / `SSE_HEADERS` CORS preflight (`OPTIONS` -> `204`, `Access-Control-Allow-Origin: *`), and CSP in `worker.js` / `_headers` allow Supabase (`https://*.supabase.co`, `wss://*.supabase.co`), Cloudflare Turnstile, legacy gateway (`https://api.legacy-gateway.example`, `https://sandbox.api.legacy-gateway.example`), and legacy gateway origins cleanly.
+- **legacy gateway & Checkout:**
+  - Confirmed `/api/billing/checkout`, `/api/legacy-gateway/webhook`, and `/api/billing/status` remain intact in `worker.js`, with `createLegacyCheckout` normalizing `www.jevexaai.com` callback origins to `https://jevexaai.com` and paid checkout remaining honestly paused (`paymentsPaused: true`) until live gateway credentials are activated.
 
 ---
 
@@ -149,7 +149,7 @@
 | `https://jevexaai.com/api/health` | **PASS (`200`)** | `{"ok":true,"service":"jevexa-worker","database":"ok","pricing":"active","time":"2026-12-08T21:39:05.947Z"}` |
 | `https://jevexa-website.maazofficial107.workers.dev/api/health` | **PASS (`200`)** | `{"ok":true,"service":"jevexa-worker","database":"ok","pricing":"active"}` |
 | `POST https://jevexaai.com/api/auth/bootstrap` (unauthenticated) | **PASS (`401`)** | Auth gate enforced |
-| `POST https://jevexaai.com/api/safepay/webhook` (paused) | **PASS (`503`)** | Safepay webhook route intact and gated while `PAYMENTS_PAUSED` is active |
+| `POST https://jevexaai.com/api/legacy-gateway/webhook` (paused) | **PASS (`503`)** | legacy gateway webhook route intact and gated while `PAYMENTS_PAUSED` is active |
 | `GET https://jevexaai.com/non-existent-audit-route-404` | **PASS (`404`)** | Branded 404 served |
 | Legacy www host (HTTP/HTTPS) | **PASS (`301`)** | Redirects permanently to `https://jevexaai.com/` |
 | Legacy apex host (DNS check) | **DNS GAP (`ENOTFOUND`)** | No apex A/AAAA record was present during the prior check; redirect behavior depends on DNS configuration |
@@ -162,4 +162,4 @@
 1. **Cloudflare DNS for `www.jevexaai.com`:** Add `www.jevexaai.com` as a Custom Domain on the `jevexa-website` Worker (or a proxied `CNAME` to `jevexaai.com`) so `https://www.jevexaai.com` resolves and executes the Worker's `301` redirect to `https://jevexaai.com`.
 2. **Legacy apex redirect DNS:** Ensure the legacy apex host has a proxied DNS record so its redirect can execute.
 3. **Resend Sender/Recipient Secrets:** Ensure `CONTACT_FROM_EMAIL` (e.g. `support@jevexaai.com` once domain-verified in Resend) and `CONTACT_TO_EMAIL` (`support@jevexaai.com` or `support.jevexaai@gmail.com`) are configured in Cloudflare Worker Secrets.
-4. **Payment Gateway Activation:** Configure verified Safepay/PayFast production secrets before toggling `PAYMENTS_PAUSED="false"`.
+4. **Payment Gateway Activation:** Configure verified legacy gateway production secrets before toggling `PAYMENTS_PAUSED="false"`.

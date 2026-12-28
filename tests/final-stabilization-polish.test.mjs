@@ -184,10 +184,8 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
         anonKey: "test-anon",
         paymentsPaused: paymentsPausedFlag,
         cardCheckoutAvailable: !paymentsPausedFlag && providerReady,
-        safepaySandboxEnabled: false,
         boostPacks: providerReady ? ["standard"] : [],
         paymentProviders: { polar: !paymentsPausedFlag && providerReady },
-        payfastEnabled: false
       })};`);
       return;
     }

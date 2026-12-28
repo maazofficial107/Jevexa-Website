@@ -11,7 +11,7 @@
 
 ### P0 — Security, Billing, Storage & Data Integrity
 - **Tracked Source Map & Build Artifact Cleanup:** Removed `.wrangler-dry/worker.js.map`, `.wrangler-dry/worker.js`, and `.wrangler-dry/README.md` from git and added `*.map`, `*.js.map`, `*.css.map`, `*.tsbuildinfo` to `.gitignore`.
-- **Legacy Gateway Removal (Polar-only):** Removed active SafePay, PayFast, and RapidGateway checkout/webhook code, config flags, and CSP entries from `worker.js`, `_headers`, `script.js`, `premium.js`, `support.js`, and `.dev.vars.example`. Retired routes (`/api/safepay/webhook`, `/api/payfast/webhook`, `/api/rapidgateway/*`, legacy `/api/billing/checkout`) return `410 Gone`.
+- **Legacy Gateway Removal (Polar-only):** Removed active legacy gateways and RapidGateway checkout/webhook code, config flags, and CSP entries from `worker.js`, `_headers`, `script.js`, `premium.js`, `support.js`, and `.dev.vars.example`. Retired routes (`/api/legacy-gateway/webhook`, `/api/rapidgateway/*`, legacy `/api/billing/checkout`) return `410 Gone`.
 - **R2 (`jevexa-files`) Orphan & Quota Bypass Fix:** Revoked direct client `DELETE`/`INSERT`/`UPDATE` on `public.user_files`, added `r2_delete_status` + `jevexa_user_files_pending_deletes` retry queue, and enforced atomic delete order in `files-storage.mjs` (mark `pending_delete` → delete R2 object → delete DB row only after R2 confirms).
 - **Cross-User CRM Lead Linking & Server-Side Team Roles:** Added `BEFORE INSERT/UPDATE` same-owner triggers on `crm_activities` and `outreach_sequences`, locked `public.team_members` writes to `service_role`, added `public.team_audit_logs`, and stopped writing team roles to client-writable `user_metadata` (server-only `app_metadata` fallback if table unmigrated).
 - **CORS Hardening & Supabase SRI Pinning:** Removed wildcard `Access-Control-Allow-Origin: *` from `JSON_HEADERS`, `SSE_HEADERS`, `/config.js`, and `/api/files` downloads (reflected allowlist only + `Vary: Origin`). Pinned `@supabase/supabase-js@2.120.1/dist/umd/supabase.js` with SHA-384 SRI in `admin.html`, `checkout.html`, and `index.html`.
@@ -92,7 +92,7 @@
    - Ensure `TURNSTILE_PRODUCTION_ENABLED="true"`, `TURNSTILE_ENABLED="true"`, `TURNSTILE_AUTH_ENABLED="true"`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` are configured and the Turnstile widget allowlist includes `jevexaai.com`.
    - Set `OPENROUTER_PAID_TIERS_ENABLED="true"` once OpenRouter billing is funded (otherwise paid tiers fall back to `openrouter/free` when Gemini/Groq fail over).
    - Optionally set `BILLING_ALERT_WEBHOOK_URL` (HTTPS endpoint) for external operator alerts.
-   - Delete obsolete `SAFEPAY_*`, `PAYFAST_*`, `RAPIDGATEWAY_*` secrets if present.
+   - Delete obsolete `LEGACY_GATEWAY_*`, `RAPIDGATEWAY_*` secrets if present.
    - Confirm `jevexa.net` and `www.jevexa.net` are routed to this Worker or covered by a Cloudflare 301 Bulk Redirect Rule.
 3. **Polar Dashboard:**
    - Subscribe `https://jevexaai.com/api/webhooks/polar` to `order.paid`, `order.refunded`, `chargeback.created`/`dispute.created`, `checkout.updated`, and `subscription.*`.

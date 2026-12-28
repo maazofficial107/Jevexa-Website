@@ -18,13 +18,13 @@ test("A-to-Z Audit 1: outreach.js uses server-accepted 'Opened in Gmail' status 
   assert.equal((delBody.match(/sessionStorage\.setItem\(scopedKey\('jevexa_outreach_sequences_cache'\)/g) || []).length, 2);
 });
 
-test("A-to-Z Audit 2: worker.js invalid OCR fileData 400, image SSRF & error hygiene, PayFast constant-time, CRLF strip", async () => {
+test("A-to-Z Audit 2: worker.js invalid OCR fileData 400, image SSRF & error hygiene, retired-gateway stub preserved, CRLF strip", async () => {
   const workerSrc = read("worker.js");
   assert.match(workerSrc, /if \(fileData && !inlineFilePart && !documentText\)/);
   assert.match(workerSrc, /if \(isBlockedSsrfHost\(parsedUrl\)\) return null;/);
   assert.match(workerSrc, /redirect:\s*"error"/);
   assert.ok(!workerSrc.includes('return releaseWithError(lastProviderError?.message || "Image generation failed. Reserved credits were released.", 502);'));
-  assert.match(workerSrc, /retiredGatewayResponse\("PayFast"\)/);
+  assert.match(workerSrc, /retiredGatewayResponse\("RapidGateway"\)/);
   assert.match(workerSrc, /subject\.replace\(\/\[\\r\\n\]\+\/g, " "\)\.trim\(\)/);
   assert.ok(!workerSrc.includes("const releaseWithError = async (message, status) => {\n    const released = await releaseChatReservation(cfg, user.id, parsed.requestId);\n    return json({\n      error: released ? message : \"AI Lead Scoring failed"));
 

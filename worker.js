@@ -13600,7 +13600,7 @@ async function authorizeAdminRequest(request, env, options = {}) {
 
   const claims = decodeJwtClaims(
     (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""));
-  const aal = typeof claims?.aal === "string" ? claims.aal : "aal1";
+  const aal = claims?.sub === user.id && typeof claims?.aal === "string" ? claims.aal : "aal1";
   const mfaModeRaw = String(env?.JEVEXA_ADMIN_REQUIRE_AAL2 || "log").trim().toLowerCase();
   const mfaMode = ["enforce", "true", "1", "required"].includes(mfaModeRaw)
     ? "enforce" : (mfaModeRaw === "off" ? "off" : "log");

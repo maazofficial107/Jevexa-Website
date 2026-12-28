@@ -22,12 +22,24 @@ Rules that apply everywhere:
 
 ## Canonical sequence (39 migrations)
 
-Prepared vs applied: #1–#38 are applied on production (#37/#38 applied
-2026-12-28 after owner backup-verification statement + disposable-DB run;
-never re-apply them). #38 dropped only the dead legacy gateway payment
-RPC (`jevexa_apply_safepay_payment`); `billing_orders` and all Polar
-billing data are preserved. #39 (Admin MFA recovery codes, hash-only) is
-additive and applies after a disposable-DB run + owner approval.
+Prepared vs applied (verified read-only on production 2026-12-28):
+#1–#28 and #30–#38 are applied (#37/#38 applied once each on
+2026-12-28 after the owner's backup-verification statement and a
+disposable-DB run; never re-apply them), and #39 (Admin MFA recovery codes, hash-only) is applied. But **#29
+
+(`20261225000200_feature_quota_release.sql`) was never applied** — the
+custom ledger jumps #28 → #30 and `jevexa_feature_quota_release` does not
+exist live, so failed OCR/Social/Analytics/Workflow runs still hold their
+feature-quota claim for the 5-minute counting window (Worker release calls
+are best-effort no-ops until #29 lands). #29's only prerequisites are the
+ledger (#16) and the claims table (#23); no later migration alters
+either, so #29 is a safe out-of-order gap-fill — but only through the
+gated package in `docs/migration-29-gap-fill/` (preflight → verified
+backup → disposable-DB run → owner approval → apply the original #29
+file unchanged → postflight; rollback in the same folder). #38 dropped
+only the dead legacy gateway payment RPC
+(`jevexa_apply_safepay_payment`); `billing_orders` and all Polar billing
+data are preserved.
 
 | # | Ledger version | File | Purpose |
 | --- | --- | --- | --- |
@@ -59,7 +71,7 @@ additive and applies after a disposable-DB run + owner approval.
 | 26 | `20261224000500` | `supabase/migrations/20261224000500_provider_finance_ledger.sql` | Durable provider-attempt finance ledger for margin reconciliation (counts/costs/unit-price snapshot only, RLS on, service_role only); Worker write path flagged `FINANCE_LEDGER_WRITE_ENABLED` (default off), compatible before/after |
 | 27 | `20261224000600` | `supabase/migrations/20261224000600_web_search_claim_release.sql` | Web-search daily claim release RPC (`jevexa_web_search_release`, exact claim id + settled-search guard, service_role only) so a definitively failed/non-grounded request does not burn a daily search slot; prepared for owner approval, Worker compatible before/after (missing RPC = release unavailable, request unaffected) |
 | 28 | `20261225000100` | `supabase/migrations/20261225000100_four_engine_activation.sql` | Four-engine activation (owner instruction 2026-12-25): ai_chat_max rate 8.00 -> 5.00 (Jevexa Max 5.0x, Pro+), Jevexa Ultra 8.0x from Max, platform config four-engine-v1 enabled; owner applies manually |
-| 29 | `20261225000200` | `supabase/migrations/20261225000200_feature_quota_release.sql` | r72 feature-quota claim release RPC (`jevexa_feature_quota_release`, service_role only) so a failed OCR/Social/Analytics/Workflow run does not burn quota; owner applies manually, Worker calls are best-effort until applied |
+| 29 | `20261225000200` | `supabase/migrations/20261225000200_feature_quota_release.sql` | r72 feature-quota claim release RPC (`jevexa_feature_quota_release`, service_role only) so a failed OCR/Social/Analytics/Workflow run does not burn quota; **never applied on production (verified 2026-12-28)** — gap-fill via `docs/migration-29-gap-fill/` after backup/disposable/owner gate, Worker calls are best-effort until applied |
 | 30 | `20261227000100` | `supabase/migrations/20261227000100_webhook_engine.sql` | Webhook engine Phase 1 (inbound endpoints, outbound subscriptions, events, deliveries, Credit Rule A quota RPCs, service-role-only secrets, owner RLS); flag `JEVEXA_WEBHOOKS_ENABLED` default OFF, owner applies manually after backup, Worker returns honest 503 until applied+enabled |
 | 31 | `20261228000100` | `supabase/migrations/20261228000100_polar_money_edges.sql` | P1 money edges: `polar_orders` net-paid basis + order/cycle refund attribution, pending refund/dispute replay, dispute-won credit restore, 30-minute subscription checkout guard, sweeper respects reservation TTL, expired hold may settle; owner applies manually after backup, Worker compatible before/after |
 | 32 | `20261228000200` | `supabase/migrations/20261228000200_polar_reconciliation.sql` | Batch A money gaps + Phase 3 reconciliation: unknown-order refund parking, checkout-id pending replay, old-cycle dispute-won restore, order-level dispute basis, Boost 30-minute checkout guard, stale-revoked guard, stranded-revoked alert, reconciliation dead-letter/unknown-order alerts (alert-only, never auto-grants); NOT applied by authoring batch, coordinator/owner applies after backup, Worker guarded-skip before applied |
@@ -180,8 +192,8 @@ Before applying any migration to production:
 
 ```sql
 -- Ledger: expect 39 rows ending at 20261228000900 after a full install
--- (production reached #38 / 20261228000800 on 2026-12-28; #39 applies
--- after its disposable-DB run + owner approval).
+-- (production reached #39 / 20261228000900 on 2026-12-28 with #29 still
+-- missing from the sequence; the #29 gap-fill adds its row out of order).
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 
@@ -238,6 +250,7 @@ suites after a fresh install or upgrade:
 psql "$DISPOSABLE_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/polar-credit.sql
 psql "$DISPOSABLE_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/boost-credit.sql
 psql "$DISPOSABLE_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/polar-cycle.sql
+psql "$DISPOSABLE_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/feature-quota-release.sql
 ```
 
 Each suite rolls back all of its fixtures. `tests/polar-cycle.sql` covers
@@ -277,11 +290,17 @@ balance).
 
 This README is the canonical sequence, not a record of production.
 Production state must be read from `public.applied_migrations` on the
-production project before applying anything. Verified 2026-12-28: migrations through #38 are applied live (#37/#38
+production project before applying anything. Verified read-only
+2026-12-28: migrations #1–#28 and #30–#39 are applied live (#37/#38
 applied once each that evening after the owner's backup-verification
 statement and a disposable-DB run; Safepay RPC removed, billing_orders
-still 40). #39 is additive Admin MFA recovery-code storage. Do not apply
-the full historical sequence to production, and never re-apply #37/#38.
+still 40; never re-apply #37/#38), but **#29 (`20261225000200`) is
+missing** — no ledger row and no `jevexa_feature_quota_release` RPC live
+(the #27 web-search release RPC does exist). The only remaining apply
+step is the #29 gap-fill through `docs/migration-29-gap-fill/`, gated on
+a verified backup, a disposable-DB run and owner approval. Nothing in
+this paragraph authorises applying anything. Do not apply the full
+historical sequence to production.
 
 ## Legacy root-level scripts (not in the sequence)
 

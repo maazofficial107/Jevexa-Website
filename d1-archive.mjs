@@ -98,7 +98,13 @@ function recordFailure(err, context = "archive") {
     .slice(0, 160);
   const isQuota = isQuotaOrUnavailableError(err);
   const isQuotaLimited = /quota|limit|exceeded/i.test(rawMsg);
-  lastFailureReason = isQuota ? (isQuotaLimited ? "quota_limited" : "unavailable") : "write_error";
+  // A missing table means schema_d1.sql was never applied to the bound D1
+  // database (audit 2026-12-28: API reported num_tables 0). Surface it as
+  // its own reason so logs/admin health distinguish "apply the schema"
+  // from a transient outage; cooldown/fallback behaviour is unchanged.
+  const isSchemaMissing = /no such table/i.test(rawMsg);
+  lastFailureReason = isSchemaMissing ? "schema_missing"
+    : isQuota ? (isQuotaLimited ? "quota_limited" : "unavailable") : "write_error";
   lastFailureDetail = rawMsg;
   cooldownUntilMs = Date.now() + (isQuota ? D1_COOLDOWN_MS : D1_TRANSIENT_COOLDOWN_MS);
   try {

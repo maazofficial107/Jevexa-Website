@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r102-20261228";
+const ASSET_VERSION = "r103-20261228";
 
 async function loadEsbuild() {
   const candidates = [
@@ -22,6 +22,40 @@ async function loadEsbuild() {
   }
   const mod = await import("esbuild");
   return mod.default || mod;
+}
+
+// Proof-video base64 parts (proof-video.b64.0, .1, ...) must join in numeric
+// order: lexical sort would place .10 before .2 and silently corrupt the MP4.
+// Parts must also be contiguous from 0 so a missing part fails the build
+// instead of staging a truncated video.
+export function sortProofVideoParts(names) {
+  if (!names.length) throw new Error("No proof-video base64 parts found in media-src/");
+  const indexed = names.map((name) => {
+    const match = /^proof-video\.b64\.(\d+)$/.exec(name);
+    if (!match) throw new Error(`Invalid proof-video part name: ${name}`);
+    return { name, index: Number(match[1]) };
+  }).sort((a, b) => a.index - b.index);
+  indexed.forEach(({ name, index }, position) => {
+    if (index !== position) {
+      throw new Error(`Proof-video parts are not contiguous from 0: expected part ${position}, found ${name} (missing or duplicate part)`);
+    }
+  });
+  return indexed.map(({ name }) => name);
+}
+
+// Staging starts from an empty dist/ so files removed from the allowlist
+// cannot linger in a reused build directory. Refuses anything that is not
+// exactly <root>/dist (or a symlink) so a bad path can never delete elsewhere.
+export function resetDistDirectory(output, root = rootDir) {
+  const resolved = path.resolve(output);
+  if (resolved !== path.join(path.resolve(root), "dist")) {
+    throw new Error(`Refusing to reset unexpected dist path: ${resolved}`);
+  }
+  if (fs.existsSync(resolved) && fs.lstatSync(resolved).isSymbolicLink()) {
+    throw new Error(`Refusing to reset symlinked dist path: ${resolved}`);
+  }
+  fs.rmSync(resolved, { recursive: true, force: true });
+  fs.mkdirSync(resolved, { recursive: true });
 }
 
 const JS_MODULES = [
@@ -72,8 +106,9 @@ function stagePublicSite() {
     // photo is never visible on the website (Batch D dead-path removal).
     ...[...JS_MODULES, "studio-truth.js"].map(name => `assets/js/${name.replace(/\.js$/, ".min.js")}`)
   ];
+  // Clean first: stale files from an earlier staging must not survive.
   // Wrangler also checks this exact allowlist on reused build directories.
-  fs.mkdirSync(output, { recursive: true });
+  resetDistDirectory(output);
   fs.copyFileSync(path.join(rootDir, "_headers"), path.join(output, "_headers"));
   const directories = ["assets", "assets/js", "assets/media", "blog", ".well-known"];
   fs.writeFileSync(path.join(output, ".assetsignore"),
@@ -108,7 +143,7 @@ function stagePublicSite() {
       // Binary media is stored base64 in media-src/ (snapshot push is text-only);
       // decode into the staged output at build time.
       const parts = file.endsWith(".mp4")
-        ? fs.readdirSync(path.join(rootDir, "media-src")).filter(n => n.startsWith("proof-video.b64.")).sort()
+        ? sortProofVideoParts(fs.readdirSync(path.join(rootDir, "media-src")).filter(n => n.startsWith("proof-video.b64.")))
             .map(n => fs.readFileSync(path.join(rootDir, "media-src", n), "utf8")).join("")
         : fs.readFileSync(path.join(rootDir, "media-src/proof-poster.b64"), "utf8");
       fs.writeFileSync(target, Buffer.from(parts, "base64"));
@@ -275,7 +310,10 @@ async function buildAssets() {
   console.log(`Built assets/bundle.min.css (${cssSizeKb} KB) and ${JS_MODULES.length} minified JS modules.`);
 }
 
-buildAssets().catch((err) => {
-  console.error("Asset build failed:", err);
-  process.exit(1);
-});
+// Only build when run directly; importing (tests) must have no side effects.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  buildAssets().catch((err) => {
+    console.error("Asset build failed:", err);
+    process.exit(1);
+  });
+}

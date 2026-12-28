@@ -39,13 +39,30 @@ export const GUEST_RETRY_BUDGET = 6;
 export const TOOL_RETRY_BUDGET = 8;
 export const SUPPORT_RETRY_BUDGET = 6;
 
-export function createRetryBudget(maxAttempts = CHAT_RETRY_BUDGET) {
+export function createRetryBudget(maxAttempts = CHAT_RETRY_BUDGET, { circuitBreakerManaged = false, circuitProviders = null } = {}) {
   const max = Number.isSafeInteger(maxAttempts) && maxAttempts > 0
     ? maxAttempts : CHAT_RETRY_BUDGET;
   let used = 0;
   const byProvider = {};
   return Object.freeze({
     max,
+    /**
+     * True for tool/guest/support cascades: the provider execute wrappers
+     * apply circuit-breaker allow/record discipline for these budgets.
+     * Chat leaves it false because runProviderCascade manages the breaker
+     * itself (fallback disclosure); double-managing would consume the
+     * half-open probe twice and double-count failures.
+     */
+    circuitBreakerManaged: circuitBreakerManaged === true,
+    /**
+     * Providers this cascade can actually run (null = every keyed
+     * provider). Fail-open checks this list: a cascade that can only
+     * run one provider (e.g. OCR with an attached file is Gemini-only)
+     * must still try it when its breaker is open.
+     */
+    circuitProviders: Array.isArray(circuitProviders) && circuitProviders.length
+      ? Object.freeze(circuitProviders.map(name => String(name).toLowerCase()))
+      : null,
     /** Consume one attempt; false when the budget is exhausted. */
     consume(provider = "unknown") {
       if (used >= max) return false;
@@ -146,6 +163,14 @@ const SAFETY_TEXT = /content[_ ]?filter|content[_ ]?policy|moderation|safety[_ ]
 const INVALID_MODEL_TEXT = /model[_ ]?not[_ ]?found|invalid model|no endpoints found|unknown model|model .* does not exist|not a valid model/i;
 const ZERO_QUOTA_TEXT = /quota.*(limit[: ]*0|exceeded)|limit[: ]*0\b|free tier.*exhausted/i;
 
+// Gemini safety finish reasons (streaming and non-streaming) plus the
+// OpenAI-compatible content_filter. RECITATION/LANGUAGE/OTHER are not
+// safety blocks and stay failover-eligible.
+const SAFETY_FINISH_REASONS = new Set([
+  "content_filter", "safety", "blocklist", "prohibited_content", "spii",
+  "image_safety", "image_prohibited_content"
+]);
+
 /**
  * One consistent failure taxonomy for Gemini/Groq/OpenRouter:
  * - safety: explicit classification, NO failover anywhere (another
@@ -158,7 +183,7 @@ const ZERO_QUOTA_TEXT = /quota.*(limit[: ]*0|exceeded)|limit[: ]*0\b|free tier.*
  * - rate_limit / provider_unavailable / bad_request: failover allowed
  *   within budget + deadline.
  */
-export function classifyProviderFailure({ status = 0, finishReason = "", errorText = "" } = {}) {
+export function classifyProviderFailure({ status = 0, finishReason = "", blockReason = "", errorText = "" } = {}) {
   const code = Number(status) || 0;
   const reason = String(finishReason || "").toLowerCase();
   const text = String(errorText || "").slice(0, 500);
@@ -167,7 +192,12 @@ export function classifyProviderFailure({ status = 0, finishReason = "", errorTe
     paymentRequired: false, authError: false, rateLimit: false, zeroQuota: false,
     intraProviderFailover: true, crossProviderFailover: true
   };
-  if (reason === "content_filter" || reason === "safety" || SAFETY_TEXT.test(text)) {
+  // A Gemini promptFeedback.blockReason means the prompt itself was
+  // blocked before generation: safety, never fail over around it.
+  const block = String(blockReason || "").trim().toLowerCase();
+  if (SAFETY_FINISH_REASONS.has(reason)
+    || (block !== "" && block !== "block_reason_unspecified")
+    || SAFETY_TEXT.test(text)) {
     return { ...base, kind: "safety", safetyBlocked: true,
       intraProviderFailover: false, crossProviderFailover: false };
   }
@@ -187,6 +217,55 @@ export function classifyProviderFailure({ status = 0, finishReason = "", errorTe
   if (code >= 500) return { ...base, kind: "provider_unavailable" };
   if (code === 400 || code === 422) return { ...base, kind: "bad_request" };
   return base;
+}
+
+/**
+ * Mid-stream SSE error chunk (F8): providers can return HTTP 200 and then
+ * carry an `error` object in the stream (OpenRouter/Groq style, Gemini
+ * `error.code/message/status`). Parsing it as "empty" loses the
+ * classification — a safety rejection could be retried on another
+ * provider and a 402 could burn the whole model chain. Returns
+ * { status, errorText, classification } or null when the chunk carries
+ * no error. Error text is for classification only, never echoed to users.
+ */
+export function parseProviderStreamError(chunk) {
+  const err = chunk?.error;
+  if (!err || (typeof err !== "object" && typeof err !== "string")) return null;
+  const parts = [
+    typeof err?.code === "string" ? err.code : "",
+    typeof err?.type === "string" ? err.type : "",
+    typeof err?.status === "string" ? err.status : "",
+    typeof err?.message === "string" ? err.message : "",
+    typeof err === "string" ? err : ""
+  ].filter(Boolean);
+  const errorText = parts.join(" ").slice(0, 500);
+  const numericCode = Number(err?.code);
+  const status = Number.isInteger(numericCode) && numericCode >= 400 && numericCode <= 599
+    ? numericCode : 502;
+  if (!errorText && status === 502 && err?.code === undefined) return null;
+  return {
+    status,
+    errorText,
+    classification: classifyProviderFailure({ status, errorText })
+  };
+}
+
+/**
+ * Stream delta content as text (F7): OpenAI-compatible providers usually
+ * send a string, but some send a parts array
+ * ([{type:"text",text:"..."}]). Ignoring the array form silently drops
+ * the reply and bills on a char estimate of an empty answer.
+ */
+export function deltaContentText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map(part => (typeof part?.text === "string"
+        && (!part.type || part.type === "text" || part.type === "output_text")
+        ? part.text : ""))
+      .join("");
+  }
+  return "";
 }
 
 /**

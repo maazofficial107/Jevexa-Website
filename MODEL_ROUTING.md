@@ -7,7 +7,7 @@ This document defines the exact environment toggles that ensure paid tiers (`Lit
 | Variable | Recommended Value | Effect |
 | --- | --- | --- |
 | `AI_PRIMARY_PROVIDER` | `gemini` (or unset) | Routes `Pro`, `Max`, `Ultra`, and web-search chats to Gemini first; `Lite` prefers Groq/Gemini fast models. |
-| `OPENROUTER_FREE_ONLY` | `true` | Keeps **guest, free-plan, and support** traffic strictly on `openrouter/free` so unbilled traffic cannot spend OpenRouter credits. Paying plans (Lite and above) bypass it when `OPENROUTER_PAID_TIERS_ENABLED=true`, in chat and signed-in tools alike (`openRouterFreeOnlyForPlan`). |
+| `OPENROUTER_FREE_ONLY` | `true` | Keeps **guest, free-plan, and support** traffic strictly on `openrouter/free` so unbilled traffic cannot spend OpenRouter credits. Signed-in **tools** bypass it by plan (`openRouterFreeOnlyForPlan`, Lite and above, when `OPENROUTER_PAID_TIERS_ENABLED=true`). **Chat** routing is by engine tier (`resolveOpenRouterTierRouting`): only `pro`/`max`/`ultra` tiers bypass, so a paying Lite/Pro-plan user on the Core (`lite`) engine whose cascade reaches OpenRouter still runs `openrouter/free` — see owner decisions below. |
 | `OPENROUTER_PAID_TIERS_ENABLED` | `true` — set in `wrangler.jsonc` 2026-12-23; **owner must keep OpenRouter balance funded**, otherwise paid-tier OpenRouter calls fail over to other providers/free | Allows **paid tiers (`Pro`, `Max`, `Ultra`)** to bypass `OPENROUTER_FREE_ONLY` and route to their distinct paid OpenRouter models + fallbacks below. |
 | `OPENROUTER_MODEL_LITE` | _(optional override)_ | Overrides `meta-llama/llama-3.1-8b-instruct` |
 | `OPENROUTER_MODEL_PRO` | _(optional override)_ | Overrides `google/gemini-3.5-flash-lite` |
@@ -41,3 +41,22 @@ This document defines the exact environment toggles that ensure paid tiers (`Lit
 ## Image Generation Catalog Retirement Notice (`LO-06`)
 
 Public image generation remains disabled unless explicitly enabled via Worker config. When enabled, `gemini-2.5-flash-image` / `google/gemini-2.5-flash-image` is scheduled for retirement on **March 15, 2027**; plan migration of remaining Lite image defaults to `gemini-3.1-flash-lite-image` / `gemini-3.1-flash-image` before that date.
+
+## Gateway Remediation B (2026-12-28)
+
+- Streaming actual-model capture: Gemini `modelVersion` and Groq/OpenRouter `model` are recorded from stream chunks into the attempt trace (`actualModel`/`modelMismatch`) and returned as `actualModelUsed`/`modelMismatch`, matching the non-streaming paths. `actualModelUsed` is the provider-confirmed model, falling back to the requested model only when the provider reported none.
+- Gemini stream safety: `promptFeedback.blockReason` and block finish reasons (`PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII`, `IMAGE_SAFETY`, `IMAGE_PROHIBITED_CONTENT`, `SAFETY`) are `safety_blocked` with no model/provider failover. Partial text emitted before a safety finish is also `safety_blocked` (0 charged, reservation released), consistently across providers and streaming/non-streaming; a safety rejection is never routed around.
+- SSE error chunks: a mid-stream `error` object is classified like the equivalent HTTP error (safety = no failover; 402/auth = stop intra-provider; invalid-model traced; 429/5xx = bounded failover) instead of reading as an empty stream.
+- OpenRouter streaming sends `stream_options: { include_usage: true }` (Groq already did) so settlement uses measured usage instead of a char estimate; string-or-parts delta content is read on both.
+- Circuit breaker: tool/guest/support cascades now use the same per-isolate breaker discipline as chat (skip after 10 consecutive 429/5xx/timeout/network failures for 20s, single half-open probe, neutral exits free the probe). Fail-open is preserved: when every provider the cascade can actually run (keyed, or the caller's explicit list — OCR with an attached file is Gemini-only) is open, the attempt still runs.
+- Reserve-fallback hold adoption: when a primary credit reserve outcome is ambiguous (fetch throw / HTTP 5xx — it may have committed with its response lost) and the fallback reserve reports duplicate, the committed hold is read back and adopted when it is provably this execution's (reserved, expected service key, fresh, unexpired, amounts matching). Chat shape validation and the under-hold guard still run on adopted holds. A definitive primary rejection never adopts, so a concurrent duplicate execution's hold is never taken or released.
+- Paid-tier fallback notice copy no longer names a provider, so the frontend notice filter no longer replaces the disclosure with a failure message under a successful reply.
+
+## Owner Decisions — Documented, Unchanged (2026-12-28)
+
+These are pricing/model/policy decisions for the owner. Remediation B changed none of them:
+
+1. **Downgrade charging / silent fallback:** charges always use the requested engine multiplier (1/2.5/5/8) even when fallback lands on a weaker or free model, and fallback is not rendered in the UI. Options: disclose fallback in UI, reprice on fallback (billing change), or adopt engine-level pricing explicitly in Terms/pricing copy.
+2. **Lite/Core free-router asymmetry:** chat Core (`lite` tier) reaching OpenRouter runs `openrouter/free` even for paying plans, while signed-in tools bypass free-only by plan. Options: route chat by plan like tools (more provider spend), or keep and disclose.
+3. **Model replacement:** Ultra OpenRouter fallback `google/gemini-2.5-pro` stays pinned (see B07 guard above) pending an authenticated check after January funding and an owner margin-checked replacement.
+4. **Max/Ultra differentiation:** Max and Ultra share the identical Gemini chain and OpenRouter primary; Ultra differs by Maximum reasoning and higher caps only. Product decision.

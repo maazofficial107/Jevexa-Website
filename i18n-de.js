@@ -631,6 +631,7 @@
  "Search chats": "Chats suchen",
  "Search conversations": "Unterhaltungen suchen",
  "Search name, company, email...": "Name, Firma, E-Mail suchen...",
+ "Search settings": "Einstellungen suchen",
  "Search the web": "Im Web suchen",
  "Secure Checkout": "Sicherer Checkout",
  "Secure JEVEXA checkout. You will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Plans renew automatically until canceled. Credits reset monthly on both billing cycles, including annual plans (not granted upfront).": "Sicherer JEVEXA-Checkout. Sie werden zur Zahlung an Polar, unseren Zahlungsanbieter, weitergeleitet — auf Ihrer Quittung kann Polar stehen. Pläne verlängern sich automatisch bis zur Kündigung. Credits werden in beiden Abrechnungszyklen monatlich zurückgesetzt, auch bei Jahresplänen (nicht im Voraus).",

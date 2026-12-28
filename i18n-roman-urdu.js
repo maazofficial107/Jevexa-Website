@@ -631,6 +631,7 @@
  "Search chats": "Chats search karen",
  "Search conversations": "Guftagu search karen",
  "Search name, company, email...": "Naam, company, email search karen...",
+ "Search settings": "Settings search karen",
  "Search the web": "Web search karen",
  "Secure Checkout": "Mehfooz Checkout",
  "Secure JEVEXA checkout. You will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Plans renew automatically until canceled. Credits reset monthly on both billing cycles, including annual plans (not granted upfront).": "Mehfooz JEVEXA checkout. Payment ke liye aapko Polar, hamare payment provider, par bheja jayega — receipt par Polar likha ho sakta hai. Plans cancel karne tak khud renew hote hain. Credits dono billing cycles par har mahina reset hote hain, annual plans bhi shamil (pehle se nahi milte).",

@@ -631,6 +631,7 @@
  "Search chats": "بحث في المحادثات",
  "Search conversations": "بحث في المحادثات",
  "Search name, company, email...": "ابحث عن الاسم أو الشركة أو البريد...",
+ "Search settings": "بحث في الإعدادات",
  "Search the web": "البحث في الويب",
  "Secure Checkout": "دفع آمن",
  "Secure JEVEXA checkout. You will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Plans renew automatically until canceled. Credits reset monthly on both billing cycles, including annual plans (not granted upfront).": "دفع JEVEXA آمن. ستُحوَّل إلى Polar، مزود الدفع لدينا، لإتمام الدفع — قد يُظهر إيصالك اسم Polar. تتجدد الخطط تلقائيًا حتى الإلغاء. يُعاد تعيين الرصيد شهريًا في دورتي الفوترة، بما فيهما السنوية (لا يُمنح مقدمًا).",

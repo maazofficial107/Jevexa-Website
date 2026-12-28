@@ -82,12 +82,77 @@
             const cycleFieldEl = document.getElementById('summaryCycleField');
             const cycleSelectEl = document.getElementById('summaryCycleSelect');
             const switcherDoneBtn = document.getElementById('summarySwitcherDoneBtn');
+            const managePlanEl = document.getElementById('checkoutManagePlan');
+            const managePlanTextEl = document.getElementById('checkoutManagePlanText');
+            const managePortalBtn = document.getElementById('checkoutManagePortalBtn');
             const billingTermsItemEl = document.getElementById('summaryBillingTermsItem');
             const resetPolicyItemEl = document.getElementById('summaryResetPolicyItem');
             const boostRulesItemEl = document.getElementById('summaryBoostRulesItem');
             const defaultPageTitle = pageTitleEl?.innerHTML || 'Plan Summary &amp; <span class="gradient-text">Checkout</span>';
             let busy = false;
             let hasSession = null;
+            // r107: current-plan awareness for the Free tab/CTA. Decision
+            // logic is shared from nav-auth.js (window.JEVEXA_PLAN_CTA,
+            // loaded before checkout.js); the persisted plan is only a
+            // pre-paint hint when bound to this session user
+            // (jevexa_persisted_plan_user), and the live plan arrives via
+            // the jevexa-plan-resolved event from nav-auth's wallet fetch.
+            const planCtaApi = window.JEVEXA_PLAN_CTA || null;
+            const normalizePlanKey = raw => {
+                if (planCtaApi?.normalizePlan) return planCtaApi.normalizePlan(raw);
+                const key = String(raw || '').trim().toLowerCase();
+                const mapped = { starter: 'lite', business: 'max' }[key] || key;
+                return ['free', 'lite', 'pro', 'max', 'ultra'].includes(mapped) ? mapped : null;
+            };
+            const planState = { signedIn: null, userId: null, plan: null };
+            try {
+                const hint = planCtaApi?.getSessionHint?.();
+                if (hint) {
+                    planState.signedIn = hint.signedIn;
+                    planState.userId = hint.userId;
+                }
+                if (planState.signedIn && planState.userId) {
+                    const last = planCtaApi?.lastResolved;
+                    if (last && last.userId === planState.userId) {
+                        planState.plan = normalizePlanKey(last.plan);
+                    } else if (planCtaApi?.getPersistedPlanHint) {
+                        planState.plan = planCtaApi.getPersistedPlanHint(planState.userId);
+                    } else if (localStorage.getItem('jevexa_persisted_plan_user') === planState.userId) {
+                        planState.plan = normalizePlanKey(localStorage.getItem('jevexa_persisted_plan'));
+                    }
+                }
+            } catch {}
+            let planFallbackTimer = null;
+            const armPlanFallback = () => {
+                if (planFallbackTimer) clearTimeout(planFallbackTimer);
+                planFallbackTimer = null;
+                if (planState.signedIn !== true || planState.plan) return;
+                // Live plan never resolved (offline/expired): fall back to
+                // the legacy persisted value, else Free, instead of leaving
+                // the Free CTA stuck on "Checking your plan…".
+                planFallbackTimer = setTimeout(() => {
+                    if (planState.signedIn !== true || planState.plan) return;
+                    let legacy = null;
+                    try {
+                        legacy = planCtaApi?.getLegacyPersistedPlan?.()
+                            || normalizePlanKey(localStorage.getItem('jevexa_persisted_plan'));
+                    } catch {}
+                    planState.plan = legacy || 'free';
+                    render();
+                }, 4000);
+            };
+            const planDisplayName = planKey => plans[planKey]?.name
+                || ({ free: 'Free', lite: 'Lite', pro: 'Pro', max: 'Max', ultra: 'Ultra' })[planKey] || '';
+            // Free CTA decision for the current viewer (guest / free / paid /
+            // unresolved). Mirrors JEVEXA_PLAN_CTA.ctaFor for the Free card.
+            const freeCtaState = () => {
+                const signedIn = planState.signedIn !== null ? planState.signedIn : hasSession === true;
+                if (planCtaApi?.ctaFor) return planCtaApi.ctaFor(planState.plan, 'free', signedIn);
+                if (!signedIn) return { kind: 'start-free', label: 'Start Free', hrefKind: 'signup', disabled: false };
+                if (!planState.plan) return { kind: 'checking', label: 'Checking your plan…', hrefKind: 'none', disabled: true };
+                if (planState.plan === 'free') return { kind: 'current', label: 'Current plan', hrefKind: 'none', disabled: true };
+                return { kind: 'included', label: 'Included in your ' + planDisplayName(planState.plan) + ' plan', hrefKind: 'none', disabled: true };
+            };
             const invalidPlan = params.has('plan') && !Object.hasOwn(plans, params.get('plan')) && !['starter','business'].includes(params.get('plan'));
             let intentConfirmed = !invalidPlan && !invalidPack;
             let switcherOpen = false;
@@ -150,6 +215,7 @@
                     button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Sign in / create account to continue' : 'Continue to Polar';
                     free.hidden = true;
                     free.style.display = 'none';
+                    setHidden(managePlanEl, true);
                     return;
                 }
                 if (pageTitleEl) pageTitleEl.innerHTML = defaultPageTitle;
@@ -201,8 +267,38 @@
                 button.hidden = !paid;
                 button.style.display = paid ? 'inline-flex' : 'none';
                 button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Sign in / create account to continue' : 'Continue to Polar';
+                // r107: Free CTA follows the viewer's current plan — a
+                // signed-in subscriber never sees "Start Free" -> /signup.
+                const freeCta = freeCtaState();
                 free.hidden = paid && ready;
                 free.style.display = free.hidden ? 'none' : 'inline-flex';
+                const freeLabel = (typeof free.querySelector === 'function' ? free.querySelector('span') : null) || free;
+                freeLabel.textContent = freeCta.kind === 'start-free'
+                    ? 'Start Free (100 Credits)' : freeCta.label;
+                if (freeCta.hrefKind === 'signup') free.href = '/signup';
+                else free.removeAttribute?.('href');
+                free.setAttribute('aria-disabled', String(freeCta.disabled));
+                if (freeCta.disabled) free.setAttribute('tabindex', '-1');
+                else free.removeAttribute?.('tabindex');
+                if (free.dataset) free.dataset.ctaKind = freeCta.kind;
+                // Free tab annotation for signed-in viewers.
+                const freeTab = typeof document.querySelector === 'function' ? document.querySelector('[data-checkout-plan="free"]') : null;
+                if (freeTab) {
+                    const tabNote = typeof freeTab.querySelector === 'function' ? freeTab.querySelector('span') : null;
+                    if (tabNote) tabNote.textContent = freeCta.kind === 'included' ? 'Included'
+                        : freeCta.kind === 'current' ? 'Current plan' : '$0';
+                    freeTab.setAttribute('aria-label', freeCta.kind === 'included'
+                        ? 'Free — included in your ' + planDisplayName(planState.plan) + ' plan'
+                        : freeCta.kind === 'current' ? 'Free — your current plan' : 'Free — $0');
+                }
+                // Paid subscriber viewing Free: explain + portal/compare.
+                const showManage = !paid && freeCta.kind === 'included';
+                setHidden(managePlanEl, !showManage);
+                if (showManage && managePlanTextEl) {
+                    managePlanTextEl.textContent = 'You are on the ' + planDisplayName(planState.plan)
+                        + ' plan — Free is already included in your ' + planDisplayName(planState.plan)
+                        + ' plan, so there is nothing to start here. To switch plans or cancel, use the billing portal; access continues to the end of the paid period.';
+                }
             }
             function selectPlan(nextKey, nextCycle, source = 'tabs') {
                 const clearedPack = Boolean(pack);
@@ -223,11 +319,71 @@
             if (client) {
                 client.auth.getSession().then(({ data }) => {
                     hasSession = Boolean(data?.session?.access_token);
+                    const sessionUserId = data?.session?.user?.id ? String(data.session.user.id) : null;
+                    if (sessionUserId && sessionUserId !== planState.userId) {
+                        planState.signedIn = true;
+                        planState.userId = sessionUserId;
+                        planState.plan = planCtaApi?.getPersistedPlanHint?.(sessionUserId) || null;
+                    } else if (!hasSession && planState.signedIn === null) {
+                        planState.signedIn = false;
+                    }
+                    armPlanFallback();
                     render();
                 }).catch(() => { hasSession = false; render(); });
             } else {
                 hasSession = false;
             }
+            window.addEventListener('jevexa-plan-resolved', event => {
+                const detail = event.detail || {};
+                if (detail.userId) {
+                    planState.signedIn = true;
+                    planState.userId = String(detail.userId);
+                    planState.plan = normalizePlanKey(detail.plan);
+                    hasSession = true;
+                } else {
+                    planState.signedIn = false;
+                    planState.userId = null;
+                    planState.plan = null;
+                    hasSession = false;
+                }
+                armPlanFallback();
+                render();
+            });
+            free.addEventListener('click', event => {
+                if (free.getAttribute('aria-disabled') === 'true') event.preventDefault();
+            });
+            managePortalBtn?.addEventListener?.('click', async () => {
+                managePortalBtn.disabled = true;
+                try {
+                    const access = await token();
+                    if (access) {
+                        const portalRes = await fetch('/api/billing/polar/portal', {
+                            method: 'POST', signal: AbortSignal.timeout(20000),
+                            headers: {Authorization: 'Bearer ' + access, 'Content-Type':'application/json'},
+                            body: '{}'
+                        });
+                        const portalData = await portalRes.json().catch(() => ({}));
+                        const portalUrl = portalData.portalUrl || portalData.url;
+                        const allowed = planCtaApi?.isPolarPortalUrl
+                            ? planCtaApi.isPolarPortalUrl(portalUrl)
+                            : /^https:\/\/(?:[a-z0-9-]+\.)*polar\.sh\//i.test(portalUrl || '');
+                        if (!portalRes.ok || !portalUrl || !allowed)
+                            throw new Error(portalData.error || 'Could not open the billing portal. Please retry.');
+                        location.assign(portalUrl);
+                        return;
+                    }
+                    if (planCtaApi?.openPortal) {
+                        await planCtaApi.openPortal({});
+                        return;
+                    }
+                    throw new Error('Please sign in again to manage your subscription.');
+                } catch (portalError) {
+                    show(portalError.message || 'Could not open the billing portal. Please retry.');
+                } finally {
+                    managePortalBtn.disabled = false;
+                }
+            });
+            armPlanFallback();
             choices.forEach(el => el.addEventListener('click', () => {
                 if (el.dataset.checkoutPlan) selectPlan(el.dataset.checkoutPlan, cycle, 'tabs');
                 else selectPlan(key, el.dataset.checkoutCycle, 'cycle');

@@ -777,15 +777,16 @@
 
     function formatDateGroupLabel(ts) {
         const ms = Number(ts) || Date.now();
-        const now = new Date();
-        const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-        const startYesterday = startToday - 86_400_000;
-        const startWeek = startToday - 6 * 86_400_000;
-        const startMonth = startToday - 29 * 86_400_000;
-        if (ms >= startToday) return 'Today';
-        if (ms >= startYesterday) return 'Yesterday';
-        if (ms >= startWeek) return 'Previous 7 Days';
-        if (ms >= startMonth) return 'Previous 30 Days';
+        // Day boundaries in the user's effective timezone (Settings choice).
+        const dayKey = window.JEVEXA_TIME?.dayKey;
+        if (dayKey) {
+            const key = dayKey(ms);
+            if (key === dayKey(Date.now())) return 'Today';
+            if (key === dayKey(Date.now() - 86_400_000)) return 'Yesterday';
+        }
+        const age = Date.now() - ms;
+        if (age < 7 * 86_400_000) return 'Previous 7 Days';
+        if (age < 30 * 86_400_000) return 'Previous 30 Days';
         return 'Older';
     }
 
@@ -793,8 +794,15 @@
         const ms = Number(ts);
         if (!Number.isFinite(ms) || ms <= 0) return '';
         try {
+            const time = window.JEVEXA_TIME;
+            const sameDay = time ? time.dayKey(ms) === time.dayKey(Date.now())
+                : new Date(ms).toDateString() === new Date().toDateString();
+            if (time) {
+                return sameDay
+                    ? time.formatTime(ms, { hour: 'numeric', minute: '2-digit' })
+                    : time.formatDateTime(ms, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            }
             const d = new Date(ms);
-            const sameDay = d.toDateString() === new Date().toDateString();
             return sameDay
                 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
                 : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -1553,7 +1561,7 @@
             saveChatSessions();
             if (historyUserId) void syncChatSessionToServer('PUT', session);
             if (typeof window.showToast === 'function') {
-                window.showToast(session.pinned ? 'Chat pinned to top' : 'Chat unpinned');
+                window.showToast(session.pinned ? 'Chat pinned to top' : 'Chat unpinned', { confirmation: true });
             }
         }, { debounceMs: 0 });
 
@@ -1616,7 +1624,7 @@
                 } else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
                     await navigator.clipboard.writeText(shareText);
                     copied = true;
-                    window.showToast?.('✓ Chat link copied to clipboard');
+                    window.showToast?.('✓ Chat link copied to clipboard', { confirmation: true });
                 }
                 if (!copied) {
                     const ta = document.createElement('textarea');
@@ -1627,7 +1635,7 @@
                     ta.select();
                     copied = Boolean(document.execCommand('copy'));
                     ta.remove();
-                    if (copied) window.showToast?.('✓ Chat link copied to clipboard');
+                    if (copied) window.showToast?.('✓ Chat link copied to clipboard', { confirmation: true });
                 }
                 if (!copied) setStatus('Could not copy link to clipboard.');
             } catch (_) {
@@ -2577,6 +2585,13 @@
     }
 
     function loadCustomSettings(userId) {
+        // r107: account copy (user_metadata.personalization) fills/merges
+        // into the local working copy so a new device restores preferences.
+        try {
+            if (userId && window.currentUser?.id === userId) {
+                window.JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT?.(window.currentUser);
+            }
+        } catch (_) {}
         chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS };
         const globalKey = customSettingsKey(null);
         const keysToTry = userId ? [customSettingsKey(userId), globalKey] : [globalKey];
@@ -2600,13 +2615,41 @@
     // r98 (M7): returns true only when the settings actually persisted,
     // so the Done toast can match reality (quota/private-mode failures
     // previously still toasted "Settings saved successfully").
+    let personalizationSyncTimer = null;
+    function queuePersonalizationAccountSync(userId) {
+        if (!userId || typeof window.supabaseClient?.auth?.updateUser !== 'function') return;
+        if (personalizationSyncTimer) clearTimeout(personalizationSyncTimer);
+        personalizationSyncTimer = setTimeout(() => {
+            personalizationSyncTimer = null;
+            try {
+                const meta = window.currentUser?.user_metadata || {};
+                const personalization = {
+                    language: chatCustomSettings.language || 'auto',
+                    tone: chatCustomSettings.tone || 'default',
+                    behavior: chatCustomSettings.behavior || 'standard',
+                    codeDepth: chatCustomSettings.codeDepth || 'full',
+                    aboutUser: (chatCustomSettings.aboutUser || '').trim().slice(0, 1000),
+                    responseStyle: (chatCustomSettings.responseStyle || '').trim().slice(0, 1000)
+                };
+                window.supabaseClient.auth.updateUser({
+                    data: { ...meta, language: personalization.language, personalization,
+                        personalization_updated_at: Date.now() }
+                }).then(({ data }) => {
+                    if (data?.user && window.currentUser?.id === userId) window.currentUser = data.user;
+                }).catch(() => {});
+            } catch (_) {}
+        }, 1200);
+    }
     function saveCustomSettings(userId) {
         try {
             const key = customSettingsKey(userId || null);
-            const trimmed = { ...chatCustomSettings, aboutUser: (chatCustomSettings.aboutUser || '').trim(), responseStyle: (chatCustomSettings.responseStyle || '').trim() };
+            const trimmed = { ...chatCustomSettings, aboutUser: (chatCustomSettings.aboutUser || '').trim(), responseStyle: (chatCustomSettings.responseStyle || '').trim(), _personalizationUpdatedAt: Date.now() };
             const payload = userId ? trimmed : stripPersonalSettings(trimmed);
             localStorage.setItem(key, JSON.stringify(payload));
             if (userId) localStorage.setItem(customSettingsKey(null), JSON.stringify(stripPersonalSettings(trimmed)));
+            // Keep main Settings appearance + account personalization in sync.
+            try { window.JEVEXA_SYNC_APPEARANCE_FROM_CHAT?.(trimmed); } catch (_) {}
+            queuePersonalizationAccountSync(userId);
             return true;
         } catch (_) {
             return false;
@@ -3623,12 +3666,13 @@
                         restoredExtras = true;
                     }
                     if (Array.isArray(parsed.memories)) {
-                        const seen = new Set(userMemories.map(m => String(m?.text || '').toLowerCase()));
-                        parsed.memories.slice(0, 150).forEach(m => {
-                            const rawText = typeof m?.text === 'string' ? m.text : (typeof m?.content === 'string' ? m.content : '');
-                            const text = rawText.trim().slice(0, 300);
-                            if (text && !seen.has(text.toLowerCase())) {
-                                userMemories.push({ id: null, text, createdAt: Number.isFinite(m.createdAt) ? m.createdAt : Date.now() });
+                        const limits = getUserPlanMemoryLimits();
+                        const seen = new Set(userMemories.map(m => String(m?.content || m?.text || '').toLowerCase()));
+                        parsed.memories.slice(0, limits.maxMemories).forEach(m => {
+                            const rawText = typeof m?.content === 'string' ? m.content : (typeof m?.text === 'string' ? m.text : '');
+                            const text = rawText.trim().slice(0, limits.maxMemoryChars);
+                            if (text && !seen.has(text.toLowerCase()) && userMemories.length < limits.maxMemories) {
+                                userMemories.push({ id: null, content: text, enabled: m?.enabled !== false, createdAt: Number.isFinite(m.createdAt) ? m.createdAt : Date.now() });
                                 seen.add(text.toLowerCase());
                                 restoredExtras = true;
                             }
@@ -3682,7 +3726,7 @@
                         setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
                     }
                     if (typeof window.showToast === 'function') {
-                        window.showToast('✓ Settings saved successfully');
+                        window.showToast('✓ Settings saved successfully', { confirmation: true });
                     }
                 } else {
                     // r98 (M7): persistence failed (quota/private mode) —
@@ -7597,7 +7641,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r106-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r107-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -8916,7 +8960,7 @@
                     const title = document.createElement('strong');
                     title.textContent = transaction.description || transaction.type || 'Credit activity';
                     const details = document.createElement('small');
-                    const date = transaction.created_at ? new Date(transaction.created_at).toLocaleString() : 'Date unavailable';
+                    const date = transaction.created_at ? (window.JEVEXA_TIME?.formatDateTime(transaction.created_at) || new Date(transaction.created_at).toLocaleString()) : 'Date unavailable';
                     details.textContent = [transaction.service, transaction.status, date].filter(Boolean).join(' · ');
                     label.append(title, details);
                     const amount = document.createElement('b');

@@ -1053,3 +1053,41 @@ body .tool-card-icon{width:50px!important;height:50px!important;font-size:21px!i
 @media(max-width:768px){
  body .hero-stage-telemetry{font-size:10.5px;gap:6px;padding:9px 12px;flex-wrap:nowrap;white-space:nowrap}
 }
+
+/* Support widget clean flagship pass (2026-12-28): heading never clips,
+   no cards-in-cards, calm neutral surface, one accent. ID selectors win
+   over the older layered support rules above and in flagship.css. */
+#supportModal{place-items:safe center}
+#supportModal .support-modal-card{display:flex;flex-direction:column;max-height:min(760px,100%)!important;overflow:hidden;padding:24px;border-radius:20px;background:var(--jv-surface,#212121);border:1px solid var(--jv-border,rgba(255,255,255,.09));box-shadow:0 24px 64px -24px rgba(0,0,0,.8)}
+#supportModal .support-eyebrow{flex:none;background:none;border:0;padding:0;color:var(--jv-muted,#A3A3A3);letter-spacing:.1em}
+#supportModal h2{flex:none;font-size:22px;line-height:1.25;margin:8px 0 4px;color:var(--jv-text,#ECECEC)}
+#supportModal .support-direct-channels{flex:none;margin:10px 0 0}
+#supportModal .support-ai-phase{flex:1;min-height:0;display:flex;flex-direction:column;background:none;border:0;box-shadow:none;padding:0;margin:14px 0 10px}
+#supportModal .support-role-note{flex:none;color:var(--jv-muted,#A3A3A3);font-size:13px;line-height:1.55}
+#supportModal .support-ai-messages{flex:1;min-height:0;max-height:none;overflow-y:auto;background:none;border:0;border-radius:0;padding:6px 2px;scrollbar-width:thin;scrollbar-gutter:stable}
+#supportModal .support-ai-message{background:none;border:0;box-shadow:none;color:var(--jv-text,#ECECEC);padding:2px 0;max-width:100%;font-size:14px}
+#supportModal .support-ai-message.user{align-self:flex-end;background:var(--jv-surface-2,#262626);border:1px solid var(--jv-border,rgba(255,255,255,.09));border-radius:16px;padding:10px 14px;max-width:88%}
+#supportModal .support-ai-message.support-typing{color:var(--jv-muted,#A3A3A3);font-style:italic}
+#supportModal .support-chips{flex:none;display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
+#supportModal .support-chip{font:inherit;font-size:12.5px;font-weight:600;color:var(--jv-text,#ECECEC);background:transparent;border:1px solid var(--jv-border-strong,rgba(255,255,255,.18));border-radius:999px;padding:7px 12px;cursor:pointer;transition:border-color .18s ease,background .18s ease}
+#supportModal .support-chip:hover{border-color:var(--jv-accent,#6A5AF9);background:rgba(106,90,249,.12)}
+#supportModal .support-ai-input{flex:none;background:none;border:0;box-shadow:none;padding:0}
+#supportModal .support-ai-input input{background:var(--jv-surface-2,#262626);border:1px solid var(--jv-border,rgba(255,255,255,.09));border-radius:12px;color:var(--jv-text,#ECECEC)}
+#supportModal .support-ai-input input:focus{border-color:var(--jv-accent,#6A5AF9);box-shadow:0 0 0 3px rgba(106,90,249,.25)}
+#supportModal .support-ai-input button{background:var(--jv-accent,#6A5AF9);border:0;border-radius:12px;box-shadow:none;color:#fff}
+#supportModal .support-ai-input button:hover{transform:none;filter:brightness(1.08)}
+#supportModal .support-human-button{flex:none;background:transparent;border:1px solid var(--jv-border-strong,rgba(255,255,255,.18));border-radius:12px;color:var(--jv-text,#ECECEC);box-shadow:none}
+#supportModal .support-channel-pill{background:transparent;border:1px solid var(--jv-border-strong,rgba(255,255,255,.18));color:var(--jv-text,#ECECEC);box-shadow:none}
+#supportModal .support-human-button:hover,#supportModal .support-channel-pill:hover{border-color:var(--jv-accent,#6A5AF9);transform:none;box-shadow:none}
+#supportModal .support-modal-close{background:transparent;border:1px solid var(--jv-border,rgba(255,255,255,.09));border-radius:50%;color:var(--jv-muted,#A3A3A3)}
+#supportModal .support-retry-btn{font:inherit;font-size:12.5px;font-weight:700;color:var(--jv-accent,#6A5AF9);background:transparent;border:1px solid var(--jv-accent,#6A5AF9);border-radius:999px;padding:5px 12px;margin-top:8px;cursor:pointer}
+#supportModal #supportTicketForm{overflow-y:auto;min-height:0}
+@media(max-width:768px){
+  #supportModal .support-modal-card{padding:20px 16px;border-radius:18px}
+  #supportModal.support-keyboard-open .support-eyebrow,#supportModal.support-keyboard-open .support-direct-channels,#supportModal.support-keyboard-open .support-role-note,#supportModal.support-keyboard-open .support-chips{display:none}
+  #supportModal.support-keyboard-open h2{font-size:19px;margin:0 0 2px}
+  #supportModal.support-keyboard-open .support-human-button{min-height:40px}
+}
+#supportModal .support-ai-disclaimer{flex:none;margin:8px 2px 0;font-size:11.5px;line-height:1.5;color:var(--jv-muted,#A3A3A3);text-align:center}
+#supportModal .support-ai-disclaimer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+#supportModal.support-keyboard-open .support-ai-disclaimer{display:none}

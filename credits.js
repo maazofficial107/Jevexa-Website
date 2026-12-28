@@ -184,6 +184,9 @@
     function setSendingLock(active) {
         sending = Boolean(active);
         isSendingRef.current = sending;
+        if (typeof syncImagePickerUI === 'function') {
+            try { syncImagePickerUI(); } catch (_) {}
+        }
     }
     let ambiguousRequestId = null;
     const conversation = [];
@@ -191,6 +194,99 @@
     let activeChatId = null;
     const pendingAttachments = [];
     let currentUserPlan = 'free';
+    let currentPlanKnown = false;
+    // Image creation (owner-approved flat pricing, unchanged): Standard
+    // 12 credits on Lite+, Quality 45 credits on Pro+. Guest/Free: none.
+    const IMAGE_QUALITY_OPTIONS = {
+        standard: { credits: 12, label: 'Standard', requiredPlan: 'Lite', plans: ['lite', 'starter', 'pro', 'max', 'business', 'ultra'] },
+        quality: { credits: 45, label: 'Quality', requiredPlan: 'Pro', plans: ['pro', 'max', 'business', 'ultra'] }
+    };
+    const IMAGE_ASPECT_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4'];
+    const IMAGE_COMING_SOON_NOTICE = 'Image generation is coming soon on paid plans (Standard 12 / Quality 45). No credits were used. You can still chat or ask for an image prompt.';
+    let imageMode = false;
+    let imageQuality = 'standard';
+    let imageAspectRatio = '1:1';
+    // Explicit regenerate/retry request: quality+aspect travel with the
+    // resend instead of relying on prompt sniffing.
+    let pendingImageRequest = null;
+    function imageGenerationFlagOn() {
+        return window.JEVEXA_SUPABASE_CONFIG?.imageGenerationEnabled === true;
+    }
+    function imageQualityOption(quality = imageQuality) {
+        return IMAGE_QUALITY_OPTIONS[quality] || IMAGE_QUALITY_OPTIONS.standard;
+    }
+    function imagePlanEligible(quality = imageQuality) {
+        return Boolean(activeAuthUserId) && imageQualityOption(quality).plans.includes(String(currentUserPlan || 'free').toLowerCase());
+    }
+    function imagePriceLabel(quality = imageQuality) {
+        const opt = imageQualityOption(quality);
+        return `${opt.label} image · ${opt.credits} credits`;
+    }
+    function syncImagePickerUI() {
+        const flagOn = imageGenerationFlagOn();
+        const anyEligible = imagePlanEligible('standard');
+        const sub = flagOn
+            ? 'Standard 12 credits Lite+ · Quality 45 Pro+'
+            : 'Standard 12 credits Lite+ · Quality 45 Pro+ · coming soon';
+        document.querySelectorAll('#chatCreateImageRow, #chatCreateImage').forEach(row => {
+            const locked = !flagOn || !anyEligible;
+            row.classList.toggle('is-locked', locked);
+            row.setAttribute('aria-disabled', String(locked));
+            row.disabled = sending;
+            const subEl = row.querySelector('.chat-create-image-sub');
+            if (subEl) subEl.textContent = sub;
+            const lockEl = row.querySelector('.chat-create-image-lock');
+            if (lockEl) lockEl.hidden = !locked;
+        });
+        const bar = document.getElementById('chatImageModeBar');
+        if (bar) bar.hidden = !imageMode;
+        document.querySelectorAll('[data-image-quality]').forEach(btn => {
+            const q = btn.dataset.imageQuality;
+            const eligible = flagOn && imagePlanEligible(q);
+            btn.classList.toggle('is-locked', !eligible);
+            btn.classList.toggle('is-selected', q === imageQuality);
+            btn.setAttribute('aria-checked', String(q === imageQuality));
+            btn.setAttribute('aria-disabled', String(!eligible));
+            const lock = btn.querySelector('.chat-image-lock');
+            if (lock) lock.hidden = eligible;
+        });
+        const aspect = document.getElementById('chatImageAspect');
+        if (aspect && aspect.value !== imageAspectRatio) aspect.value = imageAspectRatio;
+        const price = document.getElementById('chatImageModePrice');
+        if (price) price.textContent = imagePriceLabel() + (flagOn ? '' : ' · coming soon — no credits used');
+        updateComposerCreditEstimate();
+    }
+    function showImageUpgrade(quality = imageQuality, trigger = null) {
+        const opt = imageQualityOption(quality);
+        const msg = `${opt.label} image generation requires ${opt.requiredPlan} or higher (${opt.credits} credits per image). No credits were used.`;
+        setStatus(msg, true);
+        window.showToast?.(msg);
+        if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
+            window.JEVEXA_SHOW_UPGRADE_MODAL(opt.requiredPlan, `${opt.label} image generation (${opt.credits} credits)`, trigger || document.getElementById('chatCreateImageRow'));
+        }
+        return msg;
+    }
+    function showImageComingSoon() {
+        setStatus(IMAGE_COMING_SOON_NOTICE, true);
+        window.showToast?.(IMAGE_COMING_SOON_NOTICE);
+    }
+    // Returns true when image mode was entered.
+    function activateImageMode(trigger = null) {
+        if (sending) { setStatus('Wait for the current reply to finish first.', true); return false; }
+        if (!imageGenerationFlagOn()) { showImageComingSoon(); syncImagePickerUI(); return false; }
+        if (!imagePlanEligible('standard')) { showImageUpgrade('standard', trigger); syncImagePickerUI(); return false; }
+        if (!imagePlanEligible(imageQuality)) imageQuality = 'standard';
+        imageMode = true;
+        syncImagePickerUI();
+        setStatus(`${imagePriceLabel()} · ${imageAspectRatio} · describe the image, then send.`);
+        input?.focus({ preventScroll: true });
+        return true;
+    }
+    function deactivateImageMode() {
+        imageMode = false;
+        pendingImageRequest = null;
+        syncImagePickerUI();
+    }
     let historyUserId = null;
     let activeAuthUserId = null;
     let cachedAuthSession = null;
@@ -291,8 +387,19 @@
 
     function updateComposerCreditEstimate() {
         const el = document.getElementById('chatCreditEstimate');
+        if (!el) return;
+        const draft = input?.value || '';
+        const imageIntent = imageMode || Boolean(pendingImageRequest)
+            || (draft.trim() && typeof detectClientImageIntent === 'function' && detectClientImageIntent(draft, pendingAttachments));
+        if (imageIntent) {
+            // Flat image price pre-send: never a token estimate/range.
+            el.textContent = imagePriceLabel()
+                + (imageGenerationFlagOn() ? '' : ' · coming soon — no credits used');
+            el.title = 'Flat price per generated image. Failed image generation charges 0 credits.';
+            return;
+        }
         const policy = window.JEVEXA_CREDIT_POLICY;
-        if (!el || !policy) return;
+        if (!policy) return;
         let estimate;
         try {
             estimate = policy.calculateUsageCredits({
@@ -1092,6 +1199,9 @@
         ambiguousRequestId = null;
         lastTurnCreditUsage = null;
         currentUserPlan = 'free';
+        currentPlanKnown = false;
+        imageMode = false;
+        pendingImageRequest = null;
         renamingSessionId = null;
         openMenuSessionId = null;
         chatViewFilter = 'active';
@@ -1126,6 +1236,7 @@
             input.style.height = 'auto';
         }
         restoreChatDraft(null);
+        syncImagePickerUI();
         setStatus('Please sign in to use the AI chatbot.');
     }
 
@@ -1923,12 +2034,32 @@
         return changed ? { ...msg, meta: nextMeta } : msg;
     }
 
+    // Archived results keep only the object key locally: the heavy
+    // dataUrl is redundant once cloud download/preview can rehydrate it.
+    function stripArchivedImageDataUrls(sessionsList) {
+        if (!Array.isArray(sessionsList)) return [];
+        return sessionsList.map(sess => {
+            if (!sess || !Array.isArray(sess.messages)) return sess;
+            let changed = false;
+            const messages = sess.messages.map(msg => {
+                const meta = msg?.meta;
+                if (meta && meta.imageObjectKey && (meta.imageDataUrl || Array.isArray(meta.images))) {
+                    changed = true;
+                    const { imageDataUrl: _omit, images: _imgs, ...restMeta } = meta;
+                    return { ...msg, meta: restMeta };
+                }
+                return msg;
+            });
+            return changed ? { ...sess, messages } : sess;
+        });
+    }
+
     function stripHeavyImagePayloadsFromSessions(sessionsList, preserveNewestCount = 1) {
         if (!Array.isArray(sessionsList)) return [];
         return sessionsList.map((sess, sIdx) => {
             if (!sess || !Array.isArray(sess.messages)) return sess;
             const cleanedMessages = sess.messages.map(msg => {
-                if (sIdx < preserveNewestCount && msg?.meta?.imageDataUrl) {
+                if (sIdx < preserveNewestCount && msg?.meta?.imageDataUrl && !msg.meta.imageObjectKey) {
                     if (Array.isArray(msg.meta.attachments) && msg.meta.attachments.some(a => a && (a.data || a.previewUrl || a.previewDataUrl))) {
                         return { ...msg, meta: { ...msg.meta, attachments: stripAttachmentPreviewFields(msg.meta.attachments) } };
                     }
@@ -1955,7 +2086,7 @@
             return true;
         }
         try {
-            localStorage.setItem(conversationKey(historyUserId), JSON.stringify(chatSessions.slice(0, 50)));
+            localStorage.setItem(conversationKey(historyUserId), JSON.stringify(stripArchivedImageDataUrls(chatSessions.slice(0, 50))));
             if (render) renderChatHistory();
             return true;
         } catch (error) {
@@ -2357,6 +2488,7 @@
             const planKey = (data?.plan || '').trim().toLowerCase();
 
             currentUserPlan = planKey || 'free';
+            currentPlanKnown = true;
             renderMemoriesUI();
             updateSidebarProfile(session.user);
             if (accountTiers[currentUserPlan]) {
@@ -2400,6 +2532,7 @@
                 webSearchEnabled = false;
             }
             syncWebSearchUI();
+            syncImagePickerUI();
             setStatus(formatMinimalStatus());
         } catch (tierErr) {
             console.warn('Chat tier lookup notice, defaulting to lite:', tierErr?.message || tierErr);
@@ -2419,6 +2552,7 @@
             }
             syncChatDefaults();
             syncWebSearchUI();
+            syncImagePickerUI();
             setStatus(formatMinimalStatus());
         }
     }
@@ -4536,7 +4670,15 @@
         regenerate.dataset.chatAction = 'regenerate';
         regenerate.setAttribute('aria-label', 'Regenerate response');
         regenerate.title = 'Regenerate response';
-        regenerate.innerHTML = '<i class="fas fa-rotate-right" aria-hidden="true"></i><span>Regenerate</span>';
+        const regenQuality = meta?.isImageGeneration
+            ? (meta.imageQuality === 'quality' || Number(meta.creditsUsed) === 45 ? 'quality' : 'standard') : null;
+        regenerate.innerHTML = regenQuality
+            ? `<i class="fas fa-rotate-right" aria-hidden="true"></i><span>Regenerate · ${imageQualityOption(regenQuality).credits} credits</span>`
+            : '<i class="fas fa-rotate-right" aria-hidden="true"></i><span>Regenerate</span>';
+        if (regenQuality) {
+            regenerate.setAttribute('aria-label', `Regenerate image for ${imageQualityOption(regenQuality).credits} credits`);
+            regenerate.title = `Regenerate image (${imageQualityOption(regenQuality).credits} credits)`;
+        }
         const up = document.createElement('button');
         up.type = 'button';
         up.className = `chat-action-btn chat-feedback-btn${meta?.feedback === 'up' ? ' is-active is-positive' : ''}`;
@@ -5131,9 +5273,34 @@
         return wrap.childElementCount > 0 ? wrap : null;
     }
 
+    function buildRegenerateImageButton(meta) {
+        const quality = meta?.imageQuality === 'quality' || Number(meta?.creditsUsed) === 45 ? 'quality' : 'standard';
+        const credits = imageQualityOption(quality).credits;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chat-image-download-btn chat-image-regenerate-btn';
+        btn.dataset.chatAction = 'regenerate-image';
+        btn.dataset.imagePrompt = String(meta?.imagePrompt || '').slice(0, 1000);
+        btn.dataset.imageQuality = quality;
+        btn.dataset.imageAspectRatio = IMAGE_ASPECT_RATIOS.includes(meta?.imageAspectRatio) ? meta.imageAspectRatio : '1:1';
+        btn.setAttribute('aria-label', `Regenerate image for ${credits} credits`);
+        btn.innerHTML = `<i class="fas fa-rotate-right" aria-hidden="true"></i><span>Regenerate · ${credits} credits</span>`;
+        return btn;
+    }
+
     function buildGeneratedImageElement(meta, captionText) {
         const wrap = document.createElement('div');
         wrap.className = 'chat-generated-image-wrap';
+        const archiveWarning = () => {
+            if (meta?.imageObjectKey || meta?.imageDownloadUrl) return null;
+            const warn = document.createElement('p');
+            warn.className = 'chat-generated-image-archive-warning';
+            warn.setAttribute('role', 'status');
+            warn.textContent = isValidGeneratedImageDataUrl(meta?.imageDataUrl)
+                ? 'This image could not be archived to your library — download it now to keep it.'
+                : 'This image was not archived and is no longer available here — regenerate it to create a new copy.';
+            return warn;
+        };
 
         if (isValidGeneratedImageDataUrl(meta?.imageDataUrl)) {
             const frame = document.createElement('div');
@@ -5167,6 +5334,9 @@
             }
             wrap.appendChild(actions);
 
+            if (meta.imagePrompt) actions.appendChild(buildRegenerateImageButton(meta));
+            const warn = archiveWarning();
+            if (warn) wrap.appendChild(warn);
             if (captionText && captionText.trim()) {
                 const cap = document.createElement('p');
                 cap.className = 'chat-generated-image-caption';
@@ -5220,6 +5390,8 @@
             restored.appendChild(info);
         }
 
+        const restoredActions = document.createElement('div');
+        restoredActions.className = 'chat-generated-image-actions';
         if (meta?.imageDownloadUrl || meta?.imageObjectKey) {
             const dlBtn = document.createElement('button');
             dlBtn.type = 'button';
@@ -5228,16 +5400,12 @@
             if (meta.imageDownloadUrl) dlBtn.dataset.downloadUrl = String(meta.imageDownloadUrl);
             if (meta.imageObjectKey) dlBtn.dataset.objectKey = String(meta.imageObjectKey);
             dlBtn.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Download</span>';
-            restored.appendChild(dlBtn);
-        } else if (meta?.imagePrompt) {
-            const regenBtn = document.createElement('button');
-            regenBtn.type = 'button';
-            regenBtn.className = 'chat-image-download-btn';
-            regenBtn.dataset.chatAction = 'regenerate-image';
-            regenBtn.dataset.imagePrompt = String(meta.imagePrompt).slice(0, 500);
-            regenBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Generate Again</span>';
-            restored.appendChild(regenBtn);
+            restoredActions.appendChild(dlBtn);
         }
+        if (meta?.imagePrompt) restoredActions.appendChild(buildRegenerateImageButton(meta));
+        if (restoredActions.childElementCount) restored.appendChild(restoredActions);
+        const warn = archiveWarning();
+        if (warn) restored.appendChild(warn);
         wrap.appendChild(restored);
         return wrap;
     }
@@ -5395,7 +5563,7 @@
         }
     }
 
-    function showImageProgressCard(promptText = '') {
+    function showImageProgressCard(promptText = '', aspectRatio = '1:1') {
         if (!messages) return;
         if (imageProgressState && document.getElementById('imageProgressMsg')) return;
         removeTyping();
@@ -5408,11 +5576,15 @@
         row.setAttribute('aria-live', 'polite');
 
         const safePromptPreview = escapeMarkdownHtml(String(promptText || 'Your custom image').trim().slice(0, 96));
+        // Placeholder matches the requested image shape exactly, so the
+        // arriving image replaces it without a layout jump.
+        const safeAspect = IMAGE_ASPECT_RATIOS.includes(aspectRatio) ? aspectRatio : '1:1';
+        const canvasAspect = safeAspect.replace(':', ' / ');
         row.innerHTML = `
             <div class="msg-avatar"><i class="fas fa-wand-magic-sparkles"></i></div>
             <div class="msg-bot-col">
                 <div class="msg-content chat-image-loader-card">
-                    <div class="chat-image-loader-canvas" aria-hidden="true">
+                    <div class="chat-image-loader-canvas" aria-hidden="true" data-aspect="${safeAspect}" style="aspect-ratio:${canvasAspect}">
                         <div class="chat-image-loader-aurora"></div>
                         <div class="chat-image-loader-shimmer"></div>
                         <div class="chat-image-loader-center">
@@ -5421,7 +5593,7 @@
                                 <i class="fas fa-palette"></i>
                             </div>
                             <div class="chat-image-loader-pct" id="liveImageProgressPercent">1%</div>
-                            <div class="chat-image-loader-stage" id="liveImageProgressStage">Preparing prompt...</div>
+                            <div class="chat-image-loader-stage" id="liveImageProgressStage">Creating your image…</div>
                         </div>
                     </div>
                     <div class="chat-image-loader-meta">
@@ -5444,7 +5616,7 @@
             startedAt: Date.now(),
             currentPercent: 1,
             floorPercent: 1,
-            stageText: 'Preparing prompt...',
+            stageText: 'Creating your image…',
             hasExplicitStage: false,
             rafId: null,
             fallbackInterval: null
@@ -5459,13 +5631,21 @@
             if (targetPct > state.currentPercent) {
                 state.currentPercent = targetPct;
             }
-            if (!state.hasExplicitStage) {
-                if (state.currentPercent >= 78) state.stageText = 'Refining details...';
-                else if (state.currentPercent >= 36) state.stageText = 'Rendering image...';
-                else if (state.currentPercent >= 14) state.stageText = 'Connecting model...';
-            }
+            // Stage copy stays neutral until the server confirms a phase
+            // (updateImageProgressStage); percent is only a progress hint.
             applyImageProgressDom(state.currentPercent, state.stageText);
-            if (state.currentPercent < 95 && typeof requestAnimationFrame === 'function') {
+            if (state.currentPercent >= 95) {
+                if (state.fallbackInterval !== null) {
+                    clearInterval(state.fallbackInterval);
+                    state.fallbackInterval = null;
+                }
+                if (state.rafId !== null) {
+                    cancelAnimationFrame(state.rafId);
+                    state.rafId = null;
+                }
+                return;
+            }
+            if (typeof requestAnimationFrame === 'function') {
                 state.rafId = requestAnimationFrame(tick);
             }
         };
@@ -5995,12 +6175,35 @@
         const text = input?.value.trim();
         if (!text && pendingAttachments.length === 0) return;
 
-        const isLikelyImagePrompt = detectClientImageIntent(text, pendingAttachments);
-        if (isLikelyImagePrompt && window.JEVEXA_SUPABASE_CONFIG?.imageGenerationEnabled !== true) {
-            const notice = 'Image generation is temporarily unavailable. No credits were used. You can still chat or ask for an image prompt.';
-            setStatus(notice);
-            window.showToast?.(notice);
+        const explicitImage = pendingImageRequest;
+        pendingImageRequest = null;
+        if (explicitImage) {
+            imageQuality = explicitImage.quality === 'quality' ? 'quality' : 'standard';
+            imageAspectRatio = IMAGE_ASPECT_RATIOS.includes(explicitImage.aspectRatio) ? explicitImage.aspectRatio : '1:1';
+            imageMode = true;
+        }
+        const isImageRequest = imageMode || detectClientImageIntent(text, pendingAttachments);
+        const isLikelyImagePrompt = isImageRequest;
+        const imageRequestQuality = imageQuality;
+        const imageRequestAspect = imageAspectRatio;
+        if (isImageRequest && !imageGenerationFlagOn()) {
+            showImageComingSoon();
+            syncImagePickerUI();
             return;
+        }
+        if (isImageRequest) {
+            // Guest/Free and locked-quality gates run BEFORE the
+            // optimistic bubble and any guest-try accounting.
+            if (!getCachedFreshSession() && !getPersistedUserId()) {
+                showImageUpgrade(imageRequestQuality);
+                syncImagePickerUI();
+                return;
+            }
+            if (currentPlanKnown && !imagePlanEligible(imageRequestQuality)) {
+                showImageUpgrade(imageRequestQuality);
+                syncImagePickerUI();
+                return;
+            }
         }
 
         if (!getChatbotOnlineState()) {
@@ -6094,6 +6297,7 @@
             createdAt: Date.now(),
             sendStatus: 'sending',
             retryPrompt: retryPromptText,
+            ...(isImageRequest ? { imageMode: true, imageQuality: imageRequestQuality, imageAspectRatio: imageRequestAspect } : {}),
             ...(storedAttMeta.length > 0 ? { attachments: storedAttMeta } : {})
         };
 
@@ -6160,7 +6364,7 @@
 
         // Show lightweight thinking / image-progress indicator in the same tick
         if (isLikelyImagePrompt) {
-            showImageProgressCard(displayText);
+            showImageProgressCard(displayText, imageRequestAspect);
         } else {
             showTyping({ skipScroll: true });
         }
@@ -6186,6 +6390,21 @@
                 resizeChatInput();
                 updateComposerCreditEstimate();
             }
+        };
+        // Image failures restore the draft AND explicit image mode so a
+        // resend is an image request again (not prompt sniffing), even
+        // though the failed bubble also holds the message.
+        const restoreImageDraft = () => {
+            if (!isImageRequest) { restoreDraftIfEmpty(); return; }
+            imageMode = true;
+            imageQuality = imageRequestQuality;
+            imageAspectRatio = imageRequestAspect;
+            if (input && !input.value.trim() && text) {
+                input.value = text;
+                input.style.height = '';
+                resizeChatInput();
+            }
+            syncImagePickerUI();
         };
 
         const releaseComposerLock = () => {
@@ -6274,7 +6493,7 @@
                     ? 'Sign in or create a free account for 100 credits to use attachments, web search, or higher engines.'
                     : 'You have used all 3 free guest chat tries! Create a free account for 100 welcome credits.';
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: promptMsg, retryPrompt: retryPromptText });
-                restoreDraftIfEmpty();
+                restoreImageDraft();
                 if (typeof window.storePendingServiceIntent === 'function') {
                     window.storePendingServiceIntent('chatbot');
                 }
@@ -6452,7 +6671,7 @@
                         if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('chatbot');
                         const limitMsg = publicChatNotice(payload.error) || 'Free guest tries used! Sign up free for 100 welcome credits.';
                         setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: limitMsg, retryPrompt: retryPromptText });
-                        restoreDraftIfEmpty();
+                        restoreImageDraft();
                         setStatus(limitMsg, true);
                         window.openAuthModal?.('signup');
                         return;
@@ -6517,7 +6736,7 @@
                 clearGuestStream(true);
                 const recoveryMessage = getChatRecoveryMessage(err, 'Guest preview unavailable. Please try again.');
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: recoveryMessage, retryPrompt: retryPromptText });
-                restoreDraftIfEmpty();
+                restoreImageDraft();
                 const turnstileFailure = isTurnstileError(err);
                 setStatus(recoveryMessage, !turnstileFailure);
                 if (turnstileFailure) {
@@ -6547,7 +6766,7 @@
             removeImageProgressCard();
             const gateMsg = 'PDF and ZIP uploads require a Paid plan. Upgrade to unlock document and archive files.';
             setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: gateMsg, retryPrompt: retryPromptText });
-            restoreDraftIfEmpty();
+            restoreImageDraft();
             setStatus(gateMsg, true);
             releaseComposerLock();
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
@@ -6616,7 +6835,7 @@
                     removeTyping();
                     removeImageProgressCard();
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Previous request still reconciling.', retryPrompt: retryPromptText });
-                    restoreDraftIfEmpty();
+                    restoreImageDraft();
                     releaseComposerLock();
                     return;
                 }
@@ -6671,7 +6890,7 @@
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: uploadMsg, retryPrompt: retryPromptText });
                 setStatus(uploadMsg, true);
                 appendMessage(uploadMsg, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
-                restoreDraftIfEmpty();
+                restoreImageDraft();
                 if (activeChatAbortController === currentAbortController) activeChatAbortController = null;
                 releaseComposerLock();
                 await refreshDisplayedCredits();
@@ -6701,7 +6920,15 @@
                 .map(({ role, text }) => ({ role, text }));
             const effectiveWebSearch = isWebSearchAllowed() && Boolean(preferences.webSearch);
             const chatPayload = {
-                message: text,
+                message: isImageRequest && !/^\/(?:image|img|imagine|draw|pic)\s+/i.test(text)
+                    ? `/image ${text}` : text,
+                ...(isImageRequest ? {
+                    imageMode: true,
+                    mode: 'image',
+                    imageQuality: imageRequestQuality,
+                    imageAspectRatio: imageRequestAspect,
+                    aspectRatio: imageRequestAspect
+                } : {}),
                 tier: selectedTier,
                 thinkingLevel: preferences.thinkingLevel,
                 webSearch: effectiveWebSearch,
@@ -6714,17 +6941,21 @@
             // Fast-path: check cached balance synchronously instead of blocking /api/chat
             // behind serial /api/credits/quote + Supabase wallet roundtrips (~1.2s dead-pause).
             // The Worker enforces authoritative atomic credit reservation on /api/chat.
-            const minRequiredFallback = 0.1;
+            const minRequiredFallback = isImageRequest ? imageQualityOption(imageRequestQuality).credits : 0.1;
             const cachedBalance = getCachedRemainingCredits();
             if (Number.isFinite(cachedBalance) && cachedBalance < minRequiredFallback) {
                 removeTyping();
+                removeImageProgressCard();
                 const requiredPlanName = selectedTier === 'lite' ? 'Lite' : selectedTier === 'pro' ? 'Pro' : selectedTier === 'max' ? 'Max' : 'Ultra';
                 const warningMsg = `Not enough credits for this ${selectedTier.toUpperCase()} message. Minimum cost is ~${minRequiredFallback} credits; your balance is ${cachedBalance}. [View Upgrade Plans](/pricing) to top up.`;
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Insufficient credits.', retryPrompt: retryPromptText });
                 setStatus(`This ${selectedTier.toUpperCase()} message requires at least ${minRequiredFallback} credits; your available balance is ${cachedBalance}. Choose a plan to continue.`, true);
-                conversation.push({ role: 'assistant', text: warningMsg });
+                const shownWarning = isImageRequest
+                    ? `${warningMsg} 0 credits charged — no credits were used.` : warningMsg;
+                conversation.push({ role: 'assistant', text: shownWarning, meta: { isError: true, failedPrompt: displayText, createdAt: Date.now() } });
                 trimConversationToMax(100);
-                appendMessage(warningMsg, false, conversation.length - 1);
+                appendMessage(shownWarning, false, conversation.length - 1, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                restoreImageDraft();
                 persistConversation(session.user.id);
                 if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                     window.JEVEXA_SHOW_UPGRADE_MODAL(requiredPlanName, 'additional AI credits');
@@ -6793,7 +7024,7 @@
                     onStatus: (statusEvt) => {
                         if (statusEvt?.isImageGeneration) {
                             if (!imageProgressState) {
-                                showImageProgressCard(displayText);
+                                showImageProgressCard(displayText, imageRequestAspect);
                             }
                             updateImageProgressStage(statusEvt);
                         } else if (statusEvt?.phase === 'retrying') {
@@ -6868,7 +7099,7 @@
                 }
 
                 reportTiming(result?.timing);
-                if (result?.isImageGeneration && result?.imageDataUrl) {
+                if (result?.isImageGeneration && (result?.imageDataUrl || result?.imageDownloadUrl)) {
                     await completeImageProgressCard();
                 } else {
                     removeTyping();
@@ -6934,12 +7165,27 @@
                 if (replyMeta.notice) resolvedMeta.notice = replyMeta.notice;
                 if (result?.isImageGeneration) {
                     replyMeta.isImageGeneration = true;
+                    replyMeta.imageQuality = result.imageQuality === 'quality' || result.imageQuality === 'standard'
+                        ? result.imageQuality : imageRequestQuality;
+                    replyMeta.imageAspectRatio = IMAGE_ASPECT_RATIOS.includes(result.imageAspectRatio)
+                        ? result.imageAspectRatio : imageRequestAspect;
                     if (result.imageDataUrl) replyMeta.imageDataUrl = result.imageDataUrl;
                     if (result.imageMimeType) replyMeta.imageMimeType = result.imageMimeType;
                     if (result.imagePrompt) replyMeta.imagePrompt = result.imagePrompt;
                     if (result.imageFileId) replyMeta.imageFileId = result.imageFileId;
                     if (result.imageObjectKey) replyMeta.imageObjectKey = result.imageObjectKey;
                     if (result.imageDownloadUrl) replyMeta.imageDownloadUrl = result.imageDownloadUrl;
+                    if (!result.imageObjectKey && !result.imageDownloadUrl) replyMeta.imageArchiveWarning = true;
+                    if (typeof result.fileStorageWarning === 'string' && result.fileStorageWarning) {
+                        replyMeta.imageArchiveWarning = true;
+                    }
+                    Object.assign(resolvedMeta, {
+                        imageQuality: replyMeta.imageQuality,
+                        imageAspectRatio: replyMeta.imageAspectRatio,
+                        ...(replyMeta.imageArchiveWarning ? { imageArchiveWarning: true } : {})
+                    });
+                    imageMode = false;
+                    syncImagePickerUI();
                 }
                 // Attach only R2 object keys + metadata to the preceding user message (never base64 bytes)
                 // and patch the live DOM bubble so Download/Lightbox work immediately without reload.
@@ -7077,6 +7323,23 @@
                 }
                 if (activeChatRequestId !== requestId) return;
                 activeStreamFinalizeFn = null;
+                // Every image error states the charge outcome explicitly,
+                // driven by the server `released` field when present.
+                const imageChargeLine = () => {
+                    if (error.payload?.released === true) return '0 credits charged — reserved credits were released.';
+                    if (error.payload?.released === false) return 'Credit hold is being reconciled — do not resend yet; check your balance and history first.';
+                    if (['image_plan_required', 'image_generation_unavailable', 'safety_blocked'].includes(error.payload?.code)) {
+                        return '0 credits charged — no credits were used.';
+                    }
+                    return 'Charge status was not confirmed by the server — check your balance before retrying.';
+                };
+                const withImageChargeLine = (msg) => {
+                    if (!isImageRequest || typeof msg !== 'string' || !msg) return msg;
+                    if (/0 credits charged|credits were released|being reconciled|not confirmed by the server/i.test(msg)) return msg;
+                    return `${msg} ${imageChargeLine()}`;
+                };
+                const appendImageError = (msg, ...rest) => appendMessage(withImageChargeLine(msg), ...rest);
+                const setImageErrorStatus = (msg, ...rest) => setStatus(withImageChargeLine(msg), ...rest);
 
                 if (error?.name === 'AbortError' || currentAbortController.signal.aborted || (activeChatRequestId && activeChatRequestId !== requestId)) {
                     void cleanupStoredChatUploads(session, uploadedStoredRefs);
@@ -7094,7 +7357,7 @@
                 if (error.payload?.unconfirmedSettlement) {
                     // P1: output is withheld until settlement confirms.
                     rememberPendingRequest(session, requestId);
-                    setStatus('Credit settlement is pending. Please check your history before retrying.', true);
+                    setImageErrorStatus('Credit settlement is pending. Please check your history before retrying.', true);
                     await refreshDisplayedCredits();
                     return;
                 }
@@ -7110,34 +7373,34 @@
                     const quotaMsg = publicChatNotice(error.message)
                         || 'Daily web search limit reached. Your web search allowance resets at 00:00 UTC. No credits were charged for this request; try again after the reset, turn off Web Search, or upgrade your plan.';
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: quotaMsg, retryPrompt: retryPromptText });
-                    setStatus(quotaMsg, true);
-                    appendMessage(quotaMsg, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
-                    restoreDraftIfEmpty();
+                    setImageErrorStatus(quotaMsg, true);
+                    appendImageError(quotaMsg, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    restoreImageDraft();
                     await refreshDisplayedCredits();
                 } else if (isTurnstileError(error)) {
                     const message = error.payload?.code === 'turnstile_failed'
                         ? 'Security verification expired. Please retry the security check.'
                         : (error.message || 'Security verification is temporarily unavailable. Please try again.');
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
-                    setStatus(message);
+                    setImageErrorStatus(message);
                     showTurnstileNotice(message);
-                    restoreDraftIfEmpty();
+                    restoreImageDraft();
                 } else if (!Number.isInteger(error.status)) {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Connection interrupted.', retryPrompt: retryPromptText });
                     window.JEVEXA_CONNECTIVITY?.reportNetworkFailure?.();
                     rememberPendingRequest(session, requestId);
-                    setStatus('Connection interrupted — checking request status…');
-                    appendMessage('Connection interrupted. Verifying your request…');
+                    setImageErrorStatus('Connection interrupted — checking request status…');
+                    appendImageError('Connection interrupted. Verifying your request…');
                     try {
                         const stillPending = await reconcilePendingRequest(session);
                         if (!stillPending) {
                             await refreshDisplayedCredits();
-                            restoreDraftIfEmpty();
+                            restoreImageDraft();
                         }
                     } catch {
                         rememberPendingRequest(session, requestId);
-                        setStatus('Could not verify the interrupted request. Check your credit history.');
-                        restoreDraftIfEmpty();
+                        setImageErrorStatus('Could not verify the interrupted request. Check your credit history.');
+                        restoreImageDraft();
                     }
                 } else if (error.status === 401) {
                     cachedAuthSession = null;
@@ -7152,72 +7415,83 @@
                     }
                     else { cacheAuthSession(refreshed401); window.JEVEXA_SYNC_CHAT_AUTH?.(refreshed401.user, refreshed401); }
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Session expired.', retryPrompt: retryPromptText });
-                    setStatus(error.message || 'Your session expired. Please sign in again.', true);
-                    appendMessage(error.message || 'Your session expired. Please sign in again.');
-                    restoreDraftIfEmpty();
+                    setImageErrorStatus(error.message || 'Your session expired. Please sign in again.', true);
+                    appendImageError(error.message || 'Your session expired. Please sign in again.');
+                    restoreImageDraft();
                 } else if (error.status === 402) {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Insufficient credits.', retryPrompt: retryPromptText });
-                    setStatus(error.message, true);
-                    appendMessage(error.message);
+                    setImageErrorStatus(error.message, true);
+                    appendImageError(error.message);
+                } else if (error.payload?.code === 'image_plan_required') {
+                    const planQuality = error.payload.imageQuality === 'quality' ? 'quality' : imageRequestQuality;
+                    const message = withImageChargeLine(publicChatNotice(error.message)
+                        || `${imageQualityOption(planQuality).label} image generation requires ${imageQualityOption(planQuality).requiredPlan} or higher.`);
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
+                    setImageErrorStatus(message, true);
+                    appendImageError(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    restoreImageDraft();
+                    showImageUpgrade(planQuality);
                 } else if (error.status === 403 && error.payload?.code === 'tier_required') {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Plan upgrade required.', retryPrompt: retryPromptText });
-                    setStatus(error.message, true);
-                    appendMessage(error.message);
+                    setImageErrorStatus(error.message, true);
+                    appendImageError(error.message);
                 } else if (error.payload?.requestId && (error.payload.released === false || /reservation.*held/i.test(error.message))) {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Request interrupted.', retryPrompt: retryPromptText });
                     rememberPendingRequest(session, requestId);
                     await reconcilePendingRequest(session);
-                    restoreDraftIfEmpty();
+                    restoreImageDraft();
                 } else if (error.status === 409 && error.payload?.status === 'reserved') {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Still processing.', retryPrompt: retryPromptText });
                     rememberPendingRequest(session, requestId);
                     const message = `Your request is still processing. Do not submit it again.`;
-                    setStatus(message);
-                    appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    setImageErrorStatus(message);
+                    appendImageError(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
                 } else if (error.payload?.code === 'image_generation_unavailable') {
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Unavailable.', retryPrompt: retryPromptText });
-                    setStatus(error.message);
-                    appendMessage(error.message);
-                    restoreDraftIfEmpty();
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: IMAGE_COMING_SOON_NOTICE, retryPrompt: retryPromptText });
+                    setImageErrorStatus(IMAGE_COMING_SOON_NOTICE, true);
+                    appendImageError(IMAGE_COMING_SOON_NOTICE, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    restoreImageDraft();
                 } else if (error.status === 503) {
-                    setStatus(warmingMessage);
+                    setImageErrorStatus(warmingMessage);
                     const isPricingConfigNotice = error.message && /pricing.*not configured|tier pricing|could not be confirmed/i.test(error.message);
                     const cleanMessage = isPricingConfigNotice
                         ? 'AI assistant is temporarily busy. Please try sending your message again.'
                         : (error.message && error.message !== 'Credit service is not configured.' ? error.message : warmingMessage);
                     if (cleanMessage !== warmingMessage) {
-                        setStatus(cleanMessage, !isPricingConfigNotice);
+                        setImageErrorStatus(cleanMessage, !isPricingConfigNotice);
                     }
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: cleanMessage, retryPrompt: retryPromptText });
-                    appendMessage(cleanMessage, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
-                    restoreDraftIfEmpty();
+                    appendImageError(cleanMessage, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    restoreImageDraft();
                 } else if (error.status === 429) {
                     const notice = error.payload?.code === 'image_quota_unavailable'
                         ? error.message
                         : 'Rate limited. Wait 60 seconds before sending another message.';
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: notice, retryPrompt: retryPromptText });
-                    setStatus(notice);
-                    appendMessage(notice);
-                    restoreDraftIfEmpty();
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: withImageChargeLine(notice), retryPrompt: retryPromptText });
+                    setImageErrorStatus(notice);
+                    appendImageError(notice, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    restoreImageDraft();
                 } else {
                     const message = error.message || (error.status >= 500
                         ? 'The AI assistant could not complete that request. Please try again shortly.'
                         : 'An error occurred.');
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
-                    setStatus(message, true);
-                    appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    setImageErrorStatus(message, true);
+                    appendImageError(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
                     if (error.status >= 500) {
-                        restoreDraftIfEmpty();
+                        restoreImageDraft();
                     }
                 }
             }
         } catch (error) {
             removeTyping();
-            const message = error?.message || 'The AI assistant encountered an error. Please try again shortly.';
+            const baseMessage = error?.message || 'The AI assistant encountered an error. Please try again shortly.';
+            const message = isImageRequest && !/0 credits charged|credits were released/i.test(baseMessage)
+                ? `${baseMessage} Charge status was not confirmed by the server — check your balance before retrying.` : baseMessage;
             setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
             setStatus(message, true);
-            appendMessage(message);
-            restoreDraftIfEmpty();
+            appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+            restoreImageDraft();
         } finally {
             if (activeChatAbortController === currentAbortController) {
                 activeStreamFinalizeFn = null;
@@ -7318,7 +7592,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r100-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r101-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7513,6 +7787,33 @@
         textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     }
 
+    function regenerateImageExplicit({ prompt, quality, aspectRatio, trigger = null } = {}) {
+        if (sending || isSendingRef.current) { setStatus('Wait for the current reply to finish first.', true); return false; }
+        if (input && input.value.trim()) {
+            setStatus('Your draft is kept — send or clear it before regenerating.', true);
+            input.focus();
+            return false;
+        }
+        const cleanPrompt = String(prompt || '').trim();
+        if (!cleanPrompt || !input) return false;
+        const q = quality === 'quality' ? 'quality' : 'standard';
+        if (!imageGenerationFlagOn()) { showImageComingSoon(); syncImagePickerUI(); return false; }
+        if (!imagePlanEligible(q)) { showImageUpgrade(q, trigger); syncImagePickerUI(); return false; }
+        pendingImageRequest = {
+            quality: q,
+            aspectRatio: IMAGE_ASPECT_RATIOS.includes(aspectRatio) ? aspectRatio : '1:1'
+        };
+        imageQuality = q;
+        imageAspectRatio = pendingImageRequest.aspectRatio;
+        imageMode = true;
+        input.value = cleanPrompt;
+        input.style.height = '';
+        resizeChatInput();
+        syncImagePickerUI();
+        handleSend();
+        return true;
+    }
+
     bindSafe(messages, 'click', async event => {
         const copyCodeBtn = event.target.closest('.chat-code-copy');
         if (copyCodeBtn) {
@@ -7586,11 +7887,13 @@
             return;
         }
         if (action === 'regenerate-image') {
-            const promptToRun = button.dataset.imagePrompt || conversation[index]?.meta?.imagePrompt || '';
-            if (promptToRun && input) {
-                input.value = promptToRun;
-                handleSend();
-            }
+            const meta = conversation[index]?.meta || {};
+            regenerateImageExplicit({
+                prompt: button.dataset.imagePrompt || meta.imagePrompt || '',
+                quality: button.dataset.imageQuality || meta.imageQuality,
+                aspectRatio: button.dataset.imageAspectRatio || meta.imageAspectRatio,
+                trigger: button
+            });
             return;
         }
         if (action === 'speak') {
@@ -7655,6 +7958,7 @@
             if (sending) { setStatus('Wait for the current reply to finish first.', true); return; }
             if (input && input.value.trim()) { setStatus('Your draft is kept — send or clear it before retrying.', true); input.focus(); return; }
             const promptToRetry = button.dataset.retryPrompt || conversation[index]?.text || '';
+            const failedUserMeta = conversation[index]?.meta || null;
             if (promptToRetry && input) {
                 // Remove trailing bot error bubble tied to this failed user message, if present
                 const nextMsg = conversation[index + 1];
@@ -7676,6 +7980,13 @@
                         el.dataset.messageIndex = String(idx - 1);
                     }
                 });
+                const retryMeta = failedUserMeta;
+                if (retryMeta?.imageMode) {
+                    pendingImageRequest = {
+                        quality: retryMeta.imageQuality === 'quality' ? 'quality' : 'standard',
+                        aspectRatio: IMAGE_ASPECT_RATIOS.includes(retryMeta.imageAspectRatio) ? retryMeta.imageAspectRatio : '1:1'
+                    };
+                }
                 input.value = promptToRetry;
                 input.style.height = '';
                 resizeChatInput();
@@ -7693,6 +8004,16 @@
                 resizeChatInput();
                 handleSend();
             }
+            return;
+        }
+        if (action === 'regenerate' && conversation[index]?.meta?.isImageGeneration) {
+            const meta = conversation[index].meta;
+            regenerateImageExplicit({
+                prompt: meta.imagePrompt || conversation[index - 1]?.text || '',
+                quality: meta.imageQuality,
+                aspectRatio: meta.imageAspectRatio,
+                trigger: button
+            });
             return;
         }
         if (action === 'regenerate' && Number.isInteger(index) && index > 0) {
@@ -7821,6 +8142,7 @@
         // reveal the final bar / stop hiding pre-relocation duplicates.
         document.body.classList.add('jv-chat-ready');
         const setOpen = (open) => {
+            if (open) syncImagePickerUI();
             plusMenu.hidden = !open;
             plusBtn.setAttribute('aria-expanded', String(open));
             if (open) {
@@ -7847,7 +8169,7 @@
         plusMenu.addEventListener('click', (event) => {
             const target = event.target instanceof Element ? event.target : null;
             // Engine picker stays open; action rows close the menu.
-            if (target?.closest('#chatAttachButton, #chatWebSearchBtn, #chatToolButton')) setOpen(false);
+            if (target?.closest('#chatAttachButton, #chatWebSearchBtn, #chatToolButton, #chatCreateImageRow')) setOpen(false);
         });
         document.addEventListener('pointerdown', (event) => {
             if (plusMenu.hidden) return;
@@ -7882,9 +8204,8 @@
     const imagePicker = document.getElementById('chatImagePicker');
     const createImage = document.getElementById('chatCreateImage');
     toolPanel?.addEventListener('beforetoggle', () => {
-        imagePicker.disabled = sending;
-        createImage.hidden = window.JEVEXA_SUPABASE_CONFIG?.imageGenerationEnabled !== true;
-        createImage.disabled = sending;
+        if (imagePicker) imagePicker.disabled = sending;
+        syncImagePickerUI();
     });
     imagePicker?.addEventListener('click', () => {
         toolPanel.hidePopover();
@@ -7893,11 +8214,33 @@
         try { attachButton.click(); } finally { fileInput.accept = accept; }
     });
     createImage?.addEventListener('click', () => {
-        toolPanel.hidePopover();
-        if (!input.value.startsWith('/image ')) input.value = '/image ' + input.value;
-        input.dispatchEvent(new Event('input'));
-        input.focus();
+        toolPanel?.hidePopover();
+        activateImageMode(createImage);
     });
+    document.getElementById('chatCreateImageRow')?.addEventListener('click', (event) => {
+        activateImageMode(event.currentTarget);
+    });
+    document.querySelectorAll('[data-image-quality]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const q = btn.dataset.imageQuality === 'quality' ? 'quality' : 'standard';
+            if (!imageGenerationFlagOn()) { showImageComingSoon(); syncImagePickerUI(); return; }
+            if (!imagePlanEligible(q)) { showImageUpgrade(q, btn); syncImagePickerUI(); return; }
+            imageQuality = q;
+            imageMode = true;
+            syncImagePickerUI();
+            setStatus(`${imagePriceLabel()} · ${imageAspectRatio} · describe the image, then send.`);
+            input?.focus({ preventScroll: true });
+        });
+    });
+    document.getElementById('chatImageAspect')?.addEventListener('change', (event) => {
+        imageAspectRatio = IMAGE_ASPECT_RATIOS.includes(event.target.value) ? event.target.value : '1:1';
+        syncImagePickerUI();
+    });
+    document.getElementById('chatImageModeClose')?.addEventListener('click', () => {
+        deactivateImageMode();
+        input?.focus({ preventScroll: true });
+    });
+    syncImagePickerUI();
 
     bindSafe(attachButton, 'click', async () => {
         try {

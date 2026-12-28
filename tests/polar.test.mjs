@@ -221,8 +221,8 @@ test("Boost checkout validates its own one-time price and never submits a subscr
     return Response.json({id:randomUUID(),url:"https://polar.sh/checkout/test",
       currency:"usd",amount:product.prices[0].price_amount,product_id:product.id});
   });
-  for (const [pack,cents,credits] of [["mini",500,750],["standard",1000,2000],["power",2500,5500]]) {
-    product = {id:randomUUID(), is_recurring:false, prices:[{amount_type:"fixed",price_currency:"usd",price_amount:cents}]};
+  for (const [pack,cents,credits,name] of [["mini",500,750,"Mini Boost"],["standard",1000,2000,"Standard Boost"],["power",2500,5500,"Power Boost"]]) {
+    product = {id:randomUUID(), name, is_recurring:false, is_archived:false, prices:[{amount_type:"fixed",price_currency:"usd",price_amount:cents}]};
     const config = {...env,["POLAR_PRODUCT_PACK_"+pack.toUpperCase()]:product.id};
     const buy = overrides => post("billing/checkout",{pack,credits:99999,...overrides},headers,config);
     assert.equal((await (await post("billing/checkout",{pack},headers)).json()).code,"pack_unavailable");

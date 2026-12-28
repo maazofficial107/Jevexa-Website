@@ -87,7 +87,13 @@ test("ultramax: support.js local fallback seat/reasoning/search answers match PL
     ]) {
       const a = reply(q);
       assert.ok(a, `no deterministic answer for: ${q}`);
-      assert.ok(a.includes(`Team Admin seats: ${plan.teamSeats}`), `${q} -> ${a}`);
+      if (plan.name === "Ultra") {
+        // Owner truth: Ultra 250 = workspace roster entries, not login seats.
+        assert.ok(a.includes("Workspace roster entries: 250 (not separate login accounts; credits stay in the owner wallet)"), `${q} -> ${a}`);
+        assert.ok(!a.includes("Team Admin seats: 250"), `${q} -> ${a}`);
+      } else {
+        assert.ok(a.includes(`Team Admin seats: ${plan.teamSeats}`), `${q} -> ${a}`);
+      }
       if (plan.webSearchDailyLimit > 0) {
         assert.ok(a.includes(`Live Web Search: ${plan.webSearchDailyLimit}/day (+2 credits/search)`), `${q} -> ${a}`);
       } else {

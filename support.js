@@ -49,9 +49,12 @@
                     ? '**Boost (one-time top-up):** Mini Boost $5 for 750 credits, Standard Boost $10 for 2,000 credits, Power Boost $25 for 5,500 credits. Boost credits account active rehne tak expire nahi hote, renew nahi hote aur plan features unlock nahi karte.'
                     : '**Boost (one-time top-up):** Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 credits, and Power Boost $25 for 5,500 credits. Boost credits never expire while your account is active, never renew, and do not unlock plan features.';
             }
+            const seatsFact = plan.key === 'ultra'
+                ? (romanUrdu ? 'Workspace roster entries: 250 (alag login accounts nahi; credits owner wallet mein rehte hain)' : 'Workspace roster entries: 250 (not separate login accounts; credits stay in the owner wallet)')
+                : `Team Admin seats: ${plan.seats}`;
             const facts = romanUrdu
-                ? `Engines: ${plan.engines}. Reasoning: ${plan.reasoning}. Team Admin seats: ${plan.seats}. ${plan.search ? `Live Web Search: ${plan.search}/day (+2 credits/search).` : 'Live Web Search shamil nahi.'}`
-                : `Engines: ${plan.engines}. Reasoning: ${plan.reasoning}. Team Admin seats: ${plan.seats}. ${plan.search ? `Live Web Search: ${plan.search}/day (+2 credits/search).` : 'Live Web Search not included.'}`;
+                ? `Engines: ${plan.engines}. Reasoning: ${plan.reasoning}. ${seatsFact}. ${plan.search ? `Live Web Search: ${plan.search}/day (+2 credits/search).` : 'Live Web Search shamil nahi.'}`
+                : `Engines: ${plan.engines}. Reasoning: ${plan.reasoning}. ${seatsFact}. ${plan.search ? `Live Web Search: ${plan.search}/day (+2 credits/search).` : 'Live Web Search not included.'}`;
             if (plan.key === 'free') {
                 return romanUrdu
                     ? `**Free Plan:** $0 — 100 one-time welcome credits (no monthly reset, koi card nahi chahiye). ${facts}`
@@ -300,7 +303,7 @@
                 return "JEVEXA support se rabta:\n• **Email:** support@jevexaai.com\n• Ya **Talk to Human Agent** par click karke ticket bhejein.";
             }
             if (/price|pricing|plan|pro|max|ultra|lite|cost|kharch|kitna/i.test(q)) {
-                return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Reasoning Instant & Low, 3 Team Admin seats, no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/mo, Jevexa Pro (2.5x), Reasoning up to Medium, PDF/ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo · $144/yr):** 3,500 credits/mo, Jevexa Max (5.0x), Reasoning up to High, Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo · $278/yr):** 7,500 credits/mo, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/mo, Jevexa Ultra (8.0x), Reasoning up to Maximum, Web Search (150/day), 250 Team Admin seats\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Details /pricing par dekhein ya human support form use karein.";
+                return "JEVEXA ke 5 transparent plans hain (20% annual discount ke saath):\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Reasoning Instant & Low, 3 Team Admin seats, no wallet-wide daily limit\n• **Lite ($5/mo · $48/yr):** 1,000 credits/mo, Jevexa Pro (2.5x), Reasoning up to Medium, PDF/ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo · $144/yr):** 3,500 credits/mo, Jevexa Max (5.0x), Reasoning up to High, Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo · $278/yr):** 7,500 credits/mo, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/mo, Jevexa Ultra (8.0x), Reasoning up to Maximum, Web Search (150/day), 250 workspace roster entries (not separate login accounts; credits stay in the owner wallet)\nPolar par monthly ya annual subscription lein. Credits har mahine reset hote hain. Details /pricing par dekhein ya human support form use karein.";
             }
             if (/credit|token|balance|refund|welcome|daily|cap/i.test(q)) {
                 return "Naye accounts ko **100 free welcome credits** milte hain (kisi card ki zaroorat nahi). Total wallet par **zero daily credit spend cap** hai, lekin specific features par alag daily limits laagu hoti hain (maslan Web Search: Pro 15/day, Max 50/day, Ultra 150/day). Refund terms (/refund-policy) <10% usage aur 7 days par laagu hongi.";
@@ -341,7 +344,7 @@
             return "Image generation is **coming soon** at JEVEXA — it is not available yet and no credits are charged for it.\n• **Planned pricing:** Standard image generation **12 credits** on paid plans (Lite and above); Quality image generation **45 credits** on **Pro, Max, and Ultra**\n• **Guests and Free accounts** will not be able to generate images\n• A **failed generation** will release its full held credits automatically, so failed generations cost 0 credits\n• **Image attachment (+2 credits)** for attaching an image to a chat is separate from image generation";
         }
         if (/price|pricing|\bplans?\b|ultra|pro|lite|max|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
-            return "JEVEXA offers 5 plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Reasoning Instant & Low, 3 Team Admin seats, zero daily credit spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Pro (2.5x), Reasoning up to Medium, PDF & ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Max (5.0x), Reasoning up to High, Live Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Ultra (8.0x), Reasoning up to Maximum, Web Search (150/day), 250 Team Admin seats\n*Checkout Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Visit /pricing for full specs.";
+            return "JEVEXA offers 5 plans with a **20% annual discount** on paid tiers:\n• **Free ($0):** 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Reasoning Instant & Low, 3 Team Admin seats, zero daily credit spend cap (active now)\n• **Lite ($5/mo · $48/yr):** 1,000 credits/month, Jevexa Pro (2.5x), Reasoning up to Medium, PDF & ZIP uploads, 5 Team Admin seats\n• **Pro ($15/mo · $144/yr):** 3,500 credits/month, Jevexa Max (5.0x), Reasoning up to High, Live Web Search (15/day), 15 Team Admin seats\n• **Max ($29/mo · $278/yr):** 7,500 credits/month, Jevexa Ultra (8.0x), Reasoning up to High, Web Search (50/day), 50 Team Admin seats\n• **Ultra ($49/mo · $470/yr):** 15,000 credits/month, Jevexa Ultra (8.0x), Reasoning up to Maximum, Web Search (150/day), 250 workspace roster entries (not separate login accounts; credits stay in the owner wallet)\n*Checkout Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Visit /pricing for full specs.";
         }
         if (/credit|token|balance|cost|quota|rate limit/i.test(q)) {
             return "JEVEXA includes **100 free welcome credits** on new accounts (no card required) with **no wallet-wide daily limit** on your wallet.\n• **Engines:** Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x), Jevexa Ultra (8.0x)\n• **Add-ons & Feature Quotas:** Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day), Image attachment (+2 credits), PDF (+1 credit), ZIP (+1 credit)\n• **Image Generation:** Coming soon — planned Standard 12 credits on paid plans (Lite and above), Quality 45 credits on Pro, Max, and Ultra; guests and Free accounts cannot generate images, and no credits are charged for generation yet. A failed generation will release its full held credits. Image attachment (+2 credits) is separate from image generation.\nEvery response displays **Used credit** and **Remaining credit** underneath.";
@@ -409,14 +412,14 @@
             typing.remove();
             const reply = (typeof result?.reply === 'string' && result.reply.trim())
                 ? result.reply.trim()
-                : generateClientSupportReply(message);
+                : `I couldn't reach live support AI, so here's a quick local answer:\n\n${generateClientSupportReply(message)}`;
             addAiMessage(reply);
             aiHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
             if (aiHistory.length > 12) aiHistory.splice(0, aiHistory.length - 12);
         } catch (error) {
             typing.remove();
             console.warn('Support AI request failed, serving fallback:', error);
-            const fallback = generateClientSupportReply(message);
+            const fallback = `I couldn't reach live support AI, so here's a quick local answer:\n\n${generateClientSupportReply(message)}`;
             const fallbackMessage = addAiMessage(fallback);
             const retry = document.createElement('button');
             retry.type = 'button';
@@ -522,7 +525,7 @@
             const result = await response.json().catch(() => ({}));
             if (!response.ok || result.success !== true || typeof result.ticketId !== 'string') {
                 const ticketReference = typeof result.ticketId === 'string' ? ` Ticket reference: ${result.ticketId}.` : '';
-                throw new Error(`${result.error || 'Your support request could not be submitted.'}${ticketReference}`);
+                throw new Error(`${(typeof result.error === 'string' ? result.error : result.error?.message) || result.message || 'Your support request could not be submitted.'}${ticketReference}`);
             }
             form.hidden = true;
             document.getElementById('supportSuccess').hidden = false;

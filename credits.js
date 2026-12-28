@@ -54,7 +54,7 @@
     const warmingMessage = 'AI assistant is warming up — please try again shortly.';
     // Only application-generated notices are filtered. Never rewrite a user's prompt or an answer.
     function publicChatNotice(value) {
-        const text = String(value || '');
+        const text = String((value && typeof value === 'object' ? (value?.message || value?.code || '') : value) || '');
         return /\b(?:groq|openrouter|gemini|openai|gpt-oss|llama|mistral|anthropic|deepseek|qwen)\b|[\w.-]+\/[\w.-]+-[\w.-]+/i.test(text)
             ? 'Jevexa AI could not complete this request as configured. Please try again.'
             : text;
@@ -680,10 +680,11 @@
                 rowBtn.innerHTML = '<i class="fas fa-volume-xmark" aria-hidden="true"></i><span>Stop</span>';
             }
             utter.onend = () => { if (activeSpeakingRowIndex === msgIndex) stopSpeechPlayback(); };
-            utter.onerror = () => { if (activeSpeakingRowIndex === msgIndex) stopSpeechPlayback(); };
+            utter.onerror = (event) => { if (activeSpeakingRowIndex === msgIndex) stopSpeechPlayback(); if (event?.error && event.error !== 'canceled' && event.error !== 'interrupted') setStatus('Text-to-Speech failed — this message could not be read aloud in your browser.'); };
             window.speechSynthesis.speak(utter);
         } catch (_) {
             stopSpeechPlayback();
+            setStatus('Text-to-Speech failed — this message could not be read aloud in your browser.');
         }
     }
 
@@ -8483,10 +8484,18 @@
                 };
                 rec.onerror = (event) => {
                     const errCode = event?.error || '';
-                    if (errCode === 'not-allowed' || errCode === 'permission-denied') {
-                        setStatus('Microphone access denied. Allow microphone permission in your browser settings.');
+                    if (errCode === 'not-allowed' || errCode === 'permission-denied' || errCode === 'service-not-allowed') {
+                        setStatus('Microphone access denied. Allow microphone permission in your browser settings, then try again.');
                         notifyChat('Microphone permission denied', { isError: true });
-                    } else if (errCode !== 'aborted' && errCode !== 'no-speech') {
+                    } else if (errCode === 'audio-capture') {
+                        setStatus('No microphone was found. Connect a microphone and try again.');
+                        notifyChat('No microphone found', { isError: true });
+                    } else if (errCode === 'network') {
+                        setStatus('Voice recognition needs a network connection in this browser. Check your connection and try again.');
+                        notifyChat('Voice recognition network error', { isError: true });
+                    } else if (errCode === 'no-speech') {
+                        setStatus('No speech was heard. Tap the microphone and speak again.');
+                    } else if (errCode !== 'aborted') {
                         setStatus('Voice recognition stopped. Please try again.');
                     }
                     stopVoiceRecognition();

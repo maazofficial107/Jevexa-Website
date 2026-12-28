@@ -184,7 +184,7 @@ test("A-5 Boost recent checkout copy states the 30-minute guard", async t => {
     const u = String(url);
     if (u.includes("/products/" + packProductId))
       return Response.json({
-        id: packProductId, name: "Jevexa Boost Mini", is_archived: false,
+        id: packProductId, name: "Mini Boost", is_archived: false, // exact BOOST_PACKS name (B-01 verify)
         is_recurring: false,
         prices: [{ amount_type: "fixed", price_currency: "usd", price_amount: 500 }]
       });

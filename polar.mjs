@@ -13,23 +13,66 @@ const events = new Set(["order.paid", "order.refunded", "chargeback.created", "d
 const AMOUNT_TOLERANCE_CENTS = 1;
 const MAX_CATALOG_PAGES = 20;
 
-async function enqueuePolarAlert(env, dbAdjust, alert) {
+// The billing-alert webhook URL is a secret: https only, no embedded
+// credentials, never logged or returned. Returns the parsed URL or null.
+function validAlertWebhookUrl(env) {
+  const raw = String(env?.BILLING_ALERT_WEBHOOK_URL || "").trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url;
+  } catch { return null; }
+}
+
+// Queue a billing/operator alert in the DB (deduped on category+event_id),
+// then optionally post it to BILLING_ALERT_WEBHOOK_URL. Observability
+// contract (B-04): always returns { queued, duplicate, external } and logs
+// one structured line with category/event_id/status only — never the URL,
+// never the payload. A duplicate queue result skips the external POST, so
+// Polar redelivery cannot spam the operator channel. If the queue call
+// itself fails we still post once for this delivery and log
+// alert_queue_failed; a later redelivery may post again because no dedupe
+// record exists — that failure is now visible in logs instead of silent.
+// Never throws: alerting must not block or fail the webhook response.
+export async function enqueuePolarAlert(env, dbAdjust, alert) {
   let queued = null;
+  let queueFailed = false;
   try {
     queued = await dbAdjust({ kind: "alert_only", ...alert });
-  } catch { /* Non-fatal if migration not applied yet */ }
-  if (queued?.duplicate) return; // DB queue deduped; do not re-post externally.
-  const hook = String(env?.BILLING_ALERT_WEBHOOK_URL || "").trim();
-  if (hook && hook.startsWith("https://")) {
-    try {
-      await fetch(hook, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(4000),
-        body: JSON.stringify({ source: "jevexa-polar", timestamp: new Date().toISOString(), ...alert })
-      });
-    } catch { /* Never block webhook response on external alert delivery */ }
+  } catch { queueFailed = true; /* Non-fatal if migration not applied yet */ }
+  const duplicate = queued?.duplicate === true;
+  let external;
+  if (duplicate) {
+    external = "skipped_duplicate";
+  } else {
+    const hook = validAlertWebhookUrl(env);
+    if (!hook) {
+      external = String(env?.BILLING_ALERT_WEBHOOK_URL || "").trim()
+        ? "failed" : "not_configured";
+    } else {
+      try {
+        const res = await fetch(hook, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          redirect: "error",
+          signal: AbortSignal.timeout(4000),
+          body: JSON.stringify({ source: "jevexa-polar", timestamp: new Date().toISOString(), ...alert })
+        });
+        external = res.ok ? "sent" : "failed";
+      } catch { external = "failed"; }
+    }
   }
+  console.info(JSON.stringify({
+    type: "billing_alert",
+    category: alert?.category || null,
+    event_id: alert?.event_id || null,
+    queued: queued !== null,
+    duplicate,
+    external,
+    ...(queueFailed ? { alert_queue_failed: true } : {})
+  }));
+  return { queued: queued !== null, duplicate, external };
 }
 
 // Pack IDs must be unique, non-subscription products. A missing pin no longer
@@ -66,22 +109,37 @@ export function enabledPacks(env) {
   return Object.keys(BOOST_PACKS).filter(key => packId(env, key) || cached.includes(key));
 }
 
-// Async config surface (r98n earning fix): on a cold isolate with no env
-// pins, enabledPacks() returned [] and the Boost CTAs dead-ended even though
-// checkout resolves packs from the Polar catalog. Resolve every pack here
-// (catalog is cached 60s per isolate) so config lists what checkout can
-// actually sell. Bounded wait: config.js must never hang on Polar; a slow
-// catalog still populates the cache for the next request, and the click
-// path lets buyers through to backend resolution regardless. Catalog
-// failure falls back to the synchronous list (honestly unavailable).
+// Async config surface (r98n earning fix + B-01): on a cold isolate with
+// no env pins, enabledPacks() returned [] and the Boost CTAs dead-ended
+// even though checkout resolves packs from the Polar catalog; conversely a
+// pinned pack was listed even if archived/renamed/price-drifted in Polar.
+// Verify every pack against the catalog here (cached 60s per isolate) so
+// config lists only what checkout can actually sell. Bounded wait:
+// config.js must never hang on Polar.
 export async function enabledPacksAsync(env) {
-  const sync = enabledPacks(env);
-  if (!polarEnabled(env) || sync.length === Object.keys(BOOST_PACKS).length) return sync;
-  const resolveAll = Promise.all(Object.keys(BOOST_PACKS).map(async key => {
-    try { return await resolveBoostPack(env, key) ? key : null; } catch { return null; }
-  })).then(keys => keys.filter(Boolean));
+  if (!polarEnabled(env)) return [];
+  // Verify every pack against the live catalog, pins included: a pinned
+  // product that was archived (absent from the is_archived=false catalog),
+  // renamed or price-drifted in Polar must not be listed as sellable.
+  // Catalog failure or the 2.5s bound falls back to the synchronous list
+  // (pins + earlier catalog resolutions), because the pinned checkout path
+  // re-verifies the product individually and config.js must never hang.
+  const verifyAll = (async () => {
+    const products = await packCatalog(env);
+    return Object.keys(BOOST_PACKS).filter(key => {
+      const pinned = packId(env, key);
+      if (pinned) {
+        const product = products.find(p => p?.id?.toLowerCase() === pinned);
+        return !!product && verifyBoostProduct(product, key);
+      }
+      const matches = boostPackMatches(products, key, env);
+      if (matches.length !== 1) return false;
+      cacheResolvedPack(env, key, matches[0].id);
+      return true;
+    });
+  })().catch(() => null);
   const timeout = new Promise(resolve => setTimeout(() => resolve(null), 2500));
-  const resolved = await Promise.race([resolveAll, timeout]);
+  const resolved = await Promise.race([verifyAll, timeout]);
   return resolved ?? enabledPacks(env);
 }
 
@@ -114,6 +172,33 @@ export function paymentsActive(env) {
 
 export function polarEnabled(env) {
   return polarConfigured(env) && paymentsActive(env);
+}
+
+// Operator health assertion for Polar config (B-01/B-15): booleans and
+// counts only — never secrets, pin UUIDs or the alert URL. boostPacks
+// "pin" = valid env pin, "catalog" = resolved from the catalog earlier in
+// this isolate, "missing" = neither (on a cold isolate that means
+// not-yet-resolved, not proof the pack is absent from Polar; checkout
+// resolution remains authoritative). Wired into the admin billing-alerts
+// response; deliberately not published on the public health endpoint.
+export function polarConfigHealth(env = {}) {
+  env = env || {};
+  const subscriptionPins = new Set(plans.flatMap(p => ["monthly", "annual"]
+    .map(c => env?.POLAR_PRODUCTS?.[p.key + "_" + c])
+    .filter(pin => UUID.test(pin || ""))
+    .map(pin => String(pin).toLowerCase()))).size;
+  const cached = resolvedPacksCache?.env === env && resolvedPacksCache.until > Date.now()
+    ? Object.keys(resolvedPacksCache.packs) : [];
+  return {
+    configured: polarConfigured(env),
+    enabled: polarEnabled(env),
+    paymentsActive: paymentsActive(env),
+    subscriptionPins,
+    boostPacks: Object.fromEntries(Object.keys(BOOST_PACKS).map(key => [
+      key, packId(env, key) ? "pin" : cached.includes(key) ? "catalog" : "missing"
+    ])),
+    alertWebhookConfigured: validAlertWebhookUrl(env) !== null
+  };
 }
 
 async function api(env, path, body) {
@@ -196,11 +281,24 @@ export function matchProducts(products, pins = {}) {
   return offers;
 }
 
-// Exact catalog candidates for one Boost pack: exact product name, exact
-// fixed USD price, one-time (non-recurring), not archived, and never a pinned
-// subscription product or another pack's pinned product.
+// Fail-closed verification that a Polar product IS the named Boost pack:
+// UUID id, exact product name, one-time (non-recurring), not archived, and
+// exactly one active fixed USD price at the pack's exact cents. Used for
+// both the env-pin checkout path (a pin pointing at a different one-time
+// product with the same price must never sell it) and catalog matching.
+export function verifyBoostProduct(product, pack) {
+  const spec = BOOST_PACKS[pack];
+  if (!spec || !product || !UUID.test(product.id || "")) return false;
+  const prices = product.prices?.filter(price => !price.is_archived) || [];
+  return !product.is_archived && product.is_recurring === false
+    && typeof product.name === "string" && product.name.trim() === spec.name
+    && prices.length === 1 && prices[0].amount_type === "fixed"
+    && prices[0].price_currency === "usd" && prices[0].price_amount === spec.cents;
+}
+
+// Exact catalog candidates for one Boost pack: verifyBoostProduct plus
+// never a pinned subscription product or another pack's pinned product.
 function boostPackMatches(products, pack, env = {}) {
-  const { name, cents } = BOOST_PACKS[pack];
   const reserved = new Set([
     ...Object.values(env.POLAR_PRODUCTS || {}),
     ...Object.keys(BOOST_PACKS).filter(k => k !== pack).map(k => packId(env, k))
@@ -209,12 +307,7 @@ function boostPackMatches(products, pack, env = {}) {
   return products.filter(p => {
     if (!p || seen.has(p.id)) return false;
     seen.add(p.id);
-    const prices = p.prices?.filter(price => !price.is_archived) || [];
-    return UUID.test(p.id) && !reserved.has(p.id.toLowerCase())
-      && !p.is_archived && p.is_recurring === false
-      && typeof p.name === "string" && p.name.trim() === name
-      && prices.length === 1 && prices[0].amount_type === "fixed"
-      && prices[0].price_currency === "usd" && prices[0].price_amount === cents;
+    return verifyBoostProduct(p, pack) && !reserved.has(p.id.toLowerCase());
   });
 }
 
@@ -442,8 +535,20 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
   const status = url.pathname === "/api/billing/polar/status";
   const portal = url.pathname === "/api/billing/polar/portal";
   const alertsEndpoint = url.pathname === "/api/admin/billing-alerts";
-  if (request.method !== (listing || status || alertsEndpoint ? "GET" : "POST")) return json({error:"Method not allowed."}, 405);
-  const unavailable = () => json({error:"Checkout unavailable. Please try again later or contact support@jevexaai.com."}, 503);
+  // Explicit route table (B-02 companion): checkout is only ever these two
+  // paths. An unknown path is a 404, never an implicit checkout fallthrough,
+  // so a future dispatcher mistake cannot turn an arbitrary route into one.
+  const checkoutPaths = new Set(["/api/billing/checkout", "/api/billing/polar/checkout"]);
+  const isCheckoutPath = checkoutPaths.has(url.pathname);
+  if (!webhook && !listing && !status && !portal && !alertsEndpoint && !isCheckoutPath)
+    return json({ok:false, code:"not_found", error:"Not found."}, 404);
+  const allowedMethod = (listing || status || alertsEndpoint) ? "GET" : "POST";
+  if (request.method !== allowedMethod) {
+    const res = json({ok:false, code:"method_not_allowed", error:"Method not allowed."}, 405);
+    try { res.headers.set("Allow", allowedMethod); } catch { /* header is best-effort */ }
+    return res;
+  }
+  const unavailable = () => json({ok:false, code:"checkout_unavailable", error:"Checkout unavailable. Please try again later or contact support@jevexaai.com."}, 503);
   // The checkout switch must never strand a paid order or stop renewals.
   if (webhook ? !env?.POLAR_WEBHOOK_SECRET?.trim() : (!status && !alertsEndpoint && !portal && !polarEnabled(env))) return unavailable();
   if (portal && (!env?.POLAR_ACCESS_TOKEN?.trim() || env?.JEVEXA_ENVIRONMENT !== "production")) return unavailable();
@@ -471,7 +576,15 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       if (!adminAuth?.ok) return json({error: adminAuth?.error || "Forbidden."}, adminAuth?.status || 403);
       const rawLimit = Number.parseInt(url.searchParams.get("limit") || "50", 10);
       const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 50;
-      return json(await dbAdjust({kind:"list_open_alerts", limit}));
+      const alerts = await dbAdjust({kind:"list_open_alerts", limit});
+      // B-01/B-04 observability for the operator: config health booleans/
+      // counts and whether the external alert webhook is configured
+      // (boolean only, never the URL). Admin-gated above.
+      const health = polarConfigHealth(env);
+      return json(alerts && typeof alerts === "object" && !Array.isArray(alerts)
+        ? { ...alerts, polarConfig: health,
+            alertWebhookConfigured: health.alertWebhookConfigured }
+        : alerts);
     }
     if (webhook) {
       const parsed = await read(request, 524288, true);
@@ -521,7 +634,19 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         // P1: an unmatched refund/dispute (arrived before order.paid) must
         // be redelivered by Polar, never acknowledged and dropped. The
         // #31 migration parks it as pending instead (pending:true, 200).
-        if (adjusted?.unmatched) return json(adjusted, 503);
+        // Alert once (queue dedupes on category+event_id across
+        // redeliveries) so a permanently unmatched adjustment is visible.
+        if (adjusted?.unmatched) {
+          await enqueuePolarAlert(env, dbAdjust, {
+            severity: "warning", category: "unmatched_billing_adjustment",
+            event_id: eventId,
+            user_id: UUID.test(userId) ? userId : null,
+            subscription_id: UUID.test(subId) ? subId : null,
+            order_id: UUID.test(orderId) ? orderId : null,
+            summary: `Polar ${event.type} arrived before its order was recorded; awaiting redelivery`
+          });
+          return json(adjusted, 503);
+        }
         const netBasis = Number.isInteger(orderAmounts.net_amount) && orderAmounts.net_amount > 0
           ? orderAmounts.net_amount : orderAmounts.subtotal_amount;
         const isPartialRefund = event.type === "order.refunded"
@@ -795,11 +920,9 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           error:"This Boost pack is currently unavailable. Please try again later or contact support@jevexaai.com."}, 409);
       const id = resolved.id;
       const product = resolved.product || await api(env, "products/" + id);
-      const prices = product.prices?.filter(price => !price.is_archived);
       const { cents, credits } = BOOST_PACKS[pack];
-      if (product.id !== id || product.is_recurring !== false || product.is_archived
-        || prices?.length !== 1 || prices[0].amount_type !== "fixed"
-        || prices[0].price_currency !== "usd" || prices[0].price_amount !== cents) return unavailable();
+      // Both pin and catalog paths: exact name/price/one-time/not-archived.
+      if (product.id !== id || !verifyBoostProduct(product, pack)) return unavailable();
       offer = {product_id:id, cents};
       metadata = {user_id:user.id, jevexa_pack:pack, credits, jevexa_attempt:attempt};
       back = SITE_URL + "/checkout?pack=" + pack;

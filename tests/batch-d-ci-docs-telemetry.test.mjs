@@ -93,12 +93,12 @@ test("batch D: POLAR.md states 8 subscription + 3 Boost = 11 products", () => {
   }
 });
 
-test("batch D: migrations README states 34 prepared, 31 applied, 32-34 pending", () => {
+test("batch D: migrations README states 37 numbered, #36 applied, #37 draft not applied", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*34 numbered migrations\*\*/);
-  assert.match(readme, /#1–#31 are applied on production/);
-  assert.match(readme, /#32–#34 are prepared in this repo and \*\*pending apply\*\*/);
-  assert.match(readme, /20261228000400_telemetry_server_events\.sql/);
+  assert.match(readme, /\*\*37 numbered migrations\*\*/);
+  assert.match(readme, /#1–#36 are applied on production/);
+  assert.match(readme, /#37 is a \*\*prepared draft, not\s+applied\*\*/);
+  assert.match(readme, /20261228000700_grant_policy_hygiene\.sql/);
 });
 
 // ----------------------------------------------------------- telemetry ----

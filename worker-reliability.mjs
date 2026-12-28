@@ -36,6 +36,9 @@
 export const CHAT_RETRY_BUDGET = 8;
 export const GUEST_RETRY_BUDGET = 6;
 
+export const TOOL_RETRY_BUDGET = 8;
+export const SUPPORT_RETRY_BUDGET = 6;
+
 export function createRetryBudget(maxAttempts = CHAT_RETRY_BUDGET) {
   const max = Number.isSafeInteger(maxAttempts) && maxAttempts > 0
     ? maxAttempts : CHAT_RETRY_BUDGET;
@@ -58,6 +61,158 @@ export function createRetryBudget(maxAttempts = CHAT_RETRY_BUDGET) {
       return { max, used, remaining: Math.max(0, max - used), byProvider: { ...byProvider } };
     }
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Bounded Retry-After / backoff / cascade deadline (B34)              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Hard bounds so a provider header can never stall a request: a parsed
+ * Retry-After is capped at 60s for observability, and the actual
+ * in-request wait before another attempt is capped far lower. When a
+ * provider asks for a wait longer than the in-request cap, callers must
+ * NOT wait the cap and then hammer the same provider anyway — they stop
+ * intra-provider failover and let the cross-provider cascade proceed.
+ */
+export const RETRY_AFTER_PARSE_CAP_MS = 60_000;
+export const MAX_RETRY_WAIT_MS = 1_500;
+export const RETRY_BACKOFF_BASE_MS = 60;
+export const CHAT_CASCADE_DEADLINE_MS = 120_000;
+export const GUEST_CASCADE_DEADLINE_MS = 60_000;
+export const TOOL_CASCADE_DEADLINE_MS = 90_000;
+
+/** Parse a Retry-After header (delta-seconds or HTTP-date). Null if invalid. */
+export function parseRetryAfterMs(value, { nowMs = Date.now(), capMs = RETRY_AFTER_PARSE_CAP_MS } = {}) {
+  if (value === null || value === undefined) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const cap = Number.isFinite(capMs) && capMs > 0 ? capMs : RETRY_AFTER_PARSE_CAP_MS;
+  if (/^\d+$/.test(raw)) {
+    return Math.min(cap, Number(raw) * 1000);
+  }
+  if (/^[+-]?[\d.]+$/.test(raw)) return null; // negative/fractional seconds invalid
+  const when = Date.parse(raw);
+  if (!Number.isFinite(when)) return null;
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  return Math.min(cap, Math.max(0, when - now));
+}
+
+/**
+ * Wait before the next intra-provider attempt: exponential backoff
+ * (base * 2^attempt) plus jitter up to the base, floored by a parsed
+ * Retry-After, always within [0, MAX_RETRY_WAIT_MS].
+ */
+export function retryBackoffMs({
+  attempt = 0,
+  retryAfterMs = null,
+  baseMs = RETRY_BACKOFF_BASE_MS,
+  capMs = MAX_RETRY_WAIT_MS,
+  random = Math.random
+} = {}) {
+  const base = Number.isFinite(baseMs) && baseMs > 0 ? baseMs : RETRY_BACKOFF_BASE_MS;
+  const cap = Number.isFinite(capMs) && capMs > 0 ? capMs : MAX_RETRY_WAIT_MS;
+  const step = Number.isSafeInteger(attempt) && attempt > 0 ? Math.min(attempt, 10) : 0;
+  const jitter = Math.floor(base * Math.min(0.999, Math.max(0, Number(random()) || 0)));
+  const backoff = base * (2 ** step) + jitter;
+  const floor = Number.isFinite(retryAfterMs) && retryAfterMs > 0 ? retryAfterMs : 0;
+  return Math.min(cap, Math.max(backoff, floor));
+}
+
+/**
+ * Global cascade deadline shared across providers for one request. It
+ * only gates *starting* a new provider attempt; an attempt already in
+ * flight keeps its own provider timeout profile and is never cut off
+ * mid-generation by this deadline.
+ */
+export function createCascadeDeadline({ budgetMs = CHAT_CASCADE_DEADLINE_MS, now = () => Date.now() } = {}) {
+  const budget = Number.isFinite(budgetMs) && budgetMs > 0 ? budgetMs : CHAT_CASCADE_DEADLINE_MS;
+  const startedAt = now();
+  return Object.freeze({
+    budgetMs: budget,
+    remainingMs() { return Math.max(0, budget - (now() - startedAt)); },
+    expired() { return now() - startedAt >= budget; },
+    snapshot() {
+      return { budgetMs: budget, elapsedMs: Math.max(0, now() - startedAt), remainingMs: this.remainingMs() };
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Provider failure classification (B33 safety, B07 invalid model)     */
+/* ------------------------------------------------------------------ */
+
+const SAFETY_TEXT = /content[_ ]?filter|content[_ ]?policy|moderation|safety[_ ]?(blocked|block|filter|violation|rejection)|blocked by (our |the )?(safety|moderation)|policy violation|harmful content/i;
+const INVALID_MODEL_TEXT = /model[_ ]?not[_ ]?found|invalid model|no endpoints found|unknown model|model .* does not exist|not a valid model/i;
+const ZERO_QUOTA_TEXT = /quota.*(limit[: ]*0|exceeded)|limit[: ]*0\b|free tier.*exhausted/i;
+
+/**
+ * One consistent failure taxonomy for Gemini/Groq/OpenRouter:
+ * - safety: explicit classification, NO failover anywhere (another
+ *   provider must not be used to route around a safety rejection),
+ *   never trips the circuit breaker.
+ * - payment_required (402) / auth (401/403): the account, not the
+ *   model, is the problem — stop intra-provider model failover, allow
+ *   the cross-provider cascade.
+ * - invalid_model: traced as such (B07 observability), failover allowed.
+ * - rate_limit / provider_unavailable / bad_request: failover allowed
+ *   within budget + deadline.
+ */
+export function classifyProviderFailure({ status = 0, finishReason = "", errorText = "" } = {}) {
+  const code = Number(status) || 0;
+  const reason = String(finishReason || "").toLowerCase();
+  const text = String(errorText || "").slice(0, 500);
+  const base = {
+    kind: "provider_error", safetyBlocked: false, invalidModel: false,
+    paymentRequired: false, authError: false, rateLimit: false, zeroQuota: false,
+    intraProviderFailover: true, crossProviderFailover: true
+  };
+  if (reason === "content_filter" || reason === "safety" || SAFETY_TEXT.test(text)) {
+    return { ...base, kind: "safety", safetyBlocked: true,
+      intraProviderFailover: false, crossProviderFailover: false };
+  }
+  if (code === 402) {
+    return { ...base, kind: "payment_required", paymentRequired: true, intraProviderFailover: false };
+  }
+  if (code === 401 || code === 403) {
+    return { ...base, kind: "auth", authError: true, intraProviderFailover: false };
+  }
+  if (INVALID_MODEL_TEXT.test(text) || (code === 404 && /model/i.test(text))) {
+    return { ...base, kind: "invalid_model", invalidModel: true };
+  }
+  if (code === 429) {
+    return { ...base, kind: "rate_limit", rateLimit: true, zeroQuota: ZERO_QUOTA_TEXT.test(text) };
+  }
+  if (code === 404) return { ...base, kind: "invalid_model", invalidModel: true };
+  if (code >= 500) return { ...base, kind: "provider_unavailable" };
+  if (code === 400 || code === 422) return { ...base, kind: "bad_request" };
+  return base;
+}
+
+/**
+ * Deterministic credit reconciliation state (B31/B36). "No charge" may
+ * only be claimed when a release is proven; a timeout/settlement whose
+ * ledger outcome is unknown stays held_unconfirmed with chargedCredits
+ * null so the UI can say "reconciling" instead of guessing.
+ */
+export function creditReconciliationState({ outcome = "", released = false, chargedCredits = null, status = "" } = {}) {
+  const o = String(outcome || "");
+  if (o === "settled" && Number.isFinite(chargedCredits)) {
+    return { state: "settled", chargedCredits, noChargeProven: chargedCredits === 0, reconciliationRequired: false };
+  }
+  if (released === true || o === "released") {
+    return { state: "released", chargedCredits: 0, noChargeProven: true, reconciliationRequired: false };
+  }
+  if (o === "duplicate") {
+    return {
+      state: status === "settled" ? "duplicate_settled"
+        : status === "released" ? "duplicate_released" : "duplicate_reserved",
+      chargedCredits: null,
+      noChargeProven: status === "released",
+      reconciliationRequired: status !== "released"
+    };
+  }
+  return { state: "held_unconfirmed", chargedCredits: null, noChargeProven: false, reconciliationRequired: true };
 }
 
 /* ------------------------------------------------------------------ */
@@ -124,6 +279,17 @@ export function createCircuitBreaker({
         s.openUntil = now() + cooldownMs;
       }
     },
+    /**
+     * Neutral exit (B35 probe leak): the admitted attempt ended without
+     * provider-health evidence — missing API key, safety block, client
+     * abort, partial stream, or a thrown runner. Always frees the
+     * half-open probe slot; streak and open state are untouched, so a
+     * neutral exit neither trips nor closes the breaker.
+     */
+    recordNeutral(provider) {
+      const s = stateFor(provider);
+      s.probeInFlight = false;
+    },
     isOpen(provider) {
       const s = stateFor(provider);
       return Boolean(s.openUntil) && now() < s.openUntil;
@@ -134,7 +300,8 @@ export function createCircuitBreaker({
         out[key] = {
           streak: s.streak,
           open: Boolean(s.openUntil) && now() < s.openUntil,
-          openUntil: s.openUntil || null
+          openUntil: s.openUntil || null,
+          probeInFlight: Boolean(s.probeInFlight)
         };
       }
       return out;

@@ -370,9 +370,25 @@ function normalizeLanguageCode(raw) {
   if (val === "fr" || val === "french" || val === "francais") return "fr";
   if (val === "de" || val === "german" || val === "deutsch") return "de";
   if (val === "ar" || val === "arabic") return "ar";
-  // r107 allowlist: an unknown language value is never interpolated into
-  // a prompt; it falls back to auto mirroring.
+  // Allowlist: anything else is not a supported language. Returning the raw
+  // value here interpolated arbitrary client strings into the system prompt.
   return "auto";
+}
+
+const SUPPORTED_LANGUAGE_CODES = Object.freeze(["auto", "en", "roman_urdu", "urdu", "hindi", "es", "fr", "de", "ar"]);
+const ALLOWED_TONES = Object.freeze(["default", "friendly", "concise", "detailed", "technical", "professional", "casual"]);
+const ALLOWED_BEHAVIORS = Object.freeze(["standard", "analytical", "creative", "tutor", "direct"]);
+const ALLOWED_CODE_DEPTHS = Object.freeze(["", "full", "snippets", "architecture"]);
+
+// A persistent switch ("ab se English mein baat karo", "switch to Urdu",
+// "always reply in Spanish") stays active in later turns. A one-off request
+// ("explain this in Spanish", "translate this to French") applies only to
+// the current turn and must never become sticky against later settings.
+function isPersistentLanguageSwitch(text) {
+  const lower = String(text || "").toLowerCase();
+  if (/\b(?:explain|translate|rewrite|summari[sz]e)\s+(?:this|it|that|the\s+above)\b/.test(lower)) return false;
+  return /\b(?:ab\s*se|from\s+now\s+on|always|only|sirf|switch|change|stick|baat\s*karo|bat\s*karo|bolo|bolna|jawab\s*do)\b/.test(lower)
+    || /(?:اردو\s*میں\s*(?:بات|جواب)|صرف\s*اردو|تحدث\s*بالعربية|हिंदी\s*में\s*(?:बात|जवाब)|सिर्फ\s*हिंदी)/.test(String(text || ""));
 }
 
 // r107 personalization hardening. Tone/behavior/codeDepth are strict
@@ -487,8 +503,7 @@ function buildToolPreferenceDirective(customSettings, { allowResponseStyle = tru
     parts.push(delimitedPreferenceBlock("user_response_style", "USER RESPONSE STYLE", prefs.responseStyle));
   }
   if (!parts.length) return "";
-  return `\n\nUSER PREFERENCE DIRECTIVE (apply only where it does not conflict with the rules above, the requested type/tone/length, fact preservation, or the output format):\n${parts.join("\n")}\n${PREFERENCE_GUARDRAIL}`;
-}
+  return `\n\nUSER PREFERENCE DIRECTIVE (apply only where it does not conflict with the rules above, the requested type/tone/length, fact preservation, or the output format):\n${parts.join("\n")}\n${PREFERENCE_GUARDRAIL}`;}
 
 function detectExplicitLanguageSwitch(text) {
   const raw = typeof text === "string" ? text.trim() : "";
@@ -592,26 +607,34 @@ function detectScriptAndLanguage(text) {
 function resolveConversationLanguage(message, history = [], customLanguage = "auto") {
   const normalizedSetting = normalizeLanguageCode(customLanguage);
 
+  // Only persistent switches stick; a later "switch back to auto" clears them.
   let stickySwitch = null;
   if (Array.isArray(history)) {
     for (const item of history) {
       if (item?.role !== "user") continue;
       const text = typeof item.text === "string" ? item.text : (typeof item.content === "string" ? item.content : "");
       const sw = detectExplicitLanguageSwitch(text);
-      if (sw) stickySwitch = sw;
+      if (!sw) continue;
+      if (sw === "auto") stickySwitch = null;
+      else if (isPersistentLanguageSwitch(text)) stickySwitch = sw;
     }
   }
 
   const currentSwitch = detectExplicitLanguageSwitch(message);
-  const activeDirective = currentSwitch || (stickySwitch && stickySwitch !== "auto" ? stickySwitch : null)
-    || (normalizedSetting && normalizedSetting !== "auto" ? normalizedSetting : null);
+  // Precedence: current explicit request > saved Preferred language setting
+  // > sticky persistent switch from history > auto mirroring. A settings
+  // change therefore always beats a stale switch from an old conversation.
+  const activeDirective = (currentSwitch && currentSwitch !== "auto" ? currentSwitch : null)
+    || (currentSwitch === "auto" ? null
+      : (normalizedSetting && normalizedSetting !== "auto" ? normalizedSetting
+        : (stickySwitch && stickySwitch !== "auto" ? stickySwitch : null)));
 
   if (activeDirective && activeDirective !== "auto") {
     return {
       mode: "explicit",
       language: activeDirective,
       switchedNow: Boolean(currentSwitch),
-      sticky: Boolean(currentSwitch || stickySwitch),
+      sticky: Boolean((currentSwitch && isPersistentLanguageSwitch(message)) || stickySwitch),
       detected: detectScriptAndLanguage(message)
     };
   }
@@ -708,8 +731,7 @@ ACTIVE JEVEXA MODEL IDENTITY:
   if (langResolution.mode === "explicit") {
     // Allowlist only: an unrecognized explicit code is never interpolated.
     const langCode = LANGUAGE_DIRECTIVE_MAP[langResolution.language] ? langResolution.language : "en";
-    const directive = LANGUAGE_DIRECTIVE_MAP[langCode];
-    customParts.push(`USER PREFERRED LANGUAGE (${langCode.toUpperCase()}): ${directive}`);
+    const directive = LANGUAGE_DIRECTIVE_MAP[langCode];    customParts.push(`USER PREFERRED LANGUAGE (${langCode.toUpperCase()}): ${directive}`);
     customParts.push(`CRITICAL LANGUAGE DIRECTIVE: The user explicitly configured or requested '${langCode.toUpperCase()}'. You MUST produce your full response strictly in ${directive} Keep this language active for every turn until the user explicitly asks to switch languages. Even if saved memories or custom instructions are written in another language, deliver your reply in ${langCode.toUpperCase()}.`);
   } else {
     const detectedHint = langResolution.language === "roman_urdu"
@@ -728,13 +750,11 @@ ACTIVE JEVEXA MODEL IDENTITY:
       customParts.push(`USER REQUESTED TONE (${tone.toUpperCase()}): ${TONE_DIRECTIVES[tone]}`);
     }
     if (behavior !== "standard") {
-      customParts.push(`USER REQUESTED BEHAVIOR (${behavior.toUpperCase()}): ${BEHAVIOR_DIRECTIVES[behavior]}`);
-    }
+      customParts.push(`USER REQUESTED BEHAVIOR (${behavior.toUpperCase()}): ${BEHAVIOR_DIRECTIVES[behavior]}`);    }
     const promptProfile = options?.taskProfile?.profile
       || classifyTaskProfile(options?.latestMessage || "", { history: options?.history }).profile;
     if (codeDepth && (promptProfile === "coding" || promptProfile === "planning")) {
-      customParts.push(`CODE DEPTH: ${CODE_DEPTH_DIRECTIVES[codeDepth]}`);
-    }
+      customParts.push(`CODE DEPTH: ${CODE_DEPTH_DIRECTIVES[codeDepth]}`);    }
 
     if (customParts.length > 0) {
       prompt += `\n\nCUSTOM USER PREFERENCES & INSTRUCTIONS:\n${customParts.join("\n\n")}`;
@@ -5065,8 +5085,7 @@ function parseChatPayload(body, options = {}) {
   // neutral defaults and are never interpolated into a prompt).
   let customSettings = null;
   if (body?.customSettings && typeof body.customSettings === "object") {
-    customSettings = sanitizeCustomSettings(body.customSettings);
-  }
+    customSettings = sanitizeCustomSettings(body.customSettings);  }
 
   // Persistent user memories
   let memories = [];
@@ -7434,7 +7453,13 @@ async function handleChat(request, env, ctx) {
         completionTokens: usage.completionTokens,
         usageEstimated: !tokenCountMeasured,
         detectedLanguage: languageResolution.language,
-        switchedLanguage: languageResolution.switchedNow ? languageResolution.language : null,
+        // Only a persistent switch becomes a session override. A one-off
+        // "explain this in X" reports no switch; "switch back to auto"
+        // reports "auto" so the client clears any stored override instead
+        // of pinning the currently detected language forever.
+        switchedLanguage: languageResolution.switchedNow
+          ? (languageResolution.mode === "auto" ? "auto" : (languageResolution.sticky ? languageResolution.language : null))
+          : null,
         requestId,
         ...(uploadedChatFiles.length > 0 ? { uploadedFiles: uploadedChatFiles } : {}),
         ...(fileStorageWarning ? { fileStorageWarning } : {}),
@@ -8409,7 +8434,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
       // must still honour the guest's explicit language/tone/behavior
       // (allowlisted enums only; about/response-style stay stripped).
       const guestShortPrefs = sanitizeCustomSettings(parsed.customSettings || {});
-      const guestShortLang = resolveConversationLanguage(parsed.message, [], guestShortPrefs.language);
+      const guestShortLang = resolveConversationLanguage(parsed.message, parsed.history, guestShortPrefs.language);
       const guestShortParts = [];
       if (guestShortLang.mode === "explicit" && LANGUAGE_DIRECTIVE_MAP[guestShortLang.language]) {
         guestShortParts.push(`Reply strictly in ${LANGUAGE_DIRECTIVE_MAP[guestShortLang.language]}`);
@@ -8424,8 +8449,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         ? `\nUSER PREFERENCES (explicit instruction in the current message wins over these; they never override your JEVEXA identity, pricing facts, or safety rules): ${guestShortParts.join(" ")}`
         : "";
       const systemInstruction = isShortFirstTurn
-        ? "You are JEVEXA Jevexa Core (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly in one short sentence. Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Core; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))
-        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
+        ? "You are JEVEXA Jevexa Core (1.0x), a fast, warm and capable assistant. Reply in the exact language and script the user used (Roman Urdu gets Roman Urdu, Urdu script gets Urdu, English gets English, Punjabi gets Punjabi; mirror mixed language naturally). Lead with the answer, keep it concise and natural, no robotic filler or stock phrases like 'Great question!'. For a greeting, respond warmly in one short sentence. Do not use tools or add a long preamble. If asked your model identity, say you are JEVEXA Jevexa Core; never claim to be GPT, ChatGPT or OpenAI." + guestShortDirective + buildCountryContextPrompt(getRequestCountryCode(request))        : buildChatSystemPrompt("lite", parsed.thinkingLevel, {
             latestMessage: parsed.message,
             history: parsed.history,
             customSettings: parsed.customSettings ? { language: parsed.customSettings.language, tone: parsed.customSettings.tone, behavior: parsed.customSettings.behavior, codeDepth: parsed.customSettings.codeDepth } : null,
@@ -14939,7 +14963,7 @@ async function handleChatSessions(request, env) {
           title: typeof row.title === "string" ? row.title.slice(0, 48) : "New chat",
           pinned: Boolean(row.pinned),
           archived: Boolean(row.archived),
-          languageOverride: row.language_override || null,
+          languageOverride: (() => { const n = normalizeLanguageCode(row.language_override); return n && n !== "auto" ? n : null; })(),
           messages: sanitizeSessionMessages(row.messages, user.id),
           updatedAt: typeof row.updated_at === "number"
             ? row.updated_at
@@ -14961,8 +14985,7 @@ async function handleChatSessions(request, env) {
     const pinned = Boolean(s.pinned);
     const archived = Boolean(s.archived);
     const normalizedOverride = typeof s.languageOverride === "string" ? normalizeLanguageCode(s.languageOverride) : "auto";
-    const languageOverride = normalizedOverride === "auto" ? null : normalizedOverride;
-    const messages = sanitizeSessionMessages(s.messages, user.id);
+    const languageOverride = normalizedOverride === "auto" ? null : normalizedOverride;    const messages = sanitizeSessionMessages(s.messages, user.id);
     const rawUpdatedAt = Number.isFinite(s.updatedAt) ? s.updatedAt : Date.now();
     const safeUpdatedAt = Math.min(Math.max(rawUpdatedAt, 0), Date.now() + 24 * 60 * 60 * 1000);
     const updatedAtIso = new Date(safeUpdatedAt).toISOString();
@@ -15181,7 +15204,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-TyGQvJIzTTGdk3hYylcJO0C9e3IN0cll+J1XIVMoQrU=", // admin.html inline Supabase config (matches _headers)
+    "sha256-VsmbU3SmDbUePESyAPsIPmrHlsRIH5VP1PFQMbiwkyc=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -15191,7 +15214,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-j1uT3vsT7+s4SWwJGlpfsdU3YSIldFGDWMc+Q5Z7qeY=",
     "sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=",
     "sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=", "sha256-nm+V30WJEhs6xzUcT9CT60Q3iCHgY+vqllk3+kwFClI=",
-    "sha256-1FG6t9GGIhBjwg/acrjlsjDNA8KVMjvFqxWEO24RDe0=", // admin.html inline config r107
+    "sha256-VsmbU3SmDbUePESyAPsIPmrHlsRIH5VP1PFQMbiwkyc=", // admin.html inline config r107
     "sha256-Cw1V5AfkNmIAz2KW1ALqJ1Ach9KW7hpz12rA71l/BXg=" // pricing.html inline CTA r107
   ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
@@ -15204,7 +15227,8 @@ const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-o0jJ5NWAa4R5Z0O+VRDCcLfKYW6hf5v5ElDFAV5DIsQ=",
     "sha256-x439Q8mfcMpdUyEyDBm3ARwicuYtM+AvgNrXK3guq24=",
     "sha256-Iix+793FWLnJUDImdW6XLT3NujXsu/heY6Qdr2cLB+g=", // script.js settings style.textContent r107 (matches _headers)
-    "sha256-PkXliAvbTlnJFNT2zHQUBnavPo/4Zl9xS3en9PfbNB8=" // nav-auth.js appearance style r107 (matches _headers)
+    "sha256-PkXliAvbTlnJFNT2zHQUBnavPo/4Zl9xS3en9PfbNB8=", // nav-auth.js appearance style r107 (matches _headers)
+    "sha256-sbgQcUCIPfz08LoMUYhr1aDPs9zfSKckqbmgB3Fz3yc=" // i18n.js inline style r108 (matches _headers)
   ].map(h => `'${h}'`));
 
 const cspReportRequests = new Map();

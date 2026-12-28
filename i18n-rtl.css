@@ -1,0 +1,19 @@
+/* JEVEXA multilingual RTL + locale fonts (r107). Lazy-loaded by i18n.js
+   only for Urdu/Arabic/Hindi so the main bundle budget is untouched. */
+/* ===== Multilingual r107: RTL (Urdu/Arabic) + locale fonts =====
+   Roman Urdu and all other offered languages stay LTR. Layout uses the
+   document direction; flex/grid rows mirror automatically. Only physical
+   properties that would break in RTL are corrected here. */
+html[dir="rtl"] body { direction: rtl; text-align: right; }
+html[dir="rtl"] input, html[dir="rtl"] textarea, html[dir="rtl"] select { text-align: right; }
+html[dir="rtl"] .chat-tier-controls .chat-send { margin-left: 0; margin-right: auto; }
+html[dir="rtl"] .chat-history-dropdown-menu { left: auto; right: 0; }
+html[dir="rtl"] .fa-arrow-right, html[dir="rtl"] .fa-chevron-right,
+html[dir="rtl"] .fa-arrow-left, html[dir="rtl"] .fa-chevron-left { transform: scaleX(-1); }
+/* Conversation content keeps its own direction per message. */
+.chat-messages, .support-ai-messages, .msg-content { unicode-bidi: plaintext; text-align: start; }
+html[lang="ur"] body { font-family: "Noto Nastaliq Urdu", "Segoe UI", Tahoma, sans-serif; line-height: 2; }
+html[lang="ar"] body { font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif; line-height: 1.9; }
+html[lang="hi"] body { font-family: "Noto Sans Devanagari", "Segoe UI", sans-serif; }
+html[dir="rtl"] .skip-link { left: auto; right: -9999px; }
+html[dir="rtl"] .skip-link:focus { right: 16px; left: auto; }

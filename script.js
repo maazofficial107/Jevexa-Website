@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r107-20261228&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r107-20261228&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r108-20261228&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r108-20261228&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r107-20261228';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r108-20261228';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1316,7 +1316,7 @@ window.JEVEXA_REFRESH_SESSION = function refreshStoredSession() {
 window.JEVEXA_CLEAR_STALE_AUTH = function clearStaleAuth() {
     authStateRevision += 1;
     clearAllPersistedAuthCaches();
-    applyAuthState(null);
+    applyAuthState(null, { signedOut: true });
     resetPostLogoutUi();
 };
 // Auth service unreachable: clear the optimistic signed-in UI (never
@@ -3213,6 +3213,15 @@ function openProfileDpCropDialog(file) {
     });
 }
 const JEVEXA_PROFILE_LANGUAGES = [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']];
+// Multilingual r107: apply a saved Preferred language to the whole UI
+// immediately (no reload). Returns the i18n result so callers never show a
+// false success toast when a dictionary fails to load.
+async function applyJevexaLanguage(code) {
+    const normalized = window.JEVEXA_I18N?.normalize?.(code) || 'auto';
+    if (!window.JEVEXA_I18N) return { ok: false, error: 'Language engine unavailable' };
+    return window.JEVEXA_I18N.setLanguage(normalized);
+}
+window.JEVEXA_APPLY_LANGUAGE = applyJevexaLanguage;
 const JEVEXA_PROFILE_TIMEZONES = ['Asia/Karachi','Asia/Dubai','Asia/Kolkata','Asia/Dhaka','Europe/London','Europe/Berlin','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','Australia/Sydney','UTC'];
 // r107: every IANA zone the browser knows (fallback: curated list above).
 function jevexaAllTimezones() {
@@ -3287,11 +3296,12 @@ window.JEVEXA_CACHED_PLAN_FOR = function cachedPlanFor(userId) {
 function profileEditorHtml(user, { showCancel = false } = {}) {
     const meta = user?.user_metadata || {};
     const language = (() => {
+        if (meta.language) return String(meta.language);
         try {
             const chat = JSON.parse(localStorage.getItem(`jevexa_${user.id}_chat_settings`) || '{}');
             if (chat.language) return String(chat.language);
         } catch (_) {}
-        return String(meta.language || 'auto');
+        return String(window.JEVEXA_I18N?.getPreference?.() || 'auto');
     })();
     const timezone = String(meta.timezone || '');
     const deviceTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } })();
@@ -3448,9 +3458,10 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
                 else localStorage.removeItem('jevexa_timezone_global');
             } catch (_) { localSyncOk = false; }
             renderUserAccount(updatedUser);
+            const langResult = await applyJevexaLanguage(language);
             window.dispatchEvent(new CustomEvent('jevexa-profile-updated', { detail: { user: updatedUser } }));
             window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
-            showToast(localSyncOk ? 'Profile saved.' : 'Profile saved to your account. This browser could not cache it locally.', { confirmation: true });
+            showToast(!langResult.ok ? 'Profile saved, but the language could not load. Please check your connection and try again.' : (localSyncOk ? 'Profile saved.' : 'Profile saved to your account. This browser could not cache it locally.'), { confirmation: true });
             onSaved?.(updatedUser);
         } catch (error) {
             console.error('Profile save error:', error);
@@ -4331,7 +4342,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r107-20261228</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r108-20261228</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -4460,10 +4471,20 @@ function openSettingsView(user) {
         const submit = event.target.querySelector('[type="submit"]');
         try {
           localStorage.setItem(key, JSON.stringify(updated));
-          try { localStorage.setItem('jevexa_chat_settings_global', JSON.stringify({ ...updated, aboutUser: '', responseStyle: '' })); } catch (_) {}
+          if (currentUser && currentUser.user_metadata?.language !== updated.language) {
+            const { data, error } = await supabaseClient.auth.updateUser({ data: { ...(currentUser.user_metadata || {}), language: updated.language } });
+            if (error) throw error;
+            if (data?.user) currentUser = data.user;
+          }
+          const langResult = await applyJevexaLanguage(updated.language);
+          // Global mirror keeps appearance/tone for guests but never the
+          // signed-in language, so it cannot leak across accounts.
+          try { localStorage.setItem('jevexa_chat_settings_global', JSON.stringify({ ...updated, aboutUser: '', responseStyle: '', language: 'auto' })); } catch (_) {}
           window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+          if (submit) { submit.textContent = 'Saved'; setTimeout(() => { submit.textContent = 'Save personalization'; }, 1600); }
+          if (!langResult.ok) showToast('Saved, but the language could not load. Please check your connection and try again.');
         } catch (_) {
-          showToast('Personalization could not be saved in this browser.');
+          showToast('Personalization could not be saved. Please check your connection and try again.');
           return;
         }
         // Account copy so preferences follow the user across devices and
@@ -4791,7 +4812,7 @@ async function logoutUser() {
             }
         } catch (_) {}
         clearAllPersistedAuthCaches();
-        applyAuthState(null);
+        applyAuthState(null, { signedOut: true });
         resetPostLogoutUi();
 
         let confirmed = false;
@@ -4911,6 +4932,27 @@ window.JEVEXA_APPLY_DISPLAY_PREFERENCES = applyDisplayPreferences;
 function applyAuthState(user, options = {}) {
     currentUser = user || null;
     applyDisplayPreferences(currentUser);
+    // Multilingual r107: restore the account's saved language on login /
+    // new device (previously user_metadata.language was written but never
+    // read back, so settings showed Auto and could overwrite it). On
+    // sign-out, revert to Auto so the next account never inherits it.
+    try {
+        if (currentUser) {
+            const savedLanguage = window.JEVEXA_I18N?.normalize?.(currentUser.user_metadata?.language);
+            if (savedLanguage) {
+                const key = `jevexa_${currentUser.id}_chat_settings`;
+                const existing = JSON.parse(localStorage.getItem(key) || '{}');
+                if (existing.language !== savedLanguage) {
+                    localStorage.setItem(key, JSON.stringify({ ...existing, language: savedLanguage }));
+                    window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+                }
+                if (window.JEVEXA_I18N.getPreference() !== savedLanguage) void applyJevexaLanguage(savedLanguage);
+            }
+        } else if (options.signedOut === true && window.JEVEXA_I18N
+            && window.JEVEXA_I18N.getPreference() !== 'auto') {
+            void applyJevexaLanguage('auto');
+        }
+    } catch (_) {}
     const revision = ++authStateRevision;
     if (currentUser) {
         try {
@@ -5037,7 +5079,7 @@ if (supabaseClient) {
         if (event === 'SIGNED_OUT') {
             clearAllPersistedAuthCaches();
             if (currentUser) {
-                applyAuthState(null);
+                applyAuthState(null, { signedOut: true });
                 resetPostLogoutUi();
             }
             return;
@@ -5069,7 +5111,7 @@ if (supabaseClient) {
 window.addEventListener('storage', (event) => {
     if (event.key === 'jevexa_persisted_session' && !event.newValue && currentUser && !logoutInFlightPromise) {
         clearAllPersistedAuthCaches();
-        applyAuthState(null);
+        applyAuthState(null, { signedOut: true });
         resetPostLogoutUi();
     }
 });
@@ -7304,14 +7346,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r108-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r108-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r108-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r108-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r108-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r108-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r108-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r108-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

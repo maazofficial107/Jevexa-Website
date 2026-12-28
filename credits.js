@@ -2581,6 +2581,10 @@
         const clean = { ...DEFAULT_CHAT_SETTINGS, ...(settings && typeof settings === 'object' ? settings : {}) };
         clean.aboutUser = '';
         clean.responseStyle = '';
+        // Language is account-scoped (user_metadata) or guest device-scoped
+        // (jevexa_language); the global mirror must never leak it to the
+        // next account signed in on this browser.
+        clean.language = 'auto';
         return clean;
     }
 
@@ -2609,6 +2613,9 @@
             } catch (_) {}
         }
         chatCustomSettings.defaultThinking = canonicalThinkingPref(chatCustomSettings.defaultThinking);
+        if (!userId && window.JEVEXA_I18N) {
+            chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
+        }
         applyCustomSettingsToUI();
     }
 
@@ -2987,7 +2994,9 @@
             behavior: chatCustomSettings.behavior || 'standard',
             codeDepth: chatCustomSettings.codeDepth || 'full'
         };
-        if (activeSess && activeSess.languageOverride) {
+        // A saved Preferred language setting always outranks a stale
+        // per-session switch; the override only applies in Auto mode.
+        if (activeSess && activeSess.languageOverride && (!settings.language || settings.language === 'auto')) {
             settings.language = activeSess.languageOverride;
         }
         return settings;
@@ -3448,6 +3457,8 @@
             if (chatCustomSettings.language !== prevLang) {
                 const activeSess = chatSessions.find(item => item.id === activeChatId);
                 if (activeSess) delete activeSess.languageOverride;
+                if (window.JEVEXA_I18N) void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language);
+                try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language); } catch (_) {}
             }
             chatCustomSettings.tone = document.getElementById('chatToneSelect')?.value || 'default';
             chatCustomSettings.behavior = document.getElementById('chatBehaviorSelect')?.value || 'standard';
@@ -7641,7 +7652,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r107-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r108-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

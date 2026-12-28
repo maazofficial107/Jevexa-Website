@@ -111,7 +111,7 @@ h1, h2, h3, h4 {
     letter-spacing: -0.01em;
     text-wrap: balance;
 }
-p { color: var(--text-body); }
+
 a { color: inherit; }
 main a:not(.btn):not(.nav-link):not(.logo):not(.tool-launcher-card) {
     text-underline-offset: 3px;
@@ -1356,7 +1356,7 @@ img, video, canvas, svg { max-width: 100%; }
    17. MOTION PREFERENCES
    -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
+    
     .mesh-blob, .f-orb, .logo-icon::before, .jevexa-brand-mark .emblem-node,
     .cursor-glow { animation: none !important; }
     .btn, .tool-launcher-card, .feature-card, .about-card, .showcase-card,

@@ -166,7 +166,7 @@
     var link = document.createElement("link");
     link.id = "jevexa-i18n-rtl-css";
     link.rel = "stylesheet";
-    link.href = "/assets/i18n-rtl.min.css?v=r108-20261228";
+    link.href = "/assets/i18n-rtl.min.css?v=r109-20261228";
     document.head.appendChild(link);
   }
 
@@ -189,7 +189,7 @@
     if (loadPromises[code]) return loadPromises[code];
     loadPromises[code] = new Promise(function (resolve, reject) {
       var script = document.createElement("script");
-      script.src = "/assets/js/" + meta.file + ".min.js?v=r108-20261228";
+      script.src = "/assets/js/" + meta.file + ".min.js?v=r109-20261228";
       script.onload = function () {
         var d = window.JEVEXA_I18N_LOCALES && window.JEVEXA_I18N_LOCALES[code];
         if (d) resolve(d); else reject(new Error("Dictionary missing for " + code));

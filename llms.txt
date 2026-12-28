@@ -31,3 +31,8 @@ Free sign-in required: Team Admin, Workflow Automation, Mini CRM, Email & Outrea
 - Do not invent reviews, ratings, customer counts, awards, or partnerships.
 - JEVEXA does not claim automatic social-media publishing or automatic bulk email sending.
 - Use https://jevexaai.com/media-kit.json as the machine-readable source of truth for descriptions, pricing, logos, screenshots, and brand assets.
+
+## Use-case guides
+- AI Tools for Freelancers: Proposals, Invoices and Client Notes: https://jevexaai.com/blog/ai-tools-for-freelancers
+- AI Tools for Online Sellers: Product Copy, Social Drafts and Sales Data: https://jevexaai.com/blog/ai-tools-for-online-sellers
+- AI Tools for Students: Study Help, Notes and Document Work: https://jevexaai.com/blog/ai-tools-for-students

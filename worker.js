@@ -13925,7 +13925,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
   "sha256-JCByXBauBioa8EOauY9MY7Smsns+PGJBKdp48iFAzx8=" // window.__jevexaSupabaseCdnFailed=true
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
-  "sha256-8SZX+V7u7+aC9YvTYOK5Egk6kgY4vBmCRLO6HBhN+mc=",
+  "sha256-0iOqxnW4tkyHPyF2ZK4C3V1t8yDVqSs1GaJDPRciinM=",
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -13942,7 +13942,7 @@ const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-7kcHppbb331jVBuVf+1gLKAEtNDK4WL09XzynhTPkVs=",
     "sha256-9rDfMUKBgZ7RUozvtdXxkHUYeJzR9K4UtfSkQosi7/A=",
     "sha256-U0lF5HO1uHRut5mrCxZpVUG4An9YFUPezW0i130oJQI=",
-    "sha256-dh67qzROBvg9HRbcjkeNQJ4CiZo9y758e1vp29yJdUs=",
+    "sha256-u/sWhrP4NYt6FWE3FaoS7R9a5AxUdiHwiniUZAshdnw=",
     "sha256-o0jJ5NWAa4R5Z0O+VRDCcLfKYW6hf5v5ElDFAV5DIsQ=",
     "sha256-x439Q8mfcMpdUyEyDBm3ARwicuYtM+AvgNrXK3guq24="
   ].map(h => `'${h}'`));

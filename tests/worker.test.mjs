@@ -1436,7 +1436,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.doesNotMatch(publicCopy, /Full white-label is on|we offer full <strong>RPA|Voice AI & Call Agents<\/strong> can answer/);
   assert.doesNotMatch(publicCopy, /simple AI tools|solo founder|tools for solo business|coming soon: more tools/i);
   assert.doesNotMatch(readme, /simple AI tools|solo founder|Stage [123]/i);
-  assert.match(html, /10 AI Tools for Your <span class="gradient-text">Business<\/span>/);
+  assert.match(html, /10 AI Tools\. <span class="gradient-text">For Your Business\.<\/span>/);
   assert.doesNotMatch(html, /<h3>Release [123]<\/h3>/);
   assert.match(html, /id="tryChatLink"/);
   assert.match(html, /id="heroFeatureOrbit"/);

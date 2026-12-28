@@ -189,7 +189,7 @@ test("r98j #4: admin revenue chunks checkout UUIDs 100 per request", async t => 
 // #5 CSS bundle budget after dead-code removal.
 test("r98j #5: bundle.min.css under budget, dead rules gone", () => {
   const size = statSync(new URL("../assets/bundle.min.css", import.meta.url)).size;
-  assert.ok(size < 570000, `bundle ${size} bytes`);
+  assert.ok(size < 573000 /* r110 full-screen/tab/toast CSS */, `bundle ${size} bytes`);
   const bundle = read("assets/bundle.min.css");
   for (const dead of [".status-card{", ".fa-paperclip", ".blob-4{", ".coming-soon-modal{"]) {
     assert.ok(!bundle.includes(dead), `${dead} pruned`);
@@ -273,6 +273,6 @@ test("r98j #15: SSRF guard blocks 6to4/Teredo/NAT64/v4-compatible/site-local", (
 
 // Asset version bump.
 test("r98j: asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r109-20261228"/);
-  assert.ok(read("index.html").includes("r109-20261228"));
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r110-20261229"/);
+  assert.ok(read("index.html").includes("r110-20261229"));
 });

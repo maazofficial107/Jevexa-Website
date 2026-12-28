@@ -238,7 +238,7 @@ test('6. Stylesheet Verification: Responsive Tables & Print Media Styles', () =>
     assert.ok(css.includes('.analytics-table-notice'));
 });
 
-test('7. Website Intelligence: Real Pixel, Tech Stack, & Payment Gateway Signal Detection', () => {
+test('7. Website Intelligence: Real Pixel, Tech Stack, & Checkout Signal Detection', () => {
     const sampleHtml = `
     <!DOCTYPE html>
     <html lang="en">
@@ -279,11 +279,9 @@ test('7. Website Intelligence: Real Pixel, Tech Stack, & Payment Gateway Signal 
         <div id="shopify-section-header">
             <script>window.Shopify = { shop: "luxe-apparel.myshopify.com" };</script>
         </div>
-        <!-- Stripe Elements & PayPal SDK -->
-        <script src="https://js.stripe.com/v3/"></script>
-        <script src="https://www.paypal.com/sdk/js?client-id=sb"></script>
-        <div class="shopify-payment-button shop-pay">
-            <button type="button" class="apple-pay-btn">Apple Pay</button>
+        <div class="checkout-actions">
+            <a href="/checkout">Secure Checkout</a>
+            <button type="button" class="buy-now-btn">Buy Now</button>
         </div>
         <form action="/cart/add" method="post">
             <button type="submit">Add to Cart</button>
@@ -326,18 +324,14 @@ test('7. Website Intelligence: Real Pixel, Tech Stack, & Payment Gateway Signal 
     if (/cdn\.shopify\.com|window\.Shopify|myshopify\.com/i.test(sampleHtml)) techStack.push("Shopify");
     assert.ok(techStack.includes("Shopify"));
 
-    // 3. Payment Gateway Signals
+    // 3. Checkout Signals (provider-neutral)
     const paymentSignals = [];
-    if (/(js\.stripe\.com|stripe)/i.test(sampleHtml)) paymentSignals.push("Stripe");
-    if (/(paypal\.com\/sdk\/js|paypal-button|paypal)/i.test(sampleHtml)) paymentSignals.push("PayPal");
-    if (/(apple-pay|ApplePaySession)/i.test(sampleHtml)) paymentSignals.push("Apple Pay");
-    if (/(shop-pay|shopify-payment-button)/i.test(sampleHtml)) paymentSignals.push("Shop Pay");
+    if (/(checkout|\/cart\b|add[- ]to[- ]cart)/i.test(sampleHtml)) paymentSignals.push("Online Checkout");
+    if (/(buy[- ]now|place[- ]order|secure[- ]checkout)/i.test(sampleHtml)) paymentSignals.push("Buy / Order Flow");
 
-    assert.equal(paymentSignals.length, 4);
-    assert.ok(paymentSignals.includes("Stripe"));
-    assert.ok(paymentSignals.includes("PayPal"));
-    assert.ok(paymentSignals.includes("Apple Pay"));
-    assert.ok(paymentSignals.includes("Shop Pay"));
+    assert.equal(paymentSignals.length, 2);
+    assert.ok(paymentSignals.includes("Online Checkout"));
+    assert.ok(paymentSignals.includes("Buy / Order Flow"));
 });
 
 test('8. Website Intelligence: Shopify API Catalog & JSON-LD Schema Price Extraction', () => {

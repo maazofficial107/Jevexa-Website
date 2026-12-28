@@ -11378,12 +11378,10 @@ async function handleAnalyticsFetchUrl(request, env) {
       detectedPixels.push("HubSpot");
     }
 
-    // 3. Payment & Trust Signals
+    // 3. Checkout & Trust Signals (provider-neutral)
     const paymentSignals = [];
-    if (/(js\.stripe\.com|stripe)/i.test(html)) paymentSignals.push("Stripe");
-    if (/(paypal\.com\/sdk\/js|paypal-button|paypal)/i.test(html)) paymentSignals.push("PayPal");
-    if (/(apple-pay|ApplePaySession)/i.test(html)) paymentSignals.push("Apple Pay");
-    if (/(shop-pay|shopify-payment-button)/i.test(html)) paymentSignals.push("Shop Pay");
+    if (/(checkout|\/cart\b|add[- ]to[- ]cart)/i.test(html)) paymentSignals.push("Online Checkout");
+    if (/(buy[- ]now|place[- ]order|secure[- ]checkout)/i.test(html)) paymentSignals.push("Buy / Order Flow");
 
     const hasSsl = targetUrl.protocol === "https:";
     const hasStructuredData = /(schema\.org|application\/ld\+json)/i.test(html);

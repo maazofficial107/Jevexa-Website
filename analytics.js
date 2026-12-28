@@ -3,7 +3,7 @@
  * 100% Real, Data-Driven BI Engine with Multi-Source Ingestion:
  * - File Uploads (CSV / TSV / JSON / XLSX) with smart column auto-detection
  * - Website & Public Google Sheets URL Live Ingestion & Conversion
- * - Deep Website & Store Intelligence Audit (Tech Stack, Ad Pixels, Payment Gateways, Latency, Catalog Extraction)
+ * - Deep Website & Store Intelligence Audit (Tech Stack, Ad Pixels, Checkout Signals, Latency, Catalog Extraction)
  * - Manual Business Metrics Entry (Quick Calculator Mode)
  * - Real Mathematical KPI Engine (MRR, ARR, Margin, CAC, LTV, LTV:CAC, Churn, AOV)
  * - Interactive Multi-Series Time-Series SVG Charts with hover tooltips
@@ -1794,7 +1794,7 @@
                     }
                 }
 
-                // 3. Payment Gateways & Trust Signals
+                // 3. Checkout & Trust Signals
                 if (el.paymentBadges) {
                     const allSignals = [...(d.paymentSignals || []), ...(d.trustSignals || [])];
                     if (allSignals.length > 0) {

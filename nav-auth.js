@@ -282,6 +282,11 @@
 
     function clearAuthStorage() {
         try {
+            // B10: logout / dead session must not leave the previous
+            // account's unbound global mirrors for the next account.
+            localStorage.removeItem('jevexa_timezone_global');
+            localStorage.removeItem('jevexa_appearance_global');
+            localStorage.removeItem('jevexaTheme');
             localStorage.removeItem('jevexa_persisted_session');
             localStorage.removeItem('jevexa_persisted_credits');
             localStorage.removeItem('jevexa_persisted_plan');
@@ -302,6 +307,10 @@
                 }
             }
             document.documentElement.classList.remove('jevexa-authenticated-pending');
+            // Session keys are gone now: re-apply appearance from guest
+            // defaults so the previous account's display prefs leave the DOM.
+            try { document.documentElement.setAttribute('data-jevexa-theme', 'dark'); } catch (_) {}
+            applyAppearancePrefs();
         } catch (_) {}
     }
 
@@ -641,6 +650,16 @@
                 liAccount.dataset.authStateItem = 'logged-in';
                 liAccount.hidden = true;
                 liAccount.innerHTML = '<a href="/" class="nav-link nav-link-cta nav-link-cta-primary">Account &amp; Wallet</a>';
+                const liProfile = document.createElement('li');
+                liProfile.className = 'nav-link-mobile';
+                liProfile.dataset.authStateItem = 'logged-in';
+                liProfile.hidden = true;
+                liProfile.innerHTML = '<a href="/profile" class="nav-link nav-link-cta">Profile</a>';
+                const liSettings = document.createElement('li');
+                liSettings.className = 'nav-link-mobile';
+                liSettings.dataset.authStateItem = 'logged-in';
+                liSettings.hidden = true;
+                liSettings.innerHTML = '<a href="/settings" class="nav-link nav-link-cta">Settings</a>';
                 const liLogout = document.createElement('li');
                 liLogout.className = 'nav-link-mobile';
                 liLogout.dataset.authStateItem = 'logged-in';
@@ -655,7 +674,7 @@
                     void performLogout();
                 });
                 liLogout.appendChild(mobLogoutBtn);
-                navLinks.append(liAccount, liLogout);
+                navLinks.append(liAccount, liProfile, liSettings, liLogout);
             }
         }
     }
@@ -746,6 +765,8 @@
                 </div>
                 <div style="padding:10px 6px 4px;font-size:11px;opacity:.6;text-transform:uppercase;letter-spacing:.08em;">Account</div>
                 <a href="/" role="menuitem" class="jevexa-account-menu-item">🏠 Studio &amp; Wallet</a>
+                <a href="/profile" role="menuitem" class="jevexa-account-menu-item">👤 Profile</a>
+                <a href="/settings" role="menuitem" class="jevexa-account-menu-item">⚙️ Settings</a>
                 <a href="/pricing" role="menuitem" class="jevexa-account-menu-item">⚡ Plans &amp; Credits</a>
                 <button type="button" role="menuitem" data-account-action="manage-billing" class="jevexa-account-menu-item">💳 Manage Subscription</button>
                 <div style="height:1px;background:rgba(255,255,255,.08);margin:8px 0;"></div>
@@ -985,16 +1006,41 @@
         try { sessionStorage.removeItem(RETURN_TO_KEY); } catch (_) {}
     }
 
+    // The app shell (index.html, served at every overlay deep link) owns
+    // its account UI via script.js. nav-auth must never render its
+    // standalone account menu / mobile drawer / telemetry there: the two
+    // renderers clobber #jevexaAccountUI and double-bind the drawer.
+    // r110 root cause: index.html never loaded nav-auth.js at all, so this
+    // deep-link handling never ran on the shell and /settings showed the
+    // homepage. script.js now opens the overlay itself; this stays as a
+    // shell-safe fallback if the tag is ever added to the shell.
+    function isAppShell() {
+        return Boolean(document.getElementById('loginModal')
+            && document.querySelector('[data-account-drawer-action]'));
+    }
+
     function openOverlayView(view, deepPath) {
         let attempts = 0;
+        let openedOnce = false;
         const tryOpen = () => {
             attempts += 1;
             const backdrop = document.getElementById('jevexaAccountBackdrop');
-            if (backdrop && backdrop.style.display === 'flex') return; // open
+            if (backdrop && backdrop.style.display === 'flex') {
+                openedOnce = true;
+                return; // open; never reopen after the user closes it
+            }
+            if (openedOnce) return;
+            // User navigated away from the deep link: stop retrying.
+            const nowPath = (location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+            if (deepPath && nowPath !== deepPath) return;
             const loginModal = document.getElementById('loginModal');
-            if (loginModal && loginModal.classList.contains('open')) {
-                // Shell decided sign-in is required after all: keep the
-                // return target so post-login lands back here.
+            if (loginModal && loginModal.classList.contains('open')
+                && !getSessionHint().signedIn) {
+                // Genuinely signed out: keep the return target so
+                // post-login lands back here. A signed-in hint means the
+                // login modal was opened prematurely (shell session not
+                // restored yet) — keep retrying instead of aborting,
+                // which was the r110 mobile /settings failure mode.
                 rememberReturnPath(deepPath);
                 watchForSignInReturn();
                 return;
@@ -1016,7 +1062,10 @@
                     window.dispatchEvent(new CustomEvent('jevexa:open-overlay', { detail: { view } }));
                 } catch (_) {}
             }
-            if (attempts < 24) window.setTimeout(tryOpen, 250);
+            const after = document.getElementById('jevexaAccountBackdrop');
+            if (after && after.style.display === 'flex') { openedOnce = true; return; }
+            // 15s window: slow mobile session restore must not expire.
+            if (attempts < 60) window.setTimeout(tryOpen, 250);
         };
         tryOpen();
     }
@@ -1038,8 +1087,15 @@
                 window.clearInterval(timer);
                 signInWatchStarted = false;
                 clearReturnPath();
-                if ((location.pathname || '/').toLowerCase().replace(/\/+$/, '') !== target) {
+                const nowPath = (location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+                if (nowPath !== target) {
                     window.location.assign(target);
+                } else {
+                    // Already on the deep-link URL (premature login modal
+                    // case): open the overlay here instead of stranding
+                    // the user on the homepage.
+                    const view = overlayViewForPath(target);
+                    if (view && view !== 'home') openOverlayView(view, target);
                 }
             }
         }, 1000);
@@ -1047,7 +1103,10 @@
 
     function handleOverlayDeepLink() {
         if (deepLinkHandled) return;
+        // script.js (shell owner) may already have handled this deep link.
+        if (window.__JEVEXA_DEEP_LINK_HANDLED) { deepLinkHandled = true; return; }
         deepLinkHandled = true;
+        window.__JEVEXA_DEEP_LINK_HANDLED = true;
         const path = (location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
         // Login/signup may carry ?next=<overlay path>: stash it (allowlist
         // only) and watch for the sign-in to complete in this tab.
@@ -1087,6 +1146,12 @@
 
     function init() {
         applyAppearancePrefs();
+        if (isAppShell()) {
+            // Shell: script.js owns account UI, drawer, wallet and
+            // telemetry. Only the deep-link fallback runs here.
+            handleOverlayDeepLink();
+            return;
+        }
         initMobileNav();
         document.querySelectorAll('.footer a[href]').forEach(link => {
             if (link.origin === location.origin && link.pathname === location.pathname && !link.hash) {
@@ -1121,6 +1186,7 @@
             if (hint.signedIn && plan) dispatchPlanResolved(plan, hint.userId);
             return;
         }
+        if (isAppShell()) return; // script.js owns shell auth UI/state
         authRevision++;
         if (balanceAbortController) { try { balanceAbortController.abort(); } catch (_) {} }
         if (!event.key || event.key === 'jevexa_persisted_session' || event.key === 'jevexa_persisted_credits' || (event.key.startsWith('sb-') && event.key.endsWith('-auth-token'))) {
@@ -1158,6 +1224,7 @@
 
     window.JEVEXA_NAV_AUTH = {
         refresh: () => {
+            if (isAppShell()) return;
             const sessionInfo = readAuthSessionFromStorage();
             renderStandaloneNavAuth(sessionInfo);
             if (sessionInfo) void syncLiveWalletBalance(sessionInfo);

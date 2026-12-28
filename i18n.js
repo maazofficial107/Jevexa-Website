@@ -38,6 +38,19 @@
   var applying = false;
   var observer = null;
   var loadPromises = {};
+  var requestSeq = 0; // latest setLanguage call wins; older ones are superseded
+  // Dictionary/RTL asset version follows this script's own ?v= (the HTML
+  // asset version), so a version bump can never leave dictionaries pinned
+  // to a stale immutable-cached file from a previous release (r110 fix:
+  // hardcoded r109 URL + immutable cache = partial/stale language).
+  var ASSET_VERSION = (function () {
+    try {
+      var src = (document.currentScript && document.currentScript.src) || "";
+      var match = /[?&]v=([^&#]+)/.exec(src);
+      if (match) return decodeURIComponent(match[1]);
+    } catch (e) { /* fall through */ }
+    return "r110-20261229";
+  })();
 
   function normalize(code) {
     var val = String(code || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -166,7 +179,7 @@
     var link = document.createElement("link");
     link.id = "jevexa-i18n-rtl-css";
     link.rel = "stylesheet";
-    link.href = "/assets/i18n-rtl.min.css?v=r109-20261228";
+    link.href = "/assets/i18n-rtl.min.css?v=" + encodeURIComponent(ASSET_VERSION);
     document.head.appendChild(link);
   }
 
@@ -181,22 +194,69 @@
     document.head.appendChild(link);
   }
 
+  function validDictionary(d) {
+    return Boolean(d && typeof d === "object" && Object.keys(d).length > 0);
+  }
+
+  // One load attempt. A bad response can be immutable-cached for a year
+  // (/assets/js/*), so the retry uses a cache-busting URL. Any failure
+  // clears the cached promise: previously an onload-without-dictionary
+  // rejection was cached forever and every retry instantly re-failed
+  // (r110 root cause of the false "language could not load" toast).
+  function loadDictionaryAttempt(code, attempt) {
+    var meta = REGISTRY[code];
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      var bust = attempt > 0 ? "&retry=" + attempt + "-" + Date.now() : "";
+      script.src = "/assets/js/" + meta.file + ".min.js?v=" + encodeURIComponent(ASSET_VERSION) + bust;
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error("Dictionary timed out for " + code));
+      }, 12000);
+      function cleanup() {
+        clearTimeout(timer);
+        script.onload = null;
+        script.onerror = null;
+        if (script.parentNode) script.parentNode.removeChild(script);
+        else if (script.remove) script.remove();
+      }
+      script.onload = function () {
+        if (settled) return;
+        settled = true;
+        var d = window.JEVEXA_I18N_LOCALES && window.JEVEXA_I18N_LOCALES[code];
+        cleanup();
+        if (validDictionary(d)) resolve(d);
+        else reject(new Error("Dictionary missing for " + code));
+      };
+      script.onerror = function () {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error("Dictionary failed to load for " + code));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
   function loadDictionary(code) {
     var meta = REGISTRY[code];
     if (!meta.file) return Promise.resolve(null);
     var existing = window.JEVEXA_I18N_LOCALES && window.JEVEXA_I18N_LOCALES[code];
-    if (existing) return Promise.resolve(existing);
+    if (validDictionary(existing)) return Promise.resolve(existing);
     if (loadPromises[code]) return loadPromises[code];
-    loadPromises[code] = new Promise(function (resolve, reject) {
-      var script = document.createElement("script");
-      script.src = "/assets/js/" + meta.file + ".min.js?v=r109-20261228";
-      script.onload = function () {
-        var d = window.JEVEXA_I18N_LOCALES && window.JEVEXA_I18N_LOCALES[code];
-        if (d) resolve(d); else reject(new Error("Dictionary missing for " + code));
-      };
-      script.onerror = function () { delete loadPromises[code]; reject(new Error("Dictionary failed to load for " + code)); };
-      document.head.appendChild(script);
-    });
+    loadPromises[code] = loadDictionaryAttempt(code, 0)
+      .catch(function () { return loadDictionaryAttempt(code, 1); })
+      .then(function (d) {
+        if (!validDictionary(d)) throw new Error("Dictionary missing for " + code);
+        return d;
+      })
+      .catch(function (err) {
+        delete loadPromises[code]; // never cache a failure; retry stays possible
+        throw err;
+      });
     return loadPromises[code];
   }
 
@@ -228,23 +288,51 @@
     var opts = options || {};
     var normalized = normalize(code);
     if (!normalized) return Promise.resolve({ ok: false, error: "Unsupported language", preference: preference, active: active });
+    var seq = ++requestSeq;
+    var previousPreference = preference;
+    var previousActive = active;
+    var previousDict = dict;
     preference = normalized;
     var resolved = normalized === "auto" ? resolveAuto() : normalized;
-    if (opts.persist !== false) {
-      try { localStorage.setItem(STORAGE_KEY, normalized); } catch (e) { /* private mode */ }
-    }
     return loadDictionary(resolved).then(function (d) {
-      active = resolved;
-      dict = d;
-      compilePatterns(d);
-      render();
+      if (seq !== requestSeq) {
+        // A newer choice superseded this one while loading: do not apply
+        // out of order, and do not report a false failure to the caller.
+        return { ok: true, superseded: true, preference: preference, active: active };
+      }
+      try {
+        active = resolved;
+        dict = d;
+        compilePatterns(d);
+        render();
+      } catch (renderError) {
+        // Roll back fully: a half-applied language with a failure toast
+        // (owner screenshot r110) must never be the end state.
+        active = previousActive;
+        dict = previousDict;
+        compilePatterns(previousDict);
+        try { render(); } catch (e) { /* previous render already in place */ }
+        throw renderError;
+      }
       startObserver();
+      // Persist only after the language really loaded and rendered, so a
+      // failed load never leaves storage claiming a language that is not
+      // active (which also blocked the account-sync retry).
+      if (opts.persist !== false) {
+        try { localStorage.setItem(STORAGE_KEY, normalized); } catch (e) { /* private mode */ }
+      }
       window.dispatchEvent(new CustomEvent("jevexa-language-changed", {
         detail: { preference: preference, language: active, dir: REGISTRY[active].dir }
       }));
       return { ok: true, preference: preference, active: active };
     }).catch(function (err) {
-      // Honest fallback: stay on previous language, report failure, never fake success.
+      if (seq !== requestSeq) {
+        return { ok: true, superseded: true, preference: preference, active: active };
+      }
+      // Honest fallback: stay on previous language, report failure, never
+      // fake success. Boot restore (persist:false) keeps the stored
+      // preference so a later online retry/account sync can still apply it.
+      if (opts.persist !== false) preference = previousPreference;
       return { ok: false, error: String(err && err.message || err), preference: preference, active: active };
     });
   }

@@ -17,3 +17,30 @@ html[lang="ar"] body { font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, san
 html[lang="hi"] body { font-family: "Noto Sans Devanagari", "Segoe UI", sans-serif; }
 html[dir="rtl"] .skip-link { left: auto; right: -9999px; }
 html[dir="rtl"] .skip-link:focus { right: 16px; left: auto; }
+
+/* ===== r110: bidi isolation for mixed translated/untranslated content =====
+   Root cause of ".One Credit Wallet" + periods at line starts: the engine
+   translates per text node, so a split sentence can render as English runs
+   inside an RTL paragraph; the bidi algorithm then orders those runs
+   right-to-left and trailing punctuation jumps to the visual line start.
+   unicode-bidi:plaintext gives each text block a base direction from its
+   own first strong character: a translated Urdu block is RTL, an
+   as-yet-untranslated English block stays clean LTR (never scrambled),
+   and an Urdu fragment inside an English sentence keeps its logical
+   position. Selectors are :where()-wrapped (zero specificity) so existing
+   centred-heading class rules still win. text-align:start follows that direction (dir="auto" blocks
+   on the homepage) instead of forcing everything right. */
+:where(html[dir="rtl"]) :where(p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, td, th, label, summary) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+/* Inline fragments (spans/links/buttons) are isolated so a translated
+   fragment cannot reorder its English neighbours, and vice versa. */
+:where(html[dir="rtl"]) :where(a, button) { unicode-bidi: isolate; }
+:where(html[dir="rtl"]) :where(p, h1, h2, h3, h4, h5, h6, li) :where(span, strong, em, small) { unicode-bidi: isolate; }
+/* Explicit LTR islands: brand, email, URLs, prices, numbers, handles. */
+html[dir="rtl"] :where([dir="ltr"], bdi, .stat-number, .tool-card-num) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html[dir="rtl"] a[href^="mailto:"], html[dir="rtl"] a[href^="http"] { unicode-bidi: isolate; }

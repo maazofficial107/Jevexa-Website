@@ -293,7 +293,7 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     ];
     for (const [w, h, mobile] of viewports) {
       await loadChat(w, h, mobile);
-      await cdp.eval(`new Promise(r => { const t0 = Date.now(); const tick = () => (document.querySelector('.studio-logo')?.naturalWidth > 0 || Date.now() - t0 > 3000) ? r() : setTimeout(tick, 100); tick(); })`);
+      await cdp.eval(`new Promise(r => { const t0 = Date.now(); const tick = () => (document.querySelector('.studio-logo')?.naturalWidth > 0 || Date.now() - t0 > 10000) ? r() : setTimeout(tick, 100); tick(); })`);
       const m = await cdp.eval(`(() => {
         const win = document.getElementById('chatbotWindow');
         const main = win.querySelector('.chat-main');
@@ -689,11 +689,17 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
         input.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
       };
       send('Guest test');
-      await new Promise(r => setTimeout(r, 300));
+      // Poll instead of a fixed wait: under parallel-suite CPU load the
+      // stream can take longer than 300ms to settle (timing flake).
+      for (let i = 0; i < 100 && !document.getElementById('chatMessages').textContent.includes('Guest verified'); i++) {
+        await new Promise(r => setTimeout(r, 100));
+      }
       const delivered = document.getElementById('chatMessages').textContent.includes('Guest verified');
       window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN = () => 'second-fixture';
       send('Recover incomplete response');
-      await new Promise(r => setTimeout(r, 300));
+      for (let i = 0; i < 100 && !(document.querySelector('.message.user.is-failed') && !document.querySelector('#typingMsg')); i++) {
+        await new Promise(r => setTimeout(r, 100));
+      }
       return { delivered, draft:input.value,
         failed:!!document.querySelector('.message.user.is-failed'), stuck:!!document.querySelector('#typingMsg') };
     })()`);

@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r101-20261228&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r101-20261228&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r102-20261228&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r102-20261228&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r101-20261228';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r102-20261228';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -3049,7 +3049,7 @@ function avatarInnerHtml(user) {
         ? `<img src="${escapeHtml(url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`
         : '');
 }
-async function processProfileDpFile(file) {
+async function loadProfileDpSource(file) {
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
     if (!file || !allowed.includes(file.type)) {
         throw new Error('Please choose a JPG, PNG or WebP image.');
@@ -3071,9 +3071,15 @@ async function processProfileDpFile(file) {
     const srcW = source.width || source.naturalWidth;
     const srcH = source.height || source.naturalHeight;
     if (!srcW || !srcH) throw new Error('That image could not be read. Please try another image.');
-    const side = Math.min(srcW, srcH);
-    const sx = Math.floor((srcW - side) / 2);
-    const sy = Math.floor((srcH - side) / 2);
+    return { source, srcW, srcH };
+}
+/* Crop transform: zoom>=1, offsetX/offsetY in [-1,1] of the spare room. */
+function cropProfileDpToDataUrl({ source, srcW, srcH }, { zoom = 1, offsetX = 0, offsetY = 0 } = {}) {
+    const side = Math.min(srcW, srcH) / Math.max(1, Math.min(3, zoom));
+    const maxX = Math.max(0, (srcW - side) / 2);
+    const maxY = Math.max(0, (srcH - side) / 2);
+    const sx = Math.min(srcW - side, Math.max(0, maxX + offsetX * maxX));
+    const sy = Math.min(srcH - side, Math.max(0, maxY + offsetY * maxY));
     for (const size of [512, 384, 256]) {
         const canvas = document.createElement('canvas');
         canvas.width = size;
@@ -3087,7 +3093,124 @@ async function processProfileDpFile(file) {
             if (dataUrl.length <= 150000) return dataUrl;
         }
     }
-    throw new Error('That image is too detailed to save as a DP. Please try a smaller image.');
+    throw new Error('That image is too detailed to save as a profile picture. Please try a smaller image.');
+}
+async function processProfileDpFile(file) {
+    return cropProfileDpToDataUrl(await loadProfileDpSource(file));
+}
+/* Standard profile-picture crop dialog (GitHub-style): circular preview,
+   drag to position, zoom slider, Cancel / Set profile picture. */
+function openProfileDpCropDialog(file) {
+    return new Promise(async (resolve) => {
+        let loaded;
+        try { loaded = await loadProfileDpSource(file); }
+        catch (error) { resolve({ error }); return; }
+        const { source, srcW, srcH } = loaded;
+        const previewUrl = (() => {
+            try { return cropProfileDpToDataUrl(loaded, { zoom: 1 }); } catch (_) { return ''; }
+        })();
+        document.getElementById('jevexaDpCropDialog')?.remove();
+        const dialog = document.createElement('div');
+        dialog.id = 'jevexaDpCropDialog';
+        dialog.className = 'jvp-crop-backdrop';
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.setAttribute('aria-label', 'Crop profile picture');
+        const aspect = srcW / srcH;
+        dialog.innerHTML = `
+          <section class="jvp-crop-card">
+            <div class="jvp-head"><h3>Crop profile picture</h3>
+              <button type="button" class="jvp-close" data-crop-cancel aria-label="Cancel cropping">&times;</button></div>
+            <p class="jvp-crop-hint">Drag the photo to position it, then set your profile picture.</p>
+            <div class="jvp-crop-stage" id="jvpCropStage" tabindex="0" aria-label="Drag to position photo">
+              <img id="jvpCropImg" alt="" draggable="false">
+              <div class="jvp-crop-ring" aria-hidden="true"></div>
+            </div>
+            <label class="jvp-crop-zoom">Zoom
+              <input type="range" id="jvpCropZoom" min="1" max="3" step="0.01" value="1" aria-label="Zoom">
+            </label>
+            <p class="jvp-edit-error" id="jvpCropError" role="alert" hidden></p>
+            <div class="jvp-actions">
+              <button type="button" class="jvp-secondary" data-crop-cancel>Cancel</button>
+              <button type="button" class="jvp-primary" id="jvpCropSet">Set profile picture</button>
+            </div>
+          </section>`;
+        document.body.appendChild(dialog);
+        const stage = dialog.querySelector('#jvpCropStage');
+        const img = dialog.querySelector('#jvpCropImg');
+        const zoomInput = dialog.querySelector('#jvpCropZoom');
+        const state = { zoom: 1, offsetX: 0, offsetY: 0 };
+        const objectUrl = URL.createObjectURL(file);
+        img.src = objectUrl;
+        const layout = () => {
+            const box = stage.clientWidth || 260;
+            const base = aspect >= 1 ? { w: box * aspect, h: box } : { w: box, h: box / aspect };
+            const w = base.w * state.zoom;
+            const h = base.h * state.zoom;
+            const maxX = Math.max(0, (w - box) / 2);
+            const maxY = Math.max(0, (h - box) / 2);
+            img.style.width = `${w}px`;
+            img.style.height = `${h}px`;
+            img.style.transform = `translate(calc(-50% + ${state.offsetX * maxX}px), calc(-50% + ${state.offsetY * maxY}px))`;
+        };
+        img.onload = layout;
+        requestAnimationFrame(layout);
+        zoomInput.addEventListener('input', () => { state.zoom = Number(zoomInput.value) || 1; layout(); });
+        let drag = null;
+        stage.addEventListener('pointerdown', event => {
+            drag = { x: event.clientX, y: event.clientY, ox: state.offsetX, oy: state.offsetY };
+            stage.setPointerCapture?.(event.pointerId);
+        });
+        stage.addEventListener('pointermove', event => {
+            if (!drag) return;
+            const box = stage.clientWidth || 260;
+            const spareX = Math.max(1, (img.clientWidth - box) / 2);
+            const spareY = Math.max(1, (img.clientHeight - box) / 2);
+            state.offsetX = Math.max(-1, Math.min(1, drag.ox + (event.clientX - drag.x) / spareX));
+            state.offsetY = Math.max(-1, Math.min(1, drag.oy + (event.clientY - drag.y) / spareY));
+            layout();
+        });
+        const endDrag = () => { drag = null; };
+        stage.addEventListener('pointerup', endDrag);
+        stage.addEventListener('pointercancel', endDrag);
+        stage.addEventListener('keydown', event => {
+            const step = 0.08;
+            if (event.key === 'ArrowLeft') state.offsetX = Math.max(-1, state.offsetX - step);
+            else if (event.key === 'ArrowRight') state.offsetX = Math.min(1, state.offsetX + step);
+            else if (event.key === 'ArrowUp') state.offsetY = Math.max(-1, state.offsetY - step);
+            else if (event.key === 'ArrowDown') state.offsetY = Math.min(1, state.offsetY + step);
+            else return;
+            event.preventDefault();
+            layout();
+        });
+        const close = result => {
+            URL.revokeObjectURL(objectUrl);
+            dialog.remove();
+            document.removeEventListener('keydown', onKey, true);
+            resolve(result);
+        };
+        const onKey = event => { if (event.key === 'Escape') { event.stopPropagation(); close(null); } };
+        document.addEventListener('keydown', onKey, true);
+        dialog.querySelectorAll('[data-crop-cancel]').forEach(btn =>
+            btn.addEventListener('click', () => close(null)));
+        dialog.addEventListener('click', event => { if (event.target === dialog) close(null); });
+        dialog.querySelector('#jvpCropSet').addEventListener('click', event => {
+            const btn = event.currentTarget;
+            btn.disabled = true;
+            btn.textContent = 'Setting…';
+            try {
+                const dataUrl = cropProfileDpToDataUrl(loaded, state);
+                close({ dataUrl });
+            } catch (error) {
+                const node = dialog.querySelector('#jvpCropError');
+                if (node) { node.textContent = error?.message || 'That image could not be used.'; node.hidden = false; }
+                btn.disabled = false;
+                btn.textContent = 'Set profile picture';
+            }
+        });
+        dialog.querySelector('#jvpCropSet')?.focus({ preventScroll: true });
+        void previewUrl;
+    });
 }
 const JEVEXA_PROFILE_LANGUAGES = [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']];
 const JEVEXA_PROFILE_TIMEZONES = ['Asia/Karachi','Asia/Dubai','Asia/Kolkata','Asia/Dhaka','Europe/London','Europe/Berlin','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','Australia/Sydney','UTC'];
@@ -3111,12 +3234,21 @@ function profileEditorHtml(user, { showCancel = false } = {}) {
     return `
     <form id="profileEditForm" class="jvp-edit-form" novalidate>
       <div class="jvp-dp-row">
-        <div id="profileDpPreview" class="jvp-avatar jvp-avatar-lg">${avatarInnerHtml(user)}</div>
-        <div class="jvp-dp-actions">
-          <button type="button" id="profileDpChange" class="jvp-secondary">Change DP</button>
-          <button type="button" id="profileDpRemove" class="jvp-signout" ${hasDp ? '' : 'hidden'}>Remove DP</button>
+        <div class="jvp-dp-wrap">
+          <button type="button" id="profileDpButton" class="jvp-dp-button" aria-haspopup="menu" aria-expanded="false" aria-label="Edit profile picture">
+            <span id="profileDpPreview" class="jvp-avatar jvp-avatar-lg">${avatarInnerHtml(user)}</span>
+            <span class="jvp-dp-overlay" aria-hidden="true">Edit</span>
+            <span class="jvp-dp-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.4"/></svg></span>
+          </button>
+          <div id="profileDpMenu" class="jvp-dp-menu" role="menu" aria-label="Profile picture" hidden>
+            <button type="button" role="menuitem" id="profileDpUpload">Upload a photo…</button>
+            <button type="button" role="menuitem" id="profileDpRemove" class="is-danger" ${hasDp ? '' : 'hidden'}>Remove photo</button>
+          </div>
           <input type="file" id="profileDpInput" accept="image/jpeg,image/png,image/webp" hidden>
-          <p class="jvp-dp-hint">JPG, PNG or WebP, up to 5 MB. Square crop and resize happen automatically.</p>
+        </div>
+        <div class="jvp-dp-actions">
+          <p class="jvp-dp-title">Profile picture</p>
+          <p class="jvp-dp-hint">Click your photo to upload or remove it. JPG, PNG or WebP, up to 5 MB — you can crop and zoom before saving.</p>
         </div>
       </div>
       <label>Full name<input id="profileEditName" name="full_name" value="${escapeHtml(getUserName(user))}" minlength="2" maxlength="80" required autocomplete="name"></label>
@@ -3140,6 +3272,8 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
     const preview = form.querySelector('#profileDpPreview');
     const input = form.querySelector('#profileDpInput');
     const removeBtn = form.querySelector('#profileDpRemove');
+    const dpButton = form.querySelector('#profileDpButton');
+    const dpMenu = form.querySelector('#profileDpMenu');
     const errorNode = form.querySelector('#profileEditError');
     const showError = message => {
         if (errorNode) { errorNode.textContent = message || ''; errorNode.hidden = !message; }
@@ -3152,24 +3286,55 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
             ? `<img src="${escapeHtml(url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '');
         if (removeBtn) removeBtn.hidden = !url;
     };
-    form.querySelector('#profileDpChange')?.addEventListener('click', () => input?.click());
+    const closeDpMenu = () => {
+        if (dpMenu) dpMenu.hidden = true;
+        dpButton?.setAttribute('aria-expanded', 'false');
+    };
+    dpButton?.addEventListener('click', event => {
+        event.stopPropagation();
+        const open = dpMenu ? dpMenu.hidden : false;
+        if (dpMenu) dpMenu.hidden = !open;
+        dpButton.setAttribute('aria-expanded', String(open));
+        if (open) dpMenu?.querySelector('#profileDpUpload')?.focus({ preventScroll: true });
+    });
+    document.addEventListener('click', event => {
+        if (dpMenu && !dpMenu.hidden && !form.contains(event.target)) closeDpMenu();
+    });
+    form.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && dpMenu && !dpMenu.hidden) { closeDpMenu(); dpButton?.focus({ preventScroll: true }); }
+    });
+    const handleDpFile = async file => {
+        if (!file) return;
+        showError('');
+        const result = await openProfileDpCropDialog(file);
+        if (!result) return;
+        if (result.error) { showError(result.error?.message || 'That image could not be used as a profile picture.'); return; }
+        pendingAvatar = result.dataUrl;
+        setPreview(pendingAvatar);
+        showToast('Profile picture ready — press Save profile to apply it everywhere.');
+    };
+    form.querySelector('#profileDpUpload')?.addEventListener('click', () => { closeDpMenu(); input?.click(); });
     input?.addEventListener('change', async () => {
         const file = input.files?.[0];
         input.value = '';
-        if (!file) return;
-        showError('');
-        try {
-            pendingAvatar = await processProfileDpFile(file);
-            setPreview(pendingAvatar);
-            showToast('DP ready — press Save profile to apply it everywhere.');
-        } catch (error) {
-            showError(error?.message || 'That image could not be used as a DP.');
-        }
+        await handleDpFile(file);
+    });
+    dpButton?.addEventListener('dragover', event => { event.preventDefault(); dpButton.classList.add('is-dragover'); });
+    dpButton?.addEventListener('dragleave', () => dpButton.classList.remove('is-dragover'));
+    dpButton?.addEventListener('drop', async event => {
+        event.preventDefault();
+        dpButton.classList.remove('is-dragover');
+        await handleDpFile(event.dataTransfer?.files?.[0]);
+    });
+    form.addEventListener('paste', async event => {
+        const file = [...(event.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+        if (file) { event.preventDefault(); await handleDpFile(file); }
     });
     removeBtn?.addEventListener('click', () => {
+        closeDpMenu();
         pendingAvatar = '';
         setPreview('');
-        showToast('DP will be removed when you save.');
+        showToast('Profile picture will be removed when you save.');
     });
     form.querySelector('#profileEditCancel')?.addEventListener('click', () => onCancel?.());
     form.addEventListener('submit', async event => {
@@ -3242,7 +3407,12 @@ function removeUserAccountUI() {
     document.getElementById('jevexaAccountUI')?.remove();
     document.getElementById('navLogoutBtn')?.remove();
     document.getElementById('jevexaProfilePanel')?.remove();
-    document.getElementById('jevexaAccountBackdrop')?.remove();
+    // Keep an open Profile/Settings overlay alive when the header account
+    // UI re-renders (e.g. after saving profile inside Settings).
+    const accountBackdrop = document.getElementById('jevexaAccountBackdrop');
+    if (accountBackdrop && !accountBackdrop.querySelector('#settingsPanel, .jvp-card')) {
+        accountBackdrop.remove();
+    }
 }
 
 function closeAccountDropdownMenu(restoreFocus = false) {
@@ -3260,6 +3430,7 @@ function closeAccountDropdownMenu(restoreFocus = false) {
 
 function renderUserAccount(user) {
     if (!user) return;
+    applyJevexaDisplayPrefs(user);
 
     removeUserAccountUI();
 
@@ -3625,7 +3796,7 @@ function openProfileView(user) {
             onSaved: updatedUser => openProfileView(updatedUser),
             onCancel: () => openProfileView(user)
         });
-        card.querySelector('#profileDpChange')?.focus({ preventScroll: true });
+        card.querySelector('#profileDpButton')?.focus({ preventScroll: true });
     });
     window.JEVEXA_SAFE_INTERACTION.bind(backdrop.querySelector('#profileManageButton'), 'click', async () => {
         await openPolarBillingPortal();
@@ -3635,6 +3806,19 @@ function openProfileView(user) {
         await logoutUser({ scope: 'local' });
     });
 }
+
+function applyJevexaDisplayPrefs(user) {
+    try {
+        const key = user?.id ? `jevexa_${user.id}_` : 'jevexa_guest_';
+        const fontSize = localStorage.getItem(key + 'font_size') || 'default';
+        const scale = { small: '15px', default: '', large: '17.5px', xlarge: '19px' }[fontSize] ?? '';
+        document.documentElement.style.fontSize = scale;
+        document.documentElement.dataset.jevexaFontSize = fontSize;
+        document.documentElement.classList.toggle('jevexa-high-contrast',
+            localStorage.getItem(key + 'high_contrast') === 'true');
+    } catch (_) {}
+}
+window.JEVEXA_APPLY_DISPLAY_PREFS = applyJevexaDisplayPrefs;
 
 function openSettingsView(user) {
     if (!user) {
@@ -3650,8 +3834,10 @@ function openSettingsView(user) {
         ['account', navIcon('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.4 3.6-5 7-5s6.2 1.6 7 5"/>'), 'Account'],
         ['personalization', navIcon('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), 'Personalization & AI'],
         ['security', navIcon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), 'Security'],
+        ['notifications', navIcon('<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15L6 16z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>'), 'Notifications'],
         ['appearance', navIcon('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/>'), 'Appearance'],
-        ['credits', navIcon('<path d="M13.2 2.5 5 13.2h5.6L9.3 21.5 18 10.4h-5.7L13.2 2.5z"/>'), 'Credits & Usage'],
+        ['credits', navIcon('<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18"/>'), 'Billing & Credits'],
+        ['privacy', navIcon('<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/>'), 'Privacy & Data'],
         ['support', navIcon('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.3 2.3c-.7.3-.9.9-.9 1.7"/><path d="M12 17h.01"/>'), 'Help & Support']
     ];
 
@@ -3660,6 +3846,11 @@ function openSettingsView(user) {
       <section id="settingsPanel" class="flagship-settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <aside>
           <div class="settings-brand"><strong>Settings</strong></div>
+          <div class="settings-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+            <input type="search" id="settingsSearch" placeholder="Search settings" aria-label="Search settings" autocomplete="off">
+          </div>
+          <div id="settingsSearchResults" class="settings-search-results" role="listbox" aria-label="Settings search results" hidden></div>
           <nav id="settingsNav" aria-label="Settings sections">
             ${sections.map(([id, icon, title], i) => `
               <button type="button" class="jevexa-settings-nav ${i === 0 ? 'active' : ''}" data-settings-section="${id}" aria-current="${i === 0 ? 'page' : 'false'}">
@@ -3741,7 +3932,7 @@ function openSettingsView(user) {
         button.classList.toggle('active', active);
         button.setAttribute('aria-current', active ? 'page' : 'false');
       });
-      const titles = {account:'Account',personalization:'Personalization & AI',security:'Security',appearance:'Appearance',credits:'Credits & Usage',support:'Help & Support'};
+      const titles = {account:'Account',personalization:'Personalization & AI',security:'Security',notifications:'Notifications',appearance:'Appearance',credits:'Billing & Credits',privacy:'Privacy & Data',support:'Help & Support'};
       panel.querySelector('#settingsTitle').textContent = titles[section] || 'Settings';
       const pane = panel.querySelector(':scope > main');
       if (pane) pane.scrollTop = 0;
@@ -3835,7 +4026,13 @@ function openSettingsView(user) {
               <button class="settings-action-btn" type="submit">Update password</button>
             </form>`)}
           ${card('Password recovery','Send a secure password reset link to your account email.',action('Send password reset email','reset-password',true))}
-          ${card('Sessions','Sign out on this device or revoke sessions for this account.',action('Log out all devices','logout-all',true))}`;
+          ${card('Connected account','How you sign in to JEVEXA. Connected providers are managed by your sign-in provider.',`
+            <div class="settings-info-row"><span>Sign-in method</span><strong>${escape((() => { const provider = String(user.app_metadata?.provider || user.identities?.[0]?.provider || 'email'); return provider === 'email' ? 'Email and password' : provider.replace(/\b\w/g, c => c.toUpperCase()); })())}</strong></div>
+            <div class="settings-info-row"><span>Email</span><strong>${escape(email)}</strong></div>
+            <div class="settings-info-row"><span>Email verified</span><strong>${user.email_confirmed_at || user.confirmed_at ? 'Yes' : 'Not confirmed yet'}</strong></div>
+            <div class="settings-info-row"><span>Last sign-in</span><strong>${escape(user.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleString() : '—')}</strong></div>`)}
+          ${card('Sessions','Sign out on this device, or sign out everywhere if you think someone else has access.',`
+            <div class="settings-inline-actions">${action('Log out of this device','logout',true)}${action('Sign out all devices','logout-all',true)}</div>`)}`;
       } else if (section === 'appearance') {
         const theme = stored('theme', localStorage.getItem('jevexaTheme') || 'dark');
         content.innerHTML = `
@@ -3849,6 +4046,12 @@ function openSettingsView(user) {
             <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Calm interface with minimal animation.</small></span><input type="checkbox" id="settingsReduceMotion" ${stored('reduce_motion','false')==='true'?'checked':''}></label>
             <label class="settings-toggle-row"><span><strong>Compact layout</strong><small>Tighter spacing across the studio.</small></span><input type="checkbox" id="settingsCompact" ${stored('compact','false')==='true'?'checked':''}></label>
             <label class="settings-toggle-row"><span><strong>Helpful confirmations</strong><small>Show a message after settings are saved.</small></span><input type="checkbox" id="settingsConfirmations" ${stored('confirmations','true')==='true'?'checked':''}></label>`)}
+          ${card('Accessibility','Make JEVEXA easier to read on this device. Applied immediately.',`
+            <label class="settings-select-row"><span><strong>Font size</strong><small>Text size across JEVEXA.</small></span>
+              <select id="settingsFontSize" aria-label="Font size">
+                ${[['small','Small'],['default','Default'],['large','Large'],['xlarge','Extra large']].map(([v, label]) => `<option value="${v}"${stored('font_size','default')===v?' selected':''}>${label}</option>`).join('')}
+              </select></label>
+            <label class="settings-toggle-row"><span><strong>High contrast</strong><small>Stronger text and border contrast.</small></span><input type="checkbox" id="settingsHighContrast" ${stored('high_contrast','false')==='true'?'checked':''}></label>`)}
           ${card('Reset','Restore appearance and display settings to their defaults.',action('Reset appearance','reset-preferences',true))}`;
       } else if (section === 'credits') {
         const persistedPlan = (() => {
@@ -3872,6 +4075,9 @@ function openSettingsView(user) {
               return upgrade + manage;
             })()}</div>`,'jv-wallet-card')}
           ${card('Boost top-ups','One-time credit packs that never expire while your account is active.',`<a class="settings-secondary-btn" href="/pricing#boost" >See Boost packs</a>`)}
+          ${card('Invoices and cancellation','Invoices, receipts, plan changes and cancellation are handled securely in the billing portal.',`
+            <div class="settings-inline-actions">${action('Open billing portal','manage-billing',true)}<a class="settings-secondary-btn" href="/pricing">Compare plans</a></div>
+            <p class="settings-muted">Cancelling stops renewal; your plan stays active until the end of the paid period.</p>`)}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
         if (window.JEVEXA_CREDITS?.refreshHistory) {
@@ -3879,6 +4085,35 @@ function openSettingsView(user) {
         } else {
           content.querySelector('#settingsTransactions').textContent = 'Transaction history is unavailable right now.';
         }
+      } else if (section === 'notifications') {
+        const notifyToggle = (key, title, desc, fallback) => `
+            <label class="settings-toggle-row"><span><strong>${title}</strong><small>${desc}</small></span><input type="checkbox" data-notify-pref="${key}" ${stored('notify_' + key, fallback)==='true'?'checked':''}></label>`;
+        content.innerHTML = `
+          ${card('Email notifications','Choose which emails JEVEXA may send to ' + escape(email) + '. Saved to your account.',`
+            ${notifyToggle('product_updates','Product updates','New tools, features and important changes.','true')}
+            ${notifyToggle('tips','Tips and guides','Occasional tips to get more from your workspace.','false')}
+            ${notifyToggle('credit_alerts','Credit and usage alerts','When your balance is low or your plan allowance resets.','true')}
+            ${notifyToggle('weekly_summary','Weekly summary','A short weekly recap of your usage.','false')}`)}
+          ${card('Always on','These protect your account and billing, so they cannot be turned off.',`
+            <label class="settings-toggle-row"><span><strong>Security alerts</strong><small>Password changes and sign-in security notices.</small></span><input type="checkbox" checked disabled aria-label="Security alerts always on"></label>
+            <label class="settings-toggle-row"><span><strong>Billing and receipts</strong><small>Payment receipts, renewals and plan changes.</small></span><input type="checkbox" checked disabled aria-label="Billing emails always on"></label>`)}`;
+      } else if (section === 'privacy') {
+        content.innerHTML = `
+          ${card('Your data','Download a copy of your account profile, preferences, notifications and saved memories as JSON.',`
+            <div class="settings-inline-actions">${action('Export my data','download-data',false)}</div>
+            <p class="settings-muted">Chat export lives in chat settings. Credit history is under Billing &amp; Credits.</p>`)}
+          ${card('Browser data','Remove JEVEXA preferences saved in this browser for your account. Your account and credits are not affected.',action('Clear saved preferences','clear-local-data',true))}
+          ${card('Delete account','Deleting your account permanently removes your profile, credits and workspace data. This cannot be undone.',`
+            <form id="settingsDeleteForm" class="settings-form">
+              <label>Type DELETE to confirm<input id="settingsDeleteConfirm" autocomplete="off" placeholder="DELETE" aria-label="Type DELETE to confirm account deletion request"></label>
+              <button class="settings-danger-btn" type="submit" id="settingsDeleteBtn" disabled>Request account deletion</button>
+            </form>
+            <p class="settings-muted">For your safety, deletion is confirmed by support from your account email before anything is removed.</p>`,'settings-danger-zone')}`;
+        const deleteInput = content.querySelector('#settingsDeleteConfirm');
+        const deleteBtn = content.querySelector('#settingsDeleteBtn');
+        deleteInput?.addEventListener('input', () => {
+          if (deleteBtn) deleteBtn.disabled = deleteInput.value.trim() !== 'DELETE';
+        });
       } else if (section === 'support') {
         content.innerHTML = `
           ${card('Contact support','Send a message to the JEVEXA support mailbox.',`
@@ -3888,7 +4123,14 @@ function openSettingsView(user) {
               <button class="settings-action-btn" type="submit">Prepare support email</button>
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
-          ${card('Account data','Download your account profile and browser-saved preferences as JSON. Chat export lives in chat settings.',action('Download account summary','download-data',true))}`;
+          ${card('About JEVEXA','Version and useful links.',`
+            <div class="settings-info-row"><span>Version</span><strong>r102-20261228</strong></div>
+            <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
+            <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
+          ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
+            <div class="settings-info-row"><span>Close dialog or menu</span><strong>Esc</strong></div>
+            <div class="settings-info-row"><span>Send chat message</span><strong>Enter</strong></div>
+            <div class="settings-info-row"><span>New line in chat</span><strong>Shift + Enter</strong></div>`)}`;
       }
     }
 
@@ -3933,7 +4175,8 @@ function openSettingsView(user) {
       }
       if (actionName === 'reset-preferences') {
         const confirmationsOn = localStorage.getItem(userKey + 'confirmations') !== 'false';
-        ['compact','confirmations','reduce_motion','theme'].forEach(key => localStorage.removeItem(userKey + key));
+        ['compact','confirmations','reduce_motion','theme','font_size','high_contrast'].forEach(key => localStorage.removeItem(userKey + key));
+        applyJevexaDisplayPrefs(user);
         try {
           const key = `jevexa_${user.id}_chat_settings`;
           const existing = JSON.parse(localStorage.getItem(key) || '{}');
@@ -3949,11 +4192,43 @@ function openSettingsView(user) {
         return;
       }
       if (actionName === 'download-data') {
-        const prefKeys = ['theme','reduce_motion','compact','confirmations','chat_settings'];
-        const payload = { account: { id: user.id, email, name: getUserName(currentUser || user), username: currentUser?.user_metadata?.username || '', bio: currentUser?.user_metadata?.bio || '', created_at: user.created_at }, preferences: Object.fromEntries(prefKeys.filter(key => localStorage.getItem(userKey + key) !== null).map(key => [key, localStorage.getItem(userKey + key)])), exported_at: new Date().toISOString() };
-        const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'}));
-        const a = document.createElement('a'); a.href = url; a.download = 'jevexa-account-data.json'; a.click(); URL.revokeObjectURL(url);
-        showToast('Account summary downloaded.');
+        button.disabled = true;
+        try {
+          const prefKeys = ['theme','reduce_motion','compact','confirmations','font_size','high_contrast',
+            'notify_product_updates','notify_tips','notify_credit_alerts','notify_weekly_summary'];
+          const parseJson = raw => { try { return raw ? JSON.parse(raw) : null; } catch (_) { return raw; } };
+          let wallet = null;
+          try { wallet = (await readCreditWallet(user.id))?.data || null; } catch (_) {}
+          const payload = {
+            account: { id: user.id, email, name: getUserName(currentUser || user),
+              username: currentUser?.user_metadata?.username || '', bio: currentUser?.user_metadata?.bio || '',
+              language: currentUser?.user_metadata?.language || '', timezone: currentUser?.user_metadata?.timezone || '',
+              has_profile_picture: Boolean(getUserAvatarUrl(currentUser || user)), created_at: user.created_at },
+            plan_and_credits: wallet ? { plan: wallet.plan, balance: wallet.balance, monthly_allowance: wallet.monthly_allowance } : null,
+            preferences: Object.fromEntries(prefKeys.filter(key => localStorage.getItem(userKey + key) !== null)
+              .map(key => [key, localStorage.getItem(userKey + key)])),
+            chat_settings: parseJson(localStorage.getItem(userKey + 'chat_settings')),
+            memories: parseJson(localStorage.getItem(userKey + 'memories')) || [],
+            exported_at: new Date().toISOString()
+          };
+          const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'}));
+          const a = document.createElement('a'); a.href = url; a.download = 'jevexa-my-data.json'; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          showToast('Your data export downloaded.');
+        } finally { button.disabled = false; }
+      }
+      if (actionName === 'clear-local-data') {
+        const confirmed = await window.JEVEXA_CONFIRM({
+          title: 'Clear saved preferences?',
+          message: 'Appearance, notification and display preferences saved in this browser will be removed. Your account, plan and credits stay.',
+          confirmText: 'Clear preferences', danger: true, iconClass: 'fa-trash'
+        });
+        if (!confirmed) return;
+        Object.keys(localStorage).filter(k => k.startsWith(userKey)).forEach(k => localStorage.removeItem(k));
+        applyJevexaDisplayPrefs(user);
+        document.documentElement.classList.remove('jevexa-reduce-motion','jevexa-compact');
+        showToast('Saved preferences cleared.');
+        render('privacy');
       }
     });
 
@@ -4000,6 +4275,14 @@ function openSettingsView(user) {
         showToast('Password updated successfully.');
         return;
       }
+      if (event.target.id === 'settingsDeleteForm') {
+        if (panel.querySelector('#settingsDeleteConfirm')?.value.trim() !== 'DELETE') return;
+        const subject = encodeURIComponent('[JEVEXA] Account deletion request');
+        const body = encodeURIComponent(`Please delete my JEVEXA account.\n\nAccount email: ${email}\nAccount ID: ${user.id}\n\nI understand this permanently removes my profile, credits and workspace data.`);
+        window.location.href = `mailto:support@jevexaai.com?subject=${subject}&body=${body}`;
+        showToast('Deletion request prepared in your email app — send it to confirm.');
+        return;
+      }
       if (event.target.id === 'settingsSupportForm') {
         const topic = panel.querySelector('#settingsSupportTopic').value;
         const message = panel.querySelector('#settingsSupportMessage').value.trim();
@@ -4028,9 +4311,87 @@ function openSettingsView(user) {
         document.documentElement.classList.toggle('jevexa-compact', target.checked);
       } else if (target.id === 'settingsConfirmations') {
         localStorage.setItem(userKey + 'confirmations', String(target.checked));
+      } else if (target.id === 'settingsFontSize') {
+        localStorage.setItem(userKey + 'font_size', target.value);
+        applyJevexaDisplayPrefs(user);
+      } else if (target.id === 'settingsHighContrast') {
+        localStorage.setItem(userKey + 'high_contrast', String(target.checked));
+        applyJevexaDisplayPrefs(user);
+      } else if (target.dataset?.notifyPref) {
+        localStorage.setItem(userKey + 'notify_' + target.dataset.notifyPref, String(target.checked));
+        const prefs = {};
+        ['product_updates','tips','credit_alerts','weekly_summary'].forEach(key => {
+          prefs[key] = localStorage.getItem(userKey + 'notify_' + key) === 'true';
+        });
+        supabaseClient?.auth?.updateUser({ data: { ...(currentUser?.user_metadata || user.user_metadata || {}), notification_prefs: prefs } })
+          .then(({ data }) => { if (data?.user) currentUser = data.user; }).catch(() => {});
       }
       if (localStorage.getItem(userKey + 'confirmations') !== 'false') {
         showToast('Setting saved.');
+      }
+    });
+
+    const SETTINGS_SEARCH_INDEX = [
+      ['Profile picture and DP','account','photo dp avatar image upload crop'],
+      ['Full name, username and bio','account','profile name username bio language timezone'],
+      ['Current plan and account status','account','plan member since session'],
+      ['Language, tone and response style','personalization','roman urdu tone behavior custom instructions'],
+      ['Memory','personalization','memories remember'],
+      ['Change password','security','password reset'],
+      ['Connected account and sign-in method','security','google email provider verified login'],
+      ['Sessions and sign out all devices','security','logout devices session'],
+      ['Email notifications','notifications','product updates tips weekly summary credit alerts email'],
+      ['Theme','appearance','dark light system color'],
+      ['Font size and high contrast','appearance','accessibility text size contrast reduce motion compact'],
+      ['Credit balance and usage','credits','credits balance allowance transactions history'],
+      ['Billing, invoices and cancellation','credits','billing portal invoice receipt cancel subscription manage plan boost top up'],
+      ['Export my data','privacy','download data export json privacy'],
+      ['Delete account','privacy','delete account remove danger zone'],
+      ['Contact support','support','help support email bug'],
+      ['About and keyboard shortcuts','support','version shortcuts esc enter']
+    ];
+    const searchInput = panel.querySelector('#settingsSearch');
+    const searchResults = panel.querySelector('#settingsSearchResults');
+    const jumpToSetting = (section, label) => {
+      render(section);
+      if (searchResults) searchResults.hidden = true;
+      if (searchInput) searchInput.value = '';
+      const heading = [...content.querySelectorAll('.settings-card-heading h3')]
+        .find(h => label.toLowerCase().includes(h.textContent.trim().toLowerCase().split(' ')[0]));
+      const cardEl = heading?.closest('.settings-section') || content.querySelector('.settings-section');
+      cardEl?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (cardEl) {
+        cardEl.classList.add('settings-highlight');
+        setTimeout(() => cardEl.classList.remove('settings-highlight'), 1800);
+      }
+    };
+    searchInput?.addEventListener('input', () => {
+      const query = searchInput.value.trim().toLowerCase();
+      if (!query) { searchResults.hidden = true; searchResults.innerHTML = ''; return; }
+      const matches = SETTINGS_SEARCH_INDEX.filter(([label, , keywords]) =>
+        (label + ' ' + keywords).toLowerCase().includes(query)).slice(0, 7);
+      searchResults.innerHTML = matches.length
+        ? matches.map(([label, section]) =>
+            `<button type="button" role="option" data-search-section="${section}" data-search-label="${escape(label)}">${escape(label)}<small>${escape(titlesSafe(section))}</small></button>`).join('')
+        : '<p class="settings-search-empty">No settings found.</p>';
+      searchResults.hidden = false;
+    });
+    function titlesSafe(section) {
+      return {account:'Account',personalization:'Personalization & AI',security:'Security',notifications:'Notifications',appearance:'Appearance',credits:'Billing & Credits',privacy:'Privacy & Data',support:'Help & Support'}[section] || 'Settings';
+    }
+    searchResults?.addEventListener('click', event => {
+      const btn = event.target.closest('[data-search-section]');
+      if (btn) jumpToSetting(btn.dataset.searchSection, btn.dataset.searchLabel || '');
+    });
+    searchInput?.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        searchResults?.querySelector('[data-search-section]')?.click();
+      }
+      if (event.key === 'Escape' && searchInput.value) {
+        event.stopPropagation();
+        searchInput.value = '';
+        searchResults.hidden = true;
       }
     });
 
@@ -6222,7 +6583,7 @@ const JEVEXA_PLANS = {
 })();
 
 /* Profile + Settings only: clean, compact, calm neutral + premium
-   accent layer (r100 V3, owner 2026-12-28: "zyada premium, thoda rang
+   accent layer (r101 standard settings, owner 2026-12-28: "zyada premium, thoda rang
    aur shine"). Blue-to-violet gradient ONLY on small accents (avatar
    ring, plan badge, primary button, selected nav, bolt), soft shine
    and ambient glow; no big gradient blocks, no glass, no
@@ -6424,6 +6785,70 @@ const JEVEXA_PLANS = {
         #settingsPanel.flagship-settings .settings-form>button{justify-self:stretch}
         #settingsPanel.flagship-settings .settings-stats{grid-template-columns:1fr 1fr;gap:16px}
         .jvp-actions .jvp-primary{flex:1 1 100%}
+      }
+
+      /* ---------- Standard settings + professional DP (r101) ---------- */
+      .jvp-dp-wrap{position:relative;flex:0 0 auto}
+      .jvp-dp-button{position:relative;display:block;padding:0;border:0;background:transparent;cursor:pointer;border-radius:50%;font:inherit}
+      .jvp-dp-button .jvp-avatar-lg{display:grid}
+      .jvp-dp-overlay{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;background:rgba(10,10,16,.55);color:#fff;font-size:13px;font-weight:650;opacity:0;transition:opacity .16s ease;pointer-events:none}
+      .jvp-dp-button:hover .jvp-dp-overlay,.jvp-dp-button:focus-visible .jvp-dp-overlay{opacity:1}
+      .jvp-dp-button.is-dragover .jvp-avatar-lg{box-shadow:0 0 0 3px rgba(56,189,248,.8),0 8px 24px -6px rgba(99,102,241,.6)}
+      .jvp-dp-camera{position:absolute;right:-2px;bottom:-2px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#0EA5E9,#8B5CF6);color:#fff;border:2px solid #212121;box-shadow:0 6px 16px -4px rgba(99,102,241,.8);pointer-events:none}
+      .jvp-dp-camera svg{width:15px;height:15px}
+      .jvp-dp-menu{position:absolute;top:calc(100% + 10px);left:0;z-index:40;min-width:210px;padding:6px;border-radius:13px;border:1px solid rgba(148,163,255,.28);background:#26262E;color:#ECECEC;box-shadow:0 22px 52px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+      .jvp-dp-menu button{display:flex;width:100%;align-items:center;gap:9px;padding:10px 12px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;font-size:13.5px;font-weight:550;text-align:left;cursor:pointer}
+      .jvp-dp-menu button:hover,.jvp-dp-menu button:focus-visible{background:rgba(99,102,241,.16)}
+      .jvp-dp-menu button.is-danger{color:#F87171}
+      .jvp-dp-menu button.is-danger:hover{background:rgba(248,113,113,.12)}
+      .jvp-dp-title{margin:0;font-size:14px;font-weight:650}
+      .jvp-dp-actions{display:grid;gap:3px;align-content:center}
+      .jvp-crop-backdrop{position:fixed;inset:0;z-index:100002;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(8,8,12,.72);backdrop-filter:blur(6px)}
+      .jvp-crop-card{width:min(400px,100%);box-sizing:border-box;padding:20px 22px 22px;border-radius:18px;border:1px solid rgba(148,163,255,.25);background:#212121;color:#ECECEC;font-size:14px;box-shadow:0 28px 72px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.09)}
+      .jvp-crop-card h3{margin:0;font-size:16px;font-weight:650}
+      .jvp-crop-hint{margin:8px 0 16px;font-size:12.5px;line-height:1.55;color:#A3A3A3}
+      .jvp-crop-stage{position:relative;width:min(272px,78vw);aspect-ratio:1;margin:0 auto;border-radius:16px;overflow:hidden;background:#171717;cursor:grab;touch-action:none;outline:none}
+      .jvp-crop-stage:active{cursor:grabbing}
+      .jvp-crop-stage:focus-visible{box-shadow:0 0 0 3px rgba(56,189,248,.7)}
+      .jvp-crop-stage img{position:absolute;left:50%;top:50%;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+      .jvp-crop-ring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px rgba(10,10,16,.55),inset 0 0 0 2px rgba(255,255,255,.85);pointer-events:none}
+      .jvp-crop-zoom{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:14px;margin-top:18px;font-size:13px;font-weight:550}
+      .jvp-crop-zoom input[type=range]{width:100%;accent-color:#6366F1;height:32px;cursor:pointer}
+      .jvp-crop-card .jvp-edit-error{margin-top:14px}
+      #settingsPanel.flagship-settings .settings-search{position:relative;margin:0 2px 12px}
+      #settingsPanel.flagship-settings .settings-search svg{position:absolute;left:10px;top:50%;width:16px;height:16px;transform:translateY(-50%);color:#A3A3A3;pointer-events:none}
+      #settingsPanel.flagship-settings .settings-search input{width:100%;box-sizing:border-box;height:36px;padding:0 12px 0 34px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:rgba(255,255,255,.04);color:#ECECEC;font:inherit;font-size:13.5px;outline:none}
+      #settingsPanel.flagship-settings .settings-search input:focus{border-color:rgba(129,140,248,.85);box-shadow:0 0 0 3px rgba(99,102,241,.22)}
+      #settingsPanel.flagship-settings .settings-search-results{display:grid;gap:2px;margin:0 2px 12px;padding:6px;border-radius:12px;border:1px solid rgba(148,163,255,.25);background:#26262E;box-shadow:0 18px 44px rgba(0,0,0,.45)}
+      #settingsPanel.flagship-settings .settings-search-results[hidden]{display:none}
+      #settingsPanel.flagship-settings .settings-search-results button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:#ECECEC;font:inherit;font-size:13px;font-weight:550;text-align:left;cursor:pointer}
+      #settingsPanel.flagship-settings .settings-search-results button:hover{background:rgba(99,102,241,.16)}
+      #settingsPanel.flagship-settings .settings-search-results small{color:#A3A3A3;font-size:11.5px;white-space:nowrap}
+      #settingsPanel.flagship-settings .settings-search-empty{margin:4px 8px;font-size:13px;color:#A3A3A3}
+      #settingsPanel.flagship-settings .settings-section.settings-highlight{border-radius:12px;box-shadow:0 0 0 2px rgba(99,102,241,.55);transition:box-shadow .3s ease}
+      #settingsPanel.flagship-settings .settings-select-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+      #settingsPanel.flagship-settings .settings-select-row>span{display:grid;gap:2px}
+      #settingsPanel.flagship-settings .settings-select-row strong{font-size:13.5px;font-weight:550}
+      #settingsPanel.flagship-settings .settings-select-row small{font-size:12.5px;color:#A3A3A3}
+      #settingsPanel.flagship-settings .settings-select-row select{width:auto;min-width:150px}
+      #settingsPanel.flagship-settings .settings-toggle-row input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed}
+      #settingsPanel.flagship-settings .settings-danger-btn{display:inline-flex;align-items:center;justify-content:center;height:38px;padding:0 16px;border:1px solid rgba(248,113,113,.55);border-radius:11px;background:rgba(248,113,113,.1);color:#FCA5A5;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;justify-self:end}
+      #settingsPanel.flagship-settings .settings-danger-btn:hover:not(:disabled){background:rgba(248,113,113,.18)}
+      #settingsPanel.flagship-settings .settings-danger-btn:disabled{opacity:.45;cursor:not-allowed}
+      #settingsPanel.flagship-settings .settings-danger-zone .settings-card-heading h3::before{background:linear-gradient(180deg,#F87171,#DC2626);box-shadow:0 0 8px rgba(220,38,38,.45)}
+      html.jevexa-high-contrast .jvp-card,html.jevexa-high-contrast #settingsPanel.flagship-settings{border-color:rgba(255,255,255,.55)}
+      html.jevexa-high-contrast #settingsPanel.flagship-settings .settings-muted,html.jevexa-high-contrast #settingsPanel.flagship-settings .settings-card-heading p,html.jevexa-high-contrast .jvp-email,html.jevexa-high-contrast .jvp-row dt{color:#E5E5E5}
+      html.jevexa-high-contrast #settingsPanel.flagship-settings input:not([type=checkbox]),html.jevexa-high-contrast #settingsPanel.flagship-settings select,html.jevexa-high-contrast #settingsPanel.flagship-settings textarea{border-color:rgba(255,255,255,.5)}
+      html[data-jevexa-theme="light"] .jvp-dp-menu,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search-results{background:#FFFFFF;color:#171717;border-color:rgba(99,102,241,.3)}
+      html[data-jevexa-theme="light"] .jvp-dp-camera{border-color:#FFFFFF}
+      html[data-jevexa-theme="light"] .jvp-crop-card{background:#FFFFFF;color:#171717}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search input{background:#FFFFFF;border-color:rgba(0,0,0,.16);color:#171717}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search-results button{color:#171717}
+      @media (max-width:700px){
+        #settingsPanel.flagship-settings .settings-search{margin:0 2px 10px}
+        #settingsPanel.flagship-settings .settings-search input{height:40px;font-size:16px}
+        #settingsPanel.flagship-settings .settings-select-row select{min-width:132px}
+        .jvp-dp-menu{left:0;min-width:min(230px,80vw)}
       }
     `;
     document.head.appendChild(style);
@@ -6643,14 +7068,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r102-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r102-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r102-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r102-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r102-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r102-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r102-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r102-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -6887,7 +7312,9 @@ const JEVEXA_PLANS = {
         syncWorkspaceCredits();
         if (!aiNotice) return;
         // Disclaimer shows in every workspace, Team Admin included.
-        if (!workspace.querySelector('.chat-disclaimer')) workspace.querySelector('.chat-micro-footer, section.workspace-mode')?.append(aiNotice);
+        // Exactly one: the moving notice replaces any static duplicate.
+        workspace.querySelector('.chat-disclaimer')?.remove();
+        workspace.querySelector('.chat-micro-footer, section.workspace-mode')?.append(aiNotice);
     }
 
     function openChatWorkspace(pushState = true) {

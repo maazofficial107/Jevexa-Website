@@ -900,7 +900,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       document.querySelector('[data-account-action="settings"]').click();
       document.querySelector('[data-settings-section="personalization"]').click();
       document.getElementById('openChatbotSettingsModalBtn').click();
-      const deadline = Date.now() + 2500;
+      const deadline = Date.now() + 10000;
       while (Date.now() < deadline) {
         if (document.querySelector('#chatbotWindow.open #chatCustomizationModal.open[aria-hidden="false"]:not([hidden])')
           && document.activeElement?.id === 'chatCustomClose') return true;

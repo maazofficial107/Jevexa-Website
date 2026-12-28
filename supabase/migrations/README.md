@@ -1,10 +1,10 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **38 numbered migrations** applied in strict order,
+The database is built by **39 numbered migrations** applied in strict order,
 plus one fresh-install bootstrap file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 38 entries in the correct order, and that every listed file exists.
+exactly 39 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,14 +20,14 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (38 migrations)
+## Canonical sequence (39 migrations)
 
-Prepared vs applied: #1–#36 are applied on production (see "Production
-state" for the dual-ledger detail); #37 and #38 are **prepared drafts, not
-applied** — they apply only after a verified backup, a disposable-DB run,
-an advisor recheck and owner approval. #38 drops only the dead legacy
-gateway payment RPC (`jevexa_apply_safepay_payment`); `billing_orders`
-and all Polar billing data are preserved.
+Prepared vs applied: #1–#38 are applied on production (#37/#38 applied
+2026-12-28 after owner backup-verification statement + disposable-DB run;
+never re-apply them). #38 dropped only the dead legacy gateway payment
+RPC (`jevexa_apply_safepay_payment`); `billing_orders` and all Polar
+billing data are preserved. #39 (Admin MFA recovery codes, hash-only) is
+additive and applies after a disposable-DB run + owner approval.
 
 | # | Ledger version | File | Purpose |
 | --- | --- | --- | --- |
@@ -67,8 +67,9 @@ and all Polar billing data are preserved.
 | 34 | `20261228000400` | `supabase/migrations/20261228000400_telemetry_server_events.sql` | Batch D telemetry (Phases 13–15): server-only `signup_completed`/`upgrade_completed`/`purchase_completed` added to the Supabase telemetry check constraint, `jevexa_telemetry_record` allowlist and `jevexa_telemetry_summary` totals/funnel (Worker already emits them server-side; public ingest still rejects them from browsers); `guest_try`/`first_success` deliberately not added (no emitter/definition yet, stay blocked); NOT applied by authoring batch, coordinator/owner applies after backup and after #33, Worker compatible before/after |
 | 35 | `20261228000500` | `supabase/migrations/20261228000500_image_generation_events.sql` | Image generation events: atomic per-user daily caps (30/60/120/200) + $2/day global provider-spend ceiling (`jevexa_image_claim`/`jevexa_image_event_update`), flat Standard 12 / Quality 45; applied live 2026-12-28 (custom ledger). Image flag stays OFF until funded + controlled test |
 | 36 | `20261228000600` | `supabase/migrations/20261228000600_drop_public_insert_contacts_support.sql` | Drops public INSERT policies on Contacts/support_tickets and revokes client INSERT (Worker service-role is the only write path); applied live 2026-12-28 via the native Supabase ledger — the file has no custom-ledger insert, which #37 backfills. Never edit this applied file |
-| 37 | `20261228000700` | `supabase/migrations/20261228000700_grant_policy_hygiene.sql` | Grant/policy hygiene DRAFT (prepared, **not applied**): backfills the #36 custom-ledger row, fixes `handle_crm_leads_updated_at()` search_path + revokes trigger EXECUTE, drops duplicate `credit_transactions` SELECT policy, revokes TRUNCATE/REFERENCES/TRIGGER wart grants, drops webhook INSERT/UPDATE policies, narrows own-row public policies to authenticated, `auth.uid()` initplan rewrite, 10 unindexed-FK indexes. No data/price/credit change. Apply gate: verified backup first (backup/PITR unverified), disposable-DB run, advisor recheck, owner approval |
-| 38 | `20261228000800` | `supabase/migrations/20261228000800_legacy_gateway_cleanup.sql` | Legacy gateway cleanup DRAFT (prepared, **not applied**): drops only the dead `jevexa_apply_safepay_payment(text, bigint, text)` RPC; `billing_orders` and all Polar billing records preserved. Apply gate: verified backup, disposable-DB run, caller check, owner approval |
+| 37 | `20261228000700` | `supabase/migrations/20261228000700_grant_policy_hygiene.sql` | Grant/policy hygiene (**applied 2026-12-28, never re-apply**): backfills the #36 custom-ledger row, fixes `handle_crm_leads_updated_at()` search_path + revokes trigger EXECUTE, drops duplicate `credit_transactions` SELECT policy, revokes TRUNCATE/REFERENCES/TRIGGER wart grants, drops webhook INSERT/UPDATE policies, narrows own-row public policies to authenticated, `auth.uid()` initplan rewrite, 10 unindexed-FK indexes. No data/price/credit change. Apply gate: verified backup first (backup/PITR unverified), disposable-DB run, advisor recheck, owner approval |
+| 38 | `20261228000800` | `supabase/migrations/20261228000800_legacy_gateway_cleanup.sql` | Legacy gateway cleanup (**applied 2026-12-28, never re-apply**): drops only the dead `jevexa_apply_safepay_payment(text, bigint, text)` RPC; `billing_orders` and all Polar billing records preserved. Apply gate: verified backup, disposable-DB run, caller check, owner approval |
+| 39 | `20261228000900` | `supabase/migrations/20261228000900_admin_mfa_recovery_codes.sql` | Admin MFA recovery codes: hash-only `admin_mfa_recovery_codes` table (RLS on, service_role only, no client policies) + replace/redeem/status RPCs (security definer, single-use atomic redeem, regenerate invalidates old set). Additive only; no billing/Polar data touched. Worker degrades honestly (503) until applied |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -96,13 +97,13 @@ created by #16. On a brand-new database that reference fails
 `to_regclass` check can help, so the sequence cannot complete. The
 bootstrap file creates the empty ledger with exactly the DDL, RLS and
 grants of #16 and inserts no rows; #16 then registers the baseline
-versions as usual, so the final ledger (38 rows) is identical to an
+versions as usual, so the final ledger (39 rows) is identical to an
 upgraded database. The bootstrap is idempotent and is **not** recorded in
 `applied_migrations`. Run it before #1 (in any case before #11), and only
 on a fresh/restored database — never use it to paper over a missing ledger
 on a database that has already applied migrations.
 
-Then apply #1 → #38 from the table above, in order, one file at a time
+Then apply #1 → #39 from the table above, in order, one file at a time
 (Supabase SQL Editor or `psql -v ON_ERROR_STOP=1 -f <file>`), stopping on
 the first error. Most files wrap themselves in `begin; … commit;`; the
 early baseline files (#1–#9) are idempotent `create … if not exists`
@@ -178,10 +179,9 @@ Before applying any migration to production:
 ## Verification after applying
 
 ```sql
--- Ledger: expect 38 rows ending at 20261228000800 after a full install
--- (production custom ledger currently ends at #35 / 20261228000500 with
--- 34 rows; #36 is in the native ledger only until #37 backfills it, after
--- which production shows 36 rows ending at 20261228000700).
+-- Ledger: expect 39 rows ending at 20261228000900 after a full install
+-- (production reached #38 / 20261228000800 on 2026-12-28; #39 applies
+-- after its disposable-DB run + owner approval).
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 
@@ -277,17 +277,11 @@ balance).
 
 This README is the canonical sequence, not a record of production.
 Production state must be read from `public.applied_migrations` on the
-production project before applying anything. Verified read-only
-2026-12-28: migrations #32–#36 are applied live. Two ledgers exist and
-currently disagree by one row: the custom `applied_migrations` ledger
-holds 34 rows ending at #35 (`20261228000500`), while the native
-Supabase ledger reaches #36 (`20261228000600`), whose file contains no
-custom-ledger insert. That drift is the reason #37 backfills the #36 row
-instead of anyone editing the applied #36 file. #37
-(`20261228000700`) is prepared in this repo and **not applied**:
-backup/PITR is unverified, so it waits for a verified backup, a
-disposable-DB run, an advisor recheck and owner approval. Do not apply
-the full historical sequence to production.
+production project before applying anything. Verified 2026-12-28: migrations through #38 are applied live (#37/#38
+applied once each that evening after the owner's backup-verification
+statement and a disposable-DB run; Safepay RPC removed, billing_orders
+still 40). #39 is additive Admin MFA recovery-code storage. Do not apply
+the full historical sequence to production, and never re-apply #37/#38.
 
 ## Legacy root-level scripts (not in the sequence)
 
@@ -301,4 +295,4 @@ task says so:
 - `supabase/safepay_billing_migration.sql`, `supabase/safepay_service_role_permissions_migration.sql` — retired SafePay gateway
 - `supabase/credit_system_staging_verification.sql`, `supabase/fractional_credits_verification.sql` — read-only verification snippets
 
-Superseded draft (not in the 38 sequence, never applied, do not run): `supabase/migrations/20261226000100_image_generation_events.sql` — the original image-events draft, renumbered/replaced by #35 (`20261228000500`). Image generation flag stays OFF until January funding + a controlled Standard/Quality test, even though #35 is applied.
+Superseded draft (not in the 39 sequence, never applied, do not run): `supabase/migrations/20261226000100_image_generation_events.sql` — the original image-events draft, renumbered/replaced by #35 (`20261228000500`). Image generation flag stays OFF until January funding + a controlled Standard/Quality test, even though #35 is applied.

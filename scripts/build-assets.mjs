@@ -43,7 +43,8 @@ const JS_MODULES = [
   "flagship-anim.js",
   "boost.js",
   "nav-auth.js",
-  "checkout.js"
+  "checkout.js",
+  "admin-mfa.js"
 ];
 
 // The deployment directory contains public files only. Developer checkouts can

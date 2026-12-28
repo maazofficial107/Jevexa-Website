@@ -1341,6 +1341,7 @@ autocomplete="off"
 </section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/assets/js/admin-mfa.min.js?v=r102-20261228"></script>
 <script>
 
 /* =====================================================
@@ -1722,7 +1723,8 @@ loginForm.addEventListener('submit', async (e) => {
             }
             return;
         }
-        await showDashboard(data.session);
+        const gatedSession = window.JevexaAdminMfa ? await window.JevexaAdminMfa.gate(supabaseClient, data.session) : data.session;
+        await showDashboard(gatedSession);
     } catch (error) {
         console.error('Admin sign-in failed:', error);
         const message = error?.name === 'AbortError'
@@ -2050,6 +2052,7 @@ async function showDashboard(session) {
     updateLastUpdated();
     void loadTelemetrySummary(token, selectedTelemetryDays);
     void loadRevenueSummary(token); void loadSupportTickets(token); void loadBillingAlerts(token);
+    if (window.JevexaAdminMfa) void window.JevexaAdminMfa.renderPanel(supabaseClient, activeSession);
 }
 
 /* =====================================================
@@ -2338,7 +2341,10 @@ async function checkSession() {
             'Session check timed out.'
         );
         if (error) throw error;
-        if (data?.session) await showDashboard(data.session);
+        if (data?.session) {
+            const gatedSession = window.JevexaAdminMfa ? await window.JevexaAdminMfa.gate(supabaseClient, data.session) : data.session;
+            await showDashboard(gatedSession);
+        }
     } catch (error) {
         console.error('Admin session check failed:', error);
         setFeedback(loginError, 'Could not verify your session. Please sign in again.', 'is-box');

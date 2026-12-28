@@ -67,12 +67,12 @@ test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh",
 
 test("r77: migration README counts/rates/production state corrected", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*38 numbered migrations\*\*/);
-  assert.match(readme, /Canonical sequence \(38 migrations\)/);
+  assert.match(readme, /\*\*39 numbered migrations\*\*/);
+  assert.match(readme, /Canonical sequence \(39 migrations\)/);
   assert.match(readme, /active engine rates 1\.00\/2\.50\/5\.00\/8\.00/);
   assert.doesNotMatch(readme, /27 numbered|27 migrations|2\.50\/8\.00\/8\.00/);
-  assert.match(readme, /#32–#36 are applied live/);
-  assert.match(readme, /#37[\s\S]{0,200}not applied/);
+  assert.match(readme, /migrations through #38 are applied live/);
+  assert.match(readme, /never re-apply #37\/#38/);
 });
 
 test("r77: auth runs before large body read on chat + quote; reserve overflow + under-hold guard", () => {

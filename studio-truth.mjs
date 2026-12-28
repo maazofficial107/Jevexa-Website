@@ -20,6 +20,7 @@ export const BUSINESS_IDENTITY = Object.freeze({
   brand: "JEVEXA",
   hubName: "JEVEXA AI Studio",
   fullTitle: "JEVEXA | AI Automation Studio — AI Chat, Content, OCR, Analytics & Workflows",
+  ownerFounder: "Muhammad Maaz",
   legalType: "Individual / Sole Proprietorship",
   fullEntity: "JEVEXA (Individual / Sole Proprietorship)",
   location: "Yazman, Punjab, Pakistan",

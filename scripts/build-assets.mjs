@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r100-20261228";
+const ASSET_VERSION = "r101-20261228";
 
 async function loadEsbuild() {
   const candidates = [
@@ -245,9 +245,12 @@ async function buildAssets() {
       ...(fileName === "credits.js" ? {
         stdin: { contents: 'import * as policy from "./credit-policy.mjs"; window.JEVEXA_CREDIT_POLICY = policy;\n' + fs.readFileSync(srcPath, "utf8"), resolveDir: rootDir },
         format: "iife"
+      } : fileName === "support.js" ? {
+        stdin: { contents: 'import * as knowledge from "./support-knowledge.mjs"; window.JEVEXA_SUPPORT_KNOWLEDGE = knowledge;\n' + fs.readFileSync(srcPath, "utf8"), resolveDir: rootDir },
+        format: "iife"
       } : { entryPoints: [srcPath] }),
       outfile: path.join(assetsJsDir, `${baseName}.min.js`),
-      bundle: ["credits.js", "social.js"].includes(fileName),
+      bundle: ["credits.js", "social.js", "support.js"].includes(fileName),
       minify: true,
       charset: "utf8",
       legalComments: "none",

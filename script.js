@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r100-20261228&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r100-20261228&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r101-20261228&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r101-20261228&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r100-20261228';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r101-20261228';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -4263,7 +4263,7 @@ function syncAuthNavigation(user) {
         const isOnlineNow = window.JEVEXA_CONNECTIVITY ? window.JEVEXA_CONNECTIVITY.isOnline() : (typeof navigator === 'undefined' || navigator.onLine !== false);
         chatStatusText.textContent = !isOnlineNow
             ? 'Offline'
-            : (signedIn ? 'AI chat • Online' : 'AI chat • Guest preview · Sign in free for full access');
+            : (signedIn ? 'AI chat • Online' : 'AI chat • Online');
         chatStatusText.dataset.connState = isOnlineNow ? 'online' : 'offline';
     }
     if (authStateChanged) {
@@ -6643,14 +6643,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r101-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -6887,7 +6887,7 @@ const JEVEXA_PLANS = {
         syncWorkspaceCredits();
         if (!aiNotice) return;
         // Disclaimer shows in every workspace, Team Admin included.
-        workspace.querySelector('.chat-micro-footer, section.workspace-mode')?.append(aiNotice);
+        if (!workspace.querySelector('.chat-disclaimer')) workspace.querySelector('.chat-micro-footer, section.workspace-mode')?.append(aiNotice);
     }
 
     function openChatWorkspace(pushState = true) {
@@ -8496,7 +8496,7 @@ const JEVEXA_PLANS = {
                 chatStatusText.textContent = 'Offline';
             } else if (/offline/i.test(chatStatusText.textContent || '')) {
                 const isAuthed = Boolean(typeof currentUser !== 'undefined' && currentUser);
-                chatStatusText.textContent = isAuthed ? 'AI chat • Online' : 'AI chat • Guest preview · Sign in free for full access';
+                chatStatusText.textContent = isAuthed ? 'AI chat • Online' : 'AI chat • Online';
             }
         }
     }

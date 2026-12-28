@@ -13231,6 +13231,119 @@ async function handleContact(request, env) {
   });
 }
 
+// Email notifications (product updates / tips / credit alerts / weekly
+// summary — the Settings toggles) have NO sender yet. This is the code
+// path behind an OFF flag: nothing sends, and no provider is contacted,
+// until the owner sets EMAIL_NOTIFICATIONS_ENABLED=true AND configures a
+// provider key. The status endpoint and the test endpoint answer honestly
+// while disabled — never a fake success. Contact/support-ticket mail to
+// the support mailbox above is a separate, already-live flow and is not
+// gated by this flag.
+function emailNotificationsEnabled(env) {
+  return envFlag(env, "EMAIL_NOTIFICATIONS_ENABLED");
+}
+
+function emailNotificationProvider(env) {
+  // Provider abstraction: Resend is the only wired provider today (same
+  // account as contact/support mail). Adding another provider means
+  // returning its name here and a branch in sendEmailNotification.
+  return String(env?.RESEND_API_KEY || "").trim() ? "resend" : null;
+}
+
+async function sendEmailNotification(env, { to, subject, html, text } = {}) {
+  if (!emailNotificationsEnabled(env)) {
+    return { ok: false, sent: false, code: "email_notifications_not_enabled",
+      error: "Email notifications are not enabled yet." };
+  }
+  const provider = emailNotificationProvider(env);
+  if (!provider) {
+    return { ok: false, sent: false, code: "email_provider_not_configured",
+      error: "Email notifications are enabled but no email provider is configured." };
+  }
+  const recipient = String(to || "").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient) || recipient.length > 254) {
+    return { ok: false, sent: false, code: "invalid_recipient", error: "Invalid recipient email." };
+  }
+  const cleanSubject = String(subject || "").replace(/[\r\n]+/g, " ").trim().slice(0, 200);
+  if (!cleanSubject || (!html && !text)) {
+    return { ok: false, sent: false, code: "invalid_message", error: "Subject and body are required." };
+  }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${String(env.RESEND_API_KEY).trim()}`
+      },
+      body: JSON.stringify({
+        from: supportMailbox(env.CONTACT_FROM_EMAIL),
+        to: [recipient],
+        subject: cleanSubject,
+        ...(html ? { html: String(html).slice(0, 100000) } : {}),
+        ...(text ? { text: String(text).slice(0, 20000) } : {})
+      })
+    });
+    console.info(JSON.stringify({ type: "email_notification", provider, status: response.status, sent: response.ok }));
+    return response.ok
+      ? { ok: true, sent: true, provider }
+      : { ok: false, sent: false, code: "email_provider_rejected", provider,
+          error: "The email provider rejected the message." };
+  } catch {
+    console.info(JSON.stringify({ type: "email_notification", provider, status: null, sent: false, error: "network" }));
+    return { ok: false, sent: false, code: "email_provider_unreachable", provider,
+      error: "The email provider could not be reached." };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function handleEmailNotificationStatus(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return methodNotAllowed("GET, HEAD, OPTIONS");
+  }
+  const enabled = emailNotificationsEnabled(env);
+  const provider = emailNotificationProvider(env);
+  const payload = {
+    ok: true,
+    emailNotifications: {
+      enabled,
+      providerConfigured: Boolean(provider),
+      // Honest contract for the Settings UI: preferences are saved to the
+      // account, but no notification email is sent while enabled is false.
+      sendsEmail: enabled && Boolean(provider),
+      status: !enabled ? "not_enabled" : provider ? "ready" : "provider_not_configured"
+    }
+  };
+  if (request.method === "HEAD") {
+    return new Response(null, { status: 200, headers: JSON_HEADERS });
+  }
+  return json(payload);
+}
+
+async function handleEmailNotificationTest(request, env) {
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+  if (!emailNotificationsEnabled(env)) {
+    return json({ ok: false, sent: false, code: "email_notifications_not_enabled",
+      error: "Email notifications are not enabled yet, so no test email was sent." }, 503);
+  }
+  let cfg;
+  try { cfg = getSupabaseConfig(env); } catch {
+    return json({ error: "Email notifications are not configured." }, 503);
+  }
+  const user = await getAuthenticatedUser(request, cfg);
+  if (!user?.email) return json({ error: "Please sign in to send yourself a test email." }, 401);
+  // Only ever to the signed-in user's own address — no arbitrary recipient.
+  const result = await sendEmailNotification(env, {
+    to: user.email,
+    subject: "JEVEXA email notifications test",
+    text: "This is a test of JEVEXA email notifications. If you received it, notification email is working for your account.\n\nJEVEXA AI Automation Studio — jevexaai.com"
+  });
+  return json(result, result.ok ? 200 : 503);
+}
+
 async function handleSupportTicket(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -14374,7 +14487,7 @@ function mfaGenericError() {
 
 async function handleAdminMfaStatus(request, env) {
   if (request.method !== "GET" && request.method !== "HEAD") {
-    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+    return methodNotAllowed("GET, HEAD, OPTIONS");
   }
   const auth = await authorizeAdminRequest(request, env, { allowAal1: true });
   if (auth.errorResponse) return auth.errorResponse;
@@ -14394,7 +14507,7 @@ async function handleAdminMfaStatus(request, env) {
 
 async function handleAdminMfaRecoveryCodes(request, env) {
   if (request.method !== "POST") {
-    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+    return methodNotAllowed("POST, OPTIONS");
   }
   const auth = await authorizeAdminRequest(request, env, { allowAal1: true });
   if (auth.errorResponse) return auth.errorResponse;
@@ -14434,7 +14547,7 @@ async function listAdminMfaFactors(cfg, userId) {
 
 async function handleAdminMfaRecovery(request, env) {
   if (request.method !== "POST") {
-    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+    return methodNotAllowed("POST, OPTIONS");
   }
   const auth = await authorizeAdminRequest(request, env, { allowAal1: true });
   if (auth.errorResponse) return auth.errorResponse;
@@ -15194,7 +15307,16 @@ function isLocalDevelopmentHost(hostname = "") {
 // (pervasive in markup/injected UI; the report-only twin measures
 // removing it). jsDelivr is narrowed to the exact pinned Supabase UMD
 // path, img-src drops bare https: (self/data/blob/Supabase only), and
-// connect-src drops jsDelivr (no fetch/XHR to it). Violations report to
+// connect-src drops jsDelivr (no fetch/XHR to it). Supabase img/connect
+// sources are the exact production + staging project hosts (the constants
+// above; _headers mirrors them) instead of a wildcard supabase.co — the browser
+// only ever talks to the configured project. style-src-attr still needs
+// 'unsafe-inline': shipped HTML carries hundreds of style="" attributes
+// and JS sets element styles pervasively, so enforcing 'none' would break
+// layout; the report-only twin keeps measuring it. No COEP (would break
+// Turnstile/fonts/Supabase embeds); CORP same-origin is set on HTML only.
+// HSTS preload is deliberately NOT added: preload is near-irreversible
+// and needs an owner decision + hstspreload.org submission. Violations report to
 // /api/csp-report via report-to + Reporting-Endpoints (+ legacy
 // report-uri); the endpoint logs directive + origin/path only, no PII.
 const CSP_INLINE_HANDLER_HASHES = Object.freeze([
@@ -15204,7 +15326,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-VsmbU3SmDbUePESyAPsIPmrHlsRIH5VP1PFQMbiwkyc=", // admin.html inline Supabase config (matches _headers)
+    "sha256-4rb4RPdFz+EHEkJNmv/d/jRVeIVtqb3RDGOkbWsMteU=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -15214,7 +15336,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-j1uT3vsT7+s4SWwJGlpfsdU3YSIldFGDWMc+Q5Z7qeY=",
     "sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=",
     "sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=", "sha256-nm+V30WJEhs6xzUcT9CT60Q3iCHgY+vqllk3+kwFClI=",
-    "sha256-VsmbU3SmDbUePESyAPsIPmrHlsRIH5VP1PFQMbiwkyc=", // admin.html inline config r107
+    "sha256-4rb4RPdFz+EHEkJNmv/d/jRVeIVtqb3RDGOkbWsMteU=", // admin.html inline config r107
     "sha256-Cw1V5AfkNmIAz2KW1ALqJ1Ach9KW7hpz12rA71l/BXg=" // pricing.html inline CTA r107
   ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
@@ -15295,8 +15417,8 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.supabase.co",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com https://cloudflareinsights.com",
+    `img-src 'self' data: blob: https://${PRODUCTION_SUPABASE_HOST} https://${STAGING_SUPABASE_HOST}`,
+    `connect-src 'self' https://${PRODUCTION_SUPABASE_HOST} https://${STAGING_SUPABASE_HOST} wss://${PRODUCTION_SUPABASE_HOST} wss://${STAGING_SUPABASE_HOST} https://challenges.cloudflare.com https://cloudflareinsights.com`,
     "frame-src 'self' https://challenges.cloudflare.com",
     "child-src 'self' https://challenges.cloudflare.com",
     "worker-src 'self' blob:",
@@ -15334,7 +15456,14 @@ const CANONICAL_PATH_ALIASES = Object.freeze({
   "/faq": "/#faq",
   "/features": "/#features",
   "/sign-in": "/login",
-  "/chat": "/tools/ai-chatbot"
+  "/chat": "/tools/ai-chatbot",
+  // Overlay deep links: self-mapping only canonicalises case, trailing
+  // slash and .html variants; the shell itself is served below.
+  "/app": "/app",
+  "/dashboard": "/dashboard",
+  "/account": "/account",
+  "/profile": "/profile",
+  "/settings": "/settings"
 });
 
 const CANONICAL_HTML_PAGES = new Set([
@@ -15520,6 +15649,10 @@ function secureAssetResponse(assetResponse, options = {}) {
     // (sign-in uses redirects today; allow-popups keeps popup flows working).
     // No COEP: it would break Turnstile/fonts/Supabase embeds.
     secured.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    // HTML is never meant to be embedded cross-origin (frame-ancestors
+    // 'self'); CORP same-origin on documents only — static assets and
+    // media-kit files stay embeddable/shareable as before.
+    secured.headers.set("Cross-Origin-Resource-Policy", "same-origin");
     secured.headers.set("Content-Security-Policy", buildContentSecurityPolicy({ upgradeInsecure: !options.isLocalhost }));
     secured.headers.set("Reporting-Endpoints", 'jevexa-csp="/api/csp-report"');
     // r98j CSP stage 3 measurement (report-only, cannot break pages): the
@@ -16311,22 +16444,85 @@ export default {
       return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
     }
 
-    // Handle CORS preflight for API routes only. Known single-method routes
-    // advertise their real methods; unmapped routes keep the broad default.
+    // Handle CORS preflight for API routes only. Every routed API path
+    // advertises its real methods (audited against each handler's method
+    // checks); only genuinely unknown /api/* paths keep the broad default
+    // (they 404 on the real request). RapidGateway paths are deliberately
+    // left unmapped: that retired-gateway code is preserved zero-diff.
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
+      const POST_ONLY = "POST, OPTIONS";
+      const GET_HEAD = "GET, HEAD, OPTIONS";
       const OPTIONS_METHODS = {
-        "/api/health": "GET, HEAD, OPTIONS",
-        "/api/credits/pricing": "GET, HEAD, OPTIONS",
-        "/api/billing/status": "GET, HEAD, OPTIONS",
+        "/api/health": GET_HEAD,
+        "/api/chat": POST_ONLY,
+        "/api/ai/chat": POST_ONLY,
+        "/api/guest/status": GET_HEAD,
+        "/api/guest/chat": POST_ONLY,
+        "/api/guest/content": POST_ONLY,
+        "/api/chat/sessions": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+        "/api/chat/feedback": POST_ONLY,
+        "/api/credits/reconcile": POST_ONLY,
+        "/api/credits/release": POST_ONLY,
+        "/api/credits/quote": POST_ONLY,
+        "/api/credits/pricing": GET_HEAD,
+        "/api/content": POST_ONLY,
+        "/api/crm/score": POST_ONLY,
+        "/api/crm/contacts": "GET, HEAD, POST, PATCH, DELETE, OPTIONS",
+        "/api/crm/activities": "GET, POST, OPTIONS",
+        "/api/crm/leads": "GET, HEAD, POST, PATCH, DELETE, OPTIONS",
+        "/api/outreach/generate": POST_ONLY,
+        "/api/outreach/sequences": "GET, HEAD, PATCH, DELETE, OPTIONS",
+        "/api/files": "GET, HEAD, POST, DELETE, OPTIONS",
+        "/api/ocr/extract": POST_ONLY,
+        "/api/social/generate": POST_ONLY,
+        "/api/analytics/report": POST_ONLY,
+        "/api/analytics/forecast": POST_ONLY,
+        "/api/analytics/fetch-url": POST_ONLY,
+        "/api/team/members": "GET, HEAD, PATCH, DELETE, OPTIONS",
+        "/api/team/invite": POST_ONLY,
+        "/api/team/audit": GET_HEAD,
+        "/api/workflows/run": POST_ONLY,
+        "/api/data/clean": POST_ONLY,
+        "/api/memories": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+        "/api/newsletter": POST_ONLY,
+        "/api/newsletter/unsubscribe": "GET, POST, OPTIONS",
+        "/api/contact": POST_ONLY,
+        "/api/support-ticket": POST_ONLY,
+        "/api/support/tickets": POST_ONLY,
+        "/api/support": POST_ONLY,
+        "/api/support/ai": POST_ONLY,
+        "/api/webhooks/polar": POST_ONLY,
         "/api/billing/plans": "GET, OPTIONS",
-        "/api/billing/checkout": "POST, OPTIONS",
-        "/api/billing/polar/checkout": "POST, OPTIONS",
-        "/api/billing/polar/portal": "POST, OPTIONS",
         "/api/billing/polar/status": "GET, OPTIONS",
-        "/api/webhooks/polar": "POST, OPTIONS",
-        "/api/guest/status": "GET, OPTIONS"
+        "/api/billing/checkout": POST_ONLY,
+        "/api/billing/polar/checkout": POST_ONLY,
+        "/api/billing/polar/portal": POST_ONLY,
+        "/api/admin/billing-alerts": "GET, OPTIONS",
+        "/api/auth/turnstile": POST_ONLY,
+        "/api/auth/bootstrap": POST_ONLY,
+        "/api/billing/status": GET_HEAD,
+        "/api/admin/mfa/status": GET_HEAD,
+        "/api/admin/mfa/recovery-codes": POST_ONLY,
+        "/api/admin/mfa/recovery": POST_ONLY,
+        "/api/admin/contacts": GET_HEAD,
+        "/api/admin/revenue": GET_HEAD,
+        "/api/admin/support-tickets": GET_HEAD,
+        "/api/admin/telemetry": GET_HEAD,
+        "/api/csp-report": POST_ONLY,
+        "/api/telemetry/event": POST_ONLY,
+        "/api/notifications/email-status": GET_HEAD,
+        "/api/notifications/test-email": POST_ONLY
       };
-      const methods = OPTIONS_METHODS[url.pathname];
+      const OPTIONS_PREFIX_METHODS = [
+        ["/api/crm/contacts/", "GET, HEAD, POST, PATCH, DELETE, OPTIONS"],
+        ["/api/crm/leads/", "GET, HEAD, POST, PATCH, DELETE, OPTIONS"],
+        ["/api/outreach/sequences/", "GET, HEAD, PATCH, DELETE, OPTIONS"],
+        ["/api/team/members/", "GET, HEAD, PATCH, DELETE, OPTIONS"],
+        ["/api/files/", "GET, HEAD, DELETE, OPTIONS"],
+        ["/api/webhooks/", "GET, POST, PATCH, DELETE, OPTIONS"]
+      ];
+      const methods = OPTIONS_METHODS[url.pathname]
+        || OPTIONS_PREFIX_METHODS.find(([prefix]) => url.pathname.startsWith(prefix))?.[1];
       const headers = methods
         ? { ...JSON_HEADERS, "Access-Control-Allow-Methods": methods, "Allow": methods }
         : JSON_HEADERS;
@@ -16539,7 +16735,29 @@ export default {
           status: polarResponse.status
         });
       }
+      // Public plan listing minimisation: Polar product IDs are internal
+      // wiring (checkout resolves them server-side from plan+cycle; no
+      // frontend code reads this endpoint), so strip them from the public
+      // response and keep only availability + price cents per offer.
+      if (url.pathname === "/api/billing/plans" && polarResponse.ok) {
+        const listing = await polarResponse.clone().json().catch(() => null);
+        if (listing && listing.products && typeof listing.products === "object") {
+          const products = {};
+          for (const [key, offer] of Object.entries(listing.products)) {
+            products[key] = { available: true, cents: Number.isInteger(offer?.cents) ? offer.cents : null };
+          }
+          return applyStrictCors(json({ products, ready: listing.ready === true }), request);
+        }
+      }
       return applyStrictCors(polarResponse, request);
+    }
+
+    if (url.pathname === "/api/notifications/email-status") {
+      return handleEmailNotificationStatus(request, env);
+    }
+
+    if (url.pathname === "/api/notifications/test-email") {
+      return handleEmailNotificationTest(request, env);
     }
 
     if (url.pathname === "/api/auth/turnstile") {
@@ -16708,8 +16926,21 @@ export default {
         "/blog/fact-preserving-content-generation-workflow": "/blog/fact-preserving-content-generation-workflow.html",
         "/blog/ai-automation-tools-small-businesses-pakistan": "/blog/ai-automation-tools-small-businesses-pakistan.html",
         "/blog/ai-workflow-automation-practical-guide-small-teams": "/blog/ai-workflow-automation-practical-guide-small-teams.html",
+        "/blog/ai-tools-for-freelancers": "/blog/ai-tools-for-freelancers.html",
+        "/blog/ai-tools-for-online-sellers": "/blog/ai-tools-for-online-sellers.html",
+        "/blog/ai-tools-for-students": "/blog/ai-tools-for-students.html",
         "/login": "/",
         "/signup": "/",
+        // Overlay deep links serve the app shell at the deep-link URL;
+        // nav-auth.js opens the profile/settings overlay when signed in
+        // or sends signed-out visitors to /login?next=<path> (the worker
+        // cannot see the localStorage session, so auth handling is
+        // client-side by design). Never a 404.
+        "/app": "/",
+        "/dashboard": "/",
+        "/account": "/",
+        "/profile": "/",
+        "/settings": "/",
         "/forgot-password": "/",
         "/reset-password": "/",
         "/admin": "/admin.html",
@@ -16726,9 +16957,10 @@ export default {
         const isAuthPage = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(normalizedPath);
         const isAdminPage = normalizedPath === "/admin" || normalizedPath === "/admin.html";
         const isCheckoutPage = normalizedPath === "/checkout";
+        const isOverlayPage = ["/app", "/dashboard", "/account", "/profile", "/settings"].includes(normalizedPath);
         const xRobotsTag = isAdminPage
           ? "noindex, nofollow"
-          : (isAuthPage || isCheckoutPage)
+          : (isAuthPage || isCheckoutPage || isOverlayPage)
             ? "noindex, follow"
             : undefined;
         let assetResponse = await fetchHtmlAsset(request, env, targetPath, isAuthPage);

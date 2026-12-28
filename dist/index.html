@@ -81,9 +81,9 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r98p-20261228" media="print" fetchpriority="high" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r98p-20261228" media="print" fetchpriority="low" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r98p-20261228"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r98p-20261228"></noscript></head>
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r100-20261228" media="print" fetchpriority="high" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r100-20261228" media="print" fetchpriority="low" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r100-20261228"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r100-20261228"></noscript></head>
 <body data-page="home" class="flagship-home">
 <a class="skip-link" href="#main">Skip to main content</a>
 <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
@@ -128,7 +128,7 @@
 </ul>
 <div class="nav-actions">
 <div id="creditsBadge" class="credits-badge" style="display:none;" role="status" aria-live="polite" aria-label="Credit balance">
-<span class="credits-lightning">ϟ</span>
+<span class="credits-lightning"><svg class="credits-bolt-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.2 2 4.6 13.4h6.1L9.4 22l8.7-11.6h-6.2L13.2 2z"/></svg></span>
 <strong id="creditsCount">—</strong>
 <span>Credits Remaining</span>
 </div>
@@ -172,11 +172,15 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <span class="hero-sub-static">Draft, organise and automate — no coding required.</span>
 </p>
 <div class="hero-ctas">
-<a href="/signup" class="btn btn-primary btn-magnetic" data-auth-action="signup">
+<a href="/tools/ai-chatbot" class="btn btn-primary btn-magnetic" data-hero-guest-cta>
+<span>Try free — no sign-up</span>
+<i class="fas fa-arrow-right" aria-hidden="true"></i>
+</a>
+<a href="/signup" class="btn btn-secondary btn-hero-explore" data-auth-action="signup">
 <span>Sign Up Free — 100 Credits</span>
 <i class="fas fa-rocket" aria-hidden="true"></i>
 </a>
-<a href="#features" class="btn btn-secondary btn-hero-explore">
+<a href="#features" class="hero-explore-link">
 <span>Explore Live Tools</span>
 <i class="fas fa-arrow-down" aria-hidden="true"></i>
 </a>
@@ -235,14 +239,14 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <span class="hero-orbit-state">Guest Open</span>
 </span>
 </article>
-<article class="hero-orbit-card" data-hero-feature-card aria-label="Document OCR: Try free">
+<article class="hero-orbit-card" data-hero-feature-card aria-label="Mini CRM: Free Sign-In">
 <i class="fas fa-file-lines" aria-hidden="true"></i>
 <span class="hero-orbit-copy">
 <strong class="hero-orbit-title">Mini CRM</strong>
 <span class="hero-orbit-state is-signin">Free Sign-In</span>
 </span>
 </article>
-<article class="hero-orbit-card" data-hero-feature-card aria-label="Workflow Automation: Free Sign-In">
+<article class="hero-orbit-card" data-hero-feature-card aria-label="Content Generation: Guest Open">
 <i class="fas fa-diagram-project" aria-hidden="true"></i>
 <span class="hero-orbit-copy">
 <strong class="hero-orbit-title">Content Generation</strong>
@@ -358,7 +362,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="chat-tool-link feature-try-link tool-card-cta live-cta" href="/tools/ai-chatbot" id="tryChatLink" data-service-id="chatbot" data-service-number="01" role="button" aria-label="Try free — no sign-in - AI Chat">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+<a class="chat-tool-link feature-try-link tool-card-cta live-cta" href="/tools/ai-chatbot" id="tryChatLink" data-service-id="chatbot" data-service-number="01" aria-label="Try free — no sign-in - AI Chat">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="02" data-service-id="content" data-tool-id="content-generator" data-status="live" data-guest-access="true" data-service-target="#contentWorkspace">
@@ -378,7 +382,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="content-tool-link feature-try-link tool-card-cta live-cta" href="/tools/content-generator" data-service-id="content" data-service-number="02" role="button" aria-label="Try free — no sign-in - Content Generation">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+<a class="content-tool-link feature-try-link tool-card-cta live-cta" href="/tools/content-generator" data-service-id="content" data-service-number="02" aria-label="Try free — no sign-in - Content Generation">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="03" data-service-id="ocr" data-tool-id="ocr" data-status="live" data-guest-access="true" data-service-target="#ocrWorkspace">
@@ -398,7 +402,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="ocr-tool-link feature-try-link tool-card-cta live-cta" href="/tools/ocr-extractor" data-service-id="ocr" data-service-number="03" role="button" aria-label="Try free — no sign-in - Document OCR">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+<a class="ocr-tool-link feature-try-link tool-card-cta live-cta" href="/tools/ocr-extractor" data-service-id="ocr" data-service-number="03" aria-label="Try free — no sign-in - Document OCR">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="04" data-service-id="social" data-tool-id="social" data-status="live" data-guest-access="true" data-service-target="#socialWorkspace">
@@ -418,7 +422,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="social-tool-link feature-try-link tool-card-cta live-cta" href="/tools/social-media-assistant" data-service-id="social" data-service-number="04" role="button" aria-label="Try free — no sign-in - Social Media Assistant">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+<a class="social-tool-link feature-try-link tool-card-cta live-cta" href="/tools/social-media-assistant" data-service-id="social" data-service-number="04" aria-label="Try free — no sign-in - Social Media Assistant">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="05" data-service-id="analytics" data-tool-id="analytics" data-status="live" data-guest-access="true" data-service-target="#analyticsWorkspace">
@@ -438,7 +442,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="analytics-tool-link feature-try-link tool-card-cta live-cta" href="/tools/business-analytics" data-service-id="analytics" data-service-number="05" role="button" aria-label="Try free — no sign-in - Business Analytics">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+<a class="analytics-tool-link feature-try-link tool-card-cta live-cta" href="/tools/business-analytics" data-service-id="analytics" data-service-number="05" aria-label="Try free — no sign-in - Business Analytics">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="06" data-service-id="admin" data-tool-id="admin" data-status="live" data-guest-access="false" data-service-target="#teamAdminWorkspace">
@@ -458,7 +462,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="team-tool-link feature-try-link tool-card-cta locked" href="/tools/team-admin" data-service-id="admin" data-service-number="06" role="button" aria-label="Free sign-in required - Team Admin">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
+<a class="team-tool-link feature-try-link tool-card-cta locked" href="/tools/team-admin" data-service-id="admin" data-service-number="06" aria-label="Free sign-in required - Team Admin">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="07" data-service-id="workflows" data-tool-id="workflows" data-status="live" data-guest-access="false" data-service-target="#workflowsWorkspace">
@@ -478,7 +482,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="workflows-tool-link feature-try-link tool-card-cta locked" href="/tools/workflow-automation" data-service-id="workflows" data-service-number="07" role="button" aria-label="Free sign-in required - Workflow Automation">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
+<a class="workflows-tool-link feature-try-link tool-card-cta locked" href="/tools/workflow-automation" data-service-id="workflows" data-service-number="07" aria-label="Free sign-in required - Workflow Automation">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-live" data-service-number="08" data-service-id="data" data-tool-id="data" data-status="live" data-guest-access="true" data-service-target="#dataWorkspace">
@@ -498,7 +502,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="data-tool-link feature-try-link tool-card-cta live-cta" href="/tools/data-management" data-service-id="data" data-service-number="08" role="button" aria-label="Try free — no sign-in - Data Management">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+<a class="data-tool-link feature-try-link tool-card-cta live-cta" href="/tools/data-management" data-service-id="data" data-service-number="08" aria-label="Try free — no sign-in - Data Management">Try free — no sign-in <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="09" data-service-id="crm" data-tool-id="crm" data-status="live" data-guest-access="false" data-service-target="#crmWorkspace">
@@ -518,7 +522,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="crm-tool-link feature-try-link tool-card-cta locked" href="/tools/mini-crm" data-service-id="crm" data-service-number="09" role="button" aria-label="Free sign-in required - Mini CRM">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
+<a class="crm-tool-link feature-try-link tool-card-cta locked" href="/tools/mini-crm" data-service-id="crm" data-service-number="09" aria-label="Free sign-in required - Mini CRM">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
 </div>
 </div>
 <div class="feature-card glass tilt-card tool-launcher-card tool-locked" data-service-number="10" data-service-id="outreach" data-tool-id="email-outreach" data-status="live" data-guest-access="false" data-service-target="#outreachWorkspace">
@@ -538,7 +542,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 </ul>
 </div>
 <div class="tool-card-footer">
-<a class="outreach-tool-link feature-try-link tool-card-cta locked" href="/tools/outreach-generator" data-service-id="outreach" data-service-number="10" role="button" aria-label="Free sign-in required - Email &amp; Outreach AI">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
+<a class="outreach-tool-link feature-try-link tool-card-cta locked" href="/tools/outreach-generator" data-service-id="outreach" data-service-number="10" aria-label="Free sign-in required - Email &amp; Outreach AI">Free sign-in required <i class="fas fa-arrow-right tool-cta-arrow" aria-hidden="true"></i></a>
 </div>
 </div>
 </div>
@@ -566,7 +570,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <span class="conn-label"></span>
 </span>
 <div class="workspace-credits-badge" id="contentWorkspaceCredits" role="status" aria-label="Credit balance">
-<span class="credits-lightning">ϟ</span>
+<span class="credits-lightning"><svg class="credits-bolt-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.2 2 4.6 13.4h6.1L9.4 22l8.7-11.6h-6.2L13.2 2z"/></svg></span>
 <strong class="workspace-credits-val">—</strong>
 <span>Credits Remaining</span>
 </div>
@@ -692,7 +696,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <span class="conn-label"></span>
 </span>
 <div class="workspace-credits-badge" id="crmWorkspaceCredits" role="status" aria-label="Credit balance">
-<span class="credits-lightning">ϟ</span>
+<span class="credits-lightning"><svg class="credits-bolt-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.2 2 4.6 13.4h6.1L9.4 22l8.7-11.6h-6.2L13.2 2z"/></svg></span>
 <strong class="workspace-credits-val">—</strong>
 <span>Credits Remaining</span>
 </div>
@@ -963,7 +967,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <span class="conn-label"></span>
 </span>
 <div class="workspace-credits-badge" id="outreachWorkspaceCredits" role="status" aria-label="Credit balance">
-<span class="credits-lightning">ϟ</span>
+<span class="credits-lightning"><svg class="credits-bolt-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.2 2 4.6 13.4h6.1L9.4 22l8.7-11.6h-6.2L13.2 2z"/></svg></span>
 <strong class="workspace-credits-val">—</strong>
 <span>Credits Remaining</span>
 </div>
@@ -1202,7 +1206,7 @@ One AI automation workspace — content, social, OCR, analytics and data tools f
 <span id="ocrFileBadgeName"></span>
 <small id="ocrFileBadgeMeta"></small>
 </div>
-<button type="button" class="btn btn-xs btn-outline ocr-clear-file-btn" id="ocrClearFileBtn" aria-label="Remove attached file">
+<button type="button" class="btn btn-xs btn-outline ocr-clear-file-btn" id="ocrClearFileBtn" aria-label="Clear — remove attached file">
 <i class="fas fa-xmark" aria-hidden="true"></i> Clear
 </button>
 </div>
@@ -2528,7 +2532,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <p class="pkr-estimate-note" data-pkr-estimate>~PKR 1,400 est./mo (~280 PKR/USD)</p>
 <div class="discount-tag" data-annual-discount>Save 20% with annual billing ($48/yr · 1,000 credits/month, reset monthly — not granted upfront)</div>
 <ul class="price-features">
-<li><i class="fas fa-check"></i> 1,000 credits/month, reset monthly (12,000 over a year)</li>
+<li><i class="fas fa-check"></i> <span data-plan-credits>1,000 credits/month, reset monthly (12,000 over a year)</span></li>
 <li><i class="fas fa-check"></i> Jevexa Core &amp; Pro engines unlocked</li>
 <li><i class="fas fa-check"></i> Images, PDF (25 pgs) &amp; ZIP archives (15 MB)</li>
 <li><i class="fas fa-check"></i> 5 files/chat (10 MB/file) · 5 team seats · 250 CRM contacts</li>
@@ -2557,7 +2561,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <p class="pkr-estimate-note" data-pkr-estimate>~PKR 4,200 est./mo (~280 PKR/USD)</p>
 <div class="discount-tag" data-annual-discount>Save 20% with annual billing ($144/yr · 3,500 credits/month, reset monthly — not granted upfront)</div>
 <ul class="price-features">
-<li><i class="fas fa-check"></i> 3,500 credits/month, reset monthly (42,000 over a year)</li>
+<li><i class="fas fa-check"></i> <span data-plan-credits>3,500 credits/month, reset monthly (42,000 over a year)</span></li>
 <li><i class="fas fa-check"></i> Jevexa Core, Pro &amp; Max (5.0x) engines for structured analysis</li>
 <li><i class="fas fa-check"></i> Instant to High reasoning enabled</li>
 <li><i class="fas fa-check"></i> Real-Time Web Search (15 searches/day)</li>
@@ -2582,7 +2586,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <p class="pkr-estimate-note" data-pkr-estimate>~PKR 8,120 est./mo (~280 PKR/USD)</p>
 <div class="discount-tag gold" data-annual-discount>Save 20% with annual billing ($278/yr · 7,500 credits/month, reset monthly — not granted upfront)</div>
 <ul class="price-features">
-<li><i class="fas fa-check"></i> 7,500 credits/month, reset monthly (90,000 over a year)</li>
+<li><i class="fas fa-check"></i> <span data-plan-credits>7,500 credits/month, reset monthly (90,000 over a year)</span></li>
 <li><i class="fas fa-check"></i> Jevexa Ultra (8.0x) for strategy &amp; code</li>
 <li><i class="fas fa-check"></i> Instant to High reasoning</li>
 <li><i class="fas fa-check"></i> Real-Time Web Search (50 searches/day)</li>
@@ -2607,7 +2611,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <p class="pkr-estimate-note" data-pkr-estimate>~PKR 13,720 est./mo (~280 PKR/USD)</p>
 <div class="discount-tag gold" data-annual-discount>Save 20% with annual billing ($470/yr · 15,000 credits/month, reset monthly — not granted upfront)</div>
 <ul class="price-features">
-<li><i class="fas fa-check"></i> 15,000 credits/month, reset monthly (180,000 over a year)</li>
+<li><i class="fas fa-check"></i> <span data-plan-credits>15,000 credits/month, reset monthly (180,000 over a year)</span></li>
 <li><i class="fas fa-check"></i> Jevexa Ultra (8.0x) with Maximum reasoning</li>
 <li><i class="fas fa-check"></i> Maximum reasoning depth (Ultra exclusive) &amp; longest context memory</li>
 <li><i class="fas fa-check"></i> Highest Live Web Search quota (150 searches/day)</li>
@@ -2617,7 +2621,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <a class="btn btn-outline" data-plan="ultra" data-checkout-plan-link="ultra" href="/checkout?plan=ultra&amp;cycle=monthly" aria-label="Choose Ultra plan, $49/mo monthly, or annual billing at checkout">Choose Ultra — $49/mo</a>
 </div>
 </div>
-<script defer src="/assets/js/boost.min.js?v=r98p-20261228" fetchpriority="low"></script>
+<script defer src="/assets/js/boost.min.js?v=r100-20261228" fetchpriority="low"></script>
 <div class="boost-packs" role="region" aria-label="One-time credit packs">
 <h2>Need Extra Credits? One-Time Top-Up Packs</h2>
 <div class="boost-grid">
@@ -3063,7 +3067,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <i class="fas fa-gear" aria-hidden="true"></i><span class="chat-personalize-title">Settings</span>
 </div>
 </button>
-<button type="button" class="chat-personalize-trigger" id="chatSidebarCloseChatBtn" aria-label="Close chat" title="Close chat">
+<button type="button" class="chat-personalize-trigger" id="chatSidebarCloseChatBtn" aria-label="Back to Studio" title="Back to Studio">
 <div class="chat-personalize-content">
 <i class="fas fa-arrow-left" aria-hidden="true"></i><span class="chat-personalize-title">Back to Studio</span>
 </div>
@@ -3082,7 +3086,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <button type="button" class="chat-sidebar-expand-btn" id="chatSidebarExpandBtn" aria-label="Show sidebar" aria-expanded="false" title="Expand sidebar (Ctrl+Shift+S)" hidden>
 <i class="fas fa-panel-left" aria-hidden="true"></i>
 </button>
-<button type="button" class="chat-sidebar-drawer-btn" id="chatSidebarDrawerBtn" aria-label="Toggle sidebar drawer" aria-expanded="false" aria-controls="chatSidebar" title="Toggle chat history &amp; settings">
+<button type="button" class="chat-sidebar-drawer-btn" id="chatSidebarDrawerBtn" aria-label="Chats — toggle sidebar drawer" aria-expanded="false" aria-controls="chatSidebar" title="Chats — toggle chat history &amp; settings">
 <i class="fas fa-bars-staggered"></i>
 <span class="chat-drawer-btn-label">Chats</span>
 </button>
@@ -3155,7 +3159,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <span class="conn-label"></span>
 </span>
 <div class="workspace-credits-badge" id="chatWorkspaceCredits" role="status" aria-label="Credit balance">
-<span class="credits-lightning">ϟ</span>
+<span class="credits-lightning"><svg class="credits-bolt-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.2 2 4.6 13.4h6.1L9.4 22l8.7-11.6h-6.2L13.2 2z"/></svg></span>
 <strong class="workspace-credits-val">—</strong>
 <span>Credits Remaining</span>
 </div>
@@ -3320,7 +3324,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <div class="chat-select-option" role="option" tabindex="-1" data-value="maximum" data-label="Maximum" data-locked="true" aria-label="Maximum reasoning, requires Ultra plan." aria-selected="false"><span class="chat-option-main"><span class="chat-option-title">Maximum (Ultra)</span><span class="chat-option-sub">Highest reasoning depth · Ultra exclusive</span></span><span class="chat-option-state" aria-hidden="true">🔒</span></div>
 </div>
 </div>
-<button type="button" id="chatWebSearchBtn" aria-label="Web Search" class="chat-web-search-btn" aria-pressed="false" aria-disabled="false" data-locked="true" title="Real-Time Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day)">
+<button type="button" id="chatWebSearchBtn" aria-label="Web Search, locked. Requires Pro, Max, or Ultra plan. Click to view upgrade options." class="chat-web-search-btn is-locked" aria-pressed="false" aria-disabled="true" data-locked="true" title="Real-Time Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day)">
 <svg class="jv-composer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
 <span class="chat-web-search-label">Web Search</span>
 <span class="chat-web-search-pill" aria-hidden="true"><svg class="jv-composer-icon jv-composer-icon-sm" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
@@ -3817,9 +3821,9 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
 <script defer src="/config.js" onerror="this.remove()"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r98p-20261228"></script>
-<script defer src="/assets/js/script.min.js?v=r98p-20261228"></script>
-<script defer src="/assets/js/content.min.js?v=r98p-20261228" fetchpriority="low"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r100-20261228"></script>
+<script defer src="/assets/js/script.min.js?v=r100-20261228"></script>
+<script defer src="/assets/js/content.min.js?v=r100-20261228" fetchpriority="low"></script>
 <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <div id="loginModal" class="login-modal" role="dialog" aria-modal="true" aria-labelledby="loginDialogTitle" tabindex="-1">
 <div class="login-box">
@@ -4008,7 +4012,7 @@ Create Account →
 </div>
 </div>
 </div>
-<script defer src="/assets/js/premium.min.js?v=r98p-20261228" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r100-20261228" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
 <div class="upgrade-modal-card">
 <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4056,8 +4060,8 @@ Create Account →
 <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
 </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r98p-20261228" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r98p-20261228" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r100-20261228" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r100-20261228" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
 <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
 <span class="support-label">Support</span>

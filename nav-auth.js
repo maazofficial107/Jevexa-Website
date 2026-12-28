@@ -5,6 +5,152 @@
     let logoutPromise = null;
     let balanceAbortController = null;
     let dropdownGlobalBound = false;
+    let lastResolvedPlan = null; // { plan, userId } once live wallet resolves
+    let portalOpening = false;
+
+    // [r107:plan-cta:start]
+    // Pure plan/CTA decision logic shared by pricing.html and checkout.js
+    // (both load nav-auth.js). Extracted and unit-tested by
+    // tests/settings-billing-cta-r107.test.mjs — keep self-contained.
+    const JEVEXA_PLAN_NAMES = { free: 'Free', lite: 'Lite', pro: 'Pro', max: 'Max', ultra: 'Ultra' };
+    function normalizePlan(raw) {
+        if (typeof raw !== 'string') return null;
+        const key = raw.trim().toLowerCase();
+        const mapped = { starter: 'lite', business: 'max' }[key] || key;
+        return Object.prototype.hasOwnProperty.call(JEVEXA_PLAN_NAMES, mapped) ? mapped : null;
+    }
+    // ctaFor(currentPlan, cardPlan, signedIn) -> { kind, label, hrefKind, disabled }
+    // hrefKind: 'signup' | 'checkout' | 'portal' | 'none'. A signed-in paid
+    // user must never get a signup/checkout CTA for plan changes: Free is
+    // "Included in your <Plan> plan" (disabled), the current paid card is
+    // "Current plan" (disabled), other paid cards switch via the Polar
+    // billing portal. Signed-in with an unresolved plan (live fetch still
+    // in flight) disables only the Free CTA; paid cards stay usable and
+    // the server 409 guard routes subscribers to the portal.
+    function ctaFor(currentPlan, cardPlan, signedIn) {
+        const card = normalizePlan(cardPlan);
+        if (!card) return { kind: 'invalid', label: '', hrefKind: 'none', disabled: true };
+        if (!signedIn) {
+            return card === 'free'
+                ? { kind: 'start-free', label: 'Start Free', hrefKind: 'signup', disabled: false }
+                : { kind: 'choose', label: 'Choose ' + JEVEXA_PLAN_NAMES[card], hrefKind: 'checkout', disabled: false };
+        }
+        const current = normalizePlan(currentPlan);
+        if (!current) {
+            return card === 'free'
+                ? { kind: 'checking', label: 'Checking your plan…', hrefKind: 'none', disabled: true }
+                : { kind: 'choose', label: 'Choose ' + JEVEXA_PLAN_NAMES[card], hrefKind: 'checkout', disabled: false };
+        }
+        if (card === current) {
+            return { kind: 'current', label: 'Current plan', hrefKind: 'none', disabled: true };
+        }
+        if (card === 'free') {
+            return { kind: 'included', label: 'Included in your ' + JEVEXA_PLAN_NAMES[current] + ' plan', hrefKind: 'none', disabled: true };
+        }
+        if (current === 'free') {
+            return { kind: 'choose', label: 'Choose ' + JEVEXA_PLAN_NAMES[card], hrefKind: 'checkout', disabled: false };
+        }
+        return { kind: 'switch-portal', label: 'Switch to ' + JEVEXA_PLAN_NAMES[card] + ' in billing portal', hrefKind: 'portal', disabled: false };
+    }
+    function isPolarPortalUrl(raw) {
+        try {
+            const target = new URL(String(raw || ''));
+            return target.protocol === 'https:'
+                && (target.host === 'polar.sh' || target.host.endsWith('.polar.sh'));
+        } catch (_) {
+            return false;
+        }
+    }
+    function normalizeAppearance(raw) {
+        const prefs = raw && typeof raw === 'object' ? raw : {};
+        const fontSizes = { small: '15px', default: '', large: '17.5px', xlarge: '19px' };
+        const fontSize = Object.prototype.hasOwnProperty.call(fontSizes, prefs.fontSize) ? prefs.fontSize : 'default';
+        const flag = value => value === true || value === 'true';
+        return {
+            fontSize,
+            fontSizePx: fontSizes[fontSize],
+            compact: flag(prefs.compact),
+            highContrast: flag(prefs.highContrast),
+            reduceMotion: flag(prefs.reduceMotion)
+        };
+    }
+    // [r107:plan-cta:end]
+
+    function dispatchPlanResolved(plan, userId) {
+        const normalized = normalizePlan(plan);
+        lastResolvedPlan = normalized && userId ? { plan: normalized, userId: String(userId) } : null;
+        try {
+            window.dispatchEvent(new CustomEvent('jevexa-plan-resolved', {
+                detail: { plan: normalized, userId: userId ? String(userId) : null, signedIn: Boolean(userId) }
+            }));
+        } catch (_) {}
+    }
+
+    // Session presence only (user id) — never exposes tokens to page code.
+    function getSessionHint() {
+        const info = readAuthSessionFromStorage();
+        return info?.user?.id
+            ? { signedIn: true, userId: String(info.user.id) }
+            : { signedIn: false, userId: null };
+    }
+
+    // Pre-paint hint: trusted only when bound to the current session user.
+    function getPersistedPlanHint(userId) {
+        if (!userId) return null;
+        try {
+            if (localStorage.getItem('jevexa_persisted_plan_user') !== String(userId)) return null;
+            return normalizePlan(localStorage.getItem('jevexa_persisted_plan'));
+        } catch (_) {
+            return null;
+        }
+    }
+
+    // Legacy unbound value (pre-r107). Only a last-resort fallback if the
+    // live plan never resolves; never trusted for the initial render.
+    function getLegacyPersistedPlan() {
+        try { return normalizePlan(localStorage.getItem('jevexa_persisted_plan')); } catch (_) { return null; }
+    }
+
+    // Appearance prefs on marketing pages: coordinator writes
+    // jevexa_appearance_global JSON from script.js; older per-user keys
+    // (jevexa_<uid>_font_size etc.) are the fallback. CSS rules live in
+    // styles.css — this only applies classes/attrs. Fully guarded.
+    // r107 appearance rules live here (not the CSS bundle, which is at its
+    // size budget); CSP allowlists this exact style text by hash.
+    const APPEARANCE_CSS = 'html[data-jevexa-font-size="small"] body{font-size:15px}html[data-jevexa-font-size="large"] body{font-size:17.5px}html[data-jevexa-font-size="xlarge"] body{font-size:19px}html[data-jevexa-font-size="small"] #settingsPanel.flagship-settings{font-size:13px}html[data-jevexa-font-size="large"] #settingsPanel.flagship-settings{font-size:15.5px}html[data-jevexa-font-size="xlarge"] #settingsPanel.flagship-settings{font-size:17px}html.jevexa-compact section{padding-top:56px;padding-bottom:56px}html.jevexa-compact :is(.tool-launcher-card,.price-card){padding:18px}html.jevexa-compact #settingsPanel.flagship-settings .settings-section{padding:12px 0 14px}html.jevexa-compact #settingsPanel.flagship-settings :is(.settings-info-row,.settings-toggle-row){padding:8px 0}html.jevexa-high-contrast body{color:#fff}html.jevexa-high-contrast[data-jevexa-theme="light"] body{color:#000}html.jevexa-high-contrast :is(.settings-muted,.settings-card-heading p,.settings-toggle-row small,.settings-select-row small,.jvp-dp-hint){color:#E8E8E8!important}html.jevexa-high-contrast[data-jevexa-theme="light"] :is(.settings-muted,.settings-card-heading p,.settings-toggle-row small,.settings-select-row small,.jvp-dp-hint){color:#1A1A1A!important}html.jevexa-high-contrast :is(.settings-section,.settings-card,.price-card,.tool-launcher-card){border-color:rgba(255,255,255,.55)!important}html.jevexa-high-contrast[data-jevexa-theme="light"] :is(.settings-section,.settings-card,.price-card,.tool-launcher-card){border-color:rgba(0,0,0,.55)!important}html.jevexa-high-contrast :is(input,select,textarea){border-color:rgba(255,255,255,.6)!important}html.jevexa-high-contrast[data-jevexa-theme="light"] :is(input,select,textarea){border-color:rgba(0,0,0,.6)!important}html.jevexa-high-contrast :focus-visible{outline:3px solid #A5B4FC!important;outline-offset:2px!important}html.jevexa-high-contrast[data-jevexa-theme="light"] :focus-visible{outline-color:#3730A3!important}html.jevexa-high-contrast :is(button,input):disabled{opacity:.75!important}';
+    function ensureAppearanceStyle() {
+        try {
+            if (document.getElementById('jevexaAppearanceStyle')) return;
+            const style = document.createElement('style');
+            style.id = 'jevexaAppearanceStyle';
+            style.textContent = APPEARANCE_CSS;
+            document.head.appendChild(style);
+        } catch (_) {}
+    }
+    function applyAppearancePrefs() {
+        ensureAppearanceStyle();
+        try {
+            let raw = null;
+            try { raw = JSON.parse(localStorage.getItem('jevexa_appearance_global') || 'null'); } catch (_) {}
+            if (!raw || typeof raw !== 'object') {
+                const hint = getSessionHint();
+                const prefix = hint.userId ? `jevexa_${hint.userId}_` : 'jevexa_guest_';
+                raw = {
+                    fontSize: localStorage.getItem(prefix + 'font_size') || 'default',
+                    compact: localStorage.getItem(prefix + 'compact') === 'true',
+                    highContrast: localStorage.getItem(prefix + 'high_contrast') === 'true',
+                    reduceMotion: localStorage.getItem(prefix + 'reduce_motion') === 'true'
+                };
+            }
+            const prefs = normalizeAppearance(raw);
+            const root = document.documentElement;
+            root.classList.toggle('jevexa-compact', prefs.compact);
+            root.classList.toggle('jevexa-high-contrast', prefs.highContrast);
+            root.classList.toggle('jevexa-reduce-motion', prefs.reduceMotion);
+            root.style.fontSize = prefs.fontSizePx;
+            root.setAttribute('data-jevexa-font-size', prefs.fontSize);
+        } catch (_) {}
+    }
 
     function escapeHtml(str) {
         return String(str || '').replace(/[&<>"']/g, ch => ({
@@ -112,6 +258,7 @@
             localStorage.removeItem('jevexa_persisted_session');
             localStorage.removeItem('jevexa_persisted_credits');
             localStorage.removeItem('jevexa_persisted_plan');
+            localStorage.removeItem('jevexa_persisted_plan_user');
             localStorage.removeItem('jevexa_memories_global');
             localStorage.removeItem('jevexa_team_members_cache');
             localStorage.removeItem('jevexa_team_audit_cache');
@@ -254,14 +401,23 @@
             if (rev !== authRevision || !res.ok) return;
             const rows = await res.json().catch(() => []);
             if (rev !== authRevision) return;
-            if (Array.isArray(rows) && rows[0] && Number.isFinite(Number(rows[0].balance))) {
-                updateCreditsDisplay(rows[0].balance);
-                const {monthly_credits, topup_credits, plan} = rows[0];
-                const count = document.getElementById('creditsCount');
-                if (count && topup_credits != null) count.title =
-                    (plan === 'free' ? 'Welcome: ' : 'Monthly: ') + monthly_credits + ' | Top-up: ' + topup_credits;
-                if (typeof rows[0].plan === 'string' && rows[0].plan.trim()) {
-                    try { localStorage.setItem('jevexa_persisted_plan', rows[0].plan.trim().toLowerCase()); } catch (_) {}
+            if (Array.isArray(rows) && rows[0] && typeof rows[0] === 'object') {
+                if (Number.isFinite(Number(rows[0].balance))) {
+                    updateCreditsDisplay(rows[0].balance);
+                    const {monthly_credits, topup_credits, plan} = rows[0];
+                    const count = document.getElementById('creditsCount');
+                    if (count && topup_credits != null) count.title =
+                        (plan === 'free' ? 'Welcome: ' : 'Monthly: ') + monthly_credits + ' | Top-up: ' + topup_credits;
+                }
+                // Live plan is the authority for pricing/checkout CTAs:
+                // persist it bound to this user and notify listening pages.
+                const livePlan = normalizePlan(rows[0].plan);
+                if (livePlan) {
+                    try {
+                        localStorage.setItem('jevexa_persisted_plan', livePlan);
+                        localStorage.setItem('jevexa_persisted_plan_user', String(sessionInfo.user.id));
+                    } catch (_) {}
+                    dispatchPlanResolved(livePlan, sessionInfo.user.id);
                 }
             }
         } catch (_) {
@@ -273,33 +429,68 @@
         }
     }
 
-    async function openBillingPortal() {
-        const sessionInfo = await getSession();
-        if (!sessionInfo?.token) {
-            window.location.assign('/login');
-            return;
-        }
-        try {
-            const res = await fetch('/api/billing/polar/portal', {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${sessionInfo.token}` }
-            });
-            const data = await res.json().catch(() => ({}));
-            if (res.ok && data?.portalUrl) {
-                const target = new URL(data.portalUrl);
-                if (target.protocol === 'https:' && ['polar.sh', 'checkout.polar.sh', 'portal.polar.sh'].some(h => target.host === h || target.host.endsWith('.' + h))) {
-                    window.location.assign(target.href);
-                    return;
-                }
+    // Open the Polar billing portal for plan changes. Reads the session
+    // access token from localStorage (same sb-*-auth-token source as
+    // readAuthSessionFromStorage; marketing pages have no Supabase SDK).
+    // Redirects only to an allowlisted https polar.sh host. On failure,
+    // falls back to /checkout?plan=X when a fallback plan is given (the
+    // server 409 there offers the portal again), else shows a message.
+    async function openPolarPortal(options = {}) {
+        if (portalOpening) return false;
+        portalOpening = true;
+        const fallbackPlan = normalizePlan(options.fallbackPlan);
+        const fallbackCycle = options.cycle === 'annual' ? 'annual' : 'monthly';
+        const fail = (message) => {
+            if (fallbackPlan && fallbackPlan !== 'free') {
+                window.location.assign(`/checkout?plan=${encodeURIComponent(fallbackPlan)}&cycle=${fallbackCycle}`);
+                return false;
             }
-            const msg = data?.error || 'Subscription portal is unavailable for this account yet. Email support@jevexaai.com for billing help.';
-            if (typeof window.showToast === 'function') window.showToast(msg);
-            else window.alert?.(msg);
-        } catch {
-            const msg = 'Could not open the subscription portal. Please retry or email support@jevexaai.com.';
-            if (typeof window.showToast === 'function') window.showToast(msg);
-            else window.alert?.(msg);
+            if (typeof window.showToast === 'function') window.showToast(message);
+            else window.alert?.(message);
+            return false;
+        };
+        try {
+            let sessionInfo = readAuthSessionFromStorage();
+            if (!sessionInfo?.user?.id) {
+                window.location.assign('/login');
+                return false;
+            }
+            if (!sessionInfo.accessToken) {
+                // Recently-expired token: refresh once, then re-read.
+                await verifyStoredSession();
+                sessionInfo = readAuthSessionFromStorage();
+            }
+            if (!sessionInfo?.accessToken) {
+                return fail('Please sign in again to manage your subscription, or email support@jevexaai.com for billing help.');
+            }
+            const controller = new AbortController();
+            const tid = setTimeout(() => controller.abort(), 20000);
+            let res;
+            try {
+                res = await fetch('/api/billing/polar/portal', {
+                    method: 'POST',
+                    signal: controller.signal,
+                    headers: { 'Authorization': `Bearer ${sessionInfo.accessToken}` }
+                });
+            } finally {
+                clearTimeout(tid);
+            }
+            const data = await res.json().catch(() => ({}));
+            const portalUrl = data?.portalUrl || data?.url;
+            if (res.ok && portalUrl && isPolarPortalUrl(portalUrl)) {
+                window.location.assign(new URL(portalUrl).href);
+                return true;
+            }
+            return fail(data?.error || 'Subscription portal is unavailable for this account yet. Email support@jevexaai.com for billing help.');
+        } catch (_) {
+            return fail('Could not open the subscription portal. Please retry or email support@jevexaai.com.');
+        } finally {
+            portalOpening = false;
         }
+    }
+
+    async function openBillingPortal() {
+        return openPolarPortal();
     }
 
     async function performLogout() {
@@ -321,6 +512,7 @@
             closeMobileNavDrawer();
             clearAuthStorage();
             renderStandaloneNavAuth(null);
+            dispatchPlanResolved(null, null);
             window.dispatchEvent(new CustomEvent('jevexa:auth-changed', { detail: { user: null } }));
 
             if (sessionInfo?.accessToken && cfg?.url && cfg?.anonKey) {
@@ -731,6 +923,7 @@
                 if (res.status === 400 || res.status === 401 || res.status === 403) {
                     clearAuthStorage();
                     renderStandaloneNavAuth(null);
+                    dispatchPlanResolved(null, null);
                 }
                 // 429/5xx: auth unavailable — keep UI + stored session.
             } catch (_) {
@@ -743,6 +936,7 @@
     }
 
     function init() {
+        applyAppearancePrefs();
         initMobileNav();
         document.querySelectorAll('.footer a[href]').forEach(link => {
             if (link.origin === location.origin && link.pathname === location.pathname && !link.hash) {
@@ -764,18 +958,52 @@
     }
 
     window.addEventListener('storage', (event) => {
+        if (event.key === 'jevexa_appearance_global') {
+            applyAppearancePrefs();
+            return;
+        }
+        if (event.key === 'jevexa_persisted_plan' || event.key === 'jevexa_persisted_plan_user') {
+            // Another tab resolved the live plan: forward it if it is
+            // bound to the session user in this tab.
+            const hint = getSessionHint();
+            const plan = getPersistedPlanHint(hint.userId);
+            if (hint.signedIn && plan) dispatchPlanResolved(plan, hint.userId);
+            return;
+        }
         authRevision++;
         if (balanceAbortController) { try { balanceAbortController.abort(); } catch (_) {} }
         if (!event.key || event.key === 'jevexa_persisted_session' || event.key === 'jevexa_persisted_credits' || (event.key.startsWith('sb-') && event.key.endsWith('-auth-token'))) {
             const sessionInfo = readAuthSessionFromStorage();
             renderStandaloneNavAuth(sessionInfo);
+            applyAppearancePrefs();
             if (sessionInfo) {
                 void syncLiveWalletBalance(sessionInfo);
+            } else {
+                dispatchPlanResolved(null, null);
             }
         }
     });
 
     window.JEVEXA_TELEMETRY = { track: trackTelemetryEvent };
+
+    // Shared plan-CTA API for pricing.html / checkout.js. getSessionHint
+    // exposes only signed-in presence + user id, never tokens.
+    window.JEVEXA_PLAN_CTA = {
+        normalizePlan,
+        ctaFor,
+        isPolarPortalUrl,
+        normalizeAppearance,
+        applyAppearance: applyAppearancePrefs,
+        openPortal: openPolarPortal,
+        getSessionHint,
+        getPersistedPlanHint,
+        getLegacyPersistedPlan,
+        get lastResolved() { return lastResolvedPlan; }
+    };
+
+    // Apply appearance as early as this deferred script runs (before
+    // DOMContentLoaded init) to avoid a flash of default sizing.
+    applyAppearancePrefs();
 
     window.JEVEXA_NAV_AUTH = {
         refresh: () => {

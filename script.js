@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r106-20261228&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r106-20261228&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r107-20261228&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r107-20261228&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -561,7 +561,7 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
     const planAlias = { starter: 'lite', business: 'max', welcome: 'free' };
     normalizedPlan = planAlias[normalizedPlan] || normalizedPlan;
     let currentPlan = 'free';
-    try { currentPlan = (localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase().trim(); } catch (_) {}
+    try { currentPlan = (window.JEVEXA_CACHED_PLAN_FOR?.(currentUser?.id) || 'free').toLowerCase().trim(); } catch (_) {}
     currentPlan = planAlias[currentPlan] || currentPlan;
     const isCreditHit = /credits?\b/i.test(feature || '');
     const currentIdx = planOrder.indexOf(currentPlan);
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r106-20261228';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r107-20261228';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -2493,7 +2493,7 @@ async function createAccountWithEmail() {
                 if (wallet) {
                     try {
                         localStorage.setItem('jevexa_persisted_credits', String(wallet.balance));
-                        localStorage.setItem('jevexa_persisted_plan', wallet.plan);
+                        window.JEVEXA_PERSIST_PLAN?.(wallet.plan, data.user.id);
                     } catch (_) {}
                 }
                 applyAuthState(data.user);
@@ -3214,6 +3214,76 @@ function openProfileDpCropDialog(file) {
 }
 const JEVEXA_PROFILE_LANGUAGES = [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']];
 const JEVEXA_PROFILE_TIMEZONES = ['Asia/Karachi','Asia/Dubai','Asia/Kolkata','Asia/Dhaka','Europe/London','Europe/Berlin','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','Australia/Sydney','UTC'];
+// r107: every IANA zone the browser knows (fallback: curated list above).
+function jevexaAllTimezones() {
+    try {
+        const all = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [];
+        if (Array.isArray(all) && all.length > 50) {
+            const preferred = JEVEXA_PROFILE_TIMEZONES.filter(tz => all.includes(tz));
+            return [...preferred, ...all.filter(tz => !preferred.includes(tz))];
+        }
+    } catch (_) {}
+    return [...JEVEXA_PROFILE_TIMEZONES];
+}
+function jevexaValidTimezone(tz) {
+    if (!tz || typeof tz !== 'string') return false;
+    try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch (_) { return false; }
+}
+// Effective display zone: manual account choice wins, Auto = device zone.
+// Invalid stored values fall back to device zone instead of throwing.
+function jevexaEffectiveTimezone() {
+    try {
+        const manual = String(currentUser?.user_metadata?.timezone || localStorage.getItem('jevexa_timezone_global') || '').trim();
+        if (manual && jevexaValidTimezone(manual)) return manual;
+    } catch (_) {}
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; }
+}
+window.JEVEXA_TIME = {
+    validZone: jevexaValidTimezone,
+    effectiveZone: jevexaEffectiveTimezone,
+    formatDate(value, options) {
+        const d = value instanceof Date ? value : new Date(value);
+        if (Number.isNaN(d.getTime())) return '—';
+        try { return d.toLocaleDateString(undefined, { timeZone: jevexaEffectiveTimezone(), ...(options || {}) }); }
+        catch (_) { return d.toLocaleDateString(); }
+    },
+    formatDateTime(value, options) {
+        const d = value instanceof Date ? value : new Date(value);
+        if (Number.isNaN(d.getTime())) return '—';
+        try { return d.toLocaleString(undefined, { timeZone: jevexaEffectiveTimezone(), ...(options || {}) }); }
+        catch (_) { return d.toLocaleString(); }
+    },
+    formatTime(value, options) {
+        const d = value instanceof Date ? value : new Date(value);
+        if (Number.isNaN(d.getTime())) return '';
+        try { return d.toLocaleTimeString(undefined, { timeZone: jevexaEffectiveTimezone(), ...(options || {}) }); }
+        catch (_) { return d.toLocaleTimeString(); }
+    },
+    // Calendar-day key in the effective zone (for Today/Yesterday grouping).
+    dayKey(value) {
+        const d = value instanceof Date ? value : new Date(value);
+        try {
+            return new Intl.DateTimeFormat('en-CA', { timeZone: jevexaEffectiveTimezone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+        } catch (_) { return d.toDateString(); }
+    }
+};
+// User-bound persisted-plan cache: a previous account's plan on a shared
+// browser must never label the next account's UI.
+window.JEVEXA_PERSIST_PLAN = function persistPlan(plan, userId) {
+    try {
+        const clean = String(plan || 'free').trim().toLowerCase();
+        localStorage.setItem('jevexa_persisted_plan', clean);
+        if (userId) localStorage.setItem('jevexa_persisted_plan_user', String(userId));
+        window.dispatchEvent(new CustomEvent('jevexa-plan-resolved', { detail: { plan: clean, userId: userId || null } }));
+    } catch (_) {}
+};
+window.JEVEXA_CACHED_PLAN_FOR = function cachedPlanFor(userId) {
+    try {
+        const owner = localStorage.getItem('jevexa_persisted_plan_user');
+        if (userId && owner && owner !== String(userId)) return null;
+        return String(localStorage.getItem('jevexa_persisted_plan') || '').trim().toLowerCase() || null;
+    } catch (_) { return null; }
+};
 function profileEditorHtml(user, { showCancel = false } = {}) {
     const meta = user?.user_metadata || {};
     const language = (() => {
@@ -3227,9 +3297,11 @@ function profileEditorHtml(user, { showCancel = false } = {}) {
     const deviceTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } })();
     const langOptions = JEVEXA_PROFILE_LANGUAGES.map(([v, label]) =>
         `<option value="${v}"${language === v ? ' selected' : ''}>${label}</option>`).join('');
+    const tzList = jevexaAllTimezones();
+    if (timezone && !tzList.includes(timezone)) tzList.unshift(timezone);
     const tzOptions = [`<option value=""${timezone === '' ? ' selected' : ''}>Auto${deviceTz ? ' (' + escapeHtml(deviceTz) + ')' : ''}</option>`]
-        .concat(JEVEXA_PROFILE_TIMEZONES.map(tz =>
-            `<option value="${tz}"${timezone === tz ? ' selected' : ''}>${tz.replace('_', ' ')}</option>`)).join('');
+        .concat(tzList.map(tz =>
+            `<option value="${escapeHtml(tz)}"${timezone === tz ? ' selected' : ''}>${escapeHtml(tz.replace(/_/g, ' '))}</option>`)).join('');
     const hasDp = Boolean(getUserAvatarUrl(user));
     return `
     <form id="profileEditForm" class="jvp-edit-form" novalidate>
@@ -3345,6 +3417,7 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
         const bio = form.querySelector('#profileEditBio')?.value.trim() || '';
         const language = form.querySelector('#profileEditLanguage')?.value || 'auto';
         const timezone = form.querySelector('#profileEditTimezone')?.value || '';
+        if (timezone && !jevexaValidTimezone(timezone)) { showError('That timezone is not valid. Choose Auto or a listed timezone.'); return; }
         if (cleanName.length < 2) { showError('Enter a name with at least 2 characters.'); return; }
         if (username && !/^[A-Za-z0-9_.-]{3,30}$/.test(username)) {
             showError('Username must be 3–30 letters, numbers, dots, dashes or underscores.');
@@ -3366,15 +3439,18 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
                 await supabaseClient.from('profiles').update(profilePatch).eq('id', user.id);
             } catch (_) {}
             currentUser = updatedUser;
+            let localSyncOk = true;
             try {
                 const key = `jevexa_${user.id}_chat_settings`;
                 const existing = JSON.parse(localStorage.getItem(key) || '{}');
                 localStorage.setItem(key, JSON.stringify({ ...existing, language }));
-            } catch (_) {}
+                if (timezone) localStorage.setItem('jevexa_timezone_global', timezone);
+                else localStorage.removeItem('jevexa_timezone_global');
+            } catch (_) { localSyncOk = false; }
             renderUserAccount(updatedUser);
             window.dispatchEvent(new CustomEvent('jevexa-profile-updated', { detail: { user: updatedUser } }));
             window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
-            showToast('Profile saved.');
+            showToast(localSyncOk ? 'Profile saved.' : 'Profile saved to your account. This browser could not cache it locally.', { confirmation: true });
             onSaved?.(updatedUser);
         } catch (error) {
             console.error('Profile save error:', error);
@@ -3698,9 +3774,7 @@ function openProfileView(user) {
     const email = user?.email || '';
     const initials = getUserInitials(user);
     const userTimezone = String(user?.user_metadata?.timezone || '').trim();
-    const created = user?.created_at
-        ? new Date(user.created_at).toLocaleDateString(undefined, userTimezone ? { timeZone: userTimezone } : undefined)
-        : '—';
+    const created = user?.created_at ? window.JEVEXA_TIME.formatDate(user.created_at) : '—';
 
     // Initial letter sits behind the DP; a broken/slow DP removes itself
     // instead of showing alt text clipped inside the circle.
@@ -3711,7 +3785,7 @@ function openProfileView(user) {
     const cachedPlanLabel = (() => {
         const planMap = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
         let cached = 'free';
-        try { cached = (localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase(); } catch (_) {}
+        try { cached = window.JEVEXA_CACHED_PLAN_FOR(user?.id) || 'free'; } catch (_) {}
         return planMap[cached] || 'Free';
     })();
 
@@ -3765,7 +3839,7 @@ function openProfileView(user) {
                 const planLabels = { free: 'Free', starter: 'Lite', lite: 'Lite', pro: 'Pro', business: 'Max', max: 'Max', ultra: 'Ultra' };
                 const resolvedLabel = planLabels[rawPlan] || (rawPlan ? rawPlan.replace(/[_-]+/g, ' ') : 'Free');
                 profilePlanValue.textContent = resolvedLabel;
-                try { localStorage.setItem('jevexa_persisted_plan', rawPlan); } catch (_) {}
+                window.JEVEXA_PERSIST_PLAN(rawPlan, user.id);
                 const tierBadge = backdrop.querySelector('#profileTierBadge');
                 if (tierBadge) tierBadge.textContent = `${resolvedLabel} plan`;
                 const manageButton = backdrop.querySelector('#profileManageButton');
@@ -3807,18 +3881,146 @@ function openProfileView(user) {
     });
 }
 
+// r107 centralized appearance engine: one source of truth per user,
+// mirrored to jevexa_appearance_global so marketing pages (nav-auth.js)
+// and the chat modal apply the same values. Chat appearance fields
+// (density/fontSize/highContrast/reducedMotion/theme) are synced from
+// here; chat-modal changes sync back via JEVEXA_SYNC_APPEARANCE_FROM_CHAT.
+const JEVEXA_FONT_SCALES = { small: '15px', default: '', large: '17.5px', xlarge: '19px' };
+function jevexaAppearanceState(user) {
+    const key = user?.id ? `jevexa_${user.id}_` : null;
+    const get = (name) => { try { return key ? localStorage.getItem(key + name) : null; } catch (_) { return null; } };
+    let global = {};
+    try { global = JSON.parse(localStorage.getItem('jevexa_appearance_global') || '{}') || {}; } catch (_) {}
+    const pick = (name, globalName, fallback) => {
+        const v = get(name);
+        if (v !== null && v !== undefined) return v;
+        if (global[globalName] !== undefined) return String(global[globalName]);
+        return fallback;
+    };
+    const osReduce = (() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } })();
+    const reduceRaw = get('reduce_motion');
+    return {
+        theme: pick('theme', 'theme', (() => { try { return localStorage.getItem('jevexaTheme') || 'dark'; } catch (_) { return 'dark'; } })()),
+        fontSize: ['small','default','large','xlarge'].includes(pick('font_size', 'fontSize', 'default')) ? pick('font_size', 'fontSize', 'default') : 'default',
+        highContrast: pick('high_contrast', 'highContrast', 'false') === 'true',
+        compact: pick('compact', 'compact', 'false') === 'true',
+        // Explicit user choice wins; unset follows the OS preference.
+        reduceMotion: reduceRaw === null || reduceRaw === undefined
+            ? (global.reduceMotion !== undefined ? global.reduceMotion === true || global.reduceMotion === 'true' : osReduce)
+            : reduceRaw === 'true',
+        reduceMotionExplicit: reduceRaw !== null && reduceRaw !== undefined,
+        confirmations: pick('confirmations', 'confirmations', 'true') !== 'false'
+    };
+}
 function applyJevexaDisplayPrefs(user) {
     try {
-        const key = user?.id ? `jevexa_${user.id}_` : 'jevexa_guest_';
-        const fontSize = localStorage.getItem(key + 'font_size') || 'default';
-        const scale = { small: '15px', default: '', large: '17.5px', xlarge: '19px' }[fontSize] ?? '';
-        document.documentElement.style.fontSize = scale;
-        document.documentElement.dataset.jevexaFontSize = fontSize;
-        document.documentElement.classList.toggle('jevexa-high-contrast',
-            localStorage.getItem(key + 'high_contrast') === 'true');
-    } catch (_) {}
+        const state = jevexaAppearanceState(user);
+        const root = document.documentElement;
+        root.style.fontSize = JEVEXA_FONT_SCALES[state.fontSize] ?? '';
+        root.dataset.jevexaFontSize = state.fontSize;
+        root.classList.toggle('jevexa-high-contrast', state.highContrast);
+        root.classList.toggle('jevexa-compact', state.compact);
+        root.classList.toggle('jevexa-reduce-motion', state.reduceMotion);
+        try {
+            localStorage.setItem('jevexa_appearance_global', JSON.stringify({
+                theme: state.theme, fontSize: state.fontSize, highContrast: state.highContrast,
+                compact: state.compact, reduceMotion: state.reduceMotion, confirmations: state.confirmations
+            }));
+        } catch (_) {}
+        return state;
+    } catch (_) { return null; }
 }
 window.JEVEXA_APPLY_DISPLAY_PREFS = applyJevexaDisplayPrefs;
+window.JEVEXA_APPEARANCE_STATE = jevexaAppearanceState;
+window.JEVEXA_CONFIRMATIONS_ON = function confirmationsOn() {
+    try {
+        const global = JSON.parse(localStorage.getItem('jevexa_appearance_global') || '{}');
+        if (global && global.confirmations !== undefined) return global.confirmations !== false && global.confirmations !== 'false';
+        const key = currentUser?.id ? `jevexa_${currentUser.id}_confirmations` : null;
+        return !key || localStorage.getItem(key) !== 'false';
+    } catch (_) { return true; }
+};
+// Chat modal -> Settings sync (theme/density/font/contrast/motion).
+window.JEVEXA_SYNC_APPEARANCE_FROM_CHAT = function syncAppearanceFromChat(chat) {
+    try {
+        if (!chat || typeof chat !== 'object') return;
+        const key = currentUser?.id ? `jevexa_${currentUser.id}_` : null;
+        const set = (name, value) => { if (key) { try { localStorage.setItem(key + name, String(value)); } catch (_) {} } };
+        if (['dark','light','system'].includes(chat.theme)) {
+            set('theme', chat.theme);
+            try { localStorage.setItem('jevexaTheme', chat.theme); } catch (_) {}
+            if (typeof applyJevexaTheme === 'function') applyJevexaTheme(chat.theme);
+        }
+        if (chat.density) set('compact', chat.density === 'compact');
+        if (chat.fontSize) set('font_size', { sm: 'small', md: 'default', lg: 'large' }[chat.fontSize] || 'default');
+        if (chat.highContrast !== undefined) set('high_contrast', chat.highContrast === true);
+        if (chat.reducedMotion !== undefined) set('reduce_motion', chat.reducedMotion === true);
+        if (chat.notifyToasts !== undefined) set('confirmations', chat.notifyToasts !== false);
+        applyJevexaDisplayPrefs(currentUser);
+        window.dispatchEvent(new Event('jevexa-motion-change'));
+    } catch (_) {}
+};
+// Settings -> chat sync: keep chat_settings appearance fields aligned.
+function jevexaSyncChatAppearance(user, state) {
+    try {
+        if (!user?.id || !state) return;
+        const key = `jevexa_${user.id}_chat_settings`;
+        const existing = JSON.parse(localStorage.getItem(key) || '{}');
+        const next = {
+            ...existing,
+            theme: state.theme,
+            density: state.compact ? 'compact' : 'comfortable',
+            fontSize: { small: 'sm', default: 'md', large: 'lg', xlarge: 'lg' }[state.fontSize] || 'md',
+            highContrast: state.highContrast,
+            reducedMotion: state.reduceMotion,
+            notifyToasts: state.confirmations
+        };
+        localStorage.setItem(key, JSON.stringify(next));
+        const stripped = { ...next, aboutUser: '', responseStyle: '' };
+        localStorage.setItem('jevexa_chat_settings_global', JSON.stringify(stripped));
+        window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+    } catch (_) {}
+}
+window.JEVEXA_SYNC_CHAT_APPEARANCE = jevexaSyncChatAppearance;
+// Account personalization sync: metadata.personalization is the account
+// copy; local chat_settings is the working copy. Newer timestamp wins.
+window.JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT = function syncPersonalizationFromAccount(user) {
+    try {
+        if (!user?.id) return;
+        const meta = user.user_metadata || {};
+        if (meta.timezone && jevexaValidTimezone(meta.timezone)) {
+            try { localStorage.setItem('jevexa_timezone_global', meta.timezone); } catch (_) {}
+        }
+        const remote = meta.personalization;
+        if (!remote || typeof remote !== 'object') return;
+        const key = `jevexa_${user.id}_chat_settings`;
+        let local = {};
+        try { local = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
+        const remoteAt = Number(meta.personalization_updated_at) || 0;
+        const localAt = Number(local._personalizationUpdatedAt) || 0;
+        const hasLocalPersonal = Boolean(local.aboutUser || local.responseStyle || (local.tone && local.tone !== 'default') || (local.behavior && local.behavior !== 'standard'));
+        if (remoteAt >= localAt || !hasLocalPersonal) {
+            const merged = { ...local };
+            ['language','tone','behavior','codeDepth','aboutUser','responseStyle'].forEach(field => {
+                if (typeof remote[field] === 'string') merged[field] = remote[field];
+            });
+            merged._personalizationUpdatedAt = remoteAt || Date.now();
+            localStorage.setItem(key, JSON.stringify(merged));
+            window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+        }
+        // Notification prefs read-back (account copy fills local gaps).
+        const prefs = meta.notification_prefs;
+        if (prefs && typeof prefs === 'object') {
+            ['product_updates','tips','credit_alerts','weekly_summary'].forEach(name => {
+                const localKey = `jevexa_${user.id}_notify_${name}`;
+                if (localStorage.getItem(localKey) === null && typeof prefs[name] === 'boolean') {
+                    localStorage.setItem(localKey, String(prefs[name]));
+                }
+            });
+        }
+    } catch (_) {}
+};
 
 function openSettingsView(user) {
     if (!user) {
@@ -3859,7 +4061,7 @@ function openSettingsView(user) {
           </nav>
           <div class="settings-nav-footer">
             <span class="settings-nav-avatar" aria-hidden="true">${avatarInnerHtml(user)}</span>
-            <span class="settings-nav-user"><strong id="settingsNavName">${escapeHtml(name)}</strong><small id="settingsNavPlan">${escapeHtml((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { return labels[String(localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase()] || 'Free'; } catch (_) { return 'Free'; } })())} plan</small></span>
+            <span class="settings-nav-user"><strong id="settingsNavName">${escapeHtml(name)}</strong><small id="settingsNavPlan">${escapeHtml((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { return labels[window.JEVEXA_CACHED_PLAN_FOR(user.id) || 'free'] || 'Free'; } catch (_) { return 'Free'; } })())} plan</small></span>
           </div>
         </aside>
         <main>
@@ -3906,17 +4108,18 @@ function openSettingsView(user) {
         const rawPlan = data.plan.trim().toLowerCase();
         const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
         planNode.textContent = labels[rawPlan] || rawPlan.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
-        try { localStorage.setItem('jevexa_persisted_plan', rawPlan); } catch (_) {}
+        window.JEVEXA_PERSIST_PLAN(rawPlan, user.id);
         const navPlan = panel.querySelector('#settingsNavPlan');
         if (navPlan) navPlan.textContent = `${planNode.textContent} plan`;
         const actionsNode = content.querySelector('#settingsCreditActions');
         if (actionsNode) {
-          const nextPlan = { free: 'lite', lite: 'pro', starter: 'pro', pro: 'max', max: 'ultra', business: 'ultra' }[rawPlan];
-          const upgrade = nextPlan
-            ? `<a class="settings-action-btn" href="/checkout?plan=${nextPlan}&cycle=monthly">Upgrade to ${nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)} — $${({lite:5,pro:15,max:29,ultra:49})[nextPlan]}/mo</a>`
-            : `<a class="settings-action-btn" href="/checkout?pack=standard">Top up with Boost</a>`;
-          actionsNode.innerHTML = action('Refresh balance','refresh-credits',true) + upgrade
-            + (rawPlan === 'free' ? '' : action('Manage Subscription','manage-billing',false));
+          const canon = { starter: 'lite', business: 'max' }[rawPlan] || rawPlan;
+          const upgrade = canon === 'free'
+            ? `<a class="settings-action-btn" href="/checkout?plan=lite&cycle=monthly">Upgrade to Lite — $5/mo</a>`
+            : canon === 'ultra'
+              ? `<a class="settings-action-btn" href="/checkout?pack=standard">Top up with Boost</a>` + action('Manage Subscription','manage-billing',false)
+              : action('Switch plan in billing portal','manage-billing',false);
+          actionsNode.innerHTML = action('Refresh balance','refresh-credits',true) + upgrade;
         }
       }
       statusNode.textContent = walletBreakdown(data);
@@ -3942,8 +4145,8 @@ function openSettingsView(user) {
           ${card('Profile information','DP, name and profile details shown on your JEVEXA account.', profileEditorHtml(user))}
           ${card('Account status','Your account identity and session.',`
             <div class="settings-info-row"><span>Account</span><strong id="settingsSessionStatus">Checking session…</strong></div>
-            <div class="settings-info-row"><span>Current plan</span><span class="settings-plan-badge" id="settingsAccountPlan">${escape((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { return labels[String(localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase()] || 'Free'; } catch (_) { return 'Free'; } })())}</span></div>
-            <div class="settings-info-row"><span>Member since</span><strong>${escape(user.created_at ? new Date(user.created_at).toLocaleDateString() : '—')}</strong></div>
+            <div class="settings-info-row"><span>Current plan</span><span class="settings-plan-badge" id="settingsAccountPlan">${escape((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { return labels[window.JEVEXA_CACHED_PLAN_FOR(user.id) || 'free'] || 'Free'; } catch (_) { return 'Free'; } })())}</span></div>
+            <div class="settings-info-row"><span>Member since</span><strong>${escape(user.created_at ? window.JEVEXA_TIME.formatDate(user.created_at) : '—')}</strong></div>
             ${action('Log out of this device','logout',true)}`)}`;
         supabaseClient?.auth?.getSession?.().then(({ data }) => {
           const node = content.querySelector('#settingsSessionStatus');
@@ -3968,7 +4171,7 @@ function openSettingsView(user) {
           node.textContent = labels[String(data.plan).trim().toLowerCase()] || 'Free';
           const navPlan = panel.querySelector('#settingsNavPlan');
           if (navPlan) navPlan.textContent = `${node.textContent} plan`;
-          try { localStorage.setItem('jevexa_persisted_plan', String(data.plan).trim().toLowerCase()); } catch (_) {}
+          window.JEVEXA_PERSIST_PLAN(String(data.plan).trim().toLowerCase(), user.id);
         }).catch(() => {});
       } else if (section === 'personalization') {
         const chatCustom = (() => {
@@ -3984,7 +4187,7 @@ function openSettingsView(user) {
         const sel = (value, options) => options.map(([v, label]) =>
           `<option value="${v}"${(value || options[0][0]) === v ? ' selected' : ''}>${label}</option>`).join('');
         content.innerHTML = `
-          ${card('How Jevexa responds','These choices apply to AI Chat and are saved for your account in this browser.',`
+          ${card('How Jevexa responds','These choices apply to AI Chat and Jevexa AI tools, and are saved to your account so they follow you across devices.',`
             <form id="settingsPersonalizationForm" class="settings-form">
               <label>Preferred language<select id="settingsLanguage">${sel(chatCustom.language, [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']])}</select></label>
               <label>Tone<select id="settingsTone">${sel(chatCustom.tone, [['default','Default — balanced'],['friendly','Friendly'],['concise','Concise'],['detailed','Detailed'],['technical','Technical'],['professional','Professional'],['casual','Casual']])}</select></label>
@@ -4030,7 +4233,7 @@ function openSettingsView(user) {
             <div class="settings-info-row"><span>Sign-in method</span><strong>${escape((() => { const provider = String(user.app_metadata?.provider || user.identities?.[0]?.provider || 'email'); return provider === 'email' ? 'Email and password' : provider.replace(/\b\w/g, c => c.toUpperCase()); })())}</strong></div>
             <div class="settings-info-row"><span>Email</span><strong>${escape(email)}</strong></div>
             <div class="settings-info-row"><span>Email verified</span><strong>${user.email_confirmed_at || user.confirmed_at ? 'Yes' : 'Not confirmed yet'}</strong></div>
-            <div class="settings-info-row"><span>Last sign-in</span><strong>${escape(user.last_sign_in_at ? new Date(user.last_sign_in_at).toLocaleString() : '—')}</strong></div>`)}
+            <div class="settings-info-row"><span>Last sign-in</span><strong>${escape(user.last_sign_in_at ? window.JEVEXA_TIME.formatDateTime(user.last_sign_in_at) : '—')}</strong></div>`)}
           ${card('Sessions','Sign out on this device, or sign out everywhere if you think someone else has access.',`
             <div class="settings-inline-actions">${action('Log out of this device','logout',true)}${action('Sign out all devices','logout-all',true)}</div>`)}`;
       } else if (section === 'appearance') {
@@ -4038,12 +4241,12 @@ function openSettingsView(user) {
         content.innerHTML = `
           ${card('Color theme','Choose how JEVEXA looks on this device.',`
             <div class="settings-choice-grid">
-              <button type="button" class="settings-choice ${theme==='dark'?'active':''}" data-theme-choice="dark">Dark</button>
-              <button type="button" class="settings-choice ${theme==='light'?'active':''}" data-theme-choice="light">Light</button>
-              <button type="button" class="settings-choice ${theme==='system'?'active':''}" data-theme-choice="system">System</button>
+              <button type="button" class="settings-choice ${theme==='dark'?'active':''}" data-theme-choice="dark" aria-pressed="${theme==='dark'}">Dark</button>
+              <button type="button" class="settings-choice ${theme==='light'?'active':''}" data-theme-choice="light" aria-pressed="${theme==='light'}">Light</button>
+              <button type="button" class="settings-choice ${theme==='system'?'active':''}" data-theme-choice="system" aria-pressed="${theme==='system'}">System</button>
             </div>`)}
           ${card('Display','Saved in this browser for your account and applied immediately.',`
-            <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Calm interface with minimal animation.</small></span><input type="checkbox" id="settingsReduceMotion" ${stored('reduce_motion','false')==='true'?'checked':''}></label>
+            <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Calm interface with minimal animation.${stored('reduce_motion', null) === null ? ' Following your device setting until you choose.' : ''}</small></span><input type="checkbox" id="settingsReduceMotion" ${window.JEVEXA_APPEARANCE_STATE(user).reduceMotion ? 'checked' : ''}></label>
             <label class="settings-toggle-row"><span><strong>Compact layout</strong><small>Tighter spacing across the studio.</small></span><input type="checkbox" id="settingsCompact" ${stored('compact','false')==='true'?'checked':''}></label>
             <label class="settings-toggle-row"><span><strong>Helpful confirmations</strong><small>Show a message after settings are saved.</small></span><input type="checkbox" id="settingsConfirmations" ${stored('confirmations','true')==='true'?'checked':''}></label>`)}
           ${card('Accessibility','Make JEVEXA easier to read on this device. Applied immediately.',`
@@ -4055,12 +4258,8 @@ function openSettingsView(user) {
           ${card('Reset','Restore appearance and display settings to their defaults.',action('Reset appearance','reset-preferences',true))}`;
       } else if (section === 'credits') {
         const persistedPlan = (() => {
-          try {
-            const raw = String(localStorage.getItem('jevexa_persisted_plan') || '').trim().toLowerCase();
-            return /^[a-z][a-z0-9 _-]{0,24}$/.test(raw)
-              ? raw.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
-              : null;
-          } catch (_) { return null; }
+          const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
+          return labels[window.JEVEXA_CACHED_PLAN_FOR(user.id) || 'free'] || 'Free';
         })();
         content.innerHTML = `
           ${card('Credit balance','Live values are loaded from your Supabase account.',`
@@ -4069,14 +4268,17 @@ function openSettingsView(user) {
             <p id="settingsCreditStatus" class="settings-muted">Loading credit balance…</p>
             <div class="settings-inline-actions" id="settingsCreditActions">${action('Refresh balance','refresh-credits',true)}${(() => {
               const rawPlan = String(persistedPlan || 'Free').toLowerCase();
-              const nextPlan = { free: 'lite', lite: 'pro', starter: 'pro', pro: 'max', max: 'ultra', business: 'ultra' }[rawPlan];
-              const upgrade = nextPlan ? `<a class="settings-action-btn" href="/checkout?plan=${nextPlan}&cycle=monthly" >Upgrade to ${nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)} — $${({lite:5,pro:15,max:29,ultra:49})[nextPlan] || ''}/mo</a>` : `<a class="settings-action-btn" href="/checkout?pack=standard" >Top up with Boost</a>`;
-              const manage = rawPlan === 'free' ? '' : action('Manage Subscription','manage-billing',false);
-              return upgrade + manage;
+              if (rawPlan === 'free') {
+                return `<a class="settings-action-btn" href="/checkout?plan=lite&cycle=monthly" >Upgrade to Lite — $5/mo</a>`;
+              }
+              if (rawPlan === 'ultra') {
+                return `<a class="settings-action-btn" href="/checkout?pack=standard" >Top up with Boost</a>` + action('Manage Subscription','manage-billing',false);
+              }
+              return action('Switch plan in billing portal','manage-billing',false);
             })()}</div>`,'jv-wallet-card')}
           ${card('Boost top-ups','One-time credit packs that never expire while your account is active.',`<a class="settings-secondary-btn" href="/pricing#boost" >See Boost packs</a>`)}
           ${card('Invoices and cancellation','Invoices, receipts, plan changes and cancellation are handled securely in the billing portal.',`
-            <div class="settings-inline-actions">${action('Open billing portal','manage-billing',true)}<a class="settings-secondary-btn" href="/pricing">Compare plans</a></div>
+            <div class="settings-inline-actions">${persistedPlan === 'Free' ? '' : action('Open billing portal','manage-billing',true)}<a class="settings-secondary-btn" href="/pricing">Compare plans</a></div>
             <p class="settings-muted">Cancelling stops renewal; your plan stays active until the end of the paid period.</p>`)}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
@@ -4086,10 +4288,15 @@ function openSettingsView(user) {
           content.querySelector('#settingsTransactions').textContent = 'Transaction history is unavailable right now.';
         }
       } else if (section === 'notifications') {
-        const notifyToggle = (key, title, desc, fallback) => `
-            <label class="settings-toggle-row"><span><strong>${title}</strong><small>${desc}</small></span><input type="checkbox" data-notify-pref="${key}" ${stored('notify_' + key, fallback)==='true'?'checked':''}></label>`;
+        const accountPrefs = (currentUser?.user_metadata?.notification_prefs || user.user_metadata?.notification_prefs || {});
+        const notifyToggle = (key, title, desc, fallback) => {
+          const local = stored('notify_' + key, null);
+          const on = local !== null ? local === 'true' : (typeof accountPrefs[key] === 'boolean' ? accountPrefs[key] : fallback === 'true');
+          return `
+            <label class="settings-toggle-row"><span><strong>${title}</strong><small>${desc}</small></span><input type="checkbox" data-notify-pref="${key}" ${on ? 'checked' : ''}></label>`;
+        };
         content.innerHTML = `
-          ${card('Email notifications','Choose which emails JEVEXA may send to ' + escape(email) + '. Saved to your account.',`
+          ${card('Email notifications','Choose which emails JEVEXA may send to ' + escape(email) + '. Saved to your account and applied when each email type is sent.',`
             ${notifyToggle('product_updates','Product updates','New tools, features and important changes.','true')}
             ${notifyToggle('tips','Tips and guides','Occasional tips to get more from your workspace.','false')}
             ${notifyToggle('credit_alerts','Credit and usage alerts','When your balance is low or your plan allowance resets.','true')}
@@ -4124,13 +4331,16 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r106-20261228</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r107-20261228</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
             <div class="settings-info-row"><span>Close dialog or menu</span><strong>Esc</strong></div>
             <div class="settings-info-row"><span>Send chat message</span><strong>Enter</strong></div>
-            <div class="settings-info-row"><span>New line in chat</span><strong>Shift + Enter</strong></div>`)}`;
+            <div class="settings-info-row"><span>New line in chat</span><strong>Shift + Enter</strong></div>
+            <div class="settings-info-row"><span>Search chats (in AI Chat)</span><strong>Ctrl/⌘ + K</strong></div>
+            <div class="settings-info-row"><span>New chat (in AI Chat)</span><strong>Ctrl/⌘ + Shift + N</strong></div>
+            <div class="settings-info-row"><span>Toggle chat sidebar</span><strong>Ctrl/⌘ + Shift + S</strong></div>`)}`;
       }
     }
 
@@ -4176,19 +4386,13 @@ function openSettingsView(user) {
       if (actionName === 'reset-preferences') {
         const confirmationsOn = localStorage.getItem(userKey + 'confirmations') !== 'false';
         ['compact','confirmations','reduce_motion','theme','font_size','high_contrast'].forEach(key => localStorage.removeItem(userKey + key));
-        applyJevexaDisplayPrefs(user);
-        try {
-          const key = `jevexa_${user.id}_chat_settings`;
-          const existing = JSON.parse(localStorage.getItem(key) || '{}');
-          localStorage.setItem(key, JSON.stringify({ ...existing, reducedMotion: false }));
-          window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
-        } catch (_) {}
+        try { localStorage.removeItem('jevexa_appearance_global'); localStorage.removeItem('jevexaTheme'); } catch (_) {}
+        applyJevexaTheme('dark');
+        const state = applyJevexaDisplayPrefs(user);
+        if (state) jevexaSyncChatAppearance(user, { ...state, theme: 'dark' });
         window.dispatchEvent(new Event('jevexa-motion-change'));
-        localStorage.removeItem('jevexaTheme');
-        document.documentElement.setAttribute('data-jevexa-theme', 'dark');
-        document.documentElement.classList.remove('jevexa-reduce-motion','jevexa-compact');
         render('appearance');
-        if (confirmationsOn) showToast('Preferences reset.');
+        if (confirmationsOn) showToast('Appearance reset to defaults.');
         return;
       }
       if (actionName === 'download-data') {
@@ -4208,13 +4412,15 @@ function openSettingsView(user) {
             preferences: Object.fromEntries(prefKeys.filter(key => localStorage.getItem(userKey + key) !== null)
               .map(key => [key, localStorage.getItem(userKey + key)])),
             chat_settings: parseJson(localStorage.getItem(userKey + 'chat_settings')),
+            personalization: currentUser?.user_metadata?.personalization || null,
+            notification_prefs: currentUser?.user_metadata?.notification_prefs || null,
             memories: parseJson(localStorage.getItem(userKey + 'memories')) || [],
             exported_at: new Date().toISOString()
           };
           const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'}));
           const a = document.createElement('a'); a.href = url; a.download = 'jevexa-my-data.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
-          showToast('Your data export downloaded.');
+          showToast(wallet ? 'Your data export downloaded.' : 'Export downloaded. Credit balance could not be loaded, so it is marked null in the file.', { confirmation: true });
         } finally { button.disabled = false; }
       }
       if (actionName === 'clear-local-data') {
@@ -4224,10 +4430,14 @@ function openSettingsView(user) {
           confirmText: 'Clear preferences', danger: true, iconClass: 'fa-trash'
         });
         if (!confirmed) return;
-        Object.keys(localStorage).filter(k => k.startsWith(userKey)).forEach(k => localStorage.removeItem(k));
-        applyJevexaDisplayPrefs(user);
-        document.documentElement.classList.remove('jevexa-reduce-motion','jevexa-compact');
-        showToast('Saved preferences cleared.');
+        ['theme','reduce_motion','compact','confirmations','font_size','high_contrast',
+         'notify_product_updates','notify_tips','notify_credit_alerts','notify_weekly_summary']
+          .forEach(key => localStorage.removeItem(userKey + key));
+        try { localStorage.removeItem('jevexa_appearance_global'); } catch (_) {}
+        const state = applyJevexaDisplayPrefs(user);
+        if (state) jevexaSyncChatAppearance(user, state);
+        window.dispatchEvent(new Event('jevexa-motion-change'));
+        showToast('Saved preferences cleared. Chat history, memories and personalization were kept.', { confirmation: true });
         render('privacy');
       }
     });
@@ -4243,22 +4453,47 @@ function openSettingsView(user) {
           language: panel.querySelector('#settingsLanguage')?.value || 'auto',
           tone: panel.querySelector('#settingsTone')?.value || 'default',
           behavior: panel.querySelector('#settingsBehavior')?.value || 'standard',
-          aboutUser: (panel.querySelector('#settingsAboutUser')?.value || '').trim(),
-          responseStyle: (panel.querySelector('#settingsResponseStyle')?.value || '').trim()
+          aboutUser: (panel.querySelector('#settingsAboutUser')?.value || '').trim().slice(0, 1000),
+          responseStyle: (panel.querySelector('#settingsResponseStyle')?.value || '').trim().slice(0, 1000),
+          _personalizationUpdatedAt: Date.now()
         };
+        const submit = event.target.querySelector('[type="submit"]');
         try {
           localStorage.setItem(key, JSON.stringify(updated));
+          try { localStorage.setItem('jevexa_chat_settings_global', JSON.stringify({ ...updated, aboutUser: '', responseStyle: '' })); } catch (_) {}
           window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
-          if (currentUser && currentUser.user_metadata?.language !== updated.language) {
-            supabaseClient?.auth?.updateUser({ data: { ...(currentUser.user_metadata || {}), language: updated.language } })
-              .then(({ data }) => { if (data?.user) currentUser = data.user; }).catch(() => {});
-          }
-          const submit = event.target.querySelector('[type="submit"]');
-          if (submit) { submit.textContent = 'Saved'; setTimeout(() => { submit.textContent = 'Save personalization'; }, 1600); }
-          if (localStorage.getItem(userKey + 'confirmations') !== 'false') showToast('Personalization saved.');
         } catch (_) {
           showToast('Personalization could not be saved in this browser.');
+          return;
         }
+        // Account copy so preferences follow the user across devices and
+        // reach AI tools server-side. Honest result: no fake success.
+        let accountSynced = false;
+        try {
+          if (submit) { submit.disabled = true; submit.textContent = 'Saving…'; }
+          const personalization = {
+            language: updated.language, tone: updated.tone, behavior: updated.behavior,
+            codeDepth: updated.codeDepth || 'full',
+            aboutUser: updated.aboutUser, responseStyle: updated.responseStyle
+          };
+          const { data, error } = await supabaseClient.auth.updateUser({
+            data: { ...(currentUser?.user_metadata || user.user_metadata || {}),
+              language: updated.language, personalization,
+              personalization_updated_at: updated._personalizationUpdatedAt }
+          });
+          if (error) throw error;
+          if (data?.user) currentUser = data.user;
+          accountSynced = true;
+        } catch (_) { accountSynced = false; }
+        if (submit) {
+          submit.disabled = false;
+          submit.textContent = accountSynced ? 'Saved' : 'Save personalization';
+          if (accountSynced) setTimeout(() => { submit.textContent = 'Save personalization'; }, 1600);
+        }
+        showToast(accountSynced
+          ? 'Personalization saved to your account.'
+          : 'Saved in this browser. Account sync failed — check your connection and save again.',
+          accountSynced ? { confirmation: true } : {});
         return;
       }
       if (event.target.id === 'settingsPasswordForm') {
@@ -4267,12 +4502,19 @@ function openSettingsView(user) {
         if (password.length < 8) { showToast('Password must be at least 8 characters.'); return; }
         if (password !== confirmPassword) { showToast('Passwords do not match.'); return; }
         const submit = event.target.querySelector('[type="submit"]'); submit.disabled = true; submit.textContent = 'Updating…';
-        const { error } = await supabaseClient.auth.updateUser({ password });
-        submit.disabled = false; submit.textContent = 'Update password';
-        if (error) { console.error(error); showToast('Password could not be updated.'); return; }
-        event.target.reset(); submit.textContent = 'Password updated';
-        setTimeout(() => { submit.textContent = 'Update password'; }, 1600);
-        showToast('Password updated successfully.');
+        try {
+          const { error } = await supabaseClient.auth.updateUser({ password });
+          if (error) throw error;
+          event.target.reset(); submit.textContent = 'Password updated';
+          setTimeout(() => { submit.textContent = 'Update password'; }, 1600);
+          showToast('Password updated successfully.');
+        } catch (error) {
+          console.error(error);
+          submit.textContent = 'Update password';
+          showToast('Password could not be updated. Check your connection and try again.');
+        } finally {
+          submit.disabled = false;
+        }
         return;
       }
       if (event.target.id === 'settingsDeleteForm') {
@@ -4293,41 +4535,54 @@ function openSettingsView(user) {
       }
     });
 
-    panel.addEventListener('change', event => {
+    panel.addEventListener('change', async event => {
       const target = event.target;
-      if (target.matches('[data-theme-choice]')) return;
+      const appearanceIds = ['settingsReduceMotion','settingsCompact','settingsConfirmations','settingsFontSize','settingsHighContrast'];
+      const isAppearance = appearanceIds.includes(target.id);
+      const isNotify = Boolean(target.dataset?.notifyPref);
+      // Only real settings controls toast. Profile/personalization fields
+      // save via their own buttons; support/delete/password save nothing here.
+      if (!isAppearance && !isNotify) return;
       if (target.id === 'settingsReduceMotion') {
         localStorage.setItem(userKey + 'reduce_motion', String(target.checked));
-        document.documentElement.classList.toggle('jevexa-reduce-motion', target.checked);
         window.dispatchEvent(new Event('jevexa-motion-change'));
-        try {
-          const key = `jevexa_${user.id}_chat_settings`;
-          const existing = JSON.parse(localStorage.getItem(key) || '{}');
-          localStorage.setItem(key, JSON.stringify({ ...existing, reducedMotion: target.checked }));
-          window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
-        } catch (_) {}
       } else if (target.id === 'settingsCompact') {
         localStorage.setItem(userKey + 'compact', String(target.checked));
-        document.documentElement.classList.toggle('jevexa-compact', target.checked);
       } else if (target.id === 'settingsConfirmations') {
         localStorage.setItem(userKey + 'confirmations', String(target.checked));
       } else if (target.id === 'settingsFontSize') {
         localStorage.setItem(userKey + 'font_size', target.value);
-        applyJevexaDisplayPrefs(user);
       } else if (target.id === 'settingsHighContrast') {
         localStorage.setItem(userKey + 'high_contrast', String(target.checked));
-        applyJevexaDisplayPrefs(user);
-      } else if (target.dataset?.notifyPref) {
-        localStorage.setItem(userKey + 'notify_' + target.dataset.notifyPref, String(target.checked));
-        const prefs = {};
-        ['product_updates','tips','credit_alerts','weekly_summary'].forEach(key => {
-          prefs[key] = localStorage.getItem(userKey + 'notify_' + key) === 'true';
-        });
-        supabaseClient?.auth?.updateUser({ data: { ...(currentUser?.user_metadata || user.user_metadata || {}), notification_prefs: prefs } })
-          .then(({ data }) => { if (data?.user) currentUser = data.user; }).catch(() => {});
       }
-      if (localStorage.getItem(userKey + 'confirmations') !== 'false') {
-        showToast('Setting saved.');
+      if (isAppearance) {
+        const state = applyJevexaDisplayPrefs(user);
+        if (state) jevexaSyncChatAppearance(user, state);
+        showToast('Setting saved.', { confirmation: true });
+        return;
+      }
+      // Notification preference: defaults preserved, account write awaited,
+      // failure reverts the toggle instead of faking success.
+      const notifyDefaults = { product_updates: true, tips: false, credit_alerts: true, weekly_summary: false };
+      const accountPrefs = (currentUser?.user_metadata?.notification_prefs || {});
+      const prefs = {};
+      ['product_updates','tips','credit_alerts','weekly_summary'].forEach(key => {
+        const local = localStorage.getItem(userKey + 'notify_' + key);
+        prefs[key] = local !== null ? local === 'true'
+          : (typeof accountPrefs[key] === 'boolean' ? accountPrefs[key] : notifyDefaults[key]);
+      });
+      prefs[target.dataset.notifyPref] = target.checked;
+      try {
+        const { data, error } = await supabaseClient.auth.updateUser({
+          data: { ...(currentUser?.user_metadata || user.user_metadata || {}), notification_prefs: prefs }
+        });
+        if (error) throw error;
+        if (data?.user) currentUser = data.user;
+        Object.entries(prefs).forEach(([key, value]) => localStorage.setItem(userKey + 'notify_' + key, String(value)));
+        showToast('Notification preference saved to your account.', { confirmation: true });
+      } catch (_) {
+        target.checked = !target.checked;
+        showToast('Notification preference could not be saved. Check your connection and try again.');
       }
     });
 
@@ -4368,8 +4623,11 @@ function openSettingsView(user) {
     searchInput?.addEventListener('input', () => {
       const query = searchInput.value.trim().toLowerCase();
       if (!query) { searchResults.hidden = true; searchResults.innerHTML = ''; return; }
-      const matches = SETTINGS_SEARCH_INDEX.filter(([label, , keywords]) =>
-        (label + ' ' + keywords).toLowerCase().includes(query)).slice(0, 7);
+      const tokens = query.split(/\s+/).filter(Boolean);
+      const matches = SETTINGS_SEARCH_INDEX.filter(([label, , keywords]) => {
+        const haystack = (label + ' ' + keywords).toLowerCase();
+        return tokens.every(token => haystack.includes(token));
+      }).slice(0, 7);
       searchResults.innerHTML = matches.length
         ? matches.map(([label, section]) =>
             `<button type="button" role="option" data-search-section="${section}" data-search-label="${escape(label)}">${escape(label)}<small>${escape(titlesSafe(section))}</small></button>`).join('')
@@ -4410,6 +4668,7 @@ function openSettingsView(user) {
 function clearAllPersistedAuthCaches(preserveStoredSession = false) {
     try {
         localStorage.removeItem('jevexa_persisted_plan');
+        localStorage.removeItem('jevexa_persisted_plan_user');
         localStorage.removeItem('jevexa_persisted_session');
         localStorage.removeItem('jevexa_persisted_credits');
         localStorage.removeItem('jevexa_memories_global');
@@ -4637,13 +4896,14 @@ window.JEVEXA_WORKSPACE_OWNER = () => currentUser?.id || 'guest';
 
 function applyDisplayPreferences(user) {
     try {
-        const key = user?.id ? `jevexa_${user.id}_` : null;
-        const reduce = key ? localStorage.getItem(key + 'reduce_motion') === 'true' : false;
-        const compact = key ? localStorage.getItem(key + 'compact') === 'true' : false;
-        document.documentElement.classList.toggle('jevexa-reduce-motion', reduce);
-        document.documentElement.classList.toggle('jevexa-compact', compact);
-        const theme = key ? localStorage.getItem(key + 'theme') : null;
-        if (theme) applyJevexaTheme(theme);
+        if (user?.id) {
+            window.JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT?.(user);
+            const state = applyJevexaDisplayPrefs(user);
+            if (state?.theme) applyJevexaTheme(state.theme);
+        } else {
+            // Signed out: appearance follows the device-global mirror only.
+            applyJevexaDisplayPrefs(null);
+        }
     } catch (_) {}
 }
 window.JEVEXA_APPLY_DISPLAY_PREFERENCES = applyDisplayPreferences;
@@ -4906,7 +5166,7 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
         localStorage.setItem('jevexa_persisted_credits', String(data.balance));
         if (data.plan) {
             const cleanPlan = String(data.plan).toLowerCase().trim();
-            localStorage.setItem('jevexa_persisted_plan', cleanPlan);
+            window.JEVEXA_PERSIST_PLAN?.(cleanPlan, user.id);
             // Badge + Plan row always read the same current-plan source
             // (live wallet plan), so upgrade/downgrade/cancel shows here.
             const planLabels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
@@ -5796,7 +6056,11 @@ if (newsletterForm) {
 // External & routed footer actions (zero dead href="#" links remain)
 
 let toastTimer = null;
-function showToast(message) {
+function showToast(message, options = {}) {
+    // Helpful Confirmations OFF suppresses optional success confirmations
+    // only; errors, security and informational messages always show.
+    if (options && options.confirmation === true && window.JEVEXA_CONFIRMATIONS_ON
+        && !window.JEVEXA_CONFIRMATIONS_ON()) return;
     const toast = document.getElementById('toast');
     if (!toast) return;
     if (toast.parentElement !== document.body) document.body.appendChild(toast);
@@ -6294,6 +6558,52 @@ const JEVEXA_PLANS = {
         button.style.cursor = '';
         button.textContent = `Upgrade to ${plan.name}`;
     });
+    // r107: homepage CTAs must reflect the signed-in plan (a Lite user must
+    // not see "Get Started Free" / "Choose Lite" as if unsubscribed).
+    function applyHomepagePlanCtas() {
+        try {
+            const canon = { starter: 'lite', business: 'max' };
+            const cached = window.JEVEXA_CACHED_PLAN_FOR?.(currentUser?.id) || null;
+            const current = cached ? (canon[cached] || cached) : null;
+            const signedIn = Boolean(currentUser);
+            document.querySelectorAll('[data-home-free-cta]').forEach(el => {
+                if (signedIn && current && current !== 'free') {
+                    el.textContent = 'Included in your plan';
+                    el.setAttribute('aria-disabled', 'true');
+                    el.dataset.currentPlanCta = 'included';
+                } else if (signedIn && current === 'free') {
+                    el.textContent = 'Current plan';
+                    el.setAttribute('aria-disabled', 'true');
+                    el.dataset.currentPlanCta = 'current';
+                } else {
+                    el.textContent = 'Get Started Free';
+                    el.removeAttribute('aria-disabled');
+                    delete el.dataset.currentPlanCta;
+                }
+            });
+            document.querySelectorAll('[data-plan]').forEach(button => {
+                const cardPlan = canon[button.dataset.plan] || button.dataset.plan;
+                const plan = JEVEXA_PLANS[button.dataset.plan];
+                if (!plan || !cardCheckoutAvailable) return;
+                if (signedIn && current && current !== 'free' && cardPlan === current) {
+                    button.textContent = 'Current plan';
+                    button.setAttribute('aria-disabled', 'true');
+                    button.dataset.currentPlanCta = 'current';
+                } else if (signedIn && current && current !== 'free') {
+                    button.textContent = `Switch to ${plan.name} in billing portal`;
+                    button.removeAttribute('aria-disabled');
+                    button.dataset.currentPlanCta = 'switch';
+                } else {
+                    button.textContent = `Upgrade to ${plan.name}`;
+                    button.removeAttribute('aria-disabled');
+                    delete button.dataset.currentPlanCta;
+                }
+            });
+        } catch (_) {}
+    }
+    window.JEVEXA_APPLY_HOMEPAGE_PLAN_CTAS = applyHomepagePlanCtas;
+    window.addEventListener('jevexa-plan-resolved', applyHomepagePlanCtas);
+    setTimeout(applyHomepagePlanCtas, 0);
 
     function openActivationModal(planKey, cycle = 'monthly') {
         // Polar checkout is the only purchase path; there is no manual
@@ -6312,11 +6622,17 @@ const JEVEXA_PLANS = {
         theme = safeTheme(theme);
         applyJevexaTheme(theme);
         document.querySelectorAll('#settingsPanel [data-theme-choice]').forEach(item => {
-            item.classList.toggle('active', item.dataset.themeChoice === theme);
+            const active = item.dataset.themeChoice === theme;
+            item.classList.toggle('active', active);
+            item.setAttribute('aria-pressed', String(active));
         });
-        if (currentUser) localStorage.setItem(`jevexa_${currentUser.id}_theme`, theme);
-        if (!currentUser || localStorage.getItem(`jevexa_${currentUser.id}_confirmations`) !== 'false') {
-            toast(`${theme.charAt(0).toUpperCase() + theme.slice(1)} theme applied.`);
+        if (currentUser) {
+            try { localStorage.setItem(`jevexa_${currentUser.id}_theme`, theme); } catch (_) {}
+            const state = window.JEVEXA_APPLY_DISPLAY_PREFS?.(currentUser);
+            if (state) window.JEVEXA_SYNC_CHAT_APPEARANCE?.(currentUser, state);
+        }
+        if (typeof showToast === 'function') {
+            showToast(`${theme.charAt(0).toUpperCase() + theme.slice(1)} theme applied.`, { confirmation: true });
         }
     }
 
@@ -6328,10 +6644,27 @@ const JEVEXA_PLANS = {
             return;
         }
 
+        const freeCta = event.target.closest('[data-home-free-cta]');
+        if (freeCta && freeCta.dataset.currentPlanCta) {
+            event.preventDefault();
+            toast(freeCta.dataset.currentPlanCta === 'current'
+                ? 'Free is your current plan.'
+                : 'Free is already included in your current plan.');
+            return;
+        }
         const planButton = event.target.closest('[data-plan]');
         if (planButton) {
             event.preventDefault();
             event.stopImmediatePropagation();
+            if (planButton.dataset.currentPlanCta === 'current') {
+                toast('This is your current plan.');
+                return;
+            }
+            if (planButton.dataset.currentPlanCta === 'switch') {
+                if (typeof openPolarBillingPortal === 'function') await openPolarBillingPortal();
+                else toast('Open Settings → Billing & Credits to switch plans in the billing portal.');
+                return;
+            }
             const plan = JEVEXA_PLANS?.[planButton.dataset.plan];
             const cycle = document.getElementById('billingToggle')?.checked ? 'yearly' : 'monthly';
             const normalizedPlan = planButton.dataset.plan === 'starter' ? 'lite' : (planButton.dataset.plan === 'business' ? 'max' : planButton.dataset.plan);
@@ -6414,9 +6747,9 @@ const JEVEXA_PLANS = {
         }
     }, {
         matches: event => event.target instanceof Element
-            && Boolean(event.target.closest('#settingsPanel [data-theme-choice], [data-plan]')),
+            && Boolean(event.target.closest('#settingsPanel [data-theme-choice], [data-plan], [data-home-free-cta]')),
         getKey: event => event.target instanceof Element
-            ? event.target.closest('#settingsPanel [data-theme-choice], [data-plan]') || document
+            ? event.target.closest('#settingsPanel [data-theme-choice], [data-plan], [data-home-free-cta]') || document
             : document,
         listenerOptions: true
     });
@@ -6434,16 +6767,7 @@ const JEVEXA_PLANS = {
 
     // Apply persisted interface preferences when a user session is available.
     function applyUserPreferences(user) {
-        if (!user) {
-            document.documentElement.classList.remove('jevexa-reduce-motion', 'jevexa-compact');
-            window.dispatchEvent(new Event('jevexa-motion-change'));
-            return;
-        }
-        const prefix = `jevexa_${user.id}_`;
-        const theme = localStorage.getItem(prefix + 'theme');
-        if (theme) applyJevexaTheme(safeTheme(theme));
-        document.documentElement.classList.toggle('jevexa-reduce-motion', localStorage.getItem(prefix + 'reduce_motion') === 'true');
-        document.documentElement.classList.toggle('jevexa-compact', localStorage.getItem(prefix + 'compact') === 'true');
+        if (typeof applyDisplayPreferences === 'function') applyDisplayPreferences(user || null);
         window.dispatchEvent(new Event('jevexa-motion-change'));
     }
 
@@ -6748,6 +7072,7 @@ const JEVEXA_PLANS = {
       #settingsPanel.flagship-settings .settings-danger-zone .settings-card-heading h3::before{background:linear-gradient(180deg,#F87171,#DC2626);box-shadow:0 0 8px rgba(220,38,38,.45)}
       html.jevexa-high-contrast .jvp-card,html.jevexa-high-contrast #settingsPanel.flagship-settings{border-color:rgba(255,255,255,.55)}
       html.jevexa-high-contrast #settingsPanel.flagship-settings .settings-muted,html.jevexa-high-contrast #settingsPanel.flagship-settings .settings-card-heading p,html.jevexa-high-contrast .jvp-email,html.jevexa-high-contrast .jvp-row dt{color:#E5E5E5}
+      html.jevexa-high-contrast[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-muted,html.jevexa-high-contrast[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-card-heading p,html.jevexa-high-contrast[data-jevexa-theme="light"] .jvp-email,html.jevexa-high-contrast[data-jevexa-theme="light"] .jvp-row dt{color:#1A1A1A}
       html.jevexa-high-contrast #settingsPanel.flagship-settings input:not([type=checkbox]),html.jevexa-high-contrast #settingsPanel.flagship-settings select,html.jevexa-high-contrast #settingsPanel.flagship-settings textarea{border-color:rgba(255,255,255,.5)}
       html[data-jevexa-theme="light"] .jvp-dp-menu,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search-results{background:#FFFFFF;color:#171717;border-color:rgba(99,102,241,.3)}
       html[data-jevexa-theme="light"] .jvp-dp-camera{border-color:#FFFFFF}
@@ -6760,7 +7085,8 @@ const JEVEXA_PLANS = {
         #settingsPanel.flagship-settings .settings-select-row select{min-width:132px}
         .jvp-dp-menu{left:0;min-width:min(230px,80vw)}
       }
-    `;
+    
+      html[data-jevexa-font-size="small"] body{font-size:15px}html[data-jevexa-font-size="large"] body{font-size:17.5px}html[data-jevexa-font-size="xlarge"] body{font-size:19px}html[data-jevexa-font-size="small"] #settingsPanel.flagship-settings{font-size:13px}html[data-jevexa-font-size="large"] #settingsPanel.flagship-settings{font-size:15.5px}html[data-jevexa-font-size="xlarge"] #settingsPanel.flagship-settings{font-size:17px}html.jevexa-compact section{padding-top:56px;padding-bottom:56px}html.jevexa-compact :is(.tool-launcher-card,.price-card){padding:18px}html.jevexa-compact #settingsPanel.flagship-settings .settings-section{padding:12px 0 14px}html.jevexa-compact #settingsPanel.flagship-settings :is(.settings-info-row,.settings-toggle-row){padding:8px 0}html.jevexa-high-contrast body{color:#fff}html.jevexa-high-contrast[data-jevexa-theme="light"] body{color:#000}html.jevexa-high-contrast :is(.settings-muted,.settings-card-heading p,.settings-toggle-row small,.settings-select-row small,.jvp-dp-hint){color:#E8E8E8!important}html.jevexa-high-contrast[data-jevexa-theme="light"] :is(.settings-muted,.settings-card-heading p,.settings-toggle-row small,.settings-select-row small,.jvp-dp-hint){color:#1A1A1A!important}html.jevexa-high-contrast :is(.settings-section,.settings-card,.price-card,.tool-launcher-card){border-color:rgba(255,255,255,.55)!important}html.jevexa-high-contrast[data-jevexa-theme="light"] :is(.settings-section,.settings-card,.price-card,.tool-launcher-card){border-color:rgba(0,0,0,.55)!important}html.jevexa-high-contrast :is(input,select,textarea){border-color:rgba(255,255,255,.6)!important}html.jevexa-high-contrast[data-jevexa-theme="light"] :is(input,select,textarea){border-color:rgba(0,0,0,.6)!important}html.jevexa-high-contrast :focus-visible{outline:3px solid #A5B4FC!important;outline-offset:2px!important}html.jevexa-high-contrast[data-jevexa-theme="light"] :focus-visible{outline-color:#3730A3!important}html.jevexa-high-contrast :is(button,input):disabled{opacity:.75!important}`;
     document.head.appendChild(style);
 })();
 
@@ -6978,14 +7304,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r106-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r106-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r106-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r106-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r106-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r106-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r106-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r106-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r107-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

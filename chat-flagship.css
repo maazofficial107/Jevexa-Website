@@ -4171,3 +4171,6 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
 .chat-generated-image-archive-warning{font-size:12.5px;line-height:1.45;color:#e0a23c}
 .chat-image-download-btn{min-height:44px}
 @media(max-width:767px){.chat-image-loader-canvas{max-height:min(52dvh,320px)}}
+
+@media (forced-colors: active){:focus-visible{outline: 2px solid Highlight}button,input,select,textarea{border:1px solid ButtonText}:disabled{color:GrayText}}
+@media (prefers-contrast: more){:focus-visible{outline:3px solid}}

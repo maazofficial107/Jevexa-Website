@@ -95,10 +95,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r100-20261228" media="print" fetchpriority="high" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r100-20261228" media="print" fetchpriority="low" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r101-20261228" media="print" fetchpriority="high" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r101-20261228" media="print" fetchpriority="low" onload="this.media='all'">
 <!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
-<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r100-20261228"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r100-20261228"></noscript></head>
+<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r101-20261228"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r101-20261228"></noscript></head>
 
 <body data-page="home" class="flagship-home">
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -2667,7 +2667,7 @@
                 <video controls playsinline preload="none" width="540" height="960" poster="/assets/media/jevexa-proof-poster.webp" aria-label="JEVEXA proof video: illustrative samples from the 10 tools">
                     <source src="/assets/media/jevexa-proof-video.mp4" type="video/mp4">
                 </video>
-                <p class="jv-sample-note">Ten labelled tool samples are shown below. Illustrative samples — example outputs, not customer reviews.</p>
+                <p class="jv-sample-note">Ten labelled tool samples are shown below.</p>
             </div>
             <div class="jv-sample-tabs" role="group" aria-label="Filter tool samples">
                 <button type="button" class="jv-sample-tab is-active" data-sample-filter="All" aria-controls="samplesGrid" aria-pressed="true">All 10 tools</button>
@@ -2832,7 +2832,7 @@
                     </div>
                     <div class="credit-explainer-item">
                         <span class="credit-exp-badge">Optional Add-Ons</span>
-                        <p>Web Search (<strong>+2 credits</strong>) · Image (<strong>+2 credits</strong>) · Document, PDF or ZIP (<strong>+1 credit</strong>). Every reply shows Used &amp; Remaining credits.</p>
+                        <p>Web Search (<strong>+2 credits</strong>) · Image attachment (<strong>+2 credits</strong>) · Document, PDF or ZIP (<strong>+1 credit</strong>). Every reply shows Used &amp; Remaining credits.</p>
                     </div>
                 </div>
 
@@ -3071,7 +3071,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r100-20261228" fetchpriority="low"></script>
+            <script defer src="/assets/js/boost.min.js?v=r101-20261228" fetchpriority="low"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2>Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -3732,7 +3732,7 @@
                             </span>
                             <h2 id="chatbotTitle" class="chat-header-title-text">Jevexa AI</h2>
                         </div>
-                        <span class="status" id="chatbotStatusText">Guest preview · Sign in free for full access</span>
+                        <span class="status" id="chatbotStatusText">AI chat</span>
                     </div>
                 </div>
                 <nav class="studio-tabs" aria-label="Chat workflows">
@@ -3890,9 +3890,33 @@
                 <button type="button" class="chat-voice-stop-link" id="chatVoiceStopInline">Stop</button>
             </div>
 
+            <div class="chat-image-mode-bar" id="chatImageModeBar" hidden>
+                <span class="chat-image-mode-title">Create image</span>
+                <div class="chat-image-quality-picker" role="radiogroup" aria-label="Image quality">
+                    <button type="button" class="chat-image-quality-option" data-image-quality="standard" role="radio" aria-checked="true"><span>Standard · 12 credits</span><small>Lite+</small><span class="chat-image-lock" aria-hidden="true" hidden>🔒</span></button>
+                    <button type="button" class="chat-image-quality-option" data-image-quality="quality" role="radio" aria-checked="false"><span>Quality · 45 credits</span><small>Pro+</small><span class="chat-image-lock" aria-hidden="true" hidden>🔒</span></button>
+                </div>
+                <label class="chat-image-aspect-label">Aspect
+                    <select id="chatImageAspect" class="chat-image-aspect" aria-label="Image aspect ratio">
+                        <option value="1:1" selected>1:1</option>
+                        <option value="16:9">16:9</option>
+                        <option value="9:16">9:16</option>
+                        <option value="4:3">4:3</option>
+                        <option value="3:4">3:4</option>
+                    </select>
+                </label>
+                <span class="chat-image-mode-price" id="chatImageModePrice" role="status">Standard image · 12 credits</span>
+                <button type="button" class="chat-image-mode-close" id="chatImageModeClose" aria-label="Turn off image mode">×</button>
+            </div>
             <div class="chat-plus-wrap">
                 <button type="button" id="chatPlusButton" class="chat-plus-btn" aria-label="Add files, web search, tools and engine" aria-haspopup="menu" aria-expanded="false" aria-controls="chatPlusMenu" title="Add"><svg class="jv-composer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
-                <div id="chatPlusMenu" class="chat-plus-menu" role="menu" aria-label="Add to chat" hidden></div>
+                <div id="chatPlusMenu" class="chat-plus-menu" role="menu" aria-label="Add to chat" hidden>
+                    <button type="button" id="chatCreateImageRow" class="chat-create-image-row is-locked" aria-disabled="true">
+                        <svg class="jv-composer-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                        <span class="chat-create-image-main"><span class="chat-create-image-title">Create image</span><small class="chat-create-image-sub" id="chatCreateImageSub">Standard 12 credits Lite+ · Quality 45 Pro+ · coming soon</small></span>
+                        <span class="chat-create-image-lock" aria-hidden="true">🔒</span>
+                    </button>
+                </div>
             </div>
             <div class="chat-input-area">
                 <textarea id="chatInput" rows="1" placeholder="Ask JEVEXA" title="Enter to send · Shift+Enter for new line" autocomplete="off" enterkeyhint="send" aria-label="Message Jevexa AI"></textarea>
@@ -3943,7 +3967,7 @@
                     <button type="button" data-studio="attach">Attach a document</button>
                     <button type="button" data-studio="memory">Personalization &amp; memory</button>
                     <button type="button" id="chatImagePicker">Upload an image</button>
-                    <button type="button" id="chatCreateImage" hidden>Create an image</button>
+                    <button type="button" id="chatCreateImage" class="chat-create-image-row is-locked" aria-disabled="true"><span class="chat-create-image-main"><span class="chat-create-image-title">Create image</span><small class="chat-create-image-sub">Standard 12 credits Lite+ · Quality 45 Pro+ · coming soon</small></span><span class="chat-create-image-lock" aria-hidden="true">🔒</span></button>
                     <a href="/tools/ocr-extractor">Extract text from a file</a>
                     <a href="/tools/content-generator">Write and edit content</a>
                     <a href="/tools/business-analytics">Analyze data</a>
@@ -3977,7 +4001,7 @@
                 <span id="chatCreditEstimate" class="chat-credit-estimate" aria-live="polite" title="Input and output count together.">1.0x · Minimum 0.1 credit</span>
                 <a id="chatCreditUpgrade" href="/pricing" hidden>View plans</a>
             </div>
-            <p class="chat-disclaimer">JEVEXA can make mistakes. Check important information.</p>
+            <p class="chat-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>
             </div>
             <!-- Complete Customization, Behavior & Memory Suite Modal -->
             <div class="chat-custom-modal" id="chatCustomizationModal" role="dialog" aria-modal="true" aria-labelledby="chatCustomTitle" hidden>
@@ -4447,9 +4471,9 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/studio-truth.min.js?v=r100-20261228"></script>
- <script defer src="/assets/js/script.min.js?v=r100-20261228"></script>
- <script defer src="/assets/js/content.min.js?v=r100-20261228" fetchpriority="low"></script>
+ <script defer src="/assets/js/studio-truth.min.js?v=r101-20261228"></script>
+ <script defer src="/assets/js/script.min.js?v=r101-20261228"></script>
+ <script defer src="/assets/js/content.min.js?v=r101-20261228" fetchpriority="low"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4805,7 +4829,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r100-20261228" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r101-20261228" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4829,17 +4853,24 @@
             <a href="mailto:support@jevexaai.com" class="support-channel-pill"><i class="fas fa-envelope" aria-hidden="true"></i> support@jevexaai.com</a>
         </div>
         <section id="supportAiPhase" class="support-ai-phase" aria-label="AI support assistant">
-            <div class="support-role-note">Instant answers via <strong>JEVEXA Support AI</strong> · Need a human? Click below anytime.</div>
+            <div class="support-role-note">Instant answers via <strong>JEVEXA Support AI</strong> · Need a human? <strong>Contact Human Support</strong> reaches Muhammad Maaz directly.</div>
             <div class="support-ai-messages" id="supportAiMessages" aria-live="polite">
-                <p class="support-ai-message">Hi! I’m JEVEXA’s AI Support Assistant for quick answers on pricing, 1-credit usage, and tools. Choose <strong>Contact Human Support</strong> or Email above to reach Maaz directly.</p>
+                <p class="support-ai-message">Hi! I’m JEVEXA’s AI Support Assistant. Ask me about plans, credits, tools, refunds, or account help — in English, Roman Urdu, or Urdu.</p>
+            </div>
+            <div class="support-chips" aria-label="Suggested support questions">
+                <button type="button" class="support-chip" data-support-chip="What are the plan prices and credits?">Plans &amp; prices</button>
+                <button type="button" class="support-chip" data-support-chip="How do credits work and what does a failed run cost?">How credits work</button>
+                <button type="button" class="support-chip" data-support-chip="How do I cancel or get a refund?">Cancel &amp; refund</button>
+                <button type="button" class="support-chip" data-support-chip="I need human support">Human support</button>
             </div>
             <form id="supportAiForm" class="support-ai-input">
                 <label class="visually-hidden" for="supportAiInput">Ask support AI</label>
                 <input id="supportAiInput" maxlength="1200" placeholder="Ask the AI assistant a question…" required>
                 <button type="submit" id="supportAiSend" aria-label="Send support question"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>
             </form>
+            <p class="support-ai-disclaimer">Jevexa AI can make mistakes. Verify important information. <a href="/disclaimer">Disclaimer</a></p>
         </section>
-        <button type="button" class="support-human-button" id="supportHumanButton">👤 Contact Human Support (Maaz)</button>
+        <button type="button" class="support-human-button" id="supportHumanButton">Contact Human Support (Maaz)</button>
         <p id="supportConnecting" class="support-connecting" role="status" hidden><span class="support-spinner" aria-hidden="true"></span> Opening direct human support form…</p>
         <form id="supportTicketForm" hidden>
             <label for="supportName">Name</label>
@@ -4854,8 +4885,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r100-20261228" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r100-20261228" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r101-20261228" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r101-20261228" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

@@ -4174,3 +4174,17 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
 
 @media (forced-colors: active){:focus-visible{outline: 2px solid Highlight}button,input,select,textarea{border:1px solid ButtonText}:disabled{color:GrayText}}
 @media (prefers-contrast: more){:focus-visible{outline:3px solid}}
+
+/* Thinking Effort subtitles (owner 2026-12-28): exact label + subtitle
+   per mode, plan pill + lock/check kept. Overrides the r95/r98h layers
+   that hid .chat-option-sub and fixed row height. */
+#chatbotWindow #chatThinkingOptions{width:min(280px,calc(100vw - 16px))!important}
+#chatbotWindow #chatThinkingOptions .chat-select-option{min-height:52px!important;height:auto!important;padding:8px 9px!important;align-items:flex-start!important}
+#chatbotWindow #chatThinkingOptions .chat-option-main{display:flex;flex-direction:column;gap:1px;flex:1 1 auto;min-width:0}
+#chatbotWindow #chatThinkingOptions .chat-option-sub{display:block!important;font-size:12px!important;line-height:1.35!important;color:#9a9a9a!important;white-space:normal}
+#chatbotWindow #chatThinkingOptions .chat-option-plan{padding-top:2px}
+#chatbotWindow #chatThinkingOptions .chat-option-state{padding-top:2px}
+#chatbotWindow[data-chat-theme="light"] #chatThinkingOptions .chat-option-sub{color:#6e6e6e!important}
+@media(max-width:767px){
+ #chatbotWindow #chatThinkingOptions .chat-select-option{min-height:52px!important;height:auto!important}
+}

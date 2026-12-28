@@ -76,6 +76,33 @@
     }
     // [r107:plan-cta:end]
 
+    // [flexa:deep-link:start]
+    // Overlay deep links (/app /dashboard /account /profile /settings):
+    // the worker serves the app shell at those URLs; this decides what
+    // opens. Pure + unit-tested (tests/flexa-complete-worker.test.mjs).
+    const OVERLAY_DEEP_LINKS = {
+        '/app': 'home',
+        '/dashboard': 'home',
+        '/account': 'profile',
+        '/profile': 'profile',
+        '/settings': 'settings'
+    };
+    function overlayViewForPath(pathname) {
+        const path = String(pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+        return Object.prototype.hasOwnProperty.call(OVERLAY_DEEP_LINKS, path)
+            ? OVERLAY_DEEP_LINKS[path] : null;
+    }
+    // Return targets are allowlisted to the overlay deep links only, so a
+    // crafted ?next= can never become an open redirect.
+    function safeReturnPath(raw) {
+        if (typeof raw !== 'string') return null;
+        let path = raw.trim();
+        try { path = decodeURIComponent(path); } catch (_) { return null; }
+        path = path.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, '') || '/';
+        return overlayViewForPath(path) ? path : null;
+    }
+    // [flexa:deep-link:end]
+
     function dispatchPlanResolved(plan, userId) {
         const normalized = normalizePlan(plan);
         lastResolvedPlan = normalized && userId ? { plan: normalized, userId: String(userId) } : null;
@@ -935,6 +962,129 @@
         return verifyInFlight;
     }
 
+
+    // Overlay deep-link handling. Signed-in: open the profile/settings
+    // overlay through the shell's existing controls (drawer actions /
+    // JEVEXA_SETTINGS), retrying while script.js restores the session.
+    // Signed-out: remember the target for this tab and go to login with
+    // the return path preserved; after sign-in we send the user back.
+    // Session presence comes from getSessionHint() (user id only, never
+    // tokens) — see docs/flexa-complete-security.md for the token model.
+    const RETURN_TO_KEY = 'jevexa_return_to';
+    let deepLinkHandled = false;
+
+    function storedReturnPath() {
+        try { return safeReturnPath(sessionStorage.getItem(RETURN_TO_KEY)); } catch (_) { return null; }
+    }
+
+    function rememberReturnPath(path) {
+        try { sessionStorage.setItem(RETURN_TO_KEY, path); } catch (_) {}
+    }
+
+    function clearReturnPath() {
+        try { sessionStorage.removeItem(RETURN_TO_KEY); } catch (_) {}
+    }
+
+    function openOverlayView(view, deepPath) {
+        let attempts = 0;
+        const tryOpen = () => {
+            attempts += 1;
+            const backdrop = document.getElementById('jevexaAccountBackdrop');
+            if (backdrop && backdrop.style.display === 'flex') return; // open
+            const loginModal = document.getElementById('loginModal');
+            if (loginModal && loginModal.classList.contains('open')) {
+                // Shell decided sign-in is required after all: keep the
+                // return target so post-login lands back here.
+                rememberReturnPath(deepPath);
+                watchForSignInReturn();
+                return;
+            }
+            let acted = false;
+            if (view === 'settings' && window.JEVEXA_SETTINGS?.open) {
+                window.JEVEXA_SETTINGS.open();
+                acted = true;
+            } else {
+                const drawerBtn = document.querySelector(
+                    `[data-account-drawer-action="${view}"]`);
+                const menuBtn = document.querySelector(
+                    `[data-account-action="${view}"]`);
+                const btn = drawerBtn || menuBtn;
+                if (btn) { btn.click(); acted = true; }
+            }
+            if (!acted) {
+                try {
+                    window.dispatchEvent(new CustomEvent('jevexa:open-overlay', { detail: { view } }));
+                } catch (_) {}
+            }
+            if (attempts < 24) window.setTimeout(tryOpen, 250);
+        };
+        tryOpen();
+    }
+
+    let signInWatchStarted = false;
+    function watchForSignInReturn() {
+        if (signInWatchStarted) return;
+        signInWatchStarted = true;
+        let ticks = 0;
+        const timer = window.setInterval(() => {
+            ticks += 1;
+            const target = storedReturnPath();
+            if (!target || ticks > 600) {
+                window.clearInterval(timer);
+                signInWatchStarted = false;
+                return;
+            }
+            if (getSessionHint().signedIn) {
+                window.clearInterval(timer);
+                signInWatchStarted = false;
+                clearReturnPath();
+                if ((location.pathname || '/').toLowerCase().replace(/\/+$/, '') !== target) {
+                    window.location.assign(target);
+                }
+            }
+        }, 1000);
+    }
+
+    function handleOverlayDeepLink() {
+        if (deepLinkHandled) return;
+        deepLinkHandled = true;
+        const path = (location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+        // Login/signup may carry ?next=<overlay path>: stash it (allowlist
+        // only) and watch for the sign-in to complete in this tab.
+        if (path === '/login' || path === '/signup') {
+            const next = safeReturnPath(new URLSearchParams(location.search).get('next'));
+            if (next) rememberReturnPath(next);
+            if (storedReturnPath()) {
+                if (getSessionHint().signedIn) {
+                    const target = storedReturnPath();
+                    clearReturnPath();
+                    window.location.assign(target);
+                } else {
+                    watchForSignInReturn();
+                }
+            }
+            return;
+        }
+        const view = overlayViewForPath(path);
+        if (!view) {
+            // Ordinary page: if a return target is pending and the user is
+            // now signed in (e.g. login completed on the shell), honour it.
+            const target = storedReturnPath();
+            if (target && getSessionHint().signedIn) {
+                clearReturnPath();
+                window.location.assign(target);
+            }
+            return;
+        }
+        if (!getSessionHint().signedIn) {
+            rememberReturnPath(path);
+            window.location.assign('/login?next=' + encodeURIComponent(path));
+            return;
+        }
+        clearReturnPath();
+        if (view !== 'home') openOverlayView(view, path);
+    }
+
     function init() {
         applyAppearancePrefs();
         initMobileNav();
@@ -946,6 +1096,7 @@
         initNewsletter();
         const sessionInfo = readAuthSessionFromStorage();
         renderStandaloneNavAuth(sessionInfo);
+        handleOverlayDeepLink();
         if (sessionInfo) {
             void syncLiveWalletBalance(sessionInfo);
             void verifyStoredSession();

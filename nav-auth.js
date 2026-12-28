@@ -22,6 +22,16 @@
             || (user?.email ? user.email.split('@')[0] : 'Account');
     }
 
+    function avatarInnerHtml(user, initials) {
+        const raw = String(user?.user_metadata?.avatar_url || '').trim();
+        let url = '';
+        if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(raw)) url = raw;
+        else { try { const u = new URL(raw); if (u.protocol === 'https:') url = u.href; } catch (_) {} }
+        return `<span aria-hidden="true">${escapeHtml(initials)}</span>` + (url
+            ? `<img src="${escapeHtml(url)}" alt="" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%" onerror="this.remove()">`
+            : '');
+    }
+
     function getUserInitials(name) {
         const clean = String(name || '').trim();
         return clean
@@ -498,7 +508,7 @@
             button.setAttribute('aria-controls', 'jevexaProfilePanel');
             button.setAttribute('aria-expanded', 'false');
             button.innerHTML = `
-                <span class="jevexa-account-avatar">${escapeHtml(initials)}</span>
+                <span class="jevexa-account-avatar" style="position:relative;overflow:hidden">${avatarInnerHtml(sessionInfo.user, initials)}</span>
                 <span class="jevexa-account-name">${escapeHtml(displayName)}</span>
                 <span class="jevexa-account-caret" aria-hidden="true">⌄</span>
             `;
@@ -509,7 +519,7 @@
             menu.setAttribute('aria-label', 'Account menu');
             menu.innerHTML = `
                 <div style="display:flex;gap:12px;align-items:center;padding:8px 6px 14px;border-bottom:1px solid rgba(255,255,255,.08);">
-                    <div class="jevexa-account-avatar" style="width:42px;height:42px;font-size:14px;">${escapeHtml(initials)}</div>
+                    <div class="jevexa-account-avatar" style="width:42px;height:42px;font-size:14px;position:relative;overflow:hidden">${avatarInnerHtml(sessionInfo.user, initials)}</div>
                     <div style="min-width:0;flex:1;">
                         <div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(displayName)}</div>
                         <div style="font-size:12px;opacity:.68;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(email)}</div>
@@ -705,7 +715,8 @@
                                     email: data.user.email || '',
                                     user_metadata: {
                                         full_name: data.user.user_metadata?.full_name || '',
-                                        name: data.user.user_metadata?.name || ''
+                                        name: data.user.user_metadata?.name || '',
+                                        avatar_url: data.user.user_metadata?.avatar_url || ''
                                     }
                                 },
                                 timestamp: Date.now()

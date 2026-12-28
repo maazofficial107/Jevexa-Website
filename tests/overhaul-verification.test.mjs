@@ -43,7 +43,7 @@ test("Overhaul 1: Payments are paused by default while keeping backend hooks int
   assert.match(cfgText, /"cardCheckoutAvailable":false/);
 
   for (const [route, body, expectedStatus] of [
-    ["/api/billing/checkout", { plan: "pro", cycle: "monthly" }, 410],
+    ["/api/billing/checkout", { plan: "pro", cycle: "monthly" }, 503],
     ["/api/billing/request-activation", { email: "user@example.com", plan: "pro" }, 503],
     ["/api/safepay/webhook", { type: "payment.succeeded" }, 410],
     ["/api/payfast/webhook", {}, 410]
@@ -55,9 +55,12 @@ test("Overhaul 1: Payments are paused by default while keeping backend hooks int
     }), baseEnv);
     assert.equal(res.status, expectedStatus, `${route} must return ${expectedStatus} while payments are paused/retired`);
     const payload = await res.json();
-    if (expectedStatus === 503) {
+    if (route === "/api/billing/request-activation") {
       assert.equal(payload.paused, true);
       assert.equal(payload.code, "payments_temporarily_paused");
+    } else if (expectedStatus === 503) {
+      // B-02: canonical checkout paused is an honest 503, never 410.
+      assert.equal(payload.code, "checkout_unavailable");
     } else {
       assert.equal(payload.code, "gateway_retired");
     }

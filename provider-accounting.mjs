@@ -537,6 +537,10 @@ export function beginAttempt(trace, provider, model, requestId, service, unit, o
     queryCount,
     sources: search.sources,
     httpStatus: null,
+    actualModel: null,
+    modelMismatch: false,
+    failureKind: null,
+    retryAfterMs: null,
     usage: null,
     normalized: null,
     outcome: "pending",
@@ -593,6 +597,20 @@ export function finishAttempt(attempt, result = {}) {
     ? Math.max(0, finishedAtMs - startedAtMs) : null;
   if (r.reasoning !== undefined) row.reasoning = r.reasoning;
   if (r.retryReason !== undefined) row.retryReason = r.retryReason;
+  // Observability (B06 silent demotion / B07 invalid model): the model
+  // the provider says actually served, a mismatch flag against the
+  // requested model, the classified failure kind and any bounded
+  // Retry-After. Metadata only; never changes pricing or settlement.
+  if (typeof r.actualModel === "string" && r.actualModel) {
+    row.actualModel = r.actualModel.slice(0, 120);
+    row.modelMismatch = row.actualModel.toLowerCase() !== String(row.model || "").toLowerCase();
+  }
+  if (typeof r.failureKind === "string" && r.failureKind) {
+    row.failureKind = r.failureKind.slice(0, 48);
+  }
+  if (Number.isFinite(r.retryAfterMs) && r.retryAfterMs >= 0) {
+    row.retryAfterMs = Math.min(60_000, Math.round(r.retryAfterMs));
+  }
   if (isObj(r.pricing)) row.pricing = r.pricing;
 
   if (r.queries !== undefined || r.queryCount !== undefined ||

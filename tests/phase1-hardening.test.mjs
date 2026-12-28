@@ -50,14 +50,13 @@ test("Phase 1 Cleanup: tracked source map removed, .gitignore hardened, SafePay/
   }
 });
 
-test("Phase 1 Legacy Gateways: SafePay, PayFast, RapidGateway and legacy checkout return 410 Gone", async () => {
+test("Phase 1 Legacy Gateways: SafePay, PayFast, RapidGateway return 410; canonical checkout paused is 503", async () => {
   for (const route of [
     "/api/safepay/webhook",
     "/api/payfast/webhook",
     "/api/rapidgateway/status",
     "/api/rapidgateway/checkout",
-    "/api/rapidgateway/webhook",
-    "/api/billing/checkout"
+    "/api/rapidgateway/webhook"
   ]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
       method: "POST",
@@ -68,6 +67,15 @@ test("Phase 1 Legacy Gateways: SafePay, PayFast, RapidGateway and legacy checkou
     const body = await res.json();
     assert.equal(body.code, "gateway_retired");
   }
+  // B-02: canonical checkout is Polar's route; POLAR_ENABLED=false in
+  // baseEnv means paused 503, never the retired-gateway 410.
+  const checkout = await worker.fetch(new Request("https://jevexaai.com/api/billing/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}"
+  }), baseEnv);
+  assert.equal(checkout.status, 503);
+  assert.notEqual((await checkout.json()).code, "gateway_retired");
 });
 
 test("Phase 1 CORS: wildcard Access-Control-Allow-Origin is never emitted on API or /config.js", async () => {

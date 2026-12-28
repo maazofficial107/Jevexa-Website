@@ -45,7 +45,7 @@
     if (!document.querySelector('link[data-jevexa-webhooks-css]')) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/assets/webhooks.min.css?v=r98m-20261228';
+        link.href = '/assets/webhooks.min.css?v=r102-20261228';
         link.dataset.jevexaWebhooksCss = '1';
         link.onerror = () => { link.onerror = null; link.href = '/webhooks.css'; };
         document.head.appendChild(link);
@@ -125,9 +125,10 @@
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok) {
-            const err = new Error(payload.error || payload.message || `Request failed (${res.status})`);
+            const errorMessage = (typeof payload.error === 'string' ? payload.error : payload.error?.message) || payload.message || `Request failed (${res.status})`;
+            const err = new Error(errorMessage);
             err.status = res.status;
-            err.code = payload.error || '';
+            err.code = (typeof payload.error === 'string' ? payload.error : payload.error?.code) || payload.code || '';
             throw err;
         }
         return payload;

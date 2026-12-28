@@ -562,18 +562,27 @@
             });
             if (!res.ok) throw new Error('Stage update failed');
 
-            await fetch('/api/crm/activities', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${session.access_token}`
-                },
-                body: JSON.stringify({
-                    contactId,
-                    type: 'stage_change',
-                    description: `Moved workspace stage from ${oldStage} to ${newStage}`
-                })
-            }).catch(() => {});
+            // Stage change is saved; a failed activity-log write must be
+            // surfaced, never silently swallowed (audit B48).
+            let activityLogFailed = false;
+            try {
+                const actRes = await fetch('/api/crm/activities', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session.access_token}`
+                    },
+                    body: JSON.stringify({
+                        contactId,
+                        type: 'stage_change',
+                        description: `Moved workspace stage from ${oldStage} to ${newStage}`
+                    })
+                });
+                if (!actRes.ok) activityLogFailed = true;
+            } catch (_) { activityLogFailed = true; }
+            if (activityLogFailed && typeof window.showToast === 'function') {
+                window.showToast('Stage saved, but the activity log could not be updated. Refresh to check the timeline.');
+            }
 
             if (state.selectedContactId === contactId) {
                 await renderDrawerTimeline(contactId);
@@ -590,6 +599,9 @@
             contact.stage = oldStage;
             saveCachedContacts();
             renderAll();
+            if (typeof window.showToast === 'function') {
+                window.showToast('Could not move contact — stage was not changed. Please try again.');
+            }
         }
     }
 
@@ -704,7 +716,7 @@
                 });
                 const resJson = await res.json().catch(() => ({}));
                 if (!res.ok || !resJson?.contact) {
-                    throw new Error(resJson?.error || 'Could not update contact.');
+                    throw new Error((typeof resJson?.error === 'string' ? resJson.error : resJson?.error?.message) || resJson?.message || 'Could not update contact.');
                 }
 
                 const idx = state.contacts.findIndex(c => c.id === id);
@@ -724,7 +736,7 @@
                 });
                 const resJson = await res.json().catch(() => ({}));
                 if (!res.ok || !resJson?.contact) {
-                    throw new Error(resJson?.error || 'Could not create contact.');
+                    throw new Error((typeof resJson?.error === 'string' ? resJson.error : resJson?.error?.message) || resJson?.message || 'Could not create contact.');
                 }
 
                 state.contacts.unshift(resJson.contact);
@@ -1244,10 +1256,10 @@
             contact.suggested_next_step = offlineFallback.suggested_next_step;
             contact.ai_score_credits = 0;
             contact.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
-            contact.ai_score_note = 'Offline local engine (no charge)';
+            contact.ai_score_note = 'Offline deterministic local estimate (not Cloud AI; no request sent, no charge)';
             renderAiStrategyBox(contact);
             renderAll();
-            window.showToast?.('⚠️ You are currently offline — summarized locally (0 credits charged). Reconnect for Cloud AI.');
+            window.showToast?.('⚠️ You are currently offline — deterministic local estimate shown (not Cloud AI; 0 credits charged). Reconnect for Cloud AI.');
             return;
         }
 
@@ -1292,7 +1304,7 @@
                         window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'AI Workspace Summary credits');
                     }
                 }
-                const err = new Error(data?.error || 'AI summary request failed.');
+                const err = new Error((typeof data?.error === 'string' ? data.error : data?.error?.message) || data?.message || 'AI summary request failed.');
                 err.status = res.status;
                 err.unconfirmedSettlement = data?.unconfirmedSettlement === true;
                 throw err;
@@ -1338,16 +1350,19 @@
             contact.priority_score = fallback.priority_score;
             contact.ai_summary = fallback.summary;
             contact.suggested_next_step = fallback.suggested_next_step;
-            contact.ai_score_credits = 0;
-            contact.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
-            contact.ai_score_note = 'Local engine (no charge)';
+            // Timeout/5xx/network: the backend may still settle this
+            // request, so never claim 0/no charge before it confirms
+            // (audit B36). Credits stay unknown until history reconciles.
+            contact.ai_score_credits = null;
+            contact.ai_score_remaining = undefined;
+            contact.ai_score_note = 'Deterministic local estimate (not Cloud AI) — credit charge unconfirmed; check your credit history.';
 
             renderAiStrategyBox(contact);
             renderAll();
             await renderDrawerTimeline(contactId);
 
             if (typeof window.showToast === 'function') {
-                window.showToast(`AI Summary generated (Local Fallback): ${fallback.priority_score}/100 (${fallback.priority_level})`);
+                window.showToast(`Deterministic local estimate (not Cloud AI): ${fallback.priority_score}/100 (${fallback.priority_level}). Credit charge unconfirmed — check your credit history.`);
             }
         } finally {
             clearTimeout(crmScoreTimeoutId);

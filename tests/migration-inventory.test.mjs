@@ -4,9 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// P2-07: supabase/migrations/README.md must document every migration file,
-// in the correct order, through 20261228000400 (34 numbered migrations),
-// with the fresh-install bootstrap documented before fractional_credits.
+// P2-07 + B-07: supabase/migrations/README.md must document every migration
+// file, in the correct order, through 20261228000700 (37 numbered
+// migrations; #37 is a prepared draft, not applied), with the fresh-install
+// bootstrap documented before fractional_credits.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readme = fs.readFileSync(
@@ -48,6 +49,9 @@ const EXPECTED = [
   ["20261228000200", "supabase/migrations/20261228000200_polar_reconciliation.sql"],
   ["20261228000300", "supabase/migrations/20261228000300_security_hardening.sql"],
   ["20261228000400", "supabase/migrations/20261228000400_telemetry_server_events.sql"],
+  ["20261228000500", "supabase/migrations/20261228000500_image_generation_events.sql"],
+  ["20261228000600", "supabase/migrations/20261228000600_drop_public_insert_contacts_support.sql"],
+  ["20261228000700", "supabase/migrations/20261228000700_grant_policy_hygiene.sql"],
 ];
 
 const BOOTSTRAP = "supabase/migrations/00000000000000_bootstrap_ledger.sql";
@@ -62,14 +66,14 @@ function documentedSequence() {
   return rows;
 }
 
-test("README documents exactly 34 numbered migrations in canonical order", () => {
+test("README documents exactly 37 numbered migrations in canonical order", () => {
   const rows = documentedSequence();
-  assert.equal(rows.length, 34, `expected 34 numbered rows, found ${rows.length}`);
+  assert.equal(rows.length, 37, `expected 37 numbered rows, found ${rows.length}`);
   assert.deepEqual(rows.map(r => r.n), EXPECTED.map((_, i) => i + 1));
   assert.deepEqual(rows.map(r => [r.version, r.file]), EXPECTED);
   const versions = rows.map(r => r.version);
   assert.deepEqual(versions, [...versions].sort(), "versions must ascend");
-  assert.equal(new Set(versions).size, 34, "versions must be unique");
+  assert.equal(new Set(versions).size, 37, "versions must be unique");
 });
 
 test("every documented migration file exists on disk", () => {
@@ -130,6 +134,17 @@ test("dated migrations register their own ledger version", () => {
   // applied_migrations (baseline #1-#15 are registered by #16 instead).
   for (const [version, file] of EXPECTED.slice(15)) {
     const sql = fs.readFileSync(path.join(repoRoot, file), "utf8");
+    if (version === "20261228000600") {
+      // #36 was applied live via the native ledger; its file has no
+      // custom-ledger insert and must never be edited. #37 backfills it.
+      assert.doesNotMatch(sql, /insert into public\.applied_migrations/i,
+        "#36 file must stay as applied (no ledger insert)");
+      const hygiene = fs.readFileSync(path.join(repoRoot,
+        "supabase/migrations/20261228000700_grant_policy_hygiene.sql"), "utf8");
+      assert.ok(hygiene.includes("'20261228000600'"),
+        "#37 must backfill the #36 custom-ledger row");
+      continue;
+    }
     assert.ok(sql.includes(`'${version}'`),
       `${file} does not register ledger version ${version}`);
     assert.match(sql, /insert into public\.applied_migrations/i,

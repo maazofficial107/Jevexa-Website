@@ -30,6 +30,14 @@ This document defines the exact environment toggles that ensure paid tiers (`Lit
 - **Pro:** `gemini-3.5-flash-lite` → `gemini-3.8-flash` → `gemini-3.1-flash-lite`
 - **Max / Ultra:** `gemini-4-carbon` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`
 
+## Fallback Reliability (Remediation A, 2026-12-28)
+
+- One shared attempt budget + cascade deadline per request across providers (chat 8 attempts/120s, guest 6/60s, signed-in tools 8/90s, support 6/90s). The deadline only gates starting a new attempt; in-flight generation keeps its provider timeout.
+- Bounded `Retry-After`/backoff+jitter before intra-provider failover (wait cap 1.5s; a longer provider-requested wait stops intra-provider retry and lets the cross-provider cascade proceed).
+- Safety rejections (explicit classification for Gemini/Groq/OpenRouter) never fail over to another model/provider and never trip the circuit breaker. HTTP 402/auth stop intra-provider model failover (account problem) but allow cross-provider cascade. No intra-provider failover after a full timeout.
+- Attempt traces record `failureKind`, bounded `retryAfterMs`, `actualModel` and `modelMismatch` (silent-demotion observability). Success responses carry additive `generation_mode`/`provider`/`model`; deterministic fallbacks are labelled `deterministic`, never AI.
+- **B07 guard:** Ultra OpenRouter fallback stays pinned to `google/gemini-2.5-pro`. Its exact ID was absent from the public OpenRouter catalog checked 2026-12-28 (only compare/`:batch` found) while the model page still exists, so retirement is **not proven** and callability is **not proven**. Do not silently change/downgrade it: an invalid-model response is now traced as `invalid_model`. Next step is an authenticated OpenRouter catalog/generation check after January funding; if absent, the owner chooses a margin-checked replacement preserving Ultra intent.
+
 ## Image Generation Catalog Retirement Notice (`LO-06`)
 
 Public image generation remains disabled unless explicitly enabled via Worker config. When enabled, `gemini-2.5-flash-image` / `google/gemini-2.5-flash-image` is scheduled for retirement on **March 15, 2027**; plan migration of remaining Lite image defaults to `gemini-3.1-flash-lite-image` / `gemini-3.1-flash-image` before that date.

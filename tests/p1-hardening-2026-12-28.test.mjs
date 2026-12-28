@@ -21,6 +21,12 @@ test("P1: public INSERT policies dropped, server routes remain the only path", (
 test("P1: checkout paused state is 503, never the retired-gateway 410", () => {
   assert.match(worker, /code: "payments_temporarily_paused"[\s\S]{0,120}\}, 503\)/);
   assert.match(polar, /export function polarEnabled/);
+  // B-02 dispatcher: canonical checkout always routes to handlePolar
+  // (503 when paused); no POLAR_ENABLED gate, no retired-410 fallthrough.
+  // Behavioural proof lives in tests/b-remediation-2026-12-28.test.mjs.
+  assert.match(worker, /"\/api\/billing\/checkout", "\/api\/billing\/polar\/checkout"/);
+  assert.doesNotMatch(worker, /billing\/checkout" && env\?\.POLAR_ENABLED/);
+  assert.doesNotMatch(worker, /retiredGatewayResponse\("Legacy checkout"\)/);
   // Boost packs resolve pin-first, catalog fallback; IDs are never invented.
   assert.match(polar, /POLAR_PRODUCT_PACK_/);
   assert.match(polar, /never invent them/);

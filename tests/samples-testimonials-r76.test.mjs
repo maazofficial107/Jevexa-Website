@@ -87,7 +87,7 @@ test("prices and credits are unchanged by r76", () => {
 });
 
 test("asset version is r76 and staged dist carries the section", () => {
-  assert.match(indexHtml, /flagship-anim\.min\.css\?v=r101-20261228/);
+  assert.match(indexHtml, /flagship-anim\.min\.css\?v=r102-20261228/);
   assert.doesNotMatch(indexHtml, /r75-20261226/);
   if (!existsSync("dist/index.html")) return;
   const dist = readFileSync("dist/index.html", "utf8");

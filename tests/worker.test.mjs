@@ -2352,7 +2352,7 @@ test("Retired Safepay webhook returns 410 Gone before database access", async ()
   }
 });
 
-test("Retired Safepay & legacy checkout endpoints return 410 Gone everywhere", async () => {
+test("Retired Safepay webhook 410; canonical checkout paused 503, never 410 (B-02)", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   try {
     const checkout = await worker.fetch(
@@ -2363,7 +2363,7 @@ test("Retired Safepay & legacy checkout endpoints return 410 Gone everywhere", a
       makeRequest("/api/safepay/webhook", { body: {} }),
       { ...env, JEVEXA_PAYMENTS_ACTIVE: "true" }
     );
-    assert.equal(checkout.status, 410);
+    assert.equal(checkout.status, 503);
     assert.equal(webhook.status, 410);
     assert.equal(mock.calls.length, 0);
   } finally {
@@ -2371,7 +2371,7 @@ test("Retired Safepay & legacy checkout endpoints return 410 Gone everywhere", a
   }
 });
 
-test("Retired Safepay endpoints reject misconfigured production too (410 Gone)", async () => {
+test("Retired Safepay webhook 410 and canonical checkout 503 in misconfigured production too", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   const misconfiguredProductionEnv = {
     ...env,
@@ -2388,7 +2388,7 @@ test("Retired Safepay endpoints reject misconfigured production too (410 Gone)",
       makeRequest("/api/safepay/webhook", { body: {} }),
       misconfiguredProductionEnv
     );
-    assert.equal(checkout.status, 410);
+    assert.equal(checkout.status, 503);
     assert.equal(webhook.status, 410);
     assert.equal(mock.calls.length, 0);
   } finally {
@@ -6449,7 +6449,7 @@ test("Worker Credit Metering & Fallback: Robust CRM scoring without tier pricing
 
   // 2. Multi-provider priority order: Gemini -> Groq -> OpenRouter
   assert.match(workerJs, /const primaryIsGroq = env\?\.AI_PRIMARY_PROVIDER === "groq";/);
-  assert.match(workerJs, /if \(!primaryIsGroq && geminiApiKey\) \{[\s\S]*?await executeGemini\(\);[\s\S]*?if \(!executionSuccess\) await executeGroq\(\);[\s\S]*?if \(!executionSuccess\) await executeOpenRouter\(\);/);
+  assert.match(workerJs, /if \(!primaryIsGroq && geminiApiKey\) \{[\s\S]*?await executeGemini\(\);[\s\S]*?if \(!executionSuccess && !toolCascade\.safetyBlocked\) await executeGroq\(\);[\s\S]*?if \(!executionSuccess && !toolCascade\.safetyBlocked\) await executeOpenRouter\(\);/);
 
   // 3. API keys check accounts for OpenRouter
   assert.match(workerJs, /if \(!geminiApiKey && !groqApiKey && !openRouterApiKey\) \{/);

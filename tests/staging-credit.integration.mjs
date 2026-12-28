@@ -254,10 +254,10 @@ try {
     assert.equal(
       billingPermissionProbe.ok,
       true,
-      `Safepay staging billing-order SELECT permission failed (HTTP ${billingPermissionProbe.status}).`
+      `Legacy staging billing-order SELECT permission failed (HTTP ${billingPermissionProbe.status}).`
     );
     console.log(
-      `READ_ONLY_SAFEPAY_BILLING_ORDER_SELECT=${billingPermissionProbe.ok}; http_status=${billingPermissionProbe.status}`
+      `READ_ONLY_LEGACY_BILLING_ORDER_SELECT=${billingPermissionProbe.ok}; http_status=${billingPermissionProbe.status}`
     );
   }
   if (!writeFixtures) {

@@ -7907,7 +7907,7 @@ test("Transport & Mixed-Content Security: HTTPS redirects, HSTS, CSP, _headers, 
   assert.match(prodCsp, /script-src[^;]*https:\/\/challenges\.cloudflare\.com/);
   assert.match(prodCsp, /style-src[^;]*https:\/\/fonts\.googleapis\.com/);
   assert.match(prodCsp, /font-src[^;]*https:\/\/fonts\.gstatic\.com/);
-  assert.match(prodCsp, /connect-src[^;]*https:\/\/\*\.supabase\.co/);
+  assert.match(prodCsp, /connect-src[^;]*https:\/\/byopcuspgnhwsrmsxqvm\.supabase\.co/); assert.doesNotMatch(prodCsp, /\*\.supabase\.co/);
   assert.match(prodCsp, /frame-src[^;]*https:\/\/challenges\.cloudflare\.com/);
   assert.match(prodCsp, /upgrade-insecure-requests/);
   assert.equal(prodHtmlRes.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");

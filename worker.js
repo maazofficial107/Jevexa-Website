@@ -125,6 +125,9 @@ const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex, nofollow",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
@@ -13610,11 +13613,8 @@ function handleRapidGatewayWebhook(request) {
   return retiredGatewayResponse("RapidGateway");
 }
 
-// ---- Manual activation fallback (Polar is the only payment gateway) ----
+// ---- Annual package pricing (Polar is the only payment gateway) ----
 const ANNUAL_PACKAGE_DISCOUNT = 0.2;
-const BILLING_PLANS = Object.freeze(Object.fromEntries(
-  Object.values(PLANS_TRUTH).filter(plan => plan.monthlyPrice).map(plan => [plan.dbKey, plan])
-));
 
 function getAnnualPackagePrice(plan) {
   if (Number.isFinite(plan?.annualPrice)) return plan.annualPrice;
@@ -13624,66 +13624,6 @@ function getAnnualPackagePrice(plan) {
   const truth = Object.values(PLANS_TRUTH).find(p => p.key === plan?.key || p.dbKey === plan?.dbKey);
   if (Number.isFinite(truth?.annualPrice)) return truth.annualPrice;
   return Math.round(plan.monthlyPrice * 12 * (1 - ANNUAL_PACKAGE_DISCOUNT));
-}
-
-async function handleActivationRequest(request, env) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: JSON_HEADERS });
-  }
-  if (isPaymentsPaused(env)) return paymentsPausedResponse();
-  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
-  if (!await allowEdgeRateLimit(env, "activation", request.headers.get("CF-Connecting-IP") || "unknown", 10 * 60_000, 5, contactRequests)) {
-    return json({ error: "Too many activation requests. Please wait a few minutes and try again." }, 429);
-  }
-
-  const parsed = await readRequestJson(request, 16_384);
-  if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
-
-  const body = parsed.body || {};
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  const whatsapp = typeof body.whatsapp === "string" ? body.whatsapp.trim().slice(0, 40) : "";
-  const rawPlan = typeof body.plan === "string" ? body.plan.toLowerCase().trim() : "";
-  const rawCycle = typeof body.cycle === "string" ? body.cycle.toLowerCase().trim() : "monthly";
-  const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 600) : "";
-
-  const planKey = rawPlan === "lite" ? "starter" : (rawPlan === "max" ? "business" : rawPlan);
-  const plan = BILLING_PLANS[planKey];
-  if (!plan) return json({ error: "Select a valid plan (Lite, Pro, Max, or Ultra)." }, 400);
-  if (!email && !whatsapp) return json({ error: "Enter an email address or WhatsApp number for activation." }, 400);
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
-
-  const cycle = (rawCycle === "yearly" || rawCycle === "annual") ? "yearly" : "monthly";
-  const amountUsd = cycle === "yearly" ? getAnnualPackagePrice(plan) : plan.monthlyPrice;
-  const credits = plan.monthlyCredits * (cycle === "yearly" ? 12 : 1);
-  const referenceId = `ACT-${Date.now().toString(36).toUpperCase()}`;
-
-  try {
-    const cfg = getSupabaseConfig(env);
-    const insertRes = await sbRequest(cfg, "/rest/v1/contact_messages", {
-      method: "POST",
-      body: JSON.stringify({
-        name: `Plan Activation Request (${plan.name})`,
-        email: email || "support@jevexaai.com",
-        message: `[${referenceId}] Plan: ${plan.name} (${cycle}) - $${amountUsd} USD (${plan.monthlyCredits.toLocaleString()} credits/month, reset monthly${cycle === "yearly" ? `; ${credits.toLocaleString()} over a year, not upfront` : ""}) | WhatsApp: ${whatsapp || "N/A"}${notes ? ` | Notes: ${notes}` : ""}`,
-        source: "billing_activation_request"
-      })
-    });
-    if (!insertRes.ok) throw new Error(`activation insert failed (${insertRes.status})`);
-  } catch (err) {
-    console.warn("Activation request persistence notice:", err?.message || err);
-    return json({ error: "Your activation request could not be saved. Please email support@jevexaai.com and we will help you directly." }, 502);
-  }
-
-  return json({
-    ok: true,
-    referenceId,
-    plan: plan.name,
-    cycle,
-    amountUsd,
-    credits,
-    supportSla: "Email Support: Response within 24 hours (Mon–Sat)",
-    message: `Activation request ${referenceId} received for JEVEXA ${plan.name} ($${amountUsd} USD, ${plan.monthlyCredits.toLocaleString()} credits/month, reset monthly${cycle === "yearly" ? ` — ${credits.toLocaleString()} over a year, not upfront` : ""}). Invoice and instant activation instructions will arrive within 24 hours (Mon–Sat).`
-  }, 201);
 }
 
 async function handleAuthTurnstile(request, env) {
@@ -15087,7 +15027,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-FGWLHi2prx0nGEzo3gonR59oWiyfHWO3F4XfmnYnCfs=", // admin.html inline Supabase config (matches _headers)
+    "sha256-CwyKxcuW+I7+q120J31jL/Dh/caO3y0vkP19fu5dOSs=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -15208,7 +15148,12 @@ const CANONICAL_PATH_ALIASES = Object.freeze({
   "/contact-us": "/contact",
   "/register": "/signup",
   "/cookie-policy": "/privacy-policy#cookies",
-  "/tools": "/tools/ai-chatbot"
+  "/tools": "/tools/ai-chatbot",
+  "/support": "/contact",
+  "/faq": "/#faq",
+  "/features": "/#features",
+  "/sign-in": "/login",
+  "/chat": "/tools/ai-chatbot"
 });
 
 const CANONICAL_HTML_PAGES = new Set([
@@ -16185,9 +16130,26 @@ export default {
       return new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" } });
     }
 
-    // Handle CORS preflight for API routes only
+    // Handle CORS preflight for API routes only. Known single-method routes
+    // advertise their real methods; unmapped routes keep the broad default.
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
-      return applyStrictCors(new Response(null, { status: 204, headers: JSON_HEADERS }), request);
+      const OPTIONS_METHODS = {
+        "/api/health": "GET, HEAD, OPTIONS",
+        "/api/credits/pricing": "GET, HEAD, OPTIONS",
+        "/api/billing/status": "GET, HEAD, OPTIONS",
+        "/api/billing/plans": "GET, OPTIONS",
+        "/api/billing/checkout": "POST, OPTIONS",
+        "/api/billing/polar/checkout": "POST, OPTIONS",
+        "/api/billing/polar/portal": "POST, OPTIONS",
+        "/api/billing/polar/status": "GET, OPTIONS",
+        "/api/webhooks/polar": "POST, OPTIONS",
+        "/api/guest/status": "GET, OPTIONS"
+      };
+      const methods = OPTIONS_METHODS[url.pathname];
+      const headers = methods
+        ? { ...JSON_HEADERS, "Access-Control-Allow-Methods": methods, "Allow": methods }
+        : JSON_HEADERS;
+      return applyStrictCors(new Response(null, { status: 204, headers }), request);
     }
 
     if (url.pathname === "/api/chat" || url.pathname === "/api/ai/chat") {
@@ -16397,10 +16359,6 @@ export default {
         });
       }
       return applyStrictCors(polarResponse, request);
-    }
-
-    if (url.pathname === "/api/billing/request-activation") {
-      return handleActivationRequest(request, env);
     }
 
     if (url.pathname === "/api/auth/turnstile") {

@@ -76,6 +76,6 @@ test('r68: compact auth layout keeps signup button reachable', () => {
 });
 
 test('r68: asset version bumped', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r110-20261229"/);
-  assert.match(read('index.html'), /r110-20261229/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r111-20261229"/);
+  assert.match(read('index.html'), /r111-20261229/);
 });

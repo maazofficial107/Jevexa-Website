@@ -81,7 +81,7 @@ test("Round10 social calendar: all drafts per day, sample label, picked date, co
   const index = await read("index.html");
   assert.match(index, /id="socialScheduleDate"/);
   assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
-  assert.match(index, /\?v=r110-20261229/);
+  assert.match(index, /\?v=r111-20261229/);
 });
 
 test("Round10 blog order newest first; analytics expenses include growth", async () => {

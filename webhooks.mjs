@@ -799,7 +799,7 @@ async function readBodyCapped(request, maxBytes) {
 
 async function handleInbound(request, env, deps, endpointId) {
   const { json } = deps;
-  if (request.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
+  if (request.method !== "POST") return json({ ok: false, code: "method_not_allowed", error: "method_not_allowed" }, 405, { Allow: "POST, OPTIONS" });
   if (!UUID_PATTERN.test(endpointId)) return json({ ok: false, error: "endpoint_not_found" }, 404);
 
   // Per-endpoint AND per-IP rate limits before any signature work
@@ -1067,7 +1067,11 @@ async function handleEndpoints(request, env, deps, cfg, user, id, action) {
     return json({ ok: true });
   }
 
-  return json({ ok: false, error: "method_not_allowed" }, 405);
+  return json(
+    { ok: false, code: "method_not_allowed", error: "method_not_allowed" },
+    405,
+    { Allow: action === "rotate" ? "POST, OPTIONS" : id ? "PATCH, DELETE, OPTIONS" : "GET, POST, OPTIONS" }
+  );
 }
 
 async function handleOutbound(request, env, deps, cfg, user, id, action) {
@@ -1222,12 +1226,16 @@ async function handleOutbound(request, env, deps, cfg, user, id, action) {
     return json({ ok: true });
   }
 
-  return json({ ok: false, error: "method_not_allowed" }, 405);
+  return json(
+    { ok: false, code: "method_not_allowed", error: "method_not_allowed" },
+    405,
+    { Allow: action === "rotate" || action === "test" ? "POST, OPTIONS" : id ? "PATCH, DELETE, OPTIONS" : "GET, POST, OPTIONS" }
+  );
 }
 
 async function handleDeliveries(request, deps, cfg, user) {
   const { json } = deps;
-  if (request.method !== "GET") return json({ ok: false, error: "method_not_allowed" }, 405);
+  if (request.method !== "GET") return json({ ok: false, code: "method_not_allowed", error: "method_not_allowed" }, 405, { Allow: "GET, OPTIONS" });
   const params = new URL(request.url).searchParams;
   const limit = Math.min(100, Math.max(1, Number(params.get("limit")) || 50));
   let path = `/rest/v1/webhook_deliveries?select=${DELIVERY_COLUMNS}`
@@ -1245,7 +1253,7 @@ async function handleDeliveries(request, deps, cfg, user) {
 
 async function handleUsage(request, deps, cfg, user) {
   const { json } = deps;
-  if (request.method !== "GET") return json({ ok: false, error: "method_not_allowed" }, 405);
+  if (request.method !== "GET") return json({ ok: false, code: "method_not_allowed", error: "method_not_allowed" }, 405, { Allow: "GET, OPTIONS" });
   try {
     const usage = await outboundUsage(deps, cfg, user.id);
     return json({ ok: true, usage });

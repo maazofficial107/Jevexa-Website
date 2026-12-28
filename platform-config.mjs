@@ -90,11 +90,11 @@ export const ACTIVE_ENGINES = Object.freeze([
  * Groq gpt-oss reasoning_effort) cap at HIGH/high — disclosed ceiling.
  */
 export const ACTIVE_THINKING = Object.freeze([
-  Object.freeze({ id: "instant", label: "Instant", minPlan: "free", effort: "off", reserveTokens: 0, providerBudgetTokens: 0 }),
-  Object.freeze({ id: "low", label: "Low", minPlan: "free", effort: "low", reserveTokens: 512, providerBudgetTokens: 512 }),
-  Object.freeze({ id: "medium", label: "Medium", minPlan: "lite", effort: "medium", reserveTokens: 1536, providerBudgetTokens: 1536 }),
-  Object.freeze({ id: "high", label: "High", minPlan: "pro", effort: "high", reserveTokens: 3072, providerBudgetTokens: 3072 }),
-  Object.freeze({ id: "maximum", label: "Maximum", minPlan: "ultra", effort: "high", reserveTokens: 6144, providerBudgetTokens: 6144 })
+  Object.freeze({ id: "instant", label: "Instant", subtitle: "Ultra-Fast Responses", minPlan: "free", effort: "off", reserveTokens: 0, providerBudgetTokens: 0 }),
+  Object.freeze({ id: "low", label: "Low", subtitle: "Efficient Reasoning", minPlan: "free", effort: "low", reserveTokens: 512, providerBudgetTokens: 512 }),
+  Object.freeze({ id: "medium", label: "Medium", subtitle: "Balanced Performance", minPlan: "lite", effort: "medium", reserveTokens: 1536, providerBudgetTokens: 1536 }),
+  Object.freeze({ id: "high", label: "High", subtitle: "Advanced Reasoning", minPlan: "pro", effort: "high", reserveTokens: 3072, providerBudgetTokens: 3072 }),
+  Object.freeze({ id: "maximum", label: "Maximum", subtitle: "Extended Reasoning", minPlan: "ultra", effort: "high", reserveTokens: 6144, providerBudgetTokens: 6144 })
 ]);
 
 // Legacy saved-preference / API aliases -> canonical active reasoning id.
@@ -133,7 +133,7 @@ export function publicPlatformConfig() {
       multiplier: e.multiplier, minPlan: e.minPlan
     })),
     thinking: ACTIVE_THINKING.map(t => ({
-      id: t.id, label: t.label, minPlan: t.minPlan
+      id: t.id, label: t.label, subtitle: t.subtitle, minPlan: t.minPlan
     })),
     creditFormula: {
       tokensPerCreditAt1x: CREDIT_FORMULA.tokensPerCreditAt1x,

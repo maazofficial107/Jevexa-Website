@@ -152,12 +152,28 @@ export function calculateUsageCredits({
   const measured = count(totalTokens) > 0 || pair;
   const tokens = count(totalTokens) || (pair ? promptTokens + completionTokens
     : estimateTokens(inputText, outputText)) + (reasoningIncluded ? 0 : count(thinkingTokens));
-  const attachmentSurcharge = getAttachmentSurcharge(attachments) + count(documents) * addOns.document;
-  const extraSurcharge = count(searches) * addOns.search + (generatedImageCredits === null
+  // Image generation settles EXACTLY flat (Standard 12 / Quality 45,
+  // owner-approved 2026-12-26): no tokens x multiplier, no attachment
+  // surcharge, no search add-on on top. totalTokens reports 0 so the
+  // SQL settle floor (calc_credits(tokens, rate, extra)) also lands
+  // exactly on 12/45; the provider's own token count is preserved in
+  // providerTokens for telemetry only, never billed.
+  const flatImageCredits = generatedImageCredits === null
     ? count(generatedImages) * IMAGE_GENERATION_CREDITS.standard
-    : count(generatedImageCredits));
+    : count(generatedImageCredits);
+  if (count(generatedImages) > 0 || flatImageCredits > 0) {
+    if (executed && ![IMAGE_GENERATION_CREDITS.standard, IMAGE_GENERATION_CREDITS.quality].includes(flatImageCredits)) {
+      throw new RangeError(`Invalid flat image credits: ${flatImageCredits}`);
+    }
+    return { credits: executed ? flatImageCredits : 0, totalTokens: 0, providerTokens: tokens,
+      promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),
+      measured, tier, thinkingLevel, modelMultiplier,
+      attachmentSurcharge: 0, extraSurcharge: flatImageCredits, flatImageCredits };
+  }
+  const attachmentSurcharge = getAttachmentSurcharge(attachments) + count(documents) * addOns.document;
+  const extraSurcharge = count(searches) * addOns.search;
   const addOnCredits = attachmentSurcharge + extraSurcharge;
   const credits = executed ? computeCreditsExact(tokens, tier, addOnCredits) : 0;
-  return { credits, totalTokens: tokens, promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),
+  return { credits, totalTokens: tokens, providerTokens: tokens, promptTokens, completionTokens, thinkingTokens: count(thinkingTokens),
     measured, tier, thinkingLevel, modelMultiplier, attachmentSurcharge, extraSurcharge };
 }

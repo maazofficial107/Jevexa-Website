@@ -15,8 +15,8 @@ test("r98o Roman Urdu detection + final language rule last", () => {
   const w = read("worker.js");
   assert.match(w, /kon\|kaun/);
   assert.match(w, /FINAL LANGUAGE RULE \(overrides memories/);
-  assert.ok(w.indexOf("FINAL LANGUAGE RULE") > w.indexOf("buildCountryContextPrompt(options"));
-  assert.ok(w.indexOf("FINAL LANGUAGE RULE") > w.indexOf("PERSISTENT USER MEMORIES"));
+  assert.ok(w.indexOf("prompt += `\\n\\nFINAL LANGUAGE RULE") > w.indexOf("prompt += buildCountryContextPrompt(options"));
+  assert.ok(w.indexOf("prompt += `\\n\\nFINAL LANGUAGE RULE") > w.indexOf("PERSISTENT USER MEMORIES"));
 });
 
 test("r98o signed-in never guest tries; session refresh + honest expiry", () => {

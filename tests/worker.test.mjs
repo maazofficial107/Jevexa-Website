@@ -1232,7 +1232,9 @@ test("memory outages never masquerade as empty lists or permit an unchecked inse
     assert.equal(read.status, 503);
     assert.equal((await read.json()).memories, undefined);
     assert.equal(create.status, 503);
-    assert.equal(mock.calls.some(call => call.options.method === "POST"), false);
+    // No unchecked memory insert (rate-limit RPC POSTs are not inserts).
+    assert.equal(mock.calls.some(call => call.options.method === "POST"
+      && String(call.url).includes("/rest/v1/user_memories")), false);
   } finally { mock.restore(); }
 });
 
@@ -6006,7 +6008,9 @@ test("Flagship upgrade: Settings-driven pipeline with language selection and pro
   assert.match(credits, /language: chatCustomSettings\.language \|\| 'auto'/);
 
   // Worker parses language and injects explicit instructions into prompt
-  assert.match(worker, /language: typeof body\.customSettings\.language === "string"/);
+  // r107: strict enum allowlists via shared sanitizer (unknown language
+  // falls back to auto, never interpolated raw into the prompt).
+  assert.match(worker, /customSettings = sanitizeCustomSettings\(body\.customSettings\)/);
   assert.match(worker, /USER PREFERRED LANGUAGE/);
   assert.match(worker, /ROMAN URDU\. Always reply in natural, conversational Roman Urdu/);
   assert.match(worker, /URDU \(اردو\)\. Always reply in proper, fluent Urdu script/);

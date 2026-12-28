@@ -419,7 +419,9 @@ test("Test F, G, H: Polar checkout, 6 guest / 4 locked wording, zero daily spend
   assert.doesNotMatch(checkoutHtml, /hidden style="flex:1/);
 
   // Pricing choices + no unverified processors on legal/refund pages
-  assert.equal(pricingHtml.match(/class="btn btn-outline js-plan-trigger"/g)?.length, 4);
+  // r107: Free card CTA joined the plan-aware triggers (5 cards total);
+  // a signed-in subscriber must never see an active "Start Free".
+  assert.equal(pricingHtml.match(/class="btn btn-outline js-plan-trigger"/g)?.length, 5);
   assert.doesNotMatch(refundHtml, /Safepay|PayFast/i);
 
   // Prohibited filler & stale phrases removed

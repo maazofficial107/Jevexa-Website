@@ -372,7 +372,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     paymentsPausedFlag = false;
     for (const [route, selector] of [
       ['/', '[data-plan]'],
-      ['/pricing', '.js-plan-trigger[data-plan]'],
+      ['/pricing', '.js-plan-trigger[data-plan]:not([data-plan="free"])'], // r107: Free CTA stays Start Free for guests
       ['/checkout?plan=pro', '#checkoutProceedBtn']
     ]) {
       await goto(baseUrl + route);

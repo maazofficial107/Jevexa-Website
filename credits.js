@@ -3132,6 +3132,7 @@
 
     function initStudioNavigation() {
         const win = document.getElementById('chatbotWindow');
+        if (!win) return;
         const full = win.querySelector('[data-studio="fullscreen"]');
         if (full) full.hidden = !document.fullscreenEnabled;
         const starters = {
@@ -7592,7 +7593,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r101-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r102-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

@@ -208,10 +208,12 @@ test("3. Worker Chatbot Intelligence: Thinking Budget, Depth Prompts, Roman Urdu
   assert.equal(captured[2].generationConfig.thinkingConfig.thinkingLevel, "MEDIUM");
   assert.equal(captured[3].generationConfig.thinkingConfig.thinkingLevel, "HIGH");
 
-  assert.match(captured[0].systemInstruction.parts[0].text, /REASONING = INSTANT/);
-  assert.match(captured[1].systemInstruction.parts[0].text, /REASONING = LOW/);
-  assert.match(captured[2].systemInstruction.parts[0].text, /REASONING = MEDIUM/);
-  assert.match(captured[3].systemInstruction.parts[0].text, /REASONING = HIGH/);
+  // No prompt simulation: level identity only, genuine thinkingConfig above.
+  assert.match(captured[0].systemInstruction.parts[0].text, /Selected Thinking Effort: Instant — Ultra-Fast Responses/);
+  assert.match(captured[1].systemInstruction.parts[0].text, /Selected Thinking Effort: Low — Efficient Reasoning/);
+  assert.match(captured[2].systemInstruction.parts[0].text, /Selected Thinking Effort: Medium — Balanced Performance/);
+  assert.match(captured[3].systemInstruction.parts[0].text, /Selected Thinking Effort: High — Advanced Reasoning/);
+  for (const c of captured) assert.doesNotMatch(c.systemInstruction.parts[0].text, /REASONING = (INSTANT|LOW|MEDIUM|HIGH|MAXIMUM):/);
 
   // Verify expanded concise Roman Urdu detection triggers language guidance
   const romanCaptured = [];

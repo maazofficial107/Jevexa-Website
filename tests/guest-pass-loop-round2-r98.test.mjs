@@ -4,9 +4,9 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL('../'+f, import.meta.url),'utf8');
 
 test('asset version bumped consistently past immutable-cache r98', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r105-20261228"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r106-20261228"/);
   for (const f of ['index.html','script.js','credits.js']) {
-    assert.match(read(f), /r105-20261228/, f);
+    assert.match(read(f), /r106-20261228/, f);
     assert.doesNotMatch(read(f), /r98-20261227/, f);
   }
   assert.match(read('_headers'), /\/assets\/js\/\*\n  Cache-Control: public, max-age=31536000, immutable/);

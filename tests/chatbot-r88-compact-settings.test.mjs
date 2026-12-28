@@ -160,7 +160,7 @@ test("r93 plus GPT position, Instant right, combined Thinking+Engine menu", () =
   assert.ok(credits.includes("tierWrap.hidden = true"));
   assert.ok(credits.includes("o.dataset.group = 'tier'"));
   assert.match(credits, /selectOption\(target\.dataset\.group \|\| name, target\)/);
-  assert.match(credits, /name === 'tier' \? 320 : 244/); // r98h compact menus
+  assert.match(credits, /name === 'tier' \? 320 : 280/); // Thinking Effort subtitles menu width
 });
 
 test("r94 Escape closes combined menu, plus menu has no engine", () => {
@@ -214,7 +214,7 @@ test("r97 Qwen-style model top-left, thinking in composer", () => {
 test("r98h compact menus downward + slim neutral scrollbar + orbit 28s", () => {
   const r98h = css.slice(css.indexOf("r98h owner screenshots"));
   assert.match(r98h, /#chatTierOptions\.chat-kimi-menu\{width:min\(320px/);
-  assert.match(r98h, /#chatThinkingOptions\{width:min\(244px/);
+  assert.match(r98h, /#chatThinkingOptions\{width:min\(280px/); // subtitle layer overrides r98h 244px (slice runs to EOF)
   assert.match(r98h, /::-webkit-scrollbar\{width:8px;height:8px\}/);
   assert.match(r98h, /::-webkit-scrollbar-button\{display:none/);
   assert.ok(credits.includes("spaceBelow >= menuHeight + 8"));

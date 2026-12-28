@@ -342,8 +342,8 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
           opener.click();
           return {
             // Compact professional menus by design (credits.js): tier
-            // 320px, thinking 244px, each capped to viewport margins.
-            ok: r.width >= Math.min(innerWidth - 24, ${name === 'Tier' ? 300 : 244}) && r.left >= 0 &&
+            // 320px, thinking 280px (subtitle rows), capped to viewport margins.
+            ok: r.width >= Math.min(innerWidth - 24, ${name === 'Tier' ? 300 : 280}) && r.left >= 0 &&
               r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
             rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), Math.round(r.right), Math.round(r.bottom)],
             vw: innerWidth, vh: innerHeight

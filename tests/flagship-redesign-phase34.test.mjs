@@ -46,7 +46,7 @@ test("new shell code carries no showcase fake numbers", () => {
 
 test("asset version is r45 and critical CSS uses flagship tokens", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r103-20261228"/);
+  assert.match(build, /ASSET_VERSION = "r105-20261228"/);
   const critical = read("critical.css");
   for (const token of ["#171717", "#1C1C1C", "#212121", "#6A5AF9", "#A99CFF",
     "#ECECEC", "#A3A3A3", "rgba(255,255,255,.09)"]) {
@@ -90,8 +90,8 @@ test("blog index lists all 8 posts and legal dates are current", () => {
   const blog = read("blog.html");
   const links = new Set([...blog.matchAll(/href="\/blog\/([a-z0-9-]+)"/g)].map(m => m[1]));
   assert.equal(links.size, 8, `expected 8 blog links, got ${links.size}`);
-  assert.match(read("privacy-policy.html"), /Last Updated: December 26, 2026/);
-  assert.match(read("terms.html"), /Last Updated: December 20, 2026/);
+  assert.match(read("privacy-policy.html"), /Last Updated: December 28, 2026/);
+  assert.match(read("terms.html"), /Last Updated: December 28, 2026/);
   assert.doesNotMatch(read("privacy-policy.html"), /July 8, 2026/);
 });
 

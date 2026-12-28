@@ -2699,7 +2699,7 @@ test("bottom-left floating widget is cleanly removed without breaking required s
   assert.doesNotMatch(css, /(?:#chatbot|\.chatbot)[^{]*\{[^}]*display:\s*none\s*!important/);
 });
 
-test("payment pause removes active activation modal and /api/billing/request-activation returns 503 when paused", async () => {
+test("no activation modal and /api/billing/request-activation is gone (404)", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const script = await readFile(new URL("../script.js", import.meta.url), "utf8");
 
@@ -2708,7 +2708,7 @@ test("payment pause removes active activation modal and /api/billing/request-act
   const pausedRes = await worker.fetch(makeRequest("/api/billing/request-activation", {
     body: { email: "buyer@example.com", plan: "pro", cycle: "monthly" }
   }), env);
-  assert.equal(pausedRes.status, 503);
+  assert.equal(pausedRes.status, 404);
 });
 
 const geminiEnv = {

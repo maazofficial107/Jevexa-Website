@@ -164,7 +164,7 @@ test("FinOps: Jevexa Max 5.0x multiplier & Maximum locked below Ultra, High allo
   }
 });
 
-test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/billing/request-activation succeeds", async () => {
+test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & manual activation endpoint is gone", async () => {
   const originalFetch = globalThis.fetch;
   let healthQueryUrl = "";
   globalThis.fetch = async (input) => {
@@ -188,26 +188,16 @@ test("Hardening & Keepalive: /api/health runs Supabase LIMIT 1 query & /api/bill
     assert.deepEqual(Object.keys(healthJson).sort(), ["ok", "status", "time"]);
     assert.match(healthQueryUrl, /limit=1/i);
 
-    // Paused by default unless JEVEXA_PAYMENTS_ACTIVE="true"
-    const pausedActRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/request-activation", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
-    }), baseEnv);
-    assert.equal(pausedActRes.status, 503);
-    const pausedJson = await pausedActRes.json();
-    assert.equal(pausedJson.paused, true);
-
-    const actRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/request-activation", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
-    }), { ...baseEnv, JEVEXA_PAYMENTS_ACTIVE: "true" });
-    assert.equal(actRes.status, 201);
-    const actJson = await actRes.json();
-    assert.equal(actJson.ok, true);
-    assert.equal(actJson.amountUsd, 15);
-    assert.equal(actJson.credits, 3500);
+    // Manual activation endpoint removed (Polar-only): 404 in every env.
+    for (const actEnv of [baseEnv, { ...baseEnv, JEVEXA_PAYMENTS_ACTIVE: "true" }]) {
+      const actRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/request-activation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "founder@example.com", plan: "pro", cycle: "monthly" })
+      }), actEnv);
+      assert.equal(actRes.status, 404);
+      assert.equal((await actRes.json()).code, "not_found");
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }

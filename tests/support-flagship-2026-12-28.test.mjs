@@ -68,7 +68,7 @@ test("support flagship: plan/boost/seat/search numbers match studio-truth", () =
     assert.ok(a, plan.name);
     const credits = plan.key === "free" ? plan.welcomeCredits : plan.monthlyCredits;
     assert.ok(a.includes(fmt(credits)), `${plan.name} credits ${credits}: ${a}`);
-    assert.ok(a.includes(`${plan.teamSeats} Team Admin seats`), `${plan.name} seats: ${a}`);
+    assert.ok(a.includes(`${plan.teamSeats} roster entries (not login accounts)`), `${plan.name} seats: ${a}`);
     if (plan.key !== "free") {
       assert.ok(a.includes(`$${plan.monthlyPrice}/mo`), `${plan.name} monthly: ${a}`);
       assert.ok(a.includes(`$${plan.annualPrice}/yr`), `${plan.name} annual: ${a}`);

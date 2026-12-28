@@ -108,7 +108,7 @@ test("M10: one payments default — unset is active only when Polar is configure
   assert.equal(paymentsActive({ JEVEXA_PAYMENTS_ACTIVE: "" }), false);
 });
 
-test("M10: worker legacy activation and /config.js follow the same default", async t => {
+test("M10: manual activation endpoint gone in every env; /config.js default unchanged", async t => {
   // activation is a fail-closed rate bucket (audit 13).
   t.mock.method(globalThis, "fetch", async url => {
     const parsed = new URL(String(url));
@@ -123,12 +123,10 @@ test("M10: worker legacy activation and /config.js follow the same default", asy
       headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2." + Math.floor(Math.random() * 200 + 1) },
       body: JSON.stringify({ email: "buyer@example.test", plan: "nope", cycle: "monthly" })
     }), env);
-  // Unset + unconfigured: paused (503), as the worker always behaved.
-  assert.equal((await activation({})).status, 503);
-  // Explicit false + configured: paused kill switch.
-  assert.equal((await activation(polarEnv({ JEVEXA_PAYMENTS_ACTIVE: "false" }))).status, 503);
-  // Unset + configured (live state): not paused; reaches plan validation.
-  assert.equal((await activation(polarEnv())).status, 400);
+  // Removed endpoint: unified 404 regardless of payments env/config.
+  assert.equal((await activation({})).status, 404);
+  assert.equal((await activation(polarEnv({ JEVEXA_PAYMENTS_ACTIVE: "false" }))).status, 404);
+  assert.equal((await activation(polarEnv())).status, 404);
 
   const config = async env => {
     const res = await worker.fetch(new Request("https://jevexaai.com/config.js"), env);

@@ -44,7 +44,7 @@ test("Overhaul 1: Payments are paused by default while keeping backend hooks int
 
   for (const [route, body, expectedStatus] of [
     ["/api/billing/checkout", { plan: "pro", cycle: "monthly" }, 503],
-    ["/api/billing/request-activation", { email: "user@example.com", plan: "pro" }, 503],
+    ["/api/billing/request-activation", { email: "user@example.com", plan: "pro" }, 404],
     ["/api/legacy-gateway/webhook", { type: "payment.succeeded" }, 404]
   ]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
@@ -55,8 +55,8 @@ test("Overhaul 1: Payments are paused by default while keeping backend hooks int
     assert.equal(res.status, expectedStatus, `${route} must return ${expectedStatus} while payments are paused/retired`);
     const payload = await res.json();
     if (route === "/api/billing/request-activation") {
-      assert.equal(payload.paused, true);
-      assert.equal(payload.code, "payments_temporarily_paused");
+      // Manual activation removed (Polar-only): unified 404, never paused-503.
+      assert.equal(payload.code, "not_found");
     } else if (expectedStatus === 503) {
       // B-02: canonical checkout paused is an honest 503, never 410.
       assert.equal(payload.code, "checkout_unavailable");
@@ -160,9 +160,10 @@ test("Overhaul 4: Zero fake OCR/Social/Analytics/Workflow artifacts and single s
   const indexHtml = readProjectFile("index.html");
   const pricingHtml = readProjectFile("pricing.html");
   for (const html of [indexHtml, pricingHtml]) {
-    assert.match(html, /15(?:<\/strong>)? team seats|Team Admin.*15 seats/i);
-    assert.match(html, /50(?:<\/strong>)? team seats|Team Admin.*50 seats/i);
-    assert.match(html, /250(?:<\/strong>)? (?:team seats|workspace roster entries)/i);
+    assert.match(html, /15(?:<\/strong>)? workspace roster entries/i);
+    assert.match(html, /50(?:<\/strong>)? workspace roster entries/i);
+    assert.match(html, /250(?:<\/strong>)? workspace roster entries/i);
+    assert.doesNotMatch(html, /\d+\s*(?:team|Team Admin) seats/i);
   }
 
   // Minified bundles exist and are smaller than raw source

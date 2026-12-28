@@ -26,13 +26,13 @@ test("r77: support Boost+refund answer covers both policies (EN + Roman Urdu)", 
   assert.match(support, /Boost credits are non-refundable once delivered/);
 });
 
-test("r77: checkout summary shows Team Admin seats for plans and Boost", () => {
+test("r77: checkout summary shows workspace roster entries for plans and Boost", () => {
   const html = read("checkout.html");
-  assert.match(html, /Team Admin Seats/);
+  assert.match(html, /Team Roster/);
   assert.match(html, /id="summarySeats"/);
   const js = read("checkout.js");
-  assert.match(js, /text\('summarySeats', plan\.teamSeats \+ ' Team Admin seats'\)/);
-  assert.match(js, /text\('summarySeats', 'Unchanged — current plan seats'\)/);
+  assert.match(js, /text\('summarySeats', plan\.teamSeats \+ ' workspace roster entries \(not login accounts\)'\)/);
+  assert.match(js, /text\('summarySeats', 'Unchanged — current plan roster'\)/);
 });
 
 test("r77: no 'all workspaces unlocked' overclaim; guest limits on homepage cards", () => {
@@ -53,14 +53,14 @@ test("r77: no 'all workspaces unlocked' overclaim; guest limits on homepage card
 test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh", () => {
   const privacy = read("privacy-policy.html");
   assert.match(privacy, /Cloudflare Web Analytics \(Cloudflare Insights\)/);
-  assert.match(privacy, /Last Updated: December 26, 2026/);
+  assert.match(privacy, /Last Updated: December 28, 2026/);
   const kit = read("media-kit.html");
   assert.match(kit, /Muhammad Maaz, Owner &amp; Founder of JEVEXA AI — JEVEXA \(Individual \/ Sole Proprietorship\), Yazman, Punjab, Pakistan/);
-  assert.match(kit, /Updated 2026-12-26/);
+  assert.match(kit, /Updated 2026-12-28/);
   assert.match(kit, /captured 2026-12-24/); // screenshot date stays honest
   assert.match(kit, /illustrative example outputs, not customer reviews or ratings/);
   const kitJson = JSON.parse(read("media-kit.json"));
-  assert.equal(kitJson.last_updated, "2026-12-26");
+  assert.equal(kitJson.last_updated, "2026-12-28");
   assert.equal(kitJson.brand.founder, "Muhammad Maaz");
   assert.equal(kitJson.brand.location, "Yazman, Punjab, Pakistan");
 });
@@ -96,14 +96,14 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r103-20261228" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r105-20261228" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);
   assert.match(credits, /datetime="2026-12-24">Dec 24, 2026/);
   const sitemap = read("sitemap.xml");
-  assert.match(sitemap, /privacy-policy<\/loc>\s*<lastmod>2026-12-26/);
+  assert.match(sitemap, /privacy-policy<\/loc>\s*<lastmod>2026-12-28/);
   assert.match(sitemap, /invoice-ocr-without-invented-totals<\/loc>\s*<lastmod>2026-12-10/);
   assert.match(sitemap, /understanding-jevexa-credits<\/loc>\s*<lastmod>2026-12-24/);
-  assert.match(sitemap, /media-kit<\/loc>\s*<lastmod>2026-12-26/);
+  assert.match(sitemap, /media-kit<\/loc>\s*<lastmod>2026-12-28/);
 });

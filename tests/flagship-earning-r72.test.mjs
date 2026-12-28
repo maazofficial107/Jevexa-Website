@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r73: asset version bumped so immutable cache cannot serve stale r72', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r103-20261228"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r105-20261228"/);
 });
 
 test('r72: credit usage examples disclose system/context tokens honestly', () => {
@@ -47,10 +47,10 @@ test('r72: SSRF guard strips trailing dot and pins https:443 every hop', () => {
   assert.match(w, /current\.protocol !== "https:" \|\| \(current\.port && current\.port !== "443"\)/);
 });
 
-test('r72: activation endpoint rate-limited and honest on save failure', () => {
+test('r72: manual activation endpoint removed (Polar-only)', () => {
   const w = read('worker.js');
-  assert.match(w, /allowEdgeRateLimit\(env, "activation"/);
-  assert.match(w, /activation request could not be saved/);
+  assert.doesNotMatch(w, /request-activation|handleActivationRequest/);
+  assert.doesNotMatch(read('script.js'), /request-activation|activationForm/);
 });
 
 test('r72: metered handlers rate-limited per user, health cached', () => {

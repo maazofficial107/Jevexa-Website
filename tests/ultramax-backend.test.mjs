@@ -21,7 +21,7 @@ test("ultramax: worker support seat/reasoning/search answers match PLANS_TRUTH f
       `${plan.name} plan price and credits?`
     ]) {
       const a = generateContextualSupportResponse(q).replaceAll("**", "");
-      assert.ok(a.includes(`${plan.teamSeats} Team Admin seats`), `${q} -> seats: ${a}`);
+      assert.ok(a.includes(`${plan.teamSeats} roster entries (not login accounts)`), `${q} -> seats: ${a}`);
       assert.ok(a.includes(plan.engines.split(" & ")[0]), `${q} -> engines: ${a}`);
       const credits = plan.key === "free" ? plan.welcomeCredits : plan.monthlyCredits;
       assert.ok(a.includes(fmt(credits)), `${q} -> credits: ${a}`);
@@ -41,18 +41,18 @@ test("ultramax: worker support seat/reasoning/search answers match PLANS_TRUTH f
   }
   // The exact invented answer must never appear for Pro.
   const pro = generateContextualSupportResponse("How many seats does Pro have?");
-  assert.ok(!/\b2 seats\b/.test(pro) && pro.includes("15 Team Admin seats"));
+  assert.ok(!/\b2 seats\b/.test(pro) && pro.includes("15 roster entries (not login accounts)"));
 });
 
 test("ultramax: worker support Roman Urdu seat answers match truth", () => {
   const pro = generateContextualSupportResponse("Pro plan mein kitni seats hain?");
-  assert.ok(pro.includes("Team Admin seats: 15"), pro);
+  assert.ok(pro.includes("Roster entries: 15 (not login accounts)"), pro);
   assert.ok(pro.includes("3,500"), pro);
   const ultra = generateContextualSupportResponse("Ultra mein kitni seats hain aur reasoning kya hai?");
-  assert.ok(ultra.includes("Team Admin seats: 250"), ultra);
+  assert.ok(ultra.includes("Roster entries: 250 (not login accounts)"), ultra);
   assert.ok(ultra.includes("Maximum"), ultra);
   const free = generateContextualSupportResponse("Free plan mein kitni seats hain?");
-  assert.ok(free.includes("Team Admin seats: 3"), free);
+  assert.ok(free.includes("Roster entries: 3 (not login accounts)"), free);
 });
 
 test("ultramax: Boost answer values unchanged (750/$5, 2000/$10, 5500/$25, never expires while active)", () => {
@@ -87,13 +87,9 @@ test("ultramax: support.js local fallback seat/reasoning/search answers match PL
     ]) {
       const a = reply(q);
       assert.ok(a, `no deterministic answer for: ${q}`);
-      if (plan.name === "Ultra") {
-        // Owner truth: Ultra 250 = workspace roster entries, not login seats.
-        assert.ok(a.includes("Workspace roster entries: 250 (not separate login accounts; credits stay in the owner wallet)"), `${q} -> ${a}`);
-        assert.ok(!a.includes("Team Admin seats: 250"), `${q} -> ${a}`);
-      } else {
-        assert.ok(a.includes(`Team Admin seats: ${plan.teamSeats}`), `${q} -> ${a}`);
-      }
+      // Owner truth: every tier = workspace roster entries, not login seats.
+      assert.ok(a.includes(`Workspace roster entries: ${plan.teamSeats} (not separate login accounts; credits stay in the owner wallet)`), `${q} -> ${a}`);
+      assert.ok(!a.includes("Team Admin seats"), `${q} -> ${a}`);
       if (plan.webSearchDailyLimit > 0) {
         assert.ok(a.includes(`Live Web Search: ${plan.webSearchDailyLimit}/day (+2 credits/search)`), `${q} -> ${a}`);
       } else {
@@ -102,7 +98,7 @@ test("ultramax: support.js local fallback seat/reasoning/search answers match PL
     }
   }
   const ru = reply("Pro mein kitni seats hain?");
-  assert.ok(ru.includes("Team Admin seats: 15"), ru);
+  assert.ok(ru.includes("Workspace roster entries: 15"), ru);
 });
 
 test("ultramax: /api/health never reports ok:true when database is degraded/unconfigured", async () => {

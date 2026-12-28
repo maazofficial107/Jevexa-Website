@@ -93,13 +93,14 @@ test("batch D: POLAR.md states 8 subscription + 3 Boost = 11 products", () => {
   }
 });
 
-test("batch D: migrations README states 38 numbered, #36 applied, #37/#38 drafts not applied", () => {
+test("batch D: migrations README states 39 numbered, #37/#38 applied, #39 MFA recovery", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*38 numbered migrations\*\*/);
-  assert.match(readme, /#1–#36 are applied on production/);
-  assert.match(readme, /#37 and #38 are \*\*prepared drafts, not\s+applied\*\*/);
+  assert.match(readme, /\*\*39 numbered migrations\*\*/);
+  assert.match(readme, /#1–#38 are applied on production/);
+  assert.match(readme, /#39 \(Admin MFA recovery codes, hash-only\)/);
   assert.match(readme, /20261228000700_grant_policy_hygiene\.sql/);
   assert.match(readme, /20261228000800_legacy_gateway_cleanup\.sql/);
+  assert.match(readme, /20261228000900_admin_mfa_recovery_codes\.sql/);
 });
 
 // ----------------------------------------------------------- telemetry ----

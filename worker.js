@@ -12592,7 +12592,7 @@ async function allowMeteredUserRequest(env, bucket, userId) {
 const FAIL_CLOSED_RATE_BUCKETS = new Set([
   "newsletter", "contact", "support_ticket", "support_ai", "activation",
   "auth_turnstile", "auth_bootstrap", "guest_chat", "guest_content",
-  "webhook_inbound", "webhook_inbound_ip", "webhook_test", "admin",
+  "webhook_inbound", "webhook_inbound_ip", "webhook_test", "admin", "admin_mfa",
   "chat_burst", "quote_user", "analytics_fetch_url", "crm_score"
 ]);
 function rateBucketFailsClosed(bucket) {
@@ -13514,8 +13514,9 @@ async function billingStatus(request, env) {
 //   JEVEXA_ADMIN_REQUIRE_AAL2 unset/"log" -> log-only (default)
 //   "enforce"/"true"                      -> 403 admin_mfa_required
 //   "off"                                 -> no check, no log
-// Owner enrolment: enable TOTP MFA for the admin account in Supabase
-// Auth, sign in with MFA once (aal2), then set the env to "enforce".
+// Owner enrolment: use the Admin MFA panel in /admin (Supabase native
+// TOTP enrol + verify + recovery codes), sign in with MFA once (aal2),
+// then set the env to "enforce". Enforcement stays log-only until then.
 // Optional reauth window: JEVEXA_ADMIN_MAX_AUTH_AGE_SECONDS > 0 also
 // requires the newest amr timestamp to be within that age when
 // enforcing (step-up / re-login note in the 403 body).
@@ -13540,7 +13541,7 @@ function adminAuditLog(action, fields = {}) {
   }));
 }
 
-async function authorizeAdminRequest(request, env) {
+async function authorizeAdminRequest(request, env, options = {}) {
   const adminEmail = String(env?.JEVEXA_ADMIN_EMAIL || "").trim().toLowerCase();
   if (!adminEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
     return {
@@ -13613,7 +13614,7 @@ async function authorizeAdminRequest(request, env) {
   const aalOk = aal === "aal2";
   const reauthOk = !(Number.isInteger(maxAuthAgeSec) && maxAuthAgeSec > 0)
     || (authAgeSec !== null && authAgeSec <= maxAuthAgeSec);
-  if (mfaMode !== "off" && (!aalOk || !reauthOk)) {
+  if (mfaMode !== "off" && (!aalOk || !reauthOk) && !options.allowAal1) {
     adminAuditLog("admin_mfa_below_required", { aal, mode: mfaMode, reauthOk });
     if (mfaMode === "enforce") {
       return {
@@ -13629,6 +13630,157 @@ async function authorizeAdminRequest(request, env) {
   try { adminPath = new URL(request.url).pathname; } catch { adminPath = ""; }
   adminAuditLog("admin_authorized", { aal, path: adminPath.slice(0, 80) });
   return { cfg, user, aal };
+}
+
+// ---- Admin MFA recovery codes (Supabase native TOTP has no backup codes).
+// Plaintext codes are generated here, shown once to the aal2-verified
+// admin, and never stored or logged: only HMAC-SHA-256 hashes (pepper
+// derived from the service-role key, domain-separated, bound to user id)
+// reach the database via service-role RPCs (migration #39). Redemption
+// does NOT mint an aal2 session: it consumes one code, removes the lost
+// TOTP factor(s) via the Supabase Admin API, and forces re-enrolment.
+const ADMIN_MFA_RECOVERY_COUNT = 10;
+const ADMIN_MFA_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford
+
+function generateRecoveryCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(20)); // 100 bits used
+  let out = "";
+  for (let i = 0; i < 20; i++) {
+    if (i > 0 && i % 4 === 0) out += "-";
+    out += ADMIN_MFA_CODE_ALPHABET[bytes[i] & 31];
+  }
+  return out;
+}
+
+function normalizeRecoveryCode(value) {
+  return String(value || "").toUpperCase().replace(/[^0-9A-Z]/g, "")
+    .replace(/O/g, "0").replace(/[IL]/g, "1");
+}
+
+async function recoveryCodeHash(cfg, userId, normalizedCode) {
+  const key = await crypto.subtle.importKey("raw",
+    new TextEncoder().encode("jevexa-admin-recovery-pepper-v1:" + cfg.service),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(
+    "jevexa-admin-recovery-v1:" + userId + ":" + normalizedCode));
+  return Array.from(new Uint8Array(sig), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function adminMfaRateOk(request, env, userId) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const byIp = await allowEdgeRateLimit(env, "admin_mfa", ip, 10 * 60_000, 10, contactRequests);
+  if (!byIp) return false;
+  return allowEdgeRateLimit(env, "admin_mfa", "user:" + userId, 10 * 60_000, 5, contactRequests);
+}
+
+function mfaGenericError() {
+  return json({ ok: false, code: "mfa_recovery_invalid",
+    error: "That recovery code is not valid. Check the code and try again." }, 403);
+}
+
+async function handleAdminMfaStatus(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+  }
+  const auth = await authorizeAdminRequest(request, env, { allowAal1: true });
+  if (auth.errorResponse) return auth.errorResponse;
+  let recoveryRemaining = null;
+  try {
+    const res = await callCreditRpc(auth.cfg, "jevexa_admin_recovery_status",
+      { p_user_id: auth.user.id });
+    if (res.ok) {
+      const value = await readJsonResponse(res);
+      if (Number.isInteger(value)) recoveryRemaining = value;
+    }
+  } catch { /* migration #39 not applied yet: report null, never fake */ }
+  const modeRaw = String(env?.JEVEXA_ADMIN_REQUIRE_AAL2 || "log").trim().toLowerCase();
+  return json({ ok: true, aal: auth.aal, recoveryRemaining,
+    enforcement: ["enforce", "true", "1", "required"].includes(modeRaw) ? "enforce" : "log" });
+}
+
+async function handleAdminMfaRecoveryCodes(request, env) {
+  if (request.method !== "POST") {
+    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+  }
+  const auth = await authorizeAdminRequest(request, env, { allowAal1: true });
+  if (auth.errorResponse) return auth.errorResponse;
+  if (auth.aal !== "aal2") {
+    return json({ ok: false, code: "admin_mfa_required",
+      error: "Verify your authenticator code first, then generate recovery codes." }, 403);
+  }
+  if (!await adminMfaRateOk(request, env, auth.user.id)) {
+    adminAuditLog("admin_mfa_rate_limited", { action2: "generate" });
+    return json({ ok: false, code: "admin_rate_limited",
+      error: "Too many MFA attempts. Please wait and try again." }, 429);
+  }
+  const codes = Array.from({ length: ADMIN_MFA_RECOVERY_COUNT }, generateRecoveryCode);
+  const hashes = [];
+  for (const code of codes) {
+    hashes.push(await recoveryCodeHash(auth.cfg, auth.user.id, normalizeRecoveryCode(code)));
+  }
+  let res;
+  try {
+    res = await callCreditRpc(auth.cfg, "jevexa_admin_recovery_replace",
+      { p_user_id: auth.user.id, p_hashes: hashes });
+  } catch { res = null; }
+  if (!res?.ok) {
+    return json({ ok: false, code: "mfa_recovery_unavailable",
+      error: "Recovery codes are temporarily unavailable. Please try again later." }, 503);
+  }
+  adminAuditLog("admin_mfa_recovery_generated", { count: codes.length });
+  return json({ ok: true, codes, count: codes.length });
+}
+
+async function listAdminMfaFactors(cfg, userId) {
+  const res = await sbRequest(cfg, `/auth/v1/admin/users/${encodeURIComponent(userId)}`);
+  if (!res.ok) return null;
+  const user = await res.json().catch(() => null);
+  return Array.isArray(user?.factors) ? user.factors : [];
+}
+
+async function handleAdminMfaRecovery(request, env) {
+  if (request.method !== "POST") {
+    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+  }
+  const auth = await authorizeAdminRequest(request, env, { allowAal1: true });
+  if (auth.errorResponse) return auth.errorResponse;
+  if (!await adminMfaRateOk(request, env, auth.user.id)) {
+    adminAuditLog("admin_mfa_rate_limited", { action2: "redeem" });
+    return json({ ok: false, code: "admin_rate_limited",
+      error: "Too many MFA attempts. Please wait and try again." }, 429);
+  }
+  const parsed = await readRequestJson(request, 4096);
+  const normalized = normalizeRecoveryCode(parsed.body?.code);
+  if (parsed.error || normalized.length !== 20) return mfaGenericError();
+  const factors = await listAdminMfaFactors(auth.cfg, auth.user.id);
+  const totpFactors = (factors || []).filter(f => f?.factor_type === "totp");
+  if (!factors || totpFactors.length === 0) return mfaGenericError();
+  const hash = await recoveryCodeHash(auth.cfg, auth.user.id, normalized);
+  let redeemed = false;
+  try {
+    const res = await callCreditRpc(auth.cfg, "jevexa_admin_recovery_redeem",
+      { p_user_id: auth.user.id, p_hash: hash });
+    if (res.ok) redeemed = (await readJsonResponse(res)) === true;
+  } catch { redeemed = false; }
+  if (!redeemed) {
+    adminAuditLog("admin_mfa_recovery_rejected", {});
+    return mfaGenericError();
+  }
+  let removed = 0;
+  for (const factor of totpFactors) {
+    try {
+      const del = await sbRequest(auth.cfg,
+        `/auth/v1/admin/users/${encodeURIComponent(auth.user.id)}/factors/${encodeURIComponent(factor.id)}`,
+        { method: "DELETE" });
+      if (del.ok) removed++;
+    } catch { /* counted below; remaining codes still available */ }
+  }
+  adminAuditLog("admin_mfa_recovery_redeemed", { factorsRemoved: removed });
+  if (removed === 0) {
+    return json({ ok: false, code: "mfa_recovery_unavailable",
+      error: "Recovery could not be completed. Please try another recovery code or contact support." }, 503);
+  }
+  return json({ ok: true, reenrollRequired: true, factorsRemoved: removed });
 }
 
 // r98j: bounded offset pagination for admin list endpoints. Defaults keep
@@ -14352,7 +14504,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-TJoXHsHjFIb1R4prXwt++mdduc80Pmu3uqq3ZNxbIp0=", // admin.html inline Supabase config (matches _headers)
+    "sha256-BcbHTMEniUJ+ms+TpDxLlEnys8fwUKlVCAjaHEJFx9Q=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -15678,6 +15830,18 @@ export default {
 
     if (url.pathname === "/api/billing/status") {
       return billingStatus(request, env, ctx);
+    }
+
+    if (url.pathname === "/api/admin/mfa/status") {
+      return handleAdminMfaStatus(request, env);
+    }
+
+    if (url.pathname === "/api/admin/mfa/recovery-codes") {
+      return handleAdminMfaRecoveryCodes(request, env);
+    }
+
+    if (url.pathname === "/api/admin/mfa/recovery") {
+      return handleAdminMfaRecovery(request, env);
     }
 
     if (url.pathname === "/api/admin/contacts") {

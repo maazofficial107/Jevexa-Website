@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r109-20261228&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r109-20261228&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r110-20261229&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r110-20261229&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r109-20261228';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r110-20261229';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1315,7 +1315,7 @@ window.JEVEXA_REFRESH_SESSION = function refreshStoredSession() {
 };
 window.JEVEXA_CLEAR_STALE_AUTH = function clearStaleAuth() {
     authStateRevision += 1;
-    clearAllPersistedAuthCaches();
+    clearAllPersistedAuthCaches(false, true);
     applyAuthState(null, { signedOut: true });
     resetPostLogoutUi();
 };
@@ -3219,7 +3219,13 @@ const JEVEXA_PROFILE_LANGUAGES = [['auto','Auto — match my language'],['en','E
 async function applyJevexaLanguage(code) {
     const normalized = window.JEVEXA_I18N?.normalize?.(code) || 'auto';
     if (!window.JEVEXA_I18N) return { ok: false, error: 'Language engine unavailable' };
-    return window.JEVEXA_I18N.setLanguage(normalized);
+    // i18n.js already retries the dictionary load once with a
+    // cache-busting URL and never caches a failure; one more attempt here
+    // covers a transient mobile connection drop during Save. A superseded
+    // result (newer language choice won) is success, never a failure toast.
+    let result = await window.JEVEXA_I18N.setLanguage(normalized);
+    if (!result.ok) result = await window.JEVEXA_I18N.setLanguage(normalized);
+    return result;
 }
 window.JEVEXA_APPLY_LANGUAGE = applyJevexaLanguage;
 const JEVEXA_PROFILE_TIMEZONES = ['Asia/Karachi','Asia/Dubai','Asia/Kolkata','Asia/Dhaka','Europe/London','Europe/Berlin','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','Australia/Sydney','UTC'];
@@ -3392,6 +3398,7 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
         if (!result) return;
         if (result.error) { showError(result.error?.message || 'That image could not be used as a profile picture.'); return; }
         pendingAvatar = result.dataUrl;
+        form.dataset.dpDirty = 'true';
         setPreview(pendingAvatar);
         showToast('Profile picture ready — press Save profile to apply it everywhere.');
     };
@@ -3415,6 +3422,7 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
     removeBtn?.addEventListener('click', () => {
         closeDpMenu();
         pendingAvatar = '';
+        form.dataset.dpDirty = 'true';
         setPreview('');
         showToast('Profile picture will be removed when you save.');
     });
@@ -3436,7 +3444,12 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
         const saveBtn = form.querySelector('#profileEditSave');
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
         try {
-            const meta = { ...(user.user_metadata || {}), full_name: cleanName, name: cleanName, username, bio, language, timezone };
+            // Spread the freshest metadata (currentUser), not the user
+            // captured when the editor rendered: notification/personalization
+            // saves earlier in this Settings session must not be reverted.
+            const freshMeta = (currentUser && currentUser.id === user.id)
+                ? (currentUser.user_metadata || {}) : (user.user_metadata || {});
+            const meta = { ...freshMeta, full_name: cleanName, name: cleanName, username, bio, language, timezone };
             if (pendingAvatar !== undefined) meta.avatar_url = pendingAvatar;
             const { data, error } = await supabaseClient.auth.updateUser({ data: meta });
             if (error) throw error;
@@ -3449,6 +3462,7 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
                 await supabaseClient.from('profiles').update(profilePatch).eq('id', user.id);
             } catch (_) {}
             currentUser = updatedUser;
+            delete form.dataset.dpDirty;
             let localSyncOk = true;
             try {
                 const key = `jevexa_${user.id}_chat_settings`;
@@ -3461,7 +3475,9 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
             const langResult = await applyJevexaLanguage(language);
             window.dispatchEvent(new CustomEvent('jevexa-profile-updated', { detail: { user: updatedUser } }));
             window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
-            showToast(!langResult.ok ? 'Profile saved, but the language could not load. Please check your connection and try again.' : (localSyncOk ? 'Profile saved.' : 'Profile saved to your account. This browser could not cache it locally.'), { confirmation: true });
+            // Language failure is an error: never mark it confirmation,
+            // or "Helpful confirmations OFF" would suppress it silently.
+            showToast(!langResult.ok ? 'Profile saved, but the language could not load. Please check your connection and try again.' : (localSyncOk ? 'Profile saved.' : 'Profile saved to your account. This browser could not cache it locally.'), langResult.ok ? { confirmation: true } : {});
             onSaved?.(updatedUser);
         } catch (error) {
             console.error('Profile save error:', error);
@@ -3652,7 +3668,50 @@ function closeAccountOverlay(backdrop) {
 function showAccountOverlay(backdrop, mode) {
     backdrop.dataset.mode = mode || 'profile';
     backdrop.style.display = 'flex';
+    // Settings is a full-screen surface on mobile AND desktop (owner
+    // r110), never a small modal: no backdrop padding/gutter, no panel
+    // radius or size cap, no backdrop scroll/clipping. Inline !important
+    // wins over the padded-backdrop rules in styles.css and the capped
+    // panel in flagship.css without changing the hash-pinned injected
+    // settings stylesheet. Profile keeps its centred card.
+    const set = (prop, value) => backdrop.style.setProperty(prop, value, 'important');
+    const clear = prop => backdrop.style.removeProperty(prop);
+    if (backdrop.dataset.mode === 'settings') {
+        set('padding', '0');
+        set('overflow', 'hidden');
+        set('align-items', 'stretch');
+        set('justify-content', 'stretch');
+    } else {
+        clear('padding');
+        clear('overflow');
+        clear('align-items');
+        clear('justify-content');
+    }
     document.body.classList.add('jevexa-overlay-open');
+}
+function makeSettingsPanelFullScreen(panel) {
+    if (!panel) return;
+    const set = (prop, value) => panel.style.setProperty(prop, value, 'important');
+    set('width', '100%');
+    set('max-width', 'none');
+    set('height', '100dvh');
+    set('max-height', '100dvh');
+    set('margin', '0');
+    set('border-radius', '0');
+    set('border', '0');
+    set('flex', '1 1 auto');
+    set('min-height', '0');
+    // Inner panes scroll, never the page: prevents overlap/clipping of
+    // the sidebar or content on short/mobile viewports.
+    const main = panel.querySelector(':scope > main');
+    if (main) {
+        main.style.setProperty('min-height', '0', 'important');
+        main.style.setProperty('min-width', '0', 'important');
+        main.style.setProperty('overflow-y', 'auto', 'important');
+        main.style.setProperty('overflow-x', 'hidden', 'important');
+    }
+    const aside = panel.querySelector(':scope > aside');
+    if (aside) aside.style.setProperty('min-height', '0', 'important');
 }
 function ensureAccountOverlay() {
     let backdrop = document.getElementById('jevexaAccountBackdrop');
@@ -3664,13 +3723,19 @@ function ensureAccountOverlay() {
             padding:20px;background:rgba(0,0,0,.62);backdrop-filter:blur(8px);z-index:100000;
         `;
         document.body.appendChild(backdrop);
-        window.JEVEXA_SAFE_INTERACTION.bind(backdrop, 'click', event => {
-            if (event.target === backdrop && backdrop.dataset.mode !== 'settings') closeAccountOverlay(backdrop);
+        window.JEVEXA_SAFE_INTERACTION.bind(backdrop, 'click', async event => {
+            if (event.target !== backdrop || backdrop.dataset.mode === 'settings') return;
+            if (typeof backdrop._confirmDiscardSettingsEdits === 'function'
+                && !(await backdrop._confirmDiscardSettingsEdits())) return;
+            closeAccountOverlay(backdrop);
         });
-        document.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && backdrop.style.display === 'flex') {
-                closeAccountOverlay(backdrop);
-            }
+        document.addEventListener('keydown', async event => {
+            if (event.key !== 'Escape' || backdrop.style.display !== 'flex') return;
+            // Unsaved edits confirm before discarding (B6); the guard is
+            // installed by openSettingsView / profile edit on the backdrop.
+            if (typeof backdrop._confirmDiscardSettingsEdits === 'function'
+                && !(await backdrop._confirmDiscardSettingsEdits())) return;
+            closeAccountOverlay(backdrop);
         });
     }
     return backdrop;
@@ -3780,6 +3845,7 @@ window.JEVEXA_IS_PLAN_CHANGE_PORTAL_RESULT = isPlanChangePortalResult;
 
 function openProfileView(user) {
     const backdrop = ensureAccountOverlay();
+    delete backdrop._confirmDiscardSettingsEdits;
 
     const name = getUserName(user);
     const email = user?.email || '';
@@ -3876,10 +3942,34 @@ function openProfileView(user) {
                 <button id="profileClose" type="button" class="jvp-close" aria-label="Close profile">&times;</button>
             </div>
             ${profileEditorHtml(user, { showCancel: true })}`;
-        card.querySelector('#profileClose')?.addEventListener('click', () => closeAccountOverlay(backdrop));
+        // B6: same unsaved-edits guard as Settings for profile edit.
+        const editForm = card.querySelector('#profileEditForm');
+        const snapshotEdit = () => JSON.stringify([
+            [...editForm.querySelectorAll('input, select, textarea')]
+                .filter(el => el.type !== 'file')
+                .map(el => [el.id, el.value]),
+            editForm.dataset.dpDirty || ''
+        ]);
+        const initialEdit = snapshotEdit();
+        const confirmDiscardEdit = async () => {
+            if (snapshotEdit() === initialEdit) return true;
+            if (typeof window.JEVEXA_CONFIRM !== 'function') {
+                showToast('Save your changes first, then continue.');
+                return false;
+            }
+            return window.JEVEXA_CONFIRM({
+                title: 'Discard unsaved changes?',
+                message: 'You have unsaved profile changes. Discard them and continue?',
+                confirmText: 'Discard changes', danger: true, iconClass: 'fa-trash'
+            });
+        };
+        backdrop._confirmDiscardSettingsEdits = confirmDiscardEdit;
+        card.querySelector('#profileClose')?.addEventListener('click', async () => {
+            if (await confirmDiscardEdit()) closeAccountOverlay(backdrop);
+        });
         bindProfileEditor(card, user, {
             onSaved: updatedUser => openProfileView(updatedUser),
-            onCancel: () => openProfileView(user)
+            onCancel: async () => { if (await confirmDiscardEdit()) openProfileView(user); }
         });
         card.querySelector('#profileDpButton')?.focus({ preventScroll: true });
     });
@@ -4086,12 +4176,74 @@ function openSettingsView(user) {
 
     const content = backdrop.querySelector('#settingsContent');
     const panel = backdrop.querySelector('#settingsPanel');
+    makeSettingsPanelFullScreen(panel);
     const userKey = `jevexa_${user.id}_`;
     const stored = (key, fallback='') => localStorage.getItem(userKey + key) ?? fallback;
     const escape = value => escapeHtml(String(value ?? ''));
     const card = (title, description, body, extraClass = '') => `
       <section class="settings-card settings-section${extraClass ? ' ' + extraClass : ''}"><div class="settings-card-heading"><h3>${title}</h3><p>${description}</p></div>${body}</section>`;
     const action = (label, actionName, secondary=false) => `<button type="button" class="${secondary ? 'settings-secondary-btn' : 'settings-action-btn'}" data-settings-action="${actionName}">${label}</button>`;
+
+    // B6 unsaved-edits guard: snapshot the save-by-button forms when a
+    // section renders; switching section / closing / search-jumping with
+    // different field values (or a pending DP change) asks first instead
+    // of silently discarding. Successful saves re-capture the snapshot.
+    let settingsFormSnapshot = '';
+    const snapshotSettingsForm = () => {
+      const form = content.querySelector('#profileEditForm, #settingsPersonalizationForm, #settingsPasswordForm, #settingsSupportForm');
+      if (!form) return '';
+      const fields = [...form.querySelectorAll('input, select, textarea')]
+        .filter(el => el.type !== 'file')
+        .map(el => [el.id, el.type === 'checkbox' ? el.checked : el.value]);
+      return JSON.stringify([form.id, fields, form.dataset.dpDirty || '']);
+    };
+    const captureSettingsSnapshot = () => { settingsFormSnapshot = snapshotSettingsForm(); };
+    const confirmDiscardSettingsEdits = async () => {
+      if (!settingsFormSnapshot || snapshotSettingsForm() === settingsFormSnapshot) return true;
+      if (typeof window.JEVEXA_CONFIRM === 'function') {
+        return window.JEVEXA_CONFIRM({
+          title: 'Discard unsaved changes?',
+          message: 'You have unsaved changes in this section. Discard them and continue?',
+          confirmText: 'Discard changes', danger: true, iconClass: 'fa-trash'
+        });
+      }
+      // No native dialogs in JEVEXA: stay put rather than discard silently.
+      showToast('Save your changes first, then continue.');
+      return false;
+    };
+    backdrop._confirmDiscardSettingsEdits = confirmDiscardSettingsEdits;
+
+    // B13 mailto fallback: mailto silently does nothing when no mail app
+    // is configured, so always show the exact copyable email text and
+    // address under the form. Nothing is claimed sent or prepared.
+    const showMailFallback = (form, subjectText, bodyText) => {
+      if (!form) return;
+      let box = form.parentElement?.querySelector('.settings-mail-fallback');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'settings-mail-fallback';
+        box.style.cssText = 'margin-top:14px;display:grid;gap:8px;';
+        box.innerHTML = `
+          <p class="settings-muted" style="margin:0;">If your email app did not open, copy this text and send it to <strong>support@jevexaai.com</strong>:</p>
+          <textarea readonly rows="6" aria-label="Copyable email text" style="width:100%;box-sizing:border-box;"></textarea>
+          <div><button type="button" class="settings-secondary-btn">Copy email text</button>
+          <span class="settings-muted" role="status" style="margin-left:8px;"></span></div>`;
+        form.insertAdjacentElement('afterend', box);
+        box.querySelector('button')?.addEventListener('click', async () => {
+          const area = box.querySelector('textarea');
+          const status = box.querySelector('[role="status"]');
+          try {
+            await navigator.clipboard.writeText(area.value);
+            if (status) status.textContent = 'Copied.';
+          } catch (_) {
+            area.focus(); area.select();
+            if (status) status.textContent = 'Text selected — press Ctrl/⌘+C to copy.';
+          }
+        });
+      }
+      box.querySelector('textarea').value = `To: support@jevexaai.com\nSubject: ${subjectText}\n\n${bodyText}`;
+      box.hidden = false;
+    };
 
     async function loadCredits() {
       const balanceNode = content.querySelector('#settingsBalance');
@@ -4168,6 +4320,7 @@ function openSettingsView(user) {
         });
         bindProfileEditor(content, user, {
           onSaved: updatedUser => {
+            captureSettingsSnapshot();
             name = getUserName(updatedUser);
             const navName = panel.querySelector('#settingsNavName');
             if (navName) navName.textContent = name;
@@ -4200,7 +4353,7 @@ function openSettingsView(user) {
         content.innerHTML = `
           ${card('How Jevexa responds','These choices apply to AI Chat and Jevexa AI tools, and are saved to your account so they follow you across devices.',`
             <form id="settingsPersonalizationForm" class="settings-form">
-              <label>Preferred language<select id="settingsLanguage">${sel(chatCustom.language, [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']])}</select></label>
+              <label>Preferred language<select id="settingsLanguage">${sel(chatCustom.language || user.user_metadata?.language || window.JEVEXA_I18N?.getPreference?.(), [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']])}</select></label>
               <label>Tone<select id="settingsTone">${sel(chatCustom.tone, [['default','Default — balanced'],['friendly','Friendly'],['concise','Concise'],['detailed','Detailed'],['technical','Technical'],['professional','Professional'],['casual','Casual']])}</select></label>
               <label>Response behavior<select id="settingsBehavior">${sel(chatCustom.behavior, [['standard','Standard'],['analytical','Analytical'],['tutor','Step-by-step tutor'],['direct','Direct / no-fluff'],['creative','Creative']])}</select></label>
               <label>About you<textarea id="settingsAboutUser" rows="3" maxlength="1000" placeholder="Your work, goals, or context Jevexa should remember in replies…">${escape(chatCustom.aboutUser || '')}</textarea></label>
@@ -4248,7 +4401,11 @@ function openSettingsView(user) {
           ${card('Sessions','Sign out on this device, or sign out everywhere if you think someone else has access.',`
             <div class="settings-inline-actions">${action('Log out of this device','logout',true)}${action('Sign out all devices','logout-all',true)}</div>`)}`;
       } else if (section === 'appearance') {
-        const theme = stored('theme', localStorage.getItem('jevexaTheme') || 'dark');
+        // B5: initial control state comes from the same engine state
+        // that is applied (per-user key -> global mirror -> default),
+        // never the per-user key alone.
+        const appearanceState = window.JEVEXA_APPEARANCE_STATE(user);
+        const theme = appearanceState.theme;
         content.innerHTML = `
           ${card('Color theme','Choose how JEVEXA looks on this device.',`
             <div class="settings-choice-grid">
@@ -4257,15 +4414,15 @@ function openSettingsView(user) {
               <button type="button" class="settings-choice ${theme==='system'?'active':''}" data-theme-choice="system" aria-pressed="${theme==='system'}">System</button>
             </div>`)}
           ${card('Display','Saved in this browser for your account and applied immediately.',`
-            <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Calm interface with minimal animation.${stored('reduce_motion', null) === null ? ' Following your device setting until you choose.' : ''}</small></span><input type="checkbox" id="settingsReduceMotion" ${window.JEVEXA_APPEARANCE_STATE(user).reduceMotion ? 'checked' : ''}></label>
-            <label class="settings-toggle-row"><span><strong>Compact layout</strong><small>Tighter spacing across the studio.</small></span><input type="checkbox" id="settingsCompact" ${stored('compact','false')==='true'?'checked':''}></label>
-            <label class="settings-toggle-row"><span><strong>Helpful confirmations</strong><small>Show a message after settings are saved.</small></span><input type="checkbox" id="settingsConfirmations" ${stored('confirmations','true')==='true'?'checked':''}></label>`)}
+            <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Calm interface with minimal animation.${stored('reduce_motion', null) === null ? ' Following your device setting until you choose.' : ''}</small></span><input type="checkbox" id="settingsReduceMotion" ${appearanceState.reduceMotion ? 'checked' : ''}></label>
+            <label class="settings-toggle-row"><span><strong>Compact layout</strong><small>Tighter spacing across the studio.</small></span><input type="checkbox" id="settingsCompact" ${appearanceState.compact ? 'checked' : ''}></label>
+            <label class="settings-toggle-row"><span><strong>Helpful confirmations</strong><small>Show a message after settings are saved.</small></span><input type="checkbox" id="settingsConfirmations" ${appearanceState.confirmations ? 'checked' : ''}></label>`)}
           ${card('Accessibility','Make JEVEXA easier to read on this device. Applied immediately.',`
             <label class="settings-select-row"><span><strong>Font size</strong><small>Text size across JEVEXA.</small></span>
               <select id="settingsFontSize" aria-label="Font size">
-                ${[['small','Small'],['default','Default'],['large','Large'],['xlarge','Extra large']].map(([v, label]) => `<option value="${v}"${stored('font_size','default')===v?' selected':''}>${label}</option>`).join('')}
+                ${[['small','Small'],['default','Default'],['large','Large'],['xlarge','Extra large']].map(([v, label]) => `<option value="${v}"${appearanceState.fontSize===v?' selected':''}>${label}</option>`).join('')}
               </select></label>
-            <label class="settings-toggle-row"><span><strong>High contrast</strong><small>Stronger text and border contrast.</small></span><input type="checkbox" id="settingsHighContrast" ${stored('high_contrast','false')==='true'?'checked':''}></label>`)}
+            <label class="settings-toggle-row"><span><strong>High contrast</strong><small>Stronger text and border contrast.</small></span><input type="checkbox" id="settingsHighContrast" ${appearanceState.highContrast ? 'checked' : ''}></label>`)}
           ${card('Reset','Restore appearance and display settings to their defaults.',action('Reset appearance','reset-preferences',true))}`;
       } else if (section === 'credits') {
         const persistedPlan = (() => {
@@ -4320,7 +4477,7 @@ function openSettingsView(user) {
           ${card('Your data','Download a copy of your account profile, preferences, notifications and saved memories as JSON.',`
             <div class="settings-inline-actions">${action('Export my data','download-data',false)}</div>
             <p class="settings-muted">Chat export lives in chat settings. Credit history is under Billing &amp; Credits.</p>`)}
-          ${card('Browser data','Remove JEVEXA preferences saved in this browser for your account. Your account and credits are not affected.',action('Clear saved preferences','clear-local-data',true))}
+          ${card('Browser data','Remove appearance, display and notification preferences saved in this browser for your account. Language, timezone, chat history, memories, your account and credits are not affected.',action('Clear saved preferences','clear-local-data',true))}
           ${card('Delete account','Deleting your account permanently removes your profile, credits and workspace data. This cannot be undone.',`
             <form id="settingsDeleteForm" class="settings-form">
               <label>Type DELETE to confirm<input id="settingsDeleteConfirm" autocomplete="off" placeholder="DELETE" aria-label="Type DELETE to confirm account deletion request"></label>
@@ -4342,7 +4499,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r109-20261228</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r110-20261229</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -4353,13 +4510,22 @@ function openSettingsView(user) {
             <div class="settings-info-row"><span>New chat (in AI Chat)</span><strong>Ctrl/⌘ + Shift + N</strong></div>
             <div class="settings-info-row"><span>Toggle chat sidebar</span><strong>Ctrl/⌘ + Shift + S</strong></div>`)}`;
       }
+      captureSettingsSnapshot();
     }
 
     window.JEVEXA_SAFE_INTERACTION.bind(panel, 'click', async event => {
       const button = event.target.closest('button');
       if (!button) return;
-      if (button.matches('[data-settings-section]')) { render(button.dataset.settingsSection); return; }
-      if (button.id === 'settingsClose') { closeAccountOverlay(backdrop); return; }
+      if (button.matches('[data-settings-section]')) {
+        if (!(await confirmDiscardSettingsEdits())) return;
+        render(button.dataset.settingsSection);
+        return;
+      }
+      if (button.id === 'settingsClose') {
+        if (!(await confirmDiscardSettingsEdits())) return;
+        closeAccountOverlay(backdrop);
+        return;
+      }
       const actionName = button.dataset.settingsAction;
       if (!actionName) return;
       if (actionName === 'logout') { closeAccountOverlay(backdrop); await logoutUser({ scope: 'local' }); return; }
@@ -4431,7 +4597,7 @@ function openSettingsView(user) {
           const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'}));
           const a = document.createElement('a'); a.href = url; a.download = 'jevexa-my-data.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
-          showToast(wallet ? 'Your data export downloaded.' : 'Export downloaded. Credit balance could not be loaded, so it is marked null in the file.', { confirmation: true });
+          showToast(wallet ? 'Your data export downloaded.' : 'Export downloaded. Credit balance could not be loaded, so it is marked null in the file.', wallet ? { confirmation: true } : {});
         } finally { button.disabled = false; }
       }
       if (actionName === 'clear-local-data') {
@@ -4444,9 +4610,12 @@ function openSettingsView(user) {
         ['theme','reduce_motion','compact','confirmations','font_size','high_contrast',
          'notify_product_updates','notify_tips','notify_credit_alerts','notify_weekly_summary']
           .forEach(key => localStorage.removeItem(userKey + key));
-        try { localStorage.removeItem('jevexa_appearance_global'); } catch (_) {}
+        // B4: theme keys too, exactly like reset-preferences — otherwise
+        // jevexaTheme re-derives the old theme and re-syncs it to chat.
+        try { localStorage.removeItem('jevexa_appearance_global'); localStorage.removeItem('jevexaTheme'); } catch (_) {}
+        applyJevexaTheme('dark');
         const state = applyJevexaDisplayPrefs(user);
-        if (state) jevexaSyncChatAppearance(user, state);
+        if (state) jevexaSyncChatAppearance(user, { ...state, theme: 'dark' });
         window.dispatchEvent(new Event('jevexa-motion-change'));
         showToast('Saved preferences cleared. Chat history, memories and personalization were kept.', { confirmation: true });
         render('privacy');
@@ -4469,6 +4638,7 @@ function openSettingsView(user) {
           _personalizationUpdatedAt: Date.now()
         };
         const submit = event.target.querySelector('[type="submit"]');
+        let languageFailed = false;
         try {
           localStorage.setItem(key, JSON.stringify(updated));
           if (currentUser && currentUser.user_metadata?.language !== updated.language) {
@@ -4482,7 +4652,7 @@ function openSettingsView(user) {
           try { localStorage.setItem('jevexa_chat_settings_global', JSON.stringify({ ...updated, aboutUser: '', responseStyle: '', language: 'auto' })); } catch (_) {}
           window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
           if (submit) { submit.textContent = 'Saved'; setTimeout(() => { submit.textContent = 'Save personalization'; }, 1600); }
-          if (!langResult.ok) showToast('Saved, but the language could not load. Please check your connection and try again.');
+          languageFailed = !langResult.ok;
         } catch (_) {
           showToast('Personalization could not be saved. Please check your connection and try again.');
           return;
@@ -4511,10 +4681,15 @@ function openSettingsView(user) {
           submit.textContent = accountSynced ? 'Saved' : 'Save personalization';
           if (accountSynced) setTimeout(() => { submit.textContent = 'Save personalization'; }, 1600);
         }
-        showToast(accountSynced
-          ? 'Personalization saved to your account.'
-          : 'Saved in this browser. Account sync failed — check your connection and save again.',
-          accountSynced ? { confirmation: true } : {});
+        // One final honest toast: a language-load failure is never
+        // overwritten by the account-sync success message (r110).
+        captureSettingsSnapshot();
+        showToast(languageFailed
+          ? 'Saved, but the language could not load. Please check your connection and try again.'
+          : accountSynced
+            ? 'Personalization saved to your account.'
+            : 'Saved in this browser. Account sync failed — check your connection and save again.',
+          accountSynced && !languageFailed ? { confirmation: true } : {});
         return;
       }
       if (event.target.id === 'settingsPasswordForm') {
@@ -4526,7 +4701,7 @@ function openSettingsView(user) {
         try {
           const { error } = await supabaseClient.auth.updateUser({ password });
           if (error) throw error;
-          event.target.reset(); submit.textContent = 'Password updated';
+          event.target.reset(); captureSettingsSnapshot(); submit.textContent = 'Password updated';
           setTimeout(() => { submit.textContent = 'Update password'; }, 1600);
           showToast('Password updated successfully.');
         } catch (error) {
@@ -4540,19 +4715,23 @@ function openSettingsView(user) {
       }
       if (event.target.id === 'settingsDeleteForm') {
         if (panel.querySelector('#settingsDeleteConfirm')?.value.trim() !== 'DELETE') return;
-        const subject = encodeURIComponent('[JEVEXA] Account deletion request');
-        const body = encodeURIComponent(`Please delete my JEVEXA account.\n\nAccount email: ${email}\nAccount ID: ${user.id}\n\nI understand this permanently removes my profile, credits and workspace data.`);
-        window.location.href = `mailto:support@jevexaai.com?subject=${subject}&body=${body}`;
-        showToast('Deletion request prepared in your email app — send it to confirm.');
+        const subjectText = '[JEVEXA] Account deletion request';
+        const bodyText = `Please delete my JEVEXA account.\n\nAccount email: ${email}\nAccount ID: ${user.id}\n\nI understand this permanently removes my profile, credits and workspace data.`;
+        showMailFallback(event.target, subjectText, bodyText);
+        window.location.href = `mailto:support@jevexaai.com?subject=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(bodyText)}`;
+        showToast('Your email app should open with the deletion request. If it did not, copy the text below and send it to support@jevexaai.com.');
         return;
       }
       if (event.target.id === 'settingsSupportForm') {
         const topic = panel.querySelector('#settingsSupportTopic').value;
         const message = panel.querySelector('#settingsSupportMessage').value.trim();
         if (!message) { showToast('Please enter a message.'); return; }
-        const subject = encodeURIComponent(`[JEVEXA] ${topic}`);
-        const body = encodeURIComponent(`Account: ${email}\n\n${message}`);
-        window.location.href = `mailto:support@jevexaai.com?subject=${subject}&body=${body}`;
+        const subjectText = `[JEVEXA] ${topic}`;
+        const bodyText = `Account: ${email}\n\n${message}`;
+        showMailFallback(event.target, subjectText, bodyText);
+        captureSettingsSnapshot();
+        window.location.href = `mailto:support@jevexaai.com?subject=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(bodyText)}`;
+        showToast('Your email app should open with your message. If it did not, copy the text below and send it to support@jevexaai.com.');
       }
     });
 
@@ -4564,19 +4743,28 @@ function openSettingsView(user) {
       // Only real settings controls toast. Profile/personalization fields
       // save via their own buttons; support/delete/password save nothing here.
       if (!isAppearance && !isNotify) return;
-      if (target.id === 'settingsReduceMotion') {
-        localStorage.setItem(userKey + 'reduce_motion', String(target.checked));
-        window.dispatchEvent(new Event('jevexa-motion-change'));
-      } else if (target.id === 'settingsCompact') {
-        localStorage.setItem(userKey + 'compact', String(target.checked));
-      } else if (target.id === 'settingsConfirmations') {
-        localStorage.setItem(userKey + 'confirmations', String(target.checked));
-      } else if (target.id === 'settingsFontSize') {
-        localStorage.setItem(userKey + 'font_size', target.value);
-      } else if (target.id === 'settingsHighContrast') {
-        localStorage.setItem(userKey + 'high_contrast', String(target.checked));
-      }
       if (isAppearance) {
+        // Persist first; on storage failure (private mode/quota) revert
+        // the control and say so instead of faking a saved setting.
+        const appearanceKeys = {
+          settingsReduceMotion: ['reduce_motion', String(target.checked)],
+          settingsCompact: ['compact', String(target.checked)],
+          settingsConfirmations: ['confirmations', String(target.checked)],
+          settingsFontSize: ['font_size', target.value],
+          settingsHighContrast: ['high_contrast', String(target.checked)]
+        };
+        const [storageKey, storageValue] = appearanceKeys[target.id];
+        const previousValue = (() => { try { return localStorage.getItem(userKey + storageKey); } catch (_) { return null; } })();
+        try {
+          localStorage.setItem(userKey + storageKey, storageValue);
+          if (localStorage.getItem(userKey + storageKey) !== storageValue) throw new Error('storage verify failed');
+        } catch (_) {
+          if (target.type === 'checkbox') target.checked = previousValue === 'true';
+          else if (previousValue) target.value = previousValue;
+          showToast('Setting could not be saved in this browser. Check storage/private-mode settings and try again.');
+          return;
+        }
+        if (target.id === 'settingsReduceMotion') window.dispatchEvent(new Event('jevexa-motion-change'));
         const state = applyJevexaDisplayPrefs(user);
         if (state) jevexaSyncChatAppearance(user, state);
         showToast('Setting saved.', { confirmation: true });
@@ -4607,33 +4795,44 @@ function openSettingsView(user) {
       }
     });
 
+    // B8: each entry names its exact target card heading, so the jump
+    // highlight lands on the right card (Theme -> Color theme, Font
+    // size -> Accessibility, ...), never a first-word guess.
     const SETTINGS_SEARCH_INDEX = [
-      ['Profile picture and DP','account','photo dp avatar image upload crop'],
-      ['Full name, username and bio','account','profile name username bio language timezone'],
-      ['Current plan and account status','account','plan member since session'],
-      ['Language, tone and response style','personalization','roman urdu tone behavior custom instructions'],
-      ['Memory','personalization','memories remember'],
-      ['Change password','security','password reset'],
-      ['Connected account and sign-in method','security','google email provider verified login'],
-      ['Sessions and sign out all devices','security','logout devices session'],
-      ['Email notifications','notifications','product updates tips weekly summary credit alerts email'],
-      ['Theme','appearance','dark light system color'],
-      ['Font size and high contrast','appearance','accessibility text size contrast reduce motion compact'],
-      ['Credit balance and usage','credits','credits balance allowance transactions history'],
-      ['Billing, invoices and cancellation','credits','billing portal invoice receipt cancel subscription manage plan boost top up'],
-      ['Export my data','privacy','download data export json privacy'],
-      ['Delete account','privacy','delete account remove danger zone'],
-      ['Contact support','support','help support email bug'],
-      ['About and keyboard shortcuts','support','version shortcuts esc enter']
+      ['Profile picture and DP','account','photo dp avatar image upload crop','Profile information'],
+      ['Full name, username and bio','account','profile name username bio language timezone','Profile information'],
+      ['Current plan and account status','account','plan member since session','Account status'],
+      ['Language, tone and response style','personalization','roman urdu tone behavior custom instructions','How Jevexa responds'],
+      ['Memory','personalization','memories remember','Memory'],
+      ['Change password','security','password update','Change password'],
+      ['Password recovery','security','password reset email link','Password recovery'],
+      ['Connected account and sign-in method','security','google email provider verified login','Connected account'],
+      ['Sessions and sign out all devices','security','logout devices session','Sessions'],
+      ['Email notifications','notifications','product updates tips weekly summary credit alerts email','Email notifications'],
+      ['Theme','appearance','dark light system color','Color theme'],
+      ['Reduce motion, compact layout and confirmations','appearance','reduce motion compact confirmations display animation','Display'],
+      ['Font size and high contrast','appearance','accessibility text size contrast','Accessibility'],
+      ['Reset appearance','appearance','reset defaults appearance','Reset'],
+      ['Credit balance and usage','credits','credits balance allowance usage','Credit balance'],
+      ['Boost top-ups','credits','boost top up packs','Boost top-ups'],
+      ['Billing, invoices and cancellation','credits','billing portal invoice receipt cancel subscription manage plan','Invoices and cancellation'],
+      ['Recent transactions','credits','transactions history ledger','Recent transactions'],
+      ['Export my data','privacy','download data export json privacy','Your data'],
+      ['Clear saved preferences','privacy','clear browser preferences local data','Browser data'],
+      ['Delete account','privacy','delete account remove danger zone','Delete account'],
+      ['Contact support','support','help support email bug','Contact support'],
+      ['About JEVEXA','support','version owner founder terms privacy','About JEVEXA'],
+      ['Keyboard shortcuts','support','shortcuts esc enter keys','Keyboard shortcuts']
     ];
     const searchInput = panel.querySelector('#settingsSearch');
     const searchResults = panel.querySelector('#settingsSearchResults');
-    const jumpToSetting = (section, label) => {
+    const jumpToSetting = async (section, label, cardHeading) => {
+      if (!(await confirmDiscardSettingsEdits())) return;
       render(section);
       if (searchResults) searchResults.hidden = true;
       if (searchInput) searchInput.value = '';
       const heading = [...content.querySelectorAll('.settings-card-heading h3')]
-        .find(h => label.toLowerCase().includes(h.textContent.trim().toLowerCase().split(' ')[0]));
+        .find(h => h.textContent.trim() === cardHeading);
       const cardEl = heading?.closest('.settings-section') || content.querySelector('.settings-section');
       cardEl?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       if (cardEl) {
@@ -4650,8 +4849,8 @@ function openSettingsView(user) {
         return tokens.every(token => haystack.includes(token));
       }).slice(0, 7);
       searchResults.innerHTML = matches.length
-        ? matches.map(([label, section]) =>
-            `<button type="button" role="option" data-search-section="${section}" data-search-label="${escape(label)}">${escape(label)}<small>${escape(titlesSafe(section))}</small></button>`).join('')
+        ? matches.map(([label, section, , cardHeading]) =>
+            `<button type="button" role="option" data-search-section="${section}" data-search-label="${escape(label)}" data-search-card="${escape(cardHeading)}">${escape(label)}<small>${escape(titlesSafe(section))}</small></button>`).join('')
         : '<p class="settings-search-empty">No settings found.</p>';
       searchResults.hidden = false;
     });
@@ -4660,7 +4859,7 @@ function openSettingsView(user) {
     }
     searchResults?.addEventListener('click', event => {
       const btn = event.target.closest('[data-search-section]');
-      if (btn) jumpToSetting(btn.dataset.searchSection, btn.dataset.searchLabel || '');
+      if (btn) void jumpToSetting(btn.dataset.searchSection, btn.dataset.searchLabel || '', btn.dataset.searchCard || '');
     });
     searchInput?.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
@@ -4676,18 +4875,22 @@ function openSettingsView(user) {
 
     render('account');
     panel.querySelector('#settingsClose')?.focus({ preventScroll: true });
-    if (!backdrop._escBound) {
-        backdrop._escBound = true;
-        document.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape' && backdrop.style.display === 'flex') {
-                closeAccountOverlay(backdrop);
-            }
-        });
-    }
+    // Esc handling lives in ensureAccountOverlay (single handler, with
+    // the B6 unsaved-edits guard for Settings).
 }
 
-function clearAllPersistedAuthCaches(preserveStoredSession = false) {
+function clearAllPersistedAuthCaches(preserveStoredSession = false, clearGlobalMirrors = false) {
     try {
+        // B10 cross-account leak: on real logout / dead session, the
+        // unbound global mirrors (timezone, appearance, theme) must not
+        // be inherited by the next account on a shared browser. Guest
+        // page loads (applyAuthState(null)) do NOT pass this flag, so a
+        // guest's own theme/appearance choices survive.
+        if (clearGlobalMirrors && !preserveStoredSession) {
+            localStorage.removeItem('jevexa_timezone_global');
+            localStorage.removeItem('jevexa_appearance_global');
+            localStorage.removeItem('jevexaTheme');
+        }
         localStorage.removeItem('jevexa_persisted_plan');
         localStorage.removeItem('jevexa_persisted_plan_user');
         localStorage.removeItem('jevexa_persisted_session');
@@ -4811,7 +5014,7 @@ async function logoutUser() {
                 logoutToken = saved.access_token;
             }
         } catch (_) {}
-        clearAllPersistedAuthCaches();
+        clearAllPersistedAuthCaches(false, true);
         applyAuthState(null, { signedOut: true });
         resetPostLogoutUi();
 
@@ -4832,14 +5035,16 @@ async function logoutUser() {
                 } else {
                     const signOutCall = scope ? supabaseClient.auth.signOut({ scope }) : supabaseClient.auth.signOut();
                     const { error } = await withTimeout(signOutCall, 3000, 'Sign-out request timed out');
-                    confirmed = !error && scope !== 'global';
+                    // B14: a successful global sign-out is confirmed too;
+                    // only an actual error/timeout is unconfirmed.
+                    confirmed = !error;
                 }
             } catch (_) {
                 confirmed = false;
             } finally {
                 logoutToken = null;
                 // Re-clear storage in case SDK wrote anything during signOut teardown
-                clearAllPersistedAuthCaches();
+                clearAllPersistedAuthCaches(false, true);
             }
         }
 
@@ -4922,8 +5127,10 @@ function applyDisplayPreferences(user) {
             const state = applyJevexaDisplayPrefs(user);
             if (state?.theme) applyJevexaTheme(state.theme);
         } else {
-            // Signed out: appearance follows the device-global mirror only.
-            applyJevexaDisplayPrefs(null);
+            // Signed out: appearance follows the device-global mirror only
+            // (defaults after a logout cleared the mirrors, B10).
+            const state = applyJevexaDisplayPrefs(null);
+            if (state?.theme) applyJevexaTheme(state.theme);
         }
     } catch (_) {}
 }
@@ -5077,7 +5284,7 @@ if (supabaseClient) {
             return;
         }
         if (event === 'SIGNED_OUT') {
-            clearAllPersistedAuthCaches();
+            clearAllPersistedAuthCaches(false, true);
             if (currentUser) {
                 applyAuthState(null, { signedOut: true });
                 resetPostLogoutUi();
@@ -5110,7 +5317,7 @@ if (supabaseClient) {
 
 window.addEventListener('storage', (event) => {
     if (event.key === 'jevexa_persisted_session' && !event.newValue && currentUser && !logoutInFlightPromise) {
-        clearAllPersistedAuthCaches();
+        clearAllPersistedAuthCaches(false, true);
         applyAuthState(null, { signedOut: true });
         resetPostLogoutUi();
     }
@@ -6856,6 +7063,127 @@ const JEVEXA_PLANS = {
             return data;
         }
     };
+
+    // Overlay deep links (/app /dashboard /account /profile /settings).
+    // r110 root cause: the worker serves this shell at those URLs, but
+    // the only handler lived in nav-auth.js, which index.html never
+    // loads — so signed-in /settings showed the homepage. The shell
+    // owns currentUser/openSettingsView, so it opens the overlay here.
+    // nav-auth.js keeps a shell-safe fallback behind the same flag.
+    (function handleOverlayDeepLink() {
+        if (window.__JEVEXA_DEEP_LINK_HANDLED) return;
+        const views = { '/app': 'home', '/dashboard': 'home', '/account': 'profile', '/profile': 'profile', '/settings': 'settings' };
+        const path = (window.location.pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
+        const RETURN_KEY = 'jevexa_return_to';
+        const RETURN_AT_KEY = 'jevexa_return_to_at';
+        const safeReturn = raw => {
+            if (typeof raw !== 'string') return null;
+            let target = raw.trim();
+            try { target = decodeURIComponent(target); } catch (_) { return null; }
+            target = target.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, '') || '/';
+            return Object.prototype.hasOwnProperty.call(views, target) ? target : null;
+        };
+        const remember = target => {
+            try {
+                sessionStorage.setItem(RETURN_KEY, target);
+                sessionStorage.setItem(RETURN_AT_KEY, String(Date.now()));
+            } catch (_) {}
+        };
+        const storedReturn = () => {
+            try { return safeReturn(sessionStorage.getItem(RETURN_KEY)); } catch (_) { return null; }
+        };
+        const clearReturn = () => {
+            try { sessionStorage.removeItem(RETURN_KEY); sessionStorage.removeItem(RETURN_AT_KEY); } catch (_) {}
+        };
+        const hasSessionHint = () => {
+            try {
+                const persisted = JSON.parse(localStorage.getItem('jevexa_persisted_session') || 'null');
+                if (persisted?.user?.id) return true;
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key && key.startsWith('sb-') && key.endsWith('-auth-token')
+                        && localStorage.getItem(key)) return true;
+                }
+            } catch (_) {}
+            return false;
+        };
+        const openView = view => {
+            if (!currentUser) return false;
+            clearReturn();
+            if (typeof closeLogin === 'function') closeLogin();
+            if (view === 'settings') openSettingsView(currentUser);
+            else if (view === 'profile') openProfileView(currentUser);
+            return true;
+        };
+        const watchForSignIn = () => {
+            const onAuth = event => {
+                if (!event?.detail?.user) return;
+                const target = storedReturn();
+                if (!target) return;
+                window.removeEventListener('jevexa:auth-changed', onAuth);
+                clearReturn();
+                if (path !== target) window.location.assign(target);
+                else openView(views[target]);
+            };
+            window.addEventListener('jevexa:auth-changed', onAuth);
+        };
+
+        if (path === '/login' || path === '/signup') {
+            const next = safeReturn(new URLSearchParams(window.location.search).get('next'));
+            if (next) remember(next);
+            if (storedReturn()) {
+                window.__JEVEXA_DEEP_LINK_HANDLED = true;
+                if (currentUser) {
+                    const target = storedReturn();
+                    clearReturn();
+                    window.location.assign(target);
+                } else {
+                    watchForSignIn();
+                }
+            }
+            return;
+        }
+
+        const view = views[path];
+        if (!view) {
+            // Post-login landing on an ordinary page: honour a fresh
+            // return target only (never a stale abandoned one).
+            const target = storedReturn();
+            let fresh = false;
+            try { fresh = Date.now() - (Number(sessionStorage.getItem(RETURN_AT_KEY)) || 0) < 30 * 60 * 1000; } catch (_) {}
+            if (target && fresh && currentUser) {
+                window.__JEVEXA_DEEP_LINK_HANDLED = true;
+                clearReturn();
+                window.location.assign(target);
+            }
+            return;
+        }
+        window.__JEVEXA_DEEP_LINK_HANDLED = true;
+        if (view === 'home') return;
+        if (openView(view)) return;
+        if (!hasSessionHint()) {
+            remember(path);
+            window.location.assign('/login?next=' + encodeURIComponent(path));
+            return;
+        }
+        // Session hint exists but currentUser is still restoring (slow
+        // mobile): wait for auth instead of bouncing to login/homepage.
+        let settled = false;
+        const deadline = Date.now() + 12000;
+        const poll = window.setInterval(() => {
+            if (settled) return;
+            if (openView(view)) { settled = true; window.clearInterval(poll); return; }
+            if (Date.now() > deadline) {
+                settled = true;
+                window.clearInterval(poll);
+                remember(path);
+                window.location.assign('/login?next=' + encodeURIComponent(path));
+            }
+        }, 250);
+        window.addEventListener('jevexa:auth-changed', () => {
+            if (!settled && openView(view)) { settled = true; window.clearInterval(poll); }
+        });
+    })();
 })();
 
 /* Profile + Settings only: clean, compact, calm neutral + premium
@@ -7346,14 +7674,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r109-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r109-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r109-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r109-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r109-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r109-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r109-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r109-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r110-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r110-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r110-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r110-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r110-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r110-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r110-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r110-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

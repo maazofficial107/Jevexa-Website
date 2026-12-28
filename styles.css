@@ -14253,3 +14253,97 @@ html[data-jevexa-theme="light"] .footer-bottom {
 
 
 
+
+/* ===== r110 screenshot fixes: pricing Boost pill + Settings tabs =====
+   Specificity note: bundle order is styles -> premium -> icons ->
+   flagship, and script.js appends #jevexaSettingsStyle to <head> after
+   the bundle. Every override below therefore carries an extra `body`
+   (or stronger) selector so it wins on specificity, not sheet order. */
+
+/* Toast is a transient notification, not a card badge: bottom-right
+   corner instead of bottom-center, where the pill sat exactly over
+   the middle (Standard Boost) card and read as its current-plan
+   marker after clicking Lite "Current plan" (script.js toast). */
+body .toast {
+    left: auto;
+    right: max(20px, env(safe-area-inset-right));
+    transform: translateY(20px);
+    text-align: left;
+}
+body .toast.show { transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+    body .toast { transform: none; }
+}
+@media (max-width: 640px) {
+    body .toast {
+        right: max(16px, env(safe-area-inset-right));
+        max-width: calc(100dvw - 32px);
+    }
+}
+
+/* Boost "Featured pack" pill: in flow under the heading instead of
+   absolutely overlaying the Standard Boost card's top edge. Boost
+   packs are one-time top-ups and never carry a current-plan marker;
+   the marker styling below exists only on .pricing-card. */
+body .boost-card .boost-badge {
+    position: static;
+    display: inline-flex;
+    transform: none;
+    margin-top: 8px;
+}
+body .pricing-card.is-current-plan {
+    border-color: var(--primary-light, #a99cff);
+    box-shadow: 0 0 0 1px var(--primary-light, #a99cff);
+}
+
+/* Settings: truly full screen on desktop and mobile (edge to edge,
+   no floating-card border/radius), supporting the injected
+   #jevexaSettingsStyle layout in script.js. */
+body #jevexaAccountBackdrop[data-mode="settings"] {
+    padding: 0 !important;
+    align-items: stretch;
+    justify-content: stretch;
+}
+body #settingsPanel.flagship-settings {
+    width: 100% !important;
+    max-width: none;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* Settings tabs on mobile: one scrollable strip with a fade
+   affordance at the trailing edge, so the next tab ("Secu...")
+   reads as scrollable instead of broken clipping. Labels never
+   ellipsize inside their own tab; end padding lets the last tab
+   scroll fully clear of the fade. */
+@media (max-width: 700px) {
+    body #settingsPanel.flagship-settings #settingsNav {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 2px 32px 6px 2px;
+        scroll-padding-inline: 8px 32px;
+        scroll-snap-type: x proximity;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+        mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+    }
+    html[dir="rtl"] body #settingsPanel.flagship-settings #settingsNav {
+        -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 32px), transparent);
+        mask-image: linear-gradient(270deg, #000 calc(100% - 32px), transparent);
+    }
+    body #settingsPanel.flagship-settings .jevexa-settings-nav {
+        flex: 0 0 auto;
+        scroll-snap-align: start;
+    }
+    body #settingsPanel.flagship-settings .settings-nav-label {
+        overflow: visible;
+        text-overflow: clip;
+    }
+}

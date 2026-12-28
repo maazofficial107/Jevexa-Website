@@ -14347,3 +14347,12 @@ body #settingsPanel.flagship-settings {
         text-overflow: clip;
     }
 }
+@media (max-width: 700px) {
+    body #settingsPanel.flagship-settings > aside {
+        max-height: none !important;
+        overflow: visible !important;
+    }
+    body #settingsPanel.flagship-settings .jevexa-settings-nav {
+        min-width: 0 !important;
+    }
+}

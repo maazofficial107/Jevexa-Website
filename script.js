@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r111-20261229&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r111-20261229&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r112-20261229&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r112-20261229&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r111-20261229';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r112-20261229';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -3389,7 +3389,14 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
         if (dpMenu && !dpMenu.hidden && !form.contains(event.target)) closeDpMenu();
     });
     form.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && dpMenu && !dpMenu.hidden) { closeDpMenu(); dpButton?.focus({ preventScroll: true }); }
+        if (event.key === 'Escape' && dpMenu && !dpMenu.hidden) {
+            // B7 layered Esc: closing the DP menu must not also close
+            // Settings/Profile via the document-level Esc handler.
+            event.stopPropagation();
+            event.preventDefault();
+            closeDpMenu();
+            dpButton?.focus({ preventScroll: true });
+        }
     });
     const handleDpFile = async file => {
         if (!file) return;
@@ -3664,8 +3671,20 @@ function closeAccountOverlay(backdrop) {
     const el = backdrop || document.getElementById('jevexaAccountBackdrop');
     if (el) el.style.display = 'none';
     document.body.classList.remove('jevexa-overlay-open');
+    // B7: return focus to the element that opened Settings/Profile.
+    const opener = el?._returnFocusTo;
+    if (el) el._returnFocusTo = null;
+    if (opener && opener.isConnected && typeof opener.focus === 'function'
+        && opener.getClientRects?.().length) {
+        try { opener.focus({ preventScroll: true }); } catch (_) {}
+    }
 }
 function showAccountOverlay(backdrop, mode) {
+    if (backdrop.style.display !== 'flex') {
+        const active = document.activeElement;
+        backdrop._returnFocusTo = (active && active !== document.body
+            && !backdrop.contains(active)) ? active : null;
+    }
     backdrop.dataset.mode = mode || 'profile';
     backdrop.style.display = 'flex';
     // Settings is a full-screen surface on mobile AND desktop (owner
@@ -3729,8 +3748,41 @@ function ensureAccountOverlay() {
                 && !(await backdrop._confirmDiscardSettingsEdits())) return;
             closeAccountOverlay(backdrop);
         });
+        // B7 focus trap: aria-modal Settings/Profile must keep Tab focus
+        // inside the overlay and wrap at both ends.
+        backdrop.addEventListener('keydown', event => {
+            if (event.key !== 'Tab' || backdrop.style.display !== 'flex') return;
+            const focusable = [...backdrop.querySelectorAll(
+                'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            )].filter(el => el.getClientRects().length
+                && getComputedStyle(el).visibility !== 'hidden');
+            if (!focusable.length) { event.preventDefault(); return; }
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            const active = document.activeElement;
+            if (!backdrop.contains(active)) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus({ preventScroll: true });
+            } else if (event.shiftKey && active === first) {
+                event.preventDefault();
+                last.focus({ preventScroll: true });
+            } else if (!event.shiftKey && active === last) {
+                event.preventDefault();
+                first.focus({ preventScroll: true });
+            }
+        });
         document.addEventListener('keydown', async event => {
             if (event.key !== 'Escape' || backdrop.style.display !== 'flex') return;
+            // B7 layered Esc: an open DP menu consumes Esc first, even if
+            // focus has moved outside the profile form.
+            const dpMenu = backdrop.querySelector('#profileDpMenu');
+            if (dpMenu && !dpMenu.hidden) {
+                dpMenu.hidden = true;
+                const dpButton = backdrop.querySelector('#profileDpButton');
+                dpButton?.setAttribute('aria-expanded', 'false');
+                dpButton?.focus({ preventScroll: true });
+                return;
+            }
             // Unsaved edits confirm before discarding (B6); the guard is
             // installed by openSettingsView / profile edit on the backdrop.
             if (typeof backdrop._confirmDiscardSettingsEdits === 'function'
@@ -4284,6 +4336,16 @@ function openSettingsView(user) {
               : action('Switch plan in billing portal','manage-billing',false);
           actionsNode.innerHTML = action('Refresh balance','refresh-credits',true) + upgrade;
         }
+        // B12: the Invoices portal button was rendered from the cached
+        // plan; correct it from the live plan as well (a cached Free
+        // user who actually pays must get the portal button, and a
+        // cached paid user now on Free must lose it).
+        const invoiceActions = content.querySelector('#settingsInvoiceActions');
+        if (invoiceActions) {
+          const canon = { starter: 'lite', business: 'max' }[rawPlan] || rawPlan;
+          invoiceActions.innerHTML = (canon === 'free' ? '' : action('Open billing portal','manage-billing',true))
+            + '<a class="settings-secondary-btn" href="/pricing">Compare plans</a>';
+        }
       }
       statusNode.textContent = walletBreakdown(data);
       const headerCount = document.getElementById('creditsCount');
@@ -4361,8 +4423,37 @@ function openSettingsView(user) {
               <button class="settings-action-btn" type="submit">Save personalization</button>
             </form>`)}
           ${card('Memory','Saved memories Jevexa can use in chat. Manage them in the full chat settings.',`
-            <div class="settings-info-row"><span>Saved memories</span><strong>${memories.filter(m => m && (m.text || m.content) && m.enabled !== false).length}</strong></div>
+            <div class="settings-info-row"><span id="settingsMemoryLabel">Saved memories (this device)</span><strong id="settingsMemoryCount">${memories.filter(m => m && (m.text || m.content) && m.enabled !== false).length}</strong></div>
             <div class="settings-inline-actions"><button type="button" class="settings-secondary-btn" id="openChatbotSettingsModalBtn">Open chat settings &amp; memory</button></div>`)}`;
+        // B12: the count above is local-only; merge cloud memories from
+        // /api/memories (same source chat uses) when a session is safely
+        // available, and only then drop the honest "(this device)" label.
+        void (async () => {
+          try {
+            const session = (await supabaseClient?.auth?.getSession?.())?.data?.session;
+            if (!session?.access_token || session.user?.id !== user.id) return;
+            const res = await fetch('/api/memories', {
+              headers: { Authorization: `Bearer ${session.access_token}` }
+            });
+            if (!res.ok) return;
+            const data = await res.json().catch(() => null);
+            if (!data?.ok || !Array.isArray(data.memories)) return;
+            const countNode = content.querySelector('#settingsMemoryCount');
+            const labelNode = content.querySelector('#settingsMemoryLabel');
+            if (!countNode?.isConnected) return;
+            const seen = new Set();
+            let total = 0;
+            for (const m of [...memories, ...data.memories]) {
+              if (!m || !(m.text || m.content) || m.enabled === false) continue;
+              const key = m.id != null ? `id:${m.id}` : `text:${m.text || m.content}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              total += 1;
+            }
+            countNode.textContent = String(total);
+            if (labelNode) labelNode.textContent = 'Saved memories';
+          } catch (_) { /* keep the honest this-device count */ }
+        })();
         const openChatModalBtn = content.querySelector('#openChatbotSettingsModalBtn');
         if (openChatModalBtn) {
           window.JEVEXA_SAFE_INTERACTION.bind(openChatModalBtn, 'click', async () => {
@@ -4446,7 +4537,7 @@ function openSettingsView(user) {
             })()}</div>`,'jv-wallet-card')}
           ${card('Boost top-ups','One-time credit packs that never expire while your account is active.',`<a class="settings-secondary-btn" href="/pricing#boost" >See Boost packs</a>`)}
           ${card('Invoices and cancellation','Invoices, receipts, plan changes and cancellation are handled securely in the billing portal.',`
-            <div class="settings-inline-actions">${persistedPlan === 'Free' ? '' : action('Open billing portal','manage-billing',true)}<a class="settings-secondary-btn" href="/pricing">Compare plans</a></div>
+            <div class="settings-inline-actions" id="settingsInvoiceActions">${persistedPlan === 'Free' ? '' : action('Open billing portal','manage-billing',true)}<a class="settings-secondary-btn" href="/pricing">Compare plans</a></div>
             <p class="settings-muted">Cancelling stops renewal; your plan stays active until the end of the paid period.</p>`)}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
@@ -4499,7 +4590,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r111-20261229</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r112-20261229</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -7674,14 +7765,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r111-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r111-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r111-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r111-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r111-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r111-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r111-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r111-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

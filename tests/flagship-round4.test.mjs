@@ -88,7 +88,7 @@ test("Round4 social/guest/analytics/forms markers", async () => {
   assert.match(headers, /\/sitemap\.xml[\s\S]*?max-age=0, must-revalidate/);
   assert.match(headers, /\/robots\.txt[\s\S]*?max-age=0, must-revalidate/);
   assert.equal([...sitemap.matchAll(/<loc>https:\/\/jevexaai\.com\/blog\/[^<]+<\/loc>/g)].length, 11);
-  assert.match(index, /\?v=r111-20261229/);
+  assert.match(index, /\?v=r112-20261229/);
   assert.doesNotMatch(index, /r3-20261210/);
   // Contact placeholders are clearly examples.
   assert.doesNotMatch(index, /alex@company\.com|Acme Corp/);

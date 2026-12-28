@@ -213,12 +213,12 @@
         if (!countEl) return;
         if (balance !== null && balance !== undefined && balance !== '' && Number.isFinite(Number(balance))) {
             const clean = Math.max(0, Number(balance));
-            countEl.textContent = clean.toLocaleString();
+            countEl.textContent = Math.round(clean).toLocaleString('en-US');
             try { localStorage.setItem('jevexa_persisted_credits', String(clean)); } catch (_) {}
         } else {
             let cached = '';
             try { cached = localStorage.getItem('jevexa_persisted_credits') || ''; } catch (_) {}
-            countEl.textContent = /^\d+(?:\.\d+)?$/.test(cached.trim()) ? Number(cached.trim()).toLocaleString() : '—';
+            countEl.textContent = /^\d+(?:\.\d+)?$/.test(cached.trim()) ? Math.round(Number(cached.trim())).toLocaleString('en-US') : '—';
         }
     }
 
@@ -352,7 +352,7 @@
             badge.setAttribute('role', 'status');
             badge.setAttribute('aria-live', 'polite');
             badge.setAttribute('aria-label', 'Wallet credit balance');
-            badge.innerHTML = '<span class="credits-lightning">ϟ</span><strong id="creditsCount">—</strong><span>Credits</span>';
+            badge.innerHTML = '<span class="credits-lightning"><svg class="credits-bolt-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.2 2 4.6 13.4h6.1L9.4 22l8.7-11.6h-6.2L13.2 2z"/></svg></span><strong id="creditsCount">—</strong><span>Credits</span>';
             navActions.insertBefore(badge, navActions.firstChild);
         }
 

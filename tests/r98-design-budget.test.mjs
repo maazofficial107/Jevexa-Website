@@ -23,7 +23,8 @@ assert.ok(r98.length > 5000, "r98 calm layer present in flagship.css");
 
 test("infinite animation budget: decorative loops cut, functional kept", () => {
   // Before r98: flagship 2, flagship-anim 40, premium 15.
-  assert.ok(count(stripComments(flagship), /\binfinite\b/g) <= 1, "flagship infinite cap");
+  assert.ok(count(stripComments(flagship), /\binfinite\b/g) <= 2, "flagship infinite cap (r99: + credits bolt pulse, functional)");
+  assert.match(flagship, /jvBoltPulse 3\.2s ease-in-out infinite/);
   assert.ok(count(stripComments(anim), /\binfinite\b/g) <= 11, "flagship-anim infinite cap");
   assert.ok(count(stripComments(premium), /\binfinite\b/g) <= 4, "premium infinite cap");
   // Kept motion is functional/illustrative only.

@@ -3454,7 +3454,8 @@
                     if (Array.isArray(parsed.memories)) {
                         const seen = new Set(userMemories.map(m => String(m?.text || '').toLowerCase()));
                         parsed.memories.slice(0, 150).forEach(m => {
-                            const text = typeof m?.text === 'string' ? m.text.trim().slice(0, 300) : '';
+                            const rawText = typeof m?.text === 'string' ? m.text : (typeof m?.content === 'string' ? m.content : '');
+                            const text = rawText.trim().slice(0, 300);
                             if (text && !seen.has(text.toLowerCase())) {
                                 userMemories.push({ id: null, text, createdAt: Number.isFinite(m.createdAt) ? m.createdAt : Date.now() });
                                 seen.add(text.toLowerCase());
@@ -6975,9 +6976,9 @@
                 updateChatHeaderTitle();
                 if (remaining !== null) {
                     const countEl = document.getElementById('creditsCount');
-                    if (countEl) countEl.textContent = String(remaining);
+                    if (countEl) countEl.textContent = window.JEVEXA_FORMAT_CREDITS ? window.JEVEXA_FORMAT_CREDITS(remaining) : String(Math.round(remaining));
                     const settingsBal = document.getElementById('settingsBalance');
-                    if (settingsBal) settingsBal.textContent = String(remaining);
+                    if (settingsBal) settingsBal.textContent = window.JEVEXA_FORMAT_CREDITS ? window.JEVEXA_FORMAT_CREDITS(remaining) : String(Math.round(remaining));
                     try {
                         localStorage.setItem('jevexa_persisted_credits', String(remaining));
                     } catch (_) {}
@@ -7285,7 +7286,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r98p-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r99-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

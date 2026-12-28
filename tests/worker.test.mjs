@@ -5976,7 +5976,7 @@ test("Flagship upgrade: Modern Settings interface with Personalization & Memory 
   assert.match(credits, /chatSettingsClearAllBtn/);
 
   // Account workspace settings includes Personalization & Memory
-  assert.match(script, /\['personalization',\s*'🧠',\s*'Personalization & AI'/);
+  assert.match(script, /\['personalization',\s*'fa-wand-magic-sparkles',\s*'Personalization & AI'/);
   assert.match(script, /openChatbotSettingsModalBtn/);
 });
 

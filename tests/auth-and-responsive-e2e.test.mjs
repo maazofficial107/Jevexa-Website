@@ -758,7 +758,8 @@ test("Full Auth Flows (Sign In, Sign Up, Logout, Forgot/Reset Password) & Multi-
       const check = () => document.getElementById('settingsBalance')?.textContent === '250' || Date.now() > deadline ? resolve() : setTimeout(check, 30);
       check();
     })`);
-    assert.equal(await cdp.eval("document.querySelectorAll('#settingsPanel [data-boost]').length"), 3);
+    assert.equal(await cdp.eval("document.querySelectorAll('#settingsPanel [data-boost]').length"), 0, "Boost pricing clone removed from settings (r99)");
+    assert.equal(await cdp.eval("document.querySelector('#settingsPanel a[href=\"/pricing#boost\"]') ? 1 : 0"), 1, "settings links to pricing Boost packs");
     assert.match(await cdp.eval("document.getElementById('settingsCreditStatus').textContent"), /200 \| Top-up: 50/);
     await cdp.eval("document.getElementById('settingsClose').click()");
     assert.equal(postLoginUi.ctaHidden, true);

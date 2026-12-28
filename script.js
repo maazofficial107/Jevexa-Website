@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r98p-20261228&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r98p-20261228&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r99-20261228&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r99-20261228&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -829,10 +829,17 @@ async function readCreditWallet(userId) {
     return result.error?.code === '42703' ? query('balance, monthly_allowance, plan') : result;
 }
 
+// Credits always display rounded with thousands separators
+// (11,810 not 11809.98). Underlying balance/math is never changed.
+window.JEVEXA_FORMAT_CREDITS = function formatCredits(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '—';
+    return Math.max(0, Math.round(n)).toLocaleString('en-US');
+};
 function walletBreakdown(wallet) {
     if (wallet.monthly_credits == null || wallet.topup_credits == null) return 'Balance loaded from your account.';
     const label = wallet.plan === 'free' ? 'Welcome' : 'Monthly';
-    return label + ': ' + wallet.monthly_credits + ' | Top-up: ' + wallet.topup_credits;
+    return label + ': ' + window.JEVEXA_FORMAT_CREDITS(wallet.monthly_credits) + ' | Top-up: ' + window.JEVEXA_FORMAT_CREDITS(wallet.topup_credits);
 }
 
 const supabaseConfig = window.JEVEXA_SUPABASE_CONFIG;
@@ -842,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r98p-20261228';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r99-20261228';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1334,6 +1341,7 @@ window.JEVEXA_CLEAR_AUTH_UI_UNAVAILABLE = function clearAuthUiUnavailable() {
  */
 window.JEVEXA_GET_CREDITS_BALANCE = function getLiveCreditsBalance() {
     const candidates = [
+        document.getElementById('creditsCount')?.dataset?.rawBalance,
         document.getElementById('creditsCount')?.textContent,
         document.getElementById('settingsBalance')?.textContent
     ];
@@ -1514,7 +1522,7 @@ window.JEVEXA_RENDER_USED_CREDITS_FOOTER = function renderUsedCreditsFooter(cont
         const remSpan = document.createElement('span');
         remSpan.className = 'used-credits-rem';
         const remStrong = document.createElement('strong');
-        remStrong.textContent = String(remVal);
+        remStrong.textContent = window.JEVEXA_FORMAT_CREDITS(remVal);
         remSpan.append(document.createTextNode('Remaining credit: '), remStrong);
         appendPart(remSpan);
     } else {
@@ -1536,12 +1544,33 @@ window.JEVEXA_RENDER_USED_CREDITS_FOOTER = function renderUsedCreditsFooter(cont
 // index.html had no reader), leaving dead auth buttons. Surface a clear
 // banner and visibly disable the auth actions that cannot work; guest
 // tools are unaffected and stay usable.
+function hasCachedSignedInSession() {
+    try {
+        const cached = JSON.parse(localStorage.getItem('jevexa_persisted_session') || 'null');
+        if (cached?.user?.id) return true;
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
+                const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+                if ((parsed?.currentSession || parsed)?.user?.id) return true;
+            }
+        }
+    } catch (_) {}
+    return false;
+}
+
 function surfaceSupabaseUnavailable() {
     const cdnFailed = window.__jevexaSupabaseCdnFailed === true;
     if (cdnFailed) document.documentElement.dataset.supabaseCdnFailed = 'true';
-    const message = cdnFailed
-        ? 'Sign-in could not load (network problem). Guest tools still work — please refresh or check your connection to sign in.'
-        : 'Service temporarily unavailable. Please refresh or try again shortly.';
+    // Sign-in fix: never show "sign-in could not load" next to a
+    // signed-in header. With a cached session the honest, consistent
+    // message is a connection problem with the saved account view kept.
+    const cachedSignedIn = hasCachedSignedInSession();
+    const message = cachedSignedIn
+        ? 'Connection problem — showing your saved account view. Guest tools still work; refresh to reconnect sign-in.'
+        : (cdnFailed
+            ? 'Sign-in could not load (network problem). Guest tools still work — please refresh or check your connection to sign in.'
+            : 'Service temporarily unavailable. Please refresh or try again shortly.');
     const configError = document.getElementById('appConfigError');
     if (configError) {
         configError.textContent = message;
@@ -1564,13 +1593,76 @@ function surfaceSupabaseUnavailable() {
     return message;
 }
 
+// Silent recovery: reload config + Supabase CDN with fresh URLs, then
+// create the client. Success hides the banner; a single guarded reload
+// restores the full auth init flow (skipped when a draft is typed, so
+// user input is never lost).
+let supabaseRecoveryInFlight = null;
+function loadScriptOnce(src, integrity) {
+    return new Promise(resolve => {
+        const el = document.createElement('script');
+        el.src = src;
+        if (integrity) { el.integrity = integrity; el.crossOrigin = 'anonymous'; }
+        const timer = setTimeout(() => { el.remove(); resolve(false); }, 6000);
+        el.onload = () => { clearTimeout(timer); resolve(true); };
+        el.onerror = () => { clearTimeout(timer); el.remove(); resolve(false); };
+        document.head.appendChild(el);
+    });
+}
+async function attemptSupabaseRecovery() {
+    if (window.JEVEXA_SUPABASE_READY) return true;
+    if (supabaseRecoveryInFlight) return supabaseRecoveryInFlight;
+    supabaseRecoveryInFlight = (async () => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            if (attempt) await new Promise(r => setTimeout(r, 1200 * attempt));
+            if (!window.JEVEXA_SUPABASE_CONFIG?.url) {
+                await loadScriptOnce('/config.js?retry=' + Date.now());
+            }
+            if (typeof window.supabase?.createClient !== 'function') {
+                await loadScriptOnce(
+                    'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js?retry=' + Date.now(),
+                    'sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7'
+                );
+            }
+            if (createSupabaseClientInstance()) {
+                window.__jevexaSupabaseCdnFailed = false;
+                const configError = document.getElementById('appConfigError');
+                if (configError) configError.hidden = true;
+                ['authSubmitButton', 'authGoogleBtn', 'authGithubBtn', 'forgotResetSubmit']
+                    .forEach(id => {
+                        const button = document.getElementById(id);
+                        if (button) { button.disabled = false; button.removeAttribute('aria-disabled'); button.removeAttribute('title'); }
+                    });
+                const hasDraft = Array.from(document.querySelectorAll('textarea, input[type="text"]'))
+                    .some(el => el.value && el.value.trim().length > 0);
+                let lastReload = 0;
+                try { lastReload = Number(sessionStorage.getItem('jevexa_auth_recovery_reload') || 0); } catch (_) {}
+                if (!hasDraft && Date.now() - lastReload > 60000) {
+                    try { sessionStorage.setItem('jevexa_auth_recovery_reload', String(Date.now())); } catch (_) {}
+                    window.location.reload();
+                }
+                return true;
+            }
+        }
+        return false;
+    })().finally(() => { supabaseRecoveryInFlight = null; });
+    return supabaseRecoveryInFlight;
+}
+window.JEVEXA_ATTEMPT_SUPABASE_RECOVERY = attemptSupabaseRecovery;
+
 if (!window.JEVEXA_SUPABASE_READY) {
     if (isStaticPreview) {
         const previewNotice = document.getElementById('staticPreviewNotice');
         if (previewNotice) { previewNotice.textContent = 'Run the local Worker to use account features.'; previewNotice.hidden = false; }
     } else {
-        surfaceSupabaseUnavailable();
-        console.error('JEVEXA account features are temporarily unavailable.');
+        // Silent retry first; banner only if recovery cannot restore it.
+        attemptSupabaseRecovery().then(recovered => {
+            if (!recovered && !window.JEVEXA_SUPABASE_READY) {
+                surfaceSupabaseUnavailable();
+                console.error('JEVEXA account features are temporarily unavailable.');
+            }
+        });
+        window.addEventListener('online', () => { attemptSupabaseRecovery(); });
     }
 }
 
@@ -3031,7 +3123,7 @@ function renderUserAccount(user) {
         const action = actionButton.dataset.accountAction;
         closeAccountDropdownMenu(false);
 
-        if (action === 'logout') await logoutUser();
+        if (action === 'logout') await logoutUser({ scope: 'local' });
         if (action === 'profile') openProfileView(user);
         if (action === 'settings') openSettingsView(user);
         if (action === 'manage-billing') await openPolarBillingPortal();
@@ -3068,7 +3160,7 @@ if (!window.__jevexaDrawerAccountActionsBound) {
         const action = btn.dataset.accountDrawerAction;
         closeMobileMenu();
         if (action === 'logout') {
-            await logoutUser();
+            await logoutUser({ scope: 'local' });
         } else if (action === 'profile') {
             if (currentUser) openProfileView(currentUser);
             else openLogin();
@@ -3524,7 +3616,7 @@ function openProfileView(user) {
             const profData = profRes.status === 'fulfilled' ? profRes.value?.data : null;
             const balance = ucData?.balance ?? profData?.credits ?? null;
             if (profileCreditsValue?.isConnected) {
-                profileCreditsValue.textContent = balance !== null ? String(balance) : 'Unavailable';
+                profileCreditsValue.textContent = balance !== null ? window.JEVEXA_FORMAT_CREDITS(balance) : 'Unavailable';
             }
             if (profilePlanValue?.isConnected) {
                 const rawPlan = (ucData?.plan || profData?.plan || 'free').trim().toLowerCase();
@@ -3566,31 +3658,30 @@ function openSettingsView(user) {
     let name = getUserName(user);
     const email = user.email || '';
     const sections = [
-        ['account', '👤', 'Account', 'Profile details'],
-        ['personalization', '🧠', 'Personalization & AI', 'Custom instructions, memory & tone'],
-        ['security', '🔐', 'Security', 'Password and sessions'],
-        ['appearance', '🎨', 'Appearance', 'Theme and display'],
-        ['preferences', '⚙️', 'Preferences', 'Saved interface choices'],
-        ['credits', '⚡', 'Credits & Usage', 'Balance and transactions'],
-        ['support', '✉️', 'Help & Support', 'Contact JEVEXA']
+        ['account', 'fa-id-card', 'Account', 'Profile details'],
+        ['personalization', 'fa-wand-magic-sparkles', 'Personalization & AI', 'Instructions, language & tone'],
+        ['security', 'fa-lock', 'Security', 'Password and sessions'],
+        ['appearance', 'fa-palette', 'Appearance', 'Theme, motion & layout'],
+        ['credits', 'fa-bolt', 'Credits & Usage', 'Balance and transactions'],
+        ['support', 'fa-envelope', 'Help & Support', 'Contact JEVEXA']
     ];
 
     backdrop.style.display = 'flex';
     backdrop.innerHTML = `
       <section id="settingsPanel" class="flagship-settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <aside>
-          <div class="settings-brand"><span>JEVEXA</span><strong>Settings</strong><small>Manage your account</small></div>
+          <div class="settings-brand"><span>JEVEXA</span><strong>Settings</strong></div>
           <nav id="settingsNav" aria-label="Settings sections">
             ${sections.map(([id, icon, title, desc], i) => `
               <button type="button" class="jevexa-settings-nav ${i === 0 ? 'active' : ''}" data-settings-section="${id}" aria-current="${i === 0 ? 'page' : 'false'}">
-                <span class="settings-nav-icon">${icon}</span><span><strong>${title}</strong><small>${desc}</small></span>
+                <span class="settings-nav-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span><strong>${title}</strong><small>${desc}</small></span>
               </button>`).join('')}
           </nav>
           <button type="button" class="settings-logout-btn" data-settings-action="logout">Log out</button>
         </aside>
         <main>
           <header class="settings-topbar">
-            <div><span class="settings-eyebrow">ACCOUNT WORKSPACE</span><h2 id="settingsTitle">Settings</h2></div>
+            <h2 id="settingsTitle">Account</h2>
             <button type="button" id="settingsClose" class="settings-close" aria-label="Close settings">×</button>
           </header>
           <div id="settingsContent" aria-live="polite"></div>
@@ -3625,15 +3716,15 @@ function openSettingsView(user) {
         statusNode.textContent = 'Your credit wallet is still syncing. Refresh shortly or contact Email Support: Response within 24 hours (Mon–Sat).';
         return;
       }
-      balanceNode.textContent = String(data.balance);
-      allowanceNode.textContent = String(data.monthly_allowance ?? '—');
+      balanceNode.textContent = window.JEVEXA_FORMAT_CREDITS(data.balance);
+      allowanceNode.textContent = data.monthly_allowance == null ? '—' : window.JEVEXA_FORMAT_CREDITS(data.monthly_allowance);
       const planNode = content.querySelector('#settingsPlanName');
       if (planNode && typeof data.plan === 'string' && /^[a-z][a-z0-9 _-]{0,24}$/i.test(data.plan.trim())) {
         planNode.textContent = data.plan.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
       }
       statusNode.textContent = walletBreakdown(data);
       const headerCount = document.getElementById('creditsCount');
-      if (headerCount) headerCount.textContent = String(data.balance);
+      if (headerCount) { headerCount.textContent = window.JEVEXA_FORMAT_CREDITS(data.balance); headerCount.dataset.rawBalance = String(data.balance); }
       window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
     }
 
@@ -3644,7 +3735,7 @@ function openSettingsView(user) {
         button.classList.toggle('active', active);
         button.setAttribute('aria-current', active ? 'page' : 'false');
       });
-      const titles = {account:'Account',personalization:'Personalization & Memory',security:'Security',appearance:'Appearance',preferences:'Preferences',credits:'Credits & Usage',support:'Help & Support'};
+      const titles = {account:'Account',personalization:'Personalization & AI',security:'Security',appearance:'Appearance',credits:'Credits & Usage',support:'Help & Support'};
       panel.querySelector('#settingsTitle').textContent = titles[section] || 'Settings';
 
       if (section === 'account') {
@@ -3671,23 +3762,27 @@ function openSettingsView(user) {
             return JSON.parse(localStorage.getItem(`jevexa_${user.id}_memories`) || '[]');
           } catch (_) { return []; }
         })();
+        const sel = (value, options) => options.map(([v, label]) =>
+          `<option value="${v}"${(value || options[0][0]) === v ? ' selected' : ''}>${label}</option>`).join('');
         content.innerHTML = `
-          ${card('Personalization & Custom Instructions','Tailor how Jevexa AI responds to your domain context and preferences.',`
-            <div class="settings-info-row"><span>User Context</span><strong>${escape(chatCustom.aboutUser ? chatCustom.aboutUser.slice(0, 60) + '…' : 'None set')}</strong></div>
-            <div class="settings-info-row"><span>Response Style</span><strong>${escape(chatCustom.responseStyle ? chatCustom.responseStyle.slice(0, 60) + '…' : 'Default')}</strong></div>
-            <div class="settings-info-row"><span>Preferred Language</span><strong>${escape(chatCustom.language || 'Auto (Match User Language)')}</strong></div>
-            <div class="settings-info-row"><span>Tone & Behavior</span><strong>${escape(chatCustom.tone || 'Default')} • ${escape(chatCustom.behavior || 'Standard')}</strong></div>
-            <div class="settings-info-row"><span>Saved Memories</span><strong>${memories.length} memories retained</strong></div>
-            <div style="margin-top: 14px;">
-              <button type="button" class="settings-action-btn" id="openChatbotSettingsModalBtn">Open Chatbot Settings &amp; Memory Suite</button>
-            </div>`)}`;
+          ${card('How Jevexa responds','These choices apply to AI Chat and are saved for your account in this browser.',`
+            <form id="settingsPersonalizationForm" class="settings-form">
+              <label>Preferred language<select id="settingsLanguage">${sel(chatCustom.language, [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']])}</select></label>
+              <label>Tone<select id="settingsTone">${sel(chatCustom.tone, [['default','Default — balanced'],['friendly','Friendly'],['concise','Concise'],['detailed','Detailed'],['technical','Technical'],['professional','Professional'],['casual','Casual']])}</select></label>
+              <label>Response behavior<select id="settingsBehavior">${sel(chatCustom.behavior, [['standard','Standard'],['analytical','Analytical'],['tutor','Step-by-step tutor'],['direct','Direct / no-fluff'],['creative','Creative']])}</select></label>
+              <label>About you<textarea id="settingsAboutUser" rows="3" maxlength="1000" placeholder="Your work, goals, or context Jevexa should remember in replies…">${escape(chatCustom.aboutUser || '')}</textarea></label>
+              <label>Response style<textarea id="settingsResponseStyle" rows="3" maxlength="1000" placeholder="How should replies be structured? e.g. short steps, Roman Urdu, examples first…">${escape(chatCustom.responseStyle || '')}</textarea></label>
+              <button class="settings-action-btn" type="submit">Save personalization</button>
+            </form>`)}
+          ${card('Memory','Saved memories Jevexa can use in chat. Manage them in the full chat settings.',`
+            <div class="settings-info-row"><span>Saved memories</span><strong>${memories.length}</strong></div>
+            <div style="margin-top:14px;"><button type="button" class="settings-secondary-btn" id="openChatbotSettingsModalBtn">Open chat settings &amp; memory</button></div>`)}`;
         const openChatModalBtn = content.querySelector('#openChatbotSettingsModalBtn');
         if (openChatModalBtn) {
           window.JEVEXA_SAFE_INTERACTION.bind(openChatModalBtn, 'click', async () => {
             if (!('openExactServiceWorkspace' in window) || typeof window.openExactServiceWorkspace !== 'function') return;
             backdrop.style.display = 'none';
             window.openExactServiceWorkspace('chatbot', true);
-            // M2: customization handler lives in lazy credits.js.
             await window.JEVEXA_LOAD_CHAT_ASSETS();
             document.getElementById('chatOpenCustomizationBtn')?.click();
           });
@@ -3707,19 +3802,15 @@ function openSettingsView(user) {
         content.innerHTML = `
           ${card('Color theme','Choose how JEVEXA looks on this device.',`
             <div class="settings-choice-grid">
-              <button type="button" class="settings-choice ${theme==='dark'?'active':''}" data-theme-choice="dark">🌙 Dark</button>
-              <button type="button" class="settings-choice ${theme==='light'?'active':''}" data-theme-choice="light">☀️ Light</button>
-              <button type="button" class="settings-choice ${theme==='system'?'active':''}" data-theme-choice="system">🖥️ System</button>
+              <button type="button" class="settings-choice ${theme==='dark'?'active':''}" data-theme-choice="dark">Dark</button>
+              <button type="button" class="settings-choice ${theme==='light'?'active':''}" data-theme-choice="light">Light</button>
+              <button type="button" class="settings-choice ${theme==='system'?'active':''}" data-theme-choice="system">System</button>
             </div>`)}
-          ${card('Motion','Reduce non-essential animation for a calmer interface.',`
-            <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Applies to this browser only.</small></span><input type="checkbox" id="settingsReduceMotion" ${stored('reduce_motion','false')==='true'?'checked':''}></label>`)}`;
-      } else if (section === 'preferences') {
-        content.innerHTML = `
-          ${card('Interface preferences','These preferences are saved in this browser for your account.',`
-            <label class="settings-toggle-row"><span><strong>Compact layout</strong><small>Reduce spacing in supported panels.</small></span><input type="checkbox" id="settingsCompact" ${stored('compact','false')==='true'?'checked':''}></label>
-            <label class="settings-toggle-row"><span><strong>Helpful confirmations</strong><small>Show a message after settings are saved.</small></span><input type="checkbox" id="settingsConfirmations" ${stored('confirmations','true')==='true'?'checked':''}></label>
-            <p class="settings-muted">These settings affect the current browser. They are not cloud-synced yet.</p>`)}
-          ${card('Reset preferences','Restore the interface preferences to their defaults.',action('Reset appearance and preferences','reset-preferences',true))}`;
+          ${card('Display','Saved in this browser for your account and applied immediately.',`
+            <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Calm interface with minimal animation.</small></span><input type="checkbox" id="settingsReduceMotion" ${stored('reduce_motion','false')==='true'?'checked':''}></label>
+            <label class="settings-toggle-row"><span><strong>Compact layout</strong><small>Tighter spacing across the studio.</small></span><input type="checkbox" id="settingsCompact" ${stored('compact','false')==='true'?'checked':''}></label>
+            <label class="settings-toggle-row"><span><strong>Helpful confirmations</strong><small>Show a message after settings are saved.</small></span><input type="checkbox" id="settingsConfirmations" ${stored('confirmations','true')==='true'?'checked':''}></label>`)}
+          ${card('Reset','Restore appearance and display settings to their defaults.',action('Reset appearance','reset-preferences',true))}`;
       } else if (section === 'credits') {
         const persistedPlan = (() => {
           try {
@@ -3741,7 +3832,7 @@ function openSettingsView(user) {
               const manage = rawPlan === 'free' ? '' : action('Manage Subscription','manage-billing',false);
               return upgrade + manage;
             })()}</div>`,'jv-wallet-card')}
-          ${document.querySelector('#pricing .boost-packs')?.outerHTML || ''}
+          ${card('Boost top-ups','One-time credit packs that never expire while your account is active.',`<a class="settings-secondary-btn" href="/pricing#boost" style="text-decoration:none;display:inline-flex;align-items:center;">See Boost packs</a>`)}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
         if (window.JEVEXA_CREDITS?.refreshHistory) {
@@ -3758,7 +3849,7 @@ function openSettingsView(user) {
               <button class="settings-action-btn" type="submit">Prepare support email</button>
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
-          ${card('Account data','Download a copy of the account profile data available in this browser.',action('Download account data','download-data',true))}`;
+          ${card('Account data','Download your account profile and browser-saved preferences as JSON. Chat export lives in chat settings.',action('Download account summary','download-data',true))}`;
       }
     }
 
@@ -3769,7 +3860,7 @@ function openSettingsView(user) {
       if (button.id === 'settingsClose') { backdrop.style.display = 'none'; return; }
       const actionName = button.dataset.settingsAction;
       if (!actionName) return;
-      if (actionName === 'logout') { await logoutUser(); backdrop.style.display = 'none'; return; }
+      if (actionName === 'logout') { await logoutUser({ scope: 'local' }); backdrop.style.display = 'none'; return; }
       if (actionName === 'logout-all') {
         const confirmed = await window.JEVEXA_CONFIRM({
           title: 'Sign out all devices?',
@@ -3806,7 +3897,7 @@ function openSettingsView(user) {
         localStorage.removeItem('jevexaTheme');
         document.documentElement.setAttribute('data-jevexa-theme', 'dark');
         document.documentElement.classList.remove('jevexa-reduce-motion','jevexa-compact');
-        render('preferences');
+        render('appearance');
         showToast('Preferences reset.');
         return;
       }
@@ -3814,7 +3905,7 @@ function openSettingsView(user) {
         const payload = { account: { id: user.id, email, name: getUserName(user), created_at: user.created_at }, preferences: Object.fromEntries(Object.keys(localStorage).filter(key => key.startsWith(userKey)).map(key => [key.slice(userKey.length), localStorage.getItem(key)])), exported_at: new Date().toISOString() };
         const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'}));
         const a = document.createElement('a'); a.href = url; a.download = 'jevexa-account-data.json'; a.click(); URL.revokeObjectURL(url);
-        showToast('Account data downloaded.');
+        showToast('Account summary downloaded.');
       }
     });
 
@@ -3833,6 +3924,26 @@ function openSettingsView(user) {
         renderUserAccount(currentUser);
         showToast('Profile saved.');
         render('account');
+        return;
+      }
+      if (event.target.id === 'settingsPersonalizationForm') {
+        const key = `jevexa_${user.id}_chat_settings`;
+        let existing = {};
+        try { existing = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
+        const updated = {
+          ...existing,
+          language: panel.querySelector('#settingsLanguage')?.value || 'auto',
+          tone: panel.querySelector('#settingsTone')?.value || 'default',
+          behavior: panel.querySelector('#settingsBehavior')?.value || 'standard',
+          aboutUser: (panel.querySelector('#settingsAboutUser')?.value || '').trim(),
+          responseStyle: (panel.querySelector('#settingsResponseStyle')?.value || '').trim()
+        };
+        try {
+          localStorage.setItem(key, JSON.stringify(updated));
+          showToast('Personalization saved.');
+        } catch (_) {
+          showToast('Personalization could not be saved in this browser.');
+        }
         return;
       }
       if (event.target.id === 'settingsPasswordForm') {
@@ -4113,8 +4224,22 @@ function syncAuthNavigation(user) {
 
 window.JEVEXA_WORKSPACE_OWNER = () => currentUser?.id || 'guest';
 
+function applyDisplayPreferences(user) {
+    try {
+        const key = user?.id ? `jevexa_${user.id}_` : null;
+        const reduce = key ? localStorage.getItem(key + 'reduce_motion') === 'true' : false;
+        const compact = key ? localStorage.getItem(key + 'compact') === 'true' : false;
+        document.documentElement.classList.toggle('jevexa-reduce-motion', reduce);
+        document.documentElement.classList.toggle('jevexa-compact', compact);
+        const theme = key ? localStorage.getItem(key + 'theme') : null;
+        if (theme) applyJevexaTheme(theme);
+    } catch (_) {}
+}
+window.JEVEXA_APPLY_DISPLAY_PREFERENCES = applyDisplayPreferences;
+
 function applyAuthState(user, options = {}) {
     currentUser = user || null;
+    applyDisplayPreferences(currentUser);
     const revision = ++authStateRevision;
     if (currentUser) {
         try {
@@ -4154,12 +4279,13 @@ function applyAuthState(user, options = {}) {
 
 // Immediate synchronous UI restoration from persisted session before async getSession()
 if (currentUser) {
+    applyDisplayPreferences(currentUser);
     syncAuthNavigation(currentUser);
     renderUserAccount(currentUser);
     const cachedCredits = localStorage.getItem('jevexa_persisted_credits');
     if (cachedCredits) {
         const countEl = document.getElementById('creditsCount');
-        if (countEl) countEl.textContent = cachedCredits;
+        if (countEl) countEl.textContent = window.JEVEXA_FORMAT_CREDITS(cachedCredits);
         const creditsBadge = document.getElementById('creditsBadge');
         if (creditsBadge) creditsBadge.style.display = 'inline-flex';
         window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
@@ -4302,7 +4428,7 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
 
     let cachedBal = null;
     try { cachedBal = localStorage.getItem('jevexa_persisted_credits'); } catch (_) {}
-    creditsCount.textContent = (cachedBal && /^\d+(?:\.\d+)?$/.test(cachedBal)) ? cachedBal : '—';
+    creditsCount.textContent = (cachedBal && /^\d+(?:\.\d+)?$/.test(cachedBal)) ? window.JEVEXA_FORMAT_CREDITS(cachedBal) : '—';
     window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
     if (!supabaseClient) return;
 
@@ -4336,7 +4462,7 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
         } catch (error) {
             if (revision !== authStateRevision || currentUser?.id !== user.id) return;
             console.error('Credits fetch error:', error);
-            creditsCount.textContent = (cachedBal && /^\d+(?:\.\d+)?$/.test(cachedBal)) ? cachedBal : '—';
+            creditsCount.textContent = (cachedBal && /^\d+(?:\.\d+)?$/.test(cachedBal)) ? window.JEVEXA_FORMAT_CREDITS(cachedBal) : '—';
             window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
             return;
         }
@@ -4355,14 +4481,15 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
         if (bootstrapped && Number.isFinite(Number(bootstrapped.balance))) {
             data = bootstrapped;
         } else {
-            creditsCount.textContent = (cachedBal && /^\d+(?:\.\d+)?$/.test(cachedBal)) ? cachedBal : '—';
+            creditsCount.textContent = (cachedBal && /^\d+(?:\.\d+)?$/.test(cachedBal)) ? window.JEVEXA_FORMAT_CREDITS(cachedBal) : '—';
             console.warn('No user_credits row found. Run supabase/jevexa_saas_setup.sql.');
             window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
             return;
         }
     }
 
-    creditsCount.textContent = String(data.balance);
+    creditsCount.textContent = window.JEVEXA_FORMAT_CREDITS(data.balance);
+        creditsCount.dataset.rawBalance = String(data.balance);
     creditsCount.title = walletBreakdown(data);
     try {
         localStorage.setItem('jevexa_persisted_credits', String(data.balance));
@@ -6020,12 +6147,12 @@ const JEVEXA_PLANS = {
             }
             if (data) {
                 const count = document.getElementById('creditsCount');
-                if (count) count.textContent = String(data.balance);
+                if (count) { count.textContent = window.JEVEXA_FORMAT_CREDITS(data.balance); count.dataset.rawBalance = String(data.balance); }
                 const balance = document.getElementById('settingsBalance');
                 const allowance = document.getElementById('settingsAllowance');
                 const status = document.getElementById('settingsCreditStatus');
-                if (balance) balance.textContent = String(data.balance);
-                if (allowance) allowance.textContent = String(data.monthly_allowance ?? '—');
+                if (balance) balance.textContent = window.JEVEXA_FORMAT_CREDITS(data.balance);
+                if (allowance) allowance.textContent = data.monthly_allowance == null ? '—' : window.JEVEXA_FORMAT_CREDITS(data.monthly_allowance);
                 if (status) status.textContent = walletBreakdown(data);
                 window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
             } else {
@@ -6271,14 +6398,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r98p-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r98p-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r98p-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r98p-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r98p-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r98p-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r98p-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r98p-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -6383,15 +6510,16 @@ const JEVEXA_PLANS = {
         if (badge) badge.removeAttribute('title');
         if (document.getElementById('settingsCreditStatus')) void window.JEVEXA_SETTINGS?.refreshCredits();
         const str = String(newBalance);
+        const display = window.JEVEXA_FORMAT_CREDITS ? window.JEVEXA_FORMAT_CREDITS(newBalance) : str;
         const countEl = document.getElementById('creditsCount');
-        if (countEl) countEl.textContent = str;
+        if (countEl) { countEl.textContent = display; countEl.dataset.rawBalance = str; }
         const settingsBal = document.getElementById('settingsBalance');
-        if (settingsBal) settingsBal.textContent = str;
+        if (settingsBal) settingsBal.textContent = display;
         try {
             localStorage.setItem('jevexa_persisted_credits', str);
         } catch (_) {}
         document.querySelectorAll('.workspace-credits-val, .workspace-credits-badge .credits-count').forEach(el => {
-            el.textContent = str;
+            el.textContent = display;
         });
         window.dispatchEvent(new CustomEvent('jevexa:credits-updated', { detail: { balance: newBalance } }));
     }
@@ -6513,10 +6641,7 @@ const JEVEXA_PLANS = {
     function activateWorkspace(workspace) {
         syncWorkspaceCredits();
         if (!aiNotice) return;
-        if (workspace === teamAdminWorkspace) {
-            aiNotice.remove();
-            return;
-        }
+        // Disclaimer shows in every workspace, Team Admin included.
         workspace.querySelector('.chat-micro-footer, section.workspace-mode')?.append(aiNotice);
     }
 

@@ -198,7 +198,7 @@
       if (annual) annual.classList.toggle('active', yearly);
     }
 
-    toggle.addEventListener('change', sync);
+    // Pricing toggle state is owned by script.js; sync labels once here.
     sync();
   }
 

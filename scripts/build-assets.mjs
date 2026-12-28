@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r98p-20261228";
+const ASSET_VERSION = "r99-20261228";
 
 async function loadEsbuild() {
   const candidates = [
@@ -178,6 +178,7 @@ async function buildAssets() {
       legalComments: "none"
     });
   }
+
 
   // Emit flagship chatbot stylesheet separately so non-chat pages stay under the CWV bundle budget.
   const chatFlagshipCssPath = path.join(rootDir, "chat-flagship.css");

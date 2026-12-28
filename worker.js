@@ -13925,7 +13925,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
   "sha256-JCByXBauBioa8EOauY9MY7Smsns+PGJBKdp48iFAzx8=" // window.__jevexaSupabaseCdnFailed=true
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
-  "sha256-/RBALkXvD/i9h8kzqPK44opBMguU5SkyS2IFBTcOTDw=",
+  "sha256-8SZX+V7u7+aC9YvTYOK5Egk6kgY4vBmCRLO6HBhN+mc=",
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -14700,6 +14700,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
     <div class="tool-ssr-meta">
       <span><i class="fas fa-shield-halved" aria-hidden="true"></i> ${escapeHtml(seoMeta.accessNote || "Sign in with your free 100-credit account.")}</span>
     </div>
+    ${["/tools/team-admin","/tools/workflow-automation","/tools/mini-crm","/tools/outreach-generator"].includes(seoMeta.canonical) ? '<p class="ai-disclaimer jv-ai-disclaimer">Jevexa AI can make mistakes. Verify important information.</p>' : ""}
     <p class="tool-ssr-meta">Start free with 100 welcome credits — no card required. Paid plans from $5/month; credits reset monthly, including on annual plans.</p>
     <div class="tool-ssr-links">
       <a href="/signup" class="btn btn-outline btn-sm">Start Free — 100 Credits</a>

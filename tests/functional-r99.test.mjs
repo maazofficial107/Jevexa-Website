@@ -19,7 +19,7 @@ const build = read("scripts/build-assets.mjs");
 
 test("previous design intact: no design-a layer, previous hero restored", () => {
   assert.ok(!build.includes("design-a"), "build must not stage design-a");
-  assert.match(build, /ASSET_VERSION = "r99-20261228"/);
+  assert.match(build, /ASSET_VERSION = "r100-20261228"/);
   assert.ok(!fs.existsSync(path.join(root, "design-a.css")), "design-a.css removed");
   for (const page of ["index.html", "pricing.html", "about.html", "contact.html", "blog.html", "terms.html", "checkout.html"]) {
     assert.ok(!read(page).includes("design-a"), `${page} must not link design-a`);
@@ -64,16 +64,18 @@ test("settings A-Z: six sections, no duplicates, working personalization", () =>
   assert.ok(!script.includes("'preferences', '"), "preferences merged into appearance");
   assert.ok(!script.includes("ACCOUNT WORKSPACE"), "duplicate eyebrow removed");
   assert.ok(!script.includes("Manage your account</small>"), "duplicate brand subtitle removed");
-  for (const icon of ["fa-id-card", "fa-wand-magic-sparkles", "fa-lock", "fa-palette", "fa-bolt", "fa-envelope"]) {
-    assert.match(script, new RegExp(icon), `settings icon ${icon}`);
+  // V3 (owner approved): clean line-SVG nav icons, no emoji/FA boxes.
+  assert.match(script, /const navIcon = paths =>/);
+  for (const section of ["account", "personalization", "security", "appearance", "credits", "support"]) {
+    assert.match(script, new RegExp(`\\['${section}', navIcon\\(`), `settings section ${section}`);
   }
   assert.match(script, /settingsPersonalizationForm/);
   assert.match(script, /settingsLanguage/);
   assert.match(script, /roman_urdu/);
   assert.match(script, /applyDisplayPreferences/);
   assert.ok(!script.includes("boost-packs')?.outerHTML"), "Boost pricing clone removed from settings");
-  assert.match(flagship, /#settingsPanel\.flagship-settings\{width:min\(980px/);
-  assert.match(script, /#settingsPanel>main\{flex:1;min-width:0;overflow-y:auto/, "single-scroll settings main (injected base style)");
+  assert.match(script, /#settingsPanel\.flagship-settings\{position:relative;width:100%;height:100dvh/, "settings full screen (owner 2026-12-28)");
+  assert.match(script, /#settingsPanel\.flagship-settings>main\{flex:1;min-width:0;overflow-y:auto/, "single-scroll settings main (injected base style)");
   assert.ok(!flagship.includes("#070714"), "settings in previous palette");
 });
 

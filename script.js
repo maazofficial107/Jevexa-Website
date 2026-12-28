@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r99-20261228&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r99-20261228&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r100-20261228&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r100-20261228&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r99-20261228';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r100-20261228';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1690,6 +1690,12 @@ function applyJevexaTheme(theme) {
 
     root.setAttribute('data-jevexa-theme', resolvedTheme);
     localStorage.setItem('jevexaTheme', theme);
+    if (!window.__jevexaSystemThemeBound && typeof window.matchMedia === 'function') {
+        window.__jevexaSystemThemeBound = true;
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+            if ((localStorage.getItem('jevexaTheme') || 'dark') === 'system') applyJevexaTheme('system');
+        });
+    }
 }
 
 function initializeJevexaTheme() {
@@ -3017,6 +3023,203 @@ function getUserInitials(user) {
         .toUpperCase() || 'U';
 }
 
+
+/* ---- Profile DP + editable profile (owner 2026-12-28) ----
+   DP storage route (schema checked live): profiles.avatar_url column
+   exists with own-row UPDATE RLS; no Storage bucket exists, so the DP is
+   centre-cropped + compressed client-side to a small data URL (<=150 KB)
+   and saved to BOTH auth user_metadata.avatar_url and profiles.avatar_url.
+   Metadata is the everywhere source (header/Profile/Settings/chat). */
+function safeAvatarUrl(value) {
+    const url = String(value || '').trim();
+    if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url)) return url;
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol === 'https:') return parsed.href;
+    } catch (_) {}
+    return '';
+}
+function getUserAvatarUrl(user) {
+    return safeAvatarUrl(user?.user_metadata?.avatar_url || '');
+}
+function avatarInnerHtml(user) {
+    const initials = escapeHtml(getUserInitials(user));
+    const url = getUserAvatarUrl(user);
+    return `<span aria-hidden="true">${initials}</span>` + (url
+        ? `<img src="${escapeHtml(url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`
+        : '');
+}
+async function processProfileDpFile(file) {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!file || !allowed.includes(file.type)) {
+        throw new Error('Please choose a JPG, PNG or WebP image.');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        throw new Error('Image is too large. Please choose an image under 5 MB.');
+    }
+    const bitmap = await createImageBitmap(file).catch(() => null);
+    let source = bitmap;
+    if (!source) {
+        source = await new Promise((resolve, reject) => {
+            const img = new Image();
+            const objectUrl = URL.createObjectURL(file);
+            img.onload = () => { URL.revokeObjectURL(objectUrl); resolve(img); };
+            img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('That image could not be read. Please try another image.')); };
+            img.src = objectUrl;
+        });
+    }
+    const srcW = source.width || source.naturalWidth;
+    const srcH = source.height || source.naturalHeight;
+    if (!srcW || !srcH) throw new Error('That image could not be read. Please try another image.');
+    const side = Math.min(srcW, srcH);
+    const sx = Math.floor((srcW - side) / 2);
+    const sy = Math.floor((srcH - side) / 2);
+    for (const size of [512, 384, 256]) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#212121';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(source, sx, sy, side, side, 0, 0, size, size);
+        for (const quality of [0.85, 0.75, 0.65, 0.55]) {
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            if (dataUrl.length <= 150000) return dataUrl;
+        }
+    }
+    throw new Error('That image is too detailed to save as a DP. Please try a smaller image.');
+}
+const JEVEXA_PROFILE_LANGUAGES = [['auto','Auto — match my language'],['en','English'],['roman_urdu','Roman Urdu'],['urdu','Urdu (اردو)'],['hindi','Hindi'],['es','Spanish'],['fr','French'],['de','German'],['ar','Arabic']];
+const JEVEXA_PROFILE_TIMEZONES = ['Asia/Karachi','Asia/Dubai','Asia/Kolkata','Asia/Dhaka','Europe/London','Europe/Berlin','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','Australia/Sydney','UTC'];
+function profileEditorHtml(user, { showCancel = false } = {}) {
+    const meta = user?.user_metadata || {};
+    const language = (() => {
+        try {
+            const chat = JSON.parse(localStorage.getItem(`jevexa_${user.id}_chat_settings`) || '{}');
+            if (chat.language) return String(chat.language);
+        } catch (_) {}
+        return String(meta.language || 'auto');
+    })();
+    const timezone = String(meta.timezone || '');
+    const deviceTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } })();
+    const langOptions = JEVEXA_PROFILE_LANGUAGES.map(([v, label]) =>
+        `<option value="${v}"${language === v ? ' selected' : ''}>${label}</option>`).join('');
+    const tzOptions = [`<option value=""${timezone === '' ? ' selected' : ''}>Auto${deviceTz ? ' (' + escapeHtml(deviceTz) + ')' : ''}</option>`]
+        .concat(JEVEXA_PROFILE_TIMEZONES.map(tz =>
+            `<option value="${tz}"${timezone === tz ? ' selected' : ''}>${tz.replace('_', ' ')}</option>`)).join('');
+    const hasDp = Boolean(getUserAvatarUrl(user));
+    return `
+    <form id="profileEditForm" class="jvp-edit-form" novalidate>
+      <div class="jvp-dp-row">
+        <div id="profileDpPreview" class="jvp-avatar jvp-avatar-lg">${avatarInnerHtml(user)}</div>
+        <div class="jvp-dp-actions">
+          <button type="button" id="profileDpChange" class="jvp-secondary">Change DP</button>
+          <button type="button" id="profileDpRemove" class="jvp-signout" ${hasDp ? '' : 'hidden'}>Remove DP</button>
+          <input type="file" id="profileDpInput" accept="image/jpeg,image/png,image/webp" hidden>
+          <p class="jvp-dp-hint">JPG, PNG or WebP, up to 5 MB. Square crop and resize happen automatically.</p>
+        </div>
+      </div>
+      <label>Full name<input id="profileEditName" name="full_name" value="${escapeHtml(getUserName(user))}" minlength="2" maxlength="80" required autocomplete="name"></label>
+      <label>Username<input id="profileEditUsername" name="username" value="${escapeHtml(String(meta.username || ''))}" maxlength="30" autocomplete="username" placeholder="e.g. maaz_07"></label>
+      <label>Bio<textarea id="profileEditBio" name="bio" rows="3" maxlength="160" placeholder="A short line about you…">${escapeHtml(String(meta.bio || ''))}</textarea></label>
+      <label>Preferred language<select id="profileEditLanguage" name="language">${langOptions}</select></label>
+      <label>Timezone<select id="profileEditTimezone" name="timezone">${tzOptions}</select></label>
+      <label>Email address<input id="profileEditEmail" value="${escapeHtml(user?.email || '')}" readonly disabled></label>
+      <p class="jvp-dp-hint">Your email is managed by your sign-in provider.</p>
+      <p id="profileEditError" class="jvp-edit-error" role="alert" hidden></p>
+      <div class="jvp-actions">
+        <button type="submit" id="profileEditSave" class="jvp-primary">Save profile</button>
+        ${showCancel ? '<button type="button" id="profileEditCancel" class="jvp-secondary">Cancel</button>' : ''}
+      </div>
+    </form>`;
+}
+function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {}) {
+    const form = root.querySelector('#profileEditForm');
+    if (!form) return;
+    let pendingAvatar; // undefined = unchanged, '' = remove, data URL = new DP
+    const preview = form.querySelector('#profileDpPreview');
+    const input = form.querySelector('#profileDpInput');
+    const removeBtn = form.querySelector('#profileDpRemove');
+    const errorNode = form.querySelector('#profileEditError');
+    const showError = message => {
+        if (errorNode) { errorNode.textContent = message || ''; errorNode.hidden = !message; }
+        if (message) showToast(message);
+    };
+    const setPreview = url => {
+        if (!preview) return;
+        const initials = escapeHtml(getUserInitials(user));
+        preview.innerHTML = `<span aria-hidden="true">${initials}</span>` + (url
+            ? `<img src="${escapeHtml(url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '');
+        if (removeBtn) removeBtn.hidden = !url;
+    };
+    form.querySelector('#profileDpChange')?.addEventListener('click', () => input?.click());
+    input?.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file) return;
+        showError('');
+        try {
+            pendingAvatar = await processProfileDpFile(file);
+            setPreview(pendingAvatar);
+            showToast('DP ready — press Save profile to apply it everywhere.');
+        } catch (error) {
+            showError(error?.message || 'That image could not be used as a DP.');
+        }
+    });
+    removeBtn?.addEventListener('click', () => {
+        pendingAvatar = '';
+        setPreview('');
+        showToast('DP will be removed when you save.');
+    });
+    form.querySelector('#profileEditCancel')?.addEventListener('click', () => onCancel?.());
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        showError('');
+        const cleanName = form.querySelector('#profileEditName')?.value.trim() || '';
+        const username = (form.querySelector('#profileEditUsername')?.value.trim() || '').replace(/^@/, '');
+        const bio = form.querySelector('#profileEditBio')?.value.trim() || '';
+        const language = form.querySelector('#profileEditLanguage')?.value || 'auto';
+        const timezone = form.querySelector('#profileEditTimezone')?.value || '';
+        if (cleanName.length < 2) { showError('Enter a name with at least 2 characters.'); return; }
+        if (username && !/^[A-Za-z0-9_.-]{3,30}$/.test(username)) {
+            showError('Username must be 3–30 letters, numbers, dots, dashes or underscores.');
+            return;
+        }
+        const saveBtn = form.querySelector('#profileEditSave');
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+        try {
+            const meta = { ...(user.user_metadata || {}), full_name: cleanName, name: cleanName, username, bio, language, timezone };
+            if (pendingAvatar !== undefined) meta.avatar_url = pendingAvatar;
+            const { data, error } = await supabaseClient.auth.updateUser({ data: meta });
+            if (error) throw error;
+            const updatedUser = data?.user || { ...user, user_metadata: meta };
+            // Mirror to profiles row (own-row RLS). Metadata above is the
+            // primary save; a missing profiles row must not fake-fail it.
+            try {
+                const profilePatch = { full_name: cleanName };
+                if (pendingAvatar !== undefined) profilePatch.avatar_url = pendingAvatar || null;
+                await supabaseClient.from('profiles').update(profilePatch).eq('id', user.id);
+            } catch (_) {}
+            currentUser = updatedUser;
+            try {
+                const key = `jevexa_${user.id}_chat_settings`;
+                const existing = JSON.parse(localStorage.getItem(key) || '{}');
+                localStorage.setItem(key, JSON.stringify({ ...existing, language }));
+            } catch (_) {}
+            renderUserAccount(updatedUser);
+            window.dispatchEvent(new CustomEvent('jevexa-profile-updated', { detail: { user: updatedUser } }));
+            window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+            showToast('Profile saved.');
+            onSaved?.(updatedUser);
+        } catch (error) {
+            console.error('Profile save error:', error);
+            showError('Profile could not be saved. Please check your connection and try again.');
+        } finally {
+            if (saveBtn?.isConnected) { saveBtn.disabled = false; saveBtn.textContent = 'Save profile'; }
+        }
+    });
+}
+
 function openJevexaSupport() {
     if (typeof window.JEVEXA_SUPPORT_MODAL_OPEN === 'function') {
         window.JEVEXA_SUPPORT_MODAL_OPEN();
@@ -3078,7 +3281,7 @@ function renderUserAccount(user) {
     button.setAttribute('aria-controls', 'jevexaProfilePanel');
     button.setAttribute('aria-expanded', 'false');
     button.innerHTML = `
-        <span class="jevexa-account-avatar">${escapeHtml(initials)}</span>
+        <span class="jevexa-account-avatar">${avatarInnerHtml(user)}</span>
         <span class="jevexa-account-name">${escapeHtml(name)}</span>
         <span class="jevexa-account-caret" aria-hidden="true">⌄</span>
     `;
@@ -3089,7 +3292,7 @@ function renderUserAccount(user) {
     menu.setAttribute('aria-label', 'Account menu');
     menu.innerHTML = `
         <div style="display:flex;gap:12px;align-items:center;padding:8px 6px 14px;border-bottom:1px solid rgba(255,255,255,.08);">
-            <div class="jevexa-account-avatar" style="width:42px;height:42px;font-size:14px;">${escapeHtml(initials)}</div>
+            <div class="jevexa-account-avatar" style="width:42px;height:42px;font-size:14px;">${avatarInnerHtml(user)}</div>
             <div style="min-width:0;flex:1;">
                 <div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name)}</div>
                 <div style="font-size:12px;opacity:.68;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(email)}</div>
@@ -3183,6 +3386,16 @@ function escapeHtml(value) {
         .replaceAll("'", '&#039;');
 }
 
+function closeAccountOverlay(backdrop) {
+    const el = backdrop || document.getElementById('jevexaAccountBackdrop');
+    if (el) el.style.display = 'none';
+    document.body.classList.remove('jevexa-overlay-open');
+}
+function showAccountOverlay(backdrop, mode) {
+    backdrop.dataset.mode = mode || 'profile';
+    backdrop.style.display = 'flex';
+    document.body.classList.add('jevexa-overlay-open');
+}
 function ensureAccountOverlay() {
     let backdrop = document.getElementById('jevexaAccountBackdrop');
     if (!backdrop) {
@@ -3194,7 +3407,12 @@ function ensureAccountOverlay() {
         `;
         document.body.appendChild(backdrop);
         window.JEVEXA_SAFE_INTERACTION.bind(backdrop, 'click', event => {
-            if (event.target === backdrop) backdrop.style.display = 'none';
+            if (event.target === backdrop && backdrop.dataset.mode !== 'settings') closeAccountOverlay(backdrop);
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && backdrop.style.display === 'flex') {
+                closeAccountOverlay(backdrop);
+            }
         });
     }
     return backdrop;
@@ -3308,302 +3526,55 @@ function openProfileView(user) {
     const name = getUserName(user);
     const email = user?.email || '';
     const initials = getUserInitials(user);
+    const userTimezone = String(user?.user_metadata?.timezone || '').trim();
     const created = user?.created_at
-        ? new Date(user.created_at).toLocaleDateString()
+        ? new Date(user.created_at).toLocaleDateString(undefined, userTimezone ? { timeZone: userTimezone } : undefined)
         : '—';
 
-    const avatarUrl = user?.user_metadata?.avatar_url || '';
+    // Initial letter sits behind the DP; a broken/slow DP removes itself
+    // instead of showing alt text clipped inside the circle.
+    const avatarContent = avatarInnerHtml(user);
+    const profileUsername = String(user?.user_metadata?.username || '').trim();
+    const profileBio = String(user?.user_metadata?.bio || '').trim();
 
-    const avatarContent = avatarUrl
-        ? `<img src="${escapeHtml(avatarUrl)}"
-                alt="Profile"
-                style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
-        : escapeHtml(initials);
+    const cachedPlanLabel = (() => {
+        const planMap = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
+        let cached = 'free';
+        try { cached = (localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase(); } catch (_) {}
+        return planMap[cached] || 'Free';
+    })();
 
     backdrop.innerHTML = `
-        <div style="
-            width:min(520px,100%);
-            max-height:90vh;
-            overflow-y:auto;
-            border:1px solid rgba(139,92,246,.30);
-            border-radius:26px;
-            padding:28px;
-            background:
-                radial-gradient(circle at top right, rgba(139,92,246,.16), transparent 35%),
-                radial-gradient(circle at bottom left, rgba(34,211,238,.10), transparent 35%),
-                rgba(9,9,28,.98);
-            color:#fff;
-            box-shadow:0 30px 100px rgba(0,0,0,.65);
-        ">
-
-            <!-- Header -->
-            <div style="
-                display:flex;
-                justify-content:space-between;
-                align-items:center;
-                margin-bottom:24px;
-            ">
-                <div>
-                    <div style="
-                        font-size:12px;
-                        color:#a78bfa;
-                        font-weight:700;
-                        letter-spacing:1.2px;
-                        text-transform:uppercase;
-                        margin-bottom:5px;
-                    ">
-                        Account
-                    </div>
-
-                    <h3 style="
-                        margin:0;
-                        font-size:25px;
-                        font-weight:800;
-                    ">
-                        Your Profile
-                    </h3>
-                </div>
-
-                <button
-                    id="profileClose"
-                    type="button"
-                    style="
-                        width:42px;
-                        height:42px;
-                        min-width:42px;
-                        min-height:42px;
-                        display:inline-flex;
-                        align-items:center;
-                        justify-content:center;
-                        border:1px solid rgba(255,255,255,.10);
-                        border-radius:12px;
-                        background:rgba(255,255,255,.05);
-                        color:#aaa;
-                        font-size:22px;
-                        cursor:pointer;
-                    "
-                    aria-label="Close profile"
-                >
-                    ×
-                </button>
+        <section class="jvp-card" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+            <div class="jvp-head">
+                <div><p class="jvp-eyebrow">JEVEXA account</p><h3 id="profileTitle">Profile</h3></div>
+                <button id="profileClose" type="button" class="jvp-close" aria-label="Close profile">&times;</button>
             </div>
-
-            <!-- Avatar -->
-            <div style="
-                text-align:center;
-                padding:8px 0 25px;
-            ">
-
-                <div style="
-                    position:relative;
-                    margin:auto;
-                    width:104px;
-                    height:104px;
-                ">
-
-                    <div
-                        id="profileAvatar"
-                        style="
-                            width:104px;
-                            height:104px;
-                            border-radius:50%;
-                            display:grid;
-                            place-items:center;
-                            overflow:hidden;
-                            background:linear-gradient(135deg,#8b5cf6,#22d3ee);
-                            border:3px solid rgba(255,255,255,.14);
-                            box-shadow:
-                                0 0 0 6px rgba(139,92,246,.08),
-                                0 15px 45px rgba(34,211,238,.18);
-                            font-size:30px;
-                            font-weight:900;
-                        "
-                    >
-                        ${avatarContent}
-                    </div>
-                </div>
-
-                <h4 style="
-                    margin:15px 0 4px;
-                    font-size:21px;
-                    font-weight:800;
-                ">
-                    ${escapeHtml(name)}
-                </h4>
-
-                <p style="
-                    margin:0;
-                    color:#9ca3af;
-                    font-size:13px;
-                ">
-                    ${escapeHtml(email)}
-                </p>
-
-                <div id="profileTierBadge" style="
-                    display:inline-flex;
-                    align-items:center;
-                    gap:6px;
-                    margin-top:12px;
-                    padding:6px 12px;
-                    border-radius:999px;
-                    background:rgba(139,92,246,.12);
-                    border:1px solid rgba(139,92,246,.22);
-                    color:#c4b5fd;
-                    font-size:12px;
-                    font-weight:700;
-                ">
-                    ${(() => {
-                        const planMap = { free: '✦ Free Plan', lite: '✦ Lite Plan', starter: '✦ Lite Plan', pro: '✦ Pro Plan', max: '✦ Max Plan', business: '✦ Max Plan', ultra: '✦ Ultra Plan' };
-                        let cached = 'free';
-                        try { cached = (localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase(); } catch (_) {}
-                        return planMap[cached] || '✦ Free Plan';
-                    })()}
+            <div class="jvp-identity">
+                <div id="profileAvatar" class="jvp-avatar">${avatarContent}</div>
+                <div class="jvp-identity-text">
+                    <p class="jvp-name">${escapeHtml(name)}</p>
+                    <p class="jvp-email">${escapeHtml(email)}${profileUsername ? ' · @' + escapeHtml(profileUsername) : ''}</p>
+                    ${profileBio ? `<p class="jvp-bio">${escapeHtml(profileBio)}</p>` : ''}
+                    <span id="profileTierBadge" class="jvp-badge">${cachedPlanLabel} plan</span>
                 </div>
             </div>
-
-            <!-- Account Information -->
-            <div style="
-                display:grid;
-                gap:10px;
-            ">
-
-                <div style="
-                    padding:15px;
-                    border-radius:15px;
-                    background:rgba(255,255,255,.045);
-                    border:1px solid rgba(255,255,255,.06);
-                ">
-                    <div style="
-                        color:#8b92a7;
-                        font-size:11px;
-                        text-transform:uppercase;
-                        letter-spacing:.8px;
-                        margin-bottom:5px;
-                    ">
-                        Account Name
-                    </div>
-
-                    <strong style="font-size:14px;">
-                        ${escapeHtml(name)}
-                    </strong>
-                </div>
-
-                <div style="
-                    padding:15px;
-                    border-radius:15px;
-                    background:rgba(255,255,255,.045);
-                    border:1px solid rgba(255,255,255,.06);
-                ">
-                    <div style="
-                        color:#8b92a7;
-                        font-size:11px;
-                        text-transform:uppercase;
-                        letter-spacing:.8px;
-                        margin-bottom:5px;
-                    ">
-                        Email Address
-                    </div>
-
-                    <strong style="
-                        font-size:14px;
-                        word-break:break-word;
-                    ">
-                        ${escapeHtml(email)}
-                    </strong>
-                </div>
-
-                <div style="
-                    display:grid;
-                    grid-template-columns:1fr 1fr;
-                    gap:10px;
-                ">
-
-                    <div style="
-                        padding:15px;
-                        border-radius:15px;
-                        background:rgba(139,92,246,.08);
-                        border:1px solid rgba(139,92,246,.15);
-                    ">
-                        <div style="
-                            color:#a78bfa;
-                            font-size:11px;
-                            text-transform:uppercase;
-                            margin-bottom:5px;
-                        ">
-                            Credit package
-                        </div>
-
-                        <strong id="profilePlanValue" style="font-size:15px;">Loading…</strong>
-                    </div>
-
-                    <div style="
-                        padding:15px;
-                        border-radius:15px;
-                        background:rgba(34,211,238,.07);
-                        border:1px solid rgba(34,211,238,.14);
-                    ">
-                        <div style="
-                            color:#67e8f9;
-                            font-size:11px;
-                            text-transform:uppercase;
-                            margin-bottom:5px;
-                        ">
-                            Credits
-                        </div>
-
-                        <strong id="profileCreditsValue" style="font-size:15px;">Loading…</strong>
-                    </div>
-
-                </div>
-
-                <div style="
-                    padding:15px;
-                    border-radius:15px;
-                    background:rgba(255,255,255,.045);
-                    border:1px solid rgba(255,255,255,.06);
-                ">
-                    <div style="
-                        color:#8b92a7;
-                        font-size:11px;
-                        text-transform:uppercase;
-                        letter-spacing:.8px;
-                        margin-bottom:5px;
-                    ">
-                        Member Since
-                    </div>
-
-                    <strong style="font-size:14px;">
-                        ${escapeHtml(created)}
-                    </strong>
-                </div>
-
+            <dl class="jvp-rows">
+                <div class="jvp-row"><dt>Current plan</dt><dd><span id="profilePlanValue" class="jvp-plan-badge">Loading…</span></dd></div>
+                <div class="jvp-row"><dt>Credits</dt><dd class="jvp-credits"><svg class="jvp-bolt" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="jvpBoltGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient></defs><path fill="url(#jvpBoltGrad)" d="M13.2 2 4.6 13.4h6.1L9.4 22l8.7-11.6h-6.2L13.2 2z"/></svg><span id="profileCreditsValue">Loading…</span></dd></div>
+                <div class="jvp-row"><dt>Member since</dt><dd>${escapeHtml(created)}</dd></div>
+                ${userTimezone ? `<div class="jvp-row"><dt>Timezone</dt><dd>${escapeHtml(userTimezone.replace('_', ' '))}</dd></div>` : ''}
+            </dl>
+            <div class="jvp-actions">
+                <button id="profileEditButton" type="button" class="jvp-primary">Edit profile</button>
+                <button id="profileManageButton" type="button" class="jvp-secondary" hidden>Manage plan</button>
+                <button id="profileLogoutButton" type="button" class="jvp-signout">Sign out</button>
             </div>
-
-            <!-- Edit Profile Button -->
-            <button
-                id="profileEditButton"
-                type="button"
-                style="
-                    width:100%;
-                    margin-top:18px;
-                    padding:13px 16px;
-                    border:0;
-                    border-radius:13px;
-                    background:linear-gradient(135deg,#8b5cf6,#06b6d4);
-                    color:#fff;
-                    font-weight:800;
-                    font-size:14px;
-                    cursor:pointer;
-                    box-shadow:0 12px 30px rgba(99,102,241,.22);
-                "
-            >
-                ✦ Edit Profile
-            </button>
-
-        </div>
+        </section>
     `;
 
-    backdrop.style.display = 'flex';
+    showAccountOverlay(backdrop, 'profile');
+    backdrop.querySelector('#profileClose')?.focus({ preventScroll: true });
 
     const profileCreditsValue = backdrop.querySelector('#profileCreditsValue');
     const profilePlanValue = backdrop.querySelector('#profilePlanValue');
@@ -3625,9 +3596,9 @@ function openProfileView(user) {
                 profilePlanValue.textContent = resolvedLabel;
                 try { localStorage.setItem('jevexa_persisted_plan', rawPlan); } catch (_) {}
                 const tierBadge = backdrop.querySelector('#profileTierBadge');
-                if (tierBadge) {
-                    tierBadge.textContent = rawPlan === 'free' ? '✦ Free Plan' : `✦ ${resolvedLabel} Plan`;
-                }
+                if (tierBadge) tierBadge.textContent = `${resolvedLabel} plan`;
+                const manageButton = backdrop.querySelector('#profileManageButton');
+                if (manageButton && rawPlan !== 'free') manageButton.hidden = false;
             }
         }).catch(error => {
             console.error('Profile account summary error:', error);
@@ -3636,15 +3607,32 @@ function openProfileView(user) {
         });
     }
 
-    // Close profile
     window.JEVEXA_SAFE_INTERACTION.bind(backdrop.querySelector('#profileClose'), 'click', () => {
-        backdrop.style.display = 'none';
+        closeAccountOverlay(backdrop);
     });
-
-    // Edit Profile
     window.JEVEXA_SAFE_INTERACTION.bind(backdrop.querySelector('#profileEditButton'), 'click', () => {
-        backdrop.style.display = 'none';
-        openSettingsView(user);
+        const card = backdrop.querySelector('.jvp-card');
+        if (!card) { openSettingsView(user); return; }
+        card.classList.add('jvp-card-edit');
+        card.innerHTML = `
+            <div class="jvp-head">
+                <div><p class="jvp-eyebrow">JEVEXA account</p><h3 id="profileTitle">Edit profile</h3></div>
+                <button id="profileClose" type="button" class="jvp-close" aria-label="Close profile">&times;</button>
+            </div>
+            ${profileEditorHtml(user, { showCancel: true })}`;
+        card.querySelector('#profileClose')?.addEventListener('click', () => closeAccountOverlay(backdrop));
+        bindProfileEditor(card, user, {
+            onSaved: updatedUser => openProfileView(updatedUser),
+            onCancel: () => openProfileView(user)
+        });
+        card.querySelector('#profileDpChange')?.focus({ preventScroll: true });
+    });
+    window.JEVEXA_SAFE_INTERACTION.bind(backdrop.querySelector('#profileManageButton'), 'click', async () => {
+        await openPolarBillingPortal();
+    });
+    window.JEVEXA_SAFE_INTERACTION.bind(backdrop.querySelector('#profileLogoutButton'), 'click', async () => {
+        closeAccountOverlay(backdrop);
+        await logoutUser({ scope: 'local' });
     });
 }
 
@@ -3657,27 +3645,31 @@ function openSettingsView(user) {
     const backdrop = ensureAccountOverlay();
     let name = getUserName(user);
     const email = user.email || '';
+    const navIcon = paths => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
     const sections = [
-        ['account', 'fa-id-card', 'Account', 'Profile details'],
-        ['personalization', 'fa-wand-magic-sparkles', 'Personalization & AI', 'Instructions, language & tone'],
-        ['security', 'fa-lock', 'Security', 'Password and sessions'],
-        ['appearance', 'fa-palette', 'Appearance', 'Theme, motion & layout'],
-        ['credits', 'fa-bolt', 'Credits & Usage', 'Balance and transactions'],
-        ['support', 'fa-envelope', 'Help & Support', 'Contact JEVEXA']
+        ['account', navIcon('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.4 3.6-5 7-5s6.2 1.6 7 5"/>'), 'Account'],
+        ['personalization', navIcon('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), 'Personalization & AI'],
+        ['security', navIcon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), 'Security'],
+        ['appearance', navIcon('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/>'), 'Appearance'],
+        ['credits', navIcon('<path d="M13.2 2.5 5 13.2h5.6L9.3 21.5 18 10.4h-5.7L13.2 2.5z"/>'), 'Credits & Usage'],
+        ['support', navIcon('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.3 2.3c-.7.3-.9.9-.9 1.7"/><path d="M12 17h.01"/>'), 'Help & Support']
     ];
 
-    backdrop.style.display = 'flex';
+    showAccountOverlay(backdrop, 'settings');
     backdrop.innerHTML = `
       <section id="settingsPanel" class="flagship-settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <aside>
-          <div class="settings-brand"><span>JEVEXA</span><strong>Settings</strong></div>
+          <div class="settings-brand"><strong>Settings</strong></div>
           <nav id="settingsNav" aria-label="Settings sections">
-            ${sections.map(([id, icon, title, desc], i) => `
+            ${sections.map(([id, icon, title], i) => `
               <button type="button" class="jevexa-settings-nav ${i === 0 ? 'active' : ''}" data-settings-section="${id}" aria-current="${i === 0 ? 'page' : 'false'}">
-                <span class="settings-nav-icon"><i class="fas ${icon}" aria-hidden="true"></i></span><span><strong>${title}</strong><small>${desc}</small></span>
+                <span class="settings-nav-icon">${icon}</span><span class="settings-nav-label">${title}</span>
               </button>`).join('')}
           </nav>
-          <button type="button" class="settings-logout-btn" data-settings-action="logout">Log out</button>
+          <div class="settings-nav-footer">
+            <span class="settings-nav-avatar" aria-hidden="true">${avatarInnerHtml(user)}</span>
+            <span class="settings-nav-user"><strong id="settingsNavName">${escapeHtml(name)}</strong><small id="settingsNavPlan">${escapeHtml((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { return labels[String(localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase()] || 'Free'; } catch (_) { return 'Free'; } })())} plan</small></span>
+          </div>
         </aside>
         <main>
           <header class="settings-topbar">
@@ -3694,7 +3686,7 @@ function openSettingsView(user) {
     const stored = (key, fallback='') => localStorage.getItem(userKey + key) ?? fallback;
     const escape = value => escapeHtml(String(value ?? ''));
     const card = (title, description, body, extraClass = '') => `
-      <section class="settings-card${extraClass ? ' ' + extraClass : ''}"><div class="settings-card-heading"><h3>${title}</h3><p>${description}</p></div>${body}</section>`;
+      <section class="settings-card settings-section${extraClass ? ' ' + extraClass : ''}"><div class="settings-card-heading"><h3>${title}</h3><p>${description}</p></div>${body}</section>`;
     const action = (label, actionName, secondary=false) => `<button type="button" class="${secondary ? 'settings-secondary-btn' : 'settings-action-btn'}" data-settings-action="${actionName}">${label}</button>`;
 
     async function loadCredits() {
@@ -3720,7 +3712,21 @@ function openSettingsView(user) {
       allowanceNode.textContent = data.monthly_allowance == null ? '—' : window.JEVEXA_FORMAT_CREDITS(data.monthly_allowance);
       const planNode = content.querySelector('#settingsPlanName');
       if (planNode && typeof data.plan === 'string' && /^[a-z][a-z0-9 _-]{0,24}$/i.test(data.plan.trim())) {
-        planNode.textContent = data.plan.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+        const rawPlan = data.plan.trim().toLowerCase();
+        const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
+        planNode.textContent = labels[rawPlan] || rawPlan.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+        try { localStorage.setItem('jevexa_persisted_plan', rawPlan); } catch (_) {}
+        const navPlan = panel.querySelector('#settingsNavPlan');
+        if (navPlan) navPlan.textContent = `${planNode.textContent} plan`;
+        const actionsNode = content.querySelector('#settingsCreditActions');
+        if (actionsNode) {
+          const nextPlan = { free: 'lite', lite: 'pro', starter: 'pro', pro: 'max', max: 'ultra', business: 'ultra' }[rawPlan];
+          const upgrade = nextPlan
+            ? `<a class="settings-action-btn" href="/checkout?plan=${nextPlan}&cycle=monthly">Upgrade to ${nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)} — $${({lite:5,pro:15,max:29,ultra:49})[nextPlan]}/mo</a>`
+            : `<a class="settings-action-btn" href="/checkout?pack=standard">Top up with Boost</a>`;
+          actionsNode.innerHTML = action('Refresh balance','refresh-credits',true) + upgrade
+            + (rawPlan === 'free' ? '' : action('Manage Subscription','manage-billing',false));
+        }
       }
       statusNode.textContent = walletBreakdown(data);
       const headerCount = document.getElementById('creditsCount');
@@ -3737,20 +3743,42 @@ function openSettingsView(user) {
       });
       const titles = {account:'Account',personalization:'Personalization & AI',security:'Security',appearance:'Appearance',credits:'Credits & Usage',support:'Help & Support'};
       panel.querySelector('#settingsTitle').textContent = titles[section] || 'Settings';
+      const pane = panel.querySelector(':scope > main');
+      if (pane) pane.scrollTop = 0;
 
       if (section === 'account') {
         content.innerHTML = `
-          ${card('Profile information','Update the name shown on your JEVEXA account.',`
-            <form id="settingsProfileForm" class="settings-form">
-              <label>Full name<input id="settingsFullName" name="full_name" value="${escape(name)}" minlength="2" maxlength="80" required autocomplete="name"></label>
-              <label>Email address<input value="${escape(email)}" readonly disabled></label>
-              <button class="settings-action-btn" type="submit">Save profile</button>
-            </form>
-            <p class="settings-muted">Your email is managed by your sign-in provider.</p>`)}
+          ${card('Profile information','DP, name and profile details shown on your JEVEXA account.', profileEditorHtml(user))}
           ${card('Account status','Your account identity and session.',`
-            <div class="settings-info-row"><span>Account</span><strong>Active session</strong></div>
+            <div class="settings-info-row"><span>Account</span><strong id="settingsSessionStatus">Checking session…</strong></div>
+            <div class="settings-info-row"><span>Current plan</span><span class="settings-plan-badge" id="settingsAccountPlan">${escape((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { return labels[String(localStorage.getItem('jevexa_persisted_plan') || 'free').toLowerCase()] || 'Free'; } catch (_) { return 'Free'; } })())}</span></div>
             <div class="settings-info-row"><span>Member since</span><strong>${escape(user.created_at ? new Date(user.created_at).toLocaleDateString() : '—')}</strong></div>
             ${action('Log out of this device','logout',true)}`)}`;
+        supabaseClient?.auth?.getSession?.().then(({ data }) => {
+          const node = content.querySelector('#settingsSessionStatus');
+          if (node) node.textContent = data?.session ? 'Active session' : 'Session expired — sign in again';
+        }).catch(() => {
+          const node = content.querySelector('#settingsSessionStatus');
+          if (node) node.textContent = 'Session status unavailable';
+        });
+        bindProfileEditor(content, user, {
+          onSaved: updatedUser => {
+            name = getUserName(updatedUser);
+            const navName = panel.querySelector('#settingsNavName');
+            if (navName) navName.textContent = name;
+            const navAvatar = panel.querySelector('.settings-nav-avatar');
+            if (navAvatar) navAvatar.innerHTML = avatarInnerHtml(updatedUser);
+          }
+        });
+        readCreditWallet(user.id).then(({ data }) => {
+          const node = content.querySelector('#settingsAccountPlan');
+          if (!node || !data?.plan) return;
+          const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
+          node.textContent = labels[String(data.plan).trim().toLowerCase()] || 'Free';
+          const navPlan = panel.querySelector('#settingsNavPlan');
+          if (navPlan) navPlan.textContent = `${node.textContent} plan`;
+          try { localStorage.setItem('jevexa_persisted_plan', String(data.plan).trim().toLowerCase()); } catch (_) {}
+        }).catch(() => {});
       } else if (section === 'personalization') {
         const chatCustom = (() => {
           try {
@@ -3775,16 +3803,27 @@ function openSettingsView(user) {
               <button class="settings-action-btn" type="submit">Save personalization</button>
             </form>`)}
           ${card('Memory','Saved memories Jevexa can use in chat. Manage them in the full chat settings.',`
-            <div class="settings-info-row"><span>Saved memories</span><strong>${memories.length}</strong></div>
-            <div style="margin-top:14px;"><button type="button" class="settings-secondary-btn" id="openChatbotSettingsModalBtn">Open chat settings &amp; memory</button></div>`)}`;
+            <div class="settings-info-row"><span>Saved memories</span><strong>${memories.filter(m => m && (m.text || m.content) && m.enabled !== false).length}</strong></div>
+            <div class="settings-inline-actions"><button type="button" class="settings-secondary-btn" id="openChatbotSettingsModalBtn">Open chat settings &amp; memory</button></div>`)}`;
         const openChatModalBtn = content.querySelector('#openChatbotSettingsModalBtn');
         if (openChatModalBtn) {
           window.JEVEXA_SAFE_INTERACTION.bind(openChatModalBtn, 'click', async () => {
-            if (!('openExactServiceWorkspace' in window) || typeof window.openExactServiceWorkspace !== 'function') return;
-            backdrop.style.display = 'none';
-            window.openExactServiceWorkspace('chatbot', true);
-            await window.JEVEXA_LOAD_CHAT_ASSETS();
-            document.getElementById('chatOpenCustomizationBtn')?.click();
+            try {
+              const loaded = await window.JEVEXA_LOAD_CHAT_ASSETS();
+              if (!loaded || typeof window.openExactServiceWorkspace !== 'function') throw new Error('chat unavailable');
+              closeAccountOverlay(backdrop);
+              window.openExactServiceWorkspace('chatbot', true);
+              let opened = false;
+              for (let attempt = 0; attempt < 12 && !opened; attempt++) {
+                await new Promise(resolve => setTimeout(resolve, 180));
+                document.getElementById('chatOpenCustomizationBtn')?.click();
+                const modal = document.getElementById('chatCustomizationModal');
+                opened = Boolean(modal && (modal.classList.contains('open') || modal.style.display === 'flex' || modal.style.display === 'block'));
+              }
+              if (!opened) showToast('Chat is open — tap Settings in the chat sidebar for memory options.');
+            } catch (_) {
+              showToast('Chat settings could not be opened. Please open AI Chat and try again.');
+            }
           });
         }
       } else if (section === 'security') {
@@ -3822,17 +3861,17 @@ function openSettingsView(user) {
         })();
         content.innerHTML = `
           ${card('Credit balance','Live values are loaded from your Supabase account.',`
-            <div class="settings-stats"><div><small>Current balance</small><strong id="settingsBalance">…</strong></div><div><small>Monthly allowance</small><strong id="settingsAllowance">…</strong></div></div>
+            <div class="settings-stats"><div><small>Current balance</small><strong class="settings-balance-value"><svg class="jvp-bolt" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="jvsBoltGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient></defs><path fill="url(#jvsBoltGrad)" d="M13.2 2 4.6 13.4h6.1L9.4 22l8.7-11.6h-6.2L13.2 2z"/></svg><span id="settingsBalance">…</span></strong></div><div><small>Monthly allowance</small><strong id="settingsAllowance">…</strong></div></div>
             <p class="jv-wallet-plan settings-muted">Current plan: <strong id="settingsPlanName">${escape(persistedPlan || 'Free')}</strong></p>
             <p id="settingsCreditStatus" class="settings-muted">Loading credit balance…</p>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">${action('Refresh balance','refresh-credits',true)}${(() => {
+            <div class="settings-inline-actions" id="settingsCreditActions">${action('Refresh balance','refresh-credits',true)}${(() => {
               const rawPlan = String(persistedPlan || 'Free').toLowerCase();
               const nextPlan = { free: 'lite', lite: 'pro', starter: 'pro', pro: 'max', max: 'ultra', business: 'ultra' }[rawPlan];
-              const upgrade = nextPlan ? `<a class="settings-action-btn" href="/checkout?plan=${nextPlan}&cycle=monthly" style="text-decoration:none;display:inline-flex;align-items:center;">Upgrade to ${nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)} — $${({lite:5,pro:15,max:29,ultra:49})[nextPlan] || ''}/mo</a>` : `<a class="settings-action-btn" href="/checkout?pack=standard" style="text-decoration:none;display:inline-flex;align-items:center;">Top up with Boost</a>`;
+              const upgrade = nextPlan ? `<a class="settings-action-btn" href="/checkout?plan=${nextPlan}&cycle=monthly" >Upgrade to ${nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)} — $${({lite:5,pro:15,max:29,ultra:49})[nextPlan] || ''}/mo</a>` : `<a class="settings-action-btn" href="/checkout?pack=standard" >Top up with Boost</a>`;
               const manage = rawPlan === 'free' ? '' : action('Manage Subscription','manage-billing',false);
               return upgrade + manage;
             })()}</div>`,'jv-wallet-card')}
-          ${card('Boost top-ups','One-time credit packs that never expire while your account is active.',`<a class="settings-secondary-btn" href="/pricing#boost" style="text-decoration:none;display:inline-flex;align-items:center;">See Boost packs</a>`)}
+          ${card('Boost top-ups','One-time credit packs that never expire while your account is active.',`<a class="settings-secondary-btn" href="/pricing#boost" >See Boost packs</a>`)}
           ${card('Recent transactions','Latest credit activity recorded for your account.',`<div id="settingsTransactions"><p class="settings-muted">Loading transactions…</p></div>${action('Refresh transactions','refresh-transactions',true)}`)}`;
         loadCredits();
         if (window.JEVEXA_CREDITS?.refreshHistory) {
@@ -3857,10 +3896,10 @@ function openSettingsView(user) {
       const button = event.target.closest('button');
       if (!button) return;
       if (button.matches('[data-settings-section]')) { render(button.dataset.settingsSection); return; }
-      if (button.id === 'settingsClose') { backdrop.style.display = 'none'; return; }
+      if (button.id === 'settingsClose') { closeAccountOverlay(backdrop); return; }
       const actionName = button.dataset.settingsAction;
       if (!actionName) return;
-      if (actionName === 'logout') { await logoutUser({ scope: 'local' }); backdrop.style.display = 'none'; return; }
+      if (actionName === 'logout') { closeAccountOverlay(backdrop); await logoutUser({ scope: 'local' }); return; }
       if (actionName === 'logout-all') {
         const confirmed = await window.JEVEXA_CONFIRM({
           title: 'Sign out all devices?',
@@ -3893,16 +3932,25 @@ function openSettingsView(user) {
         return;
       }
       if (actionName === 'reset-preferences') {
+        const confirmationsOn = localStorage.getItem(userKey + 'confirmations') !== 'false';
         ['compact','confirmations','reduce_motion','theme'].forEach(key => localStorage.removeItem(userKey + key));
+        try {
+          const key = `jevexa_${user.id}_chat_settings`;
+          const existing = JSON.parse(localStorage.getItem(key) || '{}');
+          localStorage.setItem(key, JSON.stringify({ ...existing, reducedMotion: false }));
+          window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+        } catch (_) {}
+        window.dispatchEvent(new Event('jevexa-motion-change'));
         localStorage.removeItem('jevexaTheme');
         document.documentElement.setAttribute('data-jevexa-theme', 'dark');
         document.documentElement.classList.remove('jevexa-reduce-motion','jevexa-compact');
         render('appearance');
-        showToast('Preferences reset.');
+        if (confirmationsOn) showToast('Preferences reset.');
         return;
       }
       if (actionName === 'download-data') {
-        const payload = { account: { id: user.id, email, name: getUserName(user), created_at: user.created_at }, preferences: Object.fromEntries(Object.keys(localStorage).filter(key => key.startsWith(userKey)).map(key => [key.slice(userKey.length), localStorage.getItem(key)])), exported_at: new Date().toISOString() };
+        const prefKeys = ['theme','reduce_motion','compact','confirmations','chat_settings'];
+        const payload = { account: { id: user.id, email, name: getUserName(currentUser || user), username: currentUser?.user_metadata?.username || '', bio: currentUser?.user_metadata?.bio || '', created_at: user.created_at }, preferences: Object.fromEntries(prefKeys.filter(key => localStorage.getItem(userKey + key) !== null).map(key => [key, localStorage.getItem(userKey + key)])), exported_at: new Date().toISOString() };
         const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'}));
         const a = document.createElement('a'); a.href = url; a.download = 'jevexa-account-data.json'; a.click(); URL.revokeObjectURL(url);
         showToast('Account summary downloaded.');
@@ -3911,21 +3959,6 @@ function openSettingsView(user) {
 
     panel.addEventListener('submit', async event => {
       event.preventDefault();
-      if (event.target.id === 'settingsProfileForm') {
-        const input = panel.querySelector('#settingsFullName');
-        const cleanName = input.value.trim();
-        if (cleanName.length < 2) { showToast('Enter a name with at least 2 characters.'); return; }
-        const submit = event.target.querySelector('[type="submit"]'); submit.disabled = true; submit.textContent = 'Saving…';
-        const { data, error } = await supabaseClient.auth.updateUser({ data: { full_name: cleanName, name: cleanName } });
-        submit.disabled = false; submit.textContent = 'Save profile';
-        if (error) { console.error(error); showToast('Profile could not be saved.'); return; }
-        currentUser = data.user || currentUser;
-        name = cleanName;
-        renderUserAccount(currentUser);
-        showToast('Profile saved.');
-        render('account');
-        return;
-      }
       if (event.target.id === 'settingsPersonalizationForm') {
         const key = `jevexa_${user.id}_chat_settings`;
         let existing = {};
@@ -3940,7 +3973,14 @@ function openSettingsView(user) {
         };
         try {
           localStorage.setItem(key, JSON.stringify(updated));
-          showToast('Personalization saved.');
+          window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+          if (currentUser && currentUser.user_metadata?.language !== updated.language) {
+            supabaseClient?.auth?.updateUser({ data: { ...(currentUser.user_metadata || {}), language: updated.language } })
+              .then(({ data }) => { if (data?.user) currentUser = data.user; }).catch(() => {});
+          }
+          const submit = event.target.querySelector('[type="submit"]');
+          if (submit) { submit.textContent = 'Saved'; setTimeout(() => { submit.textContent = 'Save personalization'; }, 1600); }
+          if (localStorage.getItem(userKey + 'confirmations') !== 'false') showToast('Personalization saved.');
         } catch (_) {
           showToast('Personalization could not be saved in this browser.');
         }
@@ -3955,7 +3995,9 @@ function openSettingsView(user) {
         const { error } = await supabaseClient.auth.updateUser({ password });
         submit.disabled = false; submit.textContent = 'Update password';
         if (error) { console.error(error); showToast('Password could not be updated.'); return; }
-        event.target.reset(); showToast('Password updated successfully.');
+        event.target.reset(); submit.textContent = 'Password updated';
+        setTimeout(() => { submit.textContent = 'Update password'; }, 1600);
+        showToast('Password updated successfully.');
         return;
       }
       if (event.target.id === 'settingsSupportForm') {
@@ -3974,6 +4016,13 @@ function openSettingsView(user) {
       if (target.id === 'settingsReduceMotion') {
         localStorage.setItem(userKey + 'reduce_motion', String(target.checked));
         document.documentElement.classList.toggle('jevexa-reduce-motion', target.checked);
+        window.dispatchEvent(new Event('jevexa-motion-change'));
+        try {
+          const key = `jevexa_${user.id}_chat_settings`;
+          const existing = JSON.parse(localStorage.getItem(key) || '{}');
+          localStorage.setItem(key, JSON.stringify({ ...existing, reducedMotion: target.checked }));
+          window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+        } catch (_) {}
       } else if (target.id === 'settingsCompact') {
         localStorage.setItem(userKey + 'compact', String(target.checked));
         document.documentElement.classList.toggle('jevexa-compact', target.checked);
@@ -3986,11 +4035,12 @@ function openSettingsView(user) {
     });
 
     render('account');
+    panel.querySelector('#settingsClose')?.focus({ preventScroll: true });
     if (!backdrop._escBound) {
         backdrop._escBound = true;
         document.addEventListener('keydown', function (event) {
             if (event.key === 'Escape' && backdrop.style.display === 'flex') {
-                backdrop.style.display = 'none';
+                closeAccountOverlay(backdrop);
             }
         });
     }
@@ -4496,11 +4546,14 @@ async function updateCreditsHeader(user, revision = authStateRevision) {
         if (data.plan) {
             const cleanPlan = String(data.plan).toLowerCase().trim();
             localStorage.setItem('jevexa_persisted_plan', cleanPlan);
+            // Badge + Plan row always read the same current-plan source
+            // (live wallet plan), so upgrade/downgrade/cancel shows here.
+            const planLabels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
+            const currentPlanLabel = planLabels[cleanPlan] || 'Free';
             const tierBadge = document.getElementById('profileTierBadge');
-            if (tierBadge) {
-                const planLabels = { free: '✦ Free Plan', lite: '✦ Lite Plan', starter: '✦ Lite Plan', pro: '✦ Pro Plan', max: '✦ Max Plan', business: '✦ Max Plan', ultra: '✦ Ultra Plan' };
-                tierBadge.textContent = planLabels[cleanPlan] || '✦ Free Plan';
-            }
+            if (tierBadge) tierBadge.textContent = `${currentPlanLabel} plan`;
+            const planValue = document.getElementById('profilePlanValue');
+            if (planValue) planValue.textContent = currentPlanLabel;
         }
     } catch (_) {}
     window.JEVEXA_SYNC_WORKSPACE_CREDITS?.();
@@ -5991,7 +6044,9 @@ const JEVEXA_PLANS = {
             item.classList.toggle('active', item.dataset.themeChoice === theme);
         });
         if (currentUser) localStorage.setItem(`jevexa_${currentUser.id}_theme`, theme);
-        toast(`${theme.charAt(0).toUpperCase() + theme.slice(1)} theme applied.`);
+        if (!currentUser || localStorage.getItem(`jevexa_${currentUser.id}_confirmations`) !== 'false') {
+            toast(`${theme.charAt(0).toUpperCase() + theme.slice(1)} theme applied.`);
+        }
     }
 
     window.JEVEXA_SAFE_INTERACTION.bind(document, 'click', async event => {
@@ -6166,20 +6221,210 @@ const JEVEXA_PLANS = {
     };
 })();
 
-/* Settings-only styling: responsive, restrained and accessible. */
+/* Profile + Settings only: clean, compact, calm neutral + premium
+   accent layer (r100 V3, owner 2026-12-28: "zyada premium, thoda rang
+   aur shine"). Blue-to-violet gradient ONLY on small accents (avatar
+   ring, plan badge, primary button, selected nav, bolt), soft shine
+   and ambient glow; no big gradient blocks, no glass, no
+   cards-in-cards. Rest of the site is untouched. */
 (function () {
     if (document.getElementById('jevexaSettingsStyle')) return;
     const style = document.createElement('style');
     style.id = 'jevexaSettingsStyle';
     style.textContent = `
-      #settingsPanel{position:relative;width:min(1040px,calc(100% - 24px));height:min(740px,90vh);display:flex;overflow:hidden;border:1px solid rgba(139,92,246,.28);border-radius:22px;background:radial-gradient(circle at top right,rgba(139,92,246,.12),transparent 35%),var(--bg-2,#0a0a1a);color:var(--text,#f0f0ff);box-shadow:0 30px 100px rgba(0,0,0,.55)}
-      #settingsPanel>aside{width:260px;flex-shrink:0;padding:22px 14px;border-right:1px solid var(--border,rgba(255,255,255,.1));display:flex;flex-direction:column;overflow-y:auto}
-      #settingsPanel .settings-brand{display:grid;gap:4px;padding:4px 10px 20px}.settings-brand span,.settings-eyebrow{font-size:10px;letter-spacing:1.5px;font-weight:800;color:var(--primary-light,#a78bfa)}.settings-brand strong{font-size:21px}.settings-brand small,.jevexa-settings-nav small{font-size:11px;color:var(--text-muted,#a0a0c0)}
-      #settingsPanel #settingsNav{display:grid;gap:5px}.jevexa-settings-nav{display:flex;align-items:center;gap:11px;width:100%;padding:11px 10px;text-align:left;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--text-muted,#a0a0c0);cursor:pointer}.jevexa-settings-nav.active{background:rgba(139,92,246,.14);border-color:var(--border,rgba(139,92,246,.25));color:var(--text,#fff)}.jevexa-settings-nav>span:last-child{display:grid;gap:3px}.jevexa-settings-nav strong{font-size:13px}.settings-nav-icon{font-size:18px;width:25px;text-align:center}.settings-logout-btn{margin-top:22px;padding:11px;border-radius:11px;border:1px solid rgba(248,113,113,.25);background:rgba(248,113,113,.06);color:#fca5a5;cursor:pointer}
-      #settingsPanel>main{flex:1;min-width:0;overflow-y:auto;padding:26px}.settings-topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}.settings-topbar h2{font-size:26px;margin:5px 0 0}.settings-close{width:42px;height:42px;min-width:42px;min-height:42px;display:inline-flex;align-items:center;justify-content:center;border-radius:11px;border:1px solid var(--border,rgba(255,255,255,.12));background:rgba(255,255,255,.04);color:inherit;font-size:24px;cursor:pointer}
-      .settings-card{padding:20px;margin-bottom:15px;border:1px solid var(--border,rgba(139,92,246,.2));border-radius:16px;background:rgba(255,255,255,.025)}.settings-card-heading h3{font-size:15px;margin:0 0 4px}.settings-card-heading p,.settings-muted{font-size:12px;line-height:1.6;color:var(--text-muted,#a0a0c0);margin:0 0 16px}.settings-form{display:grid;gap:13px}.settings-form label{display:grid;gap:7px;font-size:12px;color:var(--text-muted,#a0a0c0)}#settingsPanel input:not([type=checkbox]),#settingsPanel select,#settingsPanel textarea{width:100%;padding:11px 12px;border:1px solid var(--border,rgba(139,92,246,.25));border-radius:10px;background:rgba(0,0,0,.15);color:var(--text,#f0f0ff);outline:none}#settingsPanel select option{background-color:#0d111e;color:#f1f5f9}#settingsPanel input:focus,#settingsPanel select:focus,#settingsPanel textarea:focus{border-color:var(--primary,#8b5cf6)}#settingsPanel input:disabled{opacity:.65}.settings-action-btn,.settings-secondary-btn{padding:10px 13px;border-radius:10px;border:1px solid rgba(139,92,246,.35);background:rgba(139,92,246,.16);color:inherit;font-size:12px;font-weight:700;cursor:pointer}.settings-secondary-btn{background:transparent;border-color:var(--border,rgba(255,255,255,.15))}.settings-action-btn:disabled{opacity:.6;cursor:wait}.settings-info-row,.settings-transaction{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:12px}.settings-info-row:last-child,.settings-transaction:last-child{border-bottom:0}.settings-info-row span,.settings-transaction small{color:var(--text-muted,#a0a0c0)}.settings-choice-grid{display:flex;gap:8px;flex-wrap:wrap}.settings-choice{padding:10px 13px;border:1px solid var(--border,rgba(255,255,255,.15));border-radius:10px;background:transparent;color:inherit;cursor:pointer}.settings-choice.active{background:rgba(139,92,246,.18);border-color:var(--primary,#8b5cf6)}.settings-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)}.settings-toggle-row:last-of-type{border-bottom:0}.settings-toggle-row span{display:grid;gap:3px}.settings-toggle-row strong{font-size:13px}.settings-toggle-row small{font-size:11px;color:var(--text-muted,#a0a0c0)}.settings-toggle-row input{width:18px;height:18px;accent-color:var(--primary,#8b5cf6)}.settings-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.settings-stats>div{padding:13px;border-radius:12px;background:rgba(139,92,246,.08);display:grid;gap:7px}.settings-stats small{font-size:11px;color:var(--text-muted,#a0a0c0)}.settings-stats strong{font-size:21px;overflow-wrap:anywhere}.settings-transaction>span{display:grid;gap:4px}.settings-transaction strong{font-size:12px}.settings-transaction b{font-size:13px}
-      html.jevexa-reduce-motion *,html.jevexa-reduce-motion *::before,html.jevexa-reduce-motion *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}html.jevexa-compact .settings-card{padding:14px}html.jevexa-compact #settingsPanel>main{padding:20px}
-      @media(max-width:700px){#settingsPanel{width:100%;height:100dvh;max-height:100dvh;border-radius:0;flex-direction:column}#settingsPanel>aside{width:100%;max-height:220px;padding:12px;border-right:0;border-bottom:1px solid var(--border,rgba(255,255,255,.1))}#settingsPanel .settings-brand{padding:3px 6px 10px}.settings-brand strong{font-size:17px}#settingsPanel #settingsNav{display:flex;overflow-x:auto;padding-bottom:4px}.jevexa-settings-nav{min-width:150px;padding:8px}.settings-logout-btn{position:absolute;right:64px;top:12px;z-index:2;margin:0;padding:8px 12px;min-height:40px}#settingsPanel>main{padding:17px}.settings-stats{grid-template-columns:1fr}.settings-topbar h2{font-size:22px}}
+      /* ---------- Profile ---------- */
+      .jvp-card{width:min(440px,100%);max-height:calc(100dvh - 40px);overflow-y:auto;box-sizing:border-box;background:radial-gradient(440px 210px at 12% -12%,rgba(99,102,241,.2),transparent 62%),radial-gradient(380px 190px at 105% -4%,rgba(56,189,248,.13),transparent 58%),#212121;border:1px solid rgba(148,163,255,.2);border-radius:18px;padding:20px 22px 22px;color:#ECECEC;font-size:14px;box-shadow:0 24px 64px rgba(0,0,0,.55),0 18px 52px -20px rgba(99,102,241,.45),inset 0 1px 0 rgba(255,255,255,.09)}
+      .jvp-eyebrow{margin:0 0 3px;font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;background:linear-gradient(90deg,#7DD3FC,#A5B4FC);-webkit-background-clip:text;background-clip:text;color:transparent}
+      .jvp-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+      .jvp-head h3{margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em}
+      .jvp-close{width:42px;height:42px;min-width:42px;min-height:42px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:#A3A3A3;font-size:20px;line-height:1;cursor:pointer}
+      .jvp-close:hover{background:rgba(99,102,241,.16);color:#ECECEC}
+      .jvp-identity{display:flex;align-items:center;gap:14px;margin:16px 0 2px;min-width:0}
+      .jvp-avatar{position:relative;width:56px;height:56px;flex:0 0 auto;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:2px solid transparent;background:linear-gradient(150deg,#26304A,#2B2440) padding-box,linear-gradient(135deg,#38BDF8,#6366F1 55%,#8B5CF6) border-box;color:#DBEAFE;font-size:20px;font-weight:650;box-shadow:0 8px 24px -6px rgba(99,102,241,.55),inset 0 1px 0 rgba(255,255,255,.18)}
+      .jvp-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+      .jvp-identity-text{min-width:0}
+      .jvp-name{margin:0;font-size:16px;font-weight:650;overflow-wrap:anywhere}
+      .jvp-email{margin:2px 0 0;font-size:13px;color:#A3A3A3;overflow-wrap:anywhere}
+      .jvp-badge,.jvp-plan-badge,.settings-plan-badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;border:1px solid rgba(129,140,248,.5);background:linear-gradient(90deg,rgba(56,189,248,.2),rgba(139,92,246,.22));color:#C7D2FE;font-size:12px;font-weight:650;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px -6px rgba(99,102,241,.6)}
+      .jvp-badge{margin-top:7px}
+      .jvp-rows{margin:12px 0 0;border-top:1px solid rgba(255,255,255,.08)}
+      .jvp-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+      .jvp-row dt{color:#A3A3A3;font-size:13px;flex:0 0 auto}
+      .jvp-row dd{margin:0;font-size:13.5px;font-weight:550;text-align:right;overflow-wrap:anywhere;min-width:0}
+      .jvp-credits{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+      .jvp-bolt{width:14px;height:14px;flex:0 0 auto;fill:#38BDF8;filter:drop-shadow(0 0 5px rgba(56,189,248,.65))}
+      .jvp-actions{display:flex;align-items:center;gap:10px;margin-top:20px;flex-wrap:wrap}
+      .jvp-primary,.jvp-secondary{height:38px;padding:0 16px;border-radius:11px;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,background .18s ease,border-color .18s ease}
+      .jvp-primary{flex:1 1 auto;border:0;color:#FFFFFF;background:linear-gradient(115deg,rgba(255,255,255,.28),rgba(255,255,255,0) 42%),linear-gradient(95deg,#0EA5E9,#6366F1 55%,#8B5CF6);box-shadow:0 10px 26px -10px rgba(99,102,241,.85),inset 0 1px 0 rgba(255,255,255,.35)}
+      .jvp-primary:hover{transform:translateY(-1px);box-shadow:0 14px 32px -10px rgba(99,102,241,.95),inset 0 1px 0 rgba(255,255,255,.4);filter:brightness(1.06)}
+      .jvp-secondary{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.03);color:#ECECEC}
+      .jvp-secondary:hover{background:rgba(99,102,241,.13);border-color:rgba(129,140,248,.5);transform:translateY(-1px)}
+      .jvp-signout{height:36px;padding:0 10px;border:0;background:transparent;color:#F87171;font:inherit;font-size:13.5px;font-weight:550;cursor:pointer;border-radius:10px}
+      .jvp-signout:hover{background:rgba(248,113,113,.1)}
+      .jvp-card :is(button,a):focus-visible,#settingsPanel.flagship-settings :is(button,a,input,select,textarea):focus-visible{outline:2px solid rgba(56,189,248,.85);outline-offset:2px}
+
+      /* ---------- Settings ---------- */
+      #settingsPanel.flagship-settings{position:relative;width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;box-sizing:border-box;display:flex;overflow:hidden;border:1px solid rgba(148,163,255,.18);border-radius:18px;background:radial-gradient(560px 260px at 100% -12%,rgba(99,102,241,.13),transparent 60%),radial-gradient(420px 220px at -6% 110%,rgba(56,189,248,.07),transparent 60%),#212121;color:#ECECEC;box-shadow:0 24px 64px rgba(0,0,0,.52),0 18px 52px -22px rgba(99,102,241,.4),inset 0 1px 0 rgba(255,255,255,.08);font-size:14px}
+      #settingsPanel.flagship-settings>aside{width:264px;flex:0 0 auto;padding:18px 12px 14px;border-right:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,#191B26,#16171F);display:flex;flex-direction:column;overflow-y:auto;box-sizing:border-box}
+      #settingsPanel.flagship-settings .settings-brand{padding:2px 10px 14px}
+      #settingsPanel.flagship-settings .settings-brand strong{font-size:15px;font-weight:650;letter-spacing:-.01em}
+      #settingsPanel.flagship-settings .settings-brand strong::after{content:"";display:block;width:26px;height:3px;margin-top:7px;border-radius:999px;background:linear-gradient(90deg,#38BDF8,#8B5CF6)}
+      #settingsPanel.flagship-settings #settingsNav{display:grid;gap:2px}
+      #settingsPanel.flagship-settings .jevexa-settings-nav{display:flex;align-items:center;gap:10px;width:100%;height:36px;min-height:36px;padding:0 10px;box-sizing:border-box;text-align:left;border:0;border-radius:9px;background:transparent;color:#D4D4D4;font:inherit;font-size:13.5px;font-weight:500;cursor:pointer;transition:background .16s ease,color .16s ease,transform .16s ease,box-shadow .16s ease}
+      #settingsPanel.flagship-settings .jevexa-settings-nav:hover{background:rgba(99,102,241,.1);color:#ECECEC;transform:translateX(2px)}
+      #settingsPanel.flagship-settings .jevexa-settings-nav.active{background:linear-gradient(90deg,rgba(56,189,248,.15),rgba(139,92,246,.16));color:#FFFFFF;box-shadow:inset 0 0 0 1px rgba(129,140,248,.35),inset 0 1px 0 rgba(255,255,255,.08)}
+      #settingsPanel.flagship-settings .settings-nav-icon{display:inline-flex;flex:0 0 auto;color:#A3A3A3;transition:color .16s ease,filter .16s ease}
+      #settingsPanel.flagship-settings .jevexa-settings-nav.active .settings-nav-icon{color:#A5B4FC;filter:drop-shadow(0 0 5px rgba(129,140,248,.55))}
+      #settingsPanel.flagship-settings .settings-nav-icon svg{width:18px;height:18px;display:block}
+      #settingsPanel.flagship-settings .settings-nav-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #settingsPanel.flagship-settings .settings-nav-footer{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 10px 2px;border-top:1px solid rgba(255,255,255,.08);min-width:0}
+      #settingsPanel.flagship-settings .settings-nav-avatar{width:32px;height:32px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;border:1.5px solid transparent;background:linear-gradient(150deg,#26304A,#2B2440) padding-box,linear-gradient(135deg,#38BDF8,#8B5CF6) border-box;color:#DBEAFE;font-size:13px;font-weight:650;box-shadow:0 5px 16px -5px rgba(99,102,241,.55)}
+      #settingsPanel.flagship-settings .settings-nav-user{display:grid;gap:1px;min-width:0}
+      #settingsPanel.flagship-settings .settings-nav-user strong{font-size:13px;font-weight:600;color:#ECECEC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #settingsPanel.flagship-settings .settings-nav-user small{font-size:12px;color:#A3A3A3}
+      #settingsPanel.flagship-settings>main{flex:1;min-width:0;overflow-y:auto;padding:0 32px 40px;scrollbar-width:thin;box-sizing:border-box}
+      #settingsPanel.flagship-settings .settings-topbar,#settingsPanel.flagship-settings #settingsContent{max-width:860px;margin-inline:auto;width:100%}
+      #settingsPanel.flagship-settings .settings-topbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0 14px;background:linear-gradient(180deg,#23232E,#212121);border-bottom:1px solid rgba(255,255,255,.08)}
+      #settingsPanel.flagship-settings .settings-topbar h2{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
+      #settingsPanel.flagship-settings .settings-close{width:42px;height:42px;min-width:42px;min-height:42px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:#A3A3A3;font-size:20px;line-height:1;cursor:pointer}
+      #settingsPanel.flagship-settings .settings-close:hover{background:rgba(99,102,241,.16);color:#ECECEC}
+      #settingsPanel.flagship-settings .settings-section{padding:18px 0 20px;background:transparent;border:0;box-shadow:none;margin:0;border-radius:0}
+      #settingsPanel.flagship-settings .settings-section+.settings-section{border-top:1px solid rgba(255,255,255,.08)}
+      #settingsPanel.flagship-settings .settings-card-heading h3{margin:0;font-size:14px;font-weight:650;display:flex;align-items:center;gap:9px}
+      #settingsPanel.flagship-settings .settings-card-heading h3::before{content:"";width:3px;height:15px;flex:0 0 auto;border-radius:999px;background:linear-gradient(180deg,#38BDF8,#8B5CF6);box-shadow:0 0 8px rgba(99,102,241,.5)}
+      #settingsPanel.flagship-settings .settings-card-heading p{margin:4px 0 14px;font-size:12.5px;line-height:1.55;color:#A3A3A3}
+      #settingsPanel.flagship-settings .settings-muted{font-size:12.5px;line-height:1.55;color:#A3A3A3;margin:12px 0 0}
+      #settingsPanel.flagship-settings .settings-form{display:grid;gap:14px}
+      #settingsPanel.flagship-settings .settings-form label{display:grid;grid-template-columns:190px minmax(0,1fr);align-items:center;column-gap:20px;font-size:13px;font-weight:550;color:#ECECEC}
+      #settingsPanel.flagship-settings .settings-form label:has(textarea){align-items:start}
+      #settingsPanel.flagship-settings .settings-form label:has(textarea) textarea{margin-top:1px}
+      #settingsPanel.flagship-settings input:not([type=checkbox]),#settingsPanel.flagship-settings select,#settingsPanel.flagship-settings textarea{width:100%;box-sizing:border-box;height:38px;min-height:38px;padding:0 12px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#2A2A2A!important;color:#ECECEC;font:inherit;font-size:14px;font-weight:400;outline:none}
+      #settingsPanel.flagship-settings textarea{height:auto;min-height:76px;padding:10px 12px;resize:vertical;line-height:1.5}
+      #settingsPanel.flagship-settings select option{background-color:#262626;color:#ECECEC}
+      #settingsPanel.flagship-settings input:focus,#settingsPanel.flagship-settings select:focus,#settingsPanel.flagship-settings textarea:focus{border-color:rgba(129,140,248,.85);box-shadow:0 0 0 3px rgba(99,102,241,.22),0 0 18px -4px rgba(99,102,241,.35)}
+      #settingsPanel.flagship-settings input:disabled{opacity:.6}
+      #settingsPanel.flagship-settings .settings-form>button{justify-self:end}
+      #settingsPanel.flagship-settings .settings-action-btn,#settingsPanel.flagship-settings .settings-secondary-btn{display:inline-flex;align-items:center;justify-content:center;height:36px;min-height:36px;padding:0 16px;border-radius:11px;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;text-decoration:none;transition:transform .18s ease,box-shadow .18s ease,background .18s ease,border-color .18s ease,filter .18s ease}
+      #settingsPanel.flagship-settings .settings-action-btn{border:0;color:#FFFFFF;background:linear-gradient(115deg,rgba(255,255,255,.28),rgba(255,255,255,0) 42%),linear-gradient(95deg,#0EA5E9,#6366F1 55%,#8B5CF6);box-shadow:0 10px 26px -10px rgba(99,102,241,.85),inset 0 1px 0 rgba(255,255,255,.35)}
+      #settingsPanel.flagship-settings .settings-action-btn:hover{transform:translateY(-1px);filter:brightness(1.06);box-shadow:0 14px 32px -10px rgba(99,102,241,.95),inset 0 1px 0 rgba(255,255,255,.4)}
+      #settingsPanel.flagship-settings .settings-secondary-btn{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.03);color:#ECECEC;box-shadow:none}
+      #settingsPanel.flagship-settings .settings-secondary-btn:hover{background:rgba(99,102,241,.13);border-color:rgba(129,140,248,.5);transform:translateY(-1px)}
+      #settingsPanel.flagship-settings .settings-action-btn:disabled{opacity:.6;cursor:wait}
+      #settingsPanel.flagship-settings .settings-inline-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+      #settingsPanel.flagship-settings .settings-info-row,#settingsPanel.flagship-settings .settings-transaction{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:13.5px;color:#A3A3A3}
+      #settingsPanel.flagship-settings .settings-info-row:last-of-type,#settingsPanel.flagship-settings .settings-transaction:last-child{border-bottom:0}
+      #settingsPanel.flagship-settings .settings-info-row strong,#settingsPanel.flagship-settings .settings-transaction strong,#settingsPanel.flagship-settings .settings-transaction b{color:#ECECEC;font-weight:550;text-align:right;overflow-wrap:anywhere}
+      #settingsPanel.flagship-settings .settings-transaction>span{display:grid;gap:2px}
+      #settingsPanel.flagship-settings .settings-transaction small{color:#A3A3A3}
+      #settingsPanel.flagship-settings .settings-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08);cursor:pointer}
+      #settingsPanel.flagship-settings .settings-toggle-row:last-of-type{border-bottom:0}
+      #settingsPanel.flagship-settings .settings-toggle-row>span{display:grid;gap:2px}
+      #settingsPanel.flagship-settings .settings-toggle-row strong{font-size:13.5px;font-weight:550}
+      #settingsPanel.flagship-settings .settings-toggle-row small{font-size:12.5px;color:#A3A3A3}
+      #settingsPanel.flagship-settings .settings-toggle-row input[type=checkbox]{appearance:none;-webkit-appearance:none;width:38px;height:22px;flex:0 0 auto;margin:0;border-radius:999px;background:#3A3A3A;position:relative;cursor:pointer;transition:background .18s ease}
+      #settingsPanel.flagship-settings .settings-toggle-row input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#ECECEC;transition:transform .18s ease}
+      #settingsPanel.flagship-settings .settings-toggle-row input[type=checkbox]:checked{background:linear-gradient(90deg,#0EA5E9,#8B5CF6);box-shadow:0 4px 14px -4px rgba(99,102,241,.7)}
+      #settingsPanel.flagship-settings .settings-toggle-row input[type=checkbox]:checked::after{transform:translateX(16px)}
+      #settingsPanel.flagship-settings .settings-choice-grid{display:flex;gap:3px;padding:3px;border-radius:11px;background:#2A2A2A;max-width:420px}
+      #settingsPanel.flagship-settings .settings-choice{flex:1;height:32px;min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#A3A3A3;font:inherit;font-size:13px;font-weight:550;cursor:pointer}
+      #settingsPanel.flagship-settings .settings-choice:hover{color:#ECECEC;transform:none}
+      #settingsPanel.flagship-settings .settings-choice.active{background:linear-gradient(90deg,rgba(56,189,248,.2),rgba(139,92,246,.22));color:#FFFFFF;box-shadow:inset 0 0 0 1px rgba(129,140,248,.4)}
+      #settingsPanel.flagship-settings .jv-wallet-card{background:transparent;border:0;box-shadow:none;color:#ECECEC}
+      #settingsPanel.flagship-settings .jv-wallet-card p,#settingsPanel.flagship-settings .jv-wallet-card small{color:#A3A3A3}
+      #settingsPanel.flagship-settings .jv-wallet-card p strong{font-size:13.5px;color:#ECECEC}
+      #settingsPanel.flagship-settings .settings-stats{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+      #settingsPanel.flagship-settings .settings-stats>div{display:grid;gap:4px;padding:0;background:transparent;border:0;border-radius:0}
+      #settingsPanel.flagship-settings .settings-stats small{font-size:12.5px;color:#A3A3A3}
+      #settingsPanel.flagship-settings .settings-stats strong{display:inline-flex;align-items:center;gap:7px;font-size:22px;font-weight:650;letter-spacing:-.01em;color:#ECECEC;-webkit-text-fill-color:#ECECEC;background:none;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      html.jevexa-reduce-motion *,html.jevexa-reduce-motion *::before,html.jevexa-reduce-motion *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
+      @media (prefers-reduced-motion:reduce){.jvp-card *,#settingsPanel.flagship-settings *{transition:none!important;animation:none!important}}
+
+      /* Light theme: same clean layout, light surfaces */
+      html[data-jevexa-theme="light"] .jvp-card,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings{background:radial-gradient(440px 210px at 12% -12%,rgba(99,102,241,.1),transparent 62%),radial-gradient(380px 190px at 105% -4%,rgba(56,189,248,.09),transparent 58%),#FFFFFF;color:#171717;border-color:rgba(99,102,241,.22);box-shadow:0 24px 56px rgba(15,23,42,.16),0 16px 44px -20px rgba(99,102,241,.35)}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings>aside{background:linear-gradient(180deg,#F5F6FB,#EFF1F8);border-right-color:rgba(0,0,0,.08)}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-topbar{background:linear-gradient(180deg,#FBFBFE,#FFFFFF);border-bottom-color:rgba(0,0,0,.08)}
+            html[data-jevexa-theme="light"] .jvp-email,html[data-jevexa-theme="light"] .jvp-row dt,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-card-heading p,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-muted,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-info-row,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-stats small{color:#666666}
+      html[data-jevexa-theme="light"] .jvp-badge,html[data-jevexa-theme="light"] .jvp-plan-badge,html[data-jevexa-theme="light"] .settings-plan-badge{background:linear-gradient(90deg,rgba(14,165,233,.13),rgba(139,92,246,.14));border-color:rgba(99,102,241,.4);color:#4338CA}
+      html[data-jevexa-theme="light"] .jvp-avatar,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-nav-avatar{background:linear-gradient(150deg,#E0F2FE,#EDE9FE) padding-box,linear-gradient(135deg,#38BDF8,#8B5CF6) border-box;color:#3730A3}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-nav-user strong{color:#171717}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-nav-footer{border-top-color:rgba(0,0,0,.08)}
+      html[data-jevexa-theme="light"] .jvp-rows,html[data-jevexa-theme="light"] .jvp-row,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-section+.settings-section,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-info-row,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-toggle-row{border-color:rgba(0,0,0,.08)}
+            html[data-jevexa-theme="light"] .jvp-secondary,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-secondary-btn{border-color:rgba(0,0,0,.16);background:rgba(255,255,255,.6);color:#171717}
+      html[data-jevexa-theme="light"] .jvp-secondary:hover,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-secondary-btn:hover,html[data-jevexa-theme="light"] .jvp-close:hover,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-close:hover{background:rgba(99,102,241,.1);border-color:rgba(99,102,241,.4)}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .jevexa-settings-nav{color:#333333}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .jevexa-settings-nav:hover{background:rgba(99,102,241,.09);color:#171717}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .jevexa-settings-nav.active{background:linear-gradient(90deg,rgba(14,165,233,.14),rgba(139,92,246,.15));color:#171717;box-shadow:inset 0 0 0 1px rgba(99,102,241,.35)}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .jevexa-settings-nav.active .settings-nav-icon{color:#4F46E5}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings input:not([type=checkbox]),html[data-jevexa-theme="light"] #settingsPanel.flagship-settings select,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings textarea{background:#FFFFFF;border-color:rgba(0,0,0,.16);color:#171717}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-form label,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-info-row strong,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-stats strong{color:#171717;-webkit-text-fill-color:#171717}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-choice-grid{background:#F0F0F0}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-choice.active{background:linear-gradient(90deg,rgba(14,165,233,.16),rgba(139,92,246,.17));color:#171717;box-shadow:inset 0 0 0 1px rgba(99,102,241,.35)}
+
+
+      #settingsPanel.flagship-settings .settings-card{border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0;margin:0}
+      #settingsPanel.flagship-settings .settings-nav-icon{width:auto;height:auto;border:0;background:transparent;border-radius:0;box-shadow:none}
+      #settingsPanel.flagship-settings .jevexa-settings-nav{min-height:36px}
+      /* Full-screen settings shell + body scroll lock */
+      #jevexaAccountBackdrop[data-mode="settings"]{padding:0!important;background:#171717;backdrop-filter:none}
+      body.jevexa-overlay-open{overflow:hidden}
+      /* Avatar DP image everywhere */
+      .jevexa-account-avatar{position:relative;overflow:hidden}
+      .jevexa-account-avatar img,#settingsPanel.flagship-settings .settings-nav-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+      #settingsPanel.flagship-settings .settings-nav-avatar{position:relative;overflow:hidden}
+      .jvp-bio{margin:5px 0 0;font-size:13px;line-height:1.5;color:#C9C9C9;overflow-wrap:anywhere}
+      /* Profile editor (DP + standard edits) */
+      .jvp-card-edit{width:min(520px,100%)}
+      .jvp-edit-form{display:grid;gap:14px;margin-top:16px}
+      .jvp-edit-form label{display:grid;gap:7px;font-size:13px;font-weight:550;color:#ECECEC}
+      .jvp-edit-form input:not([type=file]),.jvp-edit-form select,.jvp-edit-form textarea{width:100%;box-sizing:border-box;height:40px;padding:0 12px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:#2A2A2A!important;color:#ECECEC;font:inherit;font-size:14px;font-weight:400;outline:none}
+      .jvp-edit-form textarea{height:auto;min-height:70px;padding:10px 12px;resize:vertical;line-height:1.5}
+      .jvp-edit-form select option{background-color:#262626;color:#ECECEC}
+      .jvp-edit-form input:focus,.jvp-edit-form select:focus,.jvp-edit-form textarea:focus{border-color:rgba(129,140,248,.85);box-shadow:0 0 0 3px rgba(99,102,241,.22)}
+      .jvp-edit-form input:disabled{opacity:.6}
+      #settingsPanel.flagship-settings .jvp-edit-form label{grid-template-columns:190px minmax(0,1fr);align-items:center;column-gap:20px}
+      #settingsPanel.flagship-settings .jvp-edit-form label:has(textarea){align-items:start}
+      .jvp-dp-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+      .jvp-avatar-lg{width:84px;height:84px;font-size:28px}
+      .jvp-dp-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;min-width:200px}
+      .jvp-dp-hint{flex-basis:100%;margin:2px 0 0;font-size:12.5px;line-height:1.55;color:#A3A3A3}
+      .jvp-edit-error{margin:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(248,113,113,.4);background:rgba(248,113,113,.1);color:#FCA5A5;font-size:13px;line-height:1.5}
+      .jvp-edit-form .jvp-actions{margin-top:4px}
+      .jvp-primary:disabled{opacity:.6;cursor:wait}
+      html[data-jevexa-theme="light"] .jvp-edit-form label{color:#171717}
+      html[data-jevexa-theme="light"] .jvp-edit-form input:not([type=file]),html[data-jevexa-theme="light"] .jvp-edit-form select,html[data-jevexa-theme="light"] .jvp-edit-form textarea{background:#FFFFFF;border-color:rgba(0,0,0,.16);color:#171717}
+      html[data-jevexa-theme="light"] .jvp-bio{color:#444444}
+      /* Compact layout: real visible effect (was a class with no CSS) */
+      html.jevexa-compact #settingsPanel.flagship-settings .settings-section{padding:12px 0 14px}
+      html.jevexa-compact #settingsPanel.flagship-settings .settings-info-row,html.jevexa-compact #settingsPanel.flagship-settings .settings-toggle-row{padding:8px 0}
+      html.jevexa-compact section{padding-top:56px;padding-bottom:56px}
+      html.jevexa-compact .tool-launcher-card,html.jevexa-compact .price-card{padding:18px}
+      @media (max-width:700px){
+        #settingsPanel.flagship-settings .jvp-edit-form label{grid-template-columns:1fr;row-gap:7px}
+        .jvp-edit-form input:not([type=file]),.jvp-edit-form select{height:44px;font-size:16px}
+        .jvp-edit-form textarea{font-size:16px}
+        .jvp-avatar-lg{width:72px;height:72px}
+      }
+
+      /* Mobile: profile sheet + settings nav as top scroll row */
+      @media (max-width:700px){
+        .jvp-card{width:100%;max-height:calc(100dvh - 24px);padding:18px 18px 20px;border-radius:16px}
+        #settingsPanel.flagship-settings{width:100%!important;height:100dvh!important;max-height:100dvh!important;flex-direction:column;border-radius:0;border:0}
+        #settingsPanel.flagship-settings>aside{width:100%;padding:14px 14px 10px;border-right:0;border-bottom:1px solid rgba(255,255,255,.08);overflow:visible}
+        html[data-jevexa-theme="light"] #settingsPanel.flagship-settings>aside{border-bottom-color:rgba(0,0,0,.08)}
+        #settingsPanel.flagship-settings .settings-brand{padding:0 4px 10px}
+        #settingsPanel.flagship-settings #settingsNav{display:flex;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;scrollbar-width:none}
+        #settingsPanel.flagship-settings #settingsNav::-webkit-scrollbar{display:none}
+        #settingsPanel.flagship-settings .jevexa-settings-nav{width:auto;min-width:0;flex:0 0 auto;height:36px;padding:0 12px}
+        #settingsPanel.flagship-settings .settings-nav-footer{display:none}
+        #settingsPanel.flagship-settings>main{padding:0 18px calc(24px + env(safe-area-inset-bottom))}
+        #settingsPanel.flagship-settings .settings-topbar{padding:14px 0 12px}
+        #settingsPanel.flagship-settings .settings-form label{grid-template-columns:1fr;row-gap:7px}
+        #settingsPanel.flagship-settings input:not([type=checkbox]),#settingsPanel.flagship-settings select{height:42px;min-height:42px;font-size:16px}
+        #settingsPanel.flagship-settings textarea{font-size:16px}
+        #settingsPanel.flagship-settings .settings-form>button{justify-self:stretch}
+        #settingsPanel.flagship-settings .settings-stats{grid-template-columns:1fr 1fr;gap:16px}
+        .jvp-actions .jvp-primary{flex:1 1 100%}
+      }
     `;
     document.head.appendChild(style);
 })();
@@ -6398,14 +6643,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r99-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r100-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

@@ -282,7 +282,7 @@ test("Phase 2 CWV & SEO: inline critical CSS, slim tool shell, self-hosted SVG i
 
   const xml = (await page("/sitemap.xml")).html;
   const routes = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g), m => new URL(m[1]).pathname);
-  assert.equal(routes.length, 30, "sitemap must contain 30 canonical routes"); // +/media-kit
+  assert.equal(routes.length, 33, "sitemap must contain 33 canonical routes"); // +/media-kit
 
   for (const route of routes.filter(r => r !== "/media-kit")) { // media-kit: own inline CSS/OG banner
     const { html } = await page(route);

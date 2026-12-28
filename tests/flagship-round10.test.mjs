@@ -81,13 +81,13 @@ test("Round10 social calendar: all drafts per day, sample label, picked date, co
   const index = await read("index.html");
   assert.match(index, /id="socialScheduleDate"/);
   assert.match(index, /<title>JEVEXA \| AI Automation Tools &amp; Workflow Studio<\/title>/);
-  assert.match(index, /\?v=r108-20261228/);
+  assert.match(index, /\?v=r109-20261228/);
 });
 
 test("Round10 blog order newest first; analytics expenses include growth", async () => {
   const blog = await read("blog.html");
   const dates = [...blog.matchAll(/Published (\w{3} \d{1,2}, \d{4})/g)].map(m => new Date(m[1]).getTime());
-  assert.equal(dates.length, 8);
+  assert.equal(dates.length, 11);
   assert.deepEqual(dates, [...dates].sort((a, b) => b - a), "blog cards newest first");
   const analytics = await read("analytics.js");
   assert.match(analytics, /growth_spend: growthSpend/);

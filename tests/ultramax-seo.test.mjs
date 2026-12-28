@@ -12,6 +12,9 @@ const BLOG_POSTS = [
   'blog/pakistan-csv-data-cleanup-phone-dates.html',
   'blog/small-business-social-content-workflow.html',
   'blog/understanding-jevexa-credits.html',
+  'blog/ai-tools-for-freelancers.html',
+  'blog/ai-tools-for-online-sellers.html',
+  'blog/ai-tools-for-students.html',
 ];
 const SAMEAS = [
   'https://www.youtube.com/@JevexaAI',
@@ -78,18 +81,18 @@ test('ultramax-seo: blog guides link contextually to tool and pricing pages', ()
   assert.match(read('blog/invoice-ocr-without-invented-totals.html'), /href="\/tools\/data-management"/);
 });
 
-test('ultramax-seo: sitemap has 30 canonical URLs incl. 10 tools, 8 posts, media-kit; robots sane', () => {
+test('ultramax-seo: sitemap has 33 canonical URLs incl. 10 tools, 11 posts, media-kit; robots sane', () => {
   const sitemap = read('sitemap.xml');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-  assert.equal(locs.length, 30);
-  assert.equal(new Set(locs).size, 30);
+  assert.equal(locs.length, 33);
+  assert.equal(new Set(locs).size, 33);
   for (const slug of ['ai-chatbot', 'content-generator', 'ocr-extractor', 'social-media-assistant',
     'business-analytics', 'team-admin', 'workflow-automation', 'data-management', 'mini-crm',
     'outreach-generator']) {
     assert.ok(locs.includes(`https://jevexaai.com/tools/${slug}`), slug);
   }
   assert.ok(locs.includes('https://jevexaai.com/media-kit'));
-  assert.equal(locs.filter(u => u.includes('/blog/')).length, 8);
+  assert.equal(locs.filter(u => u.includes('/blog/')).length, 11);
   for (const u of locs) assert.doesNotMatch(u, /\/(login|signup|checkout|admin)/, u);
   // Pages edited in this slice carry the edit date; unedited pages keep honest lastmod.
   assert.match(sitemap, /<loc>https:\/\/jevexaai\.com\/about<\/loc>\s*<lastmod>2026-12-28<\/lastmod>/);

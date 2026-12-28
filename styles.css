@@ -1500,7 +1500,7 @@ section { padding: 100px 0; position: relative; }
     .nav-cta-group { gap: 0; }
     .nav-cta-group .btn-nav-login { display: none; }
     .nav-cta-group .btn-nav { padding: 8px 13px; font-size: 13px; min-height: 44px; }
-    .public-page { padding-top: 90px; padding-bottom: 56px; }
+    
     .container { padding: 0 16px; }
 }
 @media (max-width: 480px) {
@@ -2683,7 +2683,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
+    
     .jevexa-support-btn { transition: none; }
     .jevexa-support-btn:hover { transform: none; }
             *,
@@ -5474,9 +5474,7 @@ body.chat-is-resizing {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 16px rgba(139, 92, 246, 0.12);
 }
 
-.tool-launcher-card.is-filtered-out {
-    display: none !important;
-}
+
 
 /* Card Elements */
 .tool-card-top {

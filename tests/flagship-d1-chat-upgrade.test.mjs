@@ -327,7 +327,7 @@ test("footer bottom bar uses clean @jevexaai pill with 5 official channels and z
   const rootHtml = (await readdir(new URL("../", import.meta.url))).filter(f => f.endsWith(".html") && f !== "admin.html");
   const blogHtml = (await readdir(new URL("../blog/", import.meta.url))).filter(f => f.endsWith(".html")).map(f => `blog/${f}`);
   const all = [...rootHtml, ...blogHtml];
-  assert.equal(all.length, 22); // +media-kit.html (2026-12-24, own footer design)
+  assert.equal(all.length, 25); // +media-kit.html (2026-12-24, own footer design)
 
   for (const rel of all.filter(f => f !== "media-kit.html")) {
     const html = await readFile(new URL(`../${rel}`, import.meta.url), "utf8");

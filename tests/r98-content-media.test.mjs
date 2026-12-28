@@ -94,5 +94,5 @@ test("r98 D7 sitemap: homepage, pricing and tool URLs bumped to 2026-12-27", () 
     assert.ok(entry, loc);
     assert.equal(entry[1], ["/", "/pricing"].includes(loc) ? "2026-12-28" : "2026-12-27", loc); // r98n changed pages
   }
-  assert.equal(count(sitemap, /<url>/g), 30);
+  assert.equal(count(sitemap, /<url>/g), 33);
 });

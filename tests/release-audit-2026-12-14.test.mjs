@@ -312,7 +312,7 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
 
   // #20 Staggered blog dates (Oct-Dec 2026, not one-week dump)
   const publishedMatches = [...blogHtml.matchAll(/Published ([^·]+) ·/g)].map((m) => m[1].trim());
-  assert.equal(publishedMatches.length, 8);
+  assert.equal(publishedMatches.length, 11);
   assert.ok(publishedMatches.some((d) => /^Oct /.test(d)), "Blog should start in October");
   assert.ok(publishedMatches.some((d) => /^Nov /.test(d)), "Blog should span November");
   assert.ok(publishedMatches.some((d) => /^Dec /.test(d)), "Blog should continue in December");

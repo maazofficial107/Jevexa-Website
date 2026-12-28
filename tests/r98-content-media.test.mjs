@@ -43,7 +43,7 @@ test("r98 D3: Boost/metering explainers shortened on index, full text canonical 
 });
 
 test("r98 proof video: 10-samples caption, honest labelling, preload none + dimensions", () => {
-  assert.match(index, /Ten labelled tool samples are shown below\. Illustrative samples — example outputs, not customer reviews\./);
+  assert.match(index, /Ten labelled tool samples are shown below\./);
   assert.match(index, /Illustrative samples — try each tool with your own input/);
   assert.match(index, /No reviews yet — be the first/);
   assert.doesNotMatch(index, /Five labelled/);

@@ -34,8 +34,12 @@ test('r69: credit formula MAX(0.1, tokens/1000 x multiplier) + add-ons', () => {
   assert.deepEqual({ ...rates }, { lite: 1, pro: 2.5, max: 5, ultra: 8 });
   assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 1000 }).credits, 5);
   assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 2000, searches: 1 }).credits, 12);
-  // Ultra 1000 tokens = 8 + generated-image Standard floor 12 = 20.
-  assert.equal(calculateUsageCredits({ tier: 'ultra', totalTokens: 1000, generatedImages: 1 }).credits, 20);
+  // Generated image settles EXACTLY flat Standard 12: Ultra token
+  // multiplier (1000 tokens = 8) never stacks on top.
+  const ultraImage = calculateUsageCredits({ tier: 'ultra', totalTokens: 1000, generatedImages: 1 });
+  assert.equal(ultraImage.credits, 12);
+  assert.equal(ultraImage.totalTokens, 0);
+  assert.equal(ultraImage.providerTokens, 1000);
   assert.equal(calculateUsageCredits({ tier: 'lite', totalTokens: 10 }).credits, 0.1);
   assert.equal(calculateUsageCredits({ tier: 'max', totalTokens: 5000, executed: false }).credits, 0);
 });

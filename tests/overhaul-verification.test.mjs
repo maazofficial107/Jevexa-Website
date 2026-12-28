@@ -160,7 +160,7 @@ test("Overhaul 4: Zero fake OCR/Social/Analytics/Workflow artifacts and single s
   for (const html of [indexHtml, pricingHtml]) {
     assert.match(html, /15(?:<\/strong>)? team seats|Team Admin.*15 seats/i);
     assert.match(html, /50(?:<\/strong>)? team seats|Team Admin.*50 seats/i);
-    assert.match(html, /250(?:<\/strong>)? team seats|Team Admin.*250 seats/i);
+    assert.match(html, /250(?:<\/strong>)? (?:team seats|workspace roster entries)/i);
   }
 
   // Minified bundles exist and are smaller than raw source

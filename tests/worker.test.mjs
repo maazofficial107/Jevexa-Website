@@ -853,7 +853,7 @@ test("support launcher and chatbot retain separate, accessible first-party paths
   assert.match(css, /#chatbot\s*\{\s*display: block !important;\s*\}/);
   assert.match(css, /\.chatbot-window[\s\S]*?transition: opacity 250ms ease, transform 250ms ease, visibility 250ms ease/);
   assert.match(credits, /const warmingMessage = 'AI assistant is warming up/);
-  assert.match(credits, /else if \(error\.status === 503\) \{\s*setStatus\(warmingMessage\)/);
+  assert.match(credits, /else if \(error\.status === 503\) \{\s*setImageErrorStatus\(warmingMessage\);/);
 });
 
 test("support dialog offers AI chat and a public human ticket form", async () => {
@@ -1307,13 +1307,20 @@ test("zero image quota gives actionable JSON and stream errors with accurate rel
   let releases = 0;
   const mock = mockFetch(url => {
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
-      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
+      // Exact flat Standard hold; the worker fails closed on any other.
+      return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 12, balance: 88 });
     }
     if (url.pathname.endsWith("/jevexa_credit_release")) {
       releases++;
       return Response.json({ ok: releases < 3, balance: 100 });
     }
-    if (url.hostname === "generativelanguage.googleapis.com") {
+    if (url.pathname.endsWith("/jevexa_image_claim")) {
+      return Response.json({ allowed: true, used_today: 1, daily_cap: 60 });
+    }
+    if (url.pathname.endsWith("/jevexa_image_event_update")) {
+      return Response.json({ ok: true, updated: true });
+    }
+    if (url.hostname === "openrouter.ai") {
       return Response.json({ error: { message: "Quota exceeded for metric: PRIVATE_DETAILS, limit: 0, model: fixture" } },
         { status: 429 });
     }
@@ -1322,7 +1329,7 @@ test("zero image quota gives actionable JSON and stream errors with accurate rel
   try {
     for (const stream of [false, true, true]) {
       const res = await worker.fetch(makeRequest("/api/chat", { body: { message: "/image blue sky", stream } }),
-        { ...env, IMAGE_GENERATION_ENABLED: "true", GEMINI_API_KEY: "fixture", OPENROUTER_API_KEY: "" });
+        { ...env, IMAGE_GENERATION_ENABLED: "true", GEMINI_API_KEY: "", OPENROUTER_API_KEY: "fixture" });
       assert.equal(res.status, stream ? 200 : 429);
       const text = await res.text();
       assert.doesNotMatch(text, /PRIVATE_DETAILS|try again shortly/i);
@@ -4871,8 +4878,14 @@ test("token-weighted credits: formula, multipliers, attachments, and fallback to
   assert.equal(calculateUsageCredits({totalTokens: 200, thinkingTokens: 100}).credits, 0.2);
   const actions = {totalTokens: 50, searches: 2, generatedImages: 1,
     attachments: [{type: "image/png"}, {type:"application/pdf"}, {type:"application/zip"}]};
-  // 0.05 tokens + 4 search + 12 generated-image floor + 4 attachments
-  assert.equal(calculateUsageCredits(actions).credits, 20.05);
+  // Generated image settles EXACTLY flat Standard 12: token, search
+  // (+4) and attachment (+4) charges never stack on top.
+  const flatImage = calculateUsageCredits(actions);
+  assert.equal(flatImage.credits, 12);
+  assert.equal(flatImage.totalTokens, 0);
+  assert.equal(flatImage.providerTokens, 50);
+  assert.equal(flatImage.extraSurcharge, 12);
+  assert.equal(flatImage.attachmentSurcharge, 0);
   assert.equal(calculateUsageCredits({...actions, executed: false}).credits, 0);
 });
 

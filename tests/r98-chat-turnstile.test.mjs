@@ -137,5 +137,6 @@ test("M3 jv-chat-ready added after composer relocation (and on no-menu fallback)
 test("guardrails: multipliers and image flag untouched in credits.js", () => {
   // No price/credit/multiplier values were introduced by this round.
   assert.doesNotMatch(credits, /engineRequiredPlan = \{[^}]*\d/);
-  assert.match(credits, /imageGenerationEnabled !== true/);
+  assert.match(credits, /function imageGenerationFlagOn\(\) \{\s*return window\.JEVEXA_SUPABASE_CONFIG\?\.imageGenerationEnabled === true;/);
+  assert.match(credits, /if \(!imageGenerationFlagOn\(\)\) \{ showImageComingSoon\(\);/);
 });

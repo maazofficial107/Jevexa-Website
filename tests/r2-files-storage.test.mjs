@@ -121,11 +121,13 @@ function createEnv(bucket) {
   };
 }
 
-function createSupabaseMock({ dbRows = [], sessions = [], userTier = "free", tableMissing = false, failInsert = false, onReserve = null, onGemini = null } = {}) {
+function createSupabaseMock({ dbRows = [], sessions = [], userTier = "free", tableMissing = false, failInsert = false, onReserve = null, onGemini = null, onOpenRouterImage = null } = {}) {
   const originalFetch = globalThis.fetch;
   const rows = dbRows;
   const chatSessions = sessions;
   let reserveCalls = 0;
+  const imageClaimArgs = [];
+  const openRouterImageRequests = [];
 
   globalThis.fetch = async (input, init = {}) => {
     const url = typeof input === "string" ? new URL(input) : new URL(input.url);
@@ -210,6 +212,15 @@ function createSupabaseMock({ dbRows = [], sessions = [], userTier = "free", tab
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       reserveCalls++;
       if (onReserve) return onReserve(init);
+      // Image generation holds EXACTLY the flat charge (Standard 12 /
+      // Quality 45, estimated_tokens pinned to 1); the worker fails
+      // closed on any other held amount, so the DB mock must hold flat.
+      if (onOpenRouterImage) {
+        const args = JSON.parse(init.body || "{}");
+        if (args.p_estimated_tokens === 1 && [12, 45].includes(args.p_extra_credits)) {
+          return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: args.p_extra_credits, balance: 500 - args.p_extra_credits, account_tier: userTier });
+        }
+      }
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 499, account_tier: userTier });
     }
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
@@ -223,6 +234,22 @@ function createSupabaseMock({ dbRows = [], sessions = [], userTier = "free", tab
       return onGemini(url, init);
     }
 
+    // Image generation (opt-in per test): Standard routes to OpenRouter
+    // FLUX Klein only, gated by the jevexa_image_claim daily-cap RPC.
+    // Without onOpenRouterImage these stay unhandled (404) so other
+    // tests keep fail-closed behaviour.
+    if (onOpenRouterImage && url.pathname === "/rest/v1/rpc/jevexa_image_claim") {
+      imageClaimArgs.push(JSON.parse(init.body));
+      return Response.json({ allowed: true, used_today: 1, daily_cap: 60 });
+    }
+    if (onOpenRouterImage && url.pathname === "/rest/v1/rpc/jevexa_image_event_update") {
+      return Response.json({ ok: true, updated: true });
+    }
+    if (onOpenRouterImage && url.hostname === "openrouter.ai") {
+      openRouterImageRequests.push({ pathname: url.pathname, body: JSON.parse(init.body) });
+      return onOpenRouterImage(url, init);
+    }
+
     return Response.json({ error: "Unhandled mock URL: " + url.toString() }, { status: 404 });
   };
 
@@ -230,6 +257,8 @@ function createSupabaseMock({ dbRows = [], sessions = [], userTier = "free", tab
     rows,
     chatSessions,
     get reserveCalls() { return reserveCalls; },
+    imageClaimArgs,
+    openRouterImageRequests,
     restore() { globalThis.fetch = originalFetch; }
   };
 }
@@ -589,9 +618,13 @@ test("/api/chat stores PDF/image attachments & generated images in R2 and /api/c
         candidates: [{ content: { parts: [{ text: "Reviewed your PDF and image." }] } }],
         usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20, totalTokenCount: 70 }
       });
-    }
+    },
+    onOpenRouterImage: async () => Response.json({
+      data: [{ b64_json: VALID_PNG_B64 }],
+      usage: { cost: 0.008 }
+    })
   });
-  const env = { ...createEnv(bucket), GEMINI_API_KEY: "test-gemini-key", IMAGE_GENERATION_ENABLED: "true" };
+  const env = { ...createEnv(bucket), GEMINI_API_KEY: "test-gemini-key", OPENROUTER_API_KEY: "test-openrouter-key", IMAGE_GENERATION_ENABLED: "true" };
 
   try {
     // 1. Chat with PDF + Image attachments
@@ -670,6 +703,14 @@ test("/api/chat stores PDF/image attachments & generated images in R2 and /api/c
     assert.ok(genJson.imageObjectKey?.startsWith(`users/${USER_A}/image/`));
     assert.equal(genJson.imageDownloadUrl, `/api/files/${genJson.imageFileId}/download`);
     assert.equal(bucket.objects.has(genJson.imageObjectKey), true);
+    // Standard generation: OpenRouter FLUX Klein route, claim-gated,
+    // settled EXACTLY flat 12 credits (no token stacking).
+    assert.equal(mock.openRouterImageRequests.length, 1);
+    assert.equal(mock.openRouterImageRequests[0].pathname, "/api/v1/images");
+    assert.equal(mock.openRouterImageRequests[0].body.model, "black-forest-labs/flux-3-image-klein");
+    assert.equal(mock.imageClaimArgs.length, 1);
+    assert.equal(mock.imageClaimArgs[0].p_credits, 12);
+    assert.equal(genJson.creditsUsed, 12);
   } finally {
     mock.restore();
   }

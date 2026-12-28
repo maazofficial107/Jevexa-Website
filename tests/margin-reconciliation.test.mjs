@@ -241,10 +241,16 @@ test("worker: trace-total margin alert, attempt timestamps, no raw queries, imag
   assert.ok(!src.includes("sources: row.sources"),
     "raw source URLs must not be logged");
   assert.ok(src.includes("sourceCount:"));
-  assert.ok((src.match(/pricing: null/g) || []).length >= 2,
-    "image attempts traced with unknown (null) pricing");
+  assert.ok(src.includes("pricing: route.pricing || null"),
+    "image attempts traced with their pinned route pricing");
+  assert.ok(src.includes("costUsd: 0.008") && src.includes("costUsd: 0.0336"),
+    "Standard/Quality route costs pinned for margin tracing");
   assert.ok(src.includes("trace: chatTrace"),
     "image cascade must share the chat trace");
-  assert.ok((src.match(/models = dedupeModels\(models\)/g) || []).length >= 4,
-    "Gemini/Groq/image cascades dedupe fallback models");
+  assert.equal((src.match(/models = dedupeModels\(models\)/g) || []).length, 2,
+    "Gemini/Groq text cascades dedupe fallback models");
+  assert.ok(src.includes("const IMAGE_ROUTES = Object.freeze({"),
+    "image routes are pinned, not a deduped env model chain");
+  assert.ok(!src.includes("OPENROUTER_IMAGE_MODEL") || src.includes("OPENROUTER_IMAGE_MODEL are ignored"),
+    "no env override can swap in a loss-making image model");
 });

@@ -19,7 +19,7 @@ const build = read("scripts/build-assets.mjs");
 
 test("previous design intact: no design-a layer, previous hero restored", () => {
   assert.ok(!build.includes("design-a"), "build must not stage design-a");
-  assert.match(build, /ASSET_VERSION = "r100-20261228"/);
+  assert.match(build, /ASSET_VERSION = "r101-20261228"/);
   assert.ok(!fs.existsSync(path.join(root, "design-a.css")), "design-a.css removed");
   for (const page of ["index.html", "pricing.html", "about.html", "contact.html", "blog.html", "terms.html", "checkout.html"]) {
     assert.ok(!read(page).includes("design-a"), `${page} must not link design-a`);
@@ -85,7 +85,7 @@ test("AI disclaimer on 4 account tools: SSR overview + workspace, exactly once",
   }
   assert.match(worker, /Jevexa AI can make mistakes\. Verify important information\./);
   assert.ok(!script.includes("workspace === teamAdminWorkspace"), "team admin disclaimer exception removed");
-  assert.equal((index.match(/Jevexa AI can make mistakes\. Verify important information\./g) || []).length, 1,
-    "single shared notice template in index");
+  assert.equal((index.match(/Jevexa AI can make mistakes\. Verify important information\./g) || []).length, 3,
+    "template + chatbot + support panel, exactly once each");
   assert.match(flagship, /\.jv-ai-disclaimer\{/);
 });

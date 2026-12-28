@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import { PLANS_TRUTH } from "../studio-truth.mjs";
-import worker, {calculateUsageCredits} from "../worker.js";
+import worker, {calculateUsageCredits, resetProviderCircuitBreakerForTests} from "../worker.js";
 
 const requestId = "00000000-0000-4000-8000-000000000001";
 test("guest providers require final answer content before recording a successful try", async () => {
@@ -399,6 +399,9 @@ test("content provider timeouts keep reservations held for reconciliation", asyn
 test("uncertain credit reservation responses include the id needed for reconciliation", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") throw new Error("connection interrupted");
+    // F10 adoption read-back: no committed hold exists, so the outcome
+    // stays uncertain exactly as before.
+    if (url.pathname === "/rest/v1/credit_reservations") return Response.json([]);
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -4382,6 +4385,9 @@ test("stability: support ticket saves safely to Supabase with 201 even when Rese
 // ============================================================================
 
 test("upgrade 1: rapid chatbot requests with Groq timeout fail over seamlessly to Gemini", async () => {
+  // Breaker state is per-isolate and shared with tool cascades (F6);
+  // reset so this failover assertion is deterministic.
+  resetProviderCircuitBreakerForTests();
   const tripleEnv = {
     ...env,
     GEMINI_API_KEY: "test-gemini-key",
@@ -4445,6 +4451,7 @@ test("upgrade 1: rapid chatbot requests with Groq timeout fail over seamlessly t
 });
 
 test("upgrade 1: content generation rapid requests with Groq 429 rate limit fail over seamlessly to Gemini", async () => {
+  resetProviderCircuitBreakerForTests();
   const tripleEnv = {
     ...env,
     GEMINI_API_KEY: "test-gemini-key",

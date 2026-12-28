@@ -1,134 +1,78 @@
-# Migration #29 — Owner Apply Checklist
+# Migration #29 — Gap-Fill Apply Package (owner-gated, NOT applied)
 
-File: `supabase/migrations/20261225000200_feature_quota_release.sql`
-Ledger version: `20261225000200` (#29 of 29; production was at 28 /
-`20261225000100` per owner record 2026-12-25 — re-read the ledger before
-applying, step 2 below).
+**Status (verified read-only 2026-12-28):** migration #29
+(`supabase/migrations/20261225000200_feature_quota_release.sql`, ledger
+version `20261225000200`) was **never applied to production**. Production
+has #1–#28 and #30–#36; the custom `applied_migrations` ledger holds 34
+rows ending at #35 (`20261228000500`), #36 is in the native Supabase
+ledger only, and `public.jevexa_feature_quota_release(uuid, uuid)` does
+not exist live. #37/#38 are prepared drafts, not applied.
 
-**What it does:** adds one RPC, `public.jevexa_feature_quota_release(uuid, uuid)`,
-so when an OCR/Social/Analytics/Workflow run fails before settlement the
-Worker can delete that exact feature-quota claim instead of the failed run
-burning the user's daily quota. Until it is applied, Worker calls are
-best-effort no-ops and the claim simply ages out of the 5-minute counting
-window — **nothing is broken while you wait, and no deploy is needed after
-applying** (the Worker already calls it).
+**Effect today:** the Worker already calls the release RPC best-effort
+when an OCR run fails before settlement (and, after the 2026-12-28 local
+remediation, when Social/Analytics/Workflow credit reservation fails).
+Until #29 lands those calls no-op and the failed run's feature-quota
+claim counts for up to 5 minutes. Nothing else is broken; no deploy is
+needed after applying.
 
-## Review verdict (2026-12-26, read-only)
+**Why gap-fill is safe out of order:** #29 depends only on the ledger
+(#16) and `public.jevexa_feature_quota_claims` (#23). No migration in
+#30–#36 alters either. The original file is unchanged and idempotent
+(`create or replace function`, revoke/grant, ledger insert
+`on conflict do nothing`, `notify pgrst`): re-running it is a no-op, and
+each statement is atomic, so a partial failure is fixed by re-running
+the file. It touches no balances, `credit_transactions`, pricing, plans
+or Polar data; the delete is scoped to the exact claim id + owner, null
+inputs return `{"released": false}`, and EXECUTE is service_role-only
+(`security definer`, `set search_path = ''`). Worst case of a wrong call
+is one feature-quota slot returned — and even a post-settlement release
+cannot double-free quota, because the settled usage row still counts.
 
-Safe to apply. Evidence from the SQL itself:
+## Gate — all four, in order, before production apply
 
-- `create or replace function` + `insert … on conflict (version) do nothing`
-  → **idempotent**; re-running the whole file is a no-op.
-- `security definer` with `set search_path = ''` and fully-qualified
-  `public.` / `pg_catalog.` names → no search-path hijack surface.
-- Delete is scoped to `id = p_claim_id AND user_id = p_user_id` → one exact
-  claim belonging to that user; null inputs return `{released: false}`.
-- `revoke all … from public, anon, authenticated` +
-  `grant execute … to service_role` → only the Worker (service role) can
-  call it; browser keys cannot.
-- Touches no balances, no `credit_transactions`, no pricing, no plans.
-  Worst case of a wrong call is one daily feature-quota slot returned.
-- Ends with `notify pgrst, 'reload schema'` so PostgREST picks up the RPC.
+1. **Verified backup (blocker B08).** Supabase Dashboard → Database →
+   Backups: confirm a recent backup / PITR window, or take a manual
+   `pg_dump` of the `public` schema stored outside the database. Record
+   the preflight row counts. No verified backup = do not apply.
+2. **Disposable-DB run.** On a throwaway PostgreSQL/Supabase-shaped
+   database (never production): fresh-install sequence (bootstrap +
+   #1–#38 per `supabase/migrations/README.md`), or at minimum a restored
+   copy/snapshot shape with #23 applied and #29 absent; then apply the
+   original #29 file and run:
+   `psql "$DISPOSABLE_DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/feature-quota-release.sql`
+   plus `docs/migration-29-gap-fill/postflight.sql`. Expect
+   `feature_quota_release_ok`, all postflight booleans as documented,
+   and a second run of the #29 file changing nothing (idempotency).
+3. **Owner approval** in plain words for this one file.
+4. **Quiet period** preferred (the apply takes no meaningful table lock).
 
-Minor notes (not blockers, no change requested):
+## Production steps (Supabase SQL Editor, ~5 minutes)
 
-1. Unlike the web-search release (#27), this RPC has no "already settled"
-   guard. The Worker only calls it on pre-settlement failure, and the blast
-   radius is a quota slot, not credits — acceptable. A future forward
-   migration could add the guard if feature-quota abuse ever appears.
-2. No explicit `begin; … commit;` wrapper and no prerequisite check that
-   `jevexa_feature_quota_claims` (#23) exists. Each statement is atomic on
-   its own and the file is idempotent, so a partial failure is fixed by
-   re-running the file. Production already has #23 (ledger 28), so the
-   prerequisite holds — step 2 confirms it.
-3. `supabase/migrations/README.md` header still says "27 numbered
-   migrations" while its own table lists 29, and its verification block
-   quotes pre-#28 engine rates. Cosmetic doc drift; fix in a docs pass,
-   does not affect this migration.
+Stop and screenshot on any error. Never paste service-role keys or card
+details anywhere.
 
-## Owner steps (Supabase SQL Editor, ~5 minutes)
+1. Run `docs/migration-29-gap-fill/preflight.sql` (read-only). Expect:
+   ledger + claims table + claim RPC exist, release RPC absent,
+   `migration_29_recorded = false`, 34 ledger rows, latest
+   `20261228000500`. If #29 is already recorded and the RPC exists,
+   stop — already applied. If the claims table or #23 is missing, stop.
+2. Confirm the verified backup from the gate above.
+3. Open `supabase/migrations/20261225000200_feature_quota_release.sql`,
+   copy the **entire file unchanged**, paste into a new SQL Editor
+   query, Run. Expect success (the `notify` returns no rows).
+4. Run `docs/migration-29-gap-fill/postflight.sql`. Expect: RPC exists,
+   service_role can call, anon/authenticated cannot, 35 ledger rows,
+   latest still `20261228000500`, #29 row present, security definer with
+   empty search_path, both probes `{"released": false}`.
+5. Send Flexa a screenshot of the postflight results. No Worker deploy,
+   cache purge or setting flip. Next in sequence after #29: #37, then
+   #38, each under its own gate.
 
-Do these in order. Stop and screenshot if any step errors — do not improvise
-SQL, and never paste service-role keys or card details anywhere.
+## Rollback
 
-### 1. Backup first
-
-Supabase Dashboard → your project → **Database → Backups**: confirm a recent
-backup / PITR window exists (you took a manual backup 2026-12-25; a fresh
-check costs nothing). This migration is additive and reversible (rollback
-below), but the house rule is backup before any production migration.
-
-### 2. Read current state (read-only)
-
-SQL Editor → run:
-
-```sql
-select version, filename, applied_at
-from public.applied_migrations
-order by version asc;
-```
-
-Expect the last row to be `20261225000100` (#28) and **no**
-`20261225000200` row yet. If `20261225000200` is already there, stop —
-already applied, nothing to do. If the last row is older than #28, stop and
-apply the missing migrations in order first (README "Upgrading" section).
-
-### 3. Apply
-
-Open `supabase/migrations/20261225000200_feature_quota_release.sql` from the
-repo, copy the **entire file**, paste into a new SQL Editor query, Run.
-Expect success with no errors (the `notify` returns no rows; that is fine).
-Quiet period preferred, though this takes no table locks worth mentioning.
-
-### 4. Verify (read-only)
-
-```sql
--- Ledger: expect 29 rows, last = 20261225000200
-select count(*) as ledger_rows, max(version) as latest
-from public.applied_migrations;
-
--- Function exists and is service_role-only
-select pg_catalog.to_regprocedure('public.jevexa_feature_quota_release(uuid, uuid)') is not null
-         as release_rpc_exists,
-       has_function_privilege('service_role', 'public.jevexa_feature_quota_release(uuid, uuid)', 'execute')
-         as service_role_can_call,
-       has_function_privilege('anon', 'public.jevexa_feature_quota_release(uuid, uuid)', 'execute')
-         as anon_can_call,
-       has_function_privilege('authenticated', 'public.jevexa_feature_quota_release(uuid, uuid)', 'execute')
-         as authenticated_can_call;
-```
-
-Expect: `ledger_rows = 29`, `latest = 20261225000200`,
-`release_rpc_exists = true`, `service_role_can_call = true`,
-`anon_can_call = false`, `authenticated_can_call = false`.
-
-Optional functional check (safe: fake ids, deletes nothing):
-
-```sql
-select public.jevexa_feature_quota_release(
-  '00000000-0000-0000-0000-000000000000'::uuid,
-  '00000000-0000-0000-0000-000000000000'::uuid);
--- expect {"released": false}
-```
-
-### 5. Done — tell Flexa
-
-Send a screenshot of the step-4 results. No Worker deploy, no cache purge,
-no setting to flip: the next failed feature run will release its quota claim
-automatically.
-
-## Rollback (only if something looks wrong)
-
-The Worker treats a missing RPC as best-effort, so removing it restores the
-exact pre-#29 behaviour (claims age out after 5 minutes). In SQL Editor:
-
-```sql
-drop function if exists public.jevexa_feature_quota_release(uuid, uuid);
-notify pgrst, 'reload schema';
-```
-
-Leave the ledger row in place (never hand-edit `applied_migrations` to
-rewrite history — house rule in the migrations README). If rollback is ever
-needed permanently, ship a forward migration instead and note it here.
-Restoring from backup is **not** warranted for this migration; it changes no
-data.
+Only if something looks wrong: run
+`docs/migration-29-gap-fill/rollback.sql` (drops the RPC, reloads the
+PostgREST schema). The Worker returns to best-effort no-op behaviour.
+Leave the ledger row in place — never hand-edit `applied_migrations`;
+a permanent removal ships as a forward migration. Backup restore is not
+warranted: #29 changes no data.

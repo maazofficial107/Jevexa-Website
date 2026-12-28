@@ -25,7 +25,8 @@ import {
   isMissingRpcResponse, CHAT_RETRY_BUDGET, GUEST_RETRY_BUDGET,
   TOOL_RETRY_BUDGET, SUPPORT_RETRY_BUDGET,
   parseRetryAfterMs, retryBackoffMs, createCascadeDeadline,
-  classifyProviderFailure, creditReconciliationState, MAX_RETRY_WAIT_MS,
+  classifyProviderFailure, parseProviderStreamError, deltaContentText,
+  creditReconciliationState, MAX_RETRY_WAIT_MS,
   CHAT_CASCADE_DEADLINE_MS, GUEST_CASCADE_DEADLINE_MS, TOOL_CASCADE_DEADLINE_MS
 } from "./worker-reliability.mjs";
 
@@ -133,11 +134,59 @@ const JSON_HEADERS = {
   "Vary": "Origin"
 };
 
+const API_ERROR_CODES = Object.freeze({
+  400: "bad_request",
+  401: "auth_required",
+  403: "forbidden",
+  404: "not_found",
+  405: "method_not_allowed",
+  409: "conflict",
+  410: "gone",
+  413: "payload_too_large",
+  415: "unsupported_media_type",
+  422: "unprocessable_entity",
+  429: "rate_limited",
+  499: "request_canceled",
+  500: "internal_error",
+  502: "bad_gateway",
+  503: "service_unavailable",
+  504: "gateway_timeout"
+});
+
+// Unified API error shape (B43/B48): every JSON error response carries
+// { ok:false, code, error } while preserving all existing fields, codes and
+// human-readable messages for backward compatibility.
+function normalizeApiErrorPayload(data, status) {
+  if (status < 400 || !data || typeof data !== "object" || Array.isArray(data)) return data;
+  // Minimal status payloads (e.g. degraded /api/health {ok,status,time})
+  // are a deliberate public contract, not error envelopes.
+  if (!("error" in data) && !("message" in data) && !("code" in data)) return data;
+  const rawError = typeof data.error === "string" && data.error.trim()
+    ? data.error
+    : typeof data.message === "string" && data.message.trim()
+      ? data.message
+      : "Request failed.";
+  const code = typeof data.code === "string" && data.code.trim()
+    ? data.code
+    : /^[a-z][a-z0-9_]*$/.test(rawError)
+      ? rawError
+      : API_ERROR_CODES[status] || "request_failed";
+  return { ...data, ok: false, code, error: rawError };
+}
+
 function json(data, status = 200, extraHeaders = null) {
-  return new Response(JSON.stringify(data), {
+  return new Response(JSON.stringify(normalizeApiErrorPayload(data, status)), {
     status,
     headers: extraHeaders ? { ...JSON_HEADERS, ...extraHeaders } : JSON_HEADERS
   });
+}
+
+function methodNotAllowed(allowedMethods) {
+  return json(
+    { ok: false, code: "method_not_allowed", error: "Method not allowed." },
+    405,
+    { Allow: allowedMethods }
+  );
 }
 
 function escapeHtml(value = "") {
@@ -1769,6 +1818,69 @@ function searchReserveExtraCredits(webSearch) {
   return webSearch ? (SEARCH_RESERVE_QUERIES - 1) * addOns.search : 0;
 }
 
+/**
+ * Reserve-fallback stranded-hold recovery (F10). When the primary
+ * reserve outcome is ambiguous — the RPC may have committed but its
+ * response was lost (fetch throw / HTTP 5xx) — the fallback reserve
+ * hits the duplicate guard and the committed hold would otherwise sit
+ * stranded until its 900s TTL: balance reduced, no generation, 409.
+ *
+ * Adoption is deliberately narrow so it can never steal a concurrent
+ * duplicate execution's hold:
+ * - callers only attempt it after an ambiguous primary outcome (a
+ *   definitive primary rejection means any existing hold is not ours);
+ * - the read-back row must be `reserved`, for one of the service keys
+ *   this execution just tried, freshly created, and unexpired;
+ * - a duplicate response's reserved_credits must match the row.
+ * The adopted reservation is returned with duplicate:false so the
+ * caller's normal shape validation and (chat) under-hold guard run
+ * exactly as for a fresh reserve. Returns null when adoption is not
+ * provably safe; the caller then keeps its existing duplicate/503 path.
+ */
+async function adoptCommittedReservation(cfg, userId, requestId, { services = [], duplicateReservation = null } = {}) {
+  try {
+    const res = await sbRequest(cfg,
+      `/rest/v1/credit_reservations?select=status,service,reserved_credits,created_at,expires_at&user_id=eq.${encodeURIComponent(userId)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
+    const rows = await readJsonResponse(res);
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!res.ok || !row || row.status !== "reserved") return null;
+    if (services.length && !services.includes(row.service)) return null;
+    const reservedCredits = Number(row.reserved_credits);
+    if (!Number.isFinite(reservedCredits) || reservedCredits < 0.1) return null;
+    const duplicateCredits = Number(duplicateReservation?.reserved_credits);
+    if (Number.isFinite(duplicateCredits)
+      && Math.abs(duplicateCredits - reservedCredits) > 0.001) return null;
+    const now = Date.now();
+    const createdAt = Date.parse(row.created_at || "");
+    if (Number.isFinite(createdAt)
+      && (now - createdAt > 600_000 || createdAt - now > 60_000)) return null;
+    const expiresAt = Date.parse(row.expires_at || "");
+    if (Number.isFinite(expiresAt) && expiresAt <= now) return null;
+    let balance = Number(duplicateReservation?.balance);
+    if (!Number.isFinite(balance) || balance < 0) {
+      const balRes = await sbRequest(cfg,
+        `/rest/v1/user_credits?select=balance&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
+      const balRows = await readJsonResponse(balRes);
+      balance = Number(balRows?.[0]?.balance);
+      if (!balRes.ok || !Number.isFinite(balance) || balance < 0) return null;
+    }
+    return {
+      ok: true, duplicate: false, status: "reserved",
+      reserved_credits: reservedCredits, balance,
+      adopted: true, adoptedService: row.service
+    };
+  } catch {
+    return null;
+  }
+}
+
+// A reserve outcome is ambiguous only when the RPC may have committed
+// but the response was lost: fetch throw or HTTP 5xx. Definitive
+// rejections (4xx, application errors, duplicate) never adopt.
+function reserveOutcomeAmbiguous(response, threw = false) {
+  return threw === true || (Boolean(response) && response.status >= 500);
+}
+
 async function reserveServiceCredits({
   cfg,
   user,
@@ -1780,6 +1892,7 @@ async function reserveServiceCredits({
 }) {
   let reservationResponse;
   let reservation;
+  let primaryAmbiguous = false;
   const holdTokens = reserveTokenHold(estimatedTokens);
   try {
     reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
@@ -1791,8 +1904,10 @@ async function reserveServiceCredits({
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (err) {
+    primaryAmbiguous = true;
     console.error(`${serviceName} credit reservation failed:`, err?.message || err, requestId);
   }
+  primaryAmbiguous = reserveOutcomeAmbiguous(reservationResponse, primaryAmbiguous);
 
   const needsFallback = !reservationResponse?.ok || (reservation && !reservation.ok && reservation.error !== "insufficient_credits" && reservation.error !== "rate_limited" && !reservation.duplicate);
   if (needsFallback && fallbackServiceKey) {
@@ -1810,6 +1925,23 @@ async function reserveServiceCredits({
         reservation = fbData;
       }
     } catch (_) {}
+  }
+
+  // F10: primary may have committed with its response lost; the fallback
+  // then reports duplicate (or also fails ambiguously). Adopt the
+  // committed hold instead of stranding it until TTL. Definitive
+  // fallback outcomes (insufficient/rate-limited/fresh reserve) skip
+  // adoption: the duplicate guard runs before balance checks in SQL, so
+  // those outcomes prove no hold of ours exists.
+  if (primaryAmbiguous && (reservation?.duplicate || !reservationResponse?.ok)) {
+    const adopted = await adoptCommittedReservation(cfg, user.id, requestId, {
+      services: [serviceKey, fallbackServiceKey].filter(Boolean),
+      duplicateReservation: reservation?.duplicate ? reservation : null
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
+    }
   }
 
   if (reservation?.duplicate) {
@@ -2473,9 +2605,13 @@ async function waitBeforeProviderRetry({ attemptIndex = 0, retryAfterMs = null, 
  * reflects what actually ran (deterministic fallback is labelled as
  * such, never as AI). Charging behaviour is unchanged.
  */
-function createToolCascade({ budget = TOOL_RETRY_BUDGET, deadlineMs = TOOL_CASCADE_DEADLINE_MS } = {}) {
+function createToolCascade({ budget = TOOL_RETRY_BUDGET, deadlineMs = TOOL_CASCADE_DEADLINE_MS, providers = null } = {}) {
   return {
-    retryBudget: createRetryBudget(budget),
+    // Tool/guest/support cascades get circuit-breaker discipline inside
+    // the provider execute wrappers (F6); chat manages its own breaker.
+    retryBudget: createRetryBudget(budget, {
+      circuitBreakerManaged: true, circuitProviders: providers
+    }),
     cascadeDeadline: createCascadeDeadline({ budgetMs: deadlineMs }),
     safetyBlocked: false,
     provider: null,
@@ -2513,7 +2649,75 @@ async function safetyToolResponse(cfg, user, requestId) {
   }, released ? 400 : 503);
 }
 
+/**
+ * Circuit-breaker discipline for tool/guest/support cascades (F6): the
+ * same allow/recordSuccess/recordFailure/recordNeutral rules chat uses,
+ * applied inside the provider execute wrappers so every tool cascade
+ * benefits without each call site re-implementing it. Only budgets
+ * created by createToolCascade opt in; chat's budget does not, because
+ * runProviderCascade already manages the breaker (and its fallback
+ * disclosure) — managing it in both places would consume the half-open
+ * probe twice and double-count failures.
+ *
+ * Fail-open: when every provider's breaker is open the attempt runs
+ * anyway — the breaker is a latency/cost optimisation, never a reason
+ * to refuse a request that might succeed. A skipped provider returns a
+ * synthetic circuit-open failure so the caller's existing cascade moves
+ * to the next provider (and deterministic fallbacks still apply).
+ */
+async function withProviderCircuitBreaker(provider, args, run) {
+  if (!args?.retryBudget?.circuitBreakerManaged) return run();
+  // Fail-open candidates: the providers this cascade can actually run —
+  // the caller's explicit list when given, else every provider with a
+  // configured key. Counting unkeyed providers would skip the only
+  // runnable provider and fail a request that might have succeeded.
+  const keyedProviders = [
+    ["groq", args?.env?.GROQ_API_KEY],
+    ["gemini", args?.env?.GEMINI_API_KEY],
+    ["openrouter", args?.env?.OPENROUTER_API_KEY]
+  ].filter(([, key]) => typeof key === "string" && key.trim())
+    .map(([name]) => name);
+  const candidates = args.retryBudget.circuitProviders?.length
+    ? args.retryBudget.circuitProviders
+    : (keyedProviders.length ? keyedProviders : ["groq", "gemini", "openrouter"]);
+  const anyProviderAllowed = candidates
+    .some(name => !providerCircuitBreaker.isOpen(name));
+  if (anyProviderAllowed && !providerCircuitBreaker.allow(provider)) {
+    return {
+      ok: false, emittedTokens: false, reasoningStripped: false,
+      searchStripped: false, status: 503, code: "provider_circuit_open",
+      circuitOpen: true,
+      message: "Provider temporarily unavailable. Reserved credits were released."
+    };
+  }
+  let result;
+  try {
+    result = await run();
+  } catch (err) {
+    // Never leak the half-open probe slot on a thrown runner.
+    providerCircuitBreaker.recordNeutral(provider);
+    throw err;
+  }
+  if (result?.ok) {
+    providerCircuitBreaker.recordSuccess(provider);
+  } else if (result?.safetyBlocked || result?.aborted || result?.emittedTokens
+    || result?.code === "cascade_deadline_exceeded"
+    || result?.code === "retry_budget_exhausted") {
+    // Safety/abort/partial and synthetic budget/deadline stops are not
+    // provider-health evidence; free the probe slot neutrally.
+    providerCircuitBreaker.recordNeutral(provider);
+  } else {
+    providerCircuitBreaker.recordFailure(provider, result);
+  }
+  return result;
+}
+
 async function executeGeminiWithFallback(args = {}) {
+  return withProviderCircuitBreaker("gemini", args,
+    () => executeGeminiWithFallbackInner(args));
+}
+
+async function executeGeminiWithFallbackInner(args = {}) {
   // Shared trace across the signed-in/guest cascade when the caller passes
   // one (emitted at settle); otherwise own a trace and emit attempt events
   // here so non-chat provider calls are still accounted per attempt.
@@ -2652,11 +2856,26 @@ async function executeGeminiWithFallbackTraced({
             let thinkingTokens = 0;
             let totalTokens = null;
             let rawUsage = null;
+            let actualModel = "";
+            let blockReason = "";
+            let streamError = null;
+            let streamErrorData = null;
 
             if (contentType.includes("text/event-stream") && response.body) {
               await consumeSseStream(response.body, async (dataStr) => {
                 let chunk;
                 try { chunk = JSON.parse(dataStr); } catch { return; }
+                if (typeof chunk?.modelVersion === "string" && chunk.modelVersion) {
+                  actualModel = chunk.modelVersion;
+                }
+                if (typeof chunk?.promptFeedback?.blockReason === "string"
+                  && chunk.promptFeedback.blockReason) {
+                  blockReason = chunk.promptFeedback.blockReason;
+                }
+                if (!streamError) {
+                  streamError = parseProviderStreamError(chunk);
+                  if (streamError) streamErrorData = chunk;
+                }
                 const candidate = chunk?.candidates?.[0];
                 groundedQueries = Math.max(groundedQueries, countSearches(candidate));
                 const chunkQueries = candidate?.groundingMetadata?.webSearchQueries;
@@ -2693,6 +2912,12 @@ async function executeGeminiWithFallbackTraced({
             } else {
               const data = await readJsonResponse(response);
               const candidate = data?.candidates?.[0];
+              if (typeof data?.modelVersion === "string") actualModel = data.modelVersion;
+              if (typeof data?.promptFeedback?.blockReason === "string") {
+                blockReason = data.promptFeedback.blockReason;
+              }
+              streamError = parseProviderStreamError(data);
+              if (streamError) streamErrorData = data;
               finishReason = candidate?.finishReason || "";
               groundedQueries = countSearches(candidate);
               groundedQueryList = Array.isArray(candidate?.groundingMetadata?.webSearchQueries)
@@ -2717,11 +2942,82 @@ async function executeGeminiWithFallbackTraced({
             }
             timer.cleanup();
 
+            // Safety first (F5): a prompt block (blockReason) or a block
+            // finish reason is safety_blocked with NO failover — even
+            // when partial text was already emitted (0 charged, same as
+            // every partial failure). Routing around a safety rejection
+            // on the next model/provider is never allowed.
+            if (classifyProviderFailure({ status: response.status, finishReason, blockReason }).safetyBlocked
+              || streamError?.classification.safetyBlocked) {
+              finish("safety_blocked", {
+                httpStatus: response.status, usage: rawUsage, failureKind: "safety",
+                searchFailed: Boolean(activeTools),
+                actualModel: actualModel || undefined
+              });
+              return safetyBlockedResult({ emittedTokens, reasoningStripped, searchStripped });
+            }
+            // Mid-stream SSE error chunk (F8): classify it like the
+            // equivalent HTTP error instead of treating the stream as
+            // empty (which lost 402/auth/invalid-model semantics).
+            if (streamError) {
+              const classification = streamError.classification;
+              lastStatus = streamError.status;
+              const searchRejected = streamError.status === 400 && Boolean(activeTools)
+                && rejectedOption(streamErrorData, "search");
+              const thinkingRejected = streamError.status === 400
+                && Boolean(effectiveConfig?.thinkingConfig)
+                && rejectedOption(streamErrorData, "thinking");
+              finish(classification.invalidModel ? "invalid_model" : `http_${streamError.status}`, {
+                httpStatus: streamError.status, usage: rawUsage,
+                failureKind: classification.kind,
+                actualModel: actualModel || undefined,
+                searchAttempted: Boolean(activeTools),
+                searchRejected,
+                searchFailed: Boolean(activeTools) && !searchRejected
+              });
+              if (searchRejected && !retriedWithoutSearch && !emittedTokens) {
+                retriedWithoutSearch = true;
+                searchStripped = true;
+                activeTools = null;
+                continue;
+              }
+              if (thinkingRejected && !retriedWithoutThinking && !emittedTokens) {
+                retriedWithoutThinking = true;
+                reasoningStripped = true;
+                const { thinkingConfig: _removed, ...stripped } = effectiveConfig;
+                effectiveConfig = stripped;
+                continue;
+              }
+              if (hasNext && !emittedTokens && classification.intraProviderFailover
+                  && (streamError.status === 400 || streamError.status === 404
+                    || streamError.status === 429 || streamError.status >= 500)) {
+                if ((streamError.status === 429 || streamError.status >= 500)
+                    && !(await waitBeforeProviderRetry({ attemptIndex, cascadeDeadline, externalSignal }))) {
+                  // Deadline/abort: stop intra-provider; cascade may proceed.
+                } else {
+                  console.warn(`Gemini stream ${model} error ${streamError.status}, failing over to ${nextModel} (${requestId})`);
+                  break;
+                }
+              }
+              return {
+                ok: false, emittedTokens, reasoningStripped, searchStripped,
+                status: streamError.status,
+                failureKind: classification.kind,
+                code: classification.invalidModel ? "invalid_model"
+                  : classification.paymentRequired ? "provider_payment_required" : undefined,
+                message: `Gemini API error (${streamError.status}): ${providerFailureLabel(streamError.status)}`,
+                isRateLimit: streamError.status === 429,
+                isAuthError: classification.authError,
+                isPaymentError: classification.paymentRequired
+              };
+            }
+
             const trimmedReply = reply.trim();
             if (trimmedReply) {
               finish("success", {
                 httpStatus: response.status,
                 usage: rawUsage,
+                actualModel: actualModel || undefined,
                 queries: activeTools ? groundedQueryList : [],
                 sources: activeTools ? groundingSources.map(src => src.url) : []
               });
@@ -2729,6 +3025,9 @@ async function executeGeminiWithFallbackTraced({
                 ok: true,
                 provider: "gemini",
                 model,
+                actualModel: actualModel || model,
+                modelMismatch: Boolean(actualModel)
+                  && actualModel.toLowerCase() !== model.toLowerCase(),
                 reply: trimmedReply,
                 searchCount: activeTools ? groundedQueries : 0,
                 queries: activeTools ? groundedQueryList : [],
@@ -2742,19 +3041,11 @@ async function executeGeminiWithFallbackTraced({
                 thinkingTokens
               };
             }
-            if (finishReason === "SAFETY") {
-              finish("safety_blocked", { httpStatus: response.status, usage: rawUsage, searchFailed: Boolean(activeTools) });
-              return {
-                ok: false,
-                safetyBlocked: true,
-                emittedTokens,
-                reasoningStripped,
-                searchStripped,
-                status: 400,
-                message: "The response was filtered by AI safety guidelines. Reserved credits were released; please rephrase your request."
-              };
-            }
-            finish("empty", { httpStatus: response.status, usage: rawUsage, searchFailed: Boolean(activeTools) });
+            finish("empty", {
+              httpStatus: response.status, usage: rawUsage,
+              searchFailed: Boolean(activeTools),
+              actualModel: actualModel || undefined
+            });
             if (hasNext && !emittedTokens) {
               console.warn(`Gemini stream ${model} returned empty candidate, failing over to ${nextModel} (${requestId})`);
               break;
@@ -2853,6 +3144,21 @@ async function executeGeminiWithFallbackTraced({
             ? parts.map(p => (typeof p?.text === "string" && !p?.thought) ? p.text : "").join("").trim()
             : "";
 
+          // Safety before text (F5, consistent with streaming): partial
+          // text followed by a block finish reason / prompt block is
+          // safety_blocked with no failover, never a settled success.
+          if (classifyProviderFailure({
+            status: response.status, finishReason,
+            blockReason: data?.promptFeedback?.blockReason
+          }).safetyBlocked) {
+            finish("safety_blocked", {
+              httpStatus: response.status, usage: data?.usageMetadata || null,
+              failureKind: "safety", searchFailed: Boolean(activeTools),
+              actualModel: typeof data?.modelVersion === "string" ? data.modelVersion : undefined
+            });
+            return safetyBlockedResult({ reasoningStripped, searchStripped });
+          }
+
           if (text) {
             const totalTokens = data?.usageMetadata?.totalTokenCount;
             const promptTokens = data?.usageMetadata?.promptTokenCount;
@@ -2889,11 +3195,6 @@ async function executeGeminiWithFallbackTraced({
               thinkingTokens,
               data
             };
-          }
-
-          if (finishReason === "SAFETY" || data?.promptFeedback?.blockReason) {
-            finish("safety_blocked", { httpStatus: response.status, usage: data?.usageMetadata || null, failureKind: "safety", searchFailed: Boolean(activeTools) });
-            return safetyBlockedResult({ reasoningStripped, searchStripped });
           }
 
           finish("empty", { httpStatus: response.status, usage: data?.usageMetadata || null, searchFailed: Boolean(activeTools) });
@@ -3029,6 +3330,11 @@ async function executeGeminiWithFallbackTraced({
 }
 
 async function executeGroqWithFallback(args = {}) {
+  return withProviderCircuitBreaker("groq", args,
+    () => executeGroqWithFallbackInner(args));
+}
+
+async function executeGroqWithFallbackInner(args = {}) {
   const ownTrace = !args.trace;
   const trace = args.trace || attemptTrace({
     plan: args.plan || args.tier || "free",
@@ -3171,18 +3477,26 @@ async function executeGroqWithFallbackTraced({
             let thinkingTokens = 0;
             let totalTokens = null;
             let rawUsage = null;
+            let actualModel = "";
+            let streamError = null;
+            let streamErrorData = null;
 
             await consumeSseStream(response.body, async (dataStr) => {
               let chunk;
               try { chunk = JSON.parse(dataStr); } catch { return; }
+              if (typeof chunk?.model === "string" && chunk.model) actualModel = chunk.model;
+              if (!streamError) {
+                streamError = parseProviderStreamError(chunk);
+                if (streamError) streamErrorData = chunk;
+              }
               const choice0 = chunk?.choices?.[0];
               if (choice0?.finish_reason) finishReason = choice0.finish_reason;
-              const delta = choice0?.delta;
-              if (typeof delta?.content === "string" && delta.content.length > 0) {
-                reply += delta.content;
+              const deltaText = deltaContentText(choice0?.delta?.content);
+              if (deltaText.length > 0) {
+                reply += deltaText;
                 emittedTokens = true;
                 timer.markActivity();
-                await onToken?.(delta.content);
+                await onToken?.(deltaText);
               }
               const usageObj = chunk?.usage || chunk?.x_groq?.usage;
               if (usageObj) {
@@ -3198,13 +3512,68 @@ async function executeGroqWithFallbackTraced({
             });
             timer.cleanup();
 
+            // Safety first (F5/F8): content-filter finish or a safety
+            // SSE error is safety_blocked with no failover, even after
+            // partial text (0 charged). Other SSE errors classify like
+            // the equivalent HTTP error instead of reading as empty.
+            if (classifyProviderFailure({ status: response.status, finishReason }).safetyBlocked
+              || streamError?.classification.safetyBlocked) {
+              finish("safety_blocked", {
+                httpStatus: response.status, usage: rawUsage, failureKind: "safety",
+                actualModel: actualModel || undefined
+              });
+              return safetyBlockedResult({ emittedTokens, reasoningStripped });
+            }
+            if (streamError) {
+              const classification = streamError.classification;
+              lastStatus = streamError.status;
+              finish(classification.invalidModel ? "invalid_model" : `http_${streamError.status}`,
+                { httpStatus: streamError.status, usage: rawUsage,
+                  failureKind: classification.kind,
+                  actualModel: actualModel || undefined });
+              if (streamError.status === 400 && payload.reasoning_effort
+                  && !retriedWithoutReasoning && !emittedTokens
+                  && rejectedOption(streamErrorData, "thinking")) {
+                retriedWithoutReasoning = true;
+                reasoningStripped = true;
+                continue;
+              }
+              if (hasNext && !emittedTokens && classification.intraProviderFailover
+                  && streamError.status >= 400) {
+                if ((streamError.status === 429 || streamError.status >= 500)
+                    && !(await waitBeforeProviderRetry({ attemptIndex, cascadeDeadline, externalSignal }))) {
+                  // Deadline/abort: stop intra-provider; cascade may proceed.
+                } else {
+                  console.warn(`Groq stream ${model} error ${streamError.status}, failing over to ${nextModel} (${requestId})`);
+                  break;
+                }
+              }
+              return {
+                ok: false, emittedTokens, reasoningStripped, searchStripped: false,
+                status: streamError.status,
+                failureKind: classification.kind,
+                code: classification.invalidModel ? "invalid_model"
+                  : classification.paymentRequired ? "provider_payment_required" : undefined,
+                message: `Groq API error (${streamError.status}): ${providerFailureLabel(streamError.status)}`,
+                isRateLimit: streamError.status === 429,
+                isAuthError: classification.authError,
+                isPaymentError: classification.paymentRequired
+              };
+            }
+
             const text = reply.trim();
             if (text) {
-              finish("success", { httpStatus: response.status, usage: rawUsage });
+              finish("success", {
+                httpStatus: response.status, usage: rawUsage,
+                actualModel: actualModel || undefined
+              });
               return {
                 ok: true,
                 provider: "groq",
                 model,
+                actualModel: actualModel || model,
+                modelMismatch: Boolean(actualModel)
+                  && actualModel.toLowerCase() !== model.toLowerCase(),
                 reply: text,
                 queries: [],
                 sources: [],
@@ -3217,11 +3586,10 @@ async function executeGroqWithFallbackTraced({
                 thinkingTokens
               };
             }
-            if (classifyProviderFailure({ status: response.status, finishReason }).safetyBlocked) {
-              finish("safety_blocked", { httpStatus: response.status, usage: rawUsage, failureKind: "safety" });
-              return safetyBlockedResult({ emittedTokens, reasoningStripped });
-            }
-            finish("empty", { httpStatus: response.status, usage: rawUsage });
+            finish("empty", {
+              httpStatus: response.status, usage: rawUsage,
+              actualModel: actualModel || undefined
+            });
             if (hasNext && !emittedTokens) {
               console.warn(`Groq stream ${model} returned empty response, failing over to ${nextModel} (${requestId})`);
               break;
@@ -3232,7 +3600,19 @@ async function executeGroqWithFallbackTraced({
           const data = await readJsonResponse(response);
           timer.cleanup();
           const choice = data?.choices?.[0];
-          const text = typeof choice?.message?.content === "string" ? choice.message.content.trim() : "";
+          const text = deltaContentText(choice?.message?.content).trim();
+
+          // Safety before text (F5, consistent with streaming).
+          if (classifyProviderFailure({
+            status: response.status, finishReason: choice?.finish_reason
+          }).safetyBlocked) {
+            finish("safety_blocked", {
+              httpStatus: response.status, usage: data?.usage || null,
+              failureKind: "safety",
+              actualModel: typeof data?.model === "string" ? data.model : undefined
+            });
+            return safetyBlockedResult({ emittedTokens, reasoningStripped });
+          }
 
           if (text) {
             if (stream) {
@@ -3268,10 +3648,6 @@ async function executeGroqWithFallbackTraced({
             };
           }
 
-          if (classifyProviderFailure({ status: response.status, finishReason: choice?.finish_reason }).safetyBlocked) {
-            finish("safety_blocked", { httpStatus: response.status, usage: data?.usage || null, failureKind: "safety" });
-            return safetyBlockedResult({ emittedTokens, reasoningStripped });
-          }
           finish("empty", { httpStatus: response.status, usage: data?.usage || null });
           if (hasNext && !emittedTokens) {
             console.warn(`Groq ${model} returned empty response, trying fallback ${nextModel} (${requestId})`);
@@ -3395,6 +3771,11 @@ function supportsOpenRouterReasoning(modelId = "") {
 }
 
 async function executeOpenRouterWithFallback(args = {}) {
+  return withProviderCircuitBreaker("openrouter", args,
+    () => executeOpenRouterWithFallbackInner(args));
+}
+
+async function executeOpenRouterWithFallbackInner(args = {}) {
   const ownTrace = !args.trace;
   const trace = args.trace || attemptTrace({
     plan: args.plan || args.tier || "free",
@@ -3500,6 +3881,9 @@ async function executeOpenRouterWithFallbackTraced({
       }
       if (stream) {
         payload.stream = true;
+        // F7: without include_usage the final chunk may carry no usage
+        // and settlement falls back to a char estimate on this leg.
+        payload.stream_options = { include_usage: true };
       }
 
       const attempt = beginTraceAttempt(trace, {
@@ -3546,17 +3930,25 @@ async function executeOpenRouterWithFallbackTraced({
             let thinkingTokens = 0;
             let totalTokens = null;
             let rawUsage = null;
+            let actualModel = "";
+            let streamError = null;
+            let streamErrorData = null;
 
             await consumeSseStream(response.body, async (dataStr) => {
               let chunk;
               try { chunk = JSON.parse(dataStr); } catch { return; }
+              if (typeof chunk?.model === "string" && chunk.model) actualModel = chunk.model;
+              if (!streamError) {
+                streamError = parseProviderStreamError(chunk);
+                if (streamError) streamErrorData = chunk;
+              }
               const choice0 = chunk?.choices?.[0];
               if (choice0?.finish_reason) finishReason = choice0.finish_reason;
-              const delta = choice0?.delta;
-              if (typeof delta?.content === "string" && delta.content.length > 0) {
-                reply += delta.content;
+              const deltaText = deltaContentText(choice0?.delta?.content);
+              if (deltaText.length > 0) {
+                reply += deltaText;
                 emittedTokens = true;
-                await onToken?.(delta.content);
+                await onToken?.(deltaText);
               }
               if (chunk?.usage) {
                 rawUsage = chunk.usage;
@@ -3569,13 +3961,68 @@ async function executeOpenRouterWithFallbackTraced({
             }, timer.markActivity);
             timer.cleanup();
 
+            // Safety first (F5/F8), then classified SSE errors (F8):
+            // neither may read as an empty stream that fails over.
+            if (classifyProviderFailure({ status: response.status, finishReason }).safetyBlocked
+              || streamError?.classification.safetyBlocked) {
+              finish("safety_blocked", {
+                httpStatus: response.status, usage: rawUsage, failureKind: "safety",
+                actualModel: actualModel || undefined
+              });
+              return safetyBlockedResult({ emittedTokens, reasoningStripped });
+            }
+            if (streamError) {
+              const classification = streamError.classification;
+              lastStatus = streamError.status;
+              finish(classification.invalidModel ? "invalid_model" : `http_${streamError.status}`,
+                { httpStatus: streamError.status, usage: rawUsage,
+                  failureKind: classification.kind,
+                  actualModel: actualModel || undefined });
+              if (streamError.status === 400 && includeReasoning && payload.reasoning
+                  && !retriedWithoutReasoning && !emittedTokens
+                  && rejectedOption(streamErrorData, "thinking")) {
+                retriedWithoutReasoning = true;
+                reasoningStripped = true;
+                includeReasoning = false;
+                continue;
+              }
+              if (hasNext && !emittedTokens && classification.intraProviderFailover
+                  && (streamError.status === 400 || streamError.status === 404
+                    || streamError.status === 429 || streamError.status >= 500)) {
+                if ((streamError.status === 429 || streamError.status >= 500)
+                    && !(await waitBeforeProviderRetry({ attemptIndex, cascadeDeadline, externalSignal }))) {
+                  // Deadline/abort: stop intra-provider; cascade may proceed.
+                } else {
+                  console.warn(`OpenRouter stream ${currentModel} error ${streamError.status}, failing over to ${nextModel} (${requestId})`);
+                  break;
+                }
+              }
+              return {
+                ok: false, emittedTokens, reasoningStripped, searchStripped: false,
+                status: streamError.status,
+                failureKind: classification.kind,
+                code: classification.invalidModel ? "invalid_model"
+                  : classification.paymentRequired ? "provider_payment_required" : undefined,
+                message: `OpenRouter API error (${streamError.status}): ${providerFailureLabel(streamError.status)}`,
+                isRateLimit: streamError.status === 429,
+                isAuthError: classification.authError,
+                isPaymentError: classification.paymentRequired
+              };
+            }
+
             const text = reply.trim();
             if (text) {
-              finish("success", { httpStatus: response.status, usage: rawUsage });
+              finish("success", {
+                httpStatus: response.status, usage: rawUsage,
+                actualModel: actualModel || undefined
+              });
               return {
                 ok: true,
                 provider: "openrouter",
                 model: currentModel,
+                actualModel: actualModel || currentModel,
+                modelMismatch: Boolean(actualModel)
+                  && actualModel.toLowerCase() !== currentModel.toLowerCase(),
                 reply: text,
                 queries: [],
                 sources: [],
@@ -3588,11 +4035,10 @@ async function executeOpenRouterWithFallbackTraced({
                 thinkingTokens
               };
             }
-            if (classifyProviderFailure({ status: response.status, finishReason }).safetyBlocked) {
-              finish("safety_blocked", { httpStatus: response.status, usage: rawUsage, failureKind: "safety" });
-              return safetyBlockedResult({ emittedTokens, reasoningStripped });
-            }
-            finish("empty", { httpStatus: response.status, usage: rawUsage });
+            finish("empty", {
+              httpStatus: response.status, usage: rawUsage,
+              actualModel: actualModel || undefined
+            });
             if (freeOnly && !retriedEmptyFree && !emittedTokens) {
               retriedEmptyFree = true;
               console.warn(`OpenRouter ${currentModel} stream returned empty response, retrying free pool (${requestId})`);
@@ -3609,11 +4055,19 @@ async function executeOpenRouterWithFallbackTraced({
           timer.cleanup();
           const choice = data?.choices?.[0];
           const candidate = choice?.message?.content;
-          const text = (typeof candidate === "string"
-            ? candidate
-            : Array.isArray(candidate)
-              ? candidate.map(p => typeof p?.text === "string" ? p.text : "").join("")
-              : "").trim();
+          const text = deltaContentText(candidate).trim();
+
+          // Safety before text (F5, consistent with streaming).
+          if (classifyProviderFailure({
+            status: response.status, finishReason: choice?.finish_reason
+          }).safetyBlocked) {
+            finish("safety_blocked", {
+              httpStatus: response.status, usage: data?.usage || null,
+              failureKind: "safety",
+              actualModel: typeof data?.model === "string" ? data.model : undefined
+            });
+            return safetyBlockedResult({ emittedTokens, reasoningStripped });
+          }
 
           if (text) {
             if (stream) {
@@ -3649,10 +4103,6 @@ async function executeOpenRouterWithFallbackTraced({
             };
           }
 
-          if (classifyProviderFailure({ status: response.status, finishReason: choice?.finish_reason }).safetyBlocked) {
-            finish("safety_blocked", { httpStatus: response.status, usage: data?.usage || null, failureKind: "safety" });
-            return safetyBlockedResult({ emittedTokens, reasoningStripped });
-          }
           finish("empty", { httpStatus: response.status, usage: data?.usage || null });
           if (freeOnly && !retriedEmptyFree && !emittedTokens) {
             retriedEmptyFree = true;
@@ -5185,7 +5635,7 @@ async function readRequestJson(request, maxBytes = 65536, raw = false) {
 }
 
 async function handleCreditQuote(request, env) {
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST");
 
   if (!/^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "")) {
     return json({ error: "Please sign in before using AI chat." }, 401);
@@ -5306,7 +5756,7 @@ async function handleCreditQuote(request, env) {
 }
 
 async function handleCreditPricing(request, env) {
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
 
   let cfg;
   try {
@@ -5396,7 +5846,7 @@ async function handleChat(request, env, ctx) {
   }
 
   if (request.method !== "POST") {
-    return json({ error: "Method not allowed." }, 405);
+    return methodNotAllowed("POST, OPTIONS");
   }
 
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
@@ -5840,14 +6290,27 @@ async function handleChat(request, env, ctx) {
       reservation = await readJsonResponse(reservationResponse);
     }
   } catch (error) {
-    console.error("Credit reservation failed:", error?.message || "network", requestId);
-    await cleanupOrphanInlineAttachments();
-    return json({
-      error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
-      requestId
-    }, 503);
+    // Ambiguous outcome (F10): the reserve may have committed with its
+    // response lost. Adopt the committed hold when the read-back proves
+    // it is this execution's; shape validation + under-hold guard below
+    // still run on the adopted hold.
+    const adopted = await adoptCommittedReservation(cfg, user.id, requestId, {
+      services: [parsed.service]
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
+    } else {
+      console.error("Credit reservation failed:", error?.message || "network", requestId);
+      await cleanupOrphanInlineAttachments();
+      return json({
+        error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
+        requestId
+      }, 503);
+    }
   }
 
+  const primaryReserveAmbiguous = reserveOutcomeAmbiguous(reservationResponse);
   // If tier-specific service key failed in DB, fallback to base service ai_chat
   if (!reservationResponse.ok && parsed.service !== "ai_chat") {
     try {
@@ -5880,6 +6343,22 @@ async function handleChat(request, env, ctx) {
       }
     } catch (fbErr) {
       console.warn("Base chat reservation fallback notice:", fbErr?.message || fbErr, requestId);
+    }
+  }
+
+  // F10: primary commit-then-lost-response makes the fallback report
+  // duplicate (or, on the ai_chat service itself, leaves a 5xx with no
+  // fallback). Adopt the committed hold instead of 409/503-stranding it
+  // until TTL. A definitive primary failure never adopts: that hold
+  // belongs to a concurrent duplicate execution.
+  if (primaryReserveAmbiguous && (reservation?.duplicate || !reservationResponse.ok)) {
+    const adopted = await adoptCommittedReservation(cfg, user.id, requestId, {
+      services: [parsed.service, "ai_chat"],
+      duplicateReservation: reservation?.duplicate ? reservation : null
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
     }
   }
 
@@ -6097,7 +6576,11 @@ async function handleChat(request, env, ctx) {
   /** @type {{ok: boolean, aborted?: boolean, message?: string, timedOut?: boolean, status?: number, isRateLimit?: boolean, zeroQuota?: boolean, isAuthError?: boolean, networkError?: boolean} | null} */
   let lastProviderError = null;
   let activeProviderName = "AI";
+  // Provider-confirmed model that actually answered (F3): actualModel
+  // from the delivering attempt, falling back to the requested model
+  // only when the provider reported none.
   let activeModelUsed = "";
+  let activeModelMismatch = false;
   let providerAttempts = 0;
   let fallbackUsed = false;
   let fallbackReason = "";
@@ -6325,7 +6808,8 @@ async function handleChat(request, env, ctx) {
       groundingSources = [];
       replyTruncated = Boolean(groqResult.truncated);
       activeProviderName = "Groq";
-      activeModelUsed = groqResult.model || "";
+      activeModelUsed = groqResult.actualModel || groqResult.model || "";
+      activeModelMismatch = Boolean(groqResult.modelMismatch);
       return true;
     }
     console.warn(`Groq chat failed (${groqResult.status || groqResult.message || "error"}), checking failover provider (${requestId})`);
@@ -6379,7 +6863,8 @@ async function handleChat(request, env, ctx) {
       groundingSources = parsed.webSearch && Array.isArray(geminiResult.sources) ? geminiResult.sources : [];
       replyTruncated = Boolean(geminiResult.truncated);
       activeProviderName = "Gemini";
-      activeModelUsed = geminiResult.model || "";
+      activeModelUsed = geminiResult.actualModel || geminiResult.model || "";
+      activeModelMismatch = Boolean(geminiResult.modelMismatch);
       return true;
     }
     console.warn(`Gemini chat failed (${geminiResult.status || geminiResult.message || "error"}), checking failover provider (${requestId})`);
@@ -6439,7 +6924,8 @@ async function handleChat(request, env, ctx) {
       groundingSources = [];
       replyTruncated = Boolean(orResult.truncated);
       activeProviderName = "OpenRouter";
-      activeModelUsed = orResult.model || orRouting.model || "";
+      activeModelUsed = orResult.actualModel || orResult.model || orRouting.model || "";
+      activeModelMismatch = Boolean(orResult.modelMismatch);
       if (orRouting.freeOnlyFallbackActive && !degradedCapabilities.includes("paid_model_tier")) {
         degradedCapabilities.push("paid_model_tier");
         if (!fallbackReason) fallbackReason = "openrouter_free_only_active";
@@ -6469,7 +6955,13 @@ async function handleChat(request, env, ctx) {
     // + degraded-capability disclosure applies, e.g. web search). Fail
     // open when every provider is open: never refuse a request that
     // might succeed just because the breaker is open.
-    const anyProviderAllowed = cascadeOrder.some(([name]) => !providerCircuitBreaker.isOpen(name));
+    const keyedChatProviders = new Set([
+      ...(geminiApiKey ? ["gemini"] : []),
+      ...(groqApiKey ? ["groq"] : []),
+      ...(openRouterApiKey ? ["openrouter"] : [])
+    ]);
+    const anyProviderAllowed = cascadeOrder
+      .some(([name]) => keyedChatProviders.has(name) && !providerCircuitBreaker.isOpen(name));
     let attempted = 0;
     for (let i = 0; i < cascadeOrder.length; i++) {
       const [providerName, runner] = cascadeOrder[i];
@@ -6650,6 +7142,7 @@ async function handleChat(request, env, ctx) {
         } : {}),
         provider: activeProviderName,
         ...(activeModelUsed ? { model_used: activeModelUsed } : {}),
+        ...(activeModelMismatch ? { model_mismatch: true } : {}),
         fallback_used: fallbackUsed,
         ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
         requested_thinking_level: parsed.thinkingLevel,
@@ -6749,7 +7242,11 @@ async function handleChat(request, env, ctx) {
         : `The selected ${labelFor(effectiveThinkingLevel)} reasoning level could not be applied for this reply.`);
     }
     if (degradedCapabilities.includes("paid_model_tier")) {
-      capabilityNoticeParts.push("Paid OpenRouter routing is disabled on this environment; fallback ran on a free-tier model.");
+      // No provider names in user-facing notices: the frontend
+      // publicChatNotice filter replaces provider-naming text with a
+      // failure message, which mangled this disclosure under a
+      // successful reply (F4).
+      capabilityNoticeParts.push("Paid model routing is disabled on this environment; this reply ran on a free-tier model.");
     }
     const capabilityNotice = capabilityNoticeParts.length ? capabilityNoticeParts.join(" ") : null;
 
@@ -6777,6 +7274,7 @@ async function handleChat(request, env, ctx) {
         model: activeModelName,
         modelName: activeModelName,
         ...(activeModelUsed ? { actualModelUsed: activeModelUsed } : {}),
+        modelMismatch: activeModelMismatch,
         // Applied level when reasoning was reduced/unavailable (may be
         // null = unknowable; clients must not invent a label then).
         thinkingLevel: (!generatedImageResult
@@ -7125,7 +7623,7 @@ async function handleContent(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsedBody = await readRequestJson(request, 8192);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -7172,13 +7670,24 @@ async function handleContent(request, env, ctx) {
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
-    console.error("Content credit reservation failed:", error?.message || "network", parsed.requestId);
-    return json({
-      error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
-      requestId: parsed.requestId
-    }, 503);
+    // Ambiguous outcome (F10): adopt the committed hold when the
+    // read-back proves it is this execution's, else stay uncertain.
+    const adopted = await adoptCommittedReservation(cfg, user.id, parsed.requestId, {
+      services: ["content_generation"]
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
+    } else {
+      console.error("Content credit reservation failed:", error?.message || "network", parsed.requestId);
+      return json({
+        error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
+        requestId: parsed.requestId
+      }, 503);
+    }
   }
 
+  const primaryReserveAmbiguous = reserveOutcomeAmbiguous(reservationResponse);
   // If content_generation is unavailable in DB jevexa_service_pricing, retry with ai_chat
   if (!reservationResponse.ok) {
     try {
@@ -7196,6 +7705,20 @@ async function handleContent(request, env, ctx) {
       }
     } catch (fbErr) {
       console.warn("Content base reservation fallback notice:", fbErr?.message || fbErr, parsed.requestId);
+    }
+  }
+
+  // F10: primary commit-then-lost-response -> fallback duplicate.
+  // Adopt the committed hold instead of stranding it until TTL; a
+  // definitive primary failure never adopts (concurrent duplicate).
+  if (primaryReserveAmbiguous && (reservation?.duplicate || !reservationResponse.ok)) {
+    const adopted = await adoptCommittedReservation(cfg, user.id, parsed.requestId, {
+      services: ["content_generation", "ai_chat"],
+      duplicateReservation: reservation?.duplicate ? reservation : null
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
     }
   }
 
@@ -7573,7 +8096,7 @@ async function handleGuestStatus(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (request.method !== "GET" && request.method !== "HEAD") {
-    return json({ error: "Method not allowed." }, 405);
+    return methodNotAllowed("GET, HEAD, OPTIONS");
   }
   const counts = await guestAllowance(request, env, "status");
   if (counts.error) return counts.error;
@@ -7891,6 +8414,8 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         providerUsed: activeProvider,
         generation_mode: "ai",
         provider: activeProvider,
+        actualModelUsed: providerResult.actualModel || providerResult.model || null,
+        modelMismatch: Boolean(providerResult.modelMismatch),
         creditsCharged: 0,
         creditsUsed: 0,
         credits_used: 0,
@@ -7923,7 +8448,7 @@ async function handleGuestChat(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
   const parsedBody = await readRequestJson(request, 32_768);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
   const body = parsedBody.body || {};
@@ -8122,6 +8647,7 @@ async function handleGuestChat(request, env, ctx) {
     providerUsed: activeProvider,
     generation_mode: "ai",
     provider: activeProvider,
+    actualModelUsed: toolCascade.model,
     creditsCharged: 0,
     creditsUsed: 0,
     credits_used: 0,
@@ -8142,7 +8668,7 @@ async function handleGuestContent(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
   if (!await allowEdgeRateLimit(env, "guest_content", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20, guestRequests)) {
     return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
   }
@@ -8293,7 +8819,7 @@ async function handleCrmScore(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
   if (!await allowEdgeRateLimit(env, "crm_score", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 20, crmScoreRequests)) {
     return json({ error: "Too many CRM score requests. Please wait a minute and try again." }, 429);
   }
@@ -8346,13 +8872,24 @@ async function handleCrmScore(request, env, ctx) {
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
-    console.error("CRM credit reservation failed:", error?.message || "network", parsed.requestId);
-    return json({
-      error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
-      requestId: parsed.requestId
-    }, 503);
+    // Ambiguous outcome (F10): adopt the committed hold when the
+    // read-back proves it is this execution's, else stay uncertain.
+    const adopted = await adoptCommittedReservation(cfg, user.id, parsed.requestId, {
+      services: ["mini_crm"]
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
+    } else {
+      console.error("CRM credit reservation failed:", error?.message || "network", parsed.requestId);
+      return json({
+        error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
+        requestId: parsed.requestId
+      }, 503);
+    }
   }
 
+  const primaryReserveAmbiguous = reserveOutcomeAmbiguous(reservationResponse);
   const needsCrmFallback = !reservationResponse.ok || (reservation && !reservation.ok && reservation.error !== "insufficient_credits" && reservation.error !== "rate_limited" && !reservation.duplicate);
   if (needsCrmFallback) {
     try {
@@ -8370,6 +8907,20 @@ async function handleCrmScore(request, env, ctx) {
       }
     } catch (fbErr) {
       console.warn("CRM base reservation fallback notice:", fbErr?.message || fbErr, parsed.requestId);
+    }
+  }
+
+  // F10: primary commit-then-lost-response -> fallback duplicate.
+  // Adopt the committed hold instead of stranding it until TTL; a
+  // definitive primary failure never adopts (concurrent duplicate).
+  if (primaryReserveAmbiguous && (reservation?.duplicate || !reservationResponse.ok)) {
+    const adopted = await adoptCommittedReservation(cfg, user.id, parsed.requestId, {
+      services: ["mini_crm", "ai_chat"],
+      duplicateReservation: reservation?.duplicate ? reservation : null
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
     }
   }
 
@@ -8794,7 +9345,7 @@ async function handleCrmLeads(request, env) {
     }
   }
 
-  return json({ error: "Method not allowed." }, 405);
+  return methodNotAllowed("GET, HEAD, POST, PATCH, DELETE, OPTIONS");
 }
 
 async function handleCrmContacts(request, env) {
@@ -9013,7 +9564,7 @@ async function handleCrmContacts(request, env) {
     }
   }
 
-  return json({ error: "Method not allowed." }, 405);
+  return methodNotAllowed("GET, HEAD, POST, PATCH, DELETE, OPTIONS");
 }
 
 async function handleCrmActivities(request, env, ctx) {
@@ -9095,14 +9646,14 @@ async function handleCrmActivities(request, env, ctx) {
     }
   }
 
-  return json({ error: "Method not allowed." }, 405);
+  return methodNotAllowed("GET, POST, OPTIONS");
 }
 
 async function handleOutreachGenerate(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -9153,13 +9704,24 @@ async function handleOutreachGenerate(request, env, ctx) {
     });
     reservation = await readJsonResponse(reservationResponse);
   } catch (error) {
-    console.error("Outreach credit reservation failed:", error?.message || "network", parsed.requestId);
-    return json({
-      error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
-      requestId: parsed.requestId
-    }, 503);
+    // Ambiguous outcome (F10): adopt the committed hold when the
+    // read-back proves it is this execution's, else stay uncertain.
+    const adopted = await adoptCommittedReservation(cfg, user.id, parsed.requestId, {
+      services: ["email_outreach"]
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
+    } else {
+      console.error("Outreach credit reservation failed:", error?.message || "network", parsed.requestId);
+      return json({
+        error: "The credit reservation outcome is uncertain and may be held for reconciliation. Do not retry with a new request ID.",
+        requestId: parsed.requestId
+      }, 503);
+    }
   }
 
+  const primaryReserveAmbiguous = reserveOutcomeAmbiguous(reservationResponse);
   const needsOutreachFallback = !reservationResponse.ok || (reservation && !reservation.ok && reservation.error !== "insufficient_credits" && reservation.error !== "rate_limited" && !reservation.duplicate);
   if (needsOutreachFallback) {
     try {
@@ -9177,6 +9739,20 @@ async function handleOutreachGenerate(request, env, ctx) {
       }
     } catch (fbErr) {
       console.warn("Outreach base reservation fallback notice:", fbErr?.message || fbErr, parsed.requestId);
+    }
+  }
+
+  // F10: primary commit-then-lost-response -> fallback duplicate.
+  // Adopt the committed hold instead of stranding it until TTL; a
+  // definitive primary failure never adopts (concurrent duplicate).
+  if (primaryReserveAmbiguous && (reservation?.duplicate || !reservationResponse.ok)) {
+    const adopted = await adoptCommittedReservation(cfg, user.id, parsed.requestId, {
+      services: ["email_outreach", "ai_chat"],
+      duplicateReservation: reservation?.duplicate ? reservation : null
+    });
+    if (adopted) {
+      reservation = adopted;
+      reservationResponse = { ok: true, status: 200 };
     }
   }
 
@@ -9541,7 +10117,7 @@ async function handleOutreachSequences(request, env) {
     }
   }
 
-  return json({ error: "Method not allowed." }, 405);
+  return methodNotAllowed("GET, HEAD, PATCH, DELETE, OPTIONS");
 }
 
 // ============================================================================
@@ -10365,7 +10941,7 @@ async function handleOcrExtract(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsedBody = await readRequestJson(request, 5242880); // up to 5MB json payload (Vision OCR)
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -10424,9 +11000,11 @@ async function handleOcrExtract(request, env, ctx) {
       fileId: parsed.fileId
     });
     if (!found.ok) {
+      await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota);
       return json({ error: found.error || "Uploaded file not found.", ...(found.code ? { code: found.code } : {}) }, found.status || 404);
     }
     if (found.record.sizeBytes > maxMb * 1024 * 1024) {
+      await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota);
       return json({
         error: `File size exceeds your ${userTier.toUpperCase()} plan limit of ${maxMb} MB. Upgrade to process larger files.`,
         code: "file_too_large",
@@ -10450,6 +11028,7 @@ async function handleOcrExtract(request, env, ctx) {
   if (parsed.inlineFilePart && !storedOcrFile && env?.FILES_BUCKET) {
     const decodedOcr = parseDataUrlOrBase64(parsed.inlineFilePart.data, parsed.inlineFilePart.mimeType);
     if (decodedOcr.error || !decodedOcr.bytes) {
+      await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota);
       return json({ error: decodedOcr.error || "Invalid OCR file encoding.", code: "invalid_file_encoding" }, 400);
     }
     const savedOcr = await storeUserFile({
@@ -10469,6 +11048,7 @@ async function handleOcrExtract(request, env, ctx) {
       }
     });
     if (!savedOcr.ok) {
+      await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota);
       return json({
         error: savedOcr.error,
         code: savedOcr.code,
@@ -10488,7 +11068,7 @@ async function handleOcrExtract(request, env, ctx) {
     serviceName: "Document AI & OCR",
     userTier
   });
-  if (reserveResult.errorResponse) return reserveResult.errorResponse;
+  if (reserveResult.errorResponse) { await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota); return reserveResult.errorResponse; }
 
   // LLM execution with multi-provider cascade and deterministic fallback
   let extractedResult = null;
@@ -10502,7 +11082,11 @@ async function handleOcrExtract(request, env, ctx) {
   const geminiParts = parsed.inlineFilePart
     ? [{ text: promptText }, { inlineData: parsed.inlineFilePart }]
     : [{ text: promptText }];
-  const toolCascade = createToolCascade();
+  // With a file attached only Gemini receives it (Groq/OpenRouter are
+  // text-only here and skipped), so the breaker must fail open for it.
+  const toolCascade = createToolCascade({
+    providers: parsed.inlineFilePart ? ["gemini"] : null
+  });
 
   if (geminiApiKey) {
     try {
@@ -10583,6 +11167,7 @@ async function handleOcrExtract(request, env, ctx) {
   }
   const ranOcr = Boolean(extractedResult && Object.keys(extractedResult).length);
   if (!ranOcr && parsed.inlineFilePart) {
+    await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota);
     await releaseChatReservation(cfg, user.id, parsed.requestId);
     return json({ error: "No text was extracted. Try a clearer file or paste the text." }, 502);
   }
@@ -10643,7 +11228,7 @@ async function handleSocialGenerate(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -10688,7 +11273,7 @@ async function handleSocialGenerate(request, env, ctx) {
     serviceName: "Social Media Assistant",
     userTier
   });
-  if (reserveResult.errorResponse) return reserveResult.errorResponse;
+  if (reserveResult.errorResponse) { await releaseFeatureQuotaClaim(cfg, user.id, socialQuota); return reserveResult.errorResponse; }
 
   let socialResult = null;
   let measuredPromptTokens = null;
@@ -10853,7 +11438,7 @@ async function handleAnalyticsReport(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsedBody = await readRequestJson(request, 65536);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -10902,7 +11487,7 @@ async function handleAnalyticsReport(request, env, ctx) {
     serviceName: "Business Analytics",
     userTier
   });
-  if (reserveResult.errorResponse) return reserveResult.errorResponse;
+  if (reserveResult.errorResponse) { await releaseFeatureQuotaClaim(cfg, user.id, analyticsQuota); return reserveResult.errorResponse; }
 
   const analyticsBase = deterministicAnalyticsReport(parsed.metrics, parsed.businessType, parsed.timeframe);
 
@@ -11196,7 +11781,7 @@ async function handleAnalyticsFetchUrl(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
   const parsedBody = await readRequestJson(request, 16384);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
 
@@ -11837,14 +12422,14 @@ async function handleTeamMembers(request, env) {
     return json({ ok: true, message: "Member removed successfully." });
   }
 
-  return json({ error: "Method not allowed." }, 405);
+  return methodNotAllowed("GET, HEAD, PATCH, DELETE, OPTIONS");
 }
 
 async function handleTeamInvite(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   let cfg;
   try {
@@ -11980,7 +12565,7 @@ async function handleTeamAudit(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
 
   let cfg;
   try {
@@ -12051,7 +12636,7 @@ async function handleWorkflowsRun(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsedBody = await readRequestJson(request, 65536);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -12106,7 +12691,7 @@ async function handleWorkflowsRun(request, env, ctx) {
     serviceName: "Workflow Automation",
     userTier
   });
-  if (reserveResult.errorResponse) return reserveResult.errorResponse;
+  if (reserveResult.errorResponse) { await releaseFeatureQuotaClaim(cfg, user.id, wfQuota); return reserveResult.errorResponse; }
 
   const runResult = deterministicWorkflowRun(parsed.steps, parsed.inputData);
 
@@ -12158,7 +12743,7 @@ async function handleDataClean(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsedBody = await readRequestJson(request, 1048576);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -12252,7 +12837,7 @@ async function handleNewsletter(request, env) {
   }
 
   if (request.method !== "POST") {
-    return json({ error: "Method not allowed." }, 405);
+    return methodNotAllowed("POST, OPTIONS");
   }
 
   if (!await allowNewsletterRequest(request, env)) {
@@ -12368,7 +12953,7 @@ async function handleContact(request, env) {
   }
 
   if (request.method !== "POST") {
-    return json({ error: "Method not allowed." }, 405);
+    return methodNotAllowed("POST, OPTIONS");
   }
 
   if (!await allowContactRequest(request, env)) {
@@ -12459,9 +13044,9 @@ async function handleContact(request, env) {
         })
       });
       notified = emailResponse.ok;
-      if (!emailResponse.ok) console.error("Resend status:", emailResponse.status);
+      console.info(JSON.stringify({ type: "resend_notification", flow: "contact", status: emailResponse.status, notified }));
     } catch (error) {
-      console.error("Contact email failed:", error?.message || "unknown");
+      console.info(JSON.stringify({ type: "resend_notification", flow: "contact", status: null, notified: false, error: "network" }));
     } finally {
       clearTimeout(timeoutId);
     }
@@ -12482,7 +13067,7 @@ async function handleSupportTicket(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsedBody = await readRequestJson(request, 8192);
   if (parsedBody.error) return json({ error: parsedBody.error }, parsedBody.status);
@@ -12557,13 +13142,10 @@ async function handleSupportTicket(request, env) {
             html: `<div style="font-family:Arial,sans-serif;line-height:1.7"><h2>New JEVEXA support ticket</h2><p><strong>Ticket:</strong> ${escapeHtml(ticketId)}</p><p><strong>Name:</strong> ${escapeHtml(name)}</p><p><strong>Email:</strong> ${escapeHtml(email)}</p><p><strong>Subject:</strong> ${escapeHtml(subject)}</p><p><strong>Message:</strong></p><p>${escapeHtml(message).replace(/\r?\n/g, "<br>")}</p></div>`
           })
         });
-        if (emailResponse.ok) {
-          notified = true;
-        } else {
-          console.warn("Support ticket notification email notice:", emailResponse.status, ticketId);
-        }
+        notified = emailResponse.ok;
+        console.info(JSON.stringify({ type: "resend_notification", flow: "support_ticket", status: emailResponse.status, notified }));
       } catch (emailErr) {
-        console.warn("Support ticket notification email network notice:", emailErr?.message || emailErr, ticketId);
+        console.info(JSON.stringify({ type: "resend_notification", flow: "support_ticket", status: null, notified: false, error: "network" }));
       } finally {
         clearTimeout(emailTimeoutId);
       }
@@ -12824,7 +13406,7 @@ async function handleSupportAi(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
   if (!await allowSupportAiRequest(request, env)) {
     return json({ error: "Support AI is rate limited. Please wait 60 seconds and try again." }, 429);
   }
@@ -13049,7 +13631,7 @@ async function handleActivationRequest(request, env) {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
   if (isPaymentsPaused(env)) return paymentsPausedResponse();
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
   if (!await allowEdgeRateLimit(env, "activation", request.headers.get("CF-Connecting-IP") || "unknown", 10 * 60_000, 5, contactRequests)) {
     return json({ error: "Too many activation requests. Please wait a few minutes and try again." }, 429);
   }
@@ -13108,7 +13690,7 @@ async function handleAuthTurnstile(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
   if (!turnstileFlags(env).turnstileAuthEnabled) {
     return json({ ok: true, skipped: true });
   }
@@ -13129,7 +13711,7 @@ async function handleAuthBootstrap(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   let cfg;
   try {
@@ -13363,6 +13945,7 @@ async function handleClientConfig(request, env) {
     return new Response("Method not allowed.", {
       status: 405,
       headers: {
+        "Allow": "GET, HEAD",
         "Content-Type": "text/plain; charset=utf-8",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -13489,7 +14072,7 @@ async function getAuthenticatedUser(request, cfg) {
 }
 
 async function billingStatus(request, env) {
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD");
   let cfg;
   try { cfg = getSupabaseConfig(env); } catch { return json({ error: "Billing backend is not configured." }, 503); }
   const user = await getAuthenticatedUser(request, cfg);
@@ -13798,7 +14381,7 @@ function parseAdminPagination(url, defaultLimit, maxLimit) {
 
 async function handleAdminContacts(request, env, url) {
   if (request.method !== "GET" && request.method !== "HEAD") {
-    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+    return methodNotAllowed("GET, HEAD");
   }
 
   const authResult = await authorizeAdminRequest(request, env);
@@ -13833,7 +14416,7 @@ async function handleAdminContacts(request, env, url) {
 
 async function handleAdminSupportTickets(request, env, url) {
   if (request.method !== "GET" && request.method !== "HEAD") {
-    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+    return methodNotAllowed("GET, HEAD");
   }
   const authResult = await authorizeAdminRequest(request, env);
   if (authResult.errorResponse) return authResult.errorResponse;
@@ -13854,7 +14437,7 @@ async function handleAdminSupportTickets(request, env, url) {
 
 async function handleAdminRevenue(request, env) {
   if (request.method !== "GET" && request.method !== "HEAD") {
-    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+    return methodNotAllowed("GET, HEAD");
   }
   const authResult = await authorizeAdminRequest(request, env);
   if (authResult.errorResponse) return authResult.errorResponse;
@@ -13923,7 +14506,7 @@ async function handleCreditReconcile(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   let cfg;
   try {
@@ -14130,7 +14713,7 @@ async function handleMemories(request, env) {
     return json({ ok: true, deleted: id });
   }
 
-  return json({ error: "Method not allowed." }, 405);
+  return methodNotAllowed("GET, HEAD, POST, PUT, DELETE, OPTIONS");
 }
 
 function sanitizeSessionMessages(rawMessages, userId = "") {
@@ -14384,7 +14967,7 @@ async function handleChatSessions(request, env) {
     return json({ error: "Could not delete the cloud conversation. Please retry." }, 503);
   }
 
-  return json({ error: "Method not allowed." }, 405);
+  return methodNotAllowed("GET, HEAD, POST, PUT, DELETE, OPTIONS");
 }
 
 const chatFeedbackRequests = new Map();
@@ -14411,7 +14994,7 @@ async function handleChatFeedback(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
   }
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
 
   const parsed = await readRequestJson(request, 4096);
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
@@ -14504,7 +15087,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-BcbHTMEniUJ+ms+TpDxLlEnys8fwUKlVCAjaHEJFx9Q=", // admin.html inline Supabase config (matches _headers)
+    "sha256-FGWLHi2prx0nGEzo3gonR59oWiyfHWO3F4XfmnYnCfs=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -15942,7 +16525,7 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/")) {
-      return json({ ok: false, error: "API endpoint not found" }, 404);
+      return json({ ok: false, code: "not_found", error: "API endpoint not found" }, 404);
     }
 
     if (env.ASSETS) {
@@ -16161,6 +16744,7 @@ export default {
       console.error("Fatal Worker Edge Catch:", fatalEdgeError?.stack || fatalEdgeError?.message || fatalEdgeError);
       return new Response(JSON.stringify({
         ok: false,
+        code: "internal_error",
         error: "An unexpected edge error occurred. The service is recovering automatically.",
         timestamp: new Date().toISOString()
       }), {
@@ -16171,7 +16755,15 @@ export default {
   }
 };
 
+// Test isolation only: the breaker is per-isolate module state, so
+// suites that prime it with mock failures need a deterministic reset.
+// No HTTP route exposes this.
+function resetProviderCircuitBreakerForTests() {
+  providerCircuitBreaker.reset();
+}
+
 export {
+  resetProviderCircuitBreakerForTests,
   detectChatImageIntent,
   checkImagePromptSafety,
   calculateUsageCredits,

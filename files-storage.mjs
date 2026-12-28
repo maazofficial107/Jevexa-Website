@@ -1210,7 +1210,7 @@ export async function handleFilesRequest(request, env, deps) {
   // (withChatMedia re-verifies the actual batch before generation).
   if (isChatUpload) {
     if (request.method !== "POST") {
-      return json({ error: "Method not allowed.", code: "method_not_allowed" }, 405);
+      return json({ ok: false, error: "Method not allowed.", code: "method_not_allowed" }, 405, { Allow: "POST, OPTIONS" });
     }
     const plan = String(await getUserTier(user.id, cfg) || "free").trim().toLowerCase();
     const caps = planLimits[plan] || planLimits.free || {};
@@ -1514,7 +1514,23 @@ export async function handleFilesRequest(request, env, deps) {
     return json(del);
   }
 
-  return json({ error: "Method not allowed or endpoint not found." }, 405);
+  const allowedMethods = isChatUpload
+    ? "POST, OPTIONS"
+    : isCollection
+      ? "GET, HEAD, POST, DELETE, OPTIONS"
+      : (isKeyDownload || itemDownloadMatch)
+        ? "GET, HEAD, OPTIONS"
+        : itemMatch
+          ? "GET, DELETE, OPTIONS"
+          : null;
+  if (!allowedMethods) {
+    return json({ ok: false, code: "not_found", error: "API endpoint not found" }, 404);
+  }
+  return json(
+    { ok: false, code: "method_not_allowed", error: "Method not allowed." },
+    405,
+    { Allow: allowedMethods }
+  );
 }
 
 export function extractObjectKeysFromMessages(userId, messages = []) {

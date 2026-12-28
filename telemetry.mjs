@@ -262,7 +262,7 @@ function isAllowedTelemetryOrigin(request, siteUrl) {
 }
 
 export async function handleTelemetryIngest(request, env, { config, rpc, read, allowRateLimit, json, siteUrl = "https://jevexaai.com", ctx = null }) {
-  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  if (request.method !== "POST") return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405, { Allow: "POST, OPTIONS" });
   if (!isAllowedTelemetryOrigin(request, siteUrl)) return json({ error: "Forbidden origin." }, 403);
 
   const ip = String(request.headers.get("CF-Connecting-IP") || "unknown").trim();
@@ -470,7 +470,7 @@ function mergeTelemetryTotals(primaryTotals, d1Totals) {
 
 export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin, config, rpc, json }) {
   if (request.method !== "GET" && request.method !== "HEAD") {
-    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405);
+    return json({ ok: false, code: "method_not_allowed", error: "Method not allowed." }, 405, { Allow: "GET, HEAD" });
   }
   const authResult = await authorizeAdmin(request, env);
   if (authResult.errorResponse) return authResult.errorResponse;

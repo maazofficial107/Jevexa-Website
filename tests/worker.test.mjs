@@ -577,46 +577,34 @@ test("provider errors cannot echo sensitive response text into logs or guest rep
   }
 });
 
-test("Safepay sandbox configuration is restricted to the verified staging project", async () => {
+test("browser config exposes no legacy gateway settings in staging or production", async () => {
   const stagingResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
     SUPABASE_ANON_KEY: "staging-publishable-key",
     JEVEXA_ENVIRONMENT: "staging",
     JEVEXA_PAYMENTS_ACTIVE: "true",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
-    SAFEPAY_API_KEY: "sandbox-public-key",
-    SAFEPAY_SECRET_KEY: "sandbox-secret",
-    SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
   });
   const pausedStagingResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
     SUPABASE_ANON_KEY: "staging-publishable-key",
     JEVEXA_ENVIRONMENT: "staging",
     SUPABASE_SERVICE_ROLE_KEY: "sb_secret_unit-test-fixture",
-    SAFEPAY_API_KEY: "sandbox-public-key",
-    SAFEPAY_SECRET_KEY: "sandbox-secret",
-    SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
   });
   assert.match(await pausedStagingResponse.text(), /"paymentsPaused":true/);
   const productionResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "production-publishable-key",
     JEVEXA_ENVIRONMENT: "production",
-    SAFEPAY_API_KEY: "sandbox-public-key",
-    SAFEPAY_SECRET_KEY: "sandbox-secret",
-    SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
   });
-  assert.doesNotMatch(await stagingResponse.text(), /safepay/i);
-  assert.doesNotMatch(await productionResponse.text(), /safepay/i);
+  assert.match(await stagingResponse.text(), /"paymentProviders":\{"polar":(true|false)\}/);
+  assert.doesNotMatch(await productionResponse.text(), /legacy/i);
   const missingServiceKeyResponse = await worker.fetch(makeRequest("/config.js"), {
     SUPABASE_URL: "https://qibnzlmgewlwzdrihcrs.supabase.co",
     SUPABASE_ANON_KEY: "staging-publishable-key",
     JEVEXA_ENVIRONMENT: "staging",
-    SAFEPAY_API_KEY: "sandbox-public-key",
-    SAFEPAY_SECRET_KEY: "sandbox-secret",
-    SAFEPAY_WEBHOOK_SECRET: "sandbox-webhook-secret"
   });
-  assert.doesNotMatch(await missingServiceKeyResponse.text(), /safepay/i);
+  assert.doesNotMatch(await missingServiceKeyResponse.text(), /legacy/i);
 });
 
 test("browser Supabase configuration fails closed if staging settings are missing", async () => {
@@ -1501,7 +1489,7 @@ test("public copy does not promise unavailable services or fabricate customer ra
   assert.match(css, /left: 16px !important/);
   assert.match(css, /padding: 0 46px 0 48px !important/);
   assert.doesNotMatch(html, /Gemini-powered|Gemini-backed|Gemini provider/i);
-  assert.match(workerSource, /retiredGatewayResponse\("Safepay"\)/);
+  assert.match(workerSource, /retiredGatewayResponse\("RapidGateway"\)/);
 });
 
 test("admin page never queries contact records using the browser Supabase client", async () => {
@@ -2337,22 +2325,22 @@ test("settlement HTTP success without confirmed charge details is not reported a
   }
 });
 
-test("Retired Safepay webhook returns 410 Gone before database access", async () => {
+test("Removed legacy gateway webhook returns 404 before database access", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   try {
-    const response = await worker.fetch(new Request("https://jevexa.test/api/safepay/webhook", {
+    const response = await worker.fetch(new Request("https://jevexa.test/api/legacy-gateway/webhook", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}"
     }), env);
-    assert.equal(response.status, 410);
+    assert.equal(response.status, 404);
     assert.equal(mock.calls.length, 0);
   } finally {
     mock.restore();
   }
 });
 
-test("Retired Safepay webhook 410; canonical checkout paused 503, never 410 (B-02)", async () => {
+test("Removed legacy webhook 404; canonical checkout paused 503, never 410 (B-02)", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   try {
     const checkout = await worker.fetch(
@@ -2360,18 +2348,18 @@ test("Retired Safepay webhook 410; canonical checkout paused 503, never 410 (B-0
       { ...env, JEVEXA_PAYMENTS_ACTIVE: "true" }
     );
     const webhook = await worker.fetch(
-      makeRequest("/api/safepay/webhook", { body: {} }),
+      makeRequest("/api/legacy-gateway/webhook", { body: {} }),
       { ...env, JEVEXA_PAYMENTS_ACTIVE: "true" }
     );
     assert.equal(checkout.status, 503);
-    assert.equal(webhook.status, 410);
+    assert.equal(webhook.status, 404);
     assert.equal(mock.calls.length, 0);
   } finally {
     mock.restore();
   }
 });
 
-test("Retired Safepay webhook 410 and canonical checkout 503 in misconfigured production too", async () => {
+test("Removed legacy webhook 404 and canonical checkout 503 in misconfigured production too", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
   const misconfiguredProductionEnv = {
     ...env,
@@ -2385,18 +2373,18 @@ test("Retired Safepay webhook 410 and canonical checkout 503 in misconfigured pr
       misconfiguredProductionEnv
     );
     const webhook = await worker.fetch(
-      makeRequest("/api/safepay/webhook", { body: {} }),
+      makeRequest("/api/legacy-gateway/webhook", { body: {} }),
       misconfiguredProductionEnv
     );
     assert.equal(checkout.status, 503);
-    assert.equal(webhook.status, 410);
+    assert.equal(webhook.status, 404);
     assert.equal(mock.calls.length, 0);
   } finally {
     mock.restore();
   }
 });
 
-test("Safepay checkout has no silent order-state mutation fallback", async () => {
+test("worker has no silent order-state mutation fallback", async () => {
   const source = await readFile(new URL("../worker.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /catch\s*\{\s*\}/);
   assert.doesNotMatch(source, /status:\s*"failed"/);

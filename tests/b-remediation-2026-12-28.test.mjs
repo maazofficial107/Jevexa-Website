@@ -103,13 +103,11 @@ test("B-02 canonical checkout paused is 503, never retired 410 (worker dispatche
       assert.equal(res.headers.get("Cache-Control"), "no-store");
     }
   }
-  // Retired gateways stay retired.
-  for (const path of ["/api/safepay/webhook", "/api/payfast/webhook"]) {
-    const res = await worker.fetch(new Request("https://jevexaai.com" + path, {
-      method: "POST", body: "{}"
-    }), {});
-    assert.equal(res.status, 410, path);
-  }
+  // Removed legacy gateway routes are gone (generic 404).
+  const legacy = await worker.fetch(new Request("https://jevexaai.com/api/legacy-gateway/webhook", {
+    method: "POST", body: "{}"
+  }), {});
+  assert.equal(legacy.status, 404);
 });
 
 test("B-02 handlePolar rejects unknown paths 404 and wrong methods 405 with Allow", async () => {

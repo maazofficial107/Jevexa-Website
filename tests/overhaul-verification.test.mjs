@@ -45,8 +45,7 @@ test("Overhaul 1: Payments are paused by default while keeping backend hooks int
   for (const [route, body, expectedStatus] of [
     ["/api/billing/checkout", { plan: "pro", cycle: "monthly" }, 503],
     ["/api/billing/request-activation", { email: "user@example.com", plan: "pro" }, 503],
-    ["/api/safepay/webhook", { type: "payment.succeeded" }, 410],
-    ["/api/payfast/webhook", {}, 410]
+    ["/api/legacy-gateway/webhook", { type: "payment.succeeded" }, 404]
   ]) {
     const res = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
       method: "POST",
@@ -62,7 +61,7 @@ test("Overhaul 1: Payments are paused by default while keeping backend hooks int
       // B-02: canonical checkout paused is an honest 503, never 410.
       assert.equal(payload.code, "checkout_unavailable");
     } else {
-      assert.equal(payload.code, "gateway_retired");
+      assert.equal(payload.error, "API endpoint not found");
     }
   }
 });

@@ -188,25 +188,25 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
   }
 });
 
-test("Release 3: PayFast ITN webhook retired (410); canonical checkout is Polar-only paused 503", async () => {
+test("Release 3: legacy webhook route removed (404); canonical checkout is Polar-only paused 503", async () => {
   const checkoutRes = await worker.fetch(new Request("https://jevexaai.com/api/billing/checkout", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer unit-token" },
-    body: JSON.stringify({ plan: "lite", cycle: "monthly", provider: "payfast" })
+    body: JSON.stringify({ plan: "lite", cycle: "monthly", provider: "legacy" })
   }), baseEnv);
   // B-02: /api/billing/checkout is the canonical Polar route; with Polar
   // unconfigured it is an honest 503, never the retired-gateway 410, and a
-  // legacy provider field cannot resurrect PayFast checkout.
+  // legacy provider field cannot resurrect a legacy checkout.
   assert.equal(checkoutRes.status, 503);
   assert.equal((await checkoutRes.json()).code, "checkout_unavailable");
 
-  const webhookRes = await worker.fetch(new Request("https://jevexaai.com/api/payfast/webhook", {
+  const webhookRes = await worker.fetch(new Request("https://jevexaai.com/api/legacy-gateway/webhook", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: "merchant_id=10000100&payment_status=COMPLETE"
   }), baseEnv);
-  assert.equal(webhookRes.status, 410);
-  assert.equal((await webhookRes.json()).code, "gateway_retired");
+  assert.equal(webhookRes.status, 404);
+  assert.equal((await webhookRes.json()).error, "API endpoint not found");
 });
 
 test("Release 4: Auth UI isolation, forgot password flow, scroll preservation, /security route, and tool fixes", async () => {

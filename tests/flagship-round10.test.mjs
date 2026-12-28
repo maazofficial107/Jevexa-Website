@@ -147,16 +147,14 @@ test("Round10 assistant facts: pricing, credits, contact, Polar checkout, no sta
   assert.match(urdu, /Polar/);
 });
 
-test("Round10 webhooks: legacy SafePay/PayFast retired (410 Gone), Polar signature-gated", async () => {
-  for (const route of ["/api/safepay/webhook", "/api/payfast/webhook"]) {
-    const get = await worker.fetch(new Request(`https://jevexaai.com${route}`), baseEnv);
-    assert.equal(get.status, 410, `${route} GET -> ${get.status}`);
-    const post = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
-    }), baseEnv);
-    assert.equal(post.status, 410, `${route} POST must return 410 Gone -> ${post.status}`);
-  }
+test("Round10 webhooks: removed legacy gateway routes 404, RapidGateway 410 preserved, Polar signature-gated", async () => {
+  const route = "/api/legacy-gateway/webhook";
+  const get = await worker.fetch(new Request(`https://jevexaai.com${route}`), baseEnv);
+  assert.equal(get.status, 404, `${route} GET -> ${get.status}`);
+  const post = await worker.fetch(new Request(`https://jevexaai.com${route}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+  }), baseEnv);
+  assert.equal(post.status, 404, `${route} POST must return 404 -> ${post.status}`);
   const workerJs = await read("worker.js");
-  assert.match(workerJs, /retiredGatewayResponse\("Safepay"\)/);
-  assert.match(workerJs, /retiredGatewayResponse\("PayFast"\)/);
+  assert.match(workerJs, /retiredGatewayResponse\("RapidGateway"\)/);
 });

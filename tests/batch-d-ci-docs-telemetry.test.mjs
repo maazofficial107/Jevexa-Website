@@ -66,7 +66,7 @@ test("batch D: docs/ci-workflow.yml fallback body is identical to the real workf
 
 // --------------------------------------------------------------- docs ----
 test("batch D: retired/stale docs carry banners pointing at current truth", () => {
-  for (const file of ["SAFEPAY_SANDBOX_SETUP.md", "RAPIDGATEWAY_SETUP.md"]) {
+  for (const file of ["RAPIDGATEWAY_SETUP.md"]) {
     const head = read(file).slice(0, 600);
     assert.match(head, /RETIRED/, file);
     assert.match(head, /Polar is\s*\n?>?\s*the live checkout route/, file);
@@ -93,12 +93,13 @@ test("batch D: POLAR.md states 8 subscription + 3 Boost = 11 products", () => {
   }
 });
 
-test("batch D: migrations README states 37 numbered, #36 applied, #37 draft not applied", () => {
+test("batch D: migrations README states 38 numbered, #36 applied, #37/#38 drafts not applied", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*37 numbered migrations\*\*/);
+  assert.match(readme, /\*\*38 numbered migrations\*\*/);
   assert.match(readme, /#1–#36 are applied on production/);
-  assert.match(readme, /#37 is a \*\*prepared draft, not\s+applied\*\*/);
+  assert.match(readme, /#37 and #38 are \*\*prepared drafts, not\s+applied\*\*/);
   assert.match(readme, /20261228000700_grant_policy_hygiene\.sql/);
+  assert.match(readme, /20261228000800_legacy_gateway_cleanup\.sql/);
 });
 
 // ----------------------------------------------------------- telemetry ----

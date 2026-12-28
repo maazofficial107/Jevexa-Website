@@ -13030,7 +13030,7 @@ function handleRapidGatewayWebhook(request) {
   return retiredGatewayResponse("RapidGateway");
 }
 
-// ---- Safepay sandbox checkout, manual activation fallback, and signed webhook ----
+// ---- Manual activation fallback (Polar is the only payment gateway) ----
 const ANNUAL_PACKAGE_DISCOUNT = 0.2;
 const BILLING_PLANS = Object.freeze(Object.fromEntries(
   Object.values(PLANS_TRUTH).filter(plan => plan.monthlyPrice).map(plan => [plan.dbKey, plan])
@@ -15676,14 +15676,6 @@ export default {
 
     if (url.pathname === "/api/auth/bootstrap") {
       return handleAuthBootstrap(request, env);
-    }
-
-    if (url.pathname === "/api/safepay/webhook") {
-      return applyStrictCors(retiredGatewayResponse("Safepay"), request);
-    }
-
-    if (url.pathname === "/api/payfast/webhook") {
-      return applyStrictCors(retiredGatewayResponse("PayFast"), request);
     }
 
     if (url.pathname === "/api/billing/status") {

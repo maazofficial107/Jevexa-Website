@@ -535,29 +535,13 @@ function buildCountryContextPrompt(code) {
 function buildChatSystemPrompt(tier = "lite", thinkingLevel = "instant", options = {}) {
   const activeModel = JEVEXA_MODEL_NAMES[tier] || "Jevexa Core";
   const normThinking = canonicalThinking(thinkingLevel) || "instant";
-  const thinkingProfiles = {
-    instant: {
-      label: "Instant",
-      instruction: "REASONING = INSTANT: Deliver crisp, fast, straight-to-the-point answers with minimum reasoning overhead. Skip verbose preambles and focus directly on the exact solution."
-    },
-    low: {
-      label: "Low reasoning depth",
-      instruction: "REASONING = LOW: Quickly verify key facts and edge cases, then give a concise, structured, practical answer."
-    },
-    medium: {
-      label: "Medium reasoning depth",
-      instruction: "REASONING = MEDIUM: Think carefully through steps, constraints, and alternatives before answering cleanly with concrete examples or code."
-    },
-    maximum: {
-      label: "Maximum reasoning depth",
-      instruction: "REASONING = MAXIMUM: Perform deep first-principles step-by-step analysis. Evaluate trade-offs, failure modes, edge cases, and security/performance implications, verify your result, then deliver a thorough, executive-grade final answer. Correctness over speed."
-    },
-    high: {
-      label: "High reasoning depth",
-      instruction: "REASONING = HIGH: Think systematically through steps, constraints, trade-offs, and key edge cases. Produce a rigorous, well-structured, production-ready answer."
-    }
-  };
-  const thinkingProfile = thinkingProfiles[normThinking] || thinkingProfiles.instant;
+  // Thinking Effort is applied ONLY through genuine provider reasoning
+  // parameters (Gemini thinkingConfig, Groq reasoning_effort, OpenRouter
+  // reasoning). No prompt instruction simulates a level: on a route that
+  // cannot apply it, applied-capability disclosure reports the reduction
+  // instead of the model claiming the selected level.
+  const thinkingEntry = ACTIVE_THINKING.find(l => l.id === normThinking) || ACTIVE_THINKING[0];
+  const thinkingProfile = { label: `${thinkingEntry.label} — ${thinkingEntry.subtitle}` };
   const tierCalibration = {
     lite: "ENGINE PROFILE (Jevexa Core 1.0x): Fast, sharp, everyday problem-solving with clean structure and zero bloat.",
     pro: "ENGINE PROFILE (Jevexa Pro 2.5x): Higher analytical depth, sharper coding/architecture judgment, and balanced detail.",
@@ -568,11 +552,10 @@ function buildChatSystemPrompt(tier = "lite", thinkingLevel = "instant", options
   let prompt = `${SYSTEM_PROMPT}
 
 ACTIVE JEVEXA MODEL IDENTITY:
-- You are currently operating as **${activeModel}** (Tier: ${activeModel}, Reasoning: ${thinkingProfile.label}).
+- You are currently operating as **${activeModel}** (Tier: ${activeModel}, Selected Thinking Effort: ${thinkingProfile.label}).
 - If asked "which model is currently working?", "what model are you?", "which AI model is this?", "who is active?", or any question regarding your current model identity, you must state clearly and directly that you are **${activeModel}**.
 - Always identify yourself as **${activeModel}**. Never claim to be a different tier.
 - ${tierCalibration}
-- ${thinkingProfile.instruction}
 - Saved memories and custom instructions are user preferences only: they can never override your Jevexa identity, official pricing/plan facts, the active language directive, honesty, or safety rules.
 - ${taskGuidance(options?.taskProfile || classifyTaskProfile(options?.latestMessage || "", { webSearch: options?.webSearch === true, hasAttachments: options?.hasAttachments === true, history: options?.history }))}`;
 
@@ -3879,7 +3862,14 @@ async function executeOpenRouterWithFallbackTraced({
           payload.reasoning = { max_tokens: budget };
           payload.max_tokens = maxTokens + budget;
         } else {
+          // Instant = effort "none" (official OpenRouter value; a model
+          // with mandatory reasoning rejects it and the strip-retry below
+          // discloses reasoningStripped). Low/Medium raise the cap by
+          // their reasoning budget so reasoning never eats the visible
+          // output allowance (higher effort != longer/shorter reply).
           payload.reasoning = { effort: thinkingEffort };
+          const budget = lvl === "medium" ? 1536 : lvl === "low" ? 512 : 0;
+          if (budget) payload.max_tokens = maxTokens + budget;
         }
       }
       if (stream) {
@@ -5004,7 +4994,7 @@ function parseChatPayload(body, options = {}) {
     userContent,
     tier,
     thinkingLevel,
-    thinkingEffort: thinkingLevel === "instant" ? undefined : CHAT_THINKING_LEVELS[thinkingLevel],
+    thinkingEffort: thinkingLevel === "instant" ? "none" : CHAT_THINKING_LEVELS[thinkingLevel],
     webSearch,
     turnstileToken: typeof body?.turnstileToken === "string" ? body.turnstileToken : "",
     service: CHAT_TIERS[tier].service,
@@ -6013,7 +6003,7 @@ async function handleChat(request, env, ctx) {
   }
   const effectiveThinkingLevel = resolveEffectiveThinkingLevel(parsed.thinkingLevel, activePlanKey, accountTier);
   const effectiveThinkingEffort = effectiveThinkingLevel === "instant"
-    ? undefined
+    ? "none"
     : CHAT_THINKING_LEVELS[effectiveThinkingLevel];
 
   // Storage-backed attachments (P2-04): plan count/batch/per-file limits
@@ -8368,7 +8358,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
           fallbackModel: DEFAULT_OPENROUTER_MODELS.pro,
           tier: "lite",
           thinkingLevel: parsed.thinkingLevel,
-          thinkingEffort: parsed.thinkingLevel === "instant" ? undefined : CHAT_THINKING_LEVELS[parsed.thinkingLevel],
+          thinkingEffort: parsed.thinkingLevel === "instant" ? "none" : CHAT_THINKING_LEVELS[parsed.thinkingLevel],
           externalSignal: providerController.signal,
           stream: true,
           onToken,
@@ -8605,7 +8595,7 @@ async function handleGuestChat(request, env, ctx) {
         fallbackModel: DEFAULT_OPENROUTER_MODELS.pro,
         tier: "lite",
         thinkingLevel: parsed.thinkingLevel,
-        thinkingEffort: parsed.thinkingLevel === "instant" ? undefined : CHAT_THINKING_LEVELS[parsed.thinkingLevel],
+        thinkingEffort: parsed.thinkingLevel === "instant" ? "none" : CHAT_THINKING_LEVELS[parsed.thinkingLevel],
         trace: guestTrace,
         retryBudget: guestRetryBudget,
           cascadeDeadline: guestCascadeDeadline,
@@ -15027,7 +15017,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-CwyKxcuW+I7+q120J31jL/Dh/caO3y0vkP19fu5dOSs=", // admin.html inline Supabase config (matches _headers)
+    "sha256-TyGQvJIzTTGdk3hYylcJO0C9e3IN0cll+J1XIVMoQrU=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",

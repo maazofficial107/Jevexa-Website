@@ -631,6 +631,7 @@
  "Search chats": "چیٹس تلاش کریں",
  "Search conversations": "گفتگو تلاش کریں",
  "Search name, company, email...": "نام، کمپنی، ای میل تلاش کریں...",
+ "Search settings": "ترتیبات تلاش کریں",
  "Search the web": "ویب تلاش کریں",
  "Secure Checkout": "محفوظ چیک آؤٹ",
  "Secure JEVEXA checkout. You will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Plans renew automatically until canceled. Credits reset monthly on both billing cycles, including annual plans (not granted upfront).": "محفوظ JEVEXA چیک آؤٹ۔ ادائیگی کے لیے آپ کو Polar، ہمارے ادائیگی فراہم کنندہ، پر بھیجا جائے گا — رسید پر Polar لکھا ہو سکتا ہے۔ پلانز منسوخ کرنے تک خود تجدید ہوتے ہیں۔ کریڈٹس دونوں بلنگ چکروں پر ہر مہینہ ری سیٹ ہوتے ہیں، سالانہ پلانز بھی شامل (پہلے سے نہیں ملتے)۔",

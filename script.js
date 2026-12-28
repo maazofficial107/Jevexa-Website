@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r103-20261228&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r103-20261228&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r105-20261228&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r105-20261228&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r103-20261228';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r105-20261228';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -4124,7 +4124,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r103-20261228</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r105-20261228</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -6296,105 +6296,15 @@ const JEVEXA_PLANS = {
     });
 
     function openActivationModal(planKey, cycle = 'monthly') {
-        const modal = document.getElementById('activationModal');
-        if (!modal) {
-            const norm = planKey === 'starter' ? 'lite' : (planKey === 'business' ? 'max' : planKey);
-            window.location.assign(`/checkout?plan=${encodeURIComponent(norm)}&cycle=${cycle === 'yearly' ? 'annual' : 'monthly'}`);
-            return;
-        }
-        const normalizedPlan = planKey === 'starter' ? 'lite' : (planKey === 'business' ? 'max' : planKey);
-        const billingParam = cycle === 'yearly' ? 'annual' : 'monthly';
+        // Polar checkout is the only purchase path; there is no manual
+        // activation form or endpoint.
+        const norm = planKey === 'starter' ? 'lite' : (planKey === 'business' ? 'max' : planKey);
         try {
-            sessionStorage.setItem('jevexa_checkout_plan', normalizedPlan);
-            sessionStorage.setItem('jevexa_checkout_cycle', billingParam);
+            sessionStorage.setItem('jevexa_checkout_plan', norm);
+            sessionStorage.setItem('jevexa_checkout_cycle', cycle === 'yearly' ? 'annual' : 'monthly');
         } catch (_) {}
-        const planMeta = JEVEXA_PLANS[planKey] || { name: 'Pro' };
-        const priceCfg = PRICING_CONFIG.plans[planKey] || PRICING_CONFIG.plans.pro;
-        if (!priceCfg) { window.location.assign(`/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${billingParam}`); return; }
-        const unitMonthly = priceCfg.monthlyPrice;
-        const displayTotal = cycle === 'yearly'
-            ? annualTotalFor(planKey, priceCfg)
-            : unitMonthly;
-        const creditsLabel = planCreditMap[planKey] || '3,500';
-        const titleEl = document.getElementById('activationModalTitle');
-        const descEl = document.getElementById('activationModalDesc');
-        const planInput = document.getElementById('activationPlanInput');
-        const cycleInput = document.getElementById('activationCycleInput');
-        const checkoutLink = document.getElementById('activationCheckoutLink');
-        const emailInput = document.getElementById('activationEmail');
-        const statusEl = document.getElementById('activationStatus');
-        if (titleEl) titleEl.textContent = `Buy ${planMeta.name} (${cycle === 'yearly' ? 'Annual' : 'Monthly'})`;
-        if (descEl) descEl.textContent = `Selected: JEVEXA ${planMeta.name} — $${formatPackagePrice(displayTotal, cycle === 'yearly')}${cycle === 'yearly' ? '/yr' : '/mo'} (${creditsLabel} credits/month, reset monthly${cycle === 'yearly' ? ` (${(Number(creditsLabel.replace(/,/g, '')) * 12).toLocaleString('en-US')} over a year, not upfront)` : ''} · recurring subscription).`;
-        if (planInput) planInput.value = normalizedPlan;
-        if (cycleInput) cycleInput.value = cycle;
-        if (checkoutLink) checkoutLink.href = `/checkout?plan=${encodeURIComponent(normalizedPlan)}&cycle=${billingParam}`;
-        if (emailInput && currentUser?.email && !emailInput.value) emailInput.value = currentUser.email;
-        if (statusEl) { statusEl.hidden = true; statusEl.textContent = ''; }
-        modal.hidden = false;
-        modal.removeAttribute('hidden');
-        modal.classList.add('open', 'is-open');
-        modal.setAttribute('aria-hidden', 'false');
-        document.body.classList.add('activation-open');
+        window.location.assign(`/checkout?plan=${encodeURIComponent(norm)}&cycle=${cycle === 'yearly' ? 'annual' : 'monthly'}`);
     }
-
-    function closeActivationModal() {
-        const modal = document.getElementById('activationModal');
-        if (!modal) return;
-        modal.classList.remove('open', 'is-open');
-        modal.setAttribute('aria-hidden', 'true');
-        modal.hidden = true;
-        document.body.classList.remove('activation-open');
-    }
-
-    const activationFormEl = document.getElementById('activationForm');
-    if (activationFormEl) {
-        activationFormEl.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const statusEl = document.getElementById('activationStatus');
-            if (window.JEVEXA_SUPABASE_CONFIG?.paymentsPaused !== false) {
-                if (statusEl) {
-                    statusEl.hidden = false;
-                    statusEl.style.color = '#fbbf24';
-                    statusEl.textContent = 'Checkout unavailable. Please check back soon or email support@jevexaai.com.';
-                }
-                toast('Checkout unavailable.');
-                return;
-            }
-            const submitBtn = document.getElementById('activationSubmitBtn');
-            const email = document.getElementById('activationEmail')?.value?.trim() || '';
-            const whatsapp = document.getElementById('activationWhatsapp')?.value?.trim() || '';
-            const plan = document.getElementById('activationPlanInput')?.value || 'pro';
-            const cycle = document.getElementById('activationCycleInput')?.value || 'monthly';
-            if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Submitting…'; }
-            try {
-                const res = await fetch('/api/billing/request-activation', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ plan, cycle, email, whatsapp })
-                });
-                const data = await res.json().catch(() => ({}));
-                if (statusEl) {
-                    statusEl.hidden = false;
-                    statusEl.style.color = (res.ok && data.ok) ? '#4ade80' : '#f87171';
-                    statusEl.textContent = data.message || data.error || 'Request submitted!';
-                }
-                if (res.ok && data.ok) {
-                    toast('Activation request received!');
-                    activationFormEl.reset();
-                }
-            } catch {
-                if (statusEl) {
-                    statusEl.hidden = false;
-                    statusEl.style.color = '#f87171';
-                    statusEl.textContent = 'Network error. Please email support@jevexaai.com.';
-                }
-            } finally {
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Request Instant Activation'; }
-            }
-        });
-    }
-    document.getElementById('activationCloseBtn')?.addEventListener('click', closeActivationModal);
-    document.getElementById('activationBackdrop')?.addEventListener('click', closeActivationModal);
 
     const safeTheme = theme => ['dark', 'light', 'system'].includes(theme) ? theme : 'dark';
 
@@ -7068,14 +6978,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r103-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r103-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r103-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r103-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r103-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r103-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r103-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r103-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r105-20261228', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r105-20261228', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r105-20261228', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r105-20261228', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r105-20261228', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r105-20261228', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r105-20261228', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r105-20261228', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

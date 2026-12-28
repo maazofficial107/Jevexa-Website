@@ -611,7 +611,22 @@
             const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || 'U';
             const planLabel = (PLAN_MEMORY_CONFIG[(currentUserPlan || 'free').toLowerCase()] || PLAN_MEMORY_CONFIG.free).label;
             if (avatarEl) {
+                const rawAvatar = String(resolvedUser.user_metadata?.avatar_url || '').trim();
+                const safeAvatar = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(rawAvatar)
+                    ? rawAvatar
+                    : (() => { try { const u = new URL(rawAvatar); return u.protocol === 'https:' ? u.href : ''; } catch (_) { return ''; } })();
                 avatarEl.textContent = initials;
+                if (safeAvatar) {
+                    const img = document.createElement('img');
+                    img.src = safeAvatar;
+                    img.alt = '';
+                    img.referrerPolicy = 'no-referrer';
+                    img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit';
+                    img.onerror = () => img.remove();
+                    avatarEl.style.position = 'relative';
+                    avatarEl.style.overflow = 'hidden';
+                    avatarEl.appendChild(img);
+                }
                 avatarEl.classList.add('is-signed-in');
             }
             if (nameEl) nameEl.textContent = displayName.slice(0, 32);
@@ -634,6 +649,22 @@
                 actionBtn.innerHTML = '<i class="fas fa-arrow-right" aria-hidden="true"></i>';
             }
         }
+    }
+
+    if (!window.__jevexaChatSettingsUpdatedBound) {
+        window.__jevexaChatSettingsUpdatedBound = true;
+        window.addEventListener('jevexa-chat-settings-updated', () => {
+            try {
+                if (typeof loadCustomSettings === 'function') loadCustomSettings(typeof activeAuthUserId !== 'undefined' ? activeAuthUserId : (window.currentUser?.id || null));
+                if (typeof applyCustomSettingsToUI === 'function') applyCustomSettingsToUI();
+            } catch (_) {}
+        });
+    }
+    if (!window.__jevexaProfileUpdatedBound) {
+        window.__jevexaProfileUpdatedBound = true;
+        window.addEventListener('jevexa-profile-updated', event => {
+            updateSidebarProfile(event.detail?.user || null);
+        });
     }
 
     function formatDateGroupLabel(ts) {
@@ -3283,6 +3314,7 @@
                 try {
                     localStorage.setItem(`jevexa_${historyUserId}_chat_theme`, chatCustomSettings.theme);
                     localStorage.setItem(`jevexa_${historyUserId}_chat_reduced_motion`, String(chatCustomSettings.reducedMotion));
+                    localStorage.setItem(`jevexa_${historyUserId}_reduce_motion`, String(chatCustomSettings.reducedMotion));
                 } catch (_) {}
             }
 
@@ -7286,7 +7318,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r99-20261228'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r100-20261228'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

@@ -7652,7 +7652,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r111-20261229'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r112-20261229'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -8871,7 +8871,11 @@
 
     function appendServicePricing(services) {
         const content = document.getElementById('settingsContent');
-        if (!content || content.querySelector('#creditServicePricing')) return;
+        // B12 race: this resolves async; if the user switched Settings
+        // section meanwhile, the transactions node (Billing only) is
+        // gone and the card must not append into the wrong section.
+        if (!content || !content.querySelector('#settingsTransactions')
+            || content.querySelector('#creditServicePricing')) return;
         const legacyRetiredKeys = new Set([
             'document_ai',
             'social_media',
@@ -8935,6 +8939,9 @@
             if (ledgerResult.error || reservationResult.error) {
                 throw new Error('Transaction history is unavailable right now.');
             }
+            // B12 race: section may have switched while loading; never
+            // write into a detached/replaced transactions list.
+            if (!list.isConnected || document.getElementById('settingsTransactions') !== list) return;
             list.replaceChildren();
             const entries = [
                 ...(ledgerResult.data || []).map(transaction => ({
@@ -8992,6 +8999,7 @@
                 appendServicePricing(pricing.services);
             } catch (_) {}
         } catch (error) {
+            if (!list.isConnected || document.getElementById('settingsTransactions') !== list) return;
             const message = document.createElement('p');
             message.className = 'settings-muted';
             message.textContent = error?.message || 'Could not load credit details.';

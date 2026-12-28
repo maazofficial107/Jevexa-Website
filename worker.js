@@ -35,6 +35,7 @@ const providerCircuitBreaker = createCircuitBreaker();
 const guestInFlightGuard = createInFlightGuard();
 import { enabledPacksAsync, paymentsActive, polarEnabled, handlePolar, reconcilePolar } from "./polar.mjs";
 import { handleWebhooks, processDueDeliveries, webhooksEnabled } from "./webhooks.mjs";
+import { supportDeterministicReply, guardSupportReply, SUPPORT_TRUTH_PROMPT } from "./support-knowledge.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression, recordWorkerError, recordServerTelemetryEvent } from "./telemetry.mjs";
 import {
   hasD1Binding,
@@ -694,21 +695,49 @@ function resolveOpenRouterTierRouting(tier = "lite", env = {}, { hasVisualOrPdfA
 }
 const OPENROUTER_VISION_MODEL = "google/gemini-3.5-flash-lite";
 const OPENROUTER_VISION_FALLBACK = "openai/gpt-4o-mini";
-// LO-06 Image catalog: `gemini-2.5-flash-image` (retiring March 15, 2027) was
-// removed from every chain in r98j; the gemini-3.1 replacements were already
-// present. Public image generation remains disabled by default (flag OFF).
-const GEMINI_IMAGE_MODELS_BY_TIER = Object.freeze({
-  lite: Object.freeze(["gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"]),
-  pro: Object.freeze(["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]),
-  max: Object.freeze(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"]),
-  ultra: Object.freeze(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"])
+// Image generation routes by QUALITY, never by engine tier (margin
+// audit 2026-12-28): tier chains reached the $0.067 flash and
+// $0.134 pro image models, which break the flat
+// Standard 12 / Quality 45 credit margin. Only the pinned models
+// below may run at launch; there are NO env overrides
+// (GEMINI_IMAGE_MODEL / OPENROUTER_IMAGE_MODEL are ignored) so a
+// config typo can never silently swap in a loss-making model.
+// Verified provider list prices (checked 2026-12-28):
+// - Standard: black-forest-labs/flux-3-image-klein via OpenRouter
+//   dedicated Image API, $0.008/image at resolution "768"
+//   ($0.009 at 1K would breach the $0.0088 all-in ceiling; with
+//   OpenRouter's 5.5% credit-purchase fee 768 all-in is $0.00844).
+// - Quality: gemini-3.1-flash-lite-image direct, $0.0336 per 1K
+//   image (1120 image tokens x $30/1M + negligible text input).
+//   OpenRouter fallback google/gemini-3.1-flash-lite-image, same
+//   list price; all-in with the 5.5% fee $0.0354 <= $0.0380 ceiling.
+// The retiring 2.5 flash image model (March 15, 2027) stays removed.
+// Fallback runs ONLY after a clean pre-generation rejection
+// (400/401/402/403/404/429); timeout, network, empty-200 and safety
+// outcomes never trigger a second paid attempt.
+const IMAGE_ROUTES = Object.freeze({
+  standard: Object.freeze([
+    Object.freeze({
+      provider: "openrouter", model: "black-forest-labs/flux-3-image-klein",
+      resolution: "768", outputFormat: "png",
+      costUsd: 0.008, claimCostUsd: 0.0085
+    })
+  ]),
+  quality: Object.freeze([
+    Object.freeze({
+      provider: "gemini", model: "gemini-3.1-flash-lite-image",
+      imageSize: "1K", costUsd: 0.0336, claimCostUsd: 0.0355,
+      pricing: Object.freeze({ in: 0.25, out: 30 })
+    }),
+    Object.freeze({
+      provider: "openrouter", model: "google/gemini-3.1-flash-lite-image",
+      resolution: "1K", costUsd: 0.035448, claimCostUsd: 0.0355
+    })
+  ])
 });
-const OPENROUTER_IMAGE_MODELS_BY_TIER = Object.freeze({
-  lite: Object.freeze(["google/gemini-3.1-flash-lite-image", "google/gemini-3.1-flash-image"]),
-  pro: Object.freeze(["google/gemini-3.1-flash-image", "google/gemini-3.1-flash-lite-image"]),
-  max: Object.freeze(["google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-3.1-flash-lite-image"]),
-  ultra: Object.freeze(["google/gemini-3-pro-image", "google/gemini-3.1-flash-image", "google/gemini-3.1-flash-lite-image"])
-});
+// Launch guardrail: hard global provider-spend ceiling per UTC day,
+// enforced atomically by jevexa_image_claim (migration 20261228000500).
+const IMAGE_GLOBAL_DAILY_SPEND_CAP_USD = 2;
 const CHAT_GENERATED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const CHAT_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const CHAT_XLSX_TYPES = new Set([
@@ -3596,19 +3625,106 @@ function imageGenerationUnavailable() {
   }, 503);
 }
 
-function getGeminiImageModelsForTier(tier, env = {}) {
-  const custom = typeof env?.GEMINI_IMAGE_MODEL === "string" ? env.GEMINI_IMAGE_MODEL.trim() : "";
-  const defaults = GEMINI_IMAGE_MODELS_BY_TIER[tier] || GEMINI_IMAGE_MODELS_BY_TIER.lite;
-  return custom ? Array.from(new Set([custom, ...defaults])) : [...defaults];
+// Compatibility shims for older tests/imports: quality route models
+// only, tier and env overrides deliberately ignored (see IMAGE_ROUTES).
+function getGeminiImageModelsForTier() {
+  return IMAGE_ROUTES.quality.filter(r => r.provider === "gemini").map(r => r.model);
+}
+function getOpenRouterImageModelsForTier() {
+  return IMAGE_ROUTES.quality.filter(r => r.provider === "openrouter").map(r => r.model);
 }
 
-function getOpenRouterImageModelsForTier(tier, env = {}) {
-  const custom = typeof env?.OPENROUTER_IMAGE_MODEL === "string" ? env.OPENROUTER_IMAGE_MODEL.trim() : "";
-  const defaults = OPENROUTER_IMAGE_MODELS_BY_TIER[tier] || OPENROUTER_IMAGE_MODELS_BY_TIER.lite;
-  const validCustom = custom && /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\/[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(custom)
-    ? custom
-    : "";
-  return validCustom ? Array.from(new Set([validCustom, ...defaults])) : [...defaults];
+// Explicit UI selection forces the image path even when the prompt
+// text alone would not match image-intent regexes: imageQuality
+// "standard"/"quality", or mode/imageMode "image". The prompt is the
+// message itself (slash command stripped when present).
+function explicitImageRequest(body, message, attachments = []) {
+  const explicit = body?.imageQuality === "standard" || body?.imageQuality === "quality"
+    || body?.mode === "image" || body?.imageMode === "image";
+  if (!explicit) return null;
+  const detected = detectChatImageIntent(message, attachments);
+  return { isImageRequest: true, prompt: detected.isImageRequest ? detected.prompt : String(message || "").trim(), explicit: true };
+}
+function resolveImageIntent(body, message, attachments = []) {
+  return explicitImageRequest(body, message, attachments) || detectChatImageIntent(message, attachments);
+}
+function imagePlanRequiredResponse(quality, credits, guest = false) {
+  return json({
+    error: guest
+      ? "Image generation requires a paid plan (Lite or higher). Sign in and upgrade to create images. No credits were used."
+      : quality === "quality"
+        ? "Quality image generation requires Pro, Max, or Ultra. No credits were used."
+        : "Image generation requires a paid plan (Lite or higher). No credits were used.",
+    code: "image_plan_required",
+    imageQuality: quality,
+    imageCredits: credits
+  }, 403);
+}
+function imageAttachmentsRejectedResponse() {
+  return json({
+    error: "Image editing from attachments is not available yet. Remove the attachment to generate a new image. No credits were used.",
+    code: "image_attachments_not_supported"
+  }, 400);
+}
+// OPENROUTER_FREE_ONLY gates by plan+quality allowlist, not engine
+// tier: an entitled paid plan generating a flat-charged image may use
+// the pinned OpenRouter route (cost is covered by the 12/45 credits
+// and bounded by the global daily spend cap). Guests/Free never pass
+// the plan check before this is consulted.
+function openRouterImageAllowed(env, planKey, quality) {
+  if (!envFlag(env, "OPENROUTER_FREE_ONLY")) return true;
+  return IMAGE_QUALITY_PLANS[quality].plans.includes(String(planKey || "").toLowerCase());
+}
+function availableImageRoutes(env, planKey, quality, { geminiApiKey = "", openRouterApiKey = "" } = {}) {
+  return IMAGE_ROUTES[quality].filter(route => route.provider === "gemini"
+    ? Boolean(geminiApiKey)
+    : Boolean(openRouterApiKey) && openRouterImageAllowed(env, planKey, quality));
+}
+
+// Atomic daily-cap + global-spend claim (migration 20261228000500).
+// Fail closed: if the RPC is absent (migration not applied) or the
+// outcome is unconfirmed, no provider call may happen while flag ON.
+async function claimImageGeneration(cfg, { userId, requestId, quality, aspectRatio, credits, dailyCap, claimCostUsd }) {
+  try {
+    const response = await callCreditRpc(cfg, "jevexa_image_claim", {
+      p_user_id: userId,
+      p_request_id: requestId,
+      p_quality: quality,
+      p_aspect_ratio: aspectRatio,
+      p_credits: credits,
+      p_daily_cap: dailyCap,
+      p_estimated_cost_usd: claimCostUsd,
+      p_global_daily_cap_usd: IMAGE_GLOBAL_DAILY_SPEND_CAP_USD
+    });
+    const result = await readJsonResponse(response).catch(() => null);
+    if (response.ok && result?.allowed === true) return { allowed: true, result };
+    if (response.ok && result?.allowed === false) {
+      return { allowed: false, code: result.code || "image_daily_limit", result };
+    }
+    console.error("Image claim unconfirmed:", response.status, requestId);
+    return { allowed: false, code: "image_claim_unavailable", result };
+  } catch (error) {
+    console.error("Image claim failed:", error?.message || "network", requestId);
+    return { allowed: false, code: "image_claim_unavailable", result: null };
+  }
+}
+// Best-effort event finalisation: a failed update leaves the claim in
+// "reserved", which still counts against caps (conservative), so it
+// must never block delivery of a settled image.
+async function updateImageEvent(cfg, requestId, { status, provider = null, model = null, costUsd = null, attempts = [] }) {
+  try {
+    const response = await callCreditRpc(cfg, "jevexa_image_event_update", {
+      p_request_id: requestId,
+      p_status: status,
+      p_provider: provider,
+      p_model: model,
+      p_provider_cost_usd: costUsd,
+      p_attempts: attempts
+    });
+    if (!response.ok) console.error("Image event update failed:", response.status, requestId);
+  } catch (error) {
+    console.error("Image event update failed:", error?.message || "network", requestId);
+  }
 }
 
 function normalizeImageMimeType(rawMime = "") {
@@ -3692,207 +3808,57 @@ async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
   return null;
 }
 
-async function executeGeminiImageGeneration({
-  apiKey,
-  prompt,
-  attachments = [],
-  tier = "lite",
-  models = getGeminiImageModelsForTier(tier),
-  requestId = "gemini-image",
-  externalSignal = null,
-  trace = null,
-  serviceName = "ai_chat"
-}) {
-  models = dedupeModels(models);
-  let lastStatus = 0;
-  let lastErrorMsg = "";
+// Clean pre-generation rejections: the provider refused before
+// accepting/generating, so no image cost was incurred and the pinned
+// fallback route may run. Everything else (timeout, network, 5xx,
+// empty 200, safety) may already have been billed: never retry.
+const IMAGE_CLEAN_FAILURE_STATUSES = new Set([400, 401, 402, 403, 404, 429]);
 
-  /** @type {Array<{text: string} | {inlineData: {mimeType: string, data: string}}>} */
-  const userParts = [{ text: buildImageGenerationInstruction(prompt) }];
-  for (const att of attachments || []) {
-    if (!att || !CHAT_IMAGE_TYPES.has(att.type) || typeof att.data !== "string") continue;
-    const m = att.data.match(/^data:[^;]+;base64,(.+)$/);
-    if (m?.[1]) {
-      userParts.push({ inlineData: { mimeType: att.type, data: m[1] } });
-    }
+function finishImageAttempt(attempt, outcome, extra, costUsd) {
+  const row = finishTraceAttempt(attempt, { outcome, ...extra });
+  if (row && costUsd !== null && costUsd !== undefined) {
+    // Per-image list price is the verified cost for this attempt;
+    // token-derived estimates would understate/overstate it.
+    row.estimatedCostUsd = costUsd;
+    row.tokenCostUsd = costUsd;
+    row.searchCostUsd = 0;
+    row.reconciliationRequired = false;
   }
+  return row;
+}
 
-  for (let i = 0; i < models.length; i++) {
-    const model = models[i];
-    const hasNext = i < models.length - 1;
-    const nextModel = models[i + 1];
-    const timer = createStreamTimeoutController({ ttfbMs: 38000, idleMs: 20000, totalMs: 50000, externalSignal });
-    // Image attempts were previously untraced (cost blind spot). No
-    // verified per-image price is configured, so pricing:null keeps
-    // estimatedCostUsd unknown + reconciliationRequired, never $0.
-    const attempt = beginTraceAttempt(trace, {
-      provider: "gemini", model, requestId, service: serviceName, pricing: null
-    });
-    const finish = (outcome, extra = {}) =>
-      finishTraceAttempt(attempt, { outcome, ...extra });
-
-    try {
-      const response = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
+// ONE paid attempt on one pinned route. Attachments never reach here
+// (rejected at launch; editing is Phase 1.5).
+async function executeImageRoute(route, {
+  apiKey, prompt, aspectRatio = "1:1", requestId = "image",
+  externalSignal = null, trace = null, serviceName = "ai_chat"
+}) {
+  const timer = createStreamTimeoutController({ ttfbMs: 42000, idleMs: 20000, totalMs: 55000, externalSignal });
+  const attempt = beginTraceAttempt(trace, {
+    provider: route.provider, model: route.model, requestId,
+    service: serviceName, pricing: route.pricing || null
+  });
+  const record = (outcome, httpStatus, costUsd) => ({
+    provider: route.provider, model: route.model, outcome,
+    httpStatus: httpStatus ?? null, costUsd: costUsd ?? null
+  });
+  try {
+    let response;
+    if (route.provider === "gemini") {
+      response = await fetch(`${GEMINI_API_BASE}/${route.model}:generateContent`, {
         method: "POST",
         signal: timer.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
-          contents: [{ role: "user", parts: userParts }],
+          contents: [{ role: "user", parts: [{ text: buildImageGenerationInstruction(prompt) }] }],
           generationConfig: {
-            responseModalities: ["IMAGE", "TEXT"]
+            responseModalities: ["IMAGE", "TEXT"],
+            imageConfig: { aspectRatio, imageSize: route.imageSize }
           }
         })
       });
-      const data = await readJsonResponse(response);
-      timer.cleanup();
-
-      if (response.ok) {
-        const blockReason = data?.promptFeedback?.blockReason;
-        const candidate = data?.candidates?.[0];
-        const finishReason = candidate?.finishReason;
-        if (blockReason || finishReason === "SAFETY" || finishReason === "IMAGE_SAFETY" || finishReason === "PROHIBITED_CONTENT") {
-          finish("safety_blocked", { httpStatus: response.status, usage: data?.usageMetadata || null });
-          return {
-            ok: false,
-            safetyBlocked: true,
-            status: 400,
-            message: "The image request was filtered by AI safety guidelines. Reserved credits were released; please rephrase your request."
-          };
-        }
-
-        const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
-        let imageData = null;
-        const textSnippets = [];
-        for (const part of parts) {
-          if (part?.inlineData?.data && typeof part.inlineData.data === "string") {
-            const mimeType = normalizeImageMimeType(part.inlineData.mimeType || "image/png");
-            const cleanB64 = part.inlineData.data.replace(/\s+/g, "");
-            if (cleanB64.length >= 16) {
-              imageData = { mimeType, base64: cleanB64, dataUrl: `data:${mimeType};base64,${cleanB64}` };
-            }
-          } else if (typeof part?.text === "string" && !part?.thought && part.text.trim()) {
-            textSnippets.push(part.text.trim());
-          }
-        }
-
-        if (imageData) {
-          const totalTokens = data?.usageMetadata?.totalTokenCount;
-          const promptTokens = data?.usageMetadata?.promptTokenCount;
-          const completionTokens = data?.usageMetadata?.candidatesTokenCount;
-          const thinkingTokens = Number.isInteger(data?.usageMetadata?.thoughtsTokenCount) ? data.usageMetadata.thoughtsTokenCount : 0;
-          finish("success", { httpStatus: response.status, usage: data?.usageMetadata || null });
-          return {
-            ok: true,
-            provider: "Gemini",
-            model,
-            imageDataUrl: imageData.dataUrl,
-            imageMimeType: imageData.mimeType,
-            caption: textSnippets.join(" ").trim(),
-            totalTokens: tokenCountOrNull(totalTokens),
-            promptTokens: tokenCountOrNull(promptTokens),
-            completionTokens: tokenCountOrNull(completionTokens, 0),
-            thinkingTokens
-          };
-        }
-
-        finish("empty", { httpStatus: response.status, usage: data?.usageMetadata || null });
-        if (hasNext) {
-          console.warn(`Gemini image ${model} returned no image part, trying ${nextModel} (${requestId})`);
-          continue;
-        }
-        return {
-          ok: false,
-          status: 502,
-          message: "Gemini did not return an image. Checking fallback provider."
-        };
-      }
-
-      lastStatus = response.status;
-      const errorMsg = providerFailureLabel(response.status);
-      lastErrorMsg = errorMsg;
-      console.error(`Gemini image ${model} returned ${response.status}: ${errorMsg} (${requestId})`);
-      finish(`http_${response.status}`, { httpStatus: response.status, usage: data?.usageMetadata || null });
-
-      if (hasNext && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
-        continue;
-      }
-      return {
-        ok: false,
-        status: response.status,
-        message: errorMsg ? `Gemini image error (${response.status}): ${errorMsg}` : `Gemini image error (${response.status})`,
-        zeroQuota: response.status === 429 && /\blimit\s*:\s*0\b/i.test(String(data?.error?.message || "")),
-        isRateLimit: response.status === 429,
-        isAuthError: response.status === 401 || response.status === 403
-      };
-    } catch (err) {
-      timer.cleanup();
-      if (timer.isExternalAbort()) {
-        finish("aborted");
-        return { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
-      }
-      const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
-      lastErrorMsg = isTimeout ? "timeout" : "network";
-      finish(isTimeout ? "timeout" : "network");
-      console.error(`Gemini image ${model} error: ${lastErrorMsg} (${requestId})`);
-      if (hasNext) continue;
-      return {
-        ok: false,
-        timedOut: isTimeout,
-        networkError: !isTimeout,
-        status: isTimeout ? 504 : 502,
-        message: `Gemini image request failed: ${lastErrorMsg}`
-      };
-    }
-  }
-
-  return {
-    ok: false,
-    status: lastStatus || 502,
-    message: lastErrorMsg || "Gemini image generation failed.",
-    isRateLimit: lastStatus === 429,
-    isAuthError: lastStatus === 401 || lastStatus === 403
-  };
-}
-
-async function executeOpenRouterImageGeneration({
-  apiKey,
-  prompt,
-  attachments = [],
-  tier = "lite",
-  models = getOpenRouterImageModelsForTier(tier),
-  requestId = "openrouter-image",
-  externalSignal = null,
-  trace = null,
-  serviceName = "ai_chat"
-}) {
-  models = dedupeModels(models);
-  let lastStatus = 0;
-  let lastErrorMsg = "";
-
-  /** @type {Array<{type: "text", text: string} | {type: "image_url", image_url: {url: string}} | {type: "file", file: {filename: string, file_data: string}}>} */
-  const userContent = [{ type: "text", text: buildImageGenerationInstruction(prompt) }];
-  for (const att of attachments || []) {
-    if (!att || !CHAT_IMAGE_TYPES.has(att.type) || typeof att.data !== "string") continue;
-    userContent.push({ type: "image_url", image_url: { url: att.data } });
-  }
-
-  for (let i = 0; i < models.length; i++) {
-    const currentModel = models[i];
-    const hasNext = i < models.length - 1;
-    const nextModel = models[i + 1];
-    const timer = createStreamTimeoutController({ ttfbMs: 42000, idleMs: 20000, totalMs: 55000, externalSignal });
-    const attempt = beginTraceAttempt(trace, {
-      provider: "openrouter", model: currentModel, requestId,
-      service: serviceName, pricing: null
-    });
-    const finish = (outcome, extra = {}) =>
-      finishTraceAttempt(attempt, { outcome, ...extra });
-
-    try {
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    } else {
+      response = await fetch("https://openrouter.ai/api/v1/images", {
         method: "POST",
         signal: timer.signal,
         headers: {
@@ -3902,145 +3868,122 @@ async function executeOpenRouterImageGeneration({
           "X-Title": "Jevexa"
         },
         body: JSON.stringify({
-          model: currentModel,
-          messages: [{ role: "user", content: userContent }],
-          modalities: ["image", "text"]
+          model: route.model,
+          prompt: buildImageGenerationInstruction(prompt),
+          n: 1,
+          resolution: route.resolution,
+          aspect_ratio: aspectRatio,
+          ...(route.outputFormat ? { output_format: route.outputFormat } : {})
         })
       });
-      const data = await readJsonResponse(response);
-      timer.cleanup();
+    }
+    const data = await readJsonResponse(response);
+    timer.cleanup();
 
-      if (response.ok) {
-        const choice = data?.choices?.[0];
-        const msg = choice?.message || {};
-        const finishReason = String(choice?.finish_reason || "").toUpperCase();
-        if (finishReason === "CONTENT_FILTER" || finishReason === "SAFETY") {
-          finish("safety_blocked", { httpStatus: response.status, usage: data?.usage || null });
-          return {
-            ok: false,
-            safetyBlocked: true,
-            status: 400,
-            message: "The image request was filtered by AI safety guidelines. Reserved credits were released; please rephrase your request."
-          };
-        }
-
-        const candidateSources = [];
-        const textSnippets = [];
-        if (Array.isArray(msg.images)) {
-          for (const img of msg.images) {
-            if (typeof img === "string") candidateSources.push(img);
-            else if (typeof img?.image_url?.url === "string") candidateSources.push(img.image_url.url);
-            else if (typeof img?.url === "string") candidateSources.push(img.url);
-            else if (typeof img?.b64_json === "string") candidateSources.push(`data:image/png;base64,${img.b64_json}`);
-          }
-        }
-        if (Array.isArray(msg.content)) {
-          for (const part of msg.content) {
-            if (part?.type === "image_url" && typeof part?.image_url?.url === "string") {
-              candidateSources.push(part.image_url.url);
-            } else if (part?.type === "image" && typeof part?.data === "string") {
-              const mime = normalizeImageMimeType(part.mime_type || part.mimeType || "image/png");
-              candidateSources.push(`data:${mime};base64,${part.data}`);
-            } else if (part?.inline_data?.data) {
-              const mime = normalizeImageMimeType(part.inline_data.mime_type || "image/png");
-              candidateSources.push(`data:${mime};base64,${part.inline_data.data}`);
-            } else if (typeof part?.text === "string" && part.text.trim()) {
-              textSnippets.push(part.text.trim());
-            }
-          }
-        } else if (typeof msg.content === "string" && msg.content.trim()) {
-          const dataUrlMatch = msg.content.match(/data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+/i);
-          if (dataUrlMatch) {
-            candidateSources.push(dataUrlMatch[0]);
-          } else {
-            textSnippets.push(msg.content.trim());
-          }
-        }
-
-        let resolvedImage = null;
-        for (const src of candidateSources) {
-          resolvedImage = await normalizeGeneratedImageCandidate(src, externalSignal);
-          if (resolvedImage) break;
-        }
-
-        if (resolvedImage) {
-          const totalTokens = data?.usage?.total_tokens;
-          const promptTokens = data?.usage?.prompt_tokens;
-          const completionTokens = data?.usage?.completion_tokens;
-          const thinkingTokens = Number.isInteger(data?.usage?.completion_tokens_details?.reasoning_tokens)
-            ? data.usage.completion_tokens_details.reasoning_tokens
-            : (Number.isInteger(data?.usage?.reasoning_tokens) ? data.usage.reasoning_tokens : 0);
-          finish("success", { httpStatus: response.status, usage: data?.usage || null });
-          return {
-            ok: true,
-            provider: "OpenRouter",
-            model: currentModel,
-            imageDataUrl: resolvedImage.dataUrl,
-            imageMimeType: resolvedImage.mimeType,
-            caption: textSnippets.join(" ").trim(),
-            totalTokens: tokenCountOrNull(totalTokens),
-            promptTokens: tokenCountOrNull(promptTokens),
-            completionTokens: tokenCountOrNull(completionTokens, 0),
-            thinkingTokens
-          };
-        }
-
-        finish("empty", { httpStatus: response.status, usage: data?.usage || null });
-        if (hasNext) {
-          console.warn(`OpenRouter image ${currentModel} returned no image, failing over to ${nextModel} (${requestId})`);
-          continue;
-        }
-        return {
-          ok: false,
-          status: 502,
-          message: "Image generation failed to return a picture. Reserved credits were released."
-        };
-      }
-
-      lastStatus = response.status;
-      const errorMsg = providerFailureLabel(response.status);
-      lastErrorMsg = errorMsg;
-      console.error(`OpenRouter image ${currentModel} returned ${response.status}: ${errorMsg} (${requestId})`);
-      finish(`http_${response.status}`, { httpStatus: response.status, usage: data?.usage || null });
-
-      if (hasNext && (response.status === 400 || response.status === 404 || response.status === 429 || response.status >= 500)) {
-        continue;
-      }
+    if (!response.ok) {
+      const cleanFailure = IMAGE_CLEAN_FAILURE_STATUSES.has(response.status);
+      finishImageAttempt(attempt, `http_${response.status}`,
+        { httpStatus: response.status, usage: data?.usageMetadata || data?.usage || null },
+        cleanFailure ? 0 : null);
+      console.error(`Image ${route.provider} ${route.model} returned ${response.status} (${requestId})`);
       return {
-        ok: false,
-        status: response.status,
-        message: errorMsg ? `OpenRouter image error (${response.status}): ${errorMsg}` : `OpenRouter image error (${response.status})`,
+        ok: false, cleanFailure, status: response.status,
+        message: `Image provider error (${response.status}).`,
+        zeroQuota: response.status === 429 && /\blimit\s*:\s*0\b/i.test(String(data?.error?.message || "")),
         isRateLimit: response.status === 429,
-        isAuthError: response.status === 401 || response.status === 403
-      };
-    } catch (err) {
-      timer.cleanup();
-      if (timer.isExternalAbort()) {
-        finish("aborted");
-        return { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
-      }
-      const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
-      lastErrorMsg = isTimeout ? "timeout" : "network";
-      finish(isTimeout ? "timeout" : "network");
-      console.error(`OpenRouter image ${currentModel} error: ${lastErrorMsg} (${requestId})`);
-      if (hasNext) continue;
-      return {
-        ok: false,
-        timedOut: isTimeout,
-        networkError: !isTimeout,
-        status: isTimeout ? 504 : 502,
-        message: `OpenRouter image request failed: ${lastErrorMsg}`
+        isAuthError: response.status === 401 || response.status === 403,
+        attempts: [record(`http_${response.status}`, response.status, cleanFailure ? 0 : null)]
       };
     }
-  }
 
-  return {
-    ok: false,
-    status: lastStatus || 502,
-    message: lastErrorMsg || "OpenRouter image generation failed.",
-    isRateLimit: lastStatus === 429,
-    isAuthError: lastStatus === 401 || lastStatus === 403
-  };
+    let imageData = null;
+    let caption = "";
+    let promptTokens = null, completionTokens = null, totalTokens = null, thinkingTokens = 0;
+    if (route.provider === "gemini") {
+      const blockReason = data?.promptFeedback?.blockReason;
+      const candidate = data?.candidates?.[0];
+      const finishReason = candidate?.finishReason;
+      if (blockReason || finishReason === "SAFETY" || finishReason === "IMAGE_SAFETY" || finishReason === "PROHIBITED_CONTENT") {
+        finishImageAttempt(attempt, "safety_blocked",
+          { httpStatus: response.status, usage: data?.usageMetadata || null }, null);
+        return {
+          ok: false, safetyBlocked: true, cleanFailure: false, status: 400,
+          message: "The image request was filtered by AI safety guidelines. Reserved credits were released; please rephrase your request.",
+          attempts: [record("safety_blocked", response.status, null)]
+        };
+      }
+      const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+      const textSnippets = [];
+      for (const part of parts) {
+        if (part?.inlineData?.data && typeof part.inlineData.data === "string") {
+          const mimeType = normalizeImageMimeType(part.inlineData.mimeType || "image/png");
+          const cleanB64 = part.inlineData.data.replace(/\s+/g, "");
+          if (cleanB64.length >= 16) {
+            imageData = { mimeType, dataUrl: `data:${mimeType};base64,${cleanB64}` };
+          }
+        } else if (typeof part?.text === "string" && !part?.thought && part.text.trim()) {
+          textSnippets.push(part.text.trim());
+        }
+      }
+      caption = textSnippets.join(" ").trim();
+      promptTokens = tokenCountOrNull(data?.usageMetadata?.promptTokenCount);
+      completionTokens = tokenCountOrNull(data?.usageMetadata?.candidatesTokenCount, 0);
+      totalTokens = tokenCountOrNull(data?.usageMetadata?.totalTokenCount);
+      thinkingTokens = Number.isInteger(data?.usageMetadata?.thoughtsTokenCount)
+        ? data.usageMetadata.thoughtsTokenCount : 0;
+    } else {
+      const items = Array.isArray(data?.data) ? data.data : [];
+      for (const item of items) {
+        const candidate = typeof item?.b64_json === "string" && item.b64_json
+          ? `data:image/png;base64,${item.b64_json}`
+          : (typeof item?.url === "string" ? item.url : null);
+        if (!candidate) continue;
+        const resolved = await normalizeGeneratedImageCandidate(candidate, externalSignal);
+        if (resolved) { imageData = resolved; break; }
+      }
+      promptTokens = tokenCountOrNull(data?.usage?.prompt_tokens);
+      completionTokens = tokenCountOrNull(data?.usage?.completion_tokens, 0);
+      totalTokens = tokenCountOrNull(data?.usage?.total_tokens);
+    }
+
+    if (!imageData) {
+      // Empty 200 may still have been billed: no fallback, cost unknown.
+      finishImageAttempt(attempt, "empty",
+        { httpStatus: response.status, usage: data?.usageMetadata || data?.usage || null }, null);
+      return {
+        ok: false, cleanFailure: false, status: 502,
+        message: "Image generation failed to return a picture. Reserved credits were released.",
+        attempts: [record("empty", response.status, null)]
+      };
+    }
+
+    finishImageAttempt(attempt, "success",
+      { httpStatus: response.status, usage: data?.usageMetadata || data?.usage || null },
+      route.costUsd);
+    return {
+      ok: true, provider: route.provider === "gemini" ? "Gemini" : "OpenRouter",
+      model: route.model, costUsd: route.costUsd,
+      imageDataUrl: imageData.dataUrl, imageMimeType: imageData.mimeType,
+      caption, promptTokens, completionTokens, totalTokens, thinkingTokens,
+      attempts: [record("success", response.status, route.costUsd)]
+    };
+  } catch (err) {
+    timer.cleanup();
+    if (timer.isExternalAbort()) {
+      finishImageAttempt(attempt, "aborted", {}, null);
+      return { ok: false, aborted: true, cleanFailure: false, status: 499,
+        message: "Request aborted by client.", attempts: [record("aborted", null, null)] };
+    }
+    const isTimeout = timer.isTimedOut() || err?.name === "AbortError";
+    finishImageAttempt(attempt, isTimeout ? "timeout" : "network", {}, null);
+    console.error(`Image ${route.provider} ${route.model} ${isTimeout ? "timeout" : "network"} (${requestId})`);
+    return {
+      ok: false, cleanFailure: false, timedOut: isTimeout, networkError: !isTimeout,
+      status: isTimeout ? 504 : 502,
+      message: isTimeout ? "Image generation timed out." : "Image generation connection failed.",
+      attempts: [record(isTimeout ? "timeout" : "network", null, null)]
+    };
+  }
 }
 
 function base64ByteLength(value) {
@@ -5005,11 +4948,41 @@ async function handleCreditQuote(request, env) {
   const body = parsedBody.body;
   const parsed = parseChatPayload(body, { allowQuoteOnly: true });
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
-  if (!imageGenerationEnabled(env) && detectChatImageIntent(parsed.message, parsed.attachments).isImageRequest) {
+  const quoteImageIntent = resolveImageIntent(body, parsed.message, parsed.attachments);
+  if (!imageGenerationEnabled(env) && quoteImageIntent.isImageRequest) {
     return imageGenerationUnavailable();
   }
 
   const { userPlan, accountTier } = await getChatAccess(cfg, user.id);
+  if (quoteImageIntent.isImageRequest) {
+    // Flat quote: exactly 12/45, plan-gated, no token estimate.
+    const imageRequest = resolveImageQuality(body);
+    if (!IMAGE_QUALITY_PLANS[imageRequest.quality].plans.includes(userPlan)) {
+      return imagePlanRequiredResponse(imageRequest.quality, imageRequest.credits);
+    }
+    if (parsed.attachments.length > 0) return imageAttachmentsRejectedResponse();
+    const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+    const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
+    if (availableImageRoutes(env, userPlan, imageRequest.quality, { geminiApiKey, openRouterApiKey }).length === 0) {
+      return imageGenerationUnavailable();
+    }
+    return json({
+      estimatedCredits: imageRequest.credits,
+      minimumCredits: imageRequest.credits,
+      estimatedTypicalCredits: imageRequest.credits,
+      reservedCredits: imageRequest.credits,
+      estimatedRange: { low: imageRequest.credits, high: imageRequest.credits },
+      flatImageCredits: imageRequest.credits,
+      imageQuality: imageRequest.quality,
+      imageCredits: imageRequest.credits,
+      imageAspectRatio: imageRequest.aspectRatio,
+      attachmentSurcharge: 0,
+      webSearchSurcharge: 0,
+      tier: parsed.tier,
+      estimateDisclaimer: `Flat price: one ${imageRequest.quality} image costs exactly ${imageRequest.credits} credits. No credits are charged if generation fails.`,
+      pricing: `Image generation is a flat ${imageRequest.credits} credits for ${imageRequest.quality} quality.`
+    });
+  }
   if (!requestedTierIsAllowed(parsed.tier, accountTier)) {
     return json({
       error: `Your account currently has access to the ${accountTier.toUpperCase()} tier. Upgrade your plan to use ${parsed.tier.toUpperCase()}.`,
@@ -5192,7 +5165,7 @@ async function handleChat(request, env, ctx) {
   const parsed = parseChatPayload(body, { allowStored: true });
   if (parsed.error) return json({ error: parsed.error, ...(parsed.code ? { code: parsed.code } : {}) }, parsed.status || 400);
   const storedAttachments = Array.isArray(parsed.storedAttachments) ? parsed.storedAttachments : [];
-  const imageIntent = detectChatImageIntent(parsed.message, parsed.attachments);
+  const imageIntent = resolveImageIntent(body, parsed.message, parsed.attachments);
   if (imageIntent.isImageRequest) {
     if (!imageGenerationEnabled(env)) return imageGenerationUnavailable();
     const safetyCheck = checkImagePromptSafety(imageIntent.prompt);
@@ -5300,14 +5273,21 @@ async function handleChat(request, env, ctx) {
 
   const imageRequest = imageIntent.isImageRequest ? resolveImageQuality(body) : null;
   if (imageRequest && !IMAGE_QUALITY_PLANS[imageRequest.quality].plans.includes(userPlan)) {
-    return json({
-      error: imageRequest.quality === "quality"
-        ? "Quality image generation requires Pro, Max, or Ultra. No credits were used."
-        : "Image generation requires a paid plan (Lite or higher). No credits were used.",
-      code: "image_plan_required",
-      imageQuality: imageRequest.quality,
-      imageCredits: imageRequest.credits
-    }, 403);
+    return imagePlanRequiredResponse(imageRequest.quality, imageRequest.credits);
+  }
+  if (imageRequest) {
+    // Launch scope: text-to-image only. Attachment editing is
+    // Phase 1.5; reject before reserve/claim/provider so no credits
+    // or daily-cap slots are consumed.
+    if (parsed.attachments.length > 0 || storedAttachments.length > 0) {
+      return imageAttachmentsRejectedResponse();
+    }
+    if (availableImageRoutes(env, userPlan, imageRequest.quality, { geminiApiKey, openRouterApiKey }).length === 0) {
+      return imageGenerationUnavailable();
+    }
+    // Flat image charge includes everything: no web-search quota,
+    // surcharge, or thinking-token hold may stack on top of 12/45.
+    parsed.webSearch = false;
   }
   const effectiveThinkingLevel = resolveEffectiveThinkingLevel(parsed.thinkingLevel, activePlanKey, accountTier);
   const effectiveThinkingEffort = effectiveThinkingLevel === "instant"
@@ -5552,10 +5532,15 @@ async function handleChat(request, env, ctx) {
     { webSearch: parsed.webSearch === true }
   );
   const reservedSearchCount = parsed.webSearch ? 1 : 0;
-  const reservedAttachmentCredits = (Array.isArray(parsed.attachments)
-    ? parsed.attachments.reduce((sum, f) => sum + (CHAT_IMAGE_TYPES.has(f?.type) ? addOns.image : addOns.document), 0)
-    : 0) + searchReserveExtraCredits(parsed.webSearch === true)
-    + (imageRequest ? imageRequest.credits : 0);
+  const imageReserveTokenComponent = imageRequest
+    ? Math.floor((Math.round(rates[parsed.tier] * 10) + 50) / 100) / 100
+    : 0;
+  const reservedAttachmentCredits = imageRequest
+    ? imageRequest.credits - imageReserveTokenComponent
+    : (Array.isArray(parsed.attachments)
+      ? parsed.attachments.reduce((sum, f) => sum + (CHAT_IMAGE_TYPES.has(f?.type) ? addOns.image : addOns.document), 0)
+      : 0) + searchReserveExtraCredits(parsed.webSearch === true);
+  const reserveEstimatedTokens = imageRequest ? 1 : estimatedChatTokens;
   try {
     if (fastReservePromise) {
       const fastOutcome = await fastReservePromise;
@@ -5567,13 +5552,15 @@ async function handleChat(request, env, ctx) {
         p_user_id: user.id,
         p_request_id: requestId,
         p_service: parsed.service,
-        p_estimated_tokens: estimatedChatTokens,
+        p_estimated_tokens: reserveEstimatedTokens,
         p_ttl_seconds: RESERVATION_TTL_SECONDS,
         p_extra_credits: reservedAttachmentCredits,
         p_search_count: reservedSearchCount
       });
       // Backwards-compatibility fallback when live DB has not yet applied 20261221000200 (4-arg signature).
-      if (!reservationResponse.ok && (reservationResponse.status === 404 || reservationResponse.status === 400)) {
+      // Image requests fail closed instead: dropping p_extra_credits
+      // would under-hold the flat 12/45 charge.
+      if (!imageRequest && !reservationResponse.ok && (reservationResponse.status === 404 || reservationResponse.status === 400)) {
         reservationResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
           p_user_id: user.id,
           p_request_id: requestId,
@@ -5603,15 +5590,18 @@ async function handleChat(request, env, ctx) {
       // can exceed it, so cap the token count and carry the excess hold
       // as extra credits (ceil to cents — SQL rejects >2dp extras).
       if (!isKnownTier(parsed.tier)) throw new Error("unknown_tier");
-      const scaledFallbackTokens = Math.max(1, Math.ceil(estimatedChatTokens * rates[parsed.tier]));
-      const fallbackOverflowCredits = Math.ceil(Math.max(0, scaledFallbackTokens - 200000) / 10) / 100;
+      const scaledFallbackTokens = imageRequest ? 1
+        : Math.max(1, Math.ceil(estimatedChatTokens * rates[parsed.tier]));
+      const fallbackOverflowCredits = imageRequest ? 0
+        : Math.ceil(Math.max(0, scaledFallbackTokens - 200000) / 10) / 100;
       const fallbackResponse = await callCreditRpc(cfg, "jevexa_credit_reserve", {
         p_user_id: user.id,
         p_request_id: requestId,
         p_service: "ai_chat",
         p_estimated_tokens: Math.min(200000, scaledFallbackTokens),
         p_ttl_seconds: RESERVATION_TTL_SECONDS,
-        p_extra_credits: reservedAttachmentCredits + fallbackOverflowCredits,
+        p_extra_credits: imageRequest ? imageRequest.credits
+          : reservedAttachmentCredits + fallbackOverflowCredits,
         p_search_count: reservedSearchCount
       });
       const fallbackReservation = await readJsonResponse(fallbackResponse);
@@ -5669,10 +5659,13 @@ async function handleChat(request, env, ctx) {
       await releaseChatReservation(cfg, user.id, requestId);
       return json({ error: "Unknown AI tier. Please retry.", requestId }, 400);
     }
-    const expectedHold = Math.max(0.1,
+    const expectedHold = imageRequest ? imageRequest.credits : Math.max(0.1,
       (expectedHoldTokens / 1000) * rates[parsed.tier]
       + (fastReservePromise ? 0 : reservedAttachmentCredits + reservedSearchCount * addOns.search));
-    if (reservation.reserved_credits < expectedHold - 0.02) {
+    // Image hold must be EXACTLY the flat charge: DB pricing drift in
+    // either direction fails closed before any provider call.
+    if (imageRequest ? reservation.reserved_credits !== expectedHold
+      : reservation.reserved_credits < expectedHold - 0.02) {
       await releaseChatReservation(cfg, user.id, requestId);
       console.error("Credit reservation under-held:", reservation.reserved_credits, expectedHold, requestId);
       await cleanupOrphanInlineAttachments();
@@ -5919,139 +5912,106 @@ async function handleChat(request, env, ctx) {
   const effectiveTemperature = temperatureForProfile(effectiveTaskProfile, effectiveThinkingLevel);
 
   const runImageGenerationCascade = async ({ onStatus = null } = {}) => {
-    await onStatus?.({
-      phase: "image_preparing",
-      isImageGeneration: true,
-      progressTarget: 15,
-      tier: parsed.tier,
-      model: activeModelName,
-      requestId
+    const status = (phase, progressTarget) => onStatus?.({
+      phase, isImageGeneration: true, progressTarget,
+      tier: parsed.tier, model: activeModelName, requestId
     });
+    await status("image_preparing", 15);
 
-    const imageAttachments = Array.isArray(parsed.attachments)
-      ? parsed.attachments.filter(a => a && CHAT_IMAGE_TYPES.has(a.type))
-      : [];
+    // Atomic daily-cap + global-spend claim BEFORE any provider call.
+    // Missing RPC (migration 20261228000500 not applied) fails closed.
+    const routes = availableImageRoutes(env, userPlan, imageRequest.quality, { geminiApiKey, openRouterApiKey });
+    const claimCostUsd = Math.max(...IMAGE_ROUTES[imageRequest.quality].map(r => r.claimCostUsd));
+    const claim = await claimImageGeneration(cfg, {
+      userId: user.id, requestId, quality: imageRequest.quality,
+      aspectRatio: imageRequest.aspectRatio, credits: imageRequest.credits,
+      dailyCap: IMAGE_DAILY_CAPS[userPlan] || 0, claimCostUsd
+    });
+    if (!claim.allowed) {
+      lastProviderError = claim.code === "image_daily_limit"
+        ? { ok: false, status: 429, code: claim.code,
+            message: `Daily image limit reached (${IMAGE_DAILY_CAPS[userPlan] || 0} images/day on your plan). Reserved credits were released; try again tomorrow.` }
+        : claim.code === "image_global_spend_cap"
+          ? { ok: false, status: 429, code: claim.code,
+              message: "Image generation has reached today's capacity. Reserved credits were released; please try again tomorrow." }
+          : { ok: false, status: 503, code: "image_claim_unavailable",
+              message: "Image generation is temporarily unavailable. Reserved credits were released." };
+      return "image_claim_denied";
+    }
 
-    if (geminiApiKey) {
-      await onStatus?.({
-        phase: "image_connecting",
-        isImageGeneration: true,
-        progressTarget: 32,
-        tier: parsed.tier,
-        model: activeModelName,
-        requestId
-      });
-      await onStatus?.({
-        phase: "image_rendering",
-        isImageGeneration: true,
-        progressTarget: 55,
-        tier: parsed.tier,
-        model: activeModelName,
-        requestId
-      });
-      const geminiModels = getGeminiImageModelsForTier(parsed.tier, env);
-      const geminiImg = await executeGeminiImageGeneration({
-        apiKey: geminiApiKey,
+    const attempts = [];
+    let result = null;
+    for (let i = 0; i < routes.length; i++) {
+      const route = routes[i];
+      await status(i === 0 ? "image_connecting" : "image_failover", i === 0 ? 32 : 62);
+      await status("image_rendering", 55);
+      result = await executeImageRoute(route, {
+        apiKey: route.provider === "gemini" ? geminiApiKey : openRouterApiKey,
         prompt: imageIntent.prompt,
-        attachments: imageAttachments,
-        tier: parsed.tier,
-        models: geminiModels,
+        aspectRatio: imageRequest.aspectRatio,
         requestId,
         externalSignal: chatAbortSignal,
         trace: chatTrace,
         serviceName: parsed.service
       });
-      if (geminiImg.ok && geminiImg.imageDataUrl) {
-        generatedImageResult = {
-          imageDataUrl: geminiImg.imageDataUrl,
-          imageMimeType: geminiImg.imageMimeType,
-          imagePrompt: imageIntent.prompt
-        };
-        reply = geminiImg.caption || `Generated image for: ${imageIntent.prompt.slice(0, 160)}`;
-        promptTokens = geminiImg.promptTokens;
-        completionTokens = geminiImg.completionTokens;
-        thinkingTokens = Number.isInteger(geminiImg.thinkingTokens) ? geminiImg.thinkingTokens : 0;
-        if (Number.isInteger(geminiImg.totalTokens) && geminiImg.totalTokens > 0) {
-          totalTokens = geminiImg.totalTokens;
-          tokenCountMeasured = true;
-        }
-        executionSuccess = true;
-        searchCount = 0;
-        activeProviderName = "Gemini";
-        await onStatus?.({
-          phase: "image_credits",
-          isImageGeneration: true,
-          progressTarget: 96,
-          tier: parsed.tier,
-          model: activeModelName,
-          requestId
-        });
-        return "ok";
+      attempts.push(...(result.attempts || []));
+      providerAttempts = attempts.length;
+      if (result.ok && result.imageDataUrl) break;
+      // Fallback ONLY on a clean pre-generation rejection; timeout,
+      // network, 5xx, empty-200 and safety outcomes stop here so a
+      // possibly-billed attempt is never paid for twice.
+      if (!result.cleanFailure) break;
+      if (chatAbortSignal?.aborted) break;
+    }
+
+    if (result?.ok && result.imageDataUrl) {
+      generatedImageResult = {
+        imageDataUrl: result.imageDataUrl,
+        imageMimeType: result.imageMimeType,
+        imagePrompt: imageIntent.prompt,
+        quality: imageRequest.quality,
+        credits: imageRequest.credits,
+        provider: result.provider,
+        model: result.model,
+        costUsd: result.costUsd
+      };
+      reply = result.caption || `Generated image for: ${imageIntent.prompt.slice(0, 160)}`;
+      promptTokens = result.promptTokens;
+      completionTokens = result.completionTokens;
+      thinkingTokens = Number.isInteger(result.thinkingTokens) ? result.thinkingTokens : 0;
+      if (Number.isInteger(result.totalTokens) && result.totalTokens > 0) {
+        totalTokens = result.totalTokens;
+        tokenCountMeasured = true;
       }
-      lastProviderError = geminiImg;
-      if (geminiImg.aborted) return "aborted";
-      if (geminiImg.safetyBlocked) return "safety_blocked";
-      console.warn(`Gemini image generation failed (${geminiImg.status || geminiImg.message || "error"}), checking OpenRouter fallback (${requestId})`);
-    }
-
-    if (chatAbortSignal?.aborted) {
-      lastProviderError = { ok: false, aborted: true, status: 499, message: "Request aborted by client." };
-      return "aborted";
-    }
-
-    if (openRouterApiKey && !resolveOpenRouterTierRouting(parsed.tier, env).freeOnly) {
-      await onStatus?.({
-        phase: geminiApiKey ? "image_failover" : "image_connecting",
-        isImageGeneration: true,
-        progressTarget: 62,
-        tier: parsed.tier,
-        model: activeModelName,
-        requestId
+      executionSuccess = true;
+      searchCount = 0;
+      activeProviderName = result.provider;
+      activeModelUsed = result.model;
+      fallbackUsed = attempts.length > 1;
+      if (fallbackUsed) fallbackReason = attempts[0].outcome;
+      await updateImageEvent(cfg, requestId, {
+        status: "succeeded", provider: result.provider.toLowerCase(),
+        model: result.model, costUsd: result.costUsd, attempts
       });
-      const openRouterModels = getOpenRouterImageModelsForTier(parsed.tier, env);
-      const orImg = await executeOpenRouterImageGeneration({
-        apiKey: openRouterApiKey,
-        prompt: imageIntent.prompt,
-        attachments: imageAttachments,
-        tier: parsed.tier,
-        models: openRouterModels,
-        requestId,
-        externalSignal: chatAbortSignal,
-        trace: chatTrace,
-        serviceName: parsed.service
-      });
-      if (orImg.ok && orImg.imageDataUrl) {
-        generatedImageResult = {
-          imageDataUrl: orImg.imageDataUrl,
-          imageMimeType: orImg.imageMimeType,
-          imagePrompt: imageIntent.prompt
-        };
-        reply = orImg.caption || `Generated image for: ${imageIntent.prompt.slice(0, 160)}`;
-        promptTokens = orImg.promptTokens;
-        completionTokens = orImg.completionTokens;
-        thinkingTokens = Number.isInteger(orImg.thinkingTokens) ? orImg.thinkingTokens : 0;
-        if (Number.isInteger(orImg.totalTokens) && orImg.totalTokens > 0) {
-          totalTokens = orImg.totalTokens;
-          tokenCountMeasured = true;
-        }
-        executionSuccess = true;
-        searchCount = 0;
-        activeProviderName = "OpenRouter";
-        await onStatus?.({
-          phase: "image_credits",
-          isImageGeneration: true,
-          progressTarget: 96,
-          tier: parsed.tier,
-          model: activeModelName,
-          requestId
-        });
-        return "ok";
-      }
-      lastProviderError = orImg;
-      if (orImg.aborted) return "aborted";
-      if (orImg.safetyBlocked) return "safety_blocked";
+      await status("image_credits", 96);
+      return "ok";
     }
 
+    lastProviderError = result || { ok: false, status: 503, message: "Image generation is temporarily unavailable." };
+    // Definitive failure (every attempt cleanly rejected before
+    // generation, or no route configured) releases the daily/global
+    // claim; ambiguous outcomes keep counting against caps because
+    // the provider may still have billed the attempt.
+    const definitive = attempts.length === 0 || attempts.every(a => a.costUsd === 0);
+    await updateImageEvent(cfg, requestId, {
+      status: definitive ? "released" : "failed",
+      provider: attempts.at(-1)?.provider || null,
+      model: attempts.at(-1)?.model || null,
+      costUsd: definitive ? 0 : null,
+      attempts
+    });
+    if (lastProviderError.aborted) return "aborted";
+    if (lastProviderError.safetyBlocked) return "safety_blocked";
     return "failed";
   };
 
@@ -6363,7 +6323,7 @@ async function handleChat(request, env, ctx) {
     const usage = calculateUsageCredits({
       tier: parsed.tier,
       thinkingLevel: effectiveThinkingLevel,
-      attachments: generatedImageResult ? parsed.attachments.filter(a => CHAT_IMAGE_TYPES.has(a.type)) : parsed.attachments,
+      attachments: generatedImageResult ? [] : parsed.attachments,
       promptTokens,
       completionTokens,
       thinkingTokens,
@@ -6388,7 +6348,11 @@ async function handleChat(request, env, ctx) {
         image_generation: Boolean(generatedImageResult),
         ...(generatedImageResult ? {
           image_quality: imageRequest?.quality === "quality" ? "quality" : "standard",
-          image_generation_credits: imageRequest?.credits ?? 12
+          image_generation_credits: imageRequest?.credits ?? 12,
+          image_provider: generatedImageResult.provider,
+          image_model: generatedImageResult.model,
+          image_provider_cost_usd: generatedImageResult.costUsd,
+          image_provider_tokens: usage.providerTokens ?? null
         } : {}),
         provider: activeProviderName,
         ...(activeModelUsed ? { model_used: activeModelUsed } : {}),
@@ -6695,6 +6659,10 @@ async function handleChat(request, env, ctx) {
             errMsg = lastProviderError.message;
             errStatus = lastProviderError.status || 502;
             errCode = lastProviderError.code || "chat_media_error";
+          } else if (cascadeStatus === "image_claim_denied" && lastProviderError?.message) {
+            errMsg = lastProviderError.message;
+            errStatus = lastProviderError.status || 429;
+            errCode = lastProviderError.code || "";
           } else if (cascadeStatus === "safety_blocked" && lastProviderError?.message) {
             errMsg = lastProviderError.message;
             errStatus = 400;
@@ -6809,6 +6777,9 @@ async function handleChat(request, env, ctx) {
       trace: chatTrace
     });
     if (imageIntent.isImageRequest && storedAttachments.length === 0) {
+      if (cascadeOutcome === "image_claim_denied" && lastProviderError?.message) {
+        return releaseWithError(lastProviderError.message, lastProviderError.status || 429, lastProviderError.code || "");
+      }
       if (lastProviderError?.timedOut) {
         return releaseWithError("Image generation timed out. Reserved credits were released; please try again.", 504);
       }
@@ -7652,8 +7623,10 @@ async function handleGuestChat(request, env, ctx) {
     return thinkingTierError(parsed.thinkingLevel, "lite");
   }
   if (!parsed.message) return json({ error: "Please enter a message to try AI Chat." }, 400);
-  if (!imageGenerationEnabled(env) && detectChatImageIntent(parsed.message).isImageRequest) {
-    return imageGenerationUnavailable();
+  if (resolveImageIntent(body, parsed.message).isImageRequest) {
+    if (!imageGenerationEnabled(env)) return imageGenerationUnavailable();
+    const imageRequest = resolveImageQuality(body);
+    return imagePlanRequiredResponse(imageRequest.quality, imageRequest.credits, true);
   }
 
   const wantsStream = body?.stream === true || (request.headers.get("Accept") || "").includes("text/event-stream");
@@ -12321,7 +12294,11 @@ const SUPPORT_PLAN_ANSWERS = Object.freeze({
   ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)**, **Jevexa Max (5.0x)** & **Jevexa Ultra (8.0x)** unlocked + Maximum Thinking\n• **Reasoning up to Maximum** · **250 Team Admin seats**\n• **Live Web Search** (150 requests/day, +2 credits/search)\nCompare plans at /pricing."
 });
 
-function generateContextualSupportResponse(message, history = []) {
+function generateContextualSupportResponse(message, history = [], opts = {}) {
+  // Known facts first: deterministic truth table (support-knowledge.mjs)
+  // so owner/pricing/refund/etc. can never be hallucinated by the LLM.
+  const deterministic = supportDeterministicReply(message, opts);
+  if (deterministic) return deterministic;
   const raw = String(message || "").trim();
   const q = raw.toLowerCase();
   // A named plan + price/credits question always gets that plan's exact
@@ -12444,21 +12421,28 @@ async function handleSupportAi(request, env, ctx) {
     ).map(item => ({ role: item.role, content: item.content.trim() }))
     : [];
 
-  // Contact + general pricing questions always get exact deterministic
-  // answers, never an LLM guess (LLM omitted Ultra pricing live,
-  // and "email" matched the tools branch before contact).
-  if (/contact|phone|whatsapp|rabta|e-?mail address|call (?:us|me|number)|number (?:kya|batao|do)/i.test(message)
-      || /\b(?:pricing|prices?|plans?|subscription|annual|discount|checkout|lite|pro|max|ultra|seats?|reasoning|thinking|tiers?|engines?|models?)\b|free plan|web ?search|kitne ka|kitni seats|qimat|boost|top[ -]?up|refund|cancel|money\s*back/i.test(message)) {
-    return json({ reply: generateContextualSupportResponse(message, history) });
+  // Known-fact questions (owner, pricing, refund, cancel, credits, tools,
+  // image/webhook status, ...) always get the exact deterministic answer
+  // from support-knowledge.mjs, never an LLM guess. Regression 2026-12-28:
+  // "owner name?" reached the LLM, which invented a false Pvt. Ltd.
+  // company entity — the truth is Owner/Founder Muhammad Maaz, sole
+  // proprietorship, Yazman, Punjab, Pakistan.
+  const supportOpts = {
+    imageEnabled: imageGenerationEnabled(env),
+    webhooksEnabled: webhooksEnabled(env)
+  };
+  const deterministicReply = supportDeterministicReply(message, supportOpts);
+  if (deterministicReply) {
+    return json({ reply: deterministicReply });
   }
 
   const verification = await verifyTurnstileGraceful(request, env, parsedBody.body?.turnstileToken);
-  if (!verification.ok || verification.skipped) return json({ reply: generateContextualSupportResponse(message, history) });
+  if (!verification.ok || verification.skipped) return json({ reply: generateContextualSupportResponse(message, history, supportOpts) });
   const geminiApiKey = String(env.GEMINI_API_KEY || "").trim();
   const groqApiKey = String(env.GROQ_API_KEY || "").trim();
   const apiKey = String(env.OPENROUTER_API_KEY || "").trim();
   if (!geminiApiKey && !groqApiKey && !apiKey) {
-    return json({ reply: generateContextualSupportResponse(message, history) });
+    return json({ reply: generateContextualSupportResponse(message, history, supportOpts) });
   }
 
   const detectedLang = detectScriptAndLanguage(message);
@@ -12472,19 +12456,10 @@ RESPONSE STYLE:
 
 LANGUAGE RULE: Always respond in ${detectedLang.label || "the exact language and script of the user's message"} (English, Roman Urdu, Urdu script, Arabic, Hindi, etc.).
 
-ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
-- Tool Access: 6 tools work for guests WITHOUT sign-in (AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management). 4 tools require a free sign-in (Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI).
-- Welcome Credits & Daily Caps: New accounts get **100 free welcome credits** (no card required). There is **no wallet-wide daily limit** on your wallet balance. Separate per-feature daily limits apply only where specified (e.g., Live Web Search: 15/day Pro, 50/day Max, 150/day Ultra; Free tier cloud runs: 3 OCR/day, 5 Social/day, 3 Analytics/day). NEVER claim a 15 credits/day wallet cap.
-- Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
-- Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage (/refund-policy).
-  * Free ($0): 100 one-time welcome credits (no monthly reset), Jevexa Core (1.0x), Instant & Low reasoning, 3 Team Admin seats, Web Search locked, up to 5 images (5 MB).
-  * Lite ($5/mo, $48/yr): 1,000 credits/mo, Jevexa Core & Pro engines (1.0x/2.5x), reasoning up to Medium, 5 Team Admin seats, Web Search locked, Images + PDF + ZIP unlocked.
-  * Pro ($15/mo, $144/yr): 3,500 credits/mo, Jevexa Core, Pro & Max (5.0x) engines, reasoning up to High, 15 Team Admin seats, Live Web Search (15/day, +2 credits/search).
-  * Max ($29/mo, $278/yr): 7,500 credits/mo, Jevexa Core, Pro, Max & Ultra engines, reasoning up to High, 50 Team Admin seats, Web Search (50/day, +2 credits/search).
-  * Ultra ($49/mo, $470/yr): 15,000 credits/mo, Jevexa Core, Pro, Max & Ultra engines, Maximum reasoning, 250 Team Admin seats, Web Search (150/day, +2 credits/search).
-- Credit billing: Token-weighted (Jevexa Core 1.0x / Pro 2.5x / Max 5.0x / Ultra 8.0x) + Web Search (+2 credits/search) + attachments (+2 Image, +1 PDF, +1 ZIP). Used and remaining credits display after each response. Pending reservations can be checked in credit history. Escalate persistent holds to support.
-- Connectivity: Workspaces track live Online/Offline status and protect credits when offline.
-- Human support: Click 'Talk to Human Agent', email support@jevexaai.com (Response within 24 hours, Mon–Sat). No public phone or WhatsApp number is listed; direct users to email or the support ticket form. Never claim to be human or invent policies or unverified payment processor names.`;
+${SUPPORT_TRUTH_PROMPT}
+- Image creation status: ${supportOpts.imageEnabled ? "LIVE on paid plans (Standard 12 credits paid plans, Quality 45 credits Pro+; Guest/Free none; failed generations refunded in full)." : "COMING SOON, not available yet (planned Standard 12 credits on paid plans, Quality 45 credits on Pro+; never claim it is live and no credits are charged for it today)."}
+- Contact channels: No public phone or WhatsApp number is listed; direct users to support@jevexaai.com or the Contact Human Support ticket form. Never claim to be human.
+- Webhooks status: ${supportOpts.webhooksEnabled ? "live and included as described above." : "included in plans as described above; if a user cannot see the setup, direct them to human support instead of guessing."}`;
 
   const executeSupportGroq = async () => {
     if (!groqApiKey) return false;
@@ -12501,7 +12476,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
       models: groqModels
     });
     if (groqResult.ok && groqResult.reply) {
-      return sanitizeSupportReply(groqResult.reply);
+      return guardSupportReply(sanitizeSupportReply(groqResult.reply), detectedLang.code);
     }
     console.warn("Groq Support AI failed, checking failover provider:", groqResult.message);
     return false;
@@ -12522,7 +12497,7 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
       models: geminiModels
     });
     if (geminiResult.ok && geminiResult.reply) {
-      return sanitizeSupportReply(geminiResult.reply);
+      return guardSupportReply(sanitizeSupportReply(geminiResult.reply), detectedLang.code);
     }
     console.warn("Gemini Support AI failed, checking failover provider:", geminiResult.message);
     return false;
@@ -12555,10 +12530,10 @@ ACCURATE PLATFORM FACTS (SINGLE SOURCE OF TRUTH):
       fallbackModel: DEFAULT_OPENROUTER_MODELS.pro
     });
     if (orResult.ok && orResult.reply) {
-      return json({ reply: sanitizeSupportReply(orResult.reply) });
+      return json({ reply: guardSupportReply(sanitizeSupportReply(orResult.reply), detectedLang.code) });
     }
   }
-  return json({ reply: generateContextualSupportResponse(message, history) });
+  return json({ reply: generateContextualSupportResponse(message, history, supportOpts) });
 }
 
 // ---- One payments switch for Polar and legacy activation (r98 M10) ----
@@ -13925,7 +13900,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
   "sha256-JCByXBauBioa8EOauY9MY7Smsns+PGJBKdp48iFAzx8=" // window.__jevexaSupabaseCdnFailed=true
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
-  "sha256-0iOqxnW4tkyHPyF2ZK4C3V1t8yDVqSs1GaJDPRciinM=",
+  "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -14097,7 +14072,7 @@ function resolveCanonicalPathTarget(url) {
   if (isStaticAsset && !/\.html\/?$/i.test(pathname)) return null;
   if (/^\/(?:404|admin)(?:\.html|\/)?$/i.test(pathname)) return null;
 
-  let candidate = pathname.toLowerCase();
+  let candidate = pathname.toLowerCase().replace(/\/{2,}/g, "/");
   if (candidate.length > 1) {
     candidate = candidate.replace(/\/+$/, "") || "/";
   }
@@ -14468,7 +14443,7 @@ const TOOL_SEO_ROUTES = Object.freeze({
     bullets: [
       "Start quickly from ready templates (Client Note & Brief Summary, Content Repurposing Engine, Expense & Receipt Auditor).",
       "Add, reorder, edit, and run sequential AI steps with visible duration and completion status.",
-      "Export workflow definitions as JSON and execution histories as CSV — honest scope without external Slack or Discord webhook claims.",
+      "Export workflow definitions as JSON and execution histories as CSV. Signed inbound/outbound webhooks are included on every plan (successful outbound quota by plan; failed deliveries never count).",
       "Plan workflow limits: Free 3 steps / 20 runs per month, Lite 5 / 100, Pro 10 / 1,000, Max 20 steps / 10,000 runs, Ultra 50 steps / 50,000 runs."
     ],
     workflowSteps: [
@@ -14482,8 +14457,8 @@ const TOOL_SEO_ROUTES = Object.freeze({
         a: "Built-in templates include Client Note & Brief Summary, Content Repurposing Engine, and Expense & Receipt Auditor, each editable before running."
       },
       {
-        q: "Does JEVEXA Workflow Automation connect to external Slack or Zapier webhooks?",
-        a: "Not today. JEVEXA workflows execute internal studio routines cleanly inside your workspace and export JSON/CSV without external webhook integrations."
+        q: "Does JEVEXA Workflow Automation support webhooks?",
+        a: "Yes — signed inbound lead capture and outbound event webhooks are included on every plan at no credit cost (successful outbound deliveries per month: Free 100, Lite 1,000, Pro 5,000, Max 20,000, Ultra 100,000; failed deliveries never count). There is no native Slack/Discord app claim; connect any endpoint that accepts signed webhook POSTs."
       },
       {
         q: "How are AI workflow runs metered?",
@@ -15595,6 +15570,11 @@ export {
   sanitizeSessionMessages,
   getGeminiImageModelsForTier,
   getOpenRouterImageModelsForTier,
+  IMAGE_ROUTES,
+  IMAGE_DAILY_CAPS,
+  IMAGE_GLOBAL_DAILY_SPEND_CAP_USD,
+  resolveImageIntent,
+  openRouterImageAllowed,
   resolveOpenRouterTierRouting,
   openRouterFreeOnlyForPlan,
   envFlag,

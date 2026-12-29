@@ -1274,13 +1274,16 @@
         const uid = userIdOverride !== undefined
             ? userIdOverride
             : (historyUserId || activeAuthUserId || getPersistedUserId());
+        // Guests always start with an empty input (C6: never store a guest draft).
+        // It could never be restored
+        // (privacy restore below), so writing it only left unsent text
+        // readable in storage on a shared browser.
+        if (!uid) return;
         const key = draftKey(uid);
         try {
             const val = input.value;
             if (val && val.length > 0) {
-                // Guest drafts expire after 24h so a later visitor on the
-                // same browser never sees someone else's old draft.
-                localStorage.setItem(key, uid ? val.slice(0, 16000) : JSON.stringify({ text: val.slice(0, 16000), savedAt: Date.now() }));
+                localStorage.setItem(key, val.slice(0, 16000));
             } else {
                 localStorage.removeItem(key);
             }
@@ -1289,23 +1292,17 @@
 
     function restoreChatDraft(userIdOverride = undefined, force = false) {
         if (!input) return;
-        // Guests always start with an empty input: never restore a previous
-        // visitor's draft on a shared browser.
-        const guestCheckId = userIdOverride !== undefined ? userIdOverride : (historyUserId || activeAuthUserId || getPersistedUserId());
-        if (!guestCheckId) { try { localStorage.removeItem(draftKey(null)); } catch (_) {} input.value = ''; return; }
         const uid = userIdOverride !== undefined
             ? userIdOverride
             : (historyUserId || activeAuthUserId || getPersistedUserId());
+        if (!uid) {
+            // Guest: remove any legacy stored draft, start clean.
+            try { localStorage.removeItem(draftKey(null)); } catch (_) {}
+            input.value = '';
+            return;
+        }
         try {
-            let savedDraft = localStorage.getItem(draftKey(uid));
-            if (!uid && savedDraft) {
-                try {
-                    const parsedDraft = JSON.parse(savedDraft);
-                    savedDraft = (parsedDraft?.savedAt && Date.now() - Number(parsedDraft.savedAt) < 24 * 60 * 60 * 1000)
-                        ? String(parsedDraft.text || '') : '';
-                    if (!savedDraft) localStorage.removeItem(draftKey(uid));
-                } catch (_) { savedDraft = ''; localStorage.removeItem(draftKey(uid)); }
-            }
+            const savedDraft = localStorage.getItem(draftKey(uid));
             if (typeof savedDraft === 'string' && (force || (savedDraft.length > 0 && !input.value))) {
                 input.value = savedDraft;
                 resizeChatInput();
@@ -2092,6 +2089,8 @@
     }
 
     function saveChatSessions({ render = true } = {}) {
+        // C6: guest chats are not saved (shipped privacy promise) —
+        // nothing guest-side is written to storage.
         if (!historyUserId) return true;
         if (chatCustomSettings.saveHistory === false) {
             if (render) renderChatHistory();
@@ -2578,13 +2577,14 @@
     }
 
     function stripPersonalSettings(settings) {
-        const clean = { ...DEFAULT_CHAT_SETTINGS, ...(settings && typeof settings === 'object' ? settings : {}) };
-        clean.aboutUser = '';
-        clean.responseStyle = '';
-        // Language is account-scoped (user_metadata) or guest device-scoped
-        // (jevexa_language); the global mirror must never leak it to the
-        // next account signed in on this browser.
-        clean.language = 'auto';
+        // S14: allowlist, not denylist — the global (guest/shared) mirror
+        // carries appearance fields only. Tone, behavior, code depth,
+        // language and personalization can never leak to a guest or the
+        // next account on this browser.
+        const src = settings && typeof settings === 'object' ? settings : {};
+        const clean = { ...DEFAULT_CHAT_SETTINGS };
+        ['theme', 'density', 'fontSize', 'highContrast', 'reducedMotion', 'notifyToasts']
+            .forEach(field => { if (src[field] !== undefined) clean[field] = src[field]; });
         return clean;
     }
 
@@ -2598,7 +2598,9 @@
         } catch (_) {}
         chatCustomSettings = { ...DEFAULT_CHAT_SETTINGS };
         const globalKey = customSettingsKey(null);
-        const keysToTry = userId ? [customSettingsKey(userId), globalKey] : [globalKey];
+        // S14: a signed-in account never inherits the shared global
+        // mirror — defaults + account personalization merge instead.
+        const keysToTry = userId ? [customSettingsKey(userId)] : [globalKey];
         for (const k of keysToTry) {
             try {
                 const raw = localStorage.getItem(k);
@@ -2721,11 +2723,6 @@
             densityInput.value = chatCustomSettings.density || 'comfortable';
             updateSelectorDisplay('density');
         }
-        const themeInput = document.getElementById('chatTheme');
-        if (themeInput) {
-            themeInput.value = chatCustomSettings.theme || 'dark';
-            updateSelectorDisplay('theme');
-        }
         const setVal = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; };
         const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
 
@@ -2736,7 +2733,6 @@
         setVal('chatBehaviorSelect', chatCustomSettings.behavior || 'standard');
         setVal('chatCodeDepthSelect', chatCustomSettings.codeDepth || 'full');
         setVal('chatModalThemeSelect', chatCustomSettings.theme || 'dark');
-        setVal('chatGeneralThemeMirror', chatCustomSettings.theme || 'dark');
         syncChatDefaults();
         setVal('chatModalDensitySelect', chatCustomSettings.density || 'comfortable');
         setVal('chatFontSizeSelect', chatCustomSettings.fontSize || 'md');
@@ -2746,8 +2742,6 @@
         setVal('chatVoiceSelect', chatCustomSettings.voiceURI || '');
 
         setChk('chatModalReducedMotion', chatCustomSettings.reducedMotion);
-        setChk('chatA11yReducedMotionMirror', chatCustomSettings.reducedMotion);
-        setChk('chatReducedMotion', chatCustomSettings.reducedMotion);
         setChk('chatShowWelcomePromptsToggle', chatCustomSettings.showWelcomePrompts !== false);
         setChk('chatStreamToggle', chatCustomSettings.streamReplies !== false);
         setChk('chatEnterToSendToggle', chatCustomSettings.enterToSend !== false);
@@ -3333,6 +3327,7 @@
                     try {
                         localStorage.removeItem('jevexa_chat_history');
                         localStorage.removeItem('jevexa_chat_sessions');
+                        localStorage.removeItem('jevexa_guest_chat_sessions');
                     } catch (error) {
                         console.warn('Could not clear chat sessions from storage:', error);
                     }
@@ -3463,11 +3458,7 @@
             chatCustomSettings.tone = document.getElementById('chatToneSelect')?.value || 'default';
             chatCustomSettings.behavior = document.getElementById('chatBehaviorSelect')?.value || 'standard';
             chatCustomSettings.codeDepth = document.getElementById('chatCodeDepthSelect')?.value || 'full';
-            if (sourceEl?.id === 'chatGeneralThemeMirror') {
-                chatCustomSettings.theme = sourceEl.value || 'dark';
-            } else {
-                chatCustomSettings.theme = document.getElementById('chatModalThemeSelect')?.value || chatCustomSettings.theme || 'dark';
-            }
+            chatCustomSettings.theme = document.getElementById('chatModalThemeSelect')?.value || chatCustomSettings.theme || 'dark';
             // r98: only the tier select itself may change the saved
             // default; a plan-clamped display value must not overwrite
             // a higher saved preference on unrelated setting changes.
@@ -3475,11 +3466,7 @@
                 chatCustomSettings.defaultTier = sourceEl.value || 'lite';
             }
             chatCustomSettings.density = document.getElementById('chatModalDensitySelect')?.value || 'comfortable';
-            if (sourceEl?.id === 'chatA11yReducedMotionMirror') {
-                chatCustomSettings.reducedMotion = Boolean(sourceEl.checked);
-            } else {
-                chatCustomSettings.reducedMotion = Boolean(document.getElementById('chatModalReducedMotion')?.checked);
-            }
+            chatCustomSettings.reducedMotion = Boolean(document.getElementById('chatModalReducedMotion')?.checked);
             chatCustomSettings.showWelcomePrompts = document.getElementById('chatShowWelcomePromptsToggle')?.checked !== false;
             chatCustomSettings.streamReplies = document.getElementById('chatStreamToggle')?.checked !== false;
             chatCustomSettings.enterToSend = document.getElementById('chatEnterToSendToggle')?.checked !== false;
@@ -3514,6 +3501,9 @@
             const prevFmt = sourceEl && ['chatMarkdownEnabledToggle', 'chatMathEnabledToggle'].includes(sourceEl.id);
             const saved = saveCustomSettings(historyUserId);
             applyCustomSettingsToUI();
+            // S3: honest live-save semantics — show saved state on each
+            // change, not only when Done is pressed.
+            if (saveStatus) saveStatus.textContent = saved ? '✓ Saved' : '⚠ Not saved on this device';
             if (prevFmt && activeChatId) {
                 const cur = chatSessions.find(s => s.id === activeChatId);
                 if (cur) hydrateChatSessionToCanvas(cur);
@@ -3527,11 +3517,9 @@
             'chatBehaviorSelect',
             'chatCodeDepthSelect',
             'chatModalThemeSelect',
-            'chatGeneralThemeMirror',
             'chatDefaultTierSelect',
             'chatModalDensitySelect',
             'chatModalReducedMotion',
-            'chatA11yReducedMotionMirror',
             'chatShowWelcomePromptsToggle',
             'chatStreamToggle',
             'chatEnterToSendToggle',
@@ -3678,7 +3666,7 @@
                             theme: ['dark','light','system'],
                             defaultTier: ['lite','pro','max','ultra'],
                             defaultThinking: ['instant','low','medium','high','maximum'],
-                            fontSize: ['sm','md','lg']
+                            fontSize: ['sm','md','lg','xl']
                         };
                         Object.keys(DEFAULT_CHAT_SETTINGS).forEach(k => {
                             if (k in parsed.settings && typeof parsed.settings[k] === typeof DEFAULT_CHAT_SETTINGS[k]) {
@@ -3738,6 +3726,28 @@
         bindSafe(document.getElementById('chatAboutSupportBtn'), 'click', () => {
             closeModal();
             window.JEVEXA_OPEN_SUPPORT?.();
+        });
+
+        // S3: Cancel reverts every settings field to the snapshot taken
+        // when the modal opened (live-save otherwise persists each
+        // change immediately). Side-effect actions already taken
+        // (memory/history deletion, import) are not undone.
+        bindSafe(document.getElementById('chatCustomCancelBtn'), 'click', () => {
+            if (settingsSnapshotOnOpen !== null) {
+                try {
+                    const snapshot = JSON.parse(settingsSnapshotOnOpen);
+                    const langChanged = snapshot.language !== chatCustomSettings.language;
+                    chatCustomSettings = { ...chatCustomSettings, ...snapshot };
+                    saveCustomSettings(historyUserId);
+                    applyCustomSettingsToUI();
+                    if (langChanged && window.JEVEXA_I18N) {
+                        void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language || 'auto');
+                        try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language || 'auto'); } catch (_) {}
+                    }
+                } catch (_) {}
+                settingsSnapshotOnOpen = null;
+            }
+            closeModal();
         });
 
         bindSafe(saveBtn, 'click', () => {
@@ -3895,7 +3905,7 @@
                 const modalThemeEl = document.getElementById('chatModalThemeSelect');
                 if (modalThemeEl) modalThemeEl.value = theme;
                 document.getElementById('chatbotWindow')?.setAttribute('data-chat-theme', theme);
-                const reducedMotionEl = document.getElementById('chatReducedMotion') || document.getElementById('chatModalReducedMotion');
+                const reducedMotionEl = document.getElementById('chatModalReducedMotion');
                 if (reducedMotionEl) {
                     reducedMotionEl.checked =
                         localStorage.getItem(`jevexa_${resolvedSession.user.id}_chat_reduced_motion`) === 'true';
@@ -4265,23 +4275,39 @@
         })[character]);
     }
 
-    function applyInlineMarkdown(escapedText) {
+    function applyInlineMarkdown(escapedText, phNonce = '') {
         if (!escapedText) return '';
         const inlineCodes = [];
         let out = escapedText.replace(/`([^`\n]+)`/g, (_m, code) => {
             const idx = inlineCodes.length;
             inlineCodes.push(`<code>${code}</code>`);
-            return `@@JEVEXA_INLINE_CODE_${idx}@@`;
+            return `@@JEVEXA_INLINE_CODE_${phNonce}_${idx}@@`;
         });
         out = out
             .replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
             .replace(/\*\*\*([^*\n]+)\*\*\*/g, '<strong><em>$1</em></strong>')
             .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
             .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+            // C10: __bold__ / _italic_ with word boundaries so snake_case
+            // identifiers (e.g. user_id_value) are never mangled.
+            .replace(/(^|[^\w])__([^_\n]+)__(?![\w])/g, '$1<strong>$2</strong>')
+            .replace(/(^|[^\w])_([^_\n]+)_(?![\w])/g, '$1<em>$2</em>')
             .replace(/(^|\s)\*{3,}(?=\s|$)/g, '$1')
             .replace(/\[([^\]]+)\]\((#[a-zA-Z0-9_-]+)\)/g, '<a href="$2">$1</a>')
-            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s<>"')]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-        return out.replace(/@@JEVEXA_INLINE_CODE_(\d+)@@/g, (_m, idx) => inlineCodes[Number(idx)] || '');
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s<>"')]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+            // C10: bare http(s) autolinks. Input is already HTML-escaped;
+            // lookbehind excludes URLs already inside href="..." or tag
+            // text, trailing sentence punctuation stays outside the link.
+            .replace(/(?<![\w"'=/>])(https?:\/\/[^\s<>"')]+[^\s<>"').,;:!?])/g, (match) => {
+                // Escaped quotes (&quot; / &#39;) terminate the URL — they
+                // were quote characters in the source text, not URL data.
+                const cut = match.search(/&quot|&#39/);
+                const url = cut === -1 ? match : match.slice(0, cut);
+                const rest = cut === -1 ? '' : match.slice(cut);
+                if (!/^https?:\/\/[^\s/]+\.[^\s/]+/.test(url)) return match;
+                return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${rest}`;
+            });
+        return out.replace(new RegExp(`@@JEVEXA_INLINE_CODE_${phNonce}_(\\d+)@@`, 'g'), (_m, idx) => inlineCodes[Number(idx)] || '');
     }
 
     function splitTableRow(line) {
@@ -4463,28 +4489,60 @@
         // 3. Block-level parsing (headings, tables, lists, blockquotes, hr, grouped paragraphs)
         const lines = escaped.split(/\r?\n/);
         const output = [];
-        let inUl = false;
-        let inOl = false;
+        // C10: list stack for nested lists (level from indentation).
+        const listStack = [];
         let paragraphLines = [];
         let blockquoteLines = [];
 
         const flushParagraph = () => {
             if (paragraphLines.length > 0) {
-                output.push(`<p>${paragraphLines.map(l => applyInlineMarkdown(l)).join('<br>')}</p>`);
+                output.push(`<p>${paragraphLines.map(l => applyInlineMarkdown(l, phNonce)).join('<br>')}</p>`);
                 paragraphLines = [];
             }
         };
 
         const flushBlockquote = () => {
             if (blockquoteLines.length > 0) {
-                output.push(`<blockquote>${blockquoteLines.map(l => applyInlineMarkdown(l)).join('<br>')}</blockquote>`);
+                output.push(`<blockquote>${blockquoteLines.map(l => applyInlineMarkdown(l, phNonce)).join('<br>')}</blockquote>`);
                 blockquoteLines = [];
             }
         };
 
         const closeLists = () => {
-            if (inUl) { output.push('</ul>'); inUl = false; }
-            if (inOl) { output.push('</ol>'); inOl = false; }
+            while (listStack.length) {
+                const top = listStack.pop();
+                if (top.liOpen) output.push('</li>');
+                output.push(top.type === 'ul' ? '</ul>' : '</ol>');
+            }
+        };
+        const openListItem = (type, level, itemHtml) => {
+            flushParagraph();
+            flushBlockquote();
+            // Close deeper levels first.
+            while (listStack.length && listStack[listStack.length - 1].level > level) {
+                const top = listStack.pop();
+                if (top.liOpen) output.push('</li>');
+                output.push(top.type === 'ul' ? '</ul>' : '</ol>');
+            }
+            const top = listStack[listStack.length - 1];
+            if (top && top.level === level && top.type !== type) {
+                if (top.liOpen) output.push('</li>');
+                output.push(top.type === 'ul' ? '</ul>' : '</ol>');
+                listStack.pop();
+            }
+            if (!listStack.length || listStack[listStack.length - 1].level < level) {
+                // Open missing levels; nested list sits inside parent <li>.
+                const from = listStack.length ? listStack[listStack.length - 1].level + 1 : 0;
+                for (let lv = from; lv <= level; lv++) {
+                    output.push(type === 'ul' ? '<ul>' : '<ol>');
+                    listStack.push({ type, level: lv, liOpen: false });
+                }
+            } else if (listStack[listStack.length - 1].liOpen) {
+                output.push('</li>');
+                listStack[listStack.length - 1].liOpen = false;
+            }
+            output.push(`<li>${itemHtml}`);
+            listStack[listStack.length - 1].liOpen = true;
         };
 
         const flushAllBlocks = () => {
@@ -4527,12 +4585,12 @@
                 const colCount = Math.max(headers.length, alignments.length);
                 const thHtml = Array.from({ length: colCount }, (_, colIdx) => {
                     const align = alignments[colIdx] || 'left';
-                    return `<th style="text-align:${align}">${applyInlineMarkdown(headers[colIdx] || '')}</th>`;
+                    return `<th style="text-align:${align}">${applyInlineMarkdown(headers[colIdx] || '', phNonce)}</th>`;
                 }).join('');
                 const trHtml = bodyRows.map(cells => {
                     const tds = Array.from({ length: colCount }, (_, colIdx) => {
                         const align = alignments[colIdx] || 'left';
-                        return `<td style="text-align:${align}">${applyInlineMarkdown(cells[colIdx] || '')}</td>`;
+                        return `<td style="text-align:${align}">${applyInlineMarkdown(cells[colIdx] || '', phNonce)}</td>`;
                     }).join('');
                     return `<tr>${tds}</tr>`;
                 }).join('');
@@ -4541,24 +4599,34 @@
             }
 
             // Headings
+            if (/^######\s+(.+)$/.test(trimmed)) {
+                flushAllBlocks();
+                output.push(`<h6 class="chat-h6">${applyInlineMarkdown(trimmed.replace(/^######\s+/, ''), phNonce)}</h6>`);
+                continue;
+            }
+            if (/^#####\s+(.+)$/.test(trimmed)) {
+                flushAllBlocks();
+                output.push(`<h6 class="chat-h5">${applyInlineMarkdown(trimmed.replace(/^#####\s+/, ''), phNonce)}</h6>`);
+                continue;
+            }
             if (/^####\s+(.+)$/.test(trimmed)) {
                 flushAllBlocks();
-                output.push(`<h5 class="chat-h4">${applyInlineMarkdown(trimmed.replace(/^####\s+/, ''))}</h5>`);
+                output.push(`<h5 class="chat-h4">${applyInlineMarkdown(trimmed.replace(/^####\s+/, ''), phNonce)}</h5>`);
                 continue;
             }
             if (/^###\s+(.+)$/.test(trimmed)) {
                 flushAllBlocks();
-                output.push(`<h4 class="chat-h3">${applyInlineMarkdown(trimmed.replace(/^###\s+/, ''))}</h4>`);
+                output.push(`<h4 class="chat-h3">${applyInlineMarkdown(trimmed.replace(/^###\s+/, ''), phNonce)}</h4>`);
                 continue;
             }
             if (/^##\s+(.+)$/.test(trimmed)) {
                 flushAllBlocks();
-                output.push(`<h3 class="chat-h2">${applyInlineMarkdown(trimmed.replace(/^##\s+/, ''))}</h3>`);
+                output.push(`<h3 class="chat-h2">${applyInlineMarkdown(trimmed.replace(/^##\s+/, ''), phNonce)}</h3>`);
                 continue;
             }
             if (/^#\s+(.+)$/.test(trimmed)) {
                 flushAllBlocks();
-                output.push(`<h2 class="chat-h1">${applyInlineMarkdown(trimmed.replace(/^#\s+/, ''))}</h2>`);
+                output.push(`<h2 class="chat-h1">${applyInlineMarkdown(trimmed.replace(/^#\s+/, ''), phNonce)}</h2>`);
                 continue;
             }
 
@@ -4577,25 +4645,28 @@
                 continue;
             }
 
-            // Unordered list item
-            const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+            // Unordered list item (indentation = nesting level, C10)
+            const ulMatch = line.match(/^(\s*)[-*•]\s+(.+)$/);
             if (ulMatch) {
-                flushParagraph();
-                flushBlockquote();
-                if (inOl) { output.push('</ol>'); inOl = false; }
-                if (!inUl) { output.push('<ul>'); inUl = true; }
-                output.push(`<li>${applyInlineMarkdown(ulMatch[1])}</li>`);
+                const level = Math.min(2, Math.floor(ulMatch[1].replace(/\t/g, '  ').length / 2));
+                let itemText = ulMatch[2];
+                // C10: task list items render a disabled checkbox.
+                const taskMatch = itemText.match(/^\[( |x|X)\]\s+(.+)$/);
+                if (taskMatch) {
+                    const checked = taskMatch[1].toLowerCase() === 'x';
+                    openListItem('ul', level,
+                        `<input type="checkbox" class="chat-task-check" disabled${checked ? ' checked' : ''} aria-label="${checked ? 'Completed task' : 'Pending task'}"> ${applyInlineMarkdown(taskMatch[2], phNonce)}`);
+                } else {
+                    openListItem('ul', level, applyInlineMarkdown(itemText, phNonce));
+                }
                 continue;
             }
 
-            // Ordered list item
-            const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+            // Ordered list item (indentation = nesting level, C10)
+            const olMatch = line.match(/^(\s*)\d+[.)]\s+(.+)$/);
             if (olMatch) {
-                flushParagraph();
-                flushBlockquote();
-                if (inUl) { output.push('</ul>'); inUl = false; }
-                if (!inOl) { output.push('<ol>'); inOl = true; }
-                output.push(`<li>${applyInlineMarkdown(olMatch[1])}</li>`);
+                const level = Math.min(2, Math.floor(olMatch[1].replace(/\t/g, '  ').length / 2));
+                openListItem('ol', level, applyInlineMarkdown(olMatch[2], phNonce));
                 continue;
             }
 
@@ -5529,9 +5600,21 @@
         return filename;
     }
 
+    // C11: screen-reader announcements for completed responses/errors
+    // only — never per streaming token. The message log itself is
+    // aria-live="off" so streaming DOM mutations stay silent.
+    function announceChat(message) {
+        const announcer = document.getElementById('chatAnnouncer');
+        if (!announcer) return;
+        announcer.textContent = '';
+        setTimeout(() => { announcer.textContent = message; }, 40);
+    }
+
     function appendMessage(text, user = false, index = conversation.length, meta = null, options = {}) {
         if (!messages) return;
         const row = document.createElement('div');
+        row.setAttribute('role', 'article');
+        row.setAttribute('aria-label', user ? 'Your message' : 'Jevexa response');
         const sendStatus = user && meta?.sendStatus ? String(meta.sendStatus) : '';
         row.className = `message ${user ? 'user' : 'bot'}${meta?.isError ? ' is-error' : ''}${sendStatus ? ` is-${sendStatus}` : ''}`;
         if (sendStatus) row.dataset.sendStatus = sendStatus;
@@ -5596,6 +5679,11 @@
         const emptyState = document.getElementById('chatEmptyState');
         if (emptyState) emptyState.hidden = true;
         if (!options.skipScroll) scrollChatToBottom(user);
+        // C11: announce live completed assistant responses/errors once.
+        // History hydration passes skipPrune/skipScroll and stays silent.
+        if (!user && !options.skipPrune && !options.skipScroll) {
+            announceChat(meta?.isError ? 'The response failed. Please retry.' : 'Response complete.');
+        }
         return content;
     }
 
@@ -5658,8 +5746,8 @@
         const row = document.createElement('div');
         row.className = 'message bot live-image-progress-msg';
         row.id = 'imageProgressMsg';
-        row.setAttribute('role', 'status');
-        row.setAttribute('aria-live', 'polite');
+        // C11: no live region on the row — percent text updates every
+        // frame. Only the stage label below is a status announcement.
 
         const safePromptPreview = escapeMarkdownHtml(String(promptText || 'Your custom image').trim().slice(0, 96));
         // Placeholder matches the requested image shape exactly, so the
@@ -5679,7 +5767,7 @@
                                 <i class="fas fa-palette"></i>
                             </div>
                             <div class="chat-image-loader-pct" id="liveImageProgressPercent">1%</div>
-                            <div class="chat-image-loader-stage" id="liveImageProgressStage">Creating your image…</div>
+                            <div class="chat-image-loader-stage" id="liveImageProgressStage" role="status">Creating your image…</div>
                         </div>
                     </div>
                     <div class="chat-image-loader-meta">
@@ -6615,6 +6703,7 @@
             let guestStreamBubble = null;
             let guestStreamText = '';
             let guestStreamRaf = null;
+            let guestLastRenderAt = 0;
             const clearGuestTimer = () => {
                 if (guestTimer !== null) {
                     clearTimeout(guestTimer);
@@ -6624,6 +6713,7 @@
             const clearGuestStream = (removeBubble = false) => {
                 if (guestStreamRaf !== null) {
                     cancelAnimationFrame(guestStreamRaf);
+                    clearTimeout(guestStreamRaf);
                     guestStreamRaf = null;
                 }
                 if (removeBubble && guestStreamBubble?.row?.isConnected) guestStreamBubble.row.remove();
@@ -6664,12 +6754,17 @@
                             guestStreamBubble = createStreamingMessageRow(conversation.length);
                         }
                         guestStreamText += data.text;
-                        if (guestStreamText === data.text) renderGuestStream();
+                        if (guestStreamText === data.text) { guestLastRenderAt = Date.now(); renderGuestStream(); }
                         else if (guestStreamRaf === null) {
-                            guestStreamRaf = requestAnimationFrame(() => {
-                                guestStreamRaf = null;
-                                renderGuestStream();
-                            });
+                            // C13: same ~20fps coalescing as auth streaming.
+                            const wait = Math.max(0, 50 - (Date.now() - guestLastRenderAt));
+                            guestStreamRaf = setTimeout(() => {
+                                guestStreamRaf = requestAnimationFrame(() => {
+                                    guestStreamRaf = null;
+                                    guestLastRenderAt = Date.now();
+                                    renderGuestStream();
+                                });
+                            }, wait);
                         }
                     } else if (eventName === 'done') {
                         payload = data;
@@ -7075,10 +7170,24 @@
                 }
             };
 
+            // C13: cap streaming markdown re-renders at ~20fps. Full
+            // reparse+innerHTML per animation frame (60fps) wasted CPU
+            // on long replies; 50ms coalescing is visually identical.
+            let lastStreamRenderAt = 0;
             const scheduleStreamRender = () => {
                 if (rafId !== null) return;
                 rafId = requestAnimationFrame(() => {
                     rafId = null;
+                    const wait = 50 - (Date.now() - lastStreamRenderAt);
+                    if (wait > 0) {
+                        rafId = setTimeout(() => {
+                            rafId = null;
+                            lastStreamRenderAt = Date.now();
+                            flushStreamRender(false);
+                        }, wait);
+                        return;
+                    }
+                    lastStreamRenderAt = Date.now();
                     flushStreamRender(false);
                 });
             };
@@ -7086,6 +7195,7 @@
             activeStreamFinalizeFn = () => {
                 if (rafId !== null) {
                     cancelAnimationFrame(rafId);
+                    clearTimeout(rafId);
                     rafId = null;
                 }
                 if (streamBubble && !streamFinalized) {
@@ -7333,7 +7443,11 @@
 
                 let renderedBotContent = null;
                 if (streamBubble) {
+                    // C13: a queued throttled frame must not overwrite the
+                    // final highlighted render after completion.
+                    if (rafId !== null) { cancelAnimationFrame(rafId); clearTimeout(rafId); rafId = null; }
                     streamFinalized = true;
+                    announceChat('Response complete.');
                     streamBubble.row.classList.remove('is-streaming');
                     streamBubble.row.dataset.messageIndex = String(assistantMsgIndex);
                     streamBubble.body.innerHTML = renderMarkdown(replyText, { streaming: false });
@@ -7691,7 +7805,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r113-20261229'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r114-20261229'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -8414,16 +8528,18 @@
         saveChatDraft();
         if (sending && typeof activeStreamFinalizeFn === 'function') {
             try { activeStreamFinalizeFn(); } catch (_) {}
-        } else if (historyUserId && activeChatId && conversation.length > 0) {
+        } else if (activeChatId && conversation.length > 0) {
             const activeSess = chatSessions.find(item => item.id === activeChatId);
             if (activeSess) {
                 activeSess.messages = conversation.slice(-100);
                 activeSess.updatedAt = Date.now();
                 saveChatSessions();
-                try {
-                    localStorage.setItem(activeChatKey(historyUserId), activeChatId);
-                } catch (_) {}
-                void syncChatSessionToServer('PUT', activeSess, { keepalive: true });
+                if (historyUserId) {
+                    try {
+                        localStorage.setItem(activeChatKey(historyUserId), activeChatId);
+                    } catch (_) {}
+                    void syncChatSessionToServer('PUT', activeSess, { keepalive: true });
+                }
             }
         }
     }
@@ -8858,36 +8974,6 @@
 
     document.getElementById('chatWebSearchBtn')?.addEventListener('click', handleWebSearchButtonActivation);
     syncWebSearchUI();
-    document.getElementById('chatTheme')?.addEventListener('change', event => {
-        const themeVal = event.target.value || 'dark';
-        chatCustomSettings.theme = themeVal;
-        const modalThemeEl = document.getElementById('chatModalThemeSelect');
-        if (modalThemeEl) modalThemeEl.value = themeVal;
-        if (themeVal) {
-            document.getElementById('chatbotWindow')?.setAttribute('data-chat-theme', themeVal);
-            const gMirror = document.getElementById('chatGeneralThemeMirror');
-            if (gMirror) gMirror.value = themeVal;
-        }
-        saveCustomSettings(historyUserId);
-        if (historyUserId) {
-            try {
-                localStorage.setItem(`jevexa_${historyUserId}_chat_theme`, themeVal);
-            } catch (error) {
-                console.warn('Could not save chat theme:', error);
-            }
-        }
-    });
-    document.getElementById('chatReducedMotion')?.addEventListener('change', event => {
-        document.documentElement.classList.toggle('jevexa-reduce-motion', event.target.checked);
-        window.dispatchEvent(new Event('jevexa-motion-change'));
-        if (historyUserId) {
-            try {
-                localStorage.setItem(`jevexa_${historyUserId}_chat_reduced_motion`, String(event.target.checked));
-            } catch (error) {
-                console.warn('Could not save reduced-motion preference:', error);
-            }
-        }
-    });
     // r98: settings Clear All is bound once in the settings suite; the
     // former fallback binding here opened the confirm modal twice.
     const standaloneClearAllBtn = document.getElementById('chatClearAll');

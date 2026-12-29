@@ -118,7 +118,7 @@ test("r91 selected rows neutral grey, settings toast only on change", () => {
   const r91 = css.slice(css.indexOf("r91 selected model"));
   assert.match(r91, /aria-selected="true"\]\{background:rgba\(255,255,255,\.09\)!important/);
   assert.doesNotMatch(r91, /139,92,246|purple|#c4b5fd/i);
-  assert.ok(credits.includes("settingsSnapshotOnOpen = JSON.stringify(chatCustomSettings)"));
+  assert.ok(credits.includes("settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings })"));
   assert.match(credits, /const changed = settingsSnapshotOnOpen !== null[\s\S]*?if \(changed\) \{[\s\S]*?Settings saved successfully/);
 });
 

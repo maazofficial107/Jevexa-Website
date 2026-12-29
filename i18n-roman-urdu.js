@@ -1087,7 +1087,7 @@
  "Request account deletion": "Account deletion ki request karen",
  "For your safety, deletion is confirmed by support from your account email before anything is removed.": "Aapki hifazat ke liye, kuch bhi hatane se pehle deletion ki tasdeeq support aapke account email se karta hai.",
  "Contact support": "Support se rabta karen",
- "Send a message to the JEVEXA support mailbox.": "JEVEXA support mailbox ko ek message bhejen.",
+ "Prepare an email to JEVEXA support in your email app.": "Apni email app mein JEVEXA support ko email tayyar karen.",
  "Describe what you need help with…": "Batayen aapko kis cheez mein madad chahiye…",
  "Topic": "Topic",
  "General support": "Aam support",

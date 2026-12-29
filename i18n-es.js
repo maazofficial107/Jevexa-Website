@@ -1087,7 +1087,7 @@
  "Request account deletion": "Solicitar eliminación de la cuenta",
  "For your safety, deletion is confirmed by support from your account email before anything is removed.": "Por tu seguridad, el soporte confirma la eliminación desde el correo de tu cuenta antes de borrar nada.",
  "Contact support": "Contactar con soporte",
- "Send a message to the JEVEXA support mailbox.": "Envía un mensaje al buzón de soporte de JEVEXA.",
+ "Prepare an email to JEVEXA support in your email app.": "Prepara un correo a soporte de JEVEXA en tu aplicación de correo.",
  "Describe what you need help with…": "Describe en qué necesitas ayuda…",
  "Topic": "Tema",
  "General support": "Soporte general",

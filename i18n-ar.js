@@ -1087,7 +1087,7 @@
  "Request account deletion": "طلب حذف الحساب",
  "For your safety, deletion is confirmed by support from your account email before anything is removed.": "لسلامتك، يؤكّد الدعم الحذف من بريد حسابك قبل إزالة أي شيء.",
  "Contact support": "الاتصال بالدعم",
- "Send a message to the JEVEXA support mailbox.": "أرسل رسالة إلى صندوق دعم JEVEXA.",
+ "Prepare an email to JEVEXA support in your email app.": "جهّز بريدًا إلى دعم JEVEXA في تطبيق البريد لديك.",
  "Describe what you need help with…": "صِف ما تحتاج إلى مساعدة فيه…",
  "Topic": "الموضوع",
  "General support": "دعم عام",

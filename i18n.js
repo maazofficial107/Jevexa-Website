@@ -49,7 +49,7 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r117-20261229";
+    return "r118-20261229";
   })();
 
   function normalize(code) {
@@ -293,6 +293,15 @@
     var previousActive = active;
     var previousDict = dict;
     preference = normalized;
+    // r118: persist the choice synchronously. Previously storage was
+    // written only after the lazy dictionary loaded, so a reload (or a
+    // dictionary failure) silently lost the guest's language. On load
+    // failure below we roll storage back if this request is still current.
+    var previousStored = null;
+    try { previousStored = localStorage.getItem(STORAGE_KEY); } catch (e) { /* private mode */ }
+    if (opts.persist !== false) {
+      try { localStorage.setItem(STORAGE_KEY, normalized); } catch (e) { /* private mode */ }
+    }
     var resolved = normalized === "auto" ? resolveAuto() : normalized;
     return loadDictionary(resolved).then(function (d) {
       if (seq !== requestSeq) {
@@ -332,7 +341,13 @@
       // Honest fallback: stay on previous language, report failure, never
       // fake success. Boot restore (persist:false) keeps the stored
       // preference so a later online retry/account sync can still apply it.
-      if (opts.persist !== false) preference = previousPreference;
+      if (opts.persist !== false) {
+        preference = previousPreference;
+        try {
+          if (previousStored) localStorage.setItem(STORAGE_KEY, previousStored);
+          else localStorage.removeItem(STORAGE_KEY);
+        } catch (e) { /* private mode */ }
+      }
       return { ok: false, error: String(err && err.message || err), preference: preference, active: active };
     });
   }
@@ -364,6 +379,17 @@
 
   // Boot: restore persisted preference before app scripts render dynamic UI.
   var saved = null;
-  try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+  try {
+    saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) {
+      // r118 migration: guests whose choice only reached the legacy
+      // write-only jevexa_language_guest key get it adopted.
+      var legacyGuest = localStorage.getItem("jevexa_language_guest");
+      if (legacyGuest && normalize(legacyGuest)) {
+        saved = normalize(legacyGuest);
+        localStorage.setItem(STORAGE_KEY, saved);
+      }
+    }
+  } catch (e) { /* ignore */ }
   setLanguage(saved || "auto", { persist: false });
 })();

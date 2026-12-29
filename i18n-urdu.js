@@ -1091,7 +1091,7 @@
  "Request account deletion": "اکاؤنٹ حذف کرنے کی درخواست کریں",
  "For your safety, deletion is confirmed by support from your account email before anything is removed.": "آپ کی حفاظت کے لیے، کچھ بھی ہٹانے سے پہلے حذف کی تصدیق سپورٹ آپ کے اکاؤنٹ ای میل سے کرتا ہے۔",
  "Contact support": "سپورٹ سے رابطہ کریں",
- "Send a message to the JEVEXA support mailbox.": "JEVEXA سپورٹ میل باکس کو ایک پیغام بھیجیں۔",
+ "Prepare an email to JEVEXA support in your email app.": "اپنی ای میل ایپ میں JEVEXA سپورٹ کو ای میل تیار کریں۔",
  "Describe what you need help with…": "بتائیں آپ کو کس چیز میں مدد چاہیے…",
  "Topic": "موضوع",
  "General support": "عام سپورٹ",

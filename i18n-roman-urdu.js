@@ -1205,4 +1205,5 @@
  "No saved chats yet. Start a new chat and it will appear here.": "Abhi koi saved chat nahi. Nayi chat shuru karen, wo yahan nazar ayegi.",
  "No archived chats. Archived conversations will appear here.": "Koi archived chat nahi. Archived conversations yahan nazar ayengi.",
  "✓ Settings saved on this device": "✓ Settings is device par save ho gayin",
+ "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "Security check is browser ko waqt par verify nahi kar saka, Retry dabayen ya free sign in karen — aapka message nahi bheja gaya aur koi guest try istemal nahi hua.",
 };

@@ -1205,4 +1205,5 @@
  "No saved chats yet. Start a new chat and it will appear here.": "Noch keine gespeicherten Chats. Starten Sie einen neuen Chat, er erscheint hier.",
  "No archived chats. Archived conversations will appear here.": "Keine archivierten Chats. Archivierte Unterhaltungen erscheinen hier.",
  "✓ Settings saved on this device": "✓ Einstellungen auf diesem Gerät gespeichert",
+ "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "Die Sicherheitsprüfung konnte diesen Browser nicht rechtzeitig verifizieren. Drücken Sie auf Erneut versuchen oder melden Sie sich kostenlos an, um fortzufahren — Ihre Nachricht wurde nicht gesendet und kein Gastversuch wurde verbraucht.",
 };

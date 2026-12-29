@@ -1205,4 +1205,5 @@
  "No saved chats yet. Start a new chat and it will appear here.": "अभी कोई सहेजी चैट नहीं। नई चैट शुरू करें, वह यहाँ दिखाई देगी।",
  "No archived chats. Archived conversations will appear here.": "कोई संग्रहीत चैट नहीं। संग्रहीत वार्तालाप यहाँ दिखाई देंगे।",
  "✓ Settings saved on this device": "✓ सेटिंग्स इस डिवाइस पर सहेजी गईं",
+ "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "सुरक्षा जाँच इस ब्राउज़र को समय पर सत्यापित नहीं कर सकी, Retry दबाएँ या मुफ़्त साइन इन करें — आपका संदेश नहीं भेजा गया और कोई गेस्ट ट्राई उपयोग नहीं हुआ।",
 };

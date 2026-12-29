@@ -1205,4 +1205,5 @@
  "No saved chats yet. Start a new chat and it will appear here.": "لا توجد محادثات محفوظة بعد. ابدأ محادثة جديدة وستظهر هنا.",
  "No archived chats. Archived conversations will appear here.": "لا توجد محادثات مؤرشفة. ستظهر المحادثات المؤرشفة هنا.",
  "✓ Settings saved on this device": "✓ تم حفظ الإعدادات على هذا الجهاز",
+ "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "تعذّر على فحص الأمان التحقق من هذا المتصفح في الوقت المناسب، فاضغط إعادة المحاولة أو سجّل الدخول مجانًا للمتابعة — لم تُرسل رسالتك ولم يُستخدم أي محاولة ضيف.",
 };

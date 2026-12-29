@@ -1209,4 +1209,5 @@
  "No saved chats yet. Start a new chat and it will appear here.": "ابھی کوئی محفوظ چیٹ نہیں۔ نئی چیٹ شروع کریں، وہ یہاں نظر آئے گی۔",
  "No archived chats. Archived conversations will appear here.": "کوئی آرکائیو شدہ چیٹ نہیں۔ آرکائیو شدہ گفتگو یہاں نظر آئے گی۔",
  "✓ Settings saved on this device": "✓ ترتیبات اس ڈیوائس پر محفوظ ہو گئیں",
+ "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "سیکیورٹی جانچ اس براؤزر کی بروقت تصدیق نہیں کر سکی، دوبارہ کوشش دبائیں یا مفت سائن ان کریں — آپ کا پیغام نہیں بھیجا گیا اور کوئی مہمان کوشش استعمال نہیں ہوئی۔",
 };

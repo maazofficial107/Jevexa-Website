@@ -282,9 +282,9 @@ ABOUT JEVEXA (company facts — quote exactly, never invent):
 PRICING (facts — quote exactly):
 - Free ($0): 100 one-time welcome credits upon signup (with zero daily credit spend caps — spend freely from your available balance), Jevexa Core (1.0x), Instant & Low reasoning, web search disabled, 3 Team Admin seats.
 - Lite: $5 monthly package = 1,000 credits (annual $48 = 1,000 credits/month reset monthly, 12,000 over a year not upfront, 20% off). Unlocks Jevexa Pro (2.5x), reasoning up to Medium, Images + PDF (25 pages) + ZIP (15 MB) uploads, 5 Team Admin seats.
-- Pro: $15 monthly package = 3,500 credits (annual $144 = 3,500 credits/month reset monthly, 42,000 over a year not upfront, 20% off). Jevexa Core (1.0x) + Jevexa Pro (2.5x) + Jevexa Max (5.0x), reasoning up to High, Real-Time Web Search (max 15 searches/day, +2 credits/search), 15 Team Admin seats.
-- Max: $29 monthly package = 7,500 credits (annual $278 = 7,500 credits/month reset monthly, 90,000 over a year not upfront, 20% off). Unlocks Jevexa Ultra (8.0x), reasoning up to High, Real-Time Web Search (max 50 searches/day, +2 credits/search), 50 Team Admin seats.
-- Ultra: $49 monthly package = 15,000 credits (annual $470 = 15,000 credits/month reset monthly, 180,000 over a year not upfront, 20% off). Jevexa Ultra (8.0x), Maximum reasoning depth (Ultra exclusive), Real-Time Web Search (max 150 searches/day, +2 credits/search), 250 Team Admin seats.
+- Pro: $15 monthly package = 3,500 credits (annual $144 = 3,500 credits/month reset monthly, 42,000 over a year not upfront, 20% off). Jevexa Core (1.0x) + Jevexa Pro (2.5x) + Jevexa Max (5.0x), reasoning up to High, Real-Time Web Search (max 15 searches/day, +2 credits per search query (a reply may run several)), 15 Team Admin seats.
+- Max: $29 monthly package = 7,500 credits (annual $278 = 7,500 credits/month reset monthly, 90,000 over a year not upfront, 20% off). Unlocks Jevexa Ultra (8.0x), reasoning up to High, Real-Time Web Search (max 50 searches/day, +2 credits per search query (a reply may run several)), 50 Team Admin seats.
+- Ultra: $49 monthly package = 15,000 credits (annual $470 = 15,000 credits/month reset monthly, 180,000 over a year not upfront, 20% off). Jevexa Ultra (8.0x), Maximum reasoning depth (Ultra exclusive), Real-Time Web Search (max 150 searches/day, +2 credits per search query (a reply may run several)), 250 Team Admin seats.
 - AI Chat uses transparent token-weighted billing across Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) and Jevexa Ultra (8.0x), with 1 credit per 1,000 Core tokens and a 0.1 credit minimum, plus attachment surcharges (+2 credits Image, +1 credit PDF, +1 credit ZIP) and +2 credits per completed web search.
 - Free includes 100 one-time welcome credits (no monthly reset). One-time packs at /pricing add balance only. Mini Boost costs $5 for 750 credits, Standard Boost $10 for 2,000 and Power Boost $25 for 5,500. Plan credits are spent first. Boosts never expire while your account is active and never renew or unlock engines, thinking or quotas.
 - Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Save 20% annually. Eligible refunds within 7 days require under 10% usage.
@@ -13586,9 +13586,9 @@ function sanitizeSupportReply(raw) {
 const SUPPORT_PLAN_ANSWERS = Object.freeze({
   free: "The **Free Plan** is **$0**:\n• **100 one-time welcome credits** (no monthly reset, no card required)\n• **Jevexa Core (1.0x)** · **Reasoning: Instant & Low** · **3 Team Admin seats**\n• **Live Web Search not included** · 6 guest tools to try\nCompare plans at /pricing.",
   lite: "The **Lite Plan** is **$5/mo** (or **$48/yr** billed annually, saving 20%):\n• **1,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)** & **Jevexa Pro (2.5x)** unlocked\n• **Reasoning up to Medium** · **Images, PDF (25 pages) & ZIP (15 MB)** uploads · **5 Team Admin seats**\n• **Live Web Search not included** (starts on Pro)\nCompare plans at /pricing.",
-  pro: "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin seats**\n• **Live Web Search** (15 requests/day, +2 credits/search)\nCompare plans at /pricing.",
-  max: "The **Max Plan** is **$29/mo** (or **$278/yr** billed annually, saving 20%):\n• **7,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)**, **Jevexa Max (5.0x)** & **Jevexa Ultra (8.0x)** unlocked + High Thinking\n• **Reasoning up to High** · **50 Team Admin seats**\n• **Live Web Search** (50 requests/day, +2 credits/search)\nCompare plans at /pricing.",
-  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)**, **Jevexa Max (5.0x)** & **Jevexa Ultra (8.0x)** unlocked + Maximum Thinking\n• **Reasoning up to Maximum** · **250 Team Admin seats**\n• **Live Web Search** (150 requests/day, +2 credits/search)\nCompare plans at /pricing."
+  pro: "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin seats**\n• **Live Web Search** (15 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing.",
+  max: "The **Max Plan** is **$29/mo** (or **$278/yr** billed annually, saving 20%):\n• **7,500 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)**, **Jevexa Max (5.0x)** & **Jevexa Ultra (8.0x)** unlocked + High Thinking\n• **Reasoning up to High** · **50 Team Admin seats**\n• **Live Web Search** (50 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing.",
+  ultra: "The **Ultra Plan** is **$49/mo** (or **$470/yr** billed annually, saving 20%):\n• **15,000 credits/month** — credits are granted monthly and reset monthly, including on annual billing (no upfront annual balance)\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)**, **Jevexa Max (5.0x)** & **Jevexa Ultra (8.0x)** unlocked + Maximum Thinking\n• **Reasoning up to Maximum** · **250 Team Admin seats**\n• **Live Web Search** (150 requests/day, +2 credits per search query (a reply may run several))\nCompare plans at /pricing."
 });
 
 function generateContextualSupportResponse(message, history = [], opts = {}) {
@@ -13607,9 +13607,9 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
       const ru = {
         free: "**Free Plan ($0):** 100 one-time welcome credits (monthly reset nahi), card ki zaroorat nahi. Engines: Jevexa Core (1.0x). Reasoning: Instant & Low. Team Admin seats: 3. Live Web Search shamil nahi. Details /pricing par hain.",
         lite: "**Lite Plan ($5/mo, $48/yr):** 1,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x) & Jevexa Pro (2.5x). Reasoning: Medium tak. Team Admin seats: 5. Live Web Search shamil nahi (Pro se shuru). Details /pricing par hain.",
-        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x) & Jevexa Max (5.0x). Reasoning: High tak. Team Admin seats: 15. Live Web Search: 15/day (+2 credits/search). Details /pricing par hain.",
-        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x). Reasoning: High tak. Team Admin seats: 50. Live Web Search: 50/day (+2 credits/search). Details /pricing par hain.",
-        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x). Reasoning: Maximum tak. Team Admin seats: 250. Live Web Search: 150/day (+2 credits/search). Details /pricing par hain."
+        pro: "**Pro Plan ($15/mo, $144/yr):** 3,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x) & Jevexa Max (5.0x). Reasoning: High tak. Team Admin seats: 15. Live Web Search: 15/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
+        max: "**Max Plan ($29/mo, $278/yr):** 7,500 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x). Reasoning: High tak. Team Admin seats: 50. Live Web Search: 50/day (+2 credits per search query (a reply may run several)). Details /pricing par hain.",
+        ultra: "**Ultra Plan ($49/mo, $470/yr):** 15,000 credits har mahine milte hain aur monthly reset hote hain, annual plan par bhi. Engines: Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x). Reasoning: Maximum tak. Team Admin seats: 250. Live Web Search: 150/day (+2 credits per search query (a reply may run several)). Details /pricing par hain."
       };
       return ru[namedPlans[0]];
     }
@@ -13658,7 +13658,7 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
   }
 
   if (/\bpro\b/i.test(q) && !/\b(?:lite|max|ultra|free|all|compare|per message|credit)\b/i.test(q) && /cost|price|pricing|much|include|plan/i.test(q)) {
-    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin seats**\n• **Live Web Search** (15 requests/day, +2 credits/search)\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
+    return "The **Pro Plan** is **$15/mo** (or **$144/yr** billed annually, saving 20%):\n• **3,500 credits/month** with **no wallet-wide daily limit**\n• **Jevexa Core (1.0x)**, **Jevexa Pro (2.5x)** & **Jevexa Max (5.0x)** unlocked\n• **Reasoning up to High** + **Images, PDF & ZIP** uploads · **15 Team Admin seats**\n• **Live Web Search** (15 requests/day, +2 credits per search query (a reply may run several))\n*Status:* Subscriptions renew through Polar until canceled. Credits reset monthly, including on annual plans. Compare plans at /pricing.";
   }
 
   if (/\b(?:lite|pro|max|ultra|free plan)\b/i.test(q) || /price|pricing|\bplans?\b|annual|discount|subscription|buy|checkout|polar/i.test(q)) {
@@ -13670,7 +13670,7 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
   }
 
   if (/credit|token|balance|quota|rate limit|per message/i.test(q)) {
-    return "New JEVEXA accounts start with **100 free welcome credits** (no card required), and every response displays **Used credit** and **Remaining credit** right below the output.\n• **1 Credit Baseline:** 1 credit covers up to **1,000 tokens** on Jevexa Core (1.0x).\n• **Engines & Multipliers:** Jevexa Core (1.0x on Free+), Jevexa Pro (2.5x on Lite+), Jevexa Max (5.0x on Pro+), Jevexa Ultra (8.0x on Max+).\n• **Add-ons:** Web Search (+2 credits/search · Pro 15/day, Max 50/day, Ultra 150/day), Image (+2 credits), PDF (+1 credit), ZIP (+1 credit).\n• Separate daily feature limits apply where listed. See /pricing for details.";
+    return "New JEVEXA accounts start with **100 free welcome credits** (no card required), and every response displays **Used credit** and **Remaining credit** right below the output.\n• **1 Credit Baseline:** 1 credit covers up to **1,000 tokens** on Jevexa Core (1.0x).\n• **Engines & Multipliers:** Jevexa Core (1.0x on Free+), Jevexa Pro (2.5x on Lite+), Jevexa Max (5.0x on Pro+), Jevexa Ultra (8.0x on Max+).\n• **Add-ons:** Web Search (+2 credits per search query (a reply may run several) · Pro 15/day, Max 50/day, Ultra 150/day), Image (+2 credits), PDF (+1 credit), ZIP (+1 credit).\n• Separate daily feature limits apply where listed. See /pricing for details.";
   }
 
   if (/contact|phone|whatsapp|e-?mail|rabta|call/i.test(q)) {
@@ -13682,7 +13682,7 @@ function generateContextualSupportResponse(message, history = [], opts = {}) {
   }
 
   if (/think|reasoning|model|search|upload|attachment|pdf|zip|file/i.test(q)) {
-    return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Jevexa Core (1.0x, Free+), Jevexa Pro (2.5x, Lite+), Jevexa Max (5.0x, Pro+), Jevexa Ultra (8.0x, Max+)\n• **Reasoning:** Instant/Low on Guest & Free · Medium on Lite · High on Pro & Max · Maximum on Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+2 credits/search)\n• **Uploads:** Free supports up to 5 images (5 MB each); Lite+ unlocks PDF & ZIP archives.";
+    return "Here is how JEVEXA engines, thinking, search, and uploads work:\n• **Engines:** Jevexa Core (1.0x, Free+), Jevexa Pro (2.5x, Lite+), Jevexa Max (5.0x, Pro+), Jevexa Ultra (8.0x, Max+)\n• **Reasoning:** Instant/Low on Guest & Free · Medium on Lite · High on Pro & Max · Maximum on Ultra\n• **Live Web Search:** 15/day on Pro, 50/day on Max, 150/day on Ultra (+2 credits per search query (a reply may run several))\n• **Uploads:** Free supports up to 5 images (5 MB each); Lite+ unlocks PDF & ZIP archives.";
   }
 
   if (/human|agent|support|maaz|contact|ticket|email|phone|call/i.test(q)) {
@@ -15068,8 +15068,9 @@ async function handleUsernameClaim(request, env) {
     return json({ error: "That username is reserved. Please choose another." }, 400);
   }
   try {
-    const res = await sbRequest(cfg, `/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}`, {
+    const res = await sbRequest(cfg, `/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}?select=id,username`, {
       method: "PATCH",
+      headers: { Prefer: "return=representation" },
       body: JSON.stringify({ username: username || null })
     });
     if (res.status === 409 || res.status === 23505) {
@@ -15078,11 +15079,18 @@ async function handleUsernameClaim(request, env) {
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       if (/username/.test(text) && /(column|schema|PGRST204|42703)/i.test(text)) {
-        return json({ error: "Unique usernames are not enabled yet.", code: "username_unavailable" }, 503);
+        return json({ error: "Unique usernames are not enabled yet.", code: "username_not_enabled" }, 503);
       }
       if (/duplicate|unique/i.test(text)) {
         return json({ error: "That username is already taken. Please choose another.", code: "username_taken" }, 409);
       }
+      return json({ error: "Username could not be claimed right now.", code: "username_unavailable" }, 503);
+    }
+    // r118: return=representation — a zero-row PATCH (no profiles row)
+    // must never claim unique:true for a name that was never stored.
+    let rows = null;
+    try { rows = await res.json(); } catch { rows = null; }
+    if (!Array.isArray(rows) || rows.length !== 1 || (rows[0]?.username ?? null) !== (username || null)) {
       return json({ error: "Username could not be claimed right now.", code: "username_unavailable" }, 503);
     }
     return json({ ok: true, username: username || null, unique: true });
@@ -15515,7 +15523,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,

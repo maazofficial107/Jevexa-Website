@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r118-20261229&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r118-20261229&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r119-20261230&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r119-20261230&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r118-20261229';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r119-20261230';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -4698,7 +4698,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r118-20261229</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r119-20261230</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -5479,11 +5479,24 @@ function applyAuthState(user, options = {}) {
             if (savedLanguage) {
                 const key = `jevexa_${currentUser.id}_chat_settings`;
                 const existing = JSON.parse(localStorage.getItem(key) || '{}');
+                // r119: stale account metadata must not clobber a newer
+                // local language choice (personalization sync is
+                // debounced and can be lost on reload).
+                const localAt = Number(existing._personalizationUpdatedAt) || 0;
+                const remoteAt = Number(currentUser.user_metadata?.personalization_updated_at) || 0;
+                if (localAt > remoteAt && existing.language
+                    && window.JEVEXA_I18N.normalize(existing.language)
+                    && existing.language !== savedLanguage) {
+                    if (window.JEVEXA_I18N.getPreference() !== existing.language) {
+                        void applyJevexaLanguage(existing.language);
+                    }
+                } else {
                 if (existing.language !== savedLanguage) {
                     localStorage.setItem(key, JSON.stringify({ ...existing, language: savedLanguage }));
                     window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
                 }
                 if (window.JEVEXA_I18N.getPreference() !== savedLanguage) void applyJevexaLanguage(savedLanguage);
+                }
             }
         } else if (options.signedOut === true && window.JEVEXA_I18N) {
             // r118: restore the guest's own language choice, not Auto.
@@ -8029,14 +8042,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r119-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r119-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r119-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r119-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r119-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r119-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r119-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r119-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -9819,9 +9832,15 @@ const JEVEXA_PLANS = {
             if (activeModalOrDrawer) {
                 return;
             }
+            if (chatbotWindow?.classList.contains('open')) {
+                // r119: Escape with no overlay open must do nothing in
+                // chat — never exit to homepage / lose the draft. Overlay
+                // handlers (popover/plus/settings/menus) close their own
+                // layer and stop propagation before this handler.
+                return;
+            }
             if (
                 contentWorkspace?.classList.contains('open') ||
-                chatbotWindow?.classList.contains('open') ||
                 crmWorkspace?.classList.contains('open') ||
                 outreachWorkspace?.classList.contains('open') ||
                 ocrWorkspace?.classList.contains('open') ||

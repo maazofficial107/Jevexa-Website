@@ -221,7 +221,7 @@ test("r110: onload-without-dictionary failure is not cached forever", async () =
   const firstResult = await first;
   assert.equal(firstResult.ok, false);
   assert.equal(firstResult.active, "en", "stays on previous language");
-  assert.equal(h.localStorage.getItem("jevexa_language"), null, "failed language must not persist");
+  assert.equal(h.localStorage.getItem("jevexa_language"), "urdu", "r119: user choice persists even if dictionary load fails, so reload restores it");
   // A later explicit retry must make a fresh request (old code returned
   // the cached rejected promise instantly, forever).
   const second = h.i18n.setLanguage("urdu");

@@ -27,5 +27,5 @@ test('r46 pricing truth visible names and credits',()=>{
 });
 test('r46 cache immutable versioned assets',()=>{
   assert.match(read('_headers'),/\/assets\/js\/\*[\s\S]*immutable/);
-  assert.match(read('scripts/build-assets.mjs'),/r118-20261229/);
+  assert.match(read('scripts/build-assets.mjs'),/r119-20261230/);
 });

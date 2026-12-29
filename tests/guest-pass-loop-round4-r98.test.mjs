@@ -11,9 +11,9 @@ const turnstile = read('turnstile.js');
 const script = read('script.js');
 
 test('asset version bumped to r98e past immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r118-20261229"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r119-20261230"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r118-20261229/, f);
+    assert.match(read(f), /r119-20261230/, f);
     assert.doesNotMatch(read(f), /r98d-20261227/, f);
   }
 });
@@ -55,7 +55,7 @@ test('token timeout modes escalate before terminal error', () => {
   // After-interactive no-token escalates too.
   assert.match(turnstile, /after-interactive-callback[\s\S]*?escalateToVisible\?\.\(\)/);
   // Unsupported widget escalates via widget-error path.
-  assert.match(turnstile, /'unsupported-callback': \(\) => state\.activeCallbacks\?\.onWidgetError\?\.\('unsupported'\)/);
+  assert.match(turnstile, /'unsupported-callback': \(\) => \{ if \(live\(\)\) state\.activeCallbacks\.onWidgetError\?\.\('unsupported'\); \}/);
   assert.match(turnstile, /stage === 'token' \? 'turnstile_token_timeout'/);
 });
 
@@ -98,7 +98,7 @@ test('cancel during recovery loading keeps request, restores focus', () => {
 test('protection not weakened: token required, server-verified, no fake pass', () => {
   assert.match(read('worker.js'), /siteverify/);
   assert.doesNotMatch(turnstile, /requestVisibleRecoveryToken[\s\S]*?return '[^']*token[^']*'/i);
-  assert.match(turnstile, /callback: token => state\.activeCallbacks\?\.onToken\(token\)/);
+  assert.match(turnstile, /callback: token => \{ if \(live\(\)\) state\.activeCallbacks\.onToken\(token\); \}/);
 });
 
 test('cross-check defects fixed: focus, real reload, render recovery, single-flight', () => {

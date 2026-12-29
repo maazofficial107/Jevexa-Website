@@ -9,9 +9,9 @@ const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const turnstile = read('turnstile.js');
 
 test('asset version bumped past r98c immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r118-20261229"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r119-20261230"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r118-20261229/, f);
+    assert.match(read(f), /r119-20261230/, f);
     assert.doesNotMatch(read(f), /r98c-20261227/, f);
   }
 });
@@ -20,7 +20,7 @@ test('visible escalation waits a generous 60s, passive bound unchanged', async (
   const { TURNSTILE_TIMEOUTS } = await import('../turnstile.js');
   assert.equal(TURNSTILE_TIMEOUTS.passiveMs, 10000);
   assert.equal(TURNSTILE_TIMEOUTS.visibleMs, 60000);
-  assert.match(turnstile, /timer = setTimeout\(\(\) => fail\(FINAL_TIMEOUT_MESSAGE, 'visible-timeout', 'token'\), TURNSTILE_VISIBLE_TIMEOUT_MS\)/);
+  assert.match(turnstile, /timer = setTimeout\(\(\) => fail\(FINAL_TIMEOUT_MESSAGE, 'visible-timeout', 'token'\), boundedMs\(TURNSTILE_VISIBLE_TIMEOUT_MS\)\)/);
 });
 
 test('passive timeout escalates explicit sends, never silent prewarm', () => {
@@ -58,7 +58,7 @@ test('cancel/Escape restores focus and keeps request (draft preserved by callers
 });
 
 test('chat and content both route through the same escalation path with own action', () => {
-  assert.match(read('credits.js'), /window\.JEVEXA_REQUEST_TURNSTILE\('chat', signal\)/);
+  assert.match(read('credits.js'), /window\.JEVEXA_REQUEST_TURNSTILE\('chat', watchdog\.signal\)/);
   assert.match(read('content.js'), /window\.JEVEXA_REQUEST_TURNSTILE\?\.\('content'\)/);
   assert.match(turnstile, /requestPersistentChatToken\(api, config\.turnstileSiteKey, signal, \{ action \}\)/);
   assert.doesNotMatch(turnstile, /action: 'chat',\n\s+execution/);
@@ -88,5 +88,5 @@ test('CSP allows challenges script/frame/connect (visible widget can load)', () 
 test('protection not weakened: token still required and server-verified', () => {
   assert.doesNotMatch(turnstile, /turnstileEnabled !== true\) return '[^']+'/);
   assert.match(read('worker.js'), /siteverify/);
-  assert.match(turnstile, /callback: token => state\.activeCallbacks\?\.onToken\(token\)/);
+  assert.match(turnstile, /callback: token => \{ if \(live\(\)\) state\.activeCallbacks\.onToken\(token\); \}/);
 });

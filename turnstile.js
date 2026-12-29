@@ -31,6 +31,13 @@ const TURNSTILE_INTERACTIVE_TIMEOUT_MS = 120000;
 // error + sign-in alternative. Protection is not weakened: the same
 // server-verified token is still required.
 const TURNSTILE_VISIBLE_TIMEOUT_MS = 60000;
+// r119: absolute deadline for one explicit request. Phase timers used to
+// reset each other uncapped (before-interactive replaced the 60s visible
+// watchdog with 120s; expired/timeout auto-refresh could loop), so a
+// flagged browser could sit in Verifying/Generating for many minutes.
+// Every phase is now bounded by this deadline; expiry reaches the
+// honest terminal copy + Retry/sign-in. Token still required.
+const TURNSTILE_EXPLICIT_DEADLINE_MS = 90000;
 // After a script-load failure, fail fast for a few seconds instead of
 // re-running the whole load sequence: a silent prewarm that just failed
 // (ad-blocker/offline) must not make the following send wait through a
@@ -128,6 +135,7 @@ function loadTurnstileOnce({ reload = false } = {}) {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            if (deadlineTimer !== null) clearTimeout(deadlineTimer);
             script.remove();
             logTurnstileDiagnostic('script-load', `${reason} attempt=${attempt}`);
             reject(turnstileLoadError('script-load'));
@@ -308,7 +316,8 @@ function ensurePersistentChatDialog() {
         rendered: false,
         needsReset: false,
         previousFocus: null,
-        activeCallbacks: null
+        activeCallbacks: null,
+        renderGeneration: 0
     };
     return persistentChatState;
 }
@@ -327,7 +336,11 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
     let visibleEscalated = false;
     let escalationCount = 0;
     let visibleRecoveryCount = 0;
+    let visibleRefreshCount = 0;
     let timer;
+    let deadlineTimer = null;
+    const deadlineAt = silentPrewarm ? 0 : Date.now() + TURNSTILE_EXPLICIT_DEADLINE_MS;
+    const boundedMs = (ms) => silentPrewarm ? ms : Math.max(250, Math.min(ms, deadlineAt - Date.now()));
     const FINAL_TIMEOUT_MESSAGE = 'Security check timed out. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.';
 
     const showInteractive = () => {
@@ -339,7 +352,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         interactiveShown = true;
         if (state.instruction) state.instruction.textContent = 'Please complete the security check below to continue. Your request is kept.';
         clearTimeout(timer);
-        timer = setTimeout(() => state.activeCallbacks?.fail(FINAL_TIMEOUT_MESSAGE), TURNSTILE_INTERACTIVE_TIMEOUT_MS);
+        timer = setTimeout(() => state.activeCallbacks?.fail(FINAL_TIMEOUT_MESSAGE), boundedMs(TURNSTILE_INTERACTIVE_TIMEOUT_MS));
         state.dialog.classList.remove('is-turnstile-stealth');
         state.dialog.removeAttribute('aria-hidden');
         if (!state.dialog.open) {
@@ -352,7 +365,10 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         interactiveShown = false;
     };
 
-    const renderWidget = (visible = false) => api.render(state.mount, {
+    const renderWidget = (visible = false) => {
+        const generation = ++state.renderGeneration;
+        const live = () => generation === state.renderGeneration && state.activeCallbacks;
+        return api.render(state.mount, {
         sitekey: siteKey,
         action,
         // Invisible fast path defers to execute(); the visible escalation
@@ -366,9 +382,10 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         'refresh-expired': 'auto',
         'refresh-timeout': 'auto',
         'response-field': false,
-        callback: token => state.activeCallbacks?.onToken(token),
-        'before-interactive-callback': () => state.activeCallbacks?.showInteractive(),
+        callback: token => { if (live()) state.activeCallbacks.onToken(token); },
+        'before-interactive-callback': () => { if (live()) state.activeCallbacks.showInteractive(); },
         'after-interactive-callback': () => {
+            if (!live()) return;
             if (!visibleEscalated) state.activeCallbacks?.hideInteractive();
             clearTimeout(timer);
             timer = setTimeout(() => {
@@ -383,16 +400,17 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
                 }
                 if (!silentPrewarm && visibleEscalated && state.activeCallbacks?.escalateToVisible?.()) return;
                 state.activeCallbacks?.fail(FINAL_TIMEOUT_MESSAGE, 'token-timeout', 'token');
-            }, 5000);
+            }, boundedMs(visibleEscalated ? 20000 : 5000));
         },
         // Turnstile passes a diagnostic error code (e.g. 600010); keep it
         // (code only, never a token) so a flagged automated browser is
         // distinguishable from a site misconfiguration in console logs.
-        'error-callback': code => state.activeCallbacks?.onWidgetError?.(code),
-        'expired-callback': () => state.activeCallbacks?.onWidgetError?.('expired'),
-        'timeout-callback': () => state.activeCallbacks?.onWidgetError?.('timeout'),
-        'unsupported-callback': () => state.activeCallbacks?.onWidgetError?.('unsupported')
-    });
+        'error-callback': code => { if (live()) state.activeCallbacks.onWidgetError?.(code); },
+        'expired-callback': () => { if (live()) state.activeCallbacks.onWidgetError?.('expired'); },
+        'timeout-callback': () => { if (live()) state.activeCallbacks.onWidgetError?.('timeout'); },
+        'unsupported-callback': () => { if (live()) state.activeCallbacks.onWidgetError?.('unsupported'); }
+        });
+    };
 
     return await new Promise((resolve, reject) => {
         let settled = false;
@@ -507,7 +525,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
                 logTurnstileDiagnostic('render', 'visible-render-threw');
                 return false;
             }
-            timer = setTimeout(() => fail(FINAL_TIMEOUT_MESSAGE, 'visible-timeout', 'token'), TURNSTILE_VISIBLE_TIMEOUT_MS);
+            timer = setTimeout(() => fail(FINAL_TIMEOUT_MESSAGE, 'visible-timeout', 'token'), boundedMs(TURNSTILE_VISIBLE_TIMEOUT_MS));
             return true;
         };
 
@@ -518,9 +536,12 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
                 return fail('Security check failed or expired. Please try again.', widgetCode);
             }
             if (visibleEscalated && (widgetCode === 'expired' || widgetCode === 'timeout')) {
-                // refresh-expired/refresh-timeout 'auto' re-runs the visible
-                // widget; the 60s visible timer still bounds the wait.
-                return true;
+                // r119: count auto-refresh cycles instead of ignoring
+                // them — the absolute deadline bounds the wait, and two
+                // refreshes without a token terminal-fail honestly.
+                visibleRefreshCount += 1;
+                if (visibleRefreshCount <= 2) return true;
+                return fail('Security check could not verify this browser. Sign in free to continue, or press Retry. Your message was not sent and no guest try was used.', widgetCode, 'token');
             }
             // First failure on an explicit send: present the visible
             // completable check instead of retrying invisibly. If the
@@ -558,9 +579,14 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
                 : 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.',
                 silentPrewarm ? 'passive-timeout' : 'visible-render-failed',
                 silentPrewarm ? 'token' : 'render');
-        }, TURNSTILE_PASSIVE_TIMEOUT_MS);
+        }, boundedMs(TURNSTILE_PASSIVE_TIMEOUT_MS));
         callbacks = { onToken, showInteractive, hideInteractive, fail, cancel, onWidgetError, escalateToVisible };
         state.activeCallbacks = callbacks;
+        if (!silentPrewarm) {
+            deadlineTimer = setTimeout(() => {
+                fail('Security check could not verify this browser in time. Sign in free to continue, or press Retry. Your message was not sent and no guest try was used.', 'explicit-deadline', 'token');
+            }, TURNSTILE_EXPLICIT_DEADLINE_MS);
+        }
 
         if (startVisible) {
             // Round 4 recovery: the dialog is already visible with a

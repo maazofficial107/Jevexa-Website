@@ -110,7 +110,7 @@ test("r112: 'Search settings' translated in all 7 locales, parity kept", () => {
       `${code} left Search settings untranslated`);
   }
   const base = Object.keys(dicts.roman_urdu).sort();
-  assert.equal(base.length, 1197, "887 r112 + 278 S1 + 16 Phase-2 + 1 Phase-3 + 9 net final-master + 3 r117 hero CTA + 3 r117 portal strings (2026-12-29)");
+  assert.equal(base.length, 1202, "887 r112 + 278 S1 + 16 Phase-2 + 1 Phase-3 + 9 net final-master + 3 r117 hero CTA + 3 r117 portal strings + 5 r119 search/empty-state/toast strings (2026-12-30)");
   for (const code of Object.keys(files)) {
     assert.deepEqual(Object.keys(dicts[code]).sort(), base, `${code} parity`);
   }

@@ -4,9 +4,9 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL('../'+f, import.meta.url),'utf8');
 
 test('asset version bumped consistently past immutable-cache r98', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r118-20261229"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r119-20261230"/);
   for (const f of ['index.html','script.js','credits.js']) {
-    assert.match(read(f), /r118-20261229/, f);
+    assert.match(read(f), /r119-20261230/, f);
     assert.doesNotMatch(read(f), /r98-20261227/, f);
   }
   assert.match(read('_headers'), /\/assets\/js\/\*\n  Cache-Control: public, max-age=31536000, immutable/);
@@ -18,8 +18,8 @@ test('chat guest send shows visible Verifying state before explicit loader', () 
   assert.match(c, /function showTurnstileVerifying\(\)/);
   assert.match(c, /turnstileNoticeText\.textContent = 'Verifying security check…'/);
   const acquire = c.slice(c.indexOf('async function acquireChatTurnstileToken'), c.indexOf('const STREAM_READ_IDLE_TIMEOUT_MS'));
-  assert.ok(acquire.indexOf('showTurnstileVerifying();') < acquire.indexOf("window.JEVEXA_REQUEST_TURNSTILE('chat', signal)"));
-  assert.match(acquire, /clearTurnstileNotice\(\);\n        return token;/);
+  assert.ok(acquire.indexOf('showTurnstileVerifying();') < acquire.indexOf("window.JEVEXA_REQUEST_TURNSTILE('chat', watchdog.signal)"));
+  assert.match(acquire, /clearTurnstileNotice\(\);\n            return token;/);
 });
 
 test('duplicate Retry is structurally removed, recreated only without bubble retry', () => {

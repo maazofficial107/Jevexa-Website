@@ -1186,5 +1186,6 @@
  "Response complete.": "جواب مکمل ہو گیا۔",
  "The response failed. Please retry.": "جواب ناکام ہو گیا۔ دوبارہ کوشش کریں۔",
  "Your message": "آپ کا پیغام",
- "Jevexa response": "Jevexa کا جواب"
+ "Jevexa response": "Jevexa کا جواب",
+ "✓ Chatbot link shared": "✓ چیٹ بوٹ لنک شیئر ہو گیا"
 };

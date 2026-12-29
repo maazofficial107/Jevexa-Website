@@ -1182,5 +1182,6 @@
  "Response complete.": "Jawab mukammal ho gaya.",
  "The response failed. Please retry.": "Jawab fail ho gaya. Dobara koshish karein.",
  "Your message": "Aap ka message",
- "Jevexa response": "Jevexa ka jawab"
+ "Jevexa response": "Jevexa ka jawab",
+ "✓ Chatbot link shared": "✓ Chatbot link share ho gaya"
 };

@@ -1182,5 +1182,6 @@
  "Response complete.": "Antwort abgeschlossen.",
  "The response failed. Please retry.": "Die Antwort ist fehlgeschlagen. Bitte erneut versuchen.",
  "Your message": "Ihre Nachricht",
- "Jevexa response": "Jevexa-Antwort"
+ "Jevexa response": "Jevexa-Antwort",
+ "✓ Chatbot link shared": "✓ Chatbot-Link geteilt"
 };

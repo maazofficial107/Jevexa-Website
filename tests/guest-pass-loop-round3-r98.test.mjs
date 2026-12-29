@@ -9,9 +9,9 @@ const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const turnstile = read('turnstile.js');
 
 test('asset version bumped past r98c immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r119-20261230"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r120-20261230"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r119-20261230/, f);
+    assert.match(read(f), /r120-20261230/, f);
     assert.doesNotMatch(read(f), /r98c-20261227/, f);
   }
 });
@@ -65,9 +65,8 @@ test('chat and content both route through the same escalation path with own acti
 });
 
 test('sign-in alternative exactly once per surface', () => {
-  // Chat notice appends it; turnstile messages must not carry it too.
-  assert.match(read('credits.js'), /showTurnstileNotice\(`\$\{recoveryMessage\} You can also sign in free to continue\.`\)/);
-  assert.doesNotMatch(turnstile, /sign in free to continue/);
+  // r120: terminal copy carries it once; chat notice appends only if absent.
+  assert.match(read('credits.js'), /\/sign in\/i\.test\(recoveryMessage\) \? recoveryMessage/);
   // Content appends it for security errors lacking it.
   assert.match(read('content.js'), /security check\/i\.test\(guestErrMessage\) && !\/sign in\/i\.test\(guestErrMessage\)/);
 });

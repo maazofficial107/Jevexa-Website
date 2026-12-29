@@ -7411,7 +7411,6 @@ async function handleChat(request, env, ctx) {
         tier: parsed.tier,
         model: activeModelName,
         modelName: activeModelName,
-        ...(activeModelUsed ? { actualModelUsed: activeModelUsed } : {}),
         modelMismatch: activeModelMismatch,
         // Applied level when reasoning was reduced/unavailable (may be
         // null = unknowable; clients must not invent a label then).
@@ -7436,7 +7435,6 @@ async function handleChat(request, env, ctx) {
         ...(appliedWebSearch && groundingSources.length > 0 ? { sources: groundingSources } : {}),
         ...(replyTruncated ? { truncated: true } : {}),
         ...(fallbackUsed ? { fallbackUsed: true } : {}),
-        ...(fallbackReason ? { fallbackReason } : {}),
         ...(degradedCapabilities.length ? { degradedCapabilities } : {}),
         ...(capabilityNotice ? { notice: capabilityNotice } : {}),
         modelMultiplier: usage.modelMultiplier,
@@ -7448,9 +7446,7 @@ async function handleChat(request, env, ctx) {
         creditsUsed: chargedCredits,
         remainingCredits: remainingCredits,
         tokensUsed: totalTokens,
-        providerUsed: activeProviderName,
         generation_mode: "ai",
-        provider: activeProviderName,
         totalTokens,
         promptTokens: usage.promptTokens,
         completionTokens: usage.completionTokens,
@@ -8592,10 +8588,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         modelName: "Jevexa Core",
         thinkingLevel: guestCaps.degraded ? guestCaps.capabilities.appliedReasoning : parsed.thinkingLevel,
         ...guestCaps.fields,
-        providerUsed: activeProvider,
         generation_mode: "ai",
-        provider: activeProvider,
-        actualModelUsed: providerResult.actualModel || providerResult.model || null,
         modelMismatch: Boolean(providerResult.modelMismatch),
         creditsCharged: 0,
         creditsUsed: 0,
@@ -13476,7 +13469,7 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   "auth_turnstile", "auth_bootstrap", "guest_chat", "guest_content",
   "webhook_inbound", "webhook_inbound_ip", "webhook_test", "admin", "admin_mfa",
   "chat_burst", "quote_user", "analytics_fetch_url", "crm_score",
-  "chat_feedback_ip", "chat_feedback_user", "chat_feedback_anon"
+  "chat_feedback_ip", "chat_feedback_user", "chat_feedback_anon", "chat_sessions", "username_claim"
 ]);
 function rateBucketFailsClosed(bucket) {
   return FAIL_CLOSED_RATE_BUCKETS.has(bucket) || String(bucket).startsWith("metered_");
@@ -15045,6 +15038,59 @@ function sanitizeSessionMessages(rawMessages, userId = "") {
     });
 }
 
+
+// Final-master: username uniqueness claim. Authoritative store is
+// profiles.username with a unique index (migration 20261229210000,
+// owner-applied after a fresh verified backup). Until that migration is
+// applied the column does not exist and this returns 503
+// username_unavailable; the client then keeps the honest display-label
+// behaviour. A taken name returns 409 and the client stops the save.
+const RESERVED_USERNAMES = new Set(["admin","jevexa","jevexaai","support","official","system","root","moderator","staff","help","billing","security","owner","founder"]);
+async function handleUsernameClaim(request, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: JSON_HEADERS });
+  if (request.method !== "POST") return methodNotAllowed("POST");
+  let cfg;
+  try { cfg = getSupabaseConfig(env); } catch { return json({ error: "Service configuration error." }, 503); }
+  let user;
+  try { user = await getAuthenticatedUser(request, cfg); }
+  catch { return json({ error: "Could not verify your session. Please sign in again." }, 503); }
+  if (!user) return json({ error: "Please sign in to claim a username." }, 401);
+  if (!await allowEdgeRateLimit(env, "username_claim", user.id, 60_000, 10, meteredUserRequests)) {
+    return json({ error: "Too many username attempts. Please wait a minute and try again." }, 429);
+  }
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  const username = String(body?.username || "").trim().replace(/^@/, "").toLowerCase();
+  if (username && !/^[a-z0-9_.-]{3,30}$/.test(username)) {
+    return json({ error: "Username must be 3-30 letters, numbers, dots, dashes or underscores." }, 400);
+  }
+  if (username && RESERVED_USERNAMES.has(username)) {
+    return json({ error: "That username is reserved. Please choose another." }, 400);
+  }
+  try {
+    const res = await sbRequest(cfg, `/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ username: username || null })
+    });
+    if (res.status === 409 || res.status === 23505) {
+      return json({ error: "That username is already taken. Please choose another.", code: "username_taken" }, 409);
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      if (/username/.test(text) && /(column|schema|PGRST204|42703)/i.test(text)) {
+        return json({ error: "Unique usernames are not enabled yet.", code: "username_unavailable" }, 503);
+      }
+      if (/duplicate|unique/i.test(text)) {
+        return json({ error: "That username is already taken. Please choose another.", code: "username_taken" }, 409);
+      }
+      return json({ error: "Username could not be claimed right now.", code: "username_unavailable" }, 503);
+    }
+    return json({ ok: true, username: username || null, unique: true });
+  } catch {
+    return json({ error: "Username could not be claimed right now.", code: "username_unavailable" }, 503);
+  }
+}
+
 async function handleChatSessions(request, env) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -15110,13 +15156,15 @@ async function handleChatSessions(request, env) {
     const s = parsed.body?.session || parsed.body;
     const id = typeof s?.id === "string" ? s.id.trim().slice(0, 80) : "";
     if (!id) return json({ error: "Session ID is required." }, 400);
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return json({ error: "Invalid session ID." }, 400);
+    if (!Array.isArray(s.messages)) return json({ error: "Messages must be an array." }, 400);
     const title = typeof s.title === "string" && s.title.trim() ? s.title.trim().slice(0, 48) : "New chat";
     const pinned = Boolean(s.pinned);
     const archived = Boolean(s.archived);
     const normalizedOverride = typeof s.languageOverride === "string" ? normalizeLanguageCode(s.languageOverride) : "auto";
     const languageOverride = normalizedOverride === "auto" ? null : normalizedOverride;    const messages = sanitizeSessionMessages(s.messages, user.id);
     const rawUpdatedAt = Number.isFinite(s.updatedAt) ? s.updatedAt : Date.now();
-    const safeUpdatedAt = Math.min(Math.max(rawUpdatedAt, 0), Date.now() + 24 * 60 * 60 * 1000);
+    const safeUpdatedAt = Math.min(Math.max(rawUpdatedAt, 0), Date.now() + 5 * 60 * 1000);
     const updatedAtIso = new Date(safeUpdatedAt).toISOString();
 
     const baseRow = {
@@ -15136,13 +15184,32 @@ async function handleChatSessions(request, env) {
       // someone else is never overwritten (migration #33 also makes
       // user_id immutable at the DB level).
       const ownerRes = await sbRequest(cfg,
-        `/rest/v1/chat_sessions?select=user_id&id=eq.${encodeURIComponent(id)}&limit=1`);
+        `/rest/v1/chat_sessions?select=user_id,messages&id=eq.${encodeURIComponent(id)}&limit=1`);
       const ownerRows = await readJsonResponse(ownerRes);
       if (!ownerRes.ok || !Array.isArray(ownerRows)) {
         return json({ error: "Conversation saved on this device. Cloud sync is unavailable.", storage: "local" }, 503);
       }
       if (ownerRows.length && ownerRows[0]?.user_id !== user.id) {
         return json({ error: "Conversation ID is already in use.", storage: "local" }, 409);
+      }
+      // S-05: an empty-messages PUT must never wipe existing cloud history.
+      if (ownerRows.length && messages.length === 0
+          && Array.isArray(ownerRows[0]?.messages) && ownerRows[0].messages.length > 0) {
+        return json({ error: "Empty conversation cannot overwrite saved history.", storage: "local" }, 409);
+      }
+      if (!ownerRows.length) {
+        // Final-master: bound cloud history per account. The client keeps
+        // at most 50 sessions locally; 100 leaves headroom for multi-device
+        // use while stopping unbounded session-row creation.
+        const countRes = await sbRequest(cfg,
+          `/rest/v1/chat_sessions?select=id&user_id=eq.${encodeURIComponent(user.id)}&limit=101`);
+        const countRows = await readJsonResponse(countRes);
+        if (!countRes.ok || !Array.isArray(countRows)) {
+          return json({ error: "Conversation saved on this device. Cloud sync is unavailable.", storage: "local" }, 503);
+        }
+        if (countRows.length >= 100) {
+          return json({ error: "Cloud history limit reached. Delete older conversations to sync new ones.", storage: "local" }, 409);
+        }
       }
       let upsertRes = await sbRequest(
         cfg,
@@ -15448,7 +15515,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-U9VuWMgX9EK6iWXtIpvheH7p/FCsVe3BNDiHHfZMU00=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-asUSGj6uoVq1FZmRW9BaK7kLSYMRueb+GmCky2hlqEc=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mhgtojriN8ynzHe3JfHufzzqOmgwCB0koe0W9HZV2IE=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-asUSGj6uoVq1FZmRW9BaK7kLSYMRueb+GmCky2hlqEc=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -16583,6 +16650,10 @@ export default {
 
     if (url.pathname === "/api/chat/sessions") {
       return handleChatSessions(request, env);
+    }
+
+    if (url.pathname === "/api/profile/username") {
+      return handleUsernameClaim(request, env);
     }
 
     if (url.pathname === "/api/chat/feedback") {

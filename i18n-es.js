@@ -1200,4 +1200,9 @@
  "Your draft is kept — send or clear it before editing.": "Tu borrador se conserva: envíalo o bórralo antes de editar.",
  "Your draft is kept — send or clear it before regenerating.": "Tu borrador se conserva: envíalo o bórralo antes de regenerar.",
  "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "Se eliminarán las preferencias de apariencia y pantalla guardadas en este navegador. Se conservarán las preferencias de notificaciones de la cuenta, el historial de chat, los recuerdos y la personalización. Tu cuenta, plan y créditos se mantienen.",
+ "Pro 15/day · Max 50/day · Ultra 150/day · +2 credits per search query": "Pro 15/día · Max 50/día · Ultra 150/día · +2 créditos por consulta de búsqueda",
+ "No saved chats yet — guest chats aren't saved. Sign in free to keep your history.": "Aún no hay chats guardados: los chats de invitado no se guardan. Inicia sesión gratis para conservar tu historial.",
+ "No saved chats yet. Start a new chat and it will appear here.": "Aún no hay chats guardados. Inicia un chat nuevo y aparecerá aquí.",
+ "No archived chats. Archived conversations will appear here.": "No hay chats archivados. Las conversaciones archivadas aparecerán aquí.",
+ "✓ Settings saved on this device": "✓ Ajustes guardados en este dispositivo",
 };

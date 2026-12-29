@@ -1204,4 +1204,9 @@
  "Your draft is kept — send or clear it before editing.": "آپ کا مسودہ محفوظ ہے — ترمیم سے پہلے اسے بھیجیں یا صاف کریں۔",
  "Your draft is kept — send or clear it before regenerating.": "آپ کا مسودہ محفوظ ہے — دوبارہ بنانے سے پہلے اسے بھیجیں یا صاف کریں۔",
  "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "اس براؤزر میں محفوظ ظاہری شکل اور ڈسپلے ترجیحات ہٹا دی جائیں گی۔ اکاؤنٹ اطلاعات کی ترجیحات، چیٹ تاریخ، یادیں اور ذاتی نوعیت برقرار رہیں گی۔ آپ کا اکاؤنٹ، پلان اور کریڈٹس برقرار رہیں گے۔",
+ "Pro 15/day · Max 50/day · Ultra 150/day · +2 credits per search query": "Pro 15/day · Max 50/day · Ultra 150/day · فی سرچ کوئری +2 کریڈٹس",
+ "No saved chats yet — guest chats aren't saved. Sign in free to keep your history.": "ابھی کوئی محفوظ چیٹ نہیں — مہمان چیٹس محفوظ نہیں ہوتیں۔ ہسٹری رکھنے کے لیے مفت سائن ان کریں۔",
+ "No saved chats yet. Start a new chat and it will appear here.": "ابھی کوئی محفوظ چیٹ نہیں۔ نئی چیٹ شروع کریں، وہ یہاں نظر آئے گی۔",
+ "No archived chats. Archived conversations will appear here.": "کوئی آرکائیو شدہ چیٹ نہیں۔ آرکائیو شدہ گفتگو یہاں نظر آئے گی۔",
+ "✓ Settings saved on this device": "✓ ترتیبات اس ڈیوائس پر محفوظ ہو گئیں",
 };

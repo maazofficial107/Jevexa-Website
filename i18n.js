@@ -49,7 +49,7 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r118-20261229";
+    return "r119-20261230";
   })();
 
   function normalize(code) {
@@ -338,15 +338,14 @@
       if (seq !== requestSeq) {
         return { ok: true, superseded: true, preference: preference, active: active };
       }
-      // Honest fallback: stay on previous language, report failure, never
-      // fake success. Boot restore (persist:false) keeps the stored
-      // preference so a later online retry/account sync can still apply it.
+      // r119: keep the user's persisted choice even if the dictionary
+      // failed to load this time. Rolling storage/preference back made
+      // a guest's Roman Urdu/Urdu selection silently revert to Auto on
+      // reload despite a success toast. The rendered language stays on
+      // the previous dictionary until a retry/boot load succeeds, and
+      // the failure is reported honestly to the caller.
       if (opts.persist !== false) {
-        preference = previousPreference;
-        try {
-          if (previousStored) localStorage.setItem(STORAGE_KEY, previousStored);
-          else localStorage.removeItem(STORAGE_KEY);
-        } catch (e) { /* private mode */ }
+        try { localStorage.setItem(STORAGE_KEY, normalized); } catch (e) { /* private mode */ }
       }
       return { ok: false, error: String(err && err.message || err), preference: preference, active: active };
     });
@@ -381,14 +380,16 @@
   var saved = null;
   try {
     saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) {
-      // r118 migration: guests whose choice only reached the legacy
-      // write-only jevexa_language_guest key get it adopted.
-      var legacyGuest = localStorage.getItem("jevexa_language_guest");
-      if (legacyGuest && normalize(legacyGuest)) {
-        saved = normalize(legacyGuest);
-        localStorage.setItem(STORAGE_KEY, saved);
-      }
+    // r119: adopt the guest key when the main key is missing OR holds
+    // stale "auto" while the guest key holds a real choice. An explicit
+    // Auto choice in chat writes BOTH keys to auto, so a non-auto guest
+    // key can only be a newer guest choice the main key failed to keep
+    // (dictionary-failure rollback / sign-out writing auto).
+    var legacyGuest = localStorage.getItem("jevexa_language_guest");
+    var legacyNorm = legacyGuest ? normalize(legacyGuest) : null;
+    if (legacyNorm && (!saved || (normalize(saved) === "auto" && legacyNorm !== "auto"))) {
+      saved = legacyNorm;
+      localStorage.setItem(STORAGE_KEY, saved);
     }
   } catch (e) { /* ignore */ }
   setLanguage(saved || "auto", { persist: false });

@@ -1200,4 +1200,9 @@
  "Your draft is kept — send or clear it before editing.": "Aap ka draft mehfooz hai — edit se pehle use bhejen ya clear karen.",
  "Your draft is kept — send or clear it before regenerating.": "Aap ka draft mehfooz hai — dobara banane se pehle use bhejen ya clear karen.",
  "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "Is browser mein saved appearance aur display preferences hata di jayengi. Account notification preferences, chat history, memories aur personalization mehfooz rahengi. Aap ka account, plan aur credits barqarar rahenge.",
+ "Pro 15/day · Max 50/day · Ultra 150/day · +2 credits per search query": "Pro 15/day · Max 50/day · Ultra 150/day · har search query par +2 credits",
+ "No saved chats yet — guest chats aren't saved. Sign in free to keep your history.": "Abhi koi saved chat nahi — guest chats save nahi hotin. History rakhne ke liye free sign in karen.",
+ "No saved chats yet. Start a new chat and it will appear here.": "Abhi koi saved chat nahi. Nayi chat shuru karen, wo yahan nazar ayegi.",
+ "No archived chats. Archived conversations will appear here.": "Koi archived chat nahi. Archived conversations yahan nazar ayengi.",
+ "✓ Settings saved on this device": "✓ Settings is device par save ho gayin",
 };

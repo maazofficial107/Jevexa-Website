@@ -1200,4 +1200,9 @@
  "Your draft is kept — send or clear it before editing.": "Votre brouillon est conservé — envoyez-le ou effacez-le avant de modifier.",
  "Your draft is kept — send or clear it before regenerating.": "Votre brouillon est conservé — envoyez-le ou effacez-le avant de régénérer.",
  "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "Les préférences d'apparence et d'affichage enregistrées dans ce navigateur seront supprimées. Les préférences de notification du compte, l'historique de chat, les souvenirs et la personnalisation sont conservés. Votre compte, votre forfait et vos crédits restent.",
+ "Pro 15/day · Max 50/day · Ultra 150/day · +2 credits per search query": "Pro 15/jour · Max 50/jour · Ultra 150/jour · +2 crédits par requête de recherche",
+ "No saved chats yet — guest chats aren't saved. Sign in free to keep your history.": "Aucune discussion enregistrée — les discussions invité ne sont pas enregistrées. Connectez-vous gratuitement pour conserver votre historique.",
+ "No saved chats yet. Start a new chat and it will appear here.": "Aucune discussion enregistrée. Commencez une nouvelle discussion, elle apparaîtra ici.",
+ "No archived chats. Archived conversations will appear here.": "Aucune discussion archivée. Les conversations archivées apparaîtront ici.",
+ "✓ Settings saved on this device": "✓ Paramètres enregistrés sur cet appareil",
 };

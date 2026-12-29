@@ -1,0 +1,28 @@
+# S-07 (r120): pin line endings so a Windows checkout (core.autocrlf=true)
+# cannot rewrite sources to CRLF and break raw-hash / exact-newline tests
+# (e.g. CSP inline-script hashes). The repo is already 100% LF, so adding
+# this file needs NO renormalize commit; do not run git add --renormalize.
+* text=auto eol=lf
+
+# Windows-only launcher scripts: CRLF on checkout, LF in the repo.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets: never normalize, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.mp4 binary
+*.webm binary
+*.mp3 binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.zip binary

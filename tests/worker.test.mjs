@@ -905,7 +905,7 @@ test("contact mail uses configured addresses, escapes HTML and reports provider 
   }
 });
 
-test("contact persistence uses lowercase Contacts columns and skips duplicate insert when savedToContacts is set", async () => {
+test("contact persistence uses lowercase Contacts columns and ignores client savedToContacts (S-06 r120)", async () => {
   const dbRows = [];
   const mock = mockFetch((url, options) => {
     if (url.hostname === "api.resend.com") return Response.json({ id: "accepted" });
@@ -927,12 +927,16 @@ test("contact persistence uses lowercase Contacts columns and skips duplicate in
       message: "[Acme] Demo inquiry"
     }]);
 
+    // S-06 (r120): a client-supplied savedToContacts flag is ignored —
+    // persistence comes from the server insert only, so the insert runs
+    // and persisted reflects its real result.
     const dedupRes = await worker.fetch(makeRequest("/api/contact", {
       body: { name: "Sam Lee", email: "sam@example.test", company: "Acme", message: "Demo inquiry", savedToContacts: true },
       headers: { "CF-Connecting-IP": "192.0.2.51" }
     }), env);
     assert.equal(dedupRes.status, 200);
-    assert.equal(dbRows.length, 1);
+    assert.equal((await dedupRes.json()).persisted, true);
+    assert.equal(dbRows.length, 2);
   } finally {
     mock.restore();
   }
@@ -1240,6 +1244,8 @@ test("memory outages never masquerade as empty lists or permit an unchecked inse
 
 test("memory creation uses the device UUID and authenticated owner without upserting", async () => {
   const mock = mockFetch((url, options) => {
+    // r120 C-05: creation first checks memory tombstones (none here).
+    if (url.pathname === "/rest/v1/memory_tombstones" || url.pathname === "/rest/v1/deletion_watermarks") return Response.json([]);
     assert.equal(url.pathname, "/rest/v1/user_memories");
     if (options.method !== "POST") return Response.json([]);
     const input = JSON.parse(options.body);

@@ -490,8 +490,8 @@ const ENV_NAMES = {
     "OPENROUTER_FREE_ONLY", "OPENROUTER_PAID_TIERS_ENABLED", "TURNSTILE_ENABLED",
     "TURNSTILE_AUTH_ENABLED", "TURNSTILE_PRODUCTION_ENABLED", "TURNSTILE_SITE_KEY",
     "IMAGE_GENERATION_ENABLED", "IMAGE_GENERATION_KILL_SWITCH", "JEVEXA_TELEMETRY_ENABLED",
-    "JEVEXA_WEBHOOKS_ENABLED", "FINANCE_LEDGER_WRITE_ENABLED", "CONTACT_FROM_EMAIL",
-    "CONTACT_TO_EMAIL"],
+    "JEVEXA_WEBHOOKS_ENABLED", "FINANCE_LEDGER_WRITE_ENABLED", "EMAIL_NOTIFICATIONS_ENABLED",
+    "CONTACT_FROM_EMAIL", "CONTACT_TO_EMAIL"],
   dashboardOnly: ["JEVEXA_ADMIN_EMAIL", "JEVEXA_ADMIN_REQUIRE_AAL2",
     "JEVEXA_ADMIN_MAX_AUTH_AGE_SECONDS", "AI_PRIMARY_PROVIDER", "GEMINI_MODEL", "GROQ_MODEL",
     "OPENROUTER_MODEL_LITE", "OPENROUTER_MODEL_PRO", "OPENROUTER_MODEL_MAX",
@@ -499,9 +499,9 @@ const ENV_NAMES = {
     "D1_TELEMETRY_SAMPLE_RATE"]
 };
 
-test("B-08 env examples classify all 49 runtime names, fail-closed, no personal data", () => {
+test("B-08 env examples classify all 50 runtime names, fail-closed, no personal data", () => {
   assert.equal(ENV_NAMES.secrets.length + ENV_NAMES.vars.length
-    + ENV_NAMES.dashboardOnly.length, 45);
+    + ENV_NAMES.dashboardOnly.length, 46);
   for (const file of [".env.example", ".dev.vars.example"]) {
     const text = readFileSync(new URL("../" + file, import.meta.url), "utf8");
     for (const name of [...ENV_NAMES.secrets, ...ENV_NAMES.vars, ...ENV_NAMES.dashboardOnly])

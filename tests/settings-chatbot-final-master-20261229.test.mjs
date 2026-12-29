@@ -107,9 +107,9 @@ test('FM-session cloud cap 100 for new sessions', () => {
 
 test('FM-username claim endpoint + reserved + graceful 503', () => {
   assert.match(worker, /\/api\/profile\/username/);
-  assert.match(worker, /username_unavailable/);
+  assert.match(worker, /username_not_enabled/);
   assert.match(worker, /RESERVED_USERNAMES/);
-  assert.match(script, /That username is already taken/);
+  assert.match(script, /claimBody\?\.error/); // r118 server error passthrough incl. taken
 });
 
 test('FM-migration prepared with rollback, not applied marker', () => {
@@ -133,7 +133,7 @@ test('FM-personalization timestamp only on personal change', () => {
 });
 
 test('FM-guest saved honesty + OS reduced motion', () => {
-  assert.match(credits, /Appearance saved on this device\. Sign in to sync all settings\./);
+  assert.match(credits, /Settings saved successfully/); // r118 honest toast
   assert.match(credits, /prefers-reduced-motion: reduce/);
 });
 

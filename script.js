@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r117-20261229&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r117-20261229&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r118-20261229&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r118-20261229&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -600,7 +600,7 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
         if (/pdf|zip|file|upload/i.test(feature || '')) {
             message.textContent = 'PDF, ZIP, and document archives require a Paid plan (Lite $5/mo, Pro $15/mo, Max $29/mo, or Ultra $49/mo).' + pauseSuffix;
         } else if (/web\s*search/i.test(feature || '')) {
-            message.textContent = 'Live Web Search is locked on your current plan: Pro ($15/mo · 15 searches/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day; +2 credits/search).' + pauseSuffix;
+            message.textContent = 'Live Web Search is locked on your current plan: Pro ($15/mo · 15 searches/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day; +2 credits per search query).' + pauseSuffix;
         } else if (/thinking/i.test(feature || '')) {
             message.textContent = (normalizedPlan === 'ultra'
                 ? 'Maximum reasoning requires Ultra ($49/mo). High reasoning is included on Pro ($15/mo) and Max ($29/mo).'
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r117-20261229';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r118-20261229';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -3462,21 +3462,36 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
         // Final-master: claim username uniqueness server-side first.
         // 409 taken -> stop with a clear error. 503 not-enabled-yet ->
         // continue with the honest display-label behaviour.
-        try {
-            const session = (await supabaseClient.auth.getSession())?.data?.session;
-            if (session?.access_token) {
+        // r118 fail-closed: only the explicit pre-migration
+        // username_not_enabled 503 may fall through to display-label
+        // saving. Any other claim failure stops the save so a future
+        // unique constraint can never be silently bypassed.
+        const previousUsername = String((currentUser?.user_metadata?.username) || '').replace(/^@/, '').toLowerCase();
+        if (username !== previousUsername) {
+            let claimOk = false;
+            try {
+                const session = (await supabaseClient.auth.getSession())?.data?.session;
+                if (!session?.access_token) throw new Error('no-session');
                 const claimRes = await fetch('/api/profile/username', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
                     body: JSON.stringify({ username })
                 });
-                if (claimRes.status === 409) {
-                    showError('That username is already taken. Please choose another.');
+                const claimBody = await claimRes.json().catch(() => ({}));
+                if (claimRes.ok && claimBody?.unique === true) claimOk = true;
+                else if (claimRes.status === 503 && claimBody?.code === 'username_not_enabled') claimOk = true;
+                else {
+                    showError(claimBody?.error || 'Username could not be saved right now. Please try again.');
                     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save profile'; }
                     return;
                 }
+            } catch (_) {
+                showError('Username could not be saved right now. Please check your connection and try again.');
+                if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save profile'; }
+                return;
             }
-        } catch (_) { /* claim endpoint unreachable: display-label fallback */ }
+            if (!claimOk) return;
+        }
         try {
             // Spread the freshest metadata (currentUser), not the user
             // captured when the editor rendered: notification/personalization
@@ -4675,7 +4690,7 @@ function openSettingsView(user) {
         });
       } else if (section === 'support') {
         content.innerHTML = `
-          ${card('Contact support','Send a message to the JEVEXA support mailbox.',`
+          ${card('Contact support','Prepare an email to JEVEXA support in your email app.',`
             <form id="settingsSupportForm" class="settings-form">
               <label>Topic<select id="settingsSupportTopic"><option>General support</option><option>Login or account issue</option><option>Credits issue</option><option>Bug report</option><option>Feature request</option></select></label>
               <label>Message<textarea id="settingsSupportMessage" rows="4" maxlength="2000" placeholder="Describe what you need help with…" required></textarea></label>
@@ -4683,7 +4698,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r117-20261229</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r118-20261229</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -4764,6 +4779,29 @@ function openSettingsView(user) {
           const parseJson = raw => { try { return raw ? JSON.parse(raw) : null; } catch (_) { return raw; } };
           let wallet = null;
           try { wallet = (await readCreditWallet(user.id))?.data || null; } catch (_) {}
+          // r118: export must not silently miss cloud memories. Merge
+          // /api/memories (incl. disabled) with the local copy, dedupe
+          // by id then content, and label the source honestly.
+          const localMemories = parseJson(localStorage.getItem(userKey + 'memories')) || [];
+          let cloudMemories = null;
+          try {
+            const session = (await supabaseClient?.auth?.getSession?.())?.data?.session;
+            if (session?.access_token && session.user?.id === user.id) {
+              const res = await fetch('/api/memories', { headers: { Authorization: `Bearer ${session.access_token}` } });
+              const data = res.ok ? await res.json().catch(() => null) : null;
+              if (data?.ok && Array.isArray(data.memories)) cloudMemories = data.memories;
+            }
+          } catch (_) {}
+          const mergedMemories = [];
+          const seenMemoryKeys = new Set();
+          for (const m of [...(cloudMemories || []), ...(Array.isArray(localMemories) ? localMemories : [])]) {
+            if (!m || !(m.text || m.content)) continue;
+            const key = m.id != null ? `id:${m.id}` : `text:${String(m.text || m.content).trim().toLowerCase()}`;
+            if (seenMemoryKeys.has(key)) continue;
+            seenMemoryKeys.add(key);
+            mergedMemories.push(m);
+          }
+          const memoriesSource = cloudMemories ? 'cloud+local' : 'local-only (cloud memories could not be loaded)';
           const payload = {
             account: { id: user.id, email, name: getUserName(currentUser || user),
               username: currentUser?.user_metadata?.username || '', bio: currentUser?.user_metadata?.bio || '',
@@ -4775,13 +4813,14 @@ function openSettingsView(user) {
             chat_settings: parseJson(localStorage.getItem(userKey + 'chat_settings')),
             personalization: currentUser?.user_metadata?.personalization || null,
             notification_prefs: currentUser?.user_metadata?.notification_prefs || null,
-            memories: parseJson(localStorage.getItem(userKey + 'memories')) || [],
+            memories: mergedMemories,
+            memories_source: memoriesSource,
             exported_at: new Date().toISOString()
           };
           const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'}));
           const a = document.createElement('a'); a.href = url; a.download = 'jevexa-my-data.json'; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
-          showToast(wallet ? 'Your data export downloaded.' : 'Export downloaded. Credit balance could not be loaded, so it is marked null in the file.', wallet ? { confirmation: true } : {});
+          showToast(cloudMemories && wallet ? 'Your data export downloaded (including cloud memories).' : 'Export downloaded, but some account data could not be loaded — the file labels what is included.', cloudMemories && wallet ? { confirmation: true } : {});
         } finally { button.disabled = false; }
       }
       if (actionName === 'clear-local-data') {
@@ -5446,9 +5485,11 @@ function applyAuthState(user, options = {}) {
                 }
                 if (window.JEVEXA_I18N.getPreference() !== savedLanguage) void applyJevexaLanguage(savedLanguage);
             }
-        } else if (options.signedOut === true && window.JEVEXA_I18N
-            && window.JEVEXA_I18N.getPreference() !== 'auto') {
-            void applyJevexaLanguage('auto');
+        } else if (options.signedOut === true && window.JEVEXA_I18N) {
+            // r118: restore the guest's own language choice, not Auto.
+            let guestLang = 'auto';
+            try { guestLang = window.JEVEXA_I18N.normalize(localStorage.getItem('jevexa_language_guest')) || 'auto'; } catch (_) {}
+            if (window.JEVEXA_I18N.getPreference() !== guestLang) void applyJevexaLanguage(guestLang);
         }
     } catch (_) {}
     const revision = ++authStateRevision;
@@ -7464,8 +7505,20 @@ const JEVEXA_PLANS = {
         if (view === 'home') return;
         if (openView(view)) return;
         if (!hasSessionHint()) {
+            // r118: guest keeps context at /settings — sign-in opens in
+            // place with the destination acknowledged and preserved;
+            // after sign-in Settings opens automatically (watchForSignIn).
             remember(path);
-            window.location.assign('/login?next=' + encodeURIComponent(path));
+            watchForSignIn();
+            if (typeof openLogin === 'function') {
+                openLogin();
+                const label = view === 'settings' ? 'Sign in to open Settings. Guest chat preferences stay available in the AI Chatbot.' : 'Sign in to open your profile.';
+                const err = document.getElementById('loginError');
+                if (err) { err.textContent = label; err.style.display = 'block'; }
+                if (typeof showToast === 'function') showToast(label);
+            } else {
+                window.location.assign('/login?next=' + encodeURIComponent(path));
+            }
             return;
         }
         // Session hint exists but currentUser is still restoring (slow
@@ -7976,14 +8029,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r118-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -9760,7 +9813,7 @@ const JEVEXA_PLANS = {
                 return;
             }
             const hasActiveInnerModal = document.querySelector(
-                '.crm-modal-backdrop.open, #crmContactModal:not([hidden]), #crmContactDrawer.open, #outreachHistoryDrawer.open, #contentHistoryDrawer.open, #contentHistoryDrawer:not([hidden]), .crm-record-drawer.open, .upgrade-modal.open, #upgradeModal.is-open, .auth-modal.open, #teamInviteModal:not([hidden]), #workflowExecModal:not([hidden]), #chatCustomizationModal:not([hidden]), #chatConfirmModal:not([hidden]), #chatConfirmModal.open, .chat-history-dropdown-menu, .selector-menu:not([hidden]), .chat-select-menu:not([hidden]), #chatbotWindow.chat-history-open, #supportModal:not([hidden]), #activationModal.open'
+                '.crm-modal-backdrop.open, #crmContactModal:not([hidden]), #crmContactDrawer.open, #outreachHistoryDrawer.open, #contentHistoryDrawer.open, #contentHistoryDrawer:not([hidden]), .crm-record-drawer.open, .upgrade-modal.open, #upgradeModal.is-open, .auth-modal.open, #teamInviteModal:not([hidden]), #workflowExecModal:not([hidden]), #chatCustomizationModal:not([hidden]), #chatConfirmModal:not([hidden]), #chatConfirmModal.open, .chat-history-dropdown-menu, .selector-menu:not([hidden]), .chat-select-menu:not([hidden]), #chatToolPanel:popover-open, :popover-open, #chatPlusMenu:not([hidden]), #chatbotWindow.chat-history-open, #supportModal:not([hidden]), #activationModal.open'
             );
             const activeModalOrDrawer = hasActiveInnerModal;
             if (activeModalOrDrawer) {

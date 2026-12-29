@@ -326,6 +326,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
     let interactiveShown = false;
     let visibleEscalated = false;
     let escalationCount = 0;
+    let visibleRecoveryCount = 0;
     let timer;
     const FINAL_TIMEOUT_MESSAGE = 'Security check timed out. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.';
 
@@ -529,9 +530,20 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             // same-tick dialog flash + terminal error.
             if (!visibleEscalated) {
                 if (escalateToVisible()) return true;
-                return fail('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.', 'visible-render-failed', 'render');
+                return fail('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry. Sign in free to continue without the guest check.', 'visible-render-failed', 'render');
             }
-            return fail('Security check failed or expired. Please try again.', widgetCode);
+            // r118 recovery: a visible-widget error used to terminal-fail
+            // and Retry re-executed the same poisoned widget. Remove and
+            // freshly re-render in-dialog (bounded), keeping the request
+            // and draft; token is still required and server-verified.
+            if (visibleRecoveryCount < 2) {
+                visibleRecoveryCount += 1;
+                if (state.instruction) {
+                    state.instruction.textContent = 'The security check hit a problem and is reloading. Your request is kept. Sign in free to continue if it keeps failing.';
+                }
+                if (escalateToVisible()) return true;
+            }
+            return fail('Security check could not verify this browser. Sign in free to continue, or try another browser or network. Your message was not sent and no guest try was used.', widgetCode);
         };
 
         if (signal?.aborted) return cancel();

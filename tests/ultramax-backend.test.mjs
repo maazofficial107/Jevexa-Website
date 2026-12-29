@@ -27,7 +27,7 @@ test("ultramax: worker support seat/reasoning/search answers match PLANS_TRUTH f
       assert.ok(a.includes(fmt(credits)), `${q} -> credits: ${a}`);
       if (plan.webSearchDailyLimit > 0) {
         assert.ok(a.includes(`${plan.webSearchDailyLimit} requests/day`), `${q} -> search: ${a}`);
-        assert.ok(a.includes("+2 credits/search"), `${q} -> search cost stays +2: ${a}`);
+        assert.ok(a.includes("+2 credits per search query"), `${q} -> search cost stays +2: ${a}`);
       } else {
         assert.ok(/Web Search not included/.test(a), `${q} -> search locked: ${a}`);
       }
@@ -91,7 +91,7 @@ test("ultramax: support.js local fallback seat/reasoning/search answers match PL
       assert.ok(a.includes(`Workspace roster entries: ${plan.teamSeats} (not separate login accounts; credits stay in the owner wallet)`), `${q} -> ${a}`);
       assert.ok(!a.includes("Team Admin seats"), `${q} -> ${a}`);
       if (plan.webSearchDailyLimit > 0) {
-        assert.ok(a.includes(`Live Web Search: ${plan.webSearchDailyLimit}/day (+2 credits/search)`), `${q} -> ${a}`);
+        assert.ok(a.includes(`Live Web Search: ${plan.webSearchDailyLimit}/day (+2 credits per search query (a reply may run several))`), `${q} -> ${a}`);
       } else {
         assert.ok(/Live Web Search not included/.test(a), `${q} -> ${a}`);
       }

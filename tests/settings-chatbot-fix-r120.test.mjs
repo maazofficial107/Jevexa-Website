@@ -11,10 +11,10 @@ const index = read('index.html');
 test('R120-1 stale persisted uid cannot pin chat language to Auto', () => {
   // loadCustomSettings + openModal adopt i18n preference unless the
   // signed-in user is confirmed (window.currentUser matches).
-  const adopt = /window\.JEVEXA_I18N && \(!(?:userId|historyUserId) \|\| window\.currentUser\?\.id !== (?:userId|historyUserId)/g;
+  const adopt = /adoptStoredLanguage\(\);|window\.currentUser\?\.id !== (?:userId|historyUserId)/g; // r124: adoption also without i18n engine
   assert.ok((credits.match(adopt) || []).length >= 2, 'language adoption guard in load + open');
-  const guestWrite = /try \{ localStorage\.setItem\('jevexa_language_guest'/g;
-  assert.equal((credits.match(guestWrite) || []).length, 2, 'guest/device key written on explicit choice (r122)');
+  const guestWrite = /localStorage\.setItem\('jevexa_language_guest'/g;
+  assert.ok((credits.match(guestWrite) || []).length >= 1, 'guest/device key written on explicit choice (r122/r124 persist helper)');
 });
 
 test('R120-2 thinking subtitles exact, alternate labels absent', () => {

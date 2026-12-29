@@ -16031,7 +16031,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-0+DIUVz8txqUhO5CO0mrg8fh2w4k0nGE8rXZpvacxaw=", // admin.html inline Supabase config (matches _headers)
+    "sha256-cDECfwfkdsVAHVDoqbulYQMi6o82oD84dkmQGW/mX1U=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16950,6 +16950,15 @@ async function applyToolSeoMetadata(response, seoMeta) {
   updatedHtml = updatedHtml.replace(/<div class="tool-workspace"[\s\S]*?(?=<div class="tool-workspace"|<section hidden id="how")/g,
     block => keep && block.includes('id="' + keep + '"') ? block : "");
   if (keep) updatedHtml = withoutChatOverlay(updatedHtml);
+  // r124: the i18n engine script must survive tool-route slimming.
+  // It previously sat inside the pricing section, which tool routes
+  // strip — so /tools/ai-chatbot had no window.JEVEXA_I18N at all and
+  // every language guard was a no-op there (stored Roman Urdu site-wide,
+  // Auto displayed in chat Settings, explicit Auto/English never cleared).
+  if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
+    updatedHtml = updatedHtml.replace("</body>",
+      '<script defer src="/assets/js/i18n.min.js?v=r124-20261230"></script></body>');
+  }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
   const headers = new Headers(response.headers);

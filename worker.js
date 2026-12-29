@@ -14009,8 +14009,13 @@ async function handleSupportAi(request, env, ctx) {
   // new is observability: generation_reason distinguishes a security
   // rejection from a provider failure, in the response and in logs
   // (reason + requestId only, never message content).
+  // r122 C-03: the detailed reason (security_check_disabled,
+  // provider_failure, ...) is log-only observability — the public
+  // response carries a generic reason so unauthenticated callers
+  // cannot probe Turnstile/provider state.
   const deterministicFields = (reason) => ({
-    generation_mode: "deterministic", generation_reason: reason,
+    generation_mode: "deterministic",
+    generation_reason: reason === "known_fact" ? "known_fact" : "built_in_guidance",
     provider: null, model: null, requestId: supportRequestId
   });
   const supportFallback = (reason) => {
@@ -14641,7 +14646,9 @@ async function billingStatus(request, env) {
 //     recovery path is never locked out by a typo).
 // Owner enrolment: use the Admin MFA panel in /admin (Supabase native
 // TOTP enrol + verify + recovery codes), sign in with MFA once (aal2),
-// then set the env to "enforce". Enforcement stays log-only until then.
+// then set the env to "enforce". r120/r121: wrangler vars pin
+// JEVEXA_ADMIN_REQUIRE_AAL2="enforce" and keep_vars preserves it, so
+// production enforces unless a dashboard override sets log/off.
 // Optional reauth window: JEVEXA_ADMIN_MAX_AUTH_AGE_SECONDS > 0 also
 // requires the newest amr timestamp to be within that age when
 // enforcing (step-up / re-login note in the 403 body).
@@ -15152,10 +15159,32 @@ async function tombstoneRequest(cfg, table, path, options = {}) {
   }
 }
 
+// r122 C-05: page through ALL tombstones (500/page, hard ceiling
+// 10,000) instead of silently truncating at the first page — older
+// tombstones beyond a single page must not resurrect deleted content.
+// Beyond the ceiling the state is "error" (writes fail closed, GET
+// flags tombstonesUnavailable) rather than a partial, unsafe list.
+async function fetchAllTombstoneRows(cfg, table, idField, userId) {
+  const pageSize = 500;
+  const maxRows = 10000;
+  const rows = [];
+  for (let offset = 0; offset <= maxRows; offset += pageSize) {
+    const page = await tombstoneRequest(cfg, table,
+      `/rest/v1/${table}?select=${idField},deleted_at&user_id=eq.${encodeURIComponent(userId)}&order=deleted_at.desc,${idField}.asc&limit=${pageSize}&offset=${offset}`);
+    if (page.state !== "ok") return page;
+    rows.push(...page.rows);
+    if (page.rows.length < pageSize) return { state: "ok", status: page.status, rows };
+    if (rows.length >= maxRows) {
+      console.warn(JSON.stringify({ event: "tombstone_ceiling_exceeded", table }));
+      return { state: "error", status: 0, rows: [] };
+    }
+  }
+  return { state: "error", status: 0, rows: [] };
+}
+
 async function fetchChatTombstones(cfg, userId) {
   const [tomb, mark] = await Promise.all([
-    tombstoneRequest(cfg, "chat_tombstones",
-      `/rest/v1/chat_tombstones?select=session_id,deleted_at&user_id=eq.${encodeURIComponent(userId)}&order=deleted_at.desc&limit=500`),
+    fetchAllTombstoneRows(cfg, "chat_tombstones", "session_id", userId),
     tombstoneRequest(cfg, "deletion_watermarks",
       `/rest/v1/deletion_watermarks?select=cleared_at&user_id=eq.${encodeURIComponent(userId)}&scope=eq.chat&limit=1`)
   ]);
@@ -15174,8 +15203,7 @@ async function fetchChatTombstones(cfg, userId) {
 
 async function fetchMemoryTombstones(cfg, userId) {
   const [tomb, mark] = await Promise.all([
-    tombstoneRequest(cfg, "memory_tombstones",
-      `/rest/v1/memory_tombstones?select=memory_id,deleted_at&user_id=eq.${encodeURIComponent(userId)}&order=deleted_at.desc&limit=1000`),
+    fetchAllTombstoneRows(cfg, "memory_tombstones", "memory_id", userId),
     tombstoneRequest(cfg, "deletion_watermarks",
       `/rest/v1/deletion_watermarks?select=cleared_at&user_id=eq.${encodeURIComponent(userId)}&scope=eq.memory&limit=1`)
   ]);
@@ -16003,7 +16031,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-QwmWZDRZSKQyunutJcv43UpEDNsNJfvG+qKZrfRc1XA=", // admin.html inline Supabase config (matches _headers)
+    "sha256-0+DIUVz8txqUhO5CO0mrg8fh2w4k0nGE8rXZpvacxaw=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16056,8 +16084,9 @@ async function readCappedRequestText(request, maxBytes) {
     for (const chunk of chunks) { buf.set(chunk, offset); offset += chunk.byteLength; }
     return new TextDecoder().decode(buf);
   }
-  const text = await request.text();
-  return new TextEncoder().encode(text).length <= maxBytes ? text : null;
+  // r122 S-05: no stream reader -> drop the report. Never fall back
+  // to an unbounded request.text() buffer on this unauthenticated sink.
+  return null;
 }
 // CSP violation sink (audit 12): rate-limited, body-capped, logs only
 // the violated directive, disposition, blocked origin and document

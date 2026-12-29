@@ -1223,6 +1223,9 @@
         const memoryDraft = /** @type {HTMLInputElement | null} */ (document.getElementById('chatNewMemoryInput'));
         if (memoryDraft) memoryDraft.value = '';
         loadCustomSettings(null);
+        // Phase-3 QA: a settings snapshot from the previous account must
+        // never be restored/saved under the next account via Cancel.
+        try { window.JEVEXA_INVALIDATE_SETTINGS_SNAPSHOT?.(); } catch (_) {}
         document.querySelectorAll('.chat-history-dropdown-menu').forEach(el => el.remove());
         const confirmModal = document.getElementById('chatConfirmModal');
         if (confirmModal) {
@@ -1382,6 +1385,7 @@
         menu.style.zIndex = '99999';
     }
 
+    let activeConfirmClose = null;
     function openChatConfirmModal(options = {}) {
         const {
             title = 'Delete chat?',
@@ -1429,6 +1433,7 @@
         const prevFocus = document.activeElement;
 
         const closeModal = () => {
+            if (activeConfirmClose === closeModal) activeConfirmClose = null;
             modal.classList.remove('open');
             modal.hidden = true;
             modal.setAttribute('aria-hidden', 'true');
@@ -1456,11 +1461,16 @@
         };
 
         const handleKey = (e) => {
+            // Phase-3 QA: never act on keys while the dialog is hidden or
+            // focus is outside it — a leaked listener must not confirm a
+            // destructive action invisibly.
+            if (modal.hidden) return;
             if (e.key === 'Escape' && isTopEscapeLayer('confirm')) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 handleCancel();
             } else if (e.key === 'Enter') {
+                if (!modal.contains(document.activeElement)) return;
                 if (document.activeElement === cancelBtn) {
                     e.preventDefault();
                     handleCancel();
@@ -1511,6 +1521,7 @@
         void modal.offsetWidth;
         modal.classList.add('open');
         document.addEventListener('keydown', handleKey);
+        activeConfirmClose = closeModal;
 
         setTimeout(() => {
             (cancelBtn || okBtn || dialog)?.focus();
@@ -1518,6 +1529,10 @@
     }
     window.openChatConfirmModal = openChatConfirmModal;
     window.closeChatConfirmModal = () => {
+        // Phase-3 QA: run the modal's own cleanup (removes the document
+        // keydown listener, restores DOM position/focus) instead of only
+        // hiding it — hiding alone left Enter wired to onConfirm.
+        if (typeof activeConfirmClose === 'function') { activeConfirmClose(); return; }
         const modal = document.getElementById('chatConfirmModal');
         if (modal) {
             modal.classList.remove('open');
@@ -1605,7 +1620,7 @@
                         text: shareText,
                         url: shareUrl
                     });
-                    if (typeof window.showToast === 'function') window.showToast('✓ Chat shared successfully');
+                    if (typeof window.showToast === 'function') window.showToast('✓ Chatbot link shared');
                     return;
                 } catch (shareErr) {
                     if (shareErr?.name === 'AbortError') return;
@@ -2267,6 +2282,9 @@
     const sessionSyncQueue = new Map();
     async function syncChatSessionToServer(method, payload, { keepalive = false } = {}) {
         if (!historyUserId || typeof window.supabaseClient?.auth?.getSession !== 'function') return;
+        // Phase-3 QA: Save History OFF means no history storage writes,
+        // cloud included. Deletions still go through.
+        if (method !== 'DELETE' && chatCustomSettings.saveHistory === false) return;
         const ownerId = historyUserId;
         const queueKey = ownerId;
         const prev = sessionSyncQueue.get(queueKey) || Promise.resolve();
@@ -2630,6 +2648,10 @@
         if (personalizationSyncTimer) clearTimeout(personalizationSyncTimer);
         personalizationSyncTimer = setTimeout(() => {
             personalizationSyncTimer = null;
+            // Phase-3 QA: account may have switched inside the debounce
+            // window — never write one account's personalization into
+            // another account's session.
+            if (window.currentUser?.id !== userId) return;
             try {
                 const meta = window.currentUser?.user_metadata || {};
                 const personalization = {
@@ -3732,6 +3754,10 @@
         // when the modal opened (live-save otherwise persists each
         // change immediately). Side-effect actions already taken
         // (memory/history deletion, import) are not undone.
+        window.JEVEXA_INVALIDATE_SETTINGS_SNAPSHOT = () => {
+            settingsSnapshotOnOpen = null;
+            if (!modal.hidden) closeModal();
+        };
         bindSafe(document.getElementById('chatCustomCancelBtn'), 'click', () => {
             if (settingsSnapshotOnOpen !== null) {
                 try {
@@ -3896,10 +3922,13 @@
                 void fetchRemoteChatSessions(resolvedSession.user.id);
             }
             try {
+                // Phase-3 QA: chat_settings (account-synced, updated by
+                // Account Settings too) is the source of truth; the
+                // legacy mirror keys are fallback only, never override.
                 const savedTheme = localStorage.getItem(`jevexa_${resolvedSession.user.id}_chat_theme`);
-                const theme = ['dark', 'light', 'system'].includes(savedTheme)
-                    ? savedTheme
-                    : (['dark', 'light', 'system'].includes(chatCustomSettings.theme) ? chatCustomSettings.theme : 'dark');
+                const theme = ['dark', 'light', 'system'].includes(chatCustomSettings.theme)
+                    ? chatCustomSettings.theme
+                    : (['dark', 'light', 'system'].includes(savedTheme) ? savedTheme : 'dark');
                 chatCustomSettings.theme = theme;
                 setSelectorValue('theme', theme);
                 const modalThemeEl = document.getElementById('chatModalThemeSelect');
@@ -3907,8 +3936,7 @@
                 document.getElementById('chatbotWindow')?.setAttribute('data-chat-theme', theme);
                 const reducedMotionEl = document.getElementById('chatModalReducedMotion');
                 if (reducedMotionEl) {
-                    reducedMotionEl.checked =
-                        localStorage.getItem(`jevexa_${resolvedSession.user.id}_chat_reduced_motion`) === 'true';
+                    reducedMotionEl.checked = Boolean(chatCustomSettings.reducedMotion);
                     document.documentElement.classList.toggle(
                         'jevexa-reduce-motion',
                         reducedMotionEl.checked
@@ -4950,7 +4978,9 @@
 
         const webGrounded = Boolean(meta.webSearch);
         const webSurcharge = Number(meta.webSearchSurcharge) || 2;
-        if (used !== null && remaining !== null) {
+        // Phase-3 QA: historical meta must not present an old remaining
+        // balance as current when opening an old chat.
+        if (used !== null && remaining !== null && !meta._fromHistory) {
             setStatus(formatMinimalStatus({ tier: meta.tier || currentTier, webSearch: webGrounded, used, remaining }));
         }
         // Badge only when there is no sources strip to say it already
@@ -7805,7 +7835,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r114-20261229'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r115-20261229'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -8182,21 +8212,24 @@
                 // Remove trailing bot error bubble tied to this failed user message, if present
                 const nextMsg = conversation[index + 1];
                 const nextRow = row?.nextElementSibling;
+                let removedRows = 0;
                 if (nextMsg && nextMsg.role === 'assistant' && nextMsg.meta?.isError) {
                     conversation.splice(index + 1, 1);
+                    removedRows++;
                 }
                 if (nextRow?.classList?.contains('bot') && nextRow.classList.contains('is-error')) {
                     nextRow.remove();
                 }
                 if (Number.isInteger(index) && conversation[index]?.role === 'user') {
                     conversation.splice(index, 1);
+                    removedRows++;
                 }
                 row?.remove();
                 // Keep remaining DOM message indices aligned with conversation
                 messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(el => {
                     const idx = Number(el.dataset.messageIndex);
                     if (Number.isInteger(idx) && idx > index) {
-                        el.dataset.messageIndex = String(idx - 1);
+                        el.dataset.messageIndex = String(idx - removedRows);
                     }
                 });
                 const retryMeta = failedUserMeta;
@@ -8528,7 +8561,7 @@
         saveChatDraft();
         if (sending && typeof activeStreamFinalizeFn === 'function') {
             try { activeStreamFinalizeFn(); } catch (_) {}
-        } else if (activeChatId && conversation.length > 0) {
+        } else if (activeChatId && conversation.length > 0 && chatCustomSettings.saveHistory !== false) {
             const activeSess = chatSessions.find(item => item.id === activeChatId);
             if (activeSess) {
                 activeSess.messages = conversation.slice(-100);

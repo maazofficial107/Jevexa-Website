@@ -105,7 +105,7 @@ test("appearance: centralized engine syncs settings, chat and marketing mirror",
 test("helpful confirmations gate optional success toasts only", () => {
   assert.match(script, /options\.confirmation === true && window\.JEVEXA_CONFIRMATIONS_ON/);
   assert.match(script, /showToast\('Setting saved\.', \{ confirmation: true \}\)/);
-  assert.match(credits, /Settings saved successfully', \{ confirmation: true \}/);
+  assert.match(credits, /Settings saved successfully'[\s\S]{0,160}\{ confirmation: true \}/);
 });
 
 test("settings change handler: no toast for profile/support/password fields", () => {
@@ -123,7 +123,7 @@ test("personalization: account sync with honest failure, restore on login", () =
 
 test("notifications: defaults preserved, awaited write, revert on failure", () => {
   assert.match(script, /notifyDefaults = \{ product_updates: true, tips: false, credit_alerts: true, weekly_summary: false \}/);
-  assert.match(script, /target\.checked = !target\.checked;/);
+  assert.match(script, /target\.checked = !prefValue;/); // final-master serialized writes
   assert.match(script, /Notification preference could not be saved/);
   // Read-back from account prefs.
   assert.match(script, /accountPrefs\[key\]/);

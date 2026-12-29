@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r115-20261229&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r115-20261229&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r116-20261229&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r116-20261229&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r115-20261229';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r116-20261229';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -3459,6 +3459,24 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
         }
         const saveBtn = form.querySelector('#profileEditSave');
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+        // Final-master: claim username uniqueness server-side first.
+        // 409 taken -> stop with a clear error. 503 not-enabled-yet ->
+        // continue with the honest display-label behaviour.
+        try {
+            const session = (await supabaseClient.auth.getSession())?.data?.session;
+            if (session?.access_token) {
+                const claimRes = await fetch('/api/profile/username', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                    body: JSON.stringify({ username })
+                });
+                if (claimRes.status === 409) {
+                    showError('That username is already taken. Please choose another.');
+                    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save profile'; }
+                    return;
+                }
+            }
+        } catch (_) { /* claim endpoint unreachable: display-label fallback */ }
         try {
             // Spread the freshest metadata (currentUser), not the user
             // captured when the editor rendered: notification/personalization
@@ -4170,7 +4188,7 @@ window.JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT = function syncPersonalizationFr
         const remoteAt = Number(meta.personalization_updated_at) || 0;
         const localAt = Number(local._personalizationUpdatedAt) || 0;
         const hasLocalPersonal = Boolean(local.aboutUser || local.responseStyle || (local.tone && local.tone !== 'default') || (local.behavior && local.behavior !== 'standard'));
-        if (remoteAt >= localAt || !hasLocalPersonal) {
+        if (remoteAt > localAt || (remoteAt === localAt && hasLocalPersonal)) {
             const merged = { ...local };
             ['language','tone','behavior','codeDepth','aboutUser','responseStyle'].forEach(field => {
                 if (typeof remote[field] === 'string') merged[field] = remote[field];
@@ -4197,6 +4215,7 @@ function openSettingsView(user) {
         openLogin();
         return;
     }
+    window.__jevexaSettingsOwnerId = user.id;
 
     const backdrop = ensureAccountOverlay();
     let name = getUserName(user);
@@ -4636,7 +4655,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r115-20261229</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r116-20261229</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -4740,7 +4759,7 @@ function openSettingsView(user) {
       if (actionName === 'clear-local-data') {
         const confirmed = await window.JEVEXA_CONFIRM({
           title: 'Clear saved preferences?',
-          message: 'Appearance, notification and display preferences saved in this browser will be removed. Your account, plan and credits stay.',
+          message: 'Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.',
           confirmText: 'Clear preferences', danger: true, iconClass: 'fa-trash'
         });
         if (!confirmed) return;
@@ -4922,27 +4941,39 @@ function openSettingsView(user) {
       }
       // Notification preference: defaults preserved, account write awaited,
       // failure reverts the toggle instead of faking success.
+      // Final-master: writes are serialized — rapid toggles each read the
+      // latest account prefs at execution time, so one toggle can never
+      // overwrite another with a stale whole-object copy.
       const notifyDefaults = { product_updates: true, tips: false, credit_alerts: true, weekly_summary: false };
-      const accountPrefs = (currentUser?.user_metadata?.notification_prefs || {});
-      const prefs = {};
-      ['product_updates','tips','credit_alerts','weekly_summary'].forEach(key => {
-        const local = localStorage.getItem(userKey + 'notify_' + key);
-        prefs[key] = typeof accountPrefs[key] === 'boolean' ? accountPrefs[key]
-          : (local !== null ? local === 'true' : notifyDefaults[key]);
-      });
-      prefs[target.dataset.notifyPref] = target.checked;
-      try {
-        const { data, error } = await supabaseClient.auth.updateUser({
-          data: { ...(currentUser?.user_metadata || user.user_metadata || {}), notification_prefs: prefs }
+      const prefName = target.dataset.notifyPref;
+      const prefValue = target.checked;
+      target.disabled = true;
+      window.__jevexaNotifyWriteChain = (window.__jevexaNotifyWriteChain || Promise.resolve()).then(async () => {
+        if (currentUser?.id !== user.id) return;
+        const accountPrefs = (currentUser?.user_metadata?.notification_prefs || {});
+        const prefs = {};
+        ['product_updates','tips','credit_alerts','weekly_summary'].forEach(key => {
+          const local = localStorage.getItem(userKey + 'notify_' + key);
+          prefs[key] = typeof accountPrefs[key] === 'boolean' ? accountPrefs[key]
+            : (local !== null ? local === 'true' : notifyDefaults[key]);
         });
-        if (error) throw error;
-        if (data?.user) currentUser = data.user;
-        Object.entries(prefs).forEach(([key, value]) => localStorage.setItem(userKey + 'notify_' + key, String(value)));
-        showToast('Notification preference saved to your account.', { confirmation: true });
-      } catch (_) {
-        target.checked = !target.checked;
-        showToast('Notification preference could not be saved. Check your connection and try again.');
-      }
+        prefs[prefName] = prefValue;
+        try {
+          const { data, error } = await supabaseClient.auth.updateUser({
+            data: { ...(currentUser?.user_metadata || user.user_metadata || {}), notification_prefs: prefs }
+          });
+          if (error) throw error;
+          if (data?.user && currentUser?.id === user.id) currentUser = data.user;
+          Object.entries(prefs).forEach(([key, value]) => localStorage.setItem(userKey + 'notify_' + key, String(value)));
+          showToast('Notification preference saved to your account.', { confirmation: true });
+        } catch (_) {
+          target.checked = !prefValue;
+          showToast('Notification preference could not be saved. Check your connection and try again.');
+        } finally {
+          target.disabled = false;
+        }
+      });
+      await window.__jevexaNotifyWriteChain;
     });
 
     // B8: each entry names its exact target card heading, so the jump
@@ -5344,7 +5375,16 @@ function applyDisplayPreferences(user) {
 window.JEVEXA_APPLY_DISPLAY_PREFERENCES = applyDisplayPreferences;
 
 function applyAuthState(user, options = {}) {
+    const previousUserId = currentUser?.id || null;
     currentUser = user || null;
+    // Final-master: a Settings panel opened for account A must never stay
+    // visible/editable after a direct switch to account B or sign-out.
+    if (window.__jevexaSettingsOwnerId
+        && window.__jevexaSettingsOwnerId !== (currentUser?.id || null)) {
+        window.__jevexaSettingsOwnerId = null;
+        closeAccountOverlay(document.getElementById('jevexaAccountBackdrop'));
+    }
+    void previousUserId;
     applyDisplayPreferences(currentUser);
     // Multilingual r107: restore the account's saved language on login /
     // new device (previously user_metadata.language was written but never
@@ -7881,14 +7921,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r115-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r115-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r115-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r115-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r115-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r115-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r115-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r115-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

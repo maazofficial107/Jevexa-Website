@@ -304,9 +304,9 @@ test("Image Generation Standard: FLUX Klein via OpenRouter Image API, flat 12 re
     assert.ok(orBody.prompt.includes(promptText));
     assert.equal(payload.isImageGeneration, true);
     assert.equal(payload.imageDataUrl, samplePngDataUrl);
-    assert.equal(payload.providerUsed, "OpenRouter");
+    assert.equal(payload.providerUsed, undefined); // final-master: provider identity stripped
     assert.equal(payload.modelName, "Jevexa Core");
-    assert.equal(payload.actualModelUsed, "black-forest-labs/flux-3-image-klein");
+    assert.equal(payload.actualModelUsed, undefined); // final-master: provider identity stripped
     // Exact flat hold + settle: 12, no token/attachment stacking.
     assert.equal(reserveArgs.p_estimated_tokens, 1);
     assert.equal(reserveArgs.p_extra_credits, 12);
@@ -374,8 +374,8 @@ test("Image Generation Quality: Gemini lite pinned, clean 429 fails over once to
     assert.equal(openRouterBodies[0].model, "google/gemini-3.1-flash-lite-image");
     assert.equal(openRouterBodies[0].resolution, "1K");
     assert.equal(openRouterBodies[0].aspect_ratio, "9:16");
-    assert.equal(payload.providerUsed, "OpenRouter");
-    assert.equal(payload.actualModelUsed, "google/gemini-3.1-flash-lite-image");
+    assert.equal(payload.providerUsed, undefined); // final-master: provider identity stripped
+    assert.equal(payload.actualModelUsed, undefined); // final-master: provider identity stripped
     assert.equal(reserveArgs.p_extra_credits, 45);
     assert.equal(settleArgs.p_usage_tokens, 0);
     assert.equal(settleArgs.p_metadata.charged_credits, 45);

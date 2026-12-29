@@ -1200,4 +1200,9 @@
  "Your draft is kept — send or clear it before editing.": "مسودتك محفوظة — أرسلها أو امسحها قبل التحرير.",
  "Your draft is kept — send or clear it before regenerating.": "مسودتك محفوظة — أرسلها أو امسحها قبل إعادة الإنشاء.",
  "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "ستتم إزالة تفضيلات المظهر والعرض المحفوظة في هذا المتصفح. ستبقى تفضيلات إشعارات الحساب وسجل المحادثات والذكريات والتخصيص. سيبقى حسابك وخطتك ورصيدك.",
+ "Pro 15/day · Max 50/day · Ultra 150/day · +2 credits per search query": "Pro ‏15/يوم · Max ‏50/يوم · Ultra ‏150/يوم · ‎+2 رصيد لكل استعلام بحث",
+ "No saved chats yet — guest chats aren't saved. Sign in free to keep your history.": "لا توجد محادثات محفوظة بعد — محادثات الضيوف لا تُحفظ. سجّل الدخول مجانًا للاحتفاظ بسجلّك.",
+ "No saved chats yet. Start a new chat and it will appear here.": "لا توجد محادثات محفوظة بعد. ابدأ محادثة جديدة وستظهر هنا.",
+ "No archived chats. Archived conversations will appear here.": "لا توجد محادثات مؤرشفة. ستظهر المحادثات المؤرشفة هنا.",
+ "✓ Settings saved on this device": "✓ تم حفظ الإعدادات على هذا الجهاز",
 };

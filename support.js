@@ -91,6 +91,65 @@
         return null;
     }
     window.JEVEXA_SUPPORT_KNOWLEDGE_REPLY = jevexaSupportKnowledgeReply;
+
+    // r120 C-02: honest HTTP failure messages for /api/support/ai. The
+    // status is never discarded and a generic local answer is never
+    // presented as a successful live reply. Strings stay inline
+    // English/Roman-Urdu like the rest of support.js (no dictionary).
+    function jevexaSupportErrorMessage(status, result) {
+        const serverError = typeof result?.error === 'string'
+            ? result.error.trim().slice(0, 300)
+            : (typeof result?.error?.message === 'string' ? result.error.message.trim().slice(0, 300) : '');
+        if (status === 429) {
+            return 'Support AI is busy right now (rate limited). Please wait 60 seconds, then tap Retry question.';
+        }
+        if (status === 400) {
+            return serverError || 'That question could not be sent. Please shorten it (up to 1,200 characters) and try again.';
+        }
+        if (status === 413) {
+            return 'That question is too long to send. Please shorten it and try again.';
+        }
+        if (status === 415) {
+            return 'That question could not be sent in this format. Please type it as plain text and try again.';
+        }
+        if (status >= 500) {
+            return 'Live support AI is temporarily unavailable. Please try again shortly, or click Talk to Human Agent for help.';
+        }
+        return serverError || 'Live support AI could not answer right now. Please try again, or click Talk to Human Agent for help.';
+    }
+    window.JEVEXA_SUPPORT_ERROR_MESSAGE = jevexaSupportErrorMessage;
+
+    // r120 C-08: tone enum only, read from the same per-user chat
+    // settings the main chat uses (jevexa_<id>_chat_settings). The
+    // free-text aboutUser/responseStyle fields are NEVER sent to this
+    // public endpoint. Guests have no per-user tone (global mirror is
+    // appearance-only), so they send the neutral default.
+    const JEVEXA_SUPPORT_TONES = ['default', 'friendly', 'concise', 'detailed', 'technical', 'professional', 'casual'];
+    function jevexaSupportToneFor(userId) {
+        try {
+            if (!userId) return 'default';
+            const parsed = JSON.parse(localStorage.getItem(`jevexa_${userId}_chat_settings`) || '{}');
+            return JEVEXA_SUPPORT_TONES.includes(parsed?.tone) ? parsed.tone : 'default';
+        } catch (_) { return 'default'; }
+    }
+    window.JEVEXA_SUPPORT_TONE_FOR = jevexaSupportToneFor;
+
+    // r120 C-03: a deterministic reply is a real answer (known facts),
+    // never mislabelled as a failure. Only when the server also sends
+    // a generation reason do we surface that it used built-in guidance.
+    function jevexaSupportGenerationNote(result) {
+        const mode = typeof result?.generation_mode === 'string' ? result.generation_mode : '';
+        const rawReason = typeof result?.generation_reason === 'string'
+            ? result.generation_reason
+            : (typeof result?.reason === 'string' ? result.reason : '');
+        const reason = rawReason.trim().toLowerCase().replace(/[^a-z0-9 _-]/g, '').replace(/[_-]+/g, ' ').slice(0, 80);
+        if (mode === 'deterministic' && reason) {
+            return `Note: answered with built-in support guidance (${reason}).`;
+        }
+        return '';
+    }
+    window.JEVEXA_SUPPORT_GENERATION_NOTE = jevexaSupportGenerationNote;
+
     function initSupportModal() {
         const modal = document.getElementById('supportModal');
     const form = document.getElementById('supportTicketForm');
@@ -398,29 +457,12 @@
         typing.setAttribute('role', 'status');
         let controller = null;
         let timeoutId = null;
-        try {
-            controller = new AbortController();
-            timeoutId = window.setTimeout(() => controller.abort(), 12000);
-            const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', controller.signal);
-            const response = await fetch('/api/support/ai', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message, turnstileToken, history: aiHistory.slice(-6) }),
-                signal: controller.signal
-            });
-            const result = await response.json().catch(() => ({}));
-            typing.remove();
-            const reply = (typeof result?.reply === 'string' && result.reply.trim())
-                ? result.reply.trim()
-                : `I couldn't reach live support AI, so here's a quick local answer:\n\n${generateClientSupportReply(message)}`;
-            addAiMessage(reply);
-            aiHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
-            if (aiHistory.length > 12) aiHistory.splice(0, aiHistory.length - 12);
-        } catch (error) {
-            typing.remove();
-            console.warn('Support AI request failed, serving fallback:', error);
-            const fallback = `I couldn't reach live support AI, so here's a quick local answer:\n\n${generateClientSupportReply(message)}`;
-            const fallbackMessage = addAiMessage(fallback);
+        // r120 C-02: failures get an honest message + Retry and are
+        // NOT recorded in aiHistory as a normal assistant turn (the
+        // retry resubmits the same question, so nothing is duplicated).
+        const showSupportFailure = text => {
+            const failureMessage = addAiMessage(text);
+            failureMessage.classList.add('support-ai-error');
             const retry = document.createElement('button');
             retry.type = 'button';
             retry.className = 'support-retry-btn';
@@ -430,10 +472,60 @@
                 aiInput.value = message;
                 aiForm.requestSubmit();
             });
-            fallbackMessage.appendChild(document.createElement('br'));
-            fallbackMessage.appendChild(retry);
-            aiHistory.push({ role: 'user', content: message }, { role: 'assistant', content: fallback });
+            failureMessage.appendChild(document.createElement('br'));
+            failureMessage.appendChild(retry);
+        };
+        try {
+            controller = new AbortController();
+            timeoutId = window.setTimeout(() => controller.abort(), 12000);
+            const turnstileToken = await window.JEVEXA_REQUEST_TURNSTILE?.('chat', controller.signal);
+            // r120 C-08: tone enum only from main-chat settings.
+            let supportUserId = null;
+            try {
+                const owner = typeof window.JEVEXA_WORKSPACE_OWNER === 'function'
+                    ? window.JEVEXA_WORKSPACE_OWNER() : null;
+                supportUserId = owner && owner !== 'guest' ? owner : null;
+                if (!supportUserId) {
+                    const session = await getSession().catch(() => null);
+                    supportUserId = session?.user?.id || null;
+                }
+            } catch (_) { supportUserId = null; }
+            const response = await fetch('/api/support/ai', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    message,
+                    turnstileToken,
+                    history: aiHistory.slice(-6),
+                    customSettings: { tone: jevexaSupportToneFor(supportUserId) }
+                }),
+                signal: controller.signal
+            });
+            const result = await response.json().catch(() => ({}));
+            typing.remove();
+            if (!response.ok) {
+                showSupportFailure(jevexaSupportErrorMessage(response.status, result));
+                return;
+            }
+            const reply = (typeof result?.reply === 'string' && result.reply.trim())
+                ? result.reply.trim() : '';
+            if (!reply) {
+                showSupportFailure(jevexaSupportErrorMessage(502, result));
+                return;
+            }
+            const generationNote = jevexaSupportGenerationNote(result);
+            const replyMessage = addAiMessage(generationNote ? `${reply}\n\n${generationNote}` : reply);
+            if (typeof result?.generation_mode === 'string') {
+                replyMessage.dataset.generationMode = result.generation_mode;
+            }
+            aiHistory.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
             if (aiHistory.length > 12) aiHistory.splice(0, aiHistory.length - 12);
+        } catch (error) {
+            typing.remove();
+            console.warn('Support AI request failed:', error);
+            showSupportFailure(error?.name === 'AbortError'
+                ? 'Live support AI took too long to answer. Please tap Retry question, or click Talk to Human Agent for help.'
+                : 'Live support AI could not be reached. Please check your connection and tap Retry question, or click Talk to Human Agent for help.');
         } finally {
             if (timeoutId !== null) window.clearTimeout(timeoutId);
             aiBusy = false;

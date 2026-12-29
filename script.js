@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r120-20261230&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r120-20261230&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r121-20261230&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r121-20261230&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r120-20261230';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r121-20261230';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -3301,6 +3301,47 @@ window.JEVEXA_CACHED_PLAN_FOR = function cachedPlanFor(userId) {
         return String(localStorage.getItem('jevexa_persisted_plan') || '').trim().toLowerCase() || null;
     } catch (_) { return null; }
 };
+// r120 S-11: resolve Profile/Settings plan display from Supabase results
+// WITHOUT ever inventing Free. Supabase resolves { data: null, error }
+// on failure (it does not reject), so .error must be read explicitly:
+//   resolved    — a row actually returned a plan (genuine Free included);
+//                 only this state may persist over the cached plan.
+//   unavailable — a query errored/rejected and no source gave a plan.
+//   missing     — queries succeeded but no row/plan exists yet.
+// unavailable/missing never persist, and Manage plan stays visible when
+// the cached plan is a paid one (mirror of the Billing S9 pattern).
+window.JEVEXA_RESOLVE_PROFILE_PLAN = function resolveProfilePlan({ walletResult, profileResult, cachedPlan } = {}) {
+    const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
+    const canon = { starter: 'lite', business: 'max' };
+    const cleanPlan = value => {
+        if (typeof value !== 'string') return null;
+        const clean = value.trim().toLowerCase();
+        return /^[a-z][a-z0-9 _-]{0,24}$/.test(clean) ? clean : null;
+    };
+    const labelFor = plan => labels[plan]
+        || plan.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+    const cached = cleanPlan(cachedPlan);
+    const cachedPaid = Boolean(cached && (canon[cached] || cached) !== 'free');
+    const walletData = walletResult?.data || null;
+    const profileData = profileResult?.data || null;
+    const balance = walletData?.balance ?? profileData?.credits ?? null;
+    const plan = cleanPlan(walletData?.plan) || cleanPlan(profileData?.plan);
+    if (plan) {
+        return {
+            state: 'resolved', plan, label: labelFor(plan), balance,
+            persist: true, showManage: (canon[plan] || plan) !== 'free'
+        };
+    }
+    const failed = Boolean(walletResult?.error || profileResult?.error);
+    return {
+        state: failed ? 'unavailable' : 'missing',
+        plan: null,
+        label: failed ? 'Unavailable' : 'Initializing',
+        balance,
+        persist: false,
+        showManage: cachedPaid
+    };
+};
 function profileEditorHtml(user, { showCancel = false } = {}) {
     const meta = user?.user_metadata || {};
     const language = (() => {
@@ -3481,7 +3522,19 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
                 if (claimRes.ok && claimBody?.unique === true) claimOk = true;
                 else if (claimRes.status === 503 && claimBody?.code === 'username_not_enabled') claimOk = true;
                 else {
-                    showError(claimBody?.error || 'Username could not be saved right now. Please try again.');
+                    // r120 S-04: honest, specific failure — 409 taken and
+                    // 503 unavailable stop the save with a clear reason;
+                    // an object-shaped error never renders as [object …].
+                    const serverError = typeof claimBody?.error === 'string'
+                        ? claimBody.error
+                        : (typeof claimBody?.error?.message === 'string' ? claimBody.error.message : '');
+                    showError(
+                        claimRes.status === 409 || claimBody?.code === 'username_taken'
+                            ? 'That username is already taken. Please choose another.'
+                            : claimRes.status === 503
+                                ? (serverError || 'Username saving is temporarily unavailable. Please try again shortly.')
+                                : (serverError || 'Username could not be saved right now. Please try again.')
+                    );
                     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save profile'; }
                     return;
                 }
@@ -3986,12 +4039,16 @@ function openProfileView(user) {
     const profileUsername = String(user?.user_metadata?.username || '').trim();
     const profileBio = String(user?.user_metadata?.bio || '').trim();
 
+    // r120 S-11: no cached plan means "not known yet", never Free.
+    const cachedPlanRaw = (() => {
+        try { return window.JEVEXA_CACHED_PLAN_FOR(user?.id) || null; } catch (_) { return null; }
+    })();
     const cachedPlanLabel = (() => {
         const planMap = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
-        let cached = 'free';
-        try { cached = window.JEVEXA_CACHED_PLAN_FOR(user?.id) || 'free'; } catch (_) {}
-        return planMap[cached] || 'Free';
+        return cachedPlanRaw ? (planMap[cachedPlanRaw] || cachedPlanRaw) : null;
     })();
+    const cachedPlanPaid = Boolean(cachedPlanRaw
+        && ({ starter: 'lite', business: 'max' }[cachedPlanRaw] || cachedPlanRaw) !== 'free');
 
     backdrop.innerHTML = `
         <section class="jvp-card" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
@@ -4005,7 +4062,7 @@ function openProfileView(user) {
                     <p class="jvp-name">${escapeHtml(name)}</p>
                     <p class="jvp-email">${escapeHtml(email)}${profileUsername ? ' · @' + escapeHtml(profileUsername) : ''}</p>
                     ${profileBio ? `<p class="jvp-bio">${escapeHtml(profileBio)}</p>` : ''}
-                    <span id="profileTierBadge" class="jvp-badge">${cachedPlanLabel} plan</span>
+                    <span id="profileTierBadge" class="jvp-badge">${cachedPlanLabel ? `${escapeHtml(cachedPlanLabel)} plan` : 'Plan loading…'}</span>
                 </div>
             </div>
             <dl class="jvp-rows">
@@ -4016,7 +4073,7 @@ function openProfileView(user) {
             </dl>
             <div class="jvp-actions">
                 <button id="profileEditButton" type="button" class="jvp-primary">Edit profile</button>
-                <button id="profileManageButton" type="button" class="jvp-secondary" hidden>Manage plan</button>
+                <button id="profileManageButton" type="button" class="jvp-secondary"${cachedPlanPaid ? '' : ' hidden'}>Manage plan</button>
                 <button id="profileLogoutButton" type="button" class="jvp-signout">Sign out</button>
             </div>
         </section>
@@ -4032,27 +4089,39 @@ function openProfileView(user) {
             supabaseClient.from('user_credits').select('balance, plan').eq('user_id', user.id).maybeSingle(),
             supabaseClient.from('profiles').select('plan, credits').eq('id', user.id).maybeSingle()
         ]).then(([ucRes, profRes]) => {
-            const ucData = ucRes.status === 'fulfilled' ? ucRes.value?.data : null;
-            const profData = profRes.status === 'fulfilled' ? profRes.value?.data : null;
-            const balance = ucData?.balance ?? profData?.credits ?? null;
+            // r120 S-11: read .error — a failed query is Unavailable,
+            // never a defaulted/persisted Free over a cached paid plan.
+            const asResult = res => res.status === 'fulfilled'
+                ? (res.value || { data: null, error: null })
+                : { data: null, error: res.reason || new Error('Plan lookup failed') };
+            const resolved = window.JEVEXA_RESOLVE_PROFILE_PLAN({
+                walletResult: asResult(ucRes),
+                profileResult: asResult(profRes),
+                cachedPlan: cachedPlanRaw
+            });
             if (profileCreditsValue?.isConnected) {
-                profileCreditsValue.textContent = balance !== null ? window.JEVEXA_FORMAT_CREDITS(balance) : 'Unavailable';
+                profileCreditsValue.textContent = resolved.balance !== null
+                    ? window.JEVEXA_FORMAT_CREDITS(resolved.balance) : 'Unavailable';
             }
             if (profilePlanValue?.isConnected) {
-                const rawPlan = (ucData?.plan || profData?.plan || 'free').trim().toLowerCase();
-                const planLabels = { free: 'Free', starter: 'Lite', lite: 'Lite', pro: 'Pro', business: 'Max', max: 'Max', ultra: 'Ultra' };
-                const resolvedLabel = planLabels[rawPlan] || (rawPlan ? rawPlan.replace(/[_-]+/g, ' ') : 'Free');
-                profilePlanValue.textContent = resolvedLabel;
-                window.JEVEXA_PERSIST_PLAN(rawPlan, user.id);
+                profilePlanValue.textContent = resolved.label;
+                if (resolved.persist) window.JEVEXA_PERSIST_PLAN(resolved.plan, user.id);
                 const tierBadge = backdrop.querySelector('#profileTierBadge');
-                if (tierBadge) tierBadge.textContent = `${resolvedLabel} plan`;
+                if (tierBadge) {
+                    tierBadge.textContent = resolved.state === 'resolved'
+                        ? `${resolved.label} plan`
+                        : (cachedPlanLabel ? `${cachedPlanLabel} plan` : resolved.label);
+                }
                 const manageButton = backdrop.querySelector('#profileManageButton');
-                if (manageButton && rawPlan !== 'free') manageButton.hidden = false;
+                if (manageButton) manageButton.hidden = !resolved.showManage;
             }
         }).catch(error => {
             console.error('Profile account summary error:', error);
             if (profileCreditsValue?.isConnected) profileCreditsValue.textContent = 'Unavailable';
             if (profilePlanValue?.isConnected) profilePlanValue.textContent = 'Unavailable';
+            // Manage plan (cached paid) is preserved; cache is untouched.
+            const manageButton = backdrop.querySelector('#profileManageButton');
+            if (manageButton) manageButton.hidden = !cachedPlanPaid;
         });
     }
 
@@ -4163,10 +4232,15 @@ window.JEVEXA_APPLY_DISPLAY_PREFS = applyJevexaDisplayPrefs;
 window.JEVEXA_APPEARANCE_STATE = jevexaAppearanceState;
 window.JEVEXA_CONFIRMATIONS_ON = function confirmationsOn() {
     try {
+        // r120 S-10: per-user first, exactly like jevexaAppearanceState's
+        // pick() — the toast gate and the displayed state must agree.
+        // Guests (no current user) fall through to the global mirror.
+        const key = currentUser?.id ? `jevexa_${currentUser.id}_confirmations` : null;
+        const perUser = key ? localStorage.getItem(key) : null;
+        if (perUser !== null && perUser !== undefined) return perUser !== 'false';
         const global = JSON.parse(localStorage.getItem('jevexa_appearance_global') || '{}');
         if (global && global.confirmations !== undefined) return global.confirmations !== false && global.confirmations !== 'false';
-        const key = currentUser?.id ? `jevexa_${currentUser.id}_confirmations` : null;
-        return !key || localStorage.getItem(key) !== 'false';
+        return true;
     } catch (_) { return true; }
 };
 // Chat modal -> Settings sync (theme/density/font/contrast/motion).
@@ -4185,6 +4259,22 @@ window.JEVEXA_SYNC_APPEARANCE_FROM_CHAT = function syncAppearanceFromChat(chat) 
         if (chat.highContrast !== undefined) set('high_contrast', chat.highContrast === true);
         if (chat.reducedMotion !== undefined) set('reduce_motion', chat.reducedMotion === true);
         if (chat.notifyToasts !== undefined) set('confirmations', chat.notifyToasts !== false);
+        if (!key) {
+            // S-10 guest path (r120): no per-user keys exist, so write the
+            // choice into the global mirror BEFORE re-deriving state —
+            // otherwise applyJevexaDisplayPrefs re-reads the old global
+            // value and the guest toggle appears broken.
+            try {
+                const global = JSON.parse(localStorage.getItem('jevexa_appearance_global') || '{}') || {};
+                if (['dark','light','system'].includes(chat.theme)) global.theme = chat.theme;
+                if (chat.density) global.compact = chat.density === 'compact';
+                if (chat.fontSize) global.fontSize = { sm: 'small', md: 'default', lg: 'large', xl: 'xlarge' }[chat.fontSize] || 'default';
+                if (chat.highContrast !== undefined) global.highContrast = chat.highContrast === true;
+                if (chat.reducedMotion !== undefined) global.reduceMotion = chat.reducedMotion === true;
+                if (chat.notifyToasts !== undefined) global.confirmations = chat.notifyToasts !== false;
+                localStorage.setItem('jevexa_appearance_global', JSON.stringify(global));
+            } catch (_) {}
+        }
         applyJevexaDisplayPrefs(currentUser);
         window.dispatchEvent(new Event('jevexa-motion-change'));
     } catch (_) {}
@@ -4293,7 +4383,7 @@ function openSettingsView(user) {
           </nav>
           <div class="settings-nav-footer">
             <span class="settings-nav-avatar" aria-hidden="true">${avatarInnerHtml(user)}</span>
-            <span class="settings-nav-user"><strong id="settingsNavName">${escapeHtml(name)}</strong><small id="settingsNavPlan">${escapeHtml((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { return labels[window.JEVEXA_CACHED_PLAN_FOR(user.id) || 'free'] || 'Free'; } catch (_) { return 'Free'; } })())} plan</small></span>
+            <span class="settings-nav-user"><strong id="settingsNavName">${escapeHtml(name)}</strong><small id="settingsNavPlan">${escapeHtml((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { const cached = window.JEVEXA_CACHED_PLAN_FOR(user.id); return cached ? `${labels[cached] || cached} plan` : 'Plan loading…'; } catch (_) { return 'Plan loading…'; } })())}</small></span>
           </div>
         </aside>
         <main>
@@ -4468,7 +4558,7 @@ function openSettingsView(user) {
           ${card('Profile information','DP, name and profile details shown on your JEVEXA account.', profileEditorHtml(user))}
           ${card('Account status','Your account identity and session.',`
             <div class="settings-info-row"><span>Account</span><strong id="settingsSessionStatus">Checking session…</strong></div>
-            <div class="settings-info-row"><span>Current plan</span><span class="settings-plan-badge" id="settingsAccountPlan">${escape((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { return labels[window.JEVEXA_CACHED_PLAN_FOR(user.id) || 'free'] || 'Free'; } catch (_) { return 'Free'; } })())}</span></div>
+            <div class="settings-info-row"><span>Current plan</span><span class="settings-plan-badge" id="settingsAccountPlan">${escape((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { const cached = window.JEVEXA_CACHED_PLAN_FOR(user.id); return cached ? (labels[cached] || cached) : 'Loading…'; } catch (_) { return 'Loading…'; } })())}</span></div>
             <div class="settings-info-row"><span>Member since</span><strong>${escape(user.created_at ? window.JEVEXA_TIME.formatDate(user.created_at) : '—')}</strong></div>
             ${action('Log out of this device','logout',true)}`)}`;
         supabaseClient?.auth?.getSession?.().then(({ data }) => {
@@ -4488,15 +4578,31 @@ function openSettingsView(user) {
             if (navAvatar) navAvatar.innerHTML = avatarInnerHtml(updatedUser);
           }
         });
-        readCreditWallet(user.id).then(({ data }) => {
+        // r120 S-11 (Settings Account, same family as Profile): an
+        // error/no-row wallet is Unavailable/Initializing — the cached
+        // plan is never overwritten with a defaulted Free.
+        readCreditWallet(user.id).then(result => {
           const node = content.querySelector('#settingsAccountPlan');
-          if (!node || !data?.plan) return;
-          const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' };
-          node.textContent = labels[String(data.plan).trim().toLowerCase()] || 'Free';
+          if (!node) return;
+          let cachedPlan = null;
+          try { cachedPlan = window.JEVEXA_CACHED_PLAN_FOR(user.id); } catch (_) {}
+          const resolved = window.JEVEXA_RESOLVE_PROFILE_PLAN({
+            walletResult: result || { data: null, error: null },
+            profileResult: null,
+            cachedPlan
+          });
+          node.textContent = resolved.label;
           const navPlan = panel.querySelector('#settingsNavPlan');
-          if (navPlan) navPlan.textContent = `${node.textContent} plan`;
-          window.JEVEXA_PERSIST_PLAN(String(data.plan).trim().toLowerCase(), user.id);
-        }).catch(() => {});
+          if (navPlan) {
+            navPlan.textContent = resolved.state === 'resolved'
+              ? `${resolved.label} plan`
+              : (cachedPlan ? navPlan.textContent : resolved.label);
+          }
+          if (resolved.persist) window.JEVEXA_PERSIST_PLAN(resolved.plan, user.id);
+        }).catch(() => {
+          const node = content.querySelector('#settingsAccountPlan');
+          if (node) node.textContent = 'Unavailable';
+        });
       } else if (section === 'personalization') {
         const chatCustom = (() => {
           try {
@@ -4698,7 +4804,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r120-20261230</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r121-20261230</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -8042,14 +8148,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r120-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r120-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r120-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r120-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r120-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r120-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r120-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r120-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

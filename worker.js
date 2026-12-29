@@ -5764,7 +5764,9 @@ async function handleCreditQuote(request, env) {
   if (!/^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "")) {
     return json({ error: "Please sign in before using AI chat." }, 401);
   }
-  if (request.headers.get("CF-Connecting-IP") && !allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP"), 60_000, 60)) {
+  // C12: per-operation pre-auth bucket — quote traffic must not consume
+  // the chat/guest IP allowance (shared-NAT cross-throttling).
+  if (request.headers.get("CF-Connecting-IP") && !allowWindowRateLimit(guestRequests, `quote_ip:${request.headers.get("CF-Connecting-IP")}`, 60_000, 60)) {
     return json({ error: "Too many chat requests. Please wait a minute and try again.", code: "rate_limited" }, 429);
   }
   // Authenticate before buffering the (up to 32 MiB) body: a fake Bearer
@@ -5981,7 +5983,8 @@ async function handleChat(request, env, ctx) {
   if (!/^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "")) {
     return json({ error: "Please sign in before using AI chat." }, 401);
   }
-  if (request.headers.get("CF-Connecting-IP") && !allowWindowRateLimit(guestRequests, request.headers.get("CF-Connecting-IP"), 60_000, 60)) {
+  // C12: per-operation pre-auth bucket (see quote_ip above).
+  if (request.headers.get("CF-Connecting-IP") && !allowWindowRateLimit(guestRequests, `chat_ip:${request.headers.get("CF-Connecting-IP")}`, 60_000, 60)) {
     return json({ error: "Too many chat requests. Please wait a minute and try again.", code: "rate_limited" }, 429);
   }
   // Authenticate before buffering the (up to 32 MiB) body: a fake Bearer
@@ -8243,6 +8246,20 @@ async function handleGuestStatus(request, env) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return methodNotAllowed("GET, HEAD, OPTIONS");
   }
+  // Phase-2 security sweep: status was unmetered — every call hit the
+  // Supabase guest-limit RPC. Bound it per IP; HEAD never needs the RPC.
+  if (request.method === "HEAD") {
+    return new Response(null, { status: 200, headers: JSON_HEADERS });
+  }
+  const guestStatusIp = request.headers.get("CF-Connecting-IP");
+  if (!guestStatusIp) {
+    const res = json({ error: "Guest status unavailable." }, 503);
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
+  if (!await allowEdgeRateLimit(env, "guest_status", guestStatusIp, 60_000, 60, guestRequests)) {
+    return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
+  }
   const counts = await guestAllowance(request, env, "status");
   if (counts.error) return counts.error;
   const toolState = (used) => ({
@@ -8309,8 +8326,10 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
   }
 
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  if (!allowWindowRateLimit(guestRequests, ip, 60_000, 20)
-      || !await allowEdgeRateLimit(env, "guest_chat", ip, 60_000, 20, guestRequests)) {
+  // C12: durable guest_chat bucket only (same as non-stream path). The old
+  // extra raw-IP memory check shared one array with chat/quote pre-auth
+  // traffic, so 20 chat/quote hits blocked guest streaming.
+  if (!await allowEdgeRateLimit(env, "guest_chat", ip, 60_000, 20, guestRequests)) {
     return json({ error: "Too many guest requests. Please wait a minute and try again." }, 429);
   }
 
@@ -13456,7 +13475,8 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   "newsletter", "contact", "support_ticket", "support_ai", "activation",
   "auth_turnstile", "auth_bootstrap", "guest_chat", "guest_content",
   "webhook_inbound", "webhook_inbound_ip", "webhook_test", "admin", "admin_mfa",
-  "chat_burst", "quote_user", "analytics_fetch_url", "crm_score"
+  "chat_burst", "quote_user", "analytics_fetch_url", "crm_score",
+  "chat_feedback_ip", "chat_feedback_user", "chat_feedback_anon"
 ]);
 function rateBucketFailsClosed(bucket) {
   return FAIL_CLOSED_RATE_BUCKETS.has(bucket) || String(bucket).startsWith("metered_");
@@ -15198,24 +15218,12 @@ async function handleChatSessions(request, env) {
 
 const chatFeedbackRequests = new Map();
 
-function allowChatFeedbackRequest(request, userId) {
-  const key = userId || request.headers.get("CF-Connecting-IP") || "anon";
-  const now = Date.now();
-  const timestamps = (chatFeedbackRequests.get(key) || []).filter(t => now - t < 60_000);
-  if (timestamps.length >= 30) {
-    chatFeedbackRequests.set(key, timestamps);
-    return false;
-  }
-  timestamps.push(now);
-  chatFeedbackRequests.set(key, timestamps);
-  if (chatFeedbackRequests.size > 1000) {
-    for (const [k, vals] of chatFeedbackRequests) {
-      if (!vals.some(t => now - t < 60_000)) chatFeedbackRequests.delete(k);
-    }
-  }
-  return true;
-}
-
+// C8 (Phase 2): feedback is a legitimate guest+auth flow, but a present
+// Authorization header must verify — an invalid/expired token is rejected
+// (401), never silently downgraded to anonymous. Rate limiting is durable
+// (allowEdgeRateLimit) instead of per-isolate: an IP bucket first (bounds
+// fake-Bearer auth-call floods), then a per-identity bucket. Nominal
+// limits unchanged: 30/min per identity.
 async function handleChatFeedback(request, env, ctx) {
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -15224,25 +15232,56 @@ async function handleChatFeedback(request, env, ctx) {
 
   const parsed = await readRequestJson(request, 4096);
   if (parsed.error) return json({ error: parsed.error }, parsed.status || 400);
-  const rating = parsed.body?.rating;
+  const body = parsed.body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ error: "Invalid feedback payload." }, 400);
+  }
+  const rating = body.rating;
   if (rating !== "up" && rating !== "down" && rating !== "clear") {
     return json({ error: "Invalid feedback rating." }, 400);
   }
-  const tier = typeof parsed.body?.tier === "string" && Object.hasOwn(CHAT_TIERS, parsed.body.tier) ? parsed.body.tier : "lite";
-  const messageIndex = Number.isInteger(parsed.body?.messageIndex) && parsed.body.messageIndex >= 0 && parsed.body.messageIndex <= 500
-    ? parsed.body.messageIndex
-    : 0;
+  // Strict validation: invalid values are rejected, not silently coerced.
+  if (body.tier !== undefined && !(typeof body.tier === "string" && Object.hasOwn(CHAT_TIERS, body.tier))) {
+    return json({ error: "Invalid feedback tier." }, 400);
+  }
+  const tier = body.tier || "lite";
+  if (body.messageIndex !== undefined
+      && !(Number.isInteger(body.messageIndex) && body.messageIndex >= 0 && body.messageIndex <= 500)) {
+    return json({ error: "Invalid feedback message index." }, 400);
+  }
+  const messageIndex = body.messageIndex ?? 0;
 
-  let userId = null;
-  if (/^Bearer\s+\S+/i.test(request.headers.get("Authorization") || "")) {
-    try {
-      const cfg = getSupabaseConfig(env);
-      const user = await getAuthenticatedUser(request, cfg);
-      if (user?.id) userId = user.id;
-    } catch { /* feedback remains non-blocking */ }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (!await allowEdgeRateLimit(env, "chat_feedback_ip", ip, 60_000, 60, chatFeedbackRequests)) {
+    return json({ error: "Too many feedback requests. Please slow down." }, 429);
   }
 
-  if (!allowChatFeedbackRequest(request, userId)) {
+  let userId = null;
+  const authorization = request.headers.get("Authorization");
+  if (authorization) {
+    if (!/^Bearer\s+\S+/i.test(authorization)) {
+      return json({ error: "Invalid authorization." }, 401);
+    }
+    let cfg;
+    try {
+      cfg = getSupabaseConfig(env);
+    } catch {
+      return json({ error: "Feedback service is not configured." }, 503);
+    }
+    let user = null;
+    try {
+      user = await getAuthenticatedUser(request, cfg);
+    } catch {
+      return json({ error: "Could not verify your session. Please retry." }, 503);
+    }
+    if (!user?.id) {
+      return json({ error: "Session expired. Please sign in again." }, 401);
+    }
+    userId = user.id;
+  }
+
+  const identityBucket = userId ? "chat_feedback_user" : "chat_feedback_anon";
+  if (!await allowEdgeRateLimit(env, identityBucket, userId || ip, 60_000, 30, chatFeedbackRequests)) {
     return json({ error: "Too many feedback requests. Please slow down." }, 429);
   }
 
@@ -15346,7 +15385,8 @@ const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-x439Q8mfcMpdUyEyDBm3ARwicuYtM+AvgNrXK3guq24=",
     "sha256-Iix+793FWLnJUDImdW6XLT3NujXsu/heY6Qdr2cLB+g=", // script.js settings style.textContent r107 (matches _headers)
     "sha256-PkXliAvbTlnJFNT2zHQUBnavPo/4Zl9xS3en9PfbNB8=", // nav-auth.js appearance style r107 (matches _headers)
-    "sha256-sbgQcUCIPfz08LoMUYhr1aDPs9zfSKckqbmgB3Fz3yc=" // i18n.js inline style r108 (matches _headers)
+    "sha256-sbgQcUCIPfz08LoMUYhr1aDPs9zfSKckqbmgB3Fz3yc=", // i18n.js inline style r108 (matches _headers)
+    "sha256-3oY53HyNdYLQebNFspVAY8Z0HaE92v8/Cx7ITbhG71I=" // script.js settings style.textContent r114 Phase-2 (matches _headers)
   ].map(h => `'${h}'`));
 
 const cspReportRequests = new Map();
@@ -15408,7 +15448,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-asUSGj6uoVq1FZmRW9BaK7kLSYMRueb+GmCky2hlqEc=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-asUSGj6uoVq1FZmRW9BaK7kLSYMRueb+GmCky2hlqEc=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -17146,5 +17186,6 @@ export {
   openRouterFreeOnlyForPlan,
   envFlag,
   generateContextualSupportResponse,
-  getAnnualPackagePrice
+  getAnnualPackagePrice,
+  handleChatFeedback
 };

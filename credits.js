@@ -2974,6 +2974,36 @@
         return clean;
     }
 
+    // r124: language truth must not depend on the i18n engine having
+    // loaded. On tool routes the i18n script was stripped with the
+    // pricing section, so window.JEVEXA_I18N never existed in chat and
+    // every adoption/persist guard silently no-opped (stored Roman
+    // Urdu site-wide, Auto displayed, explicit Auto never cleared).
+    // These helpers read/write the same device keys directly.
+    const LANGUAGE_CODES = ['auto','en','roman_urdu','urdu','hindi','es','fr','de','ar'];
+    function storedLanguageChoice() {
+        try {
+            const main = localStorage.getItem('jevexa_language');
+            if (LANGUAGE_CODES.includes(main)) return main;
+            const guest = localStorage.getItem('jevexa_language_guest');
+            if (LANGUAGE_CODES.includes(guest)) return guest;
+        } catch (_) {}
+        return null;
+    }
+    function persistLanguageChoice(code) {
+        const value = LANGUAGE_CODES.includes(code) ? code : 'auto';
+        try {
+            localStorage.setItem('jevexa_language', value);
+            localStorage.setItem('jevexa_language_guest', value);
+            localStorage.setItem('jevexa_language_updated_at', String(Date.now()));
+        } catch (_) {}
+        if (window.JEVEXA_I18N) void window.JEVEXA_I18N.setLanguage(value, { userChoice: true });
+    }
+    function adoptStoredLanguage() {
+        const stored = window.JEVEXA_I18N ? window.JEVEXA_I18N.getPreference() : storedLanguageChoice();
+        if (stored && LANGUAGE_CODES.includes(stored)) chatCustomSettings.language = stored;
+    }
+
     function loadCustomSettings(userId) {
         // r107: account copy (user_metadata.personalization) fills/merges
         // into the local working copy so a new device restores preferences.
@@ -3018,9 +3048,11 @@
         // persisted choice. Only a confirmed signed-in user
         // (window.currentUser matches) owns the language; otherwise the
         // i18n preference is the single truth for guest + interface.
-        if (window.JEVEXA_I18N && (!userId || window.currentUser?.id !== userId
+        if (!window.JEVEXA_I18N) {
+            adoptStoredLanguage();
+        } else if (!userId || window.currentUser?.id !== userId
             || window.JEVEXA_I18N.getChoiceUpdatedAt() > 0
-            || (window.JEVEXA_I18N.getPreference() !== 'auto' && (!chatCustomSettings.language || chatCustomSettings.language === 'auto')))) {
+            || (window.JEVEXA_I18N.getPreference() !== 'auto' && (!chatCustomSettings.language || chatCustomSettings.language === 'auto'))) {
             chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
         }
         applyCustomSettingsToUI();
@@ -3817,9 +3849,11 @@
             // r120: re-adopt the persisted interface language on open so
             // a stale-uid boot can never show Auto while the site is
             // already in the guest's chosen language.
-            if (window.JEVEXA_I18N && (!historyUserId || window.currentUser?.id !== historyUserId
+            if (!window.JEVEXA_I18N) {
+                adoptStoredLanguage();
+            } else if (!historyUserId || window.currentUser?.id !== historyUserId
                 || window.JEVEXA_I18N.getChoiceUpdatedAt() > 0
-                || (window.JEVEXA_I18N.getPreference() !== 'auto' && (!chatCustomSettings.language || chatCustomSettings.language === 'auto')))) {
+                || (window.JEVEXA_I18N.getPreference() !== 'auto' && (!chatCustomSettings.language || chatCustomSettings.language === 'auto'))) {
                 chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
             }
             settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings });
@@ -3926,8 +3960,7 @@
             if (chatCustomSettings.language !== prevLang || sourceEl?.id === 'chatLanguageSelect') {
                 const activeSess = chatSessions.find(item => item.id === activeChatId);
                 if (activeSess) delete activeSess.languageOverride;
-                if (window.JEVEXA_I18N) void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language, { userChoice: true });
-                try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language); } catch (_) {}
+                persistLanguageChoice(chatCustomSettings.language);
             }
             chatCustomSettings.tone = document.getElementById('chatToneSelect')?.value || 'default';
             chatCustomSettings.behavior = document.getElementById('chatBehaviorSelect')?.value || 'standard';
@@ -4240,10 +4273,7 @@
                     chatCustomSettings = { ...chatCustomSettings, ...snapshot };
                     saveCustomSettings(historyUserId);
                     applyCustomSettingsToUI();
-                    if (langChanged && window.JEVEXA_I18N) {
-                        void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language || 'auto', { userChoice: true });
-                        try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language || 'auto'); } catch (_) {}
-                    }
+                    if (langChanged) persistLanguageChoice(chatCustomSettings.language || 'auto');
                 } catch (_) {}
                 settingsSnapshotOnOpen = null;
             }
@@ -8447,7 +8477,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r123-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r124-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

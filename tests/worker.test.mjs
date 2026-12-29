@@ -2156,7 +2156,7 @@ test("mobile navigation keeps Get Started visible and both auth actions in the m
   assert.match(html, /data-auth-action="login">Login<\/a>/);
   assert.match(html, /data-auth-action="signup">Get Started<\/a>/);
   assert.match(html, /aria-controls="navLinks"/);
-  assert.match(html, /class="btn btn-primary btn-magnetic" data-hero-guest-cta/); // Batch C: guest CTA primary
+  assert.match(html, /class="btn btn-primary btn-magnetic" data-hero-primary-cta/); // r117: hero primary CTA (guest tools / workspace)
   assert.match(html, /class="btn btn-secondary btn-hero-explore" data-auth-action="signup"/);
   assert.match(css, /\.nav-cta-group \.btn-nav\s*\{[\s\S]*?display:\s*inline-flex/);
   assert.doesNotMatch(css, /\.nav-cta-group\s*\{\s*display:\s*none/);

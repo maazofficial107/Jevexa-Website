@@ -66,10 +66,15 @@ test("batch C: static pricing fallback in index+pricing matches truth (drift loc
 test("batch C: hero guest CTA is primary, signup secondary, explore kept", () => {
   const index = read("index.html");
   const hero = index.slice(index.indexOf('class="hero-ctas"'), index.indexOf("flagship-preview"));
-  assert.ok(hero.indexOf("Try free — no sign-up") > -1);
-  assert.ok(hero.indexOf("Try free — no sign-up") < hero.indexOf("Sign Up Free — 100 Credits"));
-  assert.match(hero, /href="\/tools\/ai-chatbot"[^>]*data-hero-guest-cta/);
-  assert.match(hero, /Explore Live Tools/);
+  // r117 supersedes the old hero: primary tries the 6 guest tools,
+  // secondary opens the chatbot, duplicate explore link removed.
+  assert.ok(hero.indexOf("Try 6 Free Tools — No Sign-up") > -1);
+  assert.ok(hero.indexOf("Try 6 Free Tools — No Sign-up") < hero.indexOf("Open AI Chatbot"));
+  assert.ok(hero.indexOf("Open AI Chatbot") < hero.indexOf("Sign Up Free — 100 Credits"));
+  assert.match(hero, /href="#features"[^>]*data-hero-primary-cta/);
+  assert.match(hero, /href="\/tools\/ai-chatbot"[^>]*data-hero-chatbot-cta/);
+  assert.doesNotMatch(hero, /Explore Live Tools/);
+  assert.doesNotMatch(hero, /Try free — no sign-up/);
 });
 
 test("batch C: aria label-in-name + locked web search state", () => {

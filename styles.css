@@ -831,6 +831,12 @@ section { padding: 100px 0; position: relative; }
 .jevexa-authenticated-pending .credits-badge {
     display: inline-flex !important;
 }
+/* r117: while a stored session hydrates, keep the guest hero label
+   ("No Sign-up") from flashing at a signed-in user; layout space is
+   preserved and syncAuthNavigation removes the pending class. */
+.jevexa-authenticated-pending [data-hero-primary-cta] {
+    visibility: hidden;
+}
 
 /* Pricing */
 .pricing-toggle {

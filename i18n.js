@@ -23,6 +23,8 @@
     ar: { label: "Arabic", native: "العربية", dir: "rtl", htmlLang: "ar", intl: "ar-EG", file: "i18n-ar", font: "Noto+Naskh+Arabic:wght@400;600" }
   };
   var STORAGE_KEY = "jevexa_language";
+  var GUEST_KEY = "jevexa_language_guest";
+  var CHOICE_AT_KEY = "jevexa_language_updated_at";
   var SKIP_SELECTOR = "script,style,code,pre,textarea,[contenteditable],[data-i18n-skip],[data-user-content]," +
     ".chat-messages,.support-ai-messages,.msg-content,.chat-history-list,.chat-code-block";
   var ATTRS = ["placeholder", "aria-label", "title"];
@@ -49,7 +51,7 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r121-20261230";
+    return "r122-20261230";
   })();
 
   function normalize(code) {
@@ -302,6 +304,17 @@
     if (opts.persist !== false) {
       try { localStorage.setItem(STORAGE_KEY, normalized); } catch (e) { /* private mode */ }
     }
+    // r122: an explicit user choice is timestamped and mirrored to the
+    // guest/device key synchronously, whoever is signed in. Reload-time
+    // account-metadata restore compares against this timestamp and can
+    // never clobber a newer explicit choice back to stale Auto (the
+    // live cloud-profile failure: stored Roman Urdu, displayed Auto).
+    if (opts.userChoice) {
+      try {
+        localStorage.setItem(GUEST_KEY, normalized);
+        localStorage.setItem(CHOICE_AT_KEY, String(Date.now()));
+      } catch (e) { /* private mode */ }
+    }
     var resolved = normalized === "auto" ? resolveAuto() : normalized;
     return loadDictionary(resolved).then(function (d) {
       if (seq !== requestSeq) {
@@ -361,6 +374,9 @@
     normalize: normalize,
     setLanguage: setLanguage,
     getPreference: function () { return preference; },
+    getChoiceUpdatedAt: function () {
+      try { return Number(localStorage.getItem(CHOICE_AT_KEY)) || 0; } catch (e) { return 0; }
+    },
     getLanguage: function () { return active; },
     getDirection: function () { return REGISTRY[active].dir; },
     t: t,
@@ -385,11 +401,17 @@
     // Auto choice in chat writes BOTH keys to auto, so a non-auto guest
     // key can only be a newer guest choice the main key failed to keep
     // (dictionary-failure rollback / sign-out writing auto).
-    var legacyGuest = localStorage.getItem("jevexa_language_guest");
+    var legacyGuest = localStorage.getItem(GUEST_KEY);
     var legacyNorm = legacyGuest ? normalize(legacyGuest) : null;
     if (legacyNorm && (!saved || (normalize(saved) === "auto" && legacyNorm !== "auto"))) {
       saved = legacyNorm;
       localStorage.setItem(STORAGE_KEY, saved);
+    } else if (saved && normalize(saved) && normalize(saved) !== "auto"
+        && legacyNorm !== normalize(saved)) {
+      // Stored vs displayed consistency: a non-auto main preference is
+      // an explicit device choice; mirror it so sign-out restore and
+      // guest surfaces can never resurrect a stale Auto guest key.
+      localStorage.setItem(GUEST_KEY, normalize(saved));
     }
   } catch (e) { /* ignore */ }
   setLanguage(saved || "auto", { persist: false });

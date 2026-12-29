@@ -135,7 +135,6 @@ function loadTurnstileOnce({ reload = false } = {}) {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
-            if (deadlineTimer !== null) clearTimeout(deadlineTimer);
             script.remove();
             logTurnstileDiagnostic('script-load', `${reason} attempt=${attempt}`);
             reject(turnstileLoadError('script-load'));
@@ -420,6 +419,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            if (deadlineTimer !== null) { clearTimeout(deadlineTimer); deadlineTimer = null; }
             signal?.removeEventListener('abort', cancel);
             if (state.activeCallbacks === callbacks) state.activeCallbacks = null;
             hideInteractive();
@@ -541,7 +541,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
                 // refreshes without a token terminal-fail honestly.
                 visibleRefreshCount += 1;
                 if (visibleRefreshCount <= 2) return true;
-                return fail('Security check could not verify this browser. Sign in free to continue, or press Retry. Your message was not sent and no guest try was used.', widgetCode, 'token');
+                return fail('Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.', widgetCode, 'token');
             }
             // First failure on an explicit send: present the visible
             // completable check instead of retrying invisibly. If the
@@ -584,7 +584,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         state.activeCallbacks = callbacks;
         if (!silentPrewarm) {
             deadlineTimer = setTimeout(() => {
-                fail('Security check could not verify this browser in time. Sign in free to continue, or press Retry. Your message was not sent and no guest try was used.', 'explicit-deadline', 'token');
+                fail('Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.', 'explicit-deadline', 'token');
             }, TURNSTILE_EXPLICIT_DEADLINE_MS);
         }
 

@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r116-20261229&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r116-20261229&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r117-20261229&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r117-20261229&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r116-20261229';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r117-20261229';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -3825,7 +3825,20 @@ function ensureAccountOverlay() {
     return backdrop;
 }
 
-async function openPolarBillingPortal() {
+// r117: portal open with an optional safe upgrade fallback. Only the
+// server's explicit no_polar_subscription code (manual/test paid plan,
+// no Polar customer) may route to checkout — a genuine portal outage
+// must never push an existing subscriber toward a duplicate checkout
+// (the server 409 guard remains the backstop). A lower requested plan
+// is never auto-checked-out: paying would downgrade the account
+// immediately, so that direction goes to support instead.
+const JEVEXA_PLAN_RANK = Object.freeze({ free: 0, lite: 1, pro: 2, max: 3, ultra: 4 });
+function jevexaCanonPlan(raw) {
+    const key = String(raw || '').trim().toLowerCase();
+    const mapped = { starter: 'lite', business: 'max' }[key] || key;
+    return Object.hasOwn(JEVEXA_PLAN_RANK, mapped) ? mapped : null;
+}
+async function openPolarBillingPortal(options = {}) {
     try {
         const session = await supabaseClient?.auth?.getSession?.();
         const token = session?.data?.session?.access_token;
@@ -3846,7 +3859,22 @@ async function openPolarBillingPortal() {
                 return;
             }
         }
-        showToast(data?.error || 'Subscription portal is unavailable for this account yet. Email support@jevexaai.com.');
+        if (data?.code === 'no_polar_subscription') {
+            const fallbackPlan = jevexaCanonPlan(options.fallbackPlan);
+            const currentPlan = jevexaCanonPlan(options.currentPlan);
+            if (fallbackPlan && fallbackPlan !== 'free') {
+                if (currentPlan && JEVEXA_PLAN_RANK[fallbackPlan] < JEVEXA_PLAN_RANK[currentPlan]) {
+                    showToast('Your current plan is higher than the selected plan. To move to a lower plan, contact support@jevexaai.com so your credits are handled safely.');
+                    return;
+                }
+                const cycle = options.cycle === 'annual' || options.cycle === 'yearly' ? 'annual' : 'monthly';
+                window.location.assign(`/checkout?plan=${encodeURIComponent(fallbackPlan)}&cycle=${cycle}`);
+                return;
+            }
+            showToast(data?.error || 'No Polar billing account exists for this account yet, so there is no billing portal to open.');
+            return;
+        }
+        showToast(data?.error || 'Billing portal is unavailable right now. Please try again later or contact support@jevexaai.com.');
     } catch {
         showToast('Could not open the subscription portal. Please retry or email support@jevexaai.com.');
     }
@@ -4655,7 +4683,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r116-20261229</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r117-20261229</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -5339,6 +5367,22 @@ function syncAuthNavigation(user) {
     const creditsBadge = document.getElementById('creditsBadge');
     const creditsCount = document.getElementById('creditsCount');
     if (creditsBadge) creditsBadge.style.display = signedIn ? 'inline-flex' : 'none';
+    // r117 hero primary CTA follows the same auth state as the header:
+    // guests try the 6 guest-open tools, signed-in users open their
+    // workspace (the #features tool directory). "No Sign-up" wording
+    // must never show to a signed-in user. The i18n observer translates
+    // the swapped English source label like any other dynamic text.
+    const heroPrimaryCta = document.querySelector('[data-hero-primary-cta]');
+    if (heroPrimaryCta) {
+        heroPrimaryCta.setAttribute('href', '#features');
+        const heroPrimaryLabel = heroPrimaryCta.querySelector('[data-hero-primary-label]');
+        if (heroPrimaryLabel) {
+            // English source text only: the i18n observer translates it
+            // (pre-translating here would poison its source tracking and
+            // break later language switches).
+            heroPrimaryLabel.textContent = signedIn ? 'Open Your Workspace' : 'Try 6 Free Tools — No Sign-up';
+        }
+    }
     if (creditsCount && !signedIn) creditsCount.textContent = '—';
     const chatSignInPrompt = document.getElementById('chatSignInPrompt');
     if (chatSignInPrompt) chatSignInPrompt.hidden = signedIn;
@@ -7084,14 +7128,21 @@ const JEVEXA_PLANS = {
                 if (signedIn && current && current !== 'free' && cardPlan === current) {
                     button.textContent = 'Current plan';
                     button.setAttribute('aria-disabled', 'true');
+                    button.setAttribute('href', '#');
                     button.dataset.currentPlanCta = 'current';
                 } else if (signedIn && current && current !== 'free') {
                     button.textContent = `Switch to ${plan.name} in billing portal`;
                     button.removeAttribute('aria-disabled');
+                    // r117: click opens the portal (or safe upgrade
+                    // checkout when no Polar account exists) — the
+                    // hover href must not promise /checkout directly.
+                    button.setAttribute('href', '#');
+                    button.setAttribute('aria-label', `Switch to ${plan.name} in billing portal`);
                     button.dataset.currentPlanCta = 'switch';
                 } else {
                     button.textContent = `Upgrade to ${plan.name}`;
                     button.removeAttribute('aria-disabled');
+                    button.setAttribute('href', `/checkout?plan=${encodeURIComponent(cardPlan)}&cycle=monthly`);
                     delete button.dataset.currentPlanCta;
                 }
             });
@@ -7157,7 +7208,11 @@ const JEVEXA_PLANS = {
                 return;
             }
             if (planButton.dataset.currentPlanCta === 'switch') {
-                if (typeof openPolarBillingPortal === 'function') await openPolarBillingPortal();
+                const normalizedPlan = planButton.dataset.plan === 'starter' ? 'lite' : (planButton.dataset.plan === 'business' ? 'max' : planButton.dataset.plan);
+                const cycle = document.getElementById('billingToggle')?.checked ? 'annual' : 'monthly';
+                const cachedPlan = window.JEVEXA_CACHED_PLAN_FOR?.(currentUser?.id) || null;
+                const currentHomepagePlan = cachedPlan === 'starter' ? 'lite' : (cachedPlan === 'business' ? 'max' : cachedPlan);
+                if (typeof openPolarBillingPortal === 'function') await openPolarBillingPortal({ fallbackPlan: normalizedPlan, cycle, currentPlan: currentHomepagePlan });
                 else toast('Open Settings → Billing & Credits to switch plans in the billing portal.');
                 return;
             }
@@ -7921,14 +7976,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r116-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r117-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

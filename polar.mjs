@@ -208,7 +208,11 @@ async function api(env, path, body) {
       "Polar-Version": VERSION, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined
   });
-  if (!res.ok) throw new Error("Polar API unavailable (" + res.status + ")");
+  if (!res.ok) {
+    const error = new Error("Polar API unavailable (" + res.status + ")");
+    error.status = res.status;
+    throw error;
+  }
   return res.json();
 }
 
@@ -549,9 +553,17 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
     return res;
   }
   const unavailable = () => json({ok:false, code:"checkout_unavailable", error:"Checkout unavailable. Please try again later or contact support@jevexaai.com."}, 503);
+  // r117: portal failures must never claim checkout is unavailable —
+  // checkout was never attempted. A manual/test paid plan with no Polar
+  // customer behind it gets its own code so the frontend can offer the
+  // safe upgrade checkout instead of stranding the user.
+  const portalUnavailable = () => json({ok:false, code:"portal_unavailable",
+    error:"Billing portal is unavailable right now. Please try again later or contact support@jevexaai.com."}, 503);
+  const noPolarSubscription = () => json({ok:false, code:"no_polar_subscription",
+    error:"No Polar billing account exists for this account yet, so there is no billing portal to open."}, 404);
   // The checkout switch must never strand a paid order or stop renewals.
   if (webhook ? !env?.POLAR_WEBHOOK_SECRET?.trim() : (!status && !alertsEndpoint && !portal && !polarEnabled(env))) return unavailable();
-  if (portal && (!env?.POLAR_ACCESS_TOKEN?.trim() || env?.JEVEXA_ENVIRONMENT !== "production")) return unavailable();
+  if (portal && (!env?.POLAR_ACCESS_TOKEN?.trim() || env?.JEVEXA_ENVIRONMENT !== "production")) return portalUnavailable();
   // Set only after signature verification (webhook) or auth (checkout), so
   // the outer catch can alert the operator about a stranded paid order
   // without ever alerting on unverified requests.
@@ -882,14 +894,32 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
     const user = await auth(request, cfg);
     if (!user?.email || !UUID.test(user.id)) return json({error:"Sign in to continue."}, 401);
     if (portal) {
-      const session = await api(env, "customer-sessions/", {
-        external_customer_id: user.id
-      });
+      let session;
+      try {
+        session = await api(env, "customer-sessions/", {
+          external_customer_id: user.id
+        });
+      } catch (error) {
+        // Polar has no customer for this external id (manual/test paid
+        // plan, never bought through Polar): distinguish that from a
+        // genuine outage, but only after confirming no live Polar
+        // subscription exists — an existing subscriber must never be
+        // routed into a duplicate checkout.
+        if (error?.status === 404 || error?.status === 422) {
+          const current = await lookupCurrentSubscription(env, user.id).catch((lookupError) => {
+            if (lookupError?.status === 404) return null;
+            throw lookupError;
+          }).catch(() => undefined);
+          if (current === null) return noPolarSubscription();
+        }
+        return portalUnavailable();
+      }
       const portalUrl = session?.customer_portal_url;
-      if (typeof portalUrl !== "string") return unavailable();
-      const target = new URL(portalUrl);
+      if (typeof portalUrl !== "string") return portalUnavailable();
+      let target;
+      try { target = new URL(portalUrl); } catch { return portalUnavailable(); }
       if (target.protocol !== "https:" || !["polar.sh", "checkout.polar.sh", "portal.polar.sh"].includes(target.host)) {
-        return unavailable();
+        return portalUnavailable();
       }
       return json({ ok: true, provider: "polar", portalUrl: target.href });
     }
@@ -1037,6 +1067,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         });
       } catch { /* Alerting must never mask the unavailable response. */ }
     }
-    return webhook ? json({error:"Delivery could not be processed."}, 503) : unavailable();
+    if (webhook) return json({error:"Delivery could not be processed."}, 503);
+    return portal ? portalUnavailable() : unavailable();
   }
 }

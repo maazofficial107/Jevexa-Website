@@ -468,22 +468,33 @@
     // Open the Polar billing portal for plan changes. Reads the session
     // access token from localStorage (same sb-*-auth-token source as
     // readAuthSessionFromStorage; marketing pages have no Supabase SDK).
-    // Redirects only to an allowlisted https polar.sh host. On failure,
-    // falls back to /checkout?plan=X when a fallback plan is given (the
-    // server 409 there offers the portal again), else shows a message.
+    // Redirects only to an allowlisted https polar.sh host. r117: falls
+    // back to /checkout?plan=X ONLY on the server's explicit
+    // no_polar_subscription code (manual/test paid plan, no Polar
+    // customer) and only for an upgrade direction — a genuine portal
+    // outage or a downgrade never routes to checkout. Else shows the
+    // honest server message.
     async function openPolarPortal(options = {}) {
         if (portalOpening) return false;
         portalOpening = true;
         const fallbackPlan = normalizePlan(options.fallbackPlan);
+        const currentPlan = normalizePlan(options.currentPlan);
         const fallbackCycle = options.cycle === 'annual' ? 'annual' : 'monthly';
-        const fail = (message) => {
-            if (fallbackPlan && fallbackPlan !== 'free') {
-                window.location.assign(`/checkout?plan=${encodeURIComponent(fallbackPlan)}&cycle=${fallbackCycle}`);
-                return false;
-            }
+        const PLAN_RANK = { free: 0, lite: 1, pro: 2, max: 3, ultra: 4 };
+        const showMessage = (message) => {
             if (typeof window.showToast === 'function') window.showToast(message);
             else window.alert?.(message);
             return false;
+        };
+        const fail = (message, code) => {
+            if (code === 'no_polar_subscription' && fallbackPlan && fallbackPlan !== 'free') {
+                if (currentPlan && PLAN_RANK[fallbackPlan] < PLAN_RANK[currentPlan]) {
+                    return showMessage('Your current plan is higher than the selected plan. To move to a lower plan, contact support@jevexaai.com so your credits are handled safely.');
+                }
+                window.location.assign(`/checkout?plan=${encodeURIComponent(fallbackPlan)}&cycle=${fallbackCycle}`);
+                return false;
+            }
+            return showMessage(message);
         };
         try {
             let sessionInfo = readAuthSessionFromStorage();
@@ -517,7 +528,7 @@
                 window.location.assign(new URL(portalUrl).href);
                 return true;
             }
-            return fail(data?.error || 'Subscription portal is unavailable for this account yet. Email support@jevexaai.com for billing help.');
+            return fail(data?.error || 'Billing portal is unavailable right now. Please try again later or contact support@jevexaai.com.', data?.code);
         } catch (_) {
             return fail('Could not open the subscription portal. Please retry or email support@jevexaai.com.');
         } finally {

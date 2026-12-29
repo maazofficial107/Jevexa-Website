@@ -390,12 +390,19 @@ export async function pruneD1Archive(db, { keepDays = D1_DEFAULT_KEEP_DAYS } = {
   }
   const safeDays = Math.min(Math.max(Number.parseInt(String(keepDays), 10) || D1_DEFAULT_KEEP_DAYS, 7), 365);
   const cutoffDay = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  // S-14 (r120): archive ROWS keep the 90-day retention, but the rotating
+  // session hashes inside telemetry_archive follow the privacy policy's
+  // 2-day purge: null every hash older than yesterday (keeps today +
+  // yesterday, so a day-D hash is gone by D+2). Aggregate counts in the
+  // retained rows are unaffected.
+  const sessionHashCutoffDay = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   try {
     await db.batch([
       db.prepare("DELETE FROM activity_logs WHERE day_utc < ?").bind(cutoffDay),
-      db.prepare("DELETE FROM telemetry_archive WHERE day_utc < ?").bind(cutoffDay)
+      db.prepare("DELETE FROM telemetry_archive WHERE day_utc < ?").bind(cutoffDay),
+      db.prepare("UPDATE telemetry_archive SET session_hash = NULL WHERE session_hash IS NOT NULL AND day_utc < ?").bind(sessionHashCutoffDay)
     ]);
-    return { ok: true, cutoffDay };
+    return { ok: true, cutoffDay, sessionHashCutoffDay };
   } catch (err) {
     const reason = recordFailure(err, "pruneD1Archive");
     return { ok: false, reason };

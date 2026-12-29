@@ -1357,6 +1357,140 @@
         return tomb.clearedBefore > 0 && Number(session.updatedAt || 0) <= tomb.clearedBefore;
     }
 
+    // r120 C-05: consume SERVER tombstones/watermark from sync
+    // responses so a chat/memory deleted on another device is purged
+    // here and can never be re-uploaded by this stale device.
+    // Assumed contract (coordinator reconciles with Specialist B):
+    //   GET /api/chat/sessions -> { ok, sessions, tombstones?:
+    //     { ids: [id | {id, deleted_at}], clearedBefore: ms|ISO } }
+    //   GET /api/memories -> { ok, memories, tombstones?:
+    //     { ids: [id | {id, deleted_at}], clearedBefore: ms|ISO } }
+    // Alternate field spellings are accepted defensively. Absent
+    // tombstones (pre-migration server) degrade to local-only
+    // behaviour exactly as before — nothing is purged on absence.
+    function parseTombstoneTimestamp(value) {
+        if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+            return value < 1e12 ? Math.round(value * 1000) : Math.round(value);
+        }
+        if (typeof value === 'string' && value.trim()) {
+            const numeric = Number(value);
+            if (Number.isFinite(numeric) && numeric > 0) return parseTombstoneTimestamp(numeric);
+            const parsed = Date.parse(value);
+            if (Number.isFinite(parsed) && parsed > 0) return parsed;
+        }
+        return 0;
+    }
+    function parseServerTombstones(data, kind) {
+        const empty = { ids: {}, clearedBefore: 0, present: false };
+        if (!data || typeof data !== 'object') return empty;
+        const idKeys = kind === 'memory'
+            ? ['memoryIds', 'memory_ids', 'deletedMemoryIds']
+            : ['chatIds', 'sessionIds', 'chat_ids', 'session_ids', 'deletedChatIds'];
+        const containers = [data.tombstones, data[kind === 'memory' ? 'memoryTombstones' : 'chatTombstones'], data.tombstone ? [data.tombstone] : null];
+        const lists = [];
+        let clearedBefore = 0;
+        let present = false;
+        const readWatermark = source => {
+            if (!source || typeof source !== 'object') return;
+            for (const key of ['clearedBefore', 'cleared_before', 'clearAllWatermark', 'clear_all_watermark', 'watermark',
+                kind === 'memory' ? 'memoryClearedBefore' : 'chatClearedBefore']) {
+                const at = parseTombstoneTimestamp(source[key]);
+                if (at > clearedBefore) { clearedBefore = at; present = true; }
+            }
+        };
+        readWatermark(data);
+        for (const container of containers) {
+            if (Array.isArray(container)) { lists.push(container); present = true; continue; }
+            if (!container || typeof container !== 'object') continue;
+            present = true;
+            readWatermark(container);
+            if (Array.isArray(container.ids)) lists.push(container.ids);
+            for (const key of idKeys) if (Array.isArray(container[key])) lists.push(container[key]);
+        }
+        for (const key of [...idKeys, 'deletedIds']) {
+            if (Array.isArray(data[key])) { lists.push(data[key]); present = true; }
+        }
+        const ids = {};
+        for (const list of lists) {
+            for (const entry of list.slice(0, 500)) {
+                const id = typeof entry === 'string' ? entry
+                    : (entry?.id || entry?.session_id || entry?.sessionId || entry?.memory_id || entry?.memoryId);
+                if (typeof id !== 'string' || !id.trim()) continue;
+                const at = parseTombstoneTimestamp(
+                    entry?.deleted_at ?? entry?.deletedAt ?? entry?.at) || Date.now();
+                const cleanId = id.trim().slice(0, 128);
+                ids[cleanId] = Math.max(ids[cleanId] || 0, at);
+            }
+        }
+        return { ids, clearedBefore, present };
+    }
+    window.JEVEXA_PARSE_SERVER_TOMBSTONES = parseServerTombstones;
+
+    // Merge server chat tombstones into the local store and purge any
+    // local sessions they cover. Returns the merged tombstone state.
+    function applyServerChatTombstones(userId, data) {
+        const tomb = readTombstones(userId);
+        if (!userId) return tomb;
+        const server = parseServerTombstones(data, 'chat');
+        if (!server.present) return tomb;
+        for (const [id, at] of Object.entries(server.ids)) {
+            tomb.ids[id] = Math.max(tomb.ids[id] || 0, at);
+        }
+        if (server.clearedBefore > tomb.clearedBefore) tomb.clearedBefore = server.clearedBefore;
+        writeTombstones(userId, tomb);
+        if (historyUserId === userId && chatSessions.length) {
+            const before = chatSessions.length;
+            const activeSession = activeChatId ? chatSessions.find(s => s.id === activeChatId) : null;
+            const activePurged = Boolean(activeSession && isChatTombstoned(tomb, activeSession));
+            chatSessions = chatSessions.filter(s => !isChatTombstoned(tomb, s));
+            if (chatSessions.length !== before) {
+                if (activePurged && !sending) {
+                    activeChatId = null;
+                    conversation.length = 0;
+                    messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(m => m.remove());
+                    const welcome = messages?.querySelector('[data-chat-welcome]');
+                    if (welcome) welcome.hidden = false;
+                    const emptyState = document.getElementById('chatEmptyState');
+                    if (emptyState) emptyState.hidden = false;
+                    try { localStorage.removeItem(activeChatKey(userId)); } catch (_) {}
+                }
+                saveChatSessions();
+            }
+        }
+        return tomb;
+    }
+
+    // Merge server memory tombstones locally and purge covered
+    // memories so they leave display AND chat use on this device.
+    function applyServerMemoryTombstones(userId, data) {
+        if (!userId) return readMemoryTombstones(userId);
+        const server = parseServerTombstones(data, 'memory');
+        if (!server.present) return readMemoryTombstones(userId);
+        recordMemoryTombstones(userId, Object.keys(server.ids));
+        const watermarkKey = `jevexa_${userId}_memory_cleared_before`;
+        let watermark = 0;
+        try { watermark = Number(localStorage.getItem(watermarkKey)) || 0; } catch (_) {}
+        if (server.clearedBefore > watermark) {
+            watermark = server.clearedBefore;
+            try { localStorage.setItem(watermarkKey, String(watermark)); } catch (_) {}
+        }
+        const tombIds = readMemoryTombstones(userId);
+        if (historyUserId === userId && userMemories.length) {
+            const before = userMemories.length;
+            userMemories = userMemories.filter(mem => {
+                if (mem?.id != null && tombIds.has(String(mem.id))) return false;
+                if (watermark > 0) {
+                    const at = parseTombstoneTimestamp(
+                        mem?.updatedAt ?? mem?.updated_at ?? mem?.createdAt ?? mem?.created_at);
+                    if (at > 0 && at <= watermark) return false;
+                }
+                return true;
+            });
+            if (userMemories.length !== before) saveMemories(userId);
+        }
+        return tombIds;
+    }
+
     function draftKey(userId, chatId = activeChatId) {
         const bucket = chatId || 'new';
         return userId ? `jevexa_${userId}_chat_draft_${bucket}` : `jevexa_guest_chat_draft_${bucket}`;
@@ -2475,6 +2609,16 @@
                     ? (payload?.all ? '/api/chat/sessions?all=true' : `/api/chat/sessions?id=${encodeURIComponent(payload.id)}`)
                     : '/api/chat/sessions';
                 const remotePayload = method === 'DELETE' ? undefined : sanitizeSessionForRemoteSync(payload);
+                // r120 C-05: deletions carry their tombstone explicitly
+                // so the server can record it (pre-migration servers
+                // ignore the DELETE body; the query string is unchanged).
+                let deleteBody;
+                if (method === 'DELETE') {
+                    const tomb = readTombstones(ownerId);
+                    deleteBody = payload?.all
+                        ? { all: true, clearedBefore: tomb.clearedBefore || Date.now() }
+                        : { id: payload.id, deletedAt: tomb.ids[payload.id] || Date.now() };
+                }
                 const response = await fetch(url, {
                     method,
                     keepalive: Boolean(keepalive),
@@ -2482,8 +2626,10 @@
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${session.access_token}`
                     },
-                    body: method === 'DELETE' ? undefined : JSON.stringify({ session: remotePayload })
+                    body: method === 'DELETE' ? JSON.stringify(deleteBody) : JSON.stringify({ session: remotePayload })
                 });
+                const syncResult = await response.json().catch(() => null);
+                if (syncResult) applyServerChatTombstones(ownerId, syncResult);
                 if (!response.ok) throw new Error('Cloud sync unavailable');
                 return true;
             } catch {
@@ -2509,7 +2655,10 @@
             if (!data?.ok || !Array.isArray(data.sessions)) return;
             if (historyUserId !== userId) return;
 
-            const tomb = readTombstones(userId);
+            // r120 C-05: server tombstones/watermark purge local
+            // copies first; the merge below then cannot resurrect or
+            // re-upload anything deleted on another device.
+            const tomb = applyServerChatTombstones(userId, data);
             chatSessions = chatSessions.filter(s => !isChatTombstoned(tomb, s));
             const byId = new Map(chatSessions.map(s => [s.id, s]));
             const remoteById = new Map();
@@ -3039,7 +3188,12 @@
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (Array.isArray(parsed)) {
-                        userMemories = parsed.filter(m => m && typeof m.content === 'string' && m.content.trim().length > 0);
+                        // r120 C-05: locally tombstoned memories leave
+                        // display/chat use immediately, not just merge.
+                        const localTomb = readMemoryTombstones(userId);
+                        userMemories = parsed.filter(m => m && typeof m.content === 'string'
+                            && m.content.trim().length > 0
+                            && !(m.id != null && localTomb.has(String(m.id))));
                     }
                 }
             } catch (_) {}
@@ -3053,9 +3207,12 @@
                         headers: { 'Authorization': `Bearer ${session.access_token}` }
                     }).then(res => res.json()).then(data => {
                         if (historyUserId !== userId || revision !== memoryRevision) return;
-                        if (data?.ok && Array.isArray(data.memories) && data.memories.length > 0) {
+                        if (data?.ok && Array.isArray(data.memories)) {
+                            // r120 C-05: server tombstones purge local
+                            // memories even when the server list is
+                            // empty (everything was deleted elsewhere).
+                            const memTomb = applyServerMemoryTombstones(userId, data);
                             const existingIds = new Set(userMemories.map(m => m.id));
-                            const memTomb = readMemoryTombstones(userId);
                             let updated = false;
                             data.memories.forEach(serverMem => {
                                 if (memTomb.has(String(serverMem.id))) {
@@ -3229,11 +3386,17 @@
             if (historyUserId !== owner) return;
             const { data: { session } } = await window.supabaseClient.auth.getSession();
             if (historyUserId !== owner || session?.user?.id !== owner || !session.access_token) return;
+            // r120 C-05: DELETE carries its tombstone timestamp;
+            // pre-migration servers ignore the extra field.
+            const requestBody = method === 'DELETE'
+                ? { ...body, deletedAt: Date.now() } : body;
             const response = await fetch('/api/memories', {
                 method,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                body: JSON.stringify(body)
+                body: JSON.stringify(requestBody)
             });
+            const syncResult = await response.json().catch(() => null);
+            if (syncResult) applyServerMemoryTombstones(owner, syncResult);
             if (!response.ok) throw new Error('Memory sync failed');
         }).catch(() => {
             if (historyUserId === owner) setStatus('Memory change saved on this device. Cloud update unconfirmed.');
@@ -3245,8 +3408,10 @@
 
     function getActiveMemoriesList() {
         const limits = getUserPlanMemoryLimits();
+        const memTomb = historyUserId ? readMemoryTombstones(historyUserId) : new Set();
         return userMemories
-            .filter(m => m && m.enabled !== false && typeof m.content === 'string' && m.content.trim())
+            .filter(m => m && m.enabled !== false && typeof m.content === 'string' && m.content.trim()
+                && !(m.id != null && memTomb.has(String(m.id))))
             .slice(0, limits.maxMemories)
             .map(m => m.content.trim());
     }
@@ -8267,7 +8432,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r120-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r121-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

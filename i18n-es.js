@@ -1183,5 +1183,15 @@
  "The response failed. Please retry.": "La respuesta falló. Inténtalo de nuevo.",
  "Your message": "Tu mensaje",
  "Jevexa response": "Respuesta de Jevexa",
- "✓ Chatbot link shared": "✓ Enlace del chatbot compartido"
+ "✓ Chatbot link shared": "✓ Enlace del chatbot compartido",
+ "Appearance saved on this device. Sign in to sync all settings.": "Apariencia guardada en este dispositivo. Inicia sesión para sincronizar todos los ajustes.",
+ "Attachments from the previous chat were removed.": "Se quitaron los adjuntos del chat anterior.",
+ "Clear all saved conversations from this device and your cloud history on all devices? Drafts for these chats are also removed. Memories and settings are kept. This cannot be undone.": "¿Borrar todas las conversaciones guardadas de este dispositivo y de tu historial en la nube en todos los dispositivos? También se eliminarán los borradores de estos chats. Se conservarán los recuerdos y los ajustes. Esto no se puede deshacer.",
+ "Cleared on this device. Cloud deletion is unconfirmed — reconnect and check your history.": "Borrado en este dispositivo. La eliminación en la nube no está confirmada: vuelve a conectarte y revisa tu historial.",
+ "Feedback could not be recorded. Please try again.": "No se pudo registrar tu opinión. Inténtalo de nuevo.",
+ "That username is already taken. Please choose another.": "Ese nombre de usuario ya está en uso. Elige otro.",
+ "Wait for the current reply to finish first.": "Espera a que termine la respuesta actual.",
+ "Your draft is kept — send or clear it before editing.": "Tu borrador se conserva: envíalo o bórralo antes de editar.",
+ "Your draft is kept — send or clear it before regenerating.": "Tu borrador se conserva: envíalo o bórralo antes de regenerar.",
+ "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "Se eliminarán las preferencias de apariencia y pantalla guardadas en este navegador. Se conservarán las preferencias de notificaciones de la cuenta, el historial de chat, los recuerdos y la personalización. Tu cuenta, plan y créditos se mantienen.",
 };

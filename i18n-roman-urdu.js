@@ -1183,5 +1183,15 @@
  "The response failed. Please retry.": "Jawab fail ho gaya. Dobara koshish karein.",
  "Your message": "Aap ka message",
  "Jevexa response": "Jevexa ka jawab",
- "✓ Chatbot link shared": "✓ Chatbot link share ho gaya"
+ "✓ Chatbot link shared": "✓ Chatbot link share ho gaya",
+ "Appearance saved on this device. Sign in to sync all settings.": "Appearance is device par save ho gayi. Tamam settings sync karne ke liye sign in karen.",
+ "Attachments from the previous chat were removed.": "Pichli chat ke attachments hata diye gaye.",
+ "Clear all saved conversations from this device and your cloud history on all devices? Drafts for these chats are also removed. Memories and settings are kept. This cannot be undone.": "Is device aur tamam devices ki cloud history se tamam saved conversations clear karen? In chats ke drafts bhi hata diye jayenge. Memories aur settings mehfooz rahengi. Yeh wapas nahi ho sakta.",
+ "Cleared on this device. Cloud deletion is unconfirmed — reconnect and check your history.": "Is device par clear ho gaya. Cloud deletion ki tasdeeq nahi hui — dobara connect ho kar apni history check karen.",
+ "Feedback could not be recorded. Please try again.": "Feedback record nahi ho saka. Barah-e-karam dobara koshish karen.",
+ "That username is already taken. Please choose another.": "Yeh username pehle se istemal mein hai. Barah-e-karam doosra muntakhib karen.",
+ "Wait for the current reply to finish first.": "Pehle mojooda jawab mukammal hone ka intezar karen.",
+ "Your draft is kept — send or clear it before editing.": "Aap ka draft mehfooz hai — edit se pehle use bhejen ya clear karen.",
+ "Your draft is kept — send or clear it before regenerating.": "Aap ka draft mehfooz hai — dobara banane se pehle use bhejen ya clear karen.",
+ "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "Is browser mein saved appearance aur display preferences hata di jayengi. Account notification preferences, chat history, memories aur personalization mehfooz rahengi. Aap ka account, plan aur credits barqarar rahenge.",
 };

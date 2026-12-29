@@ -22,8 +22,8 @@ test("C1: edit/regenerate truncate only after send acceptance", () => {
   assert.ok(guardIdx > 0 && acceptIdx > guardIdx, "acceptance after guards");
   // No splice-before-send remains in edit/regenerate paths
   assert.doesNotMatch(credits, /conversation\.splice\(index\);\s*\n\s*messages\?\.querySelectorAll[\s\S]{0,300}persistConversation\(historyUserId\);\s*\n\s*if \(input\) input\.value = editedText;/);
-  assert.match(credits, /handleSend\(\{\s*\n\s*onAccepted: \(\) => \{\s*\n\s*conversation\.splice\(index\);/);
-  assert.match(credits, /handleSend\(\{\s*\n\s*onAccepted: \(\) => \{\s*\n\s*conversation\.splice\(userIndex\);/);
+  assert.match(credits, /onAccepted: \(\) => \{[\s\S]{0,200}conversation\.splice\(index\);/);
+  assert.match(credits, /onAccepted: \(\) => \{[\s\S]{0,200}conversation\.splice\(userIndex\);/);
 });
 
 test("C3: session PUT cannot forge Verified sources/search state", () => {

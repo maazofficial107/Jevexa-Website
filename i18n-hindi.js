@@ -1183,5 +1183,15 @@
  "The response failed. Please retry.": "जवाब विफल हो गया। कृपया फिर प्रयास करें।",
  "Your message": "आपका संदेश",
  "Jevexa response": "Jevexa का जवाब",
- "✓ Chatbot link shared": "✓ चैटबॉट लिंक शेयर हो गया"
+ "✓ Chatbot link shared": "✓ चैटबॉट लिंक शेयर हो गया",
+ "Appearance saved on this device. Sign in to sync all settings.": "दिखावट इस डिवाइस पर सहेजी गई। सभी सेटिंग्स सिंक करने के लिए साइन इन करें।",
+ "Attachments from the previous chat were removed.": "पिछली चैट के अटैचमेंट हटा दिए गए।",
+ "Clear all saved conversations from this device and your cloud history on all devices? Drafts for these chats are also removed. Memories and settings are kept. This cannot be undone.": "इस डिवाइस और सभी डिवाइसों के क्लाउड इतिहास से सभी सहेजी गई बातचीत साफ़ करें? इन चैट के ड्राफ्ट भी हटा दिए जाएंगे। यादें और सेटिंग्स बनी रहेंगी। यह पूर्ववत नहीं किया जा सकता।",
+ "Cleared on this device. Cloud deletion is unconfirmed — reconnect and check your history.": "इस डिवाइस पर साफ़ हो गया। क्लाउड हटाने की पुष्टि नहीं हुई — फिर से कनेक्ट करके अपना इतिहास देखें।",
+ "Feedback could not be recorded. Please try again.": "प्रतिक्रिया दर्ज नहीं हो सकी। कृपया फिर प्रयास करें।",
+ "That username is already taken. Please choose another.": "यह उपयोगकर्ता नाम पहले से लिया गया है। कृपया दूसरा चुनें।",
+ "Wait for the current reply to finish first.": "पहले वर्तमान उत्तर पूरा होने की प्रतीक्षा करें।",
+ "Your draft is kept — send or clear it before editing.": "आपका ड्राफ्ट सुरक्षित है — संपादन से पहले उसे भेजें या साफ़ करें।",
+ "Your draft is kept — send or clear it before regenerating.": "आपका ड्राफ्ट सुरक्षित है — फिर से बनाने से पहले उसे भेजें या साफ़ करें।",
+ "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "इस ब्राउज़र में सहेजी गई दिखावट और डिस्प्ले प्राथमिकताएँ हटा दी जाएंगी। खाता सूचना प्राथमिकताएँ, चैट इतिहास, यादें और निजीकरण बने रहेंगे। आपका खाता, प्लान और क्रेडिट बने रहेंगे।",
 };

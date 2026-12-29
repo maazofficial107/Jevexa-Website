@@ -1183,5 +1183,15 @@
  "The response failed. Please retry.": "فشل الرد. يرجى المحاولة مرة أخرى.",
  "Your message": "رسالتك",
  "Jevexa response": "رد Jevexa",
- "✓ Chatbot link shared": "✓ تمت مشاركة رابط روبوت المحادثة"
+ "✓ Chatbot link shared": "✓ تمت مشاركة رابط روبوت المحادثة",
+ "Appearance saved on this device. Sign in to sync all settings.": "تم حفظ المظهر على هذا الجهاز. سجّل الدخول لمزامنة جميع الإعدادات.",
+ "Attachments from the previous chat were removed.": "تمت إزالة مرفقات المحادثة السابقة.",
+ "Clear all saved conversations from this device and your cloud history on all devices? Drafts for these chats are also removed. Memories and settings are kept. This cannot be undone.": "مسح جميع المحادثات المحفوظة من هذا الجهاز ومن سجل السحابة على جميع الأجهزة؟ ستتم إزالة مسودات هذه المحادثات أيضًا. ستبقى الذكريات والإعدادات. لا يمكن التراجع عن هذا.",
+ "Cleared on this device. Cloud deletion is unconfirmed — reconnect and check your history.": "تم المسح على هذا الجهاز. حذف السحابة غير مؤكد — أعد الاتصال وتحقق من سجلك.",
+ "Feedback could not be recorded. Please try again.": "تعذر تسجيل الملاحظات. يرجى المحاولة مرة أخرى.",
+ "That username is already taken. Please choose another.": "اسم المستخدم هذا مستخدم بالفعل. يرجى اختيار آخر.",
+ "Wait for the current reply to finish first.": "انتظر انتهاء الرد الحالي أولاً.",
+ "Your draft is kept — send or clear it before editing.": "مسودتك محفوظة — أرسلها أو امسحها قبل التحرير.",
+ "Your draft is kept — send or clear it before regenerating.": "مسودتك محفوظة — أرسلها أو امسحها قبل إعادة الإنشاء.",
+ "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "ستتم إزالة تفضيلات المظهر والعرض المحفوظة في هذا المتصفح. ستبقى تفضيلات إشعارات الحساب وسجل المحادثات والذكريات والتخصيص. سيبقى حسابك وخطتك ورصيدك.",
 };

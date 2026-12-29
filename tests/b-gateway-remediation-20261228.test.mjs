@@ -213,7 +213,7 @@ test("retry budget: circuit-breaker-managed flag is explicit, default off (chat 
 
 /* ---- F3 streaming actual-model capture ---- */
 
-test("Groq stream: actualModelUsed is the provider-reported model, mismatch flagged", async () => {
+test("Groq stream: provider identity stripped from client payload, mismatch flagged (final-master)", async () => {
   const requestId = nextRequestId();
   const captured = {};
   const mock = makeMock(async (url) => {
@@ -234,13 +234,13 @@ test("Groq stream: actualModelUsed is the provider-reported model, mismatch flag
     const done = events.find(e => e.event === "done");
     assert.ok(done, JSON.stringify(events));
     assert.equal(done.data.reply, "Hello world");
-    assert.equal(done.data.actualModelUsed, "openai/gpt-oss-20b");
+    assert.equal(done.data.actualModelUsed, undefined); assert.equal(done.data.provider, undefined);
     assert.equal(done.data.modelMismatch, true);
     assert.equal(captured.settles, 1);
   });
 });
 
-test("Gemini stream: actualModelUsed is the provider-reported modelVersion", async () => {
+test("Gemini stream: provider identity stripped from client payload (final-master)", async () => {
   const requestId = nextRequestId();
   const captured = {};
   const mock = makeMock(async (url) => {
@@ -260,7 +260,7 @@ test("Gemini stream: actualModelUsed is the provider-reported modelVersion", asy
     const events = parseSseEvents(await res.text());
     const done = events.find(e => e.event === "done");
     assert.ok(done, JSON.stringify(events));
-    assert.equal(done.data.actualModelUsed, "gemini-3.1-flash-lite");
+    assert.equal(done.data.actualModelUsed, undefined); assert.equal(done.data.provider, undefined);
     assert.equal(done.data.modelMismatch, true);
   });
 });
@@ -292,7 +292,7 @@ test("OpenRouter stream: include_usage requested, parts delta read, measured usa
     const done = events.find(e => e.event === "done");
     assert.ok(done, JSON.stringify(events));
     assert.equal(done.data.reply, "OR answer");
-    assert.equal(done.data.actualModelUsed, "meta-llama/llama-3.1-8b-instruct");
+    assert.equal(done.data.actualModelUsed, undefined); assert.equal(done.data.provider, undefined);
     assert.equal(orPayload.stream, true);
     assert.deepEqual(orPayload.stream_options, { include_usage: true });
     assert.equal(captured.settles, 1);

@@ -1267,6 +1267,58 @@
         return `jevexa_${userId}_explicit_new_chat`;
     }
 
+    // Final-master A1: local deletion tombstones. Without them, a stale
+    // tab/device (or a failed cloud DELETE) re-uploads a deleted chat on
+    // the next merge, because absence remotely looked like "not uploaded".
+    // Tombstones are per-account, capped, and expire after 90 days.
+    // Cross-device server tombstones ship with the prepared migration;
+    // these stop same-device/tab resurrection immediately.
+    function tombstoneKey(userId) {
+        return `jevexa_${userId}_chat_tombstones`;
+    }
+    function readTombstones(userId) {
+        if (!userId) return { ids: {}, clearedBefore: 0 };
+        try {
+            const parsed = JSON.parse(localStorage.getItem(tombstoneKey(userId)) || 'null');
+            if (parsed && typeof parsed === 'object') {
+                const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+                const ids = {};
+                for (const [id, at] of Object.entries(parsed.ids || {})) {
+                    if (Number(at) > cutoff) ids[id] = Number(at);
+                }
+                return { ids, clearedBefore: Number(parsed.clearedBefore) || 0 };
+            }
+        } catch (_) {}
+        return { ids: {}, clearedBefore: 0 };
+    }
+    function writeTombstones(userId, tomb) {
+        if (!userId) return;
+        try {
+            const entries = Object.entries(tomb.ids).sort((a, b) => b[1] - a[1]).slice(0, 200);
+            localStorage.setItem(tombstoneKey(userId), JSON.stringify({
+                ids: Object.fromEntries(entries),
+                clearedBefore: tomb.clearedBefore || 0
+            }));
+        } catch (_) {}
+    }
+    function recordChatTombstone(userId, sessionId) {
+        if (!userId || !sessionId) return;
+        const tomb = readTombstones(userId);
+        tomb.ids[sessionId] = Date.now();
+        writeTombstones(userId, tomb);
+    }
+    function recordClearAllWatermark(userId) {
+        if (!userId) return;
+        const tomb = readTombstones(userId);
+        tomb.clearedBefore = Date.now();
+        writeTombstones(userId, tomb);
+    }
+    function isChatTombstoned(tomb, session) {
+        if (!session?.id) return false;
+        if (tomb.ids[session.id]) return true;
+        return tomb.clearedBefore > 0 && Number(session.updatedAt || 0) <= tomb.clearedBefore;
+    }
+
     function draftKey(userId, chatId = activeChatId) {
         const bucket = chatId || 'new';
         return userId ? `jevexa_${userId}_chat_draft_${bucket}` : `jevexa_guest_chat_draft_${bucket}`;
@@ -1283,6 +1335,12 @@
         // readable in storage on a shared browser.
         if (!uid) return;
         const key = draftKey(uid);
+        // Final-master A3: Save History OFF means unsent draft text is not
+        // written to history storage either (the settings hint promises it).
+        if (typeof chatCustomSettings !== 'undefined' && chatCustomSettings?.saveHistory === false) {
+            try { localStorage.removeItem(key); } catch (_) {}
+            return;
+        }
         try {
             const val = input.value;
             if (val && val.length > 0) {
@@ -1330,7 +1388,8 @@
             const cached = localStorage.getItem('jevexa_persisted_session');
             if (cached) {
                 const parsed = JSON.parse(cached);
-                if (parsed?.user?.id) return parsed.user.id;
+                const exp = Number(parsed?.expires_at || parsed?.expiresAt || 0);
+                if (parsed?.user?.id && (!exp || exp * 1000 > Date.now())) return parsed.user.id;
             }
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
@@ -1339,7 +1398,8 @@
                     if (val) {
                         const parsed = JSON.parse(val);
                         const user = parsed?.user || parsed?.currentSession?.user;
-                        if (user?.id) return user.id;
+                        const exp = Number(parsed?.expires_at || parsed?.currentSession?.expires_at || 0);
+                        if (user?.id && (!exp || exp * 1000 > Date.now())) return user.id;
                     }
                 }
             }
@@ -1557,6 +1617,27 @@
         menu.className = 'chat-history-dropdown-menu';
         menu.setAttribute('role', 'menu');
         menu.setAttribute('aria-label', 'Chat actions');
+        // Final-master a11y: Escape closes and returns focus to the
+        // trigger; Arrow keys move between menu items.
+        menu.addEventListener('keydown', e => {
+            const items = [...menu.querySelectorAll('.chat-menu-item')];
+            const idx = items.indexOf(document.activeElement);
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                closeChatMenu();
+                triggerBtn?.focus({ preventScroll: true });
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                items[(idx + 1) % items.length]?.focus();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                items[(idx - 1 + items.length) % items.length]?.focus();
+            } else if (e.key === 'Home') {
+                e.preventDefault(); items[0]?.focus();
+            } else if (e.key === 'End') {
+                e.preventDefault(); items[items.length - 1]?.focus();
+            }
+        });
 
         // 1. Pin / Unpin
         const pinBtn = document.createElement('button');
@@ -1568,7 +1649,7 @@
             e.preventDefault();
             e.stopPropagation();
             session.pinned = !session.pinned;
-            session.updatedAt = Date.now();
+            session.metaUpdatedAt = Date.now();
             closeChatMenu();
             saveChatSessions();
             if (historyUserId) void syncChatSessionToServer('PUT', session);
@@ -1666,7 +1747,7 @@
             e.stopPropagation();
             session.archived = !session.archived;
             if (session.archived) session.pinned = false;
-            session.updatedAt = Date.now();
+            session.metaUpdatedAt = Date.now();
             closeChatMenu();
             if (session.archived && session.id === activeChatId && chatViewFilter === 'active') {
                 createChatSession();
@@ -1707,6 +1788,10 @@
                 confirmText: 'Delete',
                 danger: true,
                 onConfirm: () => {
+                    // Final-master A2: deleting the active chat mid-stream
+                    // must cancel the reply, or completion re-persists it.
+                    if (session.id === activeChatId) abortInFlightChatRequest();
+                    recordChatTombstone(historyUserId, session.id);
                     chatSessions = chatSessions.filter(item => item.id !== session.id);
                     if (session.id === activeChatId) {
                         activeChatId = null;
@@ -1844,7 +1929,10 @@
                 preview: [...session.messages].reverse().find(item => item.role === 'user')?.text || ''
             }))
             .filter(({ session, preview }) => !query
-                || `${session.title} ${preview}`.toLowerCase().includes(query))
+                || `${session.title} ${preview}`.toLowerCase().includes(query)
+                || (Array.isArray(session.messages)
+                    && session.messages.some(m => typeof m?.text === 'string'
+                        && m.text.slice(0, 4000).toLowerCase().includes(query))))
             .sort((a, b) => {
                 const aPinned = Boolean(a.session.pinned);
                 const bPinned = Boolean(b.session.pinned);
@@ -1908,7 +1996,7 @@
                 const doSave = () => {
                     const newTitle = input.value.trim() || 'New chat';
                     session.title = newTitle;
-                    session.updatedAt = Date.now();
+                    session.metaUpdatedAt = Date.now();
                     renamingSessionId = null;
                     saveChatSessions();
                     if (historyUserId) void syncChatSessionToServer('PUT', session);
@@ -2130,12 +2218,20 @@
                     if (render) renderChatHistory();
                     return true;
                 } catch {}
-                const pruneCount = Math.max(1, Math.ceil(chatSessions.length / 3));
-                chatSessions.splice(-pruneCount, pruneCount);
+                // Final-master B5: prune oldest by updatedAt, never the
+                // active or pinned chats, and tell the user it happened.
+                const sorted = [...chatSessions].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+                const pruneCount = Math.max(1, Math.ceil(sorted.length / 3));
+                const droppable = sorted.filter(s => s.id !== activeChatId && !s.pinned);
+                const dropIds = new Set(droppable.slice(-pruneCount).map(s => s.id));
+                chatSessions = sorted.filter(s => !dropIds.has(s.id));
+                if (typeof window.showToast === 'function' && dropIds.size) {
+                    window.showToast(`Storage was full — ${dropIds.size} oldest conversation${dropIds.size === 1 ? '' : 's'} removed from this device.`);
+                }
                 try {
                     localStorage.setItem(conversationKey(historyUserId), JSON.stringify(stripHeavyImagePayloadsFromSessions(chatSessions.slice(0, 50), 0)));
                     if (render) renderChatHistory();
-                    console.warn('Chat storage was full; pruned', pruneCount, 'oldest sessions.');
+                    console.warn('Chat storage was full; pruned oldest sessions.');
                     return true;
                 } catch {
                     console.warn('Could not persist chat sessions after pruning; keeping session active in memory.');
@@ -2261,6 +2357,11 @@
 
     function selectChatSession(sessionId) {
         abortInFlightChatRequest();
+        if (pendingAttachments.length > 0 && sessionId !== activeChatId) {
+            pendingAttachments.length = 0;
+            renderAttachments();
+            setStatus('Attachments from the previous chat were removed.');
+        }
         const session = chatSessions.find(item => item.id === sessionId);
         if (!session) return;
         if (activeChatId && activeChatId !== sessionId && conversation.length > 0) {
@@ -2289,6 +2390,9 @@
         const queueKey = ownerId;
         const prev = sessionSyncQueue.get(queueKey) || Promise.resolve();
         const next = prev.then(async () => {
+            // Final-master A3: re-check at execution time — a PUT queued
+            // while Save History was ON must not upload after toggling OFF.
+            if (method !== 'DELETE' && chatCustomSettings.saveHistory === false) return true;
             try {
                 const session = await getSession().catch(() => null);
                 if (session?.user?.id !== ownerId || historyUserId !== ownerId || !session.access_token) return;
@@ -2306,8 +2410,10 @@
                     body: method === 'DELETE' ? undefined : JSON.stringify({ session: remotePayload })
                 });
                 if (!response.ok) throw new Error('Cloud sync unavailable');
+                return true;
             } catch {
                 if (historyUserId === ownerId) setStatus(method === 'DELETE' ? 'Cloud deletion is unconfirmed. Reconnect and check your history.' : 'Saved on this device. Cloud sync is pending.');
+                return false;
             }
         });
         sessionSyncQueue.set(queueKey, next);
@@ -2328,18 +2434,31 @@
             if (!data?.ok || !Array.isArray(data.sessions)) return;
             if (historyUserId !== userId) return;
 
+            const tomb = readTombstones(userId);
+            chatSessions = chatSessions.filter(s => !isChatTombstoned(tomb, s));
             const byId = new Map(chatSessions.map(s => [s.id, s]));
             const remoteById = new Map();
             let changed = false;
             for (const remote of data.sessions) {
                 if (!remote?.id || !Array.isArray(remote.messages)) continue;
+                if (isChatTombstoned(tomb, remote)) continue;
                 remoteById.set(remote.id, remote);
                 const local = byId.get(remote.id);
                 const remoteUpdated = Number(remote.updatedAt) || 0;
                 const localUpdated = Number(local?.updatedAt || 0);
                 const remoteLen = remote.messages.length;
                 const localLen = Array.isArray(local?.messages) ? local.messages.length : 0;
-                if (!local || remoteUpdated > localUpdated || (remoteUpdated === localUpdated && remoteLen > localLen)) {
+                if (local && remoteUpdated === localUpdated && remoteLen <= localLen
+                    && (Boolean(remote.pinned) !== Boolean(local.pinned)
+                        || Boolean(remote.archived) !== Boolean(local.archived)
+                        || (typeof remote.title === 'string' && remote.title !== local.title))) {
+                    // Final-master B7: flag/title-only change from another
+                    // device — adopt metadata, keep local messages.
+                    local.pinned = Boolean(remote.pinned);
+                    local.archived = Boolean(remote.archived ?? local.archived);
+                    if (typeof remote.title === 'string' && remote.title) local.title = remote.title.slice(0, 48);
+                    changed = true;
+                } else if (!local || remoteUpdated > localUpdated || (remoteUpdated === localUpdated && remoteLen > localLen)) {
                     byId.set(remote.id, {
                         id: remote.id,
                         title: typeof remote.title === 'string' ? remote.title.slice(0, 48) : 'New chat',
@@ -2357,6 +2476,7 @@
             // Push any local-only or newer local sessions up to Supabase so logout->login across devices never loses them
             for (const localSess of chatSessions) {
                 if (!localSess?.id || !Array.isArray(localSess.messages) || localSess.messages.length === 0) continue;
+                if (isChatTombstoned(tomb, localSess)) continue;
                 const remoteMatch = remoteById.get(localSess.id);
                 if (!remoteMatch || Number(localSess.updatedAt || 0) > Number(remoteMatch.updatedAt || 0)) {
                     void syncChatSessionToServer('PUT', localSess);
@@ -2376,6 +2496,7 @@
                     explicitNew = localStorage.getItem(explicitNewChatKey(userId)) === 'true';
                 } catch (_) {}
 
+                if (sending) return; // B2: never hydrate over a live stream
                 const targetId = activeChatId || savedActiveId;
                 const activeMatch = targetId ? chatSessions.find(s => s.id === targetId) : null;
                 if (activeMatch && activeMatch.messages.length > conversation.length) {
@@ -2423,7 +2544,9 @@
 
     function loadConversation(userId, force = false) {
         if (!userId) return;
-        if (historyUserId === userId && !force && chatSessions.length > 0) {
+        if (historyUserId === userId && !force && (chatSessions.length > 0 || conversation.length > 0 || sending)) {
+            // Final-master B2: never wipe an unsaved in-progress chat
+            // (e.g. Save History OFF) on tab refocus/resume.
             restoreChatDraft(userId);
             return;
         }
@@ -2593,6 +2716,27 @@
     function memoriesKey(userId) {
         return userId ? `jevexa_${userId}_memories` : 'jevexa_memories_global';
     }
+    // Final-master: deleted-memory tombstones stop a failed/offline cloud
+    // DELETE from resurrecting the memory on the next server merge.
+    function memoryTombstoneKey(userId) {
+        return `jevexa_${userId}_memory_tombstones`;
+    }
+    function readMemoryTombstones(userId) {
+        if (!userId) return new Set();
+        try {
+            const parsed = JSON.parse(localStorage.getItem(memoryTombstoneKey(userId)) || '[]');
+            if (Array.isArray(parsed)) return new Set(parsed.filter(x => typeof x === 'string').slice(0, 500));
+        } catch (_) {}
+        return new Set();
+    }
+    function recordMemoryTombstones(userId, ids) {
+        if (!userId) return;
+        const set = readMemoryTombstones(userId);
+        ids.forEach(id => { if (id) set.add(String(id)); });
+        try {
+            localStorage.setItem(memoryTombstoneKey(userId), JSON.stringify([...set].slice(-500)));
+        } catch (_) {}
+    }
 
     function stripPersonalSettings(settings) {
         // S14: allowlist, not denylist — the global (guest/shared) mirror
@@ -2633,6 +2777,16 @@
             } catch (_) {}
         }
         chatCustomSettings.defaultThinking = canonicalThinkingPref(chatCustomSettings.defaultThinking);
+        // Final-master: with no stored choice, follow the OS
+        // reduced-motion preference instead of defaulting to motion on.
+        try {
+            const storedRaw = localStorage.getItem(customSettingsKey(userId || null));
+            const storedParsed = storedRaw ? JSON.parse(storedRaw) : null;
+            if (!storedParsed || storedParsed.reducedMotion === undefined) {
+                chatCustomSettings.reducedMotion = Boolean(
+                    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+            }
+        } catch (_) {}
         if (!userId && window.JEVEXA_I18N) {
             chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
         }
@@ -2674,13 +2828,22 @@
     function saveCustomSettings(userId) {
         try {
             const key = customSettingsKey(userId || null);
-            const trimmed = { ...chatCustomSettings, aboutUser: (chatCustomSettings.aboutUser || '').trim(), responseStyle: (chatCustomSettings.responseStyle || '').trim(), _personalizationUpdatedAt: Date.now() };
+            // Final-master: only a personalization-field change bumps the
+            // personalization timestamp. Bumping it on every appearance
+            // save made local look newer and blocked account merges.
+            let prevStored = {};
+            try { prevStored = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
+            const personalFields = ['language','tone','behavior','codeDepth','aboutUser','responseStyle'];
+            const personalChanged = personalFields.some(f =>
+                String(chatCustomSettings[f] ?? '') !== String(prevStored[f] ?? ''));
+            const trimmed = { ...chatCustomSettings, aboutUser: (chatCustomSettings.aboutUser || '').trim(), responseStyle: (chatCustomSettings.responseStyle || '').trim(),
+                _personalizationUpdatedAt: personalChanged ? Date.now() : (Number(prevStored._personalizationUpdatedAt) || Date.now()) };
             const payload = userId ? trimmed : stripPersonalSettings(trimmed);
             localStorage.setItem(key, JSON.stringify(payload));
             if (userId) localStorage.setItem(customSettingsKey(null), JSON.stringify(stripPersonalSettings(trimmed)));
             // Keep main Settings appearance + account personalization in sync.
             try { window.JEVEXA_SYNC_APPEARANCE_FROM_CHAT?.(trimmed); } catch (_) {}
-            queuePersonalizationAccountSync(userId);
+            if (personalChanged) queuePersonalizationAccountSync(userId);
             return true;
         } catch (_) {
             return false;
@@ -2810,8 +2973,13 @@
                         if (historyUserId !== userId || revision !== memoryRevision) return;
                         if (data?.ok && Array.isArray(data.memories) && data.memories.length > 0) {
                             const existingIds = new Set(userMemories.map(m => m.id));
+                            const memTomb = readMemoryTombstones(userId);
                             let updated = false;
                             data.memories.forEach(serverMem => {
+                                if (memTomb.has(String(serverMem.id))) {
+                                    void syncMemoryToServer('DELETE', { id: serverMem.id });
+                                    return;
+                                }
                                 if (!existingIds.has(serverMem.id)) {
                                     userMemories.push(serverMem);
                                     updated = true;
@@ -2958,6 +3126,7 @@
             delBtn.title = 'Delete memory';
             delBtn.innerHTML = '<i class="fas fa-trash-can"></i>';
             bindSafe(delBtn, 'click', () => {
+                recordMemoryTombstones(historyUserId, [mem.id]);
                 userMemories = userMemories.filter(m => m.id !== mem.id);
                 saveMemories(historyUserId);
                 syncMemoryToServer('DELETE', { id: mem.id });
@@ -3330,10 +3499,12 @@
         }
         openChatConfirmModal({
             title: 'Clear all conversations?',
-            message: 'Clear all saved conversations from this browser? This cannot be undone.',
+            message: 'Clear all saved conversations from this device and your cloud history on all devices? Drafts for these chats are also removed. Memories and settings are kept. This cannot be undone.',
             confirmText: 'Clear All',
             danger: true,
             onConfirm: () => {
+                abortInFlightChatRequest();
+                recordClearAllWatermark(historyUserId);
                 conversation.splice(0, conversation.length);
                 chatSessions = [];
                 activeChatId = null;
@@ -3342,6 +3513,11 @@
                         localStorage.removeItem(conversationKey(historyUserId));
                         localStorage.removeItem(`jevexa_${historyUserId}_chat_history`);
                         localStorage.removeItem(activeChatKey(historyUserId));
+                        const draftPrefix = `jevexa_${historyUserId}_chat_draft_`;
+                        for (let i = localStorage.length - 1; i >= 0; i--) {
+                            const k = localStorage.key(i);
+                            if (k && k.startsWith(draftPrefix)) localStorage.removeItem(k);
+                        }
                     } catch (error) {
                         console.warn('Could not clear chat sessions from storage:', error);
                     }
@@ -3356,8 +3532,12 @@
                 }
                 createChatSession();
                 renderChatHistory();
-                void syncChatSessionToServer('DELETE', { all: true });
-                if (typeof window.showToast === 'function') window.showToast('All conversations cleared');
+                void syncChatSessionToServer('DELETE', { all: true }).then((ok) => {
+                    if (typeof window.showToast !== 'function') return;
+                    window.showToast(ok === false
+                        ? 'Cleared on this device. Cloud deletion is unconfirmed — reconnect and check your history.'
+                        : 'All conversations cleared');
+                });
             }
         });
     }
@@ -3378,7 +3558,7 @@
 
         let settingsSnapshotOnOpen = null;
         const openModal = () => {
-            settingsSnapshotOnOpen = JSON.stringify(chatCustomSettings);
+            settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings });
             if (closeTimer) {
                 clearTimeout(closeTimer);
                 closeTimer = null;
@@ -3649,15 +3829,17 @@
                 if (!list) throw new Error('Invalid backup format.');
                 const existingIds = new Set(chatSessions.map(s => s.id));
                 let added = 0;
+                let skippedImport = 0;
+                const stagedSessions = [];
                 for (const item of list.slice(0, 50)) {
-                    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !Array.isArray(item.messages)) continue;
+                    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !Array.isArray(item.messages)) { skippedImport++; continue; }
                     const safeId = item.id.trim().slice(0, 80);
-                    if (!safeId || safeId === '__proto__' || safeId === 'constructor' || safeId === 'prototype' || existingIds.has(safeId)) continue;
+                    if (!safeId || safeId === '__proto__' || safeId === 'constructor' || safeId === 'prototype' || existingIds.has(safeId)) { skippedImport++; continue; }
                     const cleanMsgs = item.messages.slice(-100)
                         .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
                         .map(m => ({ role: m.role, text: m.text.slice(0, 16000) }));
-                    if (!cleanMsgs.length) continue;
-                    chatSessions.push({
+                    if (!cleanMsgs.length) { skippedImport++; continue; }
+                    stagedSessions.push({
                         id: safeId,
                         title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 48) : 'Imported chat',
                         updatedAt: Number.isFinite(item.updatedAt) ? item.updatedAt : Date.now(),
@@ -3668,8 +3850,17 @@
                     existingIds.add(safeId);
                     added++;
                 }
+                // Apply only after the whole file validated (no partial
+                // import), restore tombstoned ids explicitly, sync cloud.
+                if (stagedSessions.length) {
+                    const tomb = readTombstones(historyUserId);
+                    stagedSessions.forEach(sess => delete tomb.ids[sess.id]);
+                    writeTombstones(historyUserId, tomb);
+                    chatSessions.push(...stagedSessions);
+                }
                 chatSessions.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
                 saveChatSessions();
+                stagedSessions.forEach(sess => { void syncChatSessionToServer('PUT', sess); });
                 // r98: Export includes settings + memories; Import now
                 // restores them too instead of silently dropping them.
                 let restoredExtras = false;
@@ -3719,7 +3910,7 @@
                 }
                 renderChatHistory();
                 notifyChat(added > 0
-                    ? `Imported ${added} conversation${added === 1 ? '' : 's'}${restoredExtras ? ' + settings/memories' : ''}`
+                    ? `Imported ${added} conversation${added === 1 ? '' : 's'}${restoredExtras ? ' + settings/memories' : ''}${skippedImport ? ` (${skippedImport} skipped)` : ''}`
                     : (restoredExtras ? 'Settings/memories restored from backup' : 'No new conversations found in backup'));
             } catch {
                 notifyChat('Could not import backup JSON file.', { isError: true });
@@ -3734,6 +3925,7 @@
                 danger: true,
                 onConfirm: () => {
                     const toDelete = [...userMemories];
+                    recordMemoryTombstones(historyUserId, toDelete.map(m => m?.id));
                     userMemories = [];
                     saveMemories(historyUserId);
                     toDelete.forEach(m => { if (m?.id) void syncMemoryToServer('DELETE', { id: m.id }); });
@@ -3761,7 +3953,15 @@
         bindSafe(document.getElementById('chatCustomCancelBtn'), 'click', () => {
             if (settingsSnapshotOnOpen !== null) {
                 try {
-                    const snapshot = JSON.parse(settingsSnapshotOnOpen);
+                    const parsedSnap = JSON.parse(settingsSnapshotOnOpen);
+                    const snapshot = parsedSnap.settings || parsedSnap;
+                    // S-02: a snapshot taken as guest/other account must
+                    // never restore over the current account's settings.
+                    if ((parsedSnap.ownerId || null) !== (historyUserId || null)) {
+                        settingsSnapshotOnOpen = null;
+                        closeModal();
+                        return;
+                    }
                     const langChanged = snapshot.language !== chatCustomSettings.language;
                     chatCustomSettings = { ...chatCustomSettings, ...snapshot };
                     saveCustomSettings(historyUserId);
@@ -3779,7 +3979,7 @@
         bindSafe(saveBtn, 'click', () => {
             const saved = syncSettingsFromInputs();
             const changed = settingsSnapshotOnOpen !== null
-                && JSON.stringify(chatCustomSettings) !== settingsSnapshotOnOpen;
+                && JSON.stringify(chatCustomSettings) !== JSON.stringify(JSON.parse(settingsSnapshotOnOpen).settings || {});
             settingsSnapshotOnOpen = null;
             if (changed) {
                 if (saved) {
@@ -3788,7 +3988,9 @@
                         setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
                     }
                     if (typeof window.showToast === 'function') {
-                        window.showToast('✓ Settings saved successfully', { confirmation: true });
+                        window.showToast(historyUserId
+                            ? '✓ Settings saved successfully'
+                            : 'Appearance saved on this device. Sign in to sync all settings.', { confirmation: true });
                     }
                 } else {
                     // r98 (M7): persistence failed (quota/private mode) —
@@ -4113,6 +4315,7 @@
             return;
         }
         const prepared = [];
+        const skippedFiles = []; // Final-master B4: per-file results, valid files are kept
         let runningBatchBytes = pendingAttachments.reduce((sum, item) => sum + (item.size || 0), 0);
         let runningInlineBytes = pendingAttachments
             .filter(item => !needsStoredUpload(item))
@@ -4157,31 +4360,37 @@
                         window.JEVEXA_SHOW_UPGRADE_MODAL('Lite', 'PDF, XLSX, CSV & file uploads', attachButton);
                     }
                     notifyChat('Upgrade to a Paid plan (Lite, Pro, Max, or Ultra) to upload documents and spreadsheets.');
-                    return;
+                    skippedFiles.push(file.name || 'file');
+                    continue;
                 }
                 if (file.size > 5 * 1024 * 1024) {
                     setStatus(`${file.name} is too large. Free plan images must be under 5 MB.`);
-                    return;
+                    skippedFiles.push(file.name || 'file');
+                    continue;
                 }
             } else {
                 // Paid Plans: Images + PDF + ZIP + XLSX + text/CSV/JSON/code files with progressive tier limits
                 const isPaidFileType = isImage || paidFileTypes.includes(type) || ['pdf', 'zip', 'xlsx', ...paidTextExts].includes(extension);
                 if (!isPaidFileType) {
                     setStatus('Supported files are JPEG, PNG, WebP, GIF, PDF, ZIP, XLSX, CSV, TSV, TXT, MD, JSON, YAML, XML, and code files.');
-                    return;
+                    skippedFiles.push(file.name || 'file');
+                    continue;
                 }
                 if (paidTextExts.includes(extension) && file.size > 2 * 1024 * 1024) {
                     setStatus(`${file.name} is too large. Text and CSV documents must be under 2 MB.`);
-                    return;
+                    skippedFiles.push(file.name || 'file');
+                    continue;
                 }
                 if (extension === 'xlsx' && file.size > 15 * 1024 * 1024) {
                     setStatus(`${file.name} is too large. Spreadsheets (.xlsx) must be under 15 MB.`);
-                    return;
+                    skippedFiles.push(file.name || 'file');
+                    continue;
                 }
                 if (file.size > planConfig.maxFileSize) {
                     const mbLimit = Math.round(planConfig.maxFileSize / (1024 * 1024));
                     setStatus(`${file.name} (${formatFileSize(file.size)}) exceeds your ${planConfig.name} plan limit of ${mbLimit} MB per file.`);
-                    return;
+                    skippedFiles.push(file.name || 'file');
+                    continue;
                 }
             }
             const normalizedTypeEarly = (type === 'application/x-zip-compressed' || extension === 'zip')
@@ -4189,18 +4398,21 @@
                 : (extensionTypes[extension] || type || 'application/octet-stream');
             if (normalizedTypeEarly === 'application/pdf' && file.size > PDF_PROCESSING_LIMIT_BYTES) {
                 setStatus(`${file.name} is too large. PDF processing is currently limited to 50 MB per document.`);
-                return;
+                skippedFiles.push(file.name || 'file');
+                continue;
             }
             const storedUpload = needsStoredUpload({ type: normalizedTypeEarly, size: file.size });
             if (runningBatchBytes + file.size > planConfig.maxBatchSize) {
                 const batchMb = Math.round(planConfig.maxBatchSize / (1024 * 1024));
                 setStatus(`Total attachment size exceeds your ${planConfig.name} plan batch limit of ${batchMb} MB per message. Remove a file or split into multiple messages.`);
-                return;
+                skippedFiles.push(file.name || 'file');
+                continue;
             }
             if (!storedUpload && runningInlineBytes + file.size > maxTransportRawBytes) {
                 const batchMb = Math.round(maxTransportRawBytes / (1024 * 1024));
                 setStatus(`Total inline chat attachment size exceeds the ${batchMb} MB transport limit (~32 MiB JSON/Base64 payload). ZIP and other inline files stay on this path; compress, remove a file, or split into multiple messages.`);
-                return;
+                skippedFiles.push(file.name || 'file');
+                continue;
             }
             runningBatchBytes += file.size;
             if (!storedUpload) runningInlineBytes += file.size;
@@ -4231,7 +4443,11 @@
         }
         pendingAttachments.push(...prepared);
         renderAttachments();
-        if (pendingAttachments.length) setStatus(`${pendingAttachments.length} attachment${pendingAttachments.length === 1 ? '' : 's'} ready.`);
+        if (skippedFiles.length && prepared.length) {
+            setStatus(`${prepared.length} attachment${prepared.length === 1 ? '' : 's'} ready. Skipped: ${skippedFiles.join(', ')}.`);
+        } else if (pendingAttachments.length && !skippedFiles.length) {
+            setStatus(`${pendingAttachments.length} attachment${pendingAttachments.length === 1 ? '' : 's'} ready.`);
+        }
     }
 
     function setStatus(message, showUpgrade = false) {
@@ -4321,6 +4537,7 @@
             .replace(/(^|[^\w])__([^_\n]+)__(?![\w])/g, '$1<strong>$2</strong>')
             .replace(/(^|[^\w])_([^_\n]+)_(?![\w])/g, '$1<em>$2</em>')
             .replace(/(^|\s)\*{3,}(?=\s|$)/g, '$1')
+            .replace(/!\[([^\]]*)\]\((https?:\/\/[^\s<>"')]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">Image: $1</a>')
             .replace(/\[([^\]]+)\]\((#[a-zA-Z0-9_-]+)\)/g, '<a href="$2">$1</a>')
             .replace(/\[([^\]]+)\]\((https?:\/\/[^\s<>"')]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
             // C10: bare http(s) autolinks. Input is already HTML-escaped;
@@ -4339,8 +4556,21 @@
     }
 
     function splitTableRow(line) {
-        const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
-        return trimmed.split('|').map(cell => cell.trim());
+        // Final-master C3: honor escaped pipes (\|) and pipes inside
+        // inline code spans instead of splitting cells on them.
+        const trimmed = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+        const cells = [];
+        let current = '';
+        let inCode = false;
+        for (let i = 0; i < trimmed.length; i++) {
+            const ch = trimmed[i];
+            if (ch === '\\' && trimmed[i + 1] === '|') { current += '|'; i++; continue; }
+            if (ch === '`') inCode = !inCode;
+            if (ch === '|' && !inCode) { cells.push(current.trim()); current = ''; continue; }
+            current += ch;
+        }
+        cells.push(current.trim());
+        return cells;
     }
 
     function isTableSeparatorLine(line) {
@@ -4543,7 +4773,7 @@
                 output.push(top.type === 'ul' ? '</ul>' : '</ol>');
             }
         };
-        const openListItem = (type, level, itemHtml) => {
+        const openListItem = (type, level, itemHtml, startNum = 1) => {
             flushParagraph();
             flushBlockquote();
             // Close deeper levels first.
@@ -4562,7 +4792,8 @@
                 // Open missing levels; nested list sits inside parent <li>.
                 const from = listStack.length ? listStack[listStack.length - 1].level + 1 : 0;
                 for (let lv = from; lv <= level; lv++) {
-                    output.push(type === 'ul' ? '<ul>' : '<ol>');
+                    output.push(type === 'ul' ? '<ul>'
+                        : (lv === level && startNum > 1 ? `<ol start="${startNum}">` : '<ol>'));
                     listStack.push({ type, level: lv, liOpen: false });
                 }
             } else if (listStack[listStack.length - 1].liOpen) {
@@ -4691,10 +4922,10 @@
             }
 
             // Ordered list item (indentation = nesting level, C10)
-            const olMatch = line.match(/^(\s*)\d+[.)]\s+(.+)$/);
+            const olMatch = line.match(/^(\s*)(\d+)[.)]\s+(.+)$/);
             if (olMatch) {
                 const level = Math.min(2, Math.floor(olMatch[1].replace(/\t/g, '  ').length / 2));
-                openListItem('ol', level, applyInlineMarkdown(olMatch[2], phNonce));
+                openListItem('ol', level, applyInlineMarkdown(olMatch[3], phNonce), Number(olMatch[2]));
                 continue;
             }
 
@@ -4832,7 +5063,7 @@
         }
     }
 
-    function buildBotActionButtons(meta = null) {
+    function buildBotActionButtons(meta = null, ephemeral = false) {
         const actions = document.createElement('div');
         actions.className = 'chat-message-actions chat-bot-actions';
         const copy = document.createElement('button');
@@ -4880,7 +5111,8 @@
         down.setAttribute('aria-pressed', String(meta?.feedback === 'down'));
         down.title = 'Needs improvement';
         down.innerHTML = '<i class="fas fa-thumbs-down" aria-hidden="true"></i>';
-        actions.append(copy, speak, regenerate);
+        if (ephemeral) actions.append(copy);
+        else actions.append(copy, speak, regenerate);
         if (meta?.truncated || meta?.stoppedEarly) {
             const cont = document.createElement('button');
             cont.type = 'button';
@@ -4902,7 +5134,7 @@
             retry.innerHTML = '<i class="fas fa-arrow-rotate-left" aria-hidden="true"></i><span>Retry</span>';
             actions.appendChild(retry);
         }
-        actions.append(up, down);
+        if (!ephemeral) actions.append(up, down);
         const ts = buildTimestampElement(meta);
         if (ts) actions.appendChild(ts);
         return actions;
@@ -5648,7 +5880,12 @@
         const sendStatus = user && meta?.sendStatus ? String(meta.sendStatus) : '';
         row.className = `message ${user ? 'user' : 'bot'}${meta?.isError ? ' is-error' : ''}${sendStatus ? ` is-${sendStatus}` : ''}`;
         if (sendStatus) row.dataset.sendStatus = sendStatus;
-        row.dataset.messageIndex = String(index);
+        // Final-master A5: error bubbles that are not part of the
+        // conversation get index -1 so they can never alias the next
+        // real message (copy/speak/regenerate/feedback read by index).
+        const ephemeral = Boolean(meta?.ephemeral);
+        if (ephemeral) row.dataset.ephemeral = 'true';
+        row.dataset.messageIndex = String(ephemeral ? -1 : index);
         const avatar = document.createElement('div');
         avatar.className = 'msg-avatar';
         const icon = document.createElement('i');
@@ -5685,7 +5922,7 @@
             const col = document.createElement('div');
             col.className = 'msg-bot-col';
             applyBotMetaStatus(content, meta);
-            col.append(content, buildBotActionButtons(meta));
+            col.append(content, buildBotActionButtons(meta, ephemeral));
             row.append(avatar, col);
         }
         if (options.insertBefore && options.insertBefore.parentNode === messages) {
@@ -6539,6 +6776,9 @@
         }
         clearChatDraft();
         try { localStorage.removeItem(draftKey(historyUserId || activeAuthUserId || getPersistedUserId(), null)); } catch (_) {}
+        // Final-master: snapshot attachments so a failed send restores
+        // them instead of silently discarding the user's files.
+        const attachmentsSnapshot = pendingAttachments.slice();
         pendingAttachments.length = 0;
         if (rawAttachments.length) renderAttachments();
         // setStatus below updates the estimate even for text-only messages.
@@ -6611,7 +6851,14 @@
         // Image failures restore the draft AND explicit image mode so a
         // resend is an image request again (not prompt sniffing), even
         // though the failed bubble also holds the message.
+        const restoreAttachments = () => {
+            if (attachmentsSnapshot.length && pendingAttachments.length === 0) {
+                pendingAttachments.push(...attachmentsSnapshot);
+                renderAttachments();
+            }
+        };
         const restoreImageDraft = () => {
+            restoreAttachments();
             if (!isImageRequest) { restoreDraftIfEmpty(); return; }
             imageMode = true;
             imageQuality = imageRequestQuality;
@@ -7113,7 +7360,7 @@
                 const uploadMsg = publicChatNotice(uploadError?.message) || 'Could not upload the attached file. Please try again.';
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: uploadMsg, retryPrompt: retryPromptText });
                 setStatus(uploadMsg, true);
-                appendMessage(uploadMsg, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                appendMessage(uploadMsg, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
                 restoreImageDraft();
                 if (activeChatAbortController === currentAbortController) activeChatAbortController = null;
                 releaseComposerLock();
@@ -7222,7 +7469,7 @@
                 });
             };
 
-            activeStreamFinalizeFn = () => {
+            const ownFinalizeFn = () => {
                 if (rafId !== null) {
                     cancelAnimationFrame(rafId);
                     clearTimeout(rafId);
@@ -7253,6 +7500,7 @@
                     }
                 }
             };
+            activeStreamFinalizeFn = ownFinalizeFn;
 
             try {
                 const callChatStream = (payloadObj) => streamChatRequest('/api/chat', session, payloadObj, {
@@ -7330,7 +7578,7 @@
                     cancelAnimationFrame(rafId);
                     rafId = null;
                 }
-                activeStreamFinalizeFn = null;
+                if (activeStreamFinalizeFn === ownFinalizeFn) activeStreamFinalizeFn = null;
 
                 if (currentAbortController.signal.aborted || activeChatAbortController !== currentAbortController || (activeChatRequestId && activeChatRequestId !== requestId)) {
                     removeTyping();
@@ -7565,7 +7813,7 @@
                     rafId = null;
                 }
                 if (activeChatRequestId !== requestId) return;
-                activeStreamFinalizeFn = null;
+                if (activeStreamFinalizeFn === ownFinalizeFn) activeStreamFinalizeFn = null;
                 // Every image error states the charge outcome explicitly,
                 // driven by the server `released` field when present.
                 const imageChargeLine = () => {
@@ -7617,7 +7865,7 @@
                         || 'Daily web search limit reached. Your web search allowance resets at 00:00 UTC. No credits were charged for this request; try again after the reset, turn off Web Search, or upgrade your plan.';
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: quotaMsg, retryPrompt: retryPromptText });
                     setImageErrorStatus(quotaMsg, true);
-                    appendImageError(quotaMsg, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    appendImageError(quotaMsg, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
                     restoreImageDraft();
                     await refreshDisplayedCredits();
                 } else if (isTurnstileError(error)) {
@@ -7671,7 +7919,7 @@
                         || `${imageQualityOption(planQuality).label} image generation requires ${imageQualityOption(planQuality).requiredPlan} or higher.`);
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
                     setImageErrorStatus(message, true);
-                    appendImageError(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    appendImageError(message, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
                     restoreImageDraft();
                     showImageUpgrade(planQuality);
                 } else if (error.status === 403 && error.payload?.code === 'tier_required') {
@@ -7688,11 +7936,11 @@
                     rememberPendingRequest(session, requestId);
                     const message = `Your request is still processing. Do not submit it again.`;
                     setImageErrorStatus(message);
-                    appendImageError(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    appendImageError(message, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
                 } else if (error.payload?.code === 'image_generation_unavailable') {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: IMAGE_COMING_SOON_NOTICE, retryPrompt: retryPromptText });
                     setImageErrorStatus(IMAGE_COMING_SOON_NOTICE, true);
-                    appendImageError(IMAGE_COMING_SOON_NOTICE, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    appendImageError(IMAGE_COMING_SOON_NOTICE, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
                     restoreImageDraft();
                 } else if (error.status === 503) {
                     setImageErrorStatus(warmingMessage);
@@ -7704,7 +7952,7 @@
                         setImageErrorStatus(cleanMessage, !isPricingConfigNotice);
                     }
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: cleanMessage, retryPrompt: retryPromptText });
-                    appendImageError(cleanMessage, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    appendImageError(cleanMessage, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
                     restoreImageDraft();
                 } else if (error.status === 429) {
                     const notice = error.payload?.code === 'image_quota_unavailable'
@@ -7712,7 +7960,7 @@
                         : 'Rate limited. Wait 60 seconds before sending another message.';
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: withImageChargeLine(notice), retryPrompt: retryPromptText });
                     setImageErrorStatus(notice);
-                    appendImageError(notice, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    appendImageError(notice, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
                     restoreImageDraft();
                 } else {
                     const message = error.message || (error.status >= 500
@@ -7720,7 +7968,7 @@
                         : 'An error occurred.');
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
                     setImageErrorStatus(message, true);
-                    appendImageError(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+                    appendImageError(message, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
                     if (error.status >= 500) {
                         restoreImageDraft();
                     }
@@ -7733,7 +7981,7 @@
                 ? `${baseMessage} Charge status was not confirmed by the server — check your balance before retrying.` : baseMessage;
             setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
             setStatus(message, true);
-            appendMessage(message, false, conversation.length, { isError: true, failedPrompt: displayText, createdAt: Date.now() });
+            appendMessage(message, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
             restoreImageDraft();
         } finally {
             if (activeChatAbortController === currentAbortController) {
@@ -7835,7 +8083,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r115-20261229'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r116-20261229'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7988,14 +8236,18 @@
                 textarea.focus();
                 return;
             }
+            if (input && input.value.trim() && input.value.trim() !== editedText) {
+                setStatus('Your draft is kept — send or clear it before editing.', true);
+                return;
+            }
             cleanupEdit();
-            abortInFlightChatRequest();
             if (input) input.value = editedText;
             // Truncate only once handleSend accepts (C1): if the send is
             // blocked, the original conversation stays fully intact and
             // the edited text remains in the composer.
             handleSend({
                 onAccepted: () => {
+                    abortInFlightChatRequest();
                     conversation.splice(index);
                     messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(message => {
                         if (Number(message.dataset.messageIndex) >= index) message.remove();
@@ -8155,7 +8407,8 @@
             const msgObj = conversation[index];
             if (!msgObj || msgObj.role !== 'assistant') return;
             msgObj.meta = msgObj.meta && typeof msgObj.meta === 'object' ? msgObj.meta : {};
-            const nextRating = msgObj.meta.feedback === rating ? null : rating;
+            const prevRating = msgObj.meta.feedback || null;
+            const nextRating = prevRating === rating ? null : rating;
             if (nextRating) msgObj.meta.feedback = nextRating;
             else delete msgObj.meta.feedback;
             const actionWrap = button.closest('.chat-message-actions');
@@ -8175,9 +8428,10 @@
             }
             if (historyUserId) persistConversation(historyUserId);
             void (async () => {
+                let ok = false;
                 try {
                     const session = getCachedFreshSession();
-                    await fetch('/api/chat/feedback', {
+                    const res = await fetch('/api/chat/feedback', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -8186,12 +8440,25 @@
                         body: JSON.stringify({
                             rating: nextRating || 'clear',
                             tier: msgObj.meta?.tier || currentTier,
-                            messageIndex: index
+                            messageIndex: index,
+                            sessionId: activeChatId || undefined,
+                            messageCreatedAt: Number(msgObj.meta?.createdAt) || undefined
                         })
                     });
-                } catch (_) {}
+                    ok = res.ok;
+                } catch (_) { ok = false; }
+                if (!ok) {
+                    // Final-master C1: never claim feedback was recorded
+                    // when the server rejected it; revert the toggle.
+                    if (prevRating) msgObj.meta.feedback = prevRating;
+                    else delete msgObj.meta.feedback;
+                    if (upBtn) { upBtn.classList.toggle('is-active', prevRating === 'up'); upBtn.setAttribute('aria-pressed', String(prevRating === 'up')); }
+                    if (downBtn) { downBtn.classList.toggle('is-active', prevRating === 'down'); downBtn.setAttribute('aria-pressed', String(prevRating === 'down')); }
+                    setStatus('Feedback could not be recorded. Please try again.', true);
+                    return;
+                }
+                notifyChat(nextRating === 'up' ? 'Thanks for the positive feedback!' : (nextRating === 'down' ? 'Feedback recorded — thank you' : 'Feedback cleared'));
             })();
-            notifyChat(nextRating === 'up' ? 'Thanks for the positive feedback!' : (nextRating === 'down' ? 'Feedback recorded — thank you' : 'Feedback cleared'));
             return;
         }
         if (action === 'continue') {
@@ -8269,7 +8536,8 @@
             return;
         }
         if (action === 'regenerate' && Number.isInteger(index) && index > 0) {
-            abortInFlightChatRequest();
+            if (sending) { setStatus('Wait for the current reply to finish first.', true); return; }
+            if (input && input.value.trim()) { setStatus('Your draft is kept — send or clear it before regenerating.', true); input.focus(); return; }
             const userIndex = index - 1;
             const userMessage = conversation[userIndex];
             if (userMessage?.role !== 'user') return;
@@ -8278,6 +8546,7 @@
             // Truncate only once handleSend accepts (C1).
             handleSend({
                 onAccepted: () => {
+                    abortInFlightChatRequest();
                     conversation.splice(userIndex);
                     messages.querySelectorAll('.message:not([data-chat-welcome])').forEach(message => {
                         if (Number(message.dataset.messageIndex) >= userIndex) message.remove();

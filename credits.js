@@ -168,7 +168,7 @@
                 new Promise((_, reject) => {
                     watchdogTimer = setTimeout(() => {
                         watchdog.abort();
-                        const err = new Error('Security check could not verify this browser in time. Sign in free to continue, or press Retry. Your message was not sent and no guest try was used.');
+                        const err = new Error('Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.');
                         err.code = 'turnstile_watchdog_timeout';
                         reject(err);
                     }, TURNSTILE_ACQUIRE_WATCHDOG_MS);
@@ -1882,6 +1882,12 @@
             document.getElementById('chatSidebarDrawerBtn')?.click();
         }
         renderChatHistory();
+        if (!chatSessions.length) {
+            // r120: View All with zero chats must not feel like a no-op.
+            notifyChat(activeAuthUserId
+                ? 'No saved chats yet. Start a new chat and it will appear here.'
+                : "No saved chats yet — guest chats aren't saved. Sign in free to keep your history.");
+        }
         const list = document.getElementById('chatHistoryList');
         if (list) list.scrollTop = 0;
         document.getElementById('chatHistoryHeading')?.setAttribute('tabindex', '-1');
@@ -2856,7 +2862,14 @@
                     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
             }
         } catch (_) {}
-        if (!userId && window.JEVEXA_I18N) {
+        // r120: a persisted-but-unconfirmed uid (stale session in this
+        // browser profile, credits.js lazy-loaded after the auth event)
+        // must not pin the chat language to that account's stale/default
+        // value while the site interface already follows the guest's
+        // persisted choice. Only a confirmed signed-in user
+        // (window.currentUser matches) owns the language; otherwise the
+        // i18n preference is the single truth for guest + interface.
+        if ((!userId || window.currentUser?.id !== userId) && window.JEVEXA_I18N) {
             chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
         }
         applyCustomSettingsToUI();
@@ -3627,6 +3640,12 @@
 
         let settingsSnapshotOnOpen = null;
         const openModal = () => {
+            // r120: re-adopt the persisted interface language on open so
+            // a stale-uid boot can never show Auto while the site is
+            // already in the guest's chosen language.
+            if ((!historyUserId || window.currentUser?.id !== historyUserId) && window.JEVEXA_I18N) {
+                chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
+            }
             settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings });
             if (closeTimer) {
                 clearTimeout(closeTimer);
@@ -3728,7 +3747,7 @@
                 const activeSess = chatSessions.find(item => item.id === activeChatId);
                 if (activeSess) delete activeSess.languageOverride;
                 if (window.JEVEXA_I18N) void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language);
-                if (!historyUserId) { try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language); } catch (_) {} }
+                if (!historyUserId || window.currentUser?.id !== historyUserId) { try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language); } catch (_) {} }
             }
             chatCustomSettings.tone = document.getElementById('chatToneSelect')?.value || 'default';
             chatCustomSettings.behavior = document.getElementById('chatBehaviorSelect')?.value || 'standard';
@@ -4043,7 +4062,7 @@
                     applyCustomSettingsToUI();
                     if (langChanged && window.JEVEXA_I18N) {
                         void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language || 'auto');
-                        if (!historyUserId) { try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language || 'auto'); } catch (_) {} }
+                        if (!historyUserId || window.currentUser?.id !== historyUserId) { try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language || 'auto'); } catch (_) {} }
                     }
                 } catch (_) {}
                 settingsSnapshotOnOpen = null;
@@ -7379,7 +7398,7 @@
                     // Diagnostic reason code only (e.g. timeout-or-duplicate,
                     // invalid-context) — never the token.
                     try { console.warn('[turnstile] guest chat failed', String(err?.payload?.reason || err?.turnstileErrorCode || err?.code || 'unknown').slice(0, 64)); } catch { /* ignore */ }
-                    showTurnstileNotice(`${recoveryMessage} You can also sign in free to continue.`);
+                    showTurnstileNotice(/sign in/i.test(recoveryMessage) ? recoveryMessage : `${recoveryMessage} You can also sign in free to continue.`);
                 }
                 else window.showToast?.(recoveryMessage);
             } finally {
@@ -8248,7 +8267,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r119-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r120-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

@@ -14961,19 +14961,15 @@ function sanitizeSessionMessages(rawMessages, userId = "") {
           }
           if (typeof m.meta.tier === "string") cleanMeta.tier = m.meta.tier.slice(0, 24);
           if (typeof m.meta.modelName === "string") cleanMeta.modelName = m.meta.modelName.slice(0, 64);
-          if (m.meta.webSearch === true) cleanMeta.webSearch = true;
-          if (Number.isInteger(m.meta.webSearchSurcharge) && m.meta.webSearchSurcharge > 0) cleanMeta.webSearchSurcharge = m.meta.webSearchSurcharge;
-          if (Array.isArray(m.meta.sources) && m.meta.sources.length > 0) {
-            const safeSources = mergeGroundingSources([], m.meta.sources, 8);
-            if (safeSources.length > 0) cleanMeta.sources = safeSources;
-          }
+          // C3: client-supplied sources/search state are NOT persisted.
+          // The server cannot verify them on session PUT, so accepting
+          // them would let a client forge a "Verified · sources below"
+          // tick in cloud history. Live replies still carry real sources
+          // from the chat handler; same-device local history keeps them.
           if (typeof m.meta.thinkingLevel === "string" && ["instant", "low", "medium", "high", "maximum"].includes(m.meta.thinkingLevel)) {
             cleanMeta.thinkingLevel = m.meta.thinkingLevel;
           }
-          if (m.meta.searchStatus && typeof m.meta.searchStatus === "object"
-            && ["off", "unavailable", "grounded", "failed", "empty"].includes(m.meta.searchStatus.state)) {
-            cleanMeta.searchStatus = { state: m.meta.searchStatus.state };
-          }
+
           if (m.meta.truncated === true) cleanMeta.truncated = true;
           if (m.meta.stoppedEarly === true) cleanMeta.stoppedEarly = true;
           if (m.meta.feedback === "up" || m.meta.feedback === "down") cleanMeta.feedback = m.meta.feedback;
@@ -15412,7 +15408,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-5I4LeqmpKDfGPYharmwWDwm/CmlDG8Bqdd8cydGbNy8=' 'sha256-asUSGj6uoVq1FZmRW9BaK7kLSYMRueb+GmCky2hlqEc=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-asUSGj6uoVq1FZmRW9BaK7kLSYMRueb+GmCky2hlqEc=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,

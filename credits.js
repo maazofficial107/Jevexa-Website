@@ -3018,7 +3018,9 @@
         // persisted choice. Only a confirmed signed-in user
         // (window.currentUser matches) owns the language; otherwise the
         // i18n preference is the single truth for guest + interface.
-        if ((!userId || window.currentUser?.id !== userId) && window.JEVEXA_I18N) {
+        if (window.JEVEXA_I18N && (!userId || window.currentUser?.id !== userId
+            || window.JEVEXA_I18N.getChoiceUpdatedAt() > 0
+            || (window.JEVEXA_I18N.getPreference() !== 'auto' && (!chatCustomSettings.language || chatCustomSettings.language === 'auto')))) {
             chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
         }
         applyCustomSettingsToUI();
@@ -3074,7 +3076,14 @@
             if (userId) localStorage.setItem(customSettingsKey(null), JSON.stringify(stripPersonalSettings(trimmed)));
             // Keep main Settings appearance + account personalization in sync.
             try { window.JEVEXA_SYNC_APPEARANCE_FROM_CHAT?.(trimmed); } catch (_) {}
-            if (personalChanged) queuePersonalizationAccountSync(userId);
+            // r122: also sync when account metadata still holds a
+            // different language (prevStored already matched the choice,
+            // so personalChanged was false and stale metadata Auto won
+            // on reload). Confirmed user only.
+            const metaLangDiffers = Boolean(userId && window.currentUser?.id === userId
+                && window.currentUser?.user_metadata?.language
+                && window.currentUser.user_metadata.language !== chatCustomSettings.language);
+            if (personalChanged || metaLangDiffers) queuePersonalizationAccountSync(userId);
             return true;
         } catch (_) {
             return false;
@@ -3808,7 +3817,9 @@
             // r120: re-adopt the persisted interface language on open so
             // a stale-uid boot can never show Auto while the site is
             // already in the guest's chosen language.
-            if ((!historyUserId || window.currentUser?.id !== historyUserId) && window.JEVEXA_I18N) {
+            if (window.JEVEXA_I18N && (!historyUserId || window.currentUser?.id !== historyUserId
+                || window.JEVEXA_I18N.getChoiceUpdatedAt() > 0
+                || (window.JEVEXA_I18N.getPreference() !== 'auto' && (!chatCustomSettings.language || chatCustomSettings.language === 'auto')))) {
                 chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
             }
             settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings });
@@ -3908,11 +3919,15 @@
             chatCustomSettings.aboutUser = document.getElementById('chatCustomAbout')?.value || '';
             chatCustomSettings.responseStyle = document.getElementById('chatCustomResponse')?.value || '';
             chatCustomSettings.language = document.getElementById('chatLanguageSelect')?.value || 'auto';
-            if (chatCustomSettings.language !== prevLang) {
+            // r122: touching the language select is an explicit choice
+            // even when the value equals the in-memory one (stale-uid /
+            // account-metadata states can make prevLang lie). Record it
+            // timestamped + device-mirrored so reload cannot revert it.
+            if (chatCustomSettings.language !== prevLang || sourceEl?.id === 'chatLanguageSelect') {
                 const activeSess = chatSessions.find(item => item.id === activeChatId);
                 if (activeSess) delete activeSess.languageOverride;
-                if (window.JEVEXA_I18N) void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language);
-                if (!historyUserId || window.currentUser?.id !== historyUserId) { try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language); } catch (_) {} }
+                if (window.JEVEXA_I18N) void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language, { userChoice: true });
+                try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language); } catch (_) {}
             }
             chatCustomSettings.tone = document.getElementById('chatToneSelect')?.value || 'default';
             chatCustomSettings.behavior = document.getElementById('chatBehaviorSelect')?.value || 'standard';
@@ -4226,8 +4241,8 @@
                     saveCustomSettings(historyUserId);
                     applyCustomSettingsToUI();
                     if (langChanged && window.JEVEXA_I18N) {
-                        void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language || 'auto');
-                        if (!historyUserId || window.currentUser?.id !== historyUserId) { try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language || 'auto'); } catch (_) {} }
+                        void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language || 'auto', { userChoice: true });
+                        try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language || 'auto'); } catch (_) {}
                     }
                 } catch (_) {}
                 settingsSnapshotOnOpen = null;
@@ -8432,7 +8447,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r121-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r122-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

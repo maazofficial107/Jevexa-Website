@@ -179,8 +179,9 @@ test("A-to-Z 1: Worker SSR SEO metadata, chat session meta persistence & unified
       creditsUsed: 3,
       remainingCredits: 97,
       tier: "pro",
-      modelName: "Jevexa Pro",
-      webSearch: true
+      modelName: "Jevexa Pro"
+      // webSearch/sources/searchStatus intentionally NOT persisted from
+      // client session PUT (2026-12-29 C3: forgeable Verified tick).
     });
   } finally {
     globalThis.fetch = origFetch;

@@ -287,7 +287,7 @@ test("credits.js and script.js implement attached image thumbnails, lightbox, bl
   assert.match(workerSrc, /New JEVEXA Inquiry — \$\{name\.replace\(\/\[\\r\\n\]\+\/g, " "\)\.trim\(\)\}/);
 
   // Fast optimistic send: no blocking /api/credits/quote pre-flight inside handleSend before streamChatRequest
-  const sendIdx = creditsJs.indexOf("async function handleSend()");
+  const sendIdx = creditsJs.indexOf("async function handleSend(options = {})");
   const streamIdx = creditsJs.indexOf("streamChatRequest('/api/chat'", sendIdx);
   const sendPreFlight = creditsJs.slice(sendIdx, streamIdx);
   assert.ok(!sendPreFlight.includes("'/api/credits/quote'"), "handleSend must not block /api/chat behind /api/credits/quote");

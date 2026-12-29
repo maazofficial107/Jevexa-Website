@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r112-20261229&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r112-20261229&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r113-20261229&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r113-20261229&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r112-20261229';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r113-20261229';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -3456,7 +3456,12 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
             // saves earlier in this Settings session must not be reverted.
             const freshMeta = (currentUser && currentUser.id === user.id)
                 ? (currentUser.user_metadata || {}) : (user.user_metadata || {});
-            const meta = { ...freshMeta, full_name: cleanName, name: cleanName, username, bio, language, timezone };
+            const profileSavedAt = Date.now();
+            const meta = { ...freshMeta, full_name: cleanName, name: cleanName, username, bio, language, timezone,
+                // S7: keep the personalization copy in step, or an older
+                // personalization merge can revert this language choice.
+                personalization: { ...(freshMeta.personalization && typeof freshMeta.personalization === 'object' ? freshMeta.personalization : {}), language },
+                personalization_updated_at: profileSavedAt };
             if (pendingAvatar !== undefined) meta.avatar_url = pendingAvatar;
             const { data, error } = await supabaseClient.auth.updateUser({ data: meta });
             if (error) throw error;
@@ -3474,7 +3479,7 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
             try {
                 const key = `jevexa_${user.id}_chat_settings`;
                 const existing = JSON.parse(localStorage.getItem(key) || '{}');
-                localStorage.setItem(key, JSON.stringify({ ...existing, language }));
+                localStorage.setItem(key, JSON.stringify({ ...existing, language, _personalizationUpdatedAt: profileSavedAt }));
                 if (timezone) localStorage.setItem('jevexa_timezone_global', timezone);
                 else localStorage.removeItem('jevexa_timezone_global');
             } catch (_) { localSyncOk = false; }
@@ -4167,7 +4172,7 @@ window.JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT = function syncPersonalizationFr
         if (prefs && typeof prefs === 'object') {
             ['product_updates','tips','credit_alerts','weekly_summary'].forEach(name => {
                 const localKey = `jevexa_${user.id}_notify_${name}`;
-                if (localStorage.getItem(localKey) === null && typeof prefs[name] === 'boolean') {
+                if (typeof prefs[name] === 'boolean') {
                     localStorage.setItem(localKey, String(prefs[name]));
                 }
             });
@@ -4550,7 +4555,9 @@ function openSettingsView(user) {
         const accountPrefs = (currentUser?.user_metadata?.notification_prefs || user.user_metadata?.notification_prefs || {});
         const notifyToggle = (key, title, desc, fallback) => {
           const local = stored('notify_' + key, null);
-          const on = local !== null ? local === 'true' : (typeof accountPrefs[key] === 'boolean' ? accountPrefs[key] : fallback === 'true');
+          // S8: account copy is authoritative across devices; local is
+          // only a fallback when the account has no saved value.
+          const on = typeof accountPrefs[key] === 'boolean' ? accountPrefs[key] : (local !== null ? local === 'true' : fallback === 'true');
           return `
             <label class="settings-toggle-row"><span><strong>${title}</strong><small>${desc}</small></span><input type="checkbox" data-notify-pref="${key}" ${on ? 'checked' : ''}></label>`;
         };
@@ -4590,7 +4597,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r112-20261229</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r113-20261229</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -4868,8 +4875,8 @@ function openSettingsView(user) {
       const prefs = {};
       ['product_updates','tips','credit_alerts','weekly_summary'].forEach(key => {
         const local = localStorage.getItem(userKey + 'notify_' + key);
-        prefs[key] = local !== null ? local === 'true'
-          : (typeof accountPrefs[key] === 'boolean' ? accountPrefs[key] : notifyDefaults[key]);
+        prefs[key] = typeof accountPrefs[key] === 'boolean' ? accountPrefs[key]
+          : (local !== null ? local === 'true' : notifyDefaults[key]);
       });
       prefs[target.dataset.notifyPref] = target.checked;
       try {
@@ -7765,14 +7772,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r112-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r113-20261229', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r113-20261229', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r113-20261229', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r113-20261229', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r113-20261229', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r113-20261229', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r113-20261229', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r113-20261229', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

@@ -51,7 +51,7 @@ test("Payload sends explicit image mode, quality and aspect", () => {
 });
 
 test("Flag ON guest/Free and locked quality get upgrade modal before any send", () => {
-  const send = credits.slice(credits.indexOf("async function handleSend()"));
+  const send = credits.slice(credits.indexOf("async function handleSend(options = {})"));
   const gate = send.indexOf("showImageUpgrade(imageRequestQuality)");
   const optimistic = send.indexOf("SYNCHRONOUS OPTIMISTIC SEND COMMIT");
   assert.ok(gate > -1 && optimistic > gate, "upgrade gate must run before optimistic bubble/guest tries");

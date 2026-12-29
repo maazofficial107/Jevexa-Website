@@ -1474,6 +1474,8 @@ let refreshInFlight = false;
 let adminLogoutInFlight = false;
 let telemetryController = null;
 let contactsController = null;
+let revenueController = null;
+const adminListControllers = new Map();
 let toastTimer = null;
 let resetCooldownTimer = null;
 const resetDeadlines = new Map();
@@ -1772,7 +1774,7 @@ loginForm.addEventListener('submit', async (e) => {
     try {
         const credentials = { email, password };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r120-20261230');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r121-20261230');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             credentials.options = { captchaToken };
@@ -1847,7 +1849,7 @@ resetForm.addEventListener('submit', async (e) => {
 
         const options = { redirectTo: getCanonicalResetRedirectUrl() };
         if (supabaseConfig.turnstileAuthEnabled === true) {
-            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r120-20261230');
+            const { requestTurnstileToken } = await import('/assets/js/turnstile.min.js?v=r121-20261230');
             const captchaToken = await requestTurnstileToken('auth');
             if (!captchaToken) throw new Error('Security check unavailable.');
             options.captchaToken = captchaToken;
@@ -2007,10 +2009,17 @@ async function loadRevenueSummary(accessToken) {
     const revenueStatus = document.getElementById('revenueStatus');
     const revenueBody = document.getElementById('revenueSummaryBody');
     if (!revenueStatus || !revenueBody || !accessToken) return;
+    // r120 S-08: rapid refreshes abort the superseded request instead
+    // of stacking calls against the admin rate-limit bucket.
+    if (revenueController) { try { revenueController.abort(); } catch (_) {} }
+    const controller = new AbortController();
+    revenueController = controller;
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     revenueStatus.textContent = 'Syncing…';
     try {
-        const res = await fetch('/api/admin/revenue', { headers: { Authorization: `Bearer ${accessToken}` } });
+        const res = await fetch('/api/admin/revenue', { headers: { Authorization: `Bearer ${accessToken}` }, signal: controller.signal });
         const data = await res.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
         if (!res.ok || !data.ok) {
             revenueStatus.textContent = 'Unavailable';
             revenueBody.textContent = data.error || 'Revenue summary is temporarily unavailable.';
@@ -2049,9 +2058,12 @@ async function loadRevenueSummary(accessToken) {
         if (data.truncated) warnings.push('Results truncated at 1,000 rows — totals may undercount.');
         note.textContent = (planText ? `Active by plan — ${planText}. ` : '') + (warnings.join(' ') ? warnings.join(' ') + ' ' : '') + (data.note || '');
         revenueBody.append(grid, note);
-    } catch (_) {
+    } catch (error) {
+        if (error?.name === 'AbortError' && controller !== revenueController) return;
         revenueStatus.textContent = 'Unavailable';
         revenueBody.textContent = 'Could not load revenue summary.';
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 
@@ -2059,10 +2071,16 @@ async function loadAdminList(accessToken, path, statusId, bodyId, render) {
     const statusEl = document.getElementById(statusId);
     const bodyEl = document.getElementById(bodyId);
     if (!statusEl || !bodyEl || !accessToken) return;
+    const previous = adminListControllers.get(path);
+    if (previous) { try { previous.abort(); } catch (_) {} }
+    const controller = new AbortController();
+    adminListControllers.set(path, controller);
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     statusEl.textContent = 'Syncing…';
     try {
-        const res = await fetch(path, { headers: { Authorization: `Bearer ${accessToken}` } });
+        const res = await fetch(path, { headers: { Authorization: `Bearer ${accessToken}` }, signal: controller.signal });
         const data = await res.json().catch(() => ({}));
+        if (controller.signal.aborted) return;
         if (!res.ok || data.ok === false) {
             statusEl.textContent = 'Unavailable';
             bodyEl.textContent = data.error || 'Temporarily unavailable.';
@@ -2071,9 +2089,12 @@ async function loadAdminList(accessToken, path, statusId, bodyId, render) {
         statusEl.textContent = 'Live';
         bodyEl.innerHTML = '';
         render(bodyEl, data);
-    } catch (_) {
+    } catch (error) {
+        if (error?.name === 'AbortError' && controller !== adminListControllers.get(path)) return;
         statusEl.textContent = 'Unavailable';
         bodyEl.textContent = 'Could not load.';
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 function adminListLine(bodyEl, title, detail) {
@@ -2345,8 +2366,9 @@ windowButtons.forEach(btn => {
         selectedTelemetryDays = days;
         windowButtons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
         const token = await getAccessToken(activeSession);
+        // r120 S-08: the telemetry window reloads telemetry ONLY —
+        // revenue/support/billing do not depend on the window.
         if (token) void loadTelemetrySummary(token, selectedTelemetryDays);
-    void loadRevenueSummary(token); void loadSupportTickets(token); void loadBillingAlerts(token);
     });
 });
 
@@ -2363,10 +2385,19 @@ refreshAllBtn?.addEventListener('click', async () => {
             return;
         }
         const sessionObj = activeSession ? { ...activeSession, access_token: token } : { access_token: token };
+        // r120 S-08: Refresh reloads every dashboard panel it claims
+        // to refresh — contacts, telemetry, health, revenue, support
+        // tickets, billing alerts and the MFA panel.
         const [contactsOk] = await Promise.all([
             loadContacts(sessionObj, { showToastOnLoad: false }),
             loadTelemetrySummary(token, selectedTelemetryDays),
-            loadPlatformHealth()
+            loadPlatformHealth(),
+            loadRevenueSummary(token),
+            loadSupportTickets(token),
+            loadBillingAlerts(token),
+            window.JevexaAdminMfa
+                ? Promise.resolve(window.JevexaAdminMfa.renderPanel(supabaseClient, activeSession || sessionObj)).catch(() => {})
+                : Promise.resolve()
         ]);
         if (contactsOk) {
             updateLastUpdated();
@@ -2422,6 +2453,6 @@ checkSession();
 
 </script>
 
-<script defer src="/assets/js/i18n.min.js?v=r120-20261230"></script>
+<script defer src="/assets/js/i18n.min.js?v=r121-20261230"></script>
 </body>
 </html>

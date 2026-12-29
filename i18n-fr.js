@@ -1183,5 +1183,15 @@
  "The response failed. Please retry.": "La réponse a échoué. Veuillez réessayer.",
  "Your message": "Votre message",
  "Jevexa response": "Réponse de Jevexa",
- "✓ Chatbot link shared": "✓ Lien du chatbot partagé"
+ "✓ Chatbot link shared": "✓ Lien du chatbot partagé",
+ "Appearance saved on this device. Sign in to sync all settings.": "Apparence enregistrée sur cet appareil. Connectez-vous pour synchroniser tous les paramètres.",
+ "Attachments from the previous chat were removed.": "Les pièces jointes du chat précédent ont été retirées.",
+ "Clear all saved conversations from this device and your cloud history on all devices? Drafts for these chats are also removed. Memories and settings are kept. This cannot be undone.": "Effacer toutes les conversations enregistrées de cet appareil et de votre historique cloud sur tous les appareils ? Les brouillons de ces chats seront aussi supprimés. Les souvenirs et paramètres sont conservés. Action irréversible.",
+ "Cleared on this device. Cloud deletion is unconfirmed — reconnect and check your history.": "Effacé sur cet appareil. La suppression cloud n'est pas confirmée — reconnectez-vous et vérifiez votre historique.",
+ "Feedback could not be recorded. Please try again.": "Le retour n'a pas pu être enregistré. Veuillez réessayer.",
+ "That username is already taken. Please choose another.": "Ce nom d'utilisateur est déjà pris. Veuillez en choisir un autre.",
+ "Wait for the current reply to finish first.": "Attendez d'abord la fin de la réponse en cours.",
+ "Your draft is kept — send or clear it before editing.": "Votre brouillon est conservé — envoyez-le ou effacez-le avant de modifier.",
+ "Your draft is kept — send or clear it before regenerating.": "Votre brouillon est conservé — envoyez-le ou effacez-le avant de régénérer.",
+ "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "Les préférences d'apparence et d'affichage enregistrées dans ce navigateur seront supprimées. Les préférences de notification du compte, l'historique de chat, les souvenirs et la personnalisation sont conservés. Votre compte, votre forfait et vos crédits restent.",
 };

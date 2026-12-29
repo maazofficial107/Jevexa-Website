@@ -1187,5 +1187,15 @@
  "The response failed. Please retry.": "جواب ناکام ہو گیا۔ دوبارہ کوشش کریں۔",
  "Your message": "آپ کا پیغام",
  "Jevexa response": "Jevexa کا جواب",
- "✓ Chatbot link shared": "✓ چیٹ بوٹ لنک شیئر ہو گیا"
+ "✓ Chatbot link shared": "✓ چیٹ بوٹ لنک شیئر ہو گیا",
+ "Appearance saved on this device. Sign in to sync all settings.": "ظاہری شکل اس ڈیوائس پر محفوظ ہو گئی۔ تمام ترتیبات ہم آہنگ کرنے کے لیے سائن ان کریں۔",
+ "Attachments from the previous chat were removed.": "پچھلی چیٹ کے منسلکات ہٹا دیے گئے۔",
+ "Clear all saved conversations from this device and your cloud history on all devices? Drafts for these chats are also removed. Memories and settings are kept. This cannot be undone.": "اس ڈیوائس اور تمام ڈیوائسز کی کلاؤڈ تاریخ سے تمام محفوظ گفتگو صاف کریں؟ ان چیٹس کے مسودے بھی ہٹا دیے جائیں گے۔ یادیں اور ترتیبات برقرار رہیں گی۔ یہ واپس نہیں ہو سکتا۔",
+ "Cleared on this device. Cloud deletion is unconfirmed — reconnect and check your history.": "اس ڈیوائس پر صاف ہو گیا۔ کلاؤڈ حذف کی تصدیق نہیں ہوئی — دوبارہ منسلک ہو کر اپنی تاریخ دیکھیں۔",
+ "Feedback could not be recorded. Please try again.": "رائے ریکارڈ نہیں ہو سکی۔ براہ کرم دوبارہ کوشش کریں۔",
+ "That username is already taken. Please choose another.": "یہ صارف نام پہلے سے استعمال میں ہے۔ براہ کرم دوسرا منتخب کریں۔",
+ "Wait for the current reply to finish first.": "پہلے موجودہ جواب مکمل ہونے کا انتظار کریں۔",
+ "Your draft is kept — send or clear it before editing.": "آپ کا مسودہ محفوظ ہے — ترمیم سے پہلے اسے بھیجیں یا صاف کریں۔",
+ "Your draft is kept — send or clear it before regenerating.": "آپ کا مسودہ محفوظ ہے — دوبارہ بنانے سے پہلے اسے بھیجیں یا صاف کریں۔",
+ "Appearance and display preferences saved in this browser will be removed. Account notification preferences, chat history, memories and personalization are kept. Your account, plan and credits stay.": "اس براؤزر میں محفوظ ظاہری شکل اور ڈسپلے ترجیحات ہٹا دی جائیں گی۔ اکاؤنٹ اطلاعات کی ترجیحات، چیٹ تاریخ، یادیں اور ذاتی نوعیت برقرار رہیں گی۔ آپ کا اکاؤنٹ، پلان اور کریڈٹس برقرار رہیں گے۔",
 };

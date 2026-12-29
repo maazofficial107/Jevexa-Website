@@ -517,7 +517,7 @@ test("Audit Fix 2: Grounded Search Surcharge Guard skips +2 surcharge & web_sear
     const res = await worker.fetch(makeChatReq({ message: "Search failover", tier: "pro", webSearch: true }), multiEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.providerUsed, "Groq");
+    assert.equal(data.providerUsed, undefined); // final-master: provider identity stripped
     assert.equal(data.webSearch, false);
     assert.equal(data.webSearchSurcharge, 0);
     assert.equal(data.creditsCharged, 0.5);

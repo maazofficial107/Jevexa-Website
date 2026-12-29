@@ -262,7 +262,7 @@ test("Groq 402 stops intra-provider model failover but cascades to Gemini", asyn
     assert.equal(calls.filter(h => h === "api.groq.com").length, 1, "one Groq attempt only on 402");
     assert.equal(captured.settles, 1);
     assert.equal(data.generation_mode, "ai");
-    assert.ok(data.providerUsed || data.provider, "provider observability present");
+    assert.equal(data.providerUsed, undefined); assert.equal(data.provider, undefined); // final-master: provider identity stripped, mismatch flag remains
   });
 });
 

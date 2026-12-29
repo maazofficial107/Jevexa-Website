@@ -4188,3 +4188,19 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
 @media(max-width:767px){
  #chatbotWindow #chatThinkingOptions .chat-select-option{min-height:52px!important;height:auto!important}
 }
+
+/* Phase 2 C10: nested lists, task lists, deep headings */
+#chatbotWindow .msg-body li > ul,
+#chatbotWindow .msg-body li > ol { margin: 4px 0 2px; padding-left: 20px; }
+#chatbotWindow .msg-body .chat-task-check { margin-right: 6px; vertical-align: -1px; accent-color: #6366f1; }
+#chatbotWindow .msg-body h6.chat-h5 { font-size: 0.95em; margin: 14px 0 6px; }
+#chatbotWindow .msg-body h6.chat-h6 { font-size: 0.9em; margin: 12px 0 6px; }
+#chatbotWindow[data-chat-theme="light"] .msg-body h6.chat-h5,
+#chatbotWindow[data-chat-theme="light"] .msg-body h6.chat-h6 { color: #0f172a; }
+
+/* Phase 2 S2/S3: extra-large chat font + settings Cancel button */
+.chatbot-window[data-chat-font-size="xl"] .msg-body,
+.chatbot-window[data-chat-font-size="xl"] .msg-content { font-size: 19px; line-height: 1.85; }
+#chatbotWindow .chat-custom-cancel-btn { background: transparent; color: inherit; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 8px 16px; font-weight: 550; cursor: pointer; margin-right: 8px; }
+#chatbotWindow[data-chat-theme="light"] .chat-custom-cancel-btn { border-color: rgba(0,0,0,.18); }
+#chatbotWindow .chat-guest-save-note { opacity: .75; font-size: .92em; }

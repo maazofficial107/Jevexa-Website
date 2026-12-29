@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r121-20261230&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r121-20261230&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r122-20261230&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r122-20261230&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r121-20261230';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r122-20261230';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -3218,15 +3218,15 @@ const JEVEXA_PROFILE_LANGUAGES = [['auto','Auto — match my language'],['en','E
 // Multilingual r107: apply a saved Preferred language to the whole UI
 // immediately (no reload). Returns the i18n result so callers never show a
 // false success toast when a dictionary fails to load.
-async function applyJevexaLanguage(code) {
+async function applyJevexaLanguage(code, options) {
     const normalized = window.JEVEXA_I18N?.normalize?.(code) || 'auto';
     if (!window.JEVEXA_I18N) return { ok: false, error: 'Language engine unavailable' };
     // i18n.js already retries the dictionary load once with a
     // cache-busting URL and never caches a failure; one more attempt here
     // covers a transient mobile connection drop during Save. A superseded
     // result (newer language choice won) is success, never a failure toast.
-    let result = await window.JEVEXA_I18N.setLanguage(normalized);
-    if (!result.ok) result = await window.JEVEXA_I18N.setLanguage(normalized);
+    let result = await window.JEVEXA_I18N.setLanguage(normalized, options);
+    if (!result.ok) result = await window.JEVEXA_I18N.setLanguage(normalized, options);
     return result;
 }
 window.JEVEXA_APPLY_LANGUAGE = applyJevexaLanguage;
@@ -3579,7 +3579,7 @@ function bindProfileEditor(root, user, { onSaved = null, onCancel = null } = {})
                 else localStorage.removeItem('jevexa_timezone_global');
             } catch (_) { localSyncOk = false; }
             renderUserAccount(updatedUser);
-            const langResult = await applyJevexaLanguage(language);
+            const langResult = await applyJevexaLanguage(language, { userChoice: true });
             window.dispatchEvent(new CustomEvent('jevexa-profile-updated', { detail: { user: updatedUser } }));
             window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
             // Language failure is an error: never mark it confirmation,
@@ -4323,7 +4323,16 @@ window.JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT = function syncPersonalizationFr
         const hasLocalPersonal = Boolean(local.aboutUser || local.responseStyle || (local.tone && local.tone !== 'default') || (local.behavior && local.behavior !== 'standard'));
         if (remoteAt > localAt || (remoteAt === localAt && hasLocalPersonal)) {
             const merged = { ...local };
+            // r122: explicit device language choice newer than (or
+            // unstamped against) account metadata wins over the merge.
+            const choiceAt = window.JEVEXA_I18N?.getChoiceUpdatedAt?.() || 0;
+            const localLang = window.JEVEXA_I18N?.normalize?.(localStorage.getItem('jevexa_language'));
             ['language','tone','behavior','codeDepth','aboutUser','responseStyle'].forEach(field => {
+                if (field === 'language' && localLang && localLang !== remote.language
+                    && (choiceAt >= remoteAt || (remote.language === 'auto' && localLang !== 'auto'))) {
+                    merged.language = localLang;
+                    return;
+                }
                 if (typeof remote[field] === 'string') merged[field] = remote[field];
             });
             merged._personalizationUpdatedAt = remoteAt || Date.now();
@@ -4804,7 +4813,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r121-20261230</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r122-20261230</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -4983,7 +4992,7 @@ function openSettingsView(user) {
             if (error) throw error;
             if (data?.user) currentUser = data.user;
           }
-          const langResult = await applyJevexaLanguage(updated.language);
+          const langResult = await applyJevexaLanguage(updated.language, { userChoice: true });
           // Global mirror keeps appearance/tone for guests but never the
           // signed-in language, so it cannot leak across accounts.
           try {
@@ -5588,14 +5597,36 @@ function applyAuthState(user, options = {}) {
                 // r119: stale account metadata must not clobber a newer
                 // local language choice (personalization sync is
                 // debounced and can be lost on reload).
-                const localAt = Number(existing._personalizationUpdatedAt) || 0;
+                const localAt = Math.max(Number(existing._personalizationUpdatedAt) || 0,
+                    window.JEVEXA_I18N.getChoiceUpdatedAt?.() || 0);
                 const remoteAt = Number(currentUser.user_metadata?.personalization_updated_at) || 0;
-                if (localAt > remoteAt && existing.language
-                    && window.JEVEXA_I18N.normalize(existing.language)
-                    && existing.language !== savedLanguage) {
-                    if (window.JEVEXA_I18N.getPreference() !== existing.language) {
-                        void applyJevexaLanguage(existing.language);
+                // r122: the device-stored preference is also local truth.
+                // Stale account metadata Auto must never clobber an
+                // explicit non-Auto device choice (live cloud profile:
+                // select Roman Urdu -> Done -> reload -> Auto, while the
+                // site copy behind the dialog was already Roman Urdu).
+                const deviceLang = window.JEVEXA_I18N.normalize(localStorage.getItem('jevexa_language'))
+                    || window.JEVEXA_I18N.normalize(localStorage.getItem('jevexa_language_guest'));
+                const localLang = (existing.language && window.JEVEXA_I18N.normalize(existing.language))
+                    ? existing.language : deviceLang;
+                if (localLang && localLang !== savedLanguage
+                    && (localAt >= remoteAt || (savedLanguage === 'auto' && localLang !== 'auto'))) {
+                    if (existing.language !== localLang) {
+                        localStorage.setItem(key, JSON.stringify({ ...existing, language: localLang, _personalizationUpdatedAt: Math.max(localAt, Date.now()) }));
+                        window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
                     }
+                    if (window.JEVEXA_I18N.getPreference() !== localLang) {
+                        void applyJevexaLanguage(localLang);
+                    }
+                    // Heal stale metadata so the next reload/device agrees.
+                    try {
+                        const meta = currentUser.user_metadata || {};
+                        void supabaseClient?.auth?.updateUser?.({ data: { ...meta, language: localLang,
+                            personalization: { ...(meta.personalization || {}), language: localLang },
+                            personalization_updated_at: Date.now() } }).then(({ data }) => {
+                            if (data?.user && currentUser?.id === data.user.id) currentUser = data.user;
+                        }).catch(() => {});
+                    } catch (_) {}
                 } else {
                 if (existing.language !== savedLanguage) {
                     localStorage.setItem(key, JSON.stringify({ ...existing, language: savedLanguage }));
@@ -8148,14 +8179,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r121-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r122-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r122-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r122-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r122-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r122-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r122-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r122-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r122-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

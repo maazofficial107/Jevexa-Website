@@ -1297,7 +1297,7 @@ async function enforceWebSearchQuota(cfg, userId, activePlanKey) {
       allowed: false,
       status: 403,
       code: "web_search_tier_required",
-      error: "Real-Time Web Search Grounding requires Pro (15 searches/day), Max (50/day), or Ultra (150/day). Upgrade to unlock web search.",
+      error: "Real-Time Web Search Grounding requires Pro (15 searches/day), Max (50/day), or Ultra (150/day), +2 credits per search query (a reply may run several). Upgrade to unlock web search.",
       dailyLimit: 0,
       usedToday: 0
     };
@@ -15436,7 +15436,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-4rb4RPdFz+EHEkJNmv/d/jRVeIVtqb3RDGOkbWsMteU=", // admin.html inline Supabase config (matches _headers)
+    "sha256-QENCVf5xhIn5tM7XBfXPHq2ssPjId3HLzuaMeRN+iUw=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -15446,7 +15446,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-j1uT3vsT7+s4SWwJGlpfsdU3YSIldFGDWMc+Q5Z7qeY=",
     "sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=",
     "sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=", "sha256-nm+V30WJEhs6xzUcT9CT60Q3iCHgY+vqllk3+kwFClI=",
-    "sha256-4rb4RPdFz+EHEkJNmv/d/jRVeIVtqb3RDGOkbWsMteU=", // admin.html inline config r107
+    "sha256-QENCVf5xhIn5tM7XBfXPHq2ssPjId3HLzuaMeRN+iUw=", // admin.html inline config r107
     "sha256-Cw1V5AfkNmIAz2KW1ALqJ1Ach9KW7hpz12rA71l/BXg=" // pricing.html inline CTA r107
   ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([

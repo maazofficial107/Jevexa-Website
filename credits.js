@@ -1595,11 +1595,11 @@
             e.stopPropagation();
             closeChatMenu();
             const shareUrl = `${window.location.origin}/tools/ai-chatbot`;
-            const shareTitle = session.title || 'Jevexa AI Chat';
-            const userPrompt = session.messages?.find(m => m.role === 'user')?.text || '';
-            const shareText = userPrompt
-                ? `Jevexa AI Chat: "${shareTitle}"\n"${userPrompt.slice(0, 150)}..."\n${shareUrl}`
-                : `${shareTitle} — Jevexa AI Studio\n${shareUrl}`;
+            // Privacy (C4): never include the chat title or any message
+            // text in a share payload, and never claim a per-chat link
+            // exists — this shares the chatbot itself, not the conversation.
+            const shareTitle = 'JEVEXA AI Chatbot';
+            const shareText = `${shareTitle} — Jevexa AI Studio\n${shareUrl}`;
 
             if (navigator.share && typeof navigator.share === 'function') {
                 try {
@@ -1619,12 +1619,12 @@
                 let copied = false;
                 if (typeof window.JEVEXA_COPY_TO_CLIPBOARD === 'function') {
                     copied = await window.JEVEXA_COPY_TO_CLIPBOARD(shareText, {
-                        toastMessage: '✓ Chat link copied to clipboard'
+                        toastMessage: '✓ Chatbot link copied to clipboard'
                     });
                 } else if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
                     await navigator.clipboard.writeText(shareText);
                     copied = true;
-                    window.showToast?.('✓ Chat link copied to clipboard', { confirmation: true });
+                    window.showToast?.('✓ Chatbot link copied to clipboard', { confirmation: true });
                 }
                 if (!copied) {
                     const ta = document.createElement('textarea');
@@ -1635,7 +1635,7 @@
                     ta.select();
                     copied = Boolean(document.execCommand('copy'));
                     ta.remove();
-                    if (copied) window.showToast?.('✓ Chat link copied to clipboard', { confirmation: true });
+                    if (copied) window.showToast?.('✓ Chatbot link copied to clipboard', { confirmation: true });
                 }
                 if (!copied) setStatus('Could not copy link to clipboard.');
             } catch (_) {
@@ -1876,7 +1876,7 @@
                 input.type = 'text';
                 input.className = 'chat-history-rename-input';
                 input.value = session.title || 'New chat';
-                input.maxLength = 60;
+                input.maxLength = 48; // matches server title slice(0, 48) — no silent truncation (C9)
                 input.setAttribute('aria-label', 'Edit chat title');
 
                 const saveBtn = document.createElement('button');
@@ -3666,8 +3666,23 @@
                 if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
                     if (parsed.settings && typeof parsed.settings === 'object') {
                         const clean = {};
+                        // S12: enum fields accept only known values; a
+                        // crafted backup cannot put settings into an
+                        // invalid state the UI cannot represent.
+                        const ENUM_SETTINGS = {
+                            language: ['auto','en','roman_urdu','urdu','hindi','es','fr','de','ar'],
+                            tone: ['default','friendly','concise','detailed','technical','professional','casual'],
+                            behavior: ['standard','analytical','tutor','direct','creative'],
+                            codeDepth: ['full','snippets','architecture'],
+                            density: ['comfortable','compact'],
+                            theme: ['dark','light','system'],
+                            defaultTier: ['lite','pro','max','ultra'],
+                            defaultThinking: ['instant','low','medium','high','maximum'],
+                            fontSize: ['sm','md','lg']
+                        };
                         Object.keys(DEFAULT_CHAT_SETTINGS).forEach(k => {
                             if (k in parsed.settings && typeof parsed.settings[k] === typeof DEFAULT_CHAT_SETTINGS[k]) {
+                                if (ENUM_SETTINGS[k] && !ENUM_SETTINGS[k].includes(parsed.settings[k])) return;
                                 clean[k] = typeof parsed.settings[k] === 'string' ? parsed.settings[k].slice(0, 1000) : parsed.settings[k];
                             }
                         });
@@ -3798,6 +3813,14 @@
             const limits = getUserPlanMemoryLimits();
             const text = newMemoryInput?.value.trim();
             if (!text) return;
+            if (text.length > limits.maxMemoryChars) {
+                // No silent truncation (S6): keep the text, say the cap.
+                const msg = `Memory is ${text.length} characters — your plan allows ${limits.maxMemoryChars} per memory. Shorten it or upgrade.`;
+                if (typeof window.showToast === 'function') window.showToast(msg);
+                else { const st = document.getElementById('chatCustomSaveStatus'); if (st) st.textContent = msg; }
+                newMemoryInput?.focus();
+                return;
+            }
             if (userMemories.length >= limits.maxMemories) {
                 if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                     window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded AI memory slots');
@@ -4388,12 +4411,15 @@
         }
         const codeBlocks = [];
         const mathBlocks = [];
+        // Per-render nonce (C5): literal "@@JEVEXA_CODE_BLOCK_0@@" typed by
+        // a user/model can never collide with a real placeholder.
+        const phNonce = Math.random().toString(36).slice(2, 10);
 
         // 1. Extract closed fenced code blocks first so inner formatting isn't mangled
         let placeholderText = sourceText.replace(/```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/g, (_match, lang, code) => {
             const index = codeBlocks.length;
             codeBlocks.push({ lang: lang ? lang.trim() : 'text', code, unclosed: false });
-            return `\n@@JEVEXA_CODE_BLOCK_${index}@@\n`;
+            return `\n@@JEVEXA_CODE_BLOCK_${phNonce}_${index}@@\n`;
         });
 
         // Support trailing unclosed code fence smoothly during live SSE streaming
@@ -4401,7 +4427,7 @@
             placeholderText = placeholderText.replace(/```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*)$/, (_match, lang, code) => {
                 const index = codeBlocks.length;
                 codeBlocks.push({ lang: lang ? lang.trim() : 'text', code, unclosed: true });
-                return `\n@@JEVEXA_CODE_BLOCK_${index}@@\n`;
+                return `\n@@JEVEXA_CODE_BLOCK_${phNonce}_${index}@@\n`;
             });
         }
 
@@ -4410,24 +4436,24 @@
             placeholderText = placeholderText.replace(/\$\$([\s\S]+?)\$\$/g, (_m, expr) => {
                 const idx = mathBlocks.length;
                 mathBlocks.push({ display: true, expr });
-                return `\n@@JEVEXA_MATH_${idx}@@\n`;
+                return `\n@@JEVEXA_MATH_${phNonce}_${idx}@@\n`;
             });
             placeholderText = placeholderText.replace(/\\\[([\s\S]+?)\\\]/g, (_m, expr) => {
                 const idx = mathBlocks.length;
                 mathBlocks.push({ display: true, expr });
-                return `\n@@JEVEXA_MATH_${idx}@@\n`;
+                return `\n@@JEVEXA_MATH_${phNonce}_${idx}@@\n`;
             });
             placeholderText = placeholderText.replace(/\\\(([^\\\n]+?)\\\)/g, (_m, expr) => {
                 const idx = mathBlocks.length;
                 mathBlocks.push({ display: false, expr });
-                return `@@JEVEXA_MATH_${idx}@@`;
+                return `@@JEVEXA_MATH_${phNonce}_${idx}@@`;
             });
             // Match $expr$ only when non-currency (must contain math cue or non-space letter/operator and not start with digit only price)
             placeholderText = placeholderText.replace(/(?<![\w\\$])\$(?!\s|\d+(?:[.,]\d+)?(?:\s|\/|$))([^\n$]{1,120}?)(?<!\s)\$(?![\w\d])/g, (full, expr) => {
                 if (/`/.test(expr) || /^[\d,.\s]+$/.test(expr)) return full;
                 const idx = mathBlocks.length;
                 mathBlocks.push({ display: false, expr });
-                return `@@JEVEXA_MATH_${idx}@@`;
+                return `@@JEVEXA_MATH_${phNonce}_${idx}@@`;
             });
         }
 
@@ -4476,7 +4502,7 @@
                 continue;
             }
 
-            if (/^@@JEVEXA_CODE_BLOCK_(\d+)@@$/.test(trimmed)) {
+            if (new RegExp(`^@@JEVEXA_CODE_BLOCK_${phNonce}_(\\d+)@@$`).test(trimmed)) {
                 flushAllBlocks();
                 output.push(trimmed);
                 continue;
@@ -4491,7 +4517,7 @@
                 i += 2;
                 while (i < lines.length) {
                     const rowTrimmed = lines[i].trim();
-                    if (!rowTrimmed || !rowTrimmed.includes('|') || /^@@JEVEXA_CODE_BLOCK_\d+@@$/.test(rowTrimmed)) {
+                    if (!rowTrimmed || !rowTrimmed.includes('|') || new RegExp(`^@@JEVEXA_CODE_BLOCK_${phNonce}_\\d+@@$`).test(rowTrimmed)) {
                         i -= 1;
                         break;
                     }
@@ -4584,7 +4610,7 @@
 
         // 4. Reinsert math blocks safely (already HTML-escaped on extraction)
         if (mathBlocks.length > 0) {
-            rendered = rendered.replace(/@@JEVEXA_MATH_(\d+)@@/g, (_m, idx) => {
+            rendered = rendered.replace(new RegExp(`@@JEVEXA_MATH_${phNonce}_(\\d+)@@`, 'g'), (_m, idx) => {
                 const item = mathBlocks[Number(idx)];
                 if (!item) return '';
                 return renderSafeMath(escapeMarkdownHtml(item.expr), item.display);
@@ -4592,7 +4618,7 @@
         }
 
         // 5. Reinsert code blocks with header and copy button
-        rendered = rendered.replace(/@@JEVEXA_CODE_BLOCK_(\d+)@@/g, (_match, idx) => {
+        rendered = rendered.replace(new RegExp(`@@JEVEXA_CODE_BLOCK_${phNonce}_(\\d+)@@`, 'g'), (_match, idx) => {
             const block = codeBlocks[Number(idx)];
             if (!block) return '';
             const safeCode = escapeMarkdownHtml(block.code);
@@ -6227,13 +6253,20 @@
     }
     if (!getPersistedUserId()) void syncGuestChatIndicator();
 
-    async function handleSend() {
+    async function handleSend(options = {}) {
         const started = performance.now();
         if (isSendingRef.current || sending) {
             return;
         }
         const text = input?.value.trim();
         if (!text && pendingAttachments.length === 0) return;
+        if (text.length > 12000) {
+            // Matches the server 413 limit; fail here with the draft kept
+            // instead of after an optimistic bubble (C7).
+            setStatus('Your message is too long (12,000 characters maximum). Please shorten it.', true);
+            input?.focus();
+            return;
+        }
 
         const explicitImage = pendingImageRequest;
         pendingImageRequest = null;
@@ -6311,6 +6344,12 @@
         }
 
         clearTurnstileNotice();
+
+        // Edit/regenerate truncation runs ONLY here, after every
+        // synchronous send guard above has accepted the send. A blocked
+        // send (offline, guest limit, paid-feature gate, image gate)
+        // therefore never deletes the existing conversation (C1).
+        if (typeof options.onAccepted === 'function') options.onAccepted();
 
         // --- SYNCHRONOUS OPTIMISTIC SEND COMMIT (same tick, zero awaits) ---
         const attachments = rawAttachments;
@@ -7652,7 +7691,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r112-20261229'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r113-20261229'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -7807,13 +7846,19 @@
             }
             cleanupEdit();
             abortInFlightChatRequest();
-            conversation.splice(index);
-            messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(message => {
-                if (Number(message.dataset.messageIndex) >= index) message.remove();
-            });
-            persistConversation(historyUserId);
             if (input) input.value = editedText;
-            handleSend();
+            // Truncate only once handleSend accepts (C1): if the send is
+            // blocked, the original conversation stays fully intact and
+            // the edited text remains in the composer.
+            handleSend({
+                onAccepted: () => {
+                    conversation.splice(index);
+                    messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(message => {
+                        if (Number(message.dataset.messageIndex) >= index) message.remove();
+                    });
+                    persistConversation(historyUserId);
+                }
+            });
         };
 
         textarea.addEventListener('input', autoSize);
@@ -8082,13 +8127,17 @@
             const userMessage = conversation[userIndex];
             if (userMessage?.role !== 'user') return;
             const targetText = userMessage.text;
-            conversation.splice(userIndex);
-            messages.querySelectorAll('.message:not([data-chat-welcome])').forEach(message => {
-                if (Number(message.dataset.messageIndex) >= userIndex) message.remove();
-            });
-            persistConversation(historyUserId);
             if (input) input.value = targetText;
-            handleSend();
+            // Truncate only once handleSend accepts (C1).
+            handleSend({
+                onAccepted: () => {
+                    conversation.splice(userIndex);
+                    messages.querySelectorAll('.message:not([data-chat-welcome])').forEach(message => {
+                        if (Number(message.dataset.messageIndex) >= userIndex) message.remove();
+                    });
+                    persistConversation(historyUserId);
+                }
+            });
         }
     }, {
         getKey: event => event.target instanceof Element

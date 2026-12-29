@@ -130,6 +130,10 @@
     // no tokenless send and no fake success. The single 403 retry with
     // the same requestId remains as a fallback for an expired-token race.
     const TURNSTILE_PREWARM_AWAIT_MS = 5000;
+    // r119: outer watchdog backstop — abort the underlying check so a
+    // stuck widget reaches a terminal honest state and Retry is never
+    // poisoned by a predecessor that never settles.
+    const TURNSTILE_ACQUIRE_WATCHDOG_MS = 100000;
     async function acquireChatTurnstileToken(signal) {
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
         const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
@@ -153,9 +157,32 @@
         if (typeof window.JEVEXA_REQUEST_TURNSTILE !== 'function') {
             throw new Error('Security check unavailable. Please try again.');
         }
-        const token = await window.JEVEXA_REQUEST_TURNSTILE('chat', signal);
-        clearTurnstileNotice();
-        return token;
+        const watchdog = new AbortController();
+        const forwardAbort = () => watchdog.abort();
+        if (signal?.aborted) watchdog.abort();
+        else signal?.addEventListener('abort', forwardAbort, { once: true });
+        let watchdogTimer = null;
+        try {
+            const token = await Promise.race([
+                window.JEVEXA_REQUEST_TURNSTILE('chat', watchdog.signal),
+                new Promise((_, reject) => {
+                    watchdogTimer = setTimeout(() => {
+                        watchdog.abort();
+                        const err = new Error('Security check could not verify this browser in time. Sign in free to continue, or press Retry. Your message was not sent and no guest try was used.');
+                        err.code = 'turnstile_watchdog_timeout';
+                        reject(err);
+                    }, TURNSTILE_ACQUIRE_WATCHDOG_MS);
+                })
+            ]);
+            clearTurnstileNotice();
+            return token;
+        } catch (err) {
+            clearTurnstileNotice();
+            throw err;
+        } finally {
+            if (watchdogTimer !== null) clearTimeout(watchdogTimer);
+            signal?.removeEventListener('abort', forwardAbort);
+        }
     }
     // r98 (S-a): client read-idle bound for SSE streams. The server sends
     // a heartbeat every 15s, so 25s with zero bytes means the connection
@@ -507,6 +534,12 @@
             if (labelEl) {
                 labelEl.textContent = 'Web Search';
             }
+            const subEl = btn.querySelector('.chat-web-search-sub');
+            if (subEl) {
+                subEl.textContent = !allowed
+                    ? 'Pro 15/day · Max 50/day · Ultra 150/day · +2 credits per search query'
+                    : '+2 credits per search query (a reply may run several)';
+            }
             const pillEl = btn.querySelector('.chat-web-search-pill');
             if (pillEl) {
                 if (!allowed) {
@@ -524,14 +557,14 @@
                 }
             }
             btn.title = !allowed
-                ? 'Web Search · Requires Pro (15/day), Max (50/day), or Ultra (150/day)'
+                ? 'Web Search · Requires Pro (15/day), Max (50/day), or Ultra (150/day) · +2 credits per search query (a reply may run several)'
                 : (webSearchEnabled
                     ? 'Web Search ON (+2 credits per search query; a reply may run several) · Click to turn off'
                     : 'Web Search (+2 credits per search query; a reply may run several) · Click to enable');
             btn.setAttribute(
                 'aria-label',
                 !allowed
-                    ? 'Web Search, locked. Requires Pro, Max, or Ultra plan. Click to view upgrade options.'
+                    ? 'Web Search, locked. Requires Pro (15/day), Max (50/day), or Ultra (150/day), +2 credits per search query. Click to view upgrade options.'
                     : `Web Search (+2 credits per search query; a reply may run several): ${webSearchEnabled ? 'Active' : 'Off'}`
             );
         }
@@ -1831,6 +1864,30 @@
         });
     }
 
+    function showAllHistory() {
+        // r119: View All shows the chats themselves — clear any search
+        // filter, return to Active, open the sidebar/drawer, scroll to
+        // top and focus the list heading (search stays on its icon).
+        const searchInput = document.getElementById('chatHistorySearch');
+        if (searchInput && searchInput.value) searchInput.value = '';
+        chatViewFilter = 'active';
+        document.querySelectorAll('[data-chat-view]').forEach(el => {
+            const active = el.dataset.chatView === 'active';
+            el.classList.toggle('active', active);
+            el.setAttribute('aria-selected', String(active));
+        });
+        const win = document.getElementById('chatbotWindow');
+        if (win?.dataset.sidebarMinimized === 'true') document.getElementById('chatSidebarExpandBtn')?.click();
+        if (window.innerWidth < 768 && win && !win.classList.contains('chat-history-open')) {
+            document.getElementById('chatSidebarDrawerBtn')?.click();
+        }
+        renderChatHistory();
+        const list = document.getElementById('chatHistoryList');
+        if (list) list.scrollTop = 0;
+        document.getElementById('chatHistoryHeading')?.setAttribute('tabindex', '-1');
+        document.getElementById('chatHistoryHeading')?.focus({ preventScroll: true });
+    }
+
     function showHistorySearch() {
         const win = document.getElementById('chatbotWindow');
         if (win.dataset.sidebarMinimized === 'true') document.getElementById('chatSidebarExpandBtn').click();
@@ -2108,8 +2165,12 @@
         if (emptyState) {
             emptyState.hidden = matchingSessions.length > 0;
             emptyState.textContent = query
-                ? `No chats match “${query}”.`
-                : (chatViewFilter === 'archived' ? 'No archived chats.' : 'No saved chats yet.');
+                ? `No chats match “${query}”. Clear the search to see all chats.`
+                : (chatViewFilter === 'archived'
+                    ? 'No archived chats. Archived conversations will appear here.'
+                    : (activeAuthUserId
+                        ? 'No saved chats yet. Start a new chat and it will appear here.'
+                        : "No saved chats yet — guest chats aren't saved. Sign in free to keep your history."));
         }
         list.scrollTop = savedScrollTop;
     }
@@ -3402,7 +3463,7 @@
                 const action = button.dataset.studio;
                 if (action === 'history') {
                     event.stopPropagation();
-                    showHistorySearch();
+                    showAllHistory();
                     return;
                 }
                 if (win.classList.contains('chat-history-open')) document.getElementById('chatSidebarClose').click();
@@ -3667,7 +3728,7 @@
                 const activeSess = chatSessions.find(item => item.id === activeChatId);
                 if (activeSess) delete activeSess.languageOverride;
                 if (window.JEVEXA_I18N) void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language);
-                try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language); } catch (_) {}
+                if (!historyUserId) { try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language); } catch (_) {} }
             }
             chatCustomSettings.tone = document.getElementById('chatToneSelect')?.value || 'default';
             chatCustomSettings.behavior = document.getElementById('chatBehaviorSelect')?.value || 'standard';
@@ -3982,7 +4043,7 @@
                     applyCustomSettingsToUI();
                     if (langChanged && window.JEVEXA_I18N) {
                         void window.JEVEXA_I18N.setLanguage(chatCustomSettings.language || 'auto');
-                        try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language || 'auto'); } catch (_) {}
+                        if (!historyUserId) { try { localStorage.setItem('jevexa_language_guest', chatCustomSettings.language || 'auto'); } catch (_) {} }
                     }
                 } catch (_) {}
                 settingsSnapshotOnOpen = null;
@@ -4002,7 +4063,7 @@
                         setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
                     }
                     if (typeof window.showToast === 'function') {
-                        window.showToast('✓ Settings saved successfully', { confirmation: true });
+                        window.showToast(historyUserId ? '✓ Settings saved successfully' : '✓ Settings saved on this device', { confirmation: true });
                     }
                 } else {
                     // r98 (M7): persistence failed (quota/private mode) —
@@ -6792,7 +6853,7 @@
                     window.storePendingServiceIntent('chatbot');
                 }
                 const promptMsg = isPaidFeatureNow && triesUsedNow < GUEST_CHAT_MAX_TRIES
-                    ? 'Sign in or create a free account for 100 credits to use attachments, web search, or higher engines.'
+                    ? 'Sign in or create a free account for 100 credits to use attachments or higher engines. Live Web Search requires Pro, Max, or Ultra (+2 credits per search query).'
                     : 'You have used all 3 free guest chat tries! Create a free account for 100 welcome credits.';
                 if (typeof window.showToast === 'function') window.showToast(promptMsg);
                 setStatus(promptMsg, true);
@@ -7058,7 +7119,7 @@
                 removeTyping();
                 removeImageProgressCard();
                 const promptMsg = isPaidFeature && triesUsed < GUEST_CHAT_MAX_TRIES
-                    ? 'Sign in or create a free account for 100 credits to use attachments, web search, or higher engines.'
+                    ? 'Sign in or create a free account for 100 credits to use attachments or higher engines. Live Web Search requires Pro, Max, or Ultra (+2 credits per search query).'
                     : 'You have used all 3 free guest chat tries! Create a free account for 100 welcome credits.';
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: promptMsg, retryPrompt: retryPromptText });
                 restoreImageDraft();
@@ -8187,7 +8248,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r118-20261229'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r119-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -9370,8 +9431,8 @@
             if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
                 window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'Live Web Search', btn);
             } else {
-                setStatus('Live Web Search requires Pro ($15/mo), Max ($29/mo), or Ultra ($49/mo).', true);
-                window.showToast?.('Live Web Search requires Pro, Max, or Ultra. Visit /pricing to upgrade.');
+                setStatus('Live Web Search requires Pro ($15/mo · 15/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day), +2 credits per search query.', true);
+                window.showToast?.('Live Web Search requires Pro, Max, or Ultra (+2 credits per search query). Visit /pricing to upgrade.');
             }
             return;
         }

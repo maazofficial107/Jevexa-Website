@@ -4234,3 +4234,10 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
   #chatbotWindow[data-chat-theme="system"] .chat-settings-search-results{background:#ffffff;border-color:rgba(0,0,0,.12)}
   #chatbotWindow[data-chat-theme="system"] .chat-settings-search-item{color:#1a1a1a}
 }
+
+/* r119: Web Search visible quota/+2 sub-line inside the + menu only. */
+#chatbotWindow .chat-web-search-main{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0}
+#chatbotWindow .chat-web-search-sub{display:none;font-size:11px;line-height:1.35;color:#a8a8a8;font-weight:400;white-space:normal}
+#chatbotWindow .chat-plus-menu .chat-web-search-sub{display:block}
+#chatbotWindow .chat-plus-menu #chatWebSearchBtn{height:auto!important;min-height:48px!important}
+#chatbotWindow[data-chat-theme="light"] .chat-web-search-sub{color:#555}

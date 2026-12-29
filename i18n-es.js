@@ -1166,5 +1166,21 @@
  "Date unavailable": "Fecha no disponible",
  "Could not load credit details.": "No se pudieron cargar los detalles de créditos.",
  "User": "Usuario",
- "Auto ({timezone})": "Automático ({timezone})"
+ "Auto ({timezone})": "Automático ({timezone})",
+ "Changes save automatically on this device; personalization also syncs to your account when signed in.": "Los cambios se guardan automáticamente en este dispositivo; la personalización también se sincroniza con tu cuenta al iniciar sesión.",
+ "Top up with Boost — Standard, 2,000 credits, $10 one-time": "Recarga con Boost — Standard, 2,000 créditos, $10 único",
+ "Email delivery is not enabled yet, so no notification emails are sent until it is switched on.": "La entrega de correo aún no está activada, por lo que no se envían correos de notificación hasta que se active.",
+ "Email delivery is on. Saved preferences control which emails you receive.": "La entrega de correo está activada. Las preferencias guardadas controlan qué correos recibes.",
+ "Security and billing messages are sent by our sign-in and payment providers when they occur. These toggles do not control them.": "Los mensajes de seguridad y facturación los envían nuestros proveedores de inicio de sesión y pago cuando ocurren. Estos interruptores no los controlan.",
+ "That username is reserved. Please choose another.": "Ese nombre de usuario está reservado. Elige otro.",
+ "Display label shown on your profile. Usernames are not unique yet.": "Etiqueta visible en tu perfil. Los nombres de usuario aún no son únicos.",
+ "Guest chats aren't saved — sign in to keep your history.": "Los chats de invitado no se guardan: inicia sesión para conservar tu historial.",
+ "Extra large (Maximum readability)": "Extra grande (máxima legibilidad)",
+ "Completed task": "Tarea completada",
+ "Pending task": "Tarea pendiente",
+ "Chat messages": "Mensajes del chat",
+ "Response complete.": "Respuesta completa.",
+ "The response failed. Please retry.": "La respuesta falló. Inténtalo de nuevo.",
+ "Your message": "Tu mensaje",
+ "Jevexa response": "Respuesta de Jevexa"
 };

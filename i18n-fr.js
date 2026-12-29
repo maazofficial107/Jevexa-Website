@@ -1166,5 +1166,21 @@
  "Date unavailable": "Date indisponible",
  "Could not load credit details.": "Impossible de charger les détails des crédits.",
  "User": "Utilisateur",
- "Auto ({timezone})": "Auto ({timezone})"
+ "Auto ({timezone})": "Auto ({timezone})",
+ "Changes save automatically on this device; personalization also syncs to your account when signed in.": "Les modifications sont enregistrées automatiquement sur cet appareil ; la personnalisation se synchronise aussi avec votre compte lorsque vous êtes connecté.",
+ "Top up with Boost — Standard, 2,000 credits, $10 one-time": "Recharger avec Boost — Standard, 2,000 crédits, $10 unique",
+ "Email delivery is not enabled yet, so no notification emails are sent until it is switched on.": "L'envoi d'e-mails n'est pas encore activé, donc aucun e-mail de notification n'est envoyé jusqu'à son activation.",
+ "Email delivery is on. Saved preferences control which emails you receive.": "L'envoi d'e-mails est activé. Vos préférences enregistrées déterminent les e-mails que vous recevez.",
+ "Security and billing messages are sent by our sign-in and payment providers when they occur. These toggles do not control them.": "Les messages de sécurité et de facturation sont envoyés par nos fournisseurs de connexion et de paiement. Ces boutons ne les contrôlent pas.",
+ "That username is reserved. Please choose another.": "Ce nom d'utilisateur est réservé. Veuillez en choisir un autre.",
+ "Display label shown on your profile. Usernames are not unique yet.": "Nom affiché sur votre profil. Les noms d'utilisateur ne sont pas encore uniques.",
+ "Guest chats aren't saved — sign in to keep your history.": "Les discussions invité ne sont pas enregistrées — connectez-vous pour conserver votre historique.",
+ "Extra large (Maximum readability)": "Très grand (lisibilité maximale)",
+ "Completed task": "Tâche terminée",
+ "Pending task": "Tâche en attente",
+ "Chat messages": "Messages de discussion",
+ "Response complete.": "Réponse terminée.",
+ "The response failed. Please retry.": "La réponse a échoué. Veuillez réessayer.",
+ "Your message": "Votre message",
+ "Jevexa response": "Réponse de Jevexa"
 };

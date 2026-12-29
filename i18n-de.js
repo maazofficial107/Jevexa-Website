@@ -1166,5 +1166,21 @@
  "Date unavailable": "Datum nicht verfügbar",
  "Could not load credit details.": "Guthabendetails konnten nicht geladen werden.",
  "User": "Benutzer",
- "Auto ({timezone})": "Automatisch ({timezone})"
+ "Auto ({timezone})": "Automatisch ({timezone})",
+ "Changes save automatically on this device; personalization also syncs to your account when signed in.": "Änderungen werden auf diesem Gerät automatisch gespeichert; die Personalisierung wird bei Anmeldung auch mit Ihrem Konto synchronisiert.",
+ "Top up with Boost — Standard, 2,000 credits, $10 one-time": "Mit Boost aufladen — Standard, 2,000 Credits, $10 einmalig",
+ "Email delivery is not enabled yet, so no notification emails are sent until it is switched on.": "Der E-Mail-Versand ist noch nicht aktiviert, daher werden bis zur Aktivierung keine Benachrichtigungs-E-Mails gesendet.",
+ "Email delivery is on. Saved preferences control which emails you receive.": "Der E-Mail-Versand ist aktiviert. Gespeicherte Einstellungen steuern, welche E-Mails Sie erhalten.",
+ "Security and billing messages are sent by our sign-in and payment providers when they occur. These toggles do not control them.": "Sicherheits- und Abrechnungsnachrichten werden von unseren Anmelde- und Zahlungsanbietern gesendet. Diese Schalter steuern sie nicht.",
+ "That username is reserved. Please choose another.": "Dieser Benutzername ist reserviert. Bitte wählen Sie einen anderen.",
+ "Display label shown on your profile. Usernames are not unique yet.": "Anzeigename auf Ihrem Profil. Benutzernamen sind noch nicht eindeutig.",
+ "Guest chats aren't saved — sign in to keep your history.": "Gast-Chats werden nicht gespeichert — melden Sie sich an, um Ihren Verlauf zu behalten.",
+ "Extra large (Maximum readability)": "Extra groß (maximale Lesbarkeit)",
+ "Completed task": "Erledigte Aufgabe",
+ "Pending task": "Ausstehende Aufgabe",
+ "Chat messages": "Chat-Nachrichten",
+ "Response complete.": "Antwort abgeschlossen.",
+ "The response failed. Please retry.": "Die Antwort ist fehlgeschlagen. Bitte erneut versuchen.",
+ "Your message": "Ihre Nachricht",
+ "Jevexa response": "Jevexa-Antwort"
 };

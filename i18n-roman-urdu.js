@@ -1166,5 +1166,21 @@
  "Date unavailable": "Tareekh available nahi",
  "Could not load credit details.": "Credit tafseelaat load nahi ho sakin.",
  "User": "User",
- "Auto ({timezone})": "Auto ({timezone})"
+ "Auto ({timezone})": "Auto ({timezone})",
+ "Changes save automatically on this device; personalization also syncs to your account when signed in.": "Tabdeeliyan is device par khud save ho jati hain; sign in hon to personalization account mein bhi sync hoti hai.",
+ "Top up with Boost — Standard, 2,000 credits, $10 one-time": "Boost se top up karein — Standard, 2,000 credits, $10 ek dafa",
+ "Email delivery is not enabled yet, so no notification emails are sent until it is switched on.": "Email delivery abhi on nahi hai, is liye jab tak on na ho koi notification email nahi bheji jati.",
+ "Email delivery is on. Saved preferences control which emails you receive.": "Email delivery on hai. Saved preferences tay karti hain ke aap ko kon si emails milengi.",
+ "Security and billing messages are sent by our sign-in and payment providers when they occur. These toggles do not control them.": "Security aur billing messages hamare sign-in aur payment providers bhejte hain jab wo hon. Ye toggles unhein control nahi karte.",
+ "That username is reserved. Please choose another.": "Ye username reserved hai. Barah-e-karam koi aur chunein.",
+ "Display label shown on your profile. Usernames are not unique yet.": "Profile par dikhne wala display label. Usernames abhi unique nahi hain.",
+ "Guest chats aren't saved — sign in to keep your history.": "Guest chats save nahi hotin — history rakhne ke liye sign in karein.",
+ "Extra large (Maximum readability)": "Extra large (Zyada se zyada parhne ki asani)",
+ "Completed task": "Mukammal kaam",
+ "Pending task": "Baqi kaam",
+ "Chat messages": "Chat messages",
+ "Response complete.": "Jawab mukammal ho gaya.",
+ "The response failed. Please retry.": "Jawab fail ho gaya. Dobara koshish karein.",
+ "Your message": "Aap ka message",
+ "Jevexa response": "Jevexa ka jawab"
 };

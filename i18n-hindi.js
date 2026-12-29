@@ -1166,5 +1166,21 @@
  "Date unavailable": "तिथि उपलब्ध नहीं",
  "Could not load credit details.": "क्रेडिट विवरण लोड नहीं हो सका।",
  "User": "उपयोगकर्ता",
- "Auto ({timezone})": "ऑटो ({timezone})"
+ "Auto ({timezone})": "ऑटो ({timezone})",
+ "Changes save automatically on this device; personalization also syncs to your account when signed in.": "बदलाव इस डिवाइस पर अपने आप सेव हो जाते हैं; साइन इन होने पर पर्सनलाइज़ेशन अकाउंट में भी सिंक होता है।",
+ "Top up with Boost — Standard, 2,000 credits, $10 one-time": "Boost से टॉप अप करें — Standard, 2,000 क्रेडिट, $10 एक बार",
+ "Email delivery is not enabled yet, so no notification emails are sent until it is switched on.": "ईमेल डिलीवरी अभी चालू नहीं है, इसलिए चालू होने तक कोई सूचना ईमेल नहीं भेजा जाता।",
+ "Email delivery is on. Saved preferences control which emails you receive.": "ईमेल डिलीवरी चालू है। सेव की गई पसंद तय करती है कि आपको कौन से ईमेल मिलेंगे।",
+ "Security and billing messages are sent by our sign-in and payment providers when they occur. These toggles do not control them.": "सुरक्षा और बिलिंग संदेश हमारे साइन-इन और भुगतान प्रदाता भेजते हैं। ये टॉगल उन्हें नियंत्रित नहीं करते।",
+ "That username is reserved. Please choose another.": "यह उपयोगकर्ता नाम आरक्षित है। कृपया कोई और चुनें।",
+ "Display label shown on your profile. Usernames are not unique yet.": "प्रोफ़ाइल पर दिखने वाला डिस्प्ले लेबल। उपयोगकर्ता नाम अभी अद्वितीय नहीं हैं।",
+ "Guest chats aren't saved — sign in to keep your history.": "गेस्ट चैट सेव नहीं होतीं — हिस्ट्री रखने के लिए साइन इन करें।",
+ "Extra large (Maximum readability)": "अतिरिक्त बड़ा (अधिकतम पठनीयता)",
+ "Completed task": "पूरा हुआ कार्य",
+ "Pending task": "बाकी कार्य",
+ "Chat messages": "चैट संदेश",
+ "Response complete.": "जवाब पूरा हो गया।",
+ "The response failed. Please retry.": "जवाब विफल हो गया। कृपया फिर प्रयास करें।",
+ "Your message": "आपका संदेश",
+ "Jevexa response": "Jevexa का जवाब"
 };

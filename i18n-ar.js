@@ -1166,5 +1166,21 @@
  "Date unavailable": "التاريخ غير متاح",
  "Could not load credit details.": "تعذّر تحميل تفاصيل الرصيد.",
  "User": "المستخدم",
- "Auto ({timezone})": "تلقائي ({timezone})"
+ "Auto ({timezone})": "تلقائي ({timezone})",
+ "Changes save automatically on this device; personalization also syncs to your account when signed in.": "تُحفظ التغييرات تلقائيًا على هذا الجهاز؛ وتتم مزامنة التخصيص أيضًا مع حسابك عند تسجيل الدخول.",
+ "Top up with Boost — Standard, 2,000 credits, $10 one-time": "اشحن مع Boost — Standard، 2,000 رصيد، 10$ مرة واحدة",
+ "Email delivery is not enabled yet, so no notification emails are sent until it is switched on.": "تسليم البريد الإلكتروني غير مفعّل بعد، لذلك لا تُرسل أي رسائل إشعار حتى يتم تفعيله.",
+ "Email delivery is on. Saved preferences control which emails you receive.": "تسليم البريد الإلكتروني مفعّل. تتحكم التفضيلات المحفوظة في الرسائل التي تتلقاها.",
+ "Security and billing messages are sent by our sign-in and payment providers when they occur. These toggles do not control them.": "تُرسل رسائل الأمان والفوترة من مزوّدي تسجيل الدخول والدفع لدينا عند حدوثها. هذه المفاتيح لا تتحكم فيها.",
+ "That username is reserved. Please choose another.": "اسم المستخدم هذا محجوز. يرجى اختيار اسم آخر.",
+ "Display label shown on your profile. Usernames are not unique yet.": "اسم العرض الظاهر في ملفك الشخصي. أسماء المستخدمين ليست فريدة بعد.",
+ "Guest chats aren't saved — sign in to keep your history.": "محادثات الضيف لا تُحفظ — سجّل الدخول للاحتفاظ بسجلّك.",
+ "Extra large (Maximum readability)": "كبير جدًا (أقصى قابلية للقراءة)",
+ "Completed task": "مهمة مكتملة",
+ "Pending task": "مهمة معلّقة",
+ "Chat messages": "رسائل المحادثة",
+ "Response complete.": "اكتمل الرد.",
+ "The response failed. Please retry.": "فشل الرد. يرجى المحاولة مرة أخرى.",
+ "Your message": "رسالتك",
+ "Jevexa response": "رد Jevexa"
 };

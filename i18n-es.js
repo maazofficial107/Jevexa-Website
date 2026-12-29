@@ -759,7 +759,6 @@
  "Voice": "Voz",
  "Voice input": "Entrada de voz",
  "Voice input is not supported in this browser. Try Chrome, Edge, or Safari.": "La entrada de voz no es compatible con este navegador. Pruebe Chrome, Edge o Safari.",
- "Wait for the current reply to finish first.": "Espere a que termine la respuesta actual.",
  "Web Search": "Búsqueda web",
  "Website": "Sitio web",
  "Website / Domain": "Sitio web / Dominio",

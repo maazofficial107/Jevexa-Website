@@ -759,7 +759,6 @@
  "Voice": "Spracheingabe",
  "Voice input": "Spracheingabe",
  "Voice input is not supported in this browser. Try Chrome, Edge, or Safari.": "Spracheingabe wird in diesem Browser nicht unterstützt. Chrome, Edge oder Safari testen.",
- "Wait for the current reply to finish first.": "Bitte warten, bis die aktuelle Antwort fertig ist.",
  "Web Search": "Websuche",
  "Website": "Website",
  "Website / Domain": "Website / Domain",

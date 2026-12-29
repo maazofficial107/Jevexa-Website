@@ -759,7 +759,6 @@
  "Voice": "الصوت",
  "Voice input": "الإدخال الصوتي",
  "Voice input is not supported in this browser. Try Chrome, Edge, or Safari.": "الإدخال الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome أو Edge أو Safari.",
- "Wait for the current reply to finish first.": "انتظر انتهاء الرد الحالي أولاً.",
  "Web Search": "بحث الويب",
  "Website": "الموقع الإلكتروني",
  "Website / Domain": "الموقع / النطاق",

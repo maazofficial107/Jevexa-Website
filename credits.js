@@ -320,8 +320,13 @@
     // stopPropagation does not stop sibling listeners on the same node,
     // so each handler checks this priority list, bails if a higher layer
     // is open, and uses stopImmediatePropagation when it acts.
-    const ESCAPE_LAYER_PRIORITY = ['lightbox', 'confirm', 'settings', 'historyMenu', 'sidebar'];
+    const ESCAPE_LAYER_PRIORITY = ['popover', 'plusMenu', 'lightbox', 'confirm', 'settings', 'historyMenu', 'sidebar'];
     function topEscapeLayer() {
+        // r118: native popover (Tools panel) and plus menu are topmost;
+        // Escape must close only them, never fall through to page nav.
+        if (document.querySelector('#chatToolPanel:popover-open')) return 'popover';
+        const plus = document.getElementById('chatPlusMenu');
+        if (plus && !plus.hidden) return 'plusMenu';
         const lightbox = document.getElementById('chatImageLightbox');
         if (lightbox && !lightbox.hidden) return 'lightbox';
         const confirm = document.getElementById('chatConfirmModal');
@@ -417,7 +422,7 @@
         el.textContent = estimate.modelMultiplier.toFixed(1) + 'x · Draft estimate ~' + estimate.credits +
             (estimate.credits === 1 ? ' credit' : ' credits') + ' input only' +
             (range ? ' · full reply est. ' + range.low + '–' + range.high + ' credits' : '') +
-            (webSearchEnabled ? ' · +2 credits per completed search' : '');
+            (webSearchEnabled ? ' · +2 credits per search query (a reply may run several)' : '');
         el.title = 'Estimate includes a system/context allowance. Input estimate only. Full-reply range is an estimate, not a fixed price or cap; actual usage includes the reply, context and reasoning. A temporary credit hold may be higher and the unused part is released.';
     }
 
@@ -521,18 +526,18 @@
             btn.title = !allowed
                 ? 'Web Search · Requires Pro (15/day), Max (50/day), or Ultra (150/day)'
                 : (webSearchEnabled
-                    ? 'Web Search ON (+2 credits/search) · Click to turn off'
-                    : 'Web Search (+2 credits/search) · Click to enable');
+                    ? 'Web Search ON (+2 credits per search query; a reply may run several) · Click to turn off'
+                    : 'Web Search (+2 credits per search query; a reply may run several) · Click to enable');
             btn.setAttribute(
                 'aria-label',
                 !allowed
                     ? 'Web Search, locked. Requires Pro, Max, or Ultra plan. Click to view upgrade options.'
-                    : `Web Search (+2 credits per search): ${webSearchEnabled ? 'Active' : 'Off'}`
+                    : `Web Search (+2 credits per search query; a reply may run several): ${webSearchEnabled ? 'Active' : 'Off'}`
             );
         }
         if (badge) {
             badge.hidden = !webSearchEnabled;
-            badge.textContent = webSearchEnabled ? 'Live Web Search active (+2 credits/search)' : '';
+            badge.textContent = webSearchEnabled ? 'Live Web Search active (+2 credits per search query)' : '';
         }
         updateComposerCreditEstimate();
     }
@@ -1460,7 +1465,10 @@
 
         const modal = document.getElementById('chatConfirmModal');
         if (!modal) {
-            if (typeof onConfirm === 'function') onConfirm();
+            // r118 fail-safe: a destructive action must NEVER run
+            // unconfirmed because the confirm UI is missing.
+            if (typeof window.showToast === 'function') window.showToast('⚠ Confirmation is unavailable right now. Nothing was changed.');
+            if (typeof onCancel === 'function') onCancel();
             return;
         }
 
@@ -1682,7 +1690,7 @@
         shareBtn.type = 'button';
         shareBtn.className = 'chat-menu-item chat-menu-share';
         shareBtn.setAttribute('role', 'menuitem');
-        shareBtn.innerHTML = '<i class="fas fa-arrow-up-from-bracket"></i><span>Share</span>';
+        shareBtn.innerHTML = '<i class="fas fa-arrow-up-from-bracket"></i><span>Share chatbot</span>';
         bindSafe(shareBtn, 'click', async (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -3021,7 +3029,7 @@
         const totalCount = userMemories.length;
 
         if (modalCount) modalCount.textContent = String(totalCount);
-        if (planPill) planPill.textContent = limits.label;
+        if (planPill) planPill.textContent = historyUserId ? limits.label : 'Guest preview';
         if (usageText) usageText.textContent = `${totalCount} / ${limits.maxMemories} memories used`;
         if (progressBar) {
             const pct = Math.min(100, Math.round((totalCount / limits.maxMemories) * 100));
@@ -3577,6 +3585,10 @@
                 if (el) el.disabled = guestLocked;
             });
             modal.querySelector('.chat-custom-tab[data-tab="general"]')?.click();
+            const searchInput = document.getElementById('chatSettingsSearch');
+            if (searchInput) searchInput.value = '';
+            const searchResults = document.getElementById('chatSettingsSearchResults');
+            if (searchResults) searchResults.hidden = true;
             renderMemoriesUI();
             populateVoicePicker();
             updateVoiceSupportBanner();
@@ -3787,6 +3799,8 @@
                 app: 'Jevexa AI Studio v2.0',
                 settings: { ...chatCustomSettings },
                 memories: userMemories,
+                memories_source: historyUserId ? 'account memories loaded in this browser (cloud merge on load)' : 'guest — no memories stored',
+                memories_note: 'Account export in Settings merges cloud memories directly; this chat backup contains memories loaded in this browser.',
                 sessions: chatSessions
             };
             downloadTextFile(`jevexa-chat-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(payload, null, 2), 'application/json');
@@ -3988,9 +4002,7 @@
                         setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
                     }
                     if (typeof window.showToast === 'function') {
-                        window.showToast(historyUserId
-                            ? '✓ Settings saved successfully'
-                            : 'Appearance saved on this device. Sign in to sync all settings.', { confirmation: true });
+                        window.showToast('✓ Settings saved successfully', { confirmation: true });
                     }
                 } else {
                     // r98 (M7): persistence failed (quota/private mode) —
@@ -4044,6 +4056,98 @@
                 }
             });
         });
+
+        // r118: in-chat Settings search (account Settings already had
+        // one). Index is built from the live panes so labels always
+        // match what the user sees, in the active language.
+        (function initChatSettingsSearch() {
+            const input = document.getElementById('chatSettingsSearch');
+            const results = document.getElementById('chatSettingsSearchResults');
+            if (!input || !results) return;
+            const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            let entries = [];
+            const buildIndex = () => {
+                entries = [];
+                tabs.forEach(tab => {
+                    const pane = document.getElementById(`pane-${tab.dataset.tab}`);
+                    if (!pane) return;
+                    const tabLabel = tab.textContent.trim().replace(/\s+/g, ' ');
+                    entries.push({ label: tabLabel, tab, target: null, hay: norm(tabLabel) });
+                    pane.querySelectorAll('label, h4, button, .chat-settings-section-head p').forEach(el => {
+                        const label = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 90);
+                        if (label.length < 3) return;
+                        const forId = el.getAttribute?.('for');
+                        entries.push({ label, tab, target: forId ? document.getElementById(forId) : el, hay: norm(`${tabLabel} ${label}`) });
+                    });
+                });
+            };
+            let activeIdx = -1;
+            let current = [];
+            const closeResults = () => { results.hidden = true; input.setAttribute('aria-expanded', 'false'); activeIdx = -1; };
+            const jump = (entry) => {
+                if (!entry) return;
+                activateTab(entry.tab);
+                closeResults();
+                input.value = '';
+                const target = entry.target;
+                if (target?.scrollIntoView) {
+                    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    target.classList?.add('chat-settings-search-hit');
+                    setTimeout(() => target.classList?.remove('chat-settings-search-hit'), 1800);
+                    if (typeof target.focus === 'function') target.focus({ preventScroll: true });
+                } else entry.tab.focus({ preventScroll: true });
+            };
+            const renderResults = () => {
+                const q = norm(input.value.trim());
+                if (!q) { closeResults(); return; }
+                if (!entries.length) buildIndex();
+                const tokens = q.split(/\s+/);
+                const seen = new Set();
+                current = entries.filter(e => tokens.every(t => e.hay.includes(t)))
+                    .filter(e => { const k = e.tab.dataset.tab + '|' + e.label; if (seen.has(k)) return false; seen.add(k); return true; })
+                    .slice(0, 8);
+                results.replaceChildren();
+                if (!current.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'chat-settings-search-empty';
+                    empty.textContent = 'No settings found.';
+                    results.appendChild(empty);
+                } else {
+                    current.forEach((entry, i) => {
+                        const item = document.createElement('button');
+                        item.type = 'button';
+                        item.className = 'chat-settings-search-item';
+                        item.setAttribute('role', 'option');
+                        item.id = `chatSettingsSearchItem-${i}`;
+                        item.textContent = `${entry.label} — ${entry.tab.textContent.trim().replace(/\s+/g, ' ')}`;
+                        item.addEventListener('click', () => jump(entry));
+                        results.appendChild(item);
+                    });
+                }
+                results.hidden = false;
+                input.setAttribute('aria-expanded', 'true');
+                activeIdx = current.length ? 0 : -1;
+            };
+            input.addEventListener('input', renderResults);
+            input.addEventListener('focus', () => { buildIndex(); renderResults(); });
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeResults(); return; }
+                if (results.hidden || !current.length) return;
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    activeIdx = (activeIdx + (e.key === 'ArrowDown' ? 1 : -1) + current.length) % current.length;
+                    results.querySelectorAll('.chat-settings-search-item').forEach((el, i) =>
+                        el.classList.toggle('active', i === activeIdx));
+                    input.setAttribute('aria-activedescendant', `chatSettingsSearchItem-${activeIdx}`);
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    jump(current[Math.max(0, activeIdx)]);
+                }
+            });
+            document.addEventListener('pointerdown', (e) => {
+                if (!results.hidden && !e.target.closest?.('.chat-settings-search-wrap')) closeResults();
+            }, { passive: true });
+        })();
 
         const addMemoryBtn = document.getElementById('chatAddMemoryBtn');
         const newMemoryInput = /** @type {HTMLInputElement | null} */ (document.getElementById('chatNewMemoryInput'));
@@ -8083,7 +8187,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r117-20261229'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r118-20261229'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -8706,6 +8810,17 @@
             // Menu must exist: theme/density have no menu element in the
             // DOM, and !undefined === true would always "find" theme,
             // swallow Escape here, and block plus/settings/drawer close.
+            if (event.key === 'Escape') {
+                const toolPanelEl = document.getElementById('chatToolPanel');
+                if (toolPanelEl?.matches(':popover-open')) {
+                    // r118: close only the Tools popover; draft + page stay.
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    try { toolPanelEl.hidePopover(); } catch (_) {}
+                    document.getElementById('chatToolButton')?.focus({ preventScroll: true });
+                    return;
+                }
+            }
             const openSelectorName = Object.keys(selectorControls).find(name => selectorControls[name].menu && !selectorControls[name].menu.hidden);
             if (event.key === 'Escape' && openSelectorName) {
                 // Close only the open selector; focus returns to its own

@@ -1,9 +1,6 @@
-# Fallback copy of .github/workflows/ci.yml (identical body below).
-# The GitHub integration used by the assistant previously could not push
-# workflow files (403, r71); if the real workflow file is rejected on
-# push, the owner copies this file to .github/workflows/ci.yml in VS Code
-# or the GitHub web UI to enable CI. Keep the two bodies in sync —
-# tests/batch-d-ci-docs-telemetry.test.mjs asserts they match.
+# JEVEXA CI workflow. docs/ci-workflow.yml is an identical fallback copy;
+# keep the two files in sync — tests/batch-d-ci-docs-telemetry.test.mjs
+# asserts they match.
 # This workflow only installs, builds assets, runs tests and dry-runs the
 # Worker build. It reads no credentials and publishes nothing.
 name: CI

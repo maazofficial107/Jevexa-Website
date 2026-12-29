@@ -202,13 +202,14 @@ test('C-08 tone enum only, from per-user main-chat settings', () => {
   assert.doesNotMatch(body, /aboutUser|responseStyle/);
 });
 
-test('C-03 deterministic reply not mislabelled; reason surfaced when sent', () => {
+test('C-03 deterministic reply not mislabelled; internal reason never rendered (r122)', () => {
   const w = loadSupport();
   assert.equal(w.JEVEXA_SUPPORT_GENERATION_NOTE({ generation_mode: 'deterministic' }), '');
+  assert.equal(w.JEVEXA_SUPPORT_GENERATION_NOTE({ generation_mode: 'deterministic', generation_reason: 'known_fact' }), '');
   assert.equal(w.JEVEXA_SUPPORT_GENERATION_NOTE({ generation_mode: 'ai', generation_reason: 'x' }), '');
-  assert.match(
-    w.JEVEXA_SUPPORT_GENERATION_NOTE({ generation_mode: 'deterministic', generation_reason: 'turnstile_unavailable' }),
-    /built-in support guidance \(turnstile unavailable\)/);
+  const note = w.JEVEXA_SUPPORT_GENERATION_NOTE({ generation_mode: 'deterministic', generation_reason: 'security_check_disabled' });
+  assert.equal(note, 'Note: answered with built-in support guidance.');
+  assert.doesNotMatch(note, /security|turnstile|provider/i);
 });
 
 /* ---------------- C-05: server tombstones ---------------- */
@@ -274,4 +275,31 @@ test('S-08 Refresh reloads all panels; loaders abort superseded requests', () =>
   assert.match(admin, /revenueController\.abort\(\)/);
   assert.match(admin, /adminListControllers\.get\(path\)/);
   assert.match(admin, /telemetryController\.abort\(\)/);
+  // r122: success toast gated on EVERY panel, partial reported honestly.
+  assert.match(block, /results\.every\(Boolean\)/);
+  assert.match(block, /Dashboard partially refreshed/);
+  assert.doesNotMatch(block, /if \(contactsOk\)/);
+});
+
+test('S-10 guest appearance sync writes global mirror before re-deriving state (r122)', () => {
+  const code = extract(script, 'window.JEVEXA_SYNC_APPEARANCE_FROM_CHAT', '\n// Settings -> chat sync');
+  const store = new Map([['jevexa_appearance_global', JSON.stringify({ theme: 'dark', confirmations: true })]]);
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v))
+  };
+  let globalAtApply = null;
+  const window = { dispatchEvent() {} };
+  runInNewContext(code, {
+    window, localStorage, currentUser: null,
+    applyJevexaDisplayPrefs: () => { globalAtApply = JSON.parse(store.get('jevexa_appearance_global')); },
+    Event: class { constructor(type) { this.type = type; } }
+  });
+  window.JEVEXA_SYNC_APPEARANCE_FROM_CHAT({ theme: 'light', notifyToasts: false, density: 'compact' });
+  const global = JSON.parse(store.get('jevexa_appearance_global'));
+  assert.equal(global.theme, 'light');
+  assert.equal(global.confirmations, false);
+  assert.equal(global.compact, true);
+  assert.equal(globalAtApply.theme, 'light', 'mirror written BEFORE applyJevexaDisplayPrefs re-reads it');
+  assert.equal(store.get('jevexaTheme'), 'light');
 });

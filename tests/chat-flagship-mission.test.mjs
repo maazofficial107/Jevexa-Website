@@ -97,7 +97,9 @@ test("Flagship mission: Guest Settings survive signed-out reset without leaking 
   const scriptSrc = await readFile(new URL("../script.js", import.meta.url), "utf8");
   const navAuthSrc = await readFile(new URL("../nav-auth.js", import.meta.url), "utf8");
   assert.match(creditsSrc, /function stripPersonalSettings\(settings\)/);
-  assert.match(creditsSrc, /clean\.aboutUser = '';\s*clean\.responseStyle = '';/);
+  // S14: allowlist strip — only appearance keys survive, personal fields
+  // (aboutUser/responseStyle/tone/memory) can never reach the mirror.
+  assert.match(creditsSrc, /\['theme', 'density', 'fontSize', 'highContrast', 'reducedMotion', 'notifyToasts'\]/);
   assert.match(creditsSrc, /if \(userId\) localStorage\.setItem\(customSettingsKey\(null\), JSON\.stringify\(stripPersonalSettings\(trimmed\)\)\);/);
   assert.doesNotMatch(creditsSrc, /memoryDraft\.value = '';\s*chatCustomSettings = \{ \.\.\.DEFAULT_CHAT_SETTINGS \};/);
   assert.match(creditsSrc, /memoryDraft\.value = '';\s*loadCustomSettings\(null\);/);

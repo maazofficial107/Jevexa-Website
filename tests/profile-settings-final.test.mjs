@@ -55,7 +55,7 @@ const DP_ID = /(?:profile|settings)(?:Dp|DP|Avatar)(?:Input|Upload|File)?/;
 function dpRegion() {
   assert.ok(DP_ID.test(anySrc), "DP upload control id (profileDpInput / settingsAvatarInput / …) exists");
   const needles = [...new Set(anySrc.match(/(?:profile|settings)(?:Dp|DP|Avatar)\w*|processProfileDpFile|avatarInnerHtml/g) || [])];
-  return needles.map((n) => windowsAround(anySrc, n, 3500)).join("\n/* --- dp --- */\n");
+  return needles.map((n) => windowsAround(anySrc, n, 5000)).join("\n/* --- dp --- */\n");
 }
 
 // All CSS rule blocks whose selector mentions #settingsPanel, from both the

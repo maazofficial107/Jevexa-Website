@@ -109,7 +109,8 @@ test("B8 settings search maps every label to an existing exact card heading", ()
   assert.deepEqual(byLabel["Reduce motion, compact layout and confirmations"], ["appearance", "Display"]);
   assert.deepEqual(byLabel["Delete account"], ["privacy", "Delete account"]);
   // Jump matches the exact heading, not a first-word guess.
-  assert.match(script, /h\.textContent\.trim\(\) === cardHeading/);
+  // S5: jump targets the card by data attribute, not translated heading text.
+  assert.match(script, /data-settings-card=/);
   assert.doesNotMatch(script, /label\.toLowerCase\(\)\.includes\(h\.textContent/);
   assert.match(script, /data-search-card="\$\{escape\(cardHeading\)\}"/);
 });

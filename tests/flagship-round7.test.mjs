@@ -79,7 +79,9 @@ test("Guest status fails closed with missing IP or unavailable storage and input
     assert.equal(res.headers.get("Cache-Control"), "no-store");
     assert.equal((await res.json()).chat, undefined);
   }
-  assert.equal(calls, 1);
+  // Missing IP fails closed with zero fetches; the real-IP request makes
+  // 2 calls (guest_status rate-limit check + guest allowance RPC).
+  assert.equal(calls, 2);
   const creditsJs = await read("credits.js");
   assert.match(creditsJs, /Guests always start with an empty input/);
   const index = await read("index.html");
@@ -164,7 +166,7 @@ test("Round7 technical: owner reaches /admin login, admin data stays protected, 
   const dataRes = await worker.fetch(new Request("https://jevexaai.com/api/admin/contacts"), env);
   assert.equal(dataRes.status, 503);
   const index = await read("index.html");
-  assert.match(index, /\?v=r113-20261229/);
+  assert.match(index, /\?v=r114-20261229/);
   assert.doesNotMatch(index, /\?v=r[67]-20261210/);
   assert.match(await read("worker.js"), /const SITE_URL = "https:\/\/jevexaai\.com"/);
   assert.match(await read("studio-truth.mjs"), /export const SITE_URL = "https:\/\/jevexaai\.com"/);

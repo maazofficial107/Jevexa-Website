@@ -89,7 +89,7 @@ test("Archive failure warning and local dataUrl stripping when objectKey exists"
 });
 
 test("Loader stage copy is neutral until server-confirmed and interval clears at 95", () => {
-  assert.match(credits, /liveImageProgressStage">Creating your image…</);
+  assert.match(credits, /liveImageProgressStage" role="status">Creating your image…</);
   assert.doesNotMatch(credits, /Refining details\.\.\./);
   assert.match(credits, /if \(state\.currentPercent >= 95\) \{[\s\S]*?clearInterval\(state\.fallbackInterval\)/);
 });

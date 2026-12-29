@@ -54,7 +54,8 @@ test("r98 proof video: 10-samples caption, honest labelling, preload none + dime
 });
 
 test("r98 M7 label: chat settings and memory state same-device persistence", () => {
-  assert.match(index, /chat-custom-subtitle">[^<]*Saved on this device\/browser/);
+  // S3: honest auto-save semantics subtitle.
+  assert.match(index, /chat-custom-subtitle">[^<]*Changes save automatically on this device/);
   assert.match(index, /persist across chats for your signed-in account/); // r98 chatbot round: memories cloud-sync for signed-in users; old device-only copy was wrong
   assert.doesNotMatch(index, /persist across all chats so/);
 });

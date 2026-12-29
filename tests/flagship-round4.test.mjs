@@ -78,7 +78,8 @@ test("Round4 social/guest/analytics/forms markers", async () => {
   // Guest tries expire after 24h; legacy values reset.
   assert.match(content, /GUEST_CONTENT_WINDOW_MS/);
   assert.match(credits, /GUEST_CHAT_WINDOW_MS/);
-  assert.match(credits, /Guest drafts expire after 24h/);
+  // C6: guest drafts are never stored; the sign-in prompt says so honestly.
+  assert.match(credits, /never store a guest draft/);
   // Analytics labels.
   assert.match(analytics, /Run-rate at a loss/);
   assert.match(analytics, /Not provided/);
@@ -88,7 +89,7 @@ test("Round4 social/guest/analytics/forms markers", async () => {
   assert.match(headers, /\/sitemap\.xml[\s\S]*?max-age=0, must-revalidate/);
   assert.match(headers, /\/robots\.txt[\s\S]*?max-age=0, must-revalidate/);
   assert.equal([...sitemap.matchAll(/<loc>https:\/\/jevexaai\.com\/blog\/[^<]+<\/loc>/g)].length, 11);
-  assert.match(index, /\?v=r113-20261229/);
+  assert.match(index, /\?v=r114-20261229/);
   assert.doesNotMatch(index, /r3-20261210/);
   // Contact placeholders are clearly examples.
   assert.doesNotMatch(index, /alex@company\.com|Acme Corp/);

@@ -759,7 +759,6 @@
  "Voice": "आवाज़",
  "Voice input": "वॉइस इनपुट",
  "Voice input is not supported in this browser. Try Chrome, Edge, or Safari.": "इस ब्राउज़र में वॉइस इनपुट समर्थित नहीं। Chrome, Edge, या Safari आज़माएँ।",
- "Wait for the current reply to finish first.": "पहले वर्तमान उत्तर समाप्त होने की प्रतीक्षा करें।",
  "Web Search": "वेब खोज",
  "Website": "वेबसाइट",
  "Website / Domain": "वेबसाइट / डोमेन",

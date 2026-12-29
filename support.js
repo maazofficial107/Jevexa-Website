@@ -138,13 +138,12 @@
     // never mislabelled as a failure. Only when the server also sends
     // a generation reason do we surface that it used built-in guidance.
     function jevexaSupportGenerationNote(result) {
+        // r122 C-03: never render the server's internal reason verbatim
+        // (it can reveal Turnstile/provider state); generic note only.
         const mode = typeof result?.generation_mode === 'string' ? result.generation_mode : '';
-        const rawReason = typeof result?.generation_reason === 'string'
-            ? result.generation_reason
-            : (typeof result?.reason === 'string' ? result.reason : '');
-        const reason = rawReason.trim().toLowerCase().replace(/[^a-z0-9 _-]/g, '').replace(/[_-]+/g, ' ').slice(0, 80);
-        if (mode === 'deterministic' && reason) {
-            return `Note: answered with built-in support guidance (${reason}).`;
+        const reason = typeof result?.generation_reason === 'string' ? result.generation_reason : '';
+        if (mode === 'deterministic' && reason && reason !== 'known_fact') {
+            return 'Note: answered with built-in support guidance.';
         }
         return '';
     }

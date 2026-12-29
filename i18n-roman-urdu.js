@@ -759,7 +759,6 @@
  "Voice": "Voice",
  "Voice input": "Voice input",
  "Voice input is not supported in this browser. Try Chrome, Edge, or Safari.": "Is browser mein voice input supported nahi. Chrome, Edge, ya Safari try karen.",
- "Wait for the current reply to finish first.": "Pehle current reply khatam hone ka intezaar karen.",
  "Web Search": "Web Search",
  "Website": "Website",
  "Website / Domain": "Website / Domain",

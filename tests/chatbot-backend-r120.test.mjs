@@ -124,8 +124,11 @@ function installMock(opts = {}) {
     if (url.pathname === "/rest/v1/chat_tombstones") {
       const gate = tombstoneGate("chat_tombstones"); if (gate) return gate;
       if (method === "GET") {
-        return Response.json([...state.chatTombstones.values()]
-          .map(t => ({ session_id: t.session_id, deleted_at: t.deleted_at })));
+        const all = [...state.chatTombstones.values()]
+          .map(t => ({ session_id: t.session_id, deleted_at: t.deleted_at }));
+        const limit = Number(url.searchParams.get("limit") || all.length);
+        const offset = Number(url.searchParams.get("offset") || 0);
+        return Response.json(all.slice(offset, offset + limit));
       }
       if (method === "POST") { state.chatTombstones.set(body.session_id, body); return new Response(null, { status: 201 }); }
       if (method === "DELETE") { state.chatTombstones.delete(eqVal(url, "session_id")); return Response.json([]); }
@@ -133,8 +136,11 @@ function installMock(opts = {}) {
     if (url.pathname === "/rest/v1/memory_tombstones") {
       const gate = tombstoneGate("memory_tombstones"); if (gate) return gate;
       if (method === "GET") {
-        return Response.json([...state.memoryTombstones.values()]
-          .map(t => ({ memory_id: t.memory_id, deleted_at: t.deleted_at })));
+        const all = [...state.memoryTombstones.values()]
+          .map(t => ({ memory_id: t.memory_id, deleted_at: t.deleted_at }));
+        const limit = Number(url.searchParams.get("limit") || all.length);
+        const offset = Number(url.searchParams.get("offset") || 0);
+        return Response.json(all.slice(offset, offset + limit));
       }
       if (method === "POST") { state.memoryTombstones.set(body.memory_id, body); return new Response(null, { status: 201 }); }
       if (method === "DELETE") { state.memoryTombstones.delete(eqVal(url, "memory_id")); return Response.json([]); }
@@ -223,6 +229,18 @@ test("C-05 clear-all watermark blocks stale re-upload, allows new chats", async 
     assert.deepEqual(data.sessions.map(s => s.id), ["sess-new"]);
     assert.ok(data.clearedBefore > old);
     assert.equal(state.sessions.size, 1);
+  });
+});
+
+test("C-05 r122 tombstone pagination: >500 tombstones all delivered, none truncated", async () => {
+  await withMock({}, async (state) => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    for (let i = 0; i < 501; i += 1) {
+      state.chatTombstones.set(`sess-${i}`, { session_id: `sess-${i}`, deleted_at: at });
+    }
+    const data = await (await worker.fetch(req("/api/chat/sessions"), baseEnv)).json();
+    assert.equal(data.tombstones.length, 501);
+    assert.ok(data.tombstones.some(t => t.id === "sess-500"), "oldest-page tombstone present");
   });
 });
 
@@ -458,34 +476,34 @@ const supportReq = (body) => new Request("https://jevexaai.com/api/support/ai", 
 });
 const supportMessage = "My dashboard widget flickers when I resize the browser window, what should I check first?";
 
-test("C-03 security rejection is distinguishable and never reaches the LLM (fail-closed kept)", async () => {
+test("C-03 security rejection never reaches the LLM; public reason genericised (r122)", async () => {
   await withMock({ turnstile: "fail" }, async (state) => {
     const res = await worker.fetch(supportReq({ message: supportMessage, turnstileToken: "bad" }), supportEnv);
     const data = await res.json();
     assert.equal(data.generation_mode, "deterministic");
-    assert.equal(data.generation_reason, "security_rejection");
+    assert.equal(data.generation_reason, "built_in_guidance", "internal reason must not leak publicly");
     assert.equal(state.groqCalls, 0);
   });
   await withMock({}, async (state) => {
     // Turnstile disabled in env -> skipped -> still deterministic.
     const res = await worker.fetch(supportReq({ message: supportMessage }), baseEnv);
     const data = await res.json();
-    assert.equal(data.generation_reason, "security_check_disabled");
+    assert.equal(data.generation_reason, "built_in_guidance", "Turnstile-off state must not leak publicly");
     assert.equal(state.groqCalls, 0);
   });
 });
 
-test("C-03 provider failure/unavailable reasons are distinct from security rejection", async () => {
+test("C-03 provider failure/unavailable also genericised publicly (r122)", async () => {
   await withMock({ turnstile: "success" }, async () => {
     const noKeys = { ...supportEnv, GROQ_API_KEY: "" };
     const res = await worker.fetch(supportReq({ message: supportMessage, turnstileToken: "ok" }), noKeys);
-    assert.equal((await res.json()).generation_reason, "provider_unavailable");
+    assert.equal((await res.json()).generation_reason, "built_in_guidance");
   });
   await withMock({ turnstile: "success", groqStatus: 500 }, async (state) => {
     const res = await worker.fetch(supportReq({ message: supportMessage, turnstileToken: "ok" }), supportEnv);
     const data = await res.json();
     assert.equal(data.generation_mode, "deterministic");
-    assert.equal(data.generation_reason, "provider_failure");
+    assert.equal(data.generation_reason, "built_in_guidance");
     assert.ok(state.groqCalls >= 1);
   });
 });

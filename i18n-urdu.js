@@ -759,7 +759,6 @@
  "Voice": "آواز",
  "Voice input": "صوتی ان پٹ",
  "Voice input is not supported in this browser. Try Chrome, Edge, or Safari.": "اس براؤزر میں وائس ان پٹ سپورٹ نہیں۔ Chrome، Edge، یا Safari آزمائیں۔",
- "Wait for the current reply to finish first.": "پہلے موجودہ جواب ختم ہونے کا انتظار کریں۔",
  "Web Search": "ویب تلاش",
  "Website": "ویب سائٹ",
  "Website / Domain": "ویب سائٹ / ڈومین",

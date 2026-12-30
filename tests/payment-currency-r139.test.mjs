@@ -83,7 +83,7 @@ test("r139 markup: every plan card/CTA/note tagged for exact charge", () => {
     for (const plan of ["lite", "pro", "max", "ultra"])
       assert.ok((html.match(new RegExp('data-charge-plan="' + plan + '"', "g")) || []).length >= 3,
         file + " " + plan);
-    assert.match(html, /r139-20261230/);
+    assert.match(html, /r140-20261231/);
     assert.match(html, /Yazman, Punjab, Pakistan/);
   }
   assert.ok((read("pricing.html").match(/data-renew-note data-charge-plan=/g) || []).length === 4);
@@ -93,7 +93,7 @@ test("r139 markup: every plan card/CTA/note tagged for exact charge", () => {
   assert.match(js, /exact catalog charge/);
   // Checkout plan labels never flash an estimate while loading.
   assert.match(read("checkout.js"), /r139 display=charge/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r139-20261230"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r140-20261231"/);
 });
 
 // --- Frontend harness: real currency.js in a vm, mocked rates +
@@ -248,4 +248,15 @@ test("r139 webhook: PKR order validates exact catalog minor; KWD/mismatch reject
     subscription: { ...sub, currency: "kwd" } } }, "e3", env), null);
   // Amount inconsistency rejected.
   assert.equal(normalizeEvent({ ...evt, data: { ...order, total_amount: 1 } }, "e4", env), null);
+});
+
+test("r139 no-flash: neutral skeleton until declaration, cached declaration persisted", async () => {
+  const h = currencyHarness({ selected: "PKR", quoteCharges: exactCharges });
+  // Before the declaration resolves the headline is neutral — never a
+  // USD/estimate figure differing from the fixed catalog charge.
+  assert.equal(h.amount.textContent, "…");
+  await flush();
+  assert.equal(h.amount.textContent, "PKR 1,430");
+  assert.match(read("currency.js"), /jevexaChargeQuote_/);
+  assert.match(read("checkout.js"), /Neutral skeleton until declared/);
 });

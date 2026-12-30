@@ -515,7 +515,16 @@ test("S-14 D1 prune: 90-day row cutoff + session hashes nulled after 2 days", as
   const update = statements.find(s => s.sql.includes("UPDATE telemetry_archive SET session_hash = NULL"));
   assert.ok(update, "hash-nulling statement issued");
   assert.deepEqual(update.args, [day(86400000)]);
-  assert.equal(statements.filter(s => s.sql.startsWith("DELETE FROM")).length, 2);
+  // r145: daily-summary table joined the 90-day prune in the analytics
+  // round; the stale count of 2 predated it. All three tables, same cutoff.
+  const deletes = statements.filter(s => s.sql.startsWith("DELETE FROM"));
+  assert.equal(deletes.length, 3);
+  assert.deepEqual(deletes.map(s => s.sql), [
+    "DELETE FROM activity_logs WHERE day_utc < ?",
+    "DELETE FROM telemetry_archive WHERE day_utc < ?",
+    "DELETE FROM telemetry_daily_summary WHERE day_utc < ?"
+  ]);
+  assert.ok(deletes.every(s => s.args[0] === res.cutoffDay));
 });
 
 test("S-14 attachment sweep stays dry-run / no deletion in cron", () => {

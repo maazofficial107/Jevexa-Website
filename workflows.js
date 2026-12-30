@@ -602,7 +602,7 @@
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
             const wfCharged = usage?.used ?? (Number.isFinite(result.charged_credits) ? result.charged_credits : (Number.isFinite(result.credits_used) ? result.credits_used : null));
             const wfRemaining = usage?.remaining ?? result.remaining_credits;
-            const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Jevexa Core') || 'Jevexa Core';
+            const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || result.tier || 'Jevexa Fast') || 'Jevexa Fast';
             const chargedNote = wfCharged !== null && wfRemaining !== undefined
                 ? ` (${engineLabel}   Used credit: ${wfCharged}   Remaining credit: ${wfRemaining})`
                 : (wfCharged ? ` (${engineLabel}   Used credit: ${wfCharged})` : '');

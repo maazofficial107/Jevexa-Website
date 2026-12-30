@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r148-20261231&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r148-20261231&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r149-20261231&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r149-20261231&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -662,7 +662,7 @@ function openUpgradeModal(plan, feature, returnFocusElement = document.activeEle
             message.textContent = 'Live Web Search is locked on your current plan: Pro ($15/mo · 15 searches/day), Max ($29/mo · 50/day), or Ultra ($49/mo · 150/day; +2 credits per search query).' + pauseSuffix;
         } else if (/thinking/i.test(feature || '')) {
             message.textContent = (normalizedPlan === 'ultra'
-                ? 'Maximum reasoning requires Ultra ($49/mo). High reasoning is included on Pro ($15/mo) and Max ($29/mo).'
+                ? 'Extended reasoning requires Ultra ($49/mo). High reasoning is included on Pro ($15/mo) and Max ($29/mo).'
                 : normalizedPlan === 'pro' || normalizedPlan === 'max'
                 ? 'High reasoning requires Pro ($15/mo), Max ($29/mo), or Ultra ($49/mo).'
                 : 'Medium reasoning requires Lite ($5/mo) or higher. Instant and Low reasoning are included for guests and Free.') + pauseSuffix;
@@ -905,7 +905,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r148-20261231';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r149-20261231';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1417,15 +1417,18 @@ window.JEVEXA_GET_CREDITS_BALANCE = function getLiveCreditsBalance() {
 /**
  * Sanitize engine/model label so raw internal provider model names are never exposed.
  */
-window.JEVEXA_SANITIZE_ENGINE_NAME = function sanitizeEngineName(raw, fallback = 'Jevexa Core') {
+window.JEVEXA_SANITIZE_ENGINE_NAME = function sanitizeEngineName(raw, fallback = 'Jevexa Fast') {
     if (typeof raw !== 'string') return fallback;
     const trimmed = raw.trim();
     if (!trimmed) return fallback;
     const lower = trimmed.toLowerCase();
-    if (lower === 'lite' || lower === 'core' || /core\s*engine|jevexa\s*(?:lite|core)/i.test(trimmed)) return 'Jevexa Core';
-    if (lower === 'pro' || /pro\s*engine|jevexa\s*pro/i.test(trimmed)) return 'Jevexa Pro';
-    if (lower === 'max' || /deep\s*reasoning|jevexa\s*max/i.test(trimmed)) return 'Jevexa Max';
-    if (lower === 'ultra' || /ultra\s*reasoning|jevexa\s*ultra/i.test(trimmed)) return 'Jevexa Ultra';
+    // r148 display names Fast/Smart/Deep/Expert; old names (Core/Pro/Max/
+    // Ultra, Deep Reasoning) stay as input aliases so stored history and
+    // old server strings relabel to the new names instead of leaking.
+    if (lower === 'lite' || lower === 'core' || lower === 'fast' || /core\s*engine|jevexa\s*(?:lite|core|fast)/i.test(trimmed)) return 'Jevexa Fast';
+    if (lower === 'pro' || lower === 'smart' || /pro\s*engine|jevexa\s*(?:pro|smart)/i.test(trimmed)) return 'Jevexa Smart';
+    if (lower === 'max' || lower === 'deep' || /deep\s*reasoning|jevexa\s*(?:max|deep)/i.test(trimmed)) return 'Jevexa Deep';
+    if (lower === 'ultra' || lower === 'expert' || /ultra\s*reasoning|jevexa\s*(?:ultra|expert)/i.test(trimmed)) return 'Jevexa Expert';
     if (/llama|gpt|claude|gemini|qwen|deepseek|mistral|mixtral|groq|openrouter|anthropic|openai|google\//i.test(lower)) {
         return fallback;
     }
@@ -1477,7 +1480,7 @@ window.JEVEXA_EXTRACT_CREDIT_USAGE = function extractCreditUsage(payload, option
     const rawModel = typeof payload?.modelName === 'string' && payload.modelName.trim()
         ? payload.modelName.trim()
         : (typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim() : null);
-    const model = rawModel ? window.JEVEXA_SANITIZE_ENGINE_NAME(rawModel, tier ? window.JEVEXA_SANITIZE_ENGINE_NAME(tier) : 'Jevexa Core') : null;
+    const model = rawModel ? window.JEVEXA_SANITIZE_ENGINE_NAME(rawModel, tier ? window.JEVEXA_SANITIZE_ENGINE_NAME(tier) : 'Jevexa Fast') : null;
     return { used, remaining, tier, model };
 };
 
@@ -1544,7 +1547,7 @@ window.JEVEXA_RENDER_USED_CREDITS_FOOTER = function renderUsedCreditsFooter(cont
 
     const engineName = options.model
         ? window.JEVEXA_SANITIZE_ENGINE_NAME(String(options.model))
-        : (options.tier ? window.JEVEXA_SANITIZE_ENGINE_NAME(String(options.tier)) : 'Jevexa Core');
+        : (options.tier ? window.JEVEXA_SANITIZE_ENGINE_NAME(String(options.tier)) : 'Jevexa Fast');
     const engineSpan = document.createElement('span');
     engineSpan.className = 'used-credits-tier';
     engineSpan.textContent = engineName;
@@ -4910,7 +4913,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r148-20261231</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r149-20261231</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -8331,14 +8334,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r148-20261231', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r148-20261231', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r148-20261231', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r148-20261231', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r148-20261231', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r148-20261231', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r148-20261231', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r148-20261231', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r149-20261231', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r149-20261231', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r149-20261231', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r149-20261231', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r149-20261231', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r149-20261231', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r149-20261231', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r149-20261231', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -8482,7 +8485,7 @@ const JEVEXA_PLANS = {
     };
 
     const ROUTE_SEO_META = {
-        '/tools/ai-chatbot': { title: 'AI Chatbot & AI Assistant | JEVEXA', desc: 'JEVEXA AI chatbot with Jevexa Core, Pro, Max and Ultra engines, memory, PDF/ZIP analysis and live web search. Try 3 guest replies free.' },
+        '/tools/ai-chatbot': { title: 'AI Chatbot & AI Assistant | JEVEXA', desc: 'JEVEXA AI chatbot with Jevexa Fast, Smart, Deep and Expert engines, memory, PDF/ZIP analysis and live web search. Try 3 guest replies free.' },
         '/tools/content-generator': { title: 'AI Content Generator | JEVEXA', desc: 'AI content generator for articles, product copy and memos that preserves your exact facts, dates and offers. Try free, no sign-in.' },
         '/tools/ocr-extractor': { title: 'Invoice OCR Extractor | JEVEXA', desc: 'Invoice OCR that extracts line items, totals and JSON/CSV from invoices and receipts without inventing missing tax or subtotal fields.' },
         '/tools/social-media-assistant': { title: 'Social Media Caption Generator | JEVEXA', desc: 'Social media caption generator for LinkedIn, X, Instagram, Threads and Facebook with hooks, hashtags and a draft calendar. Try free.' },
@@ -8493,7 +8496,7 @@ const JEVEXA_PLANS = {
         '/tools/mini-crm': { title: 'Mini CRM for Small Business | JEVEXA', desc: 'Organize client accounts, summarize workspace notes with AI, track pipeline stages, and keep follow-up check-ins.' },
         '/tools/outreach-generator': { title: 'AI Email Outreach Generator | JEVEXA', desc: 'AI email outreach generator for personalised multi-touch sequences, subject variants and follow-ups, ready for manual review.' },
         '/login': { title: 'Sign In | JEVEXA', desc: 'Sign in to access your JEVEXA AI Studio tools and credit wallet.', robots: 'noindex, follow' },
-        '/signup': { title: 'Create Free Account | JEVEXA', desc: 'Create your free JEVEXA account — no card required — and receive 100 welcome credits (100,000 Core tokens) for 10 AI business workspaces.', robots: 'noindex, follow' },
+        '/signup': { title: 'Create Free Account | JEVEXA', desc: 'Create your free JEVEXA account — no card required — and receive 100 welcome credits (100,000 Fast tokens) for 10 AI business workspaces.', robots: 'noindex, follow' },
         '/forgot-password': { title: 'Forgot Password | JEVEXA', desc: 'Recover or update your JEVEXA AI Studio account password securely.', robots: 'noindex, follow' },
         '/reset-password': { title: 'Reset Password | JEVEXA', desc: 'Recover or update your JEVEXA AI Studio account password securely.', robots: 'noindex, follow' }
     };

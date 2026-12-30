@@ -17,7 +17,7 @@
 // Gates (from JEVEXA-Model-Research-Financial-Validation-2026-12-24.md):
 // every repo model ID exists in the provider catalogue and the returned
 // model matches the requested one (no silent reroute); reasoning tokens
-// increase monotonically and Maximum is genuinely > High on at least one
+// increase monotonically and Extended is genuinely > High on at least one
 // provider parameter; search cost/query is verified from billing, not list
 // price; measured blended cost stays under the owner-chosen margin ceiling
 // or the owner records an explicit waiver. This script reports evidence;
@@ -94,7 +94,7 @@ async function main() {
       mode: "dry-run", spendsNothing: true, budgetUsdPerProvider: BUDGET_USD,
       keysPresent: present, catalogue: CATALOGUE,
       phases: ["0 catalogue (free)", "1 smoke 64tok/model", "2 reasoning matrix", "3 search grounding x10", "4 image (only if owner enables)", "5 document fixture", "6 benchmark docs/ai-quality-benchmark.md", "7 failure modes"],
-      gates: ["IDs exist + returned model matches", "reasoning monotonic, Maximum > High", "search $/query from billing", "blended cost <= margin ceiling or owner waiver", "evidence archived before flag flip"],
+      gates: ["IDs exist + returned model matches", "reasoning monotonic, Extended > High", "search $/query from billing", "blended cost <= margin ceiling or owner waiver", "evidence archived before flag flip"],
       next: "Fund providers, set env keys, re-run with --live --budget-usd=5 --out=evidence.jsonl"
     }, null, 2));
     return;

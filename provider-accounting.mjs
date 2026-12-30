@@ -757,7 +757,7 @@ export function traceSummary(trace) {
  *   evidence: "budget" | "level" | "effort" | "provider-default" |
  *             "none" | "floor"
  * Effort-only routes (Gemini 3/4 thinkingLevel HIGH, Groq/OpenRouter
- * effort "high") cannot distinguish High from Maximum: Maximum is
+ * effort "high") cannot distinguish High from Extended: Extended is
  * capped to High there unless a 6144-token budget is also configured.
  */
 function configuredReasoning(row, authorized) {
@@ -858,7 +858,7 @@ function rowSearchEvidence(row) {
  *                 authorized effort (configured, NOT verified internal
  *                 reasoning — providers do not guarantee depth)
  *   "reduced"     delivering attempt configured below authorized
- *                 (includes Maximum capped to High on effort routes)
+ *                 (includes Extended capped to High on effort routes)
  *   "unavailable" no reasoning config evidence on the delivering
  *                 attempt, reasoning stripped, or no attempt at all
  * appliedReasoning is the configured level, or null when unknowable.
@@ -1757,7 +1757,7 @@ export function reconciliationToCsv(result) {
  * SIMULATION ONLY: reads current prices/credits from studio-truth and
  * reports what WOULD have to change; it changes nothing commercial.
  * Heavy use = 100% of monthly credits spent on the plan's most
- * expensive included engine (Lite/Pro: Core 1x at the configured
+ * expensive included engine (Lite/Pro: Fast 1x at the configured
  * Flash-Lite estimate; Max/Ultra: Deep 8x at Gemini Carbon list),
  * inputShare of tokens input / rest output (default 50/50).
  * Polar fee 5% + $0.50/transaction; annual fee amortised over 12

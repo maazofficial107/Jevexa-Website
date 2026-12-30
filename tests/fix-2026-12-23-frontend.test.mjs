@@ -149,9 +149,12 @@ test("FIX4: 409 plan-change codes route to billing portal, no duplicate checkout
     /<b>/
   );
 
-  // Wiring: checkout handler checks the codes before generic error handling,
-  // and the prompt offers the existing portal endpoint via openPolarBillingPortal.
-  assert.match(scriptJs, /if \(isPlanChangePortalResult\(response\.status, result\)\) \{[^}]*showPlanChangePortalPrompt\(result\);/s);
+  // Wiring: r138 audit fix removed script.js's direct checkout-session
+  // fetch (it bypassed the charge declaration/ack/host guard); plan
+  // CTAs now route through /checkout, which handles the 409 portal
+  // codes. The prompt helpers remain for the portal flow.
+  assert.ok(!scriptJs.includes("fetch('/api/billing/checkout'"));
+  assert.match(scriptJs, /openActivationModal\(planButton\.dataset\.plan, cycle\);/);
   assert.match(scriptJs, /Manage plan in billing portal/);
   assert.match(scriptJs, /fetch\('\/api\/billing\/polar\/portal'/);
   assert.match(scriptJs, /window\.JEVEXA_SHOW_PLAN_CHANGE_PORTAL_PROMPT = showPlanChangePortalPrompt;/);

@@ -89,7 +89,7 @@ test("guest checkout: existing confirmed account is never usable as guest", asyn
   mockGuestFetch(t, { createStatus: 422, existing });
   const res = await post("billing/guest-checkout", { plan: "pro", cycle: "monthly", email: "owner@example.test" });
   assert.equal(res.status, 409);
-  assert.equal((await res.json()).code, "account_exists");
+  assert.equal((await res.json()).code, "guest_checkout_unavailable");
 });
 
 test("guest checkout: abandoned unconfirmed guest account can retry", async t => {

@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r137-20261230&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r137-20261230&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r138-20261230&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r138-20261230&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -897,7 +897,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r137-20261230';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r138-20261230';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -4902,7 +4902,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r137-20261230</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r138-20261230</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -6529,6 +6529,14 @@ function initializePackagePricing() {
         if (checkoutLink && plan.name) {
             checkoutLink.textContent = `Choose ${plan.name} — $${formatPackagePrice(plan.monthlyPrice)}/mo`;
             checkoutLink.setAttribute('aria-label', `Choose ${plan.name} plan, $${formatPackagePrice(plan.monthlyPrice)}/mo monthly, or annual billing at checkout`);
+            // r138 L2: CTA label converts with the selected currency
+            // (currency.js templates); protected labels are skipped there.
+            checkoutLink.dataset.priceUsdMonthly = String(plan.monthlyPrice);
+            checkoutLink.dataset.priceUsdAnnual = String(plan.annualEligible ? annualTotal : plan.monthlyPrice);
+            checkoutLink.dataset.priceTemplateMonthly = `Choose ${plan.name} — {price}/mo`;
+            checkoutLink.dataset.priceTemplateAnnual = `Choose ${plan.name} — {price}/yr billed yearly`;
+            checkoutLink.dataset.priceAriaTemplateMonthly = `Choose ${plan.name} plan, {price}/mo monthly billing`;
+            checkoutLink.dataset.priceAriaTemplateAnnual = `Choose ${plan.name} plan, {price}/yr annual billing`;
         }
         if (!plan.annualEligible) return;
         if (!original || !annualNote) {
@@ -6561,6 +6569,8 @@ function initializePackagePricing() {
 }
 
 initializePackagePricing();
+// Re-apply converted prices after hydration overwrote labels in USD.
+window.JEVEXA_CURRENCY?.refreshPrices?.();
 
 function initializeLockedFeatureInteractions() {
     document.querySelectorAll('.feature-card').forEach(card => {
@@ -6711,6 +6721,7 @@ if (document.readyState === 'loading') {
 } else {
     initializePackagePricing();
     syncPricingDisplay();
+    window.JEVEXA_CURRENCY?.refreshPrices?.();
 }
 
 // FAQ Accordion
@@ -7408,9 +7419,15 @@ const JEVEXA_PLANS = {
             button.classList.add('btn-paused-disabled', 'is-checkout-unavailable');
             button.setAttribute('aria-disabled', 'true');
             button.setAttribute('tabindex', '-1');
+            // r138 fix (audit L2): homepage CTAs carry price templates;
+            // protect this label so currency refreshPrices() can never
+            // rewrite it back to a "Choose … — {price}" label.
+            button.dataset.protectedLabel = 'true';
+            button.setAttribute('aria-label', 'Checkout unavailable');
             button.textContent = 'Checkout unavailable';
             return;
         }
+        delete button.dataset.protectedLabel;
         button.removeAttribute('aria-disabled');
         button.removeAttribute('tabindex');
         button.classList.remove('is-paused-plan', 'btn-paused-disabled');
@@ -7430,14 +7447,17 @@ const JEVEXA_PLANS = {
                 if (signedIn && current && current !== 'free') {
                     el.textContent = 'Included in your plan';
                     el.setAttribute('aria-disabled', 'true');
+                    el.dataset.protectedLabel = 'true';
                     el.dataset.currentPlanCta = 'included';
                 } else if (signedIn && current === 'free') {
                     el.textContent = 'Current plan';
                     el.setAttribute('aria-disabled', 'true');
+                    el.dataset.protectedLabel = 'true';
                     el.dataset.currentPlanCta = 'current';
                 } else {
                     el.textContent = 'Get Started Free';
                     el.removeAttribute('aria-disabled');
+                    delete el.dataset.protectedLabel;
                     delete el.dataset.currentPlanCta;
                 }
             });
@@ -7445,13 +7465,24 @@ const JEVEXA_PLANS = {
                 const cardPlan = canon[button.dataset.plan] || button.dataset.plan;
                 const plan = JEVEXA_PLANS[button.dataset.plan];
                 if (!plan || !cardCheckoutAvailable) return;
+                // r138 fix (audit L2): mirror pricing.html — protected
+                // labels (current / portal-switch) set
+                // dataset.protectedLabel so the currency refresh that
+                // runs after jevexa-plan-resolved (and on every
+                // currency/cycle change) never rewrites them, or their
+                // aria-label, back to a "Choose … — {price}" label
+                // while href='#' / aria-disabled remain. Unprotected
+                // CTAs clear it so their price label still converts.
                 if (signedIn && current && current !== 'free' && cardPlan === current) {
                     button.textContent = 'Current plan';
                     button.setAttribute('aria-disabled', 'true');
                     button.setAttribute('href', '#');
+                    button.dataset.protectedLabel = 'true';
+                    button.setAttribute('aria-label', 'This is your current plan. Manage or change it in the billing portal.');
                     button.dataset.currentPlanCta = 'current';
                 } else if (signedIn && current && current !== 'free') {
                     button.textContent = `Switch to ${plan.name} in billing portal`;
+                    button.dataset.protectedLabel = 'true';
                     button.removeAttribute('aria-disabled');
                     // r117: click opens the portal (or safe upgrade
                     // checkout when no Polar account exists) — the
@@ -7461,7 +7492,12 @@ const JEVEXA_PLANS = {
                     button.dataset.currentPlanCta = 'switch';
                 } else {
                     button.textContent = `Upgrade to ${plan.name}`;
+                    delete button.dataset.protectedLabel;
                     button.removeAttribute('aria-disabled');
+                    // Drop any stale protected aria-label; the currency
+                    // refresh re-renders the price aria-label from its
+                    // template for this now-unprotected CTA.
+                    button.removeAttribute('aria-label');
                     button.setAttribute('href', `/checkout?plan=${encodeURIComponent(cardPlan)}&cycle=monthly`);
                     delete button.dataset.currentPlanCta;
                 }
@@ -7556,64 +7592,17 @@ const JEVEXA_PLANS = {
                 toast('Checkout unavailable. You can still sign up for free.');
                 return;
             }
-            if (!currentUser) { openLogin(); return; }
-            if (!supabaseClient) {
-                openActivationModal(planButton.dataset.plan, cycle);
-                return;
-            }
-            let sessionData;
-            try {
-                ({ data: sessionData } = await supabaseClient.auth.getSession());
-            } catch (error) {
-                console.error('Checkout session verification failed:', error);
-                toast('Could not verify your session. Please sign in again.');
-                openLogin();
-                return;
-            }
-            const accessToken = sessionData?.session?.access_token;
-            if (!accessToken) { toast('Your session expired. Please sign in again.'); openLogin(); return; }
-            const originalText = planButton.textContent;
-            if (typeof navigator !== 'undefined' && !navigator.onLine) {
-                toast('You are currently offline. Please reconnect before proceeding to checkout.');
-                return;
-            }
-            planButton.disabled = true;
-            planButton.textContent = 'Opening secure checkout…';
-            const checkoutController = new AbortController();
-            const checkoutTimeoutId = setTimeout(() => checkoutController.abort(), 15000);
-            try {
-                const response = await fetch('/api/billing/checkout', {
-                    method: 'POST',
-                    signal: checkoutController.signal,
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${accessToken}` },
-                    body: JSON.stringify({ plan: planButton.dataset.plan, cycle })
-                });
-                const result = await response.json().catch(() => ({}));
-                if (isPlanChangePortalResult(response.status, result)) {
-                    // Existing subscriber: no duplicate checkout — portal only.
-                    showPlanChangePortalPrompt(result);
-                    planButton.disabled = false;
-                    planButton.textContent = originalText;
-                    return;
-                }
-                if (response.status === 403 || response.status === 503) {
-                    openActivationModal(planButton.dataset.plan, cycle);
-                    planButton.disabled = false;
-                    planButton.textContent = originalText;
-                    return;
-                }
-                if (!response.ok || !result.checkoutUrl) throw new Error(result.error || 'Could not start checkout.');
-                window.location.assign(result.checkoutUrl);
-            } catch (error) {
-                const message = error?.name === 'AbortError'
-                    ? 'Checkout request timed out. Please check your connection and try again.'
-                    : (error?.message || 'Checkout is temporarily unavailable.');
-                toast(message);
-                planButton.disabled = false;
-                planButton.textContent = originalText;
-            } finally {
-                clearTimeout(checkoutTimeoutId);
-            }
+            // r138 fix (audit Low): never create a checkout session
+            // directly from here. This branch was only reachable in a
+            // non-live config (card checkout on, Polar flag missing)
+            // and it bypassed the charge declaration, the USD
+            // acknowledgement and the Polar-host check that
+            // /checkout enforces before any session exists. Route
+            // through /checkout instead — it shows the exact declared
+            // charge (or honest unavailable state) and only then
+            // creates a session. USD checkout is unchanged: the live
+            // Polar branch above already goes to /checkout.
+            openActivationModal(planButton.dataset.plan, cycle);
             return;
         }
     }, {
@@ -8325,14 +8314,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r137-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r137-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r137-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r137-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r137-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r137-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r137-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r137-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r138-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r138-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r138-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r138-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r138-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r138-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r138-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r138-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

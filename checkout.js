@@ -121,50 +121,197 @@
             const selectedCurrency = () => currencyApi()?.getSelected?.() || 'USD';
             const currentUsdPrice = () => pack ? pack.cents / 100
                 : (key !== 'free' ? plans[key][cycle + 'Price'] : 0);
-            const ackRequired = () => currentUsdPrice() > 0 && selectedCurrency() !== 'USD';
+            // r138 M2 charge-aware frontend: the server declares the
+            // exact catalog charge (currency + minor amount) for the
+            // current selection + selected currency via
+            // GET /api/billing/charge-quote BEFORE any session exists.
+            // Banner, acknowledgement, summary and Pay button are all
+            // driven by that declaration, never by a hardcoded USD
+            // assumption: if the catalog later carries e.g. a PKR
+            // price, the UI shows that exact PKR amount and the USD
+            // acknowledgement disappears with no code change. USD
+            // selections need no wait (the catalog USD price is
+            // mandatory and exact server-side). A failed quote falls
+            // back to the USD truth + acknowledgement, and the
+            // session-vs-declaration check below still stops any
+            // redirect whose charge differs from what was shown.
+            let chargeQuote = { key: '', status: 'idle', charges: null, charge: null };
+            const selectionChargeKey = () => pack ? 'boost_' + packKey : key + '_' + cycle;
+            const quoteKey = () => selectionChargeKey() + '|' + selectedCurrency();
+            const usdDeclaration = () => ({
+                chargeCurrency: 'USD',
+                chargeAmountMinor: Math.round(currentUsdPrice() * 100),
+                selectedCurrency: selectedCurrency(),
+                estimateOnly: selectedCurrency() !== 'USD'
+            });
+            const declaredCharge = () => {
+                if (currentUsdPrice() <= 0) return null;
+                if (selectedCurrency() === 'USD') return usdDeclaration();
+                if (chargeQuote.key !== quoteKey()) return null;
+                if (chargeQuote.status === 'ready' && chargeQuote.charge) return chargeQuote.charge;
+                if (chargeQuote.status === 'fallback') return usdDeclaration();
+                return null;
+            };
+            const quoteLoading = () => currentUsdPrice() > 0
+                && selectedCurrency() !== 'USD' && !declaredCharge();
+            const ackRequired = () => {
+                const declared = declaredCharge();
+                return Boolean(declared) && declared.chargeCurrency !== selectedCurrency();
+            };
+            const exactChargeMode = () => {
+                const declared = declaredCharge();
+                return Boolean(declared) && !declared.estimateOnly
+                    && declared.chargeCurrency === selectedCurrency()
+                    && selectedCurrency() !== 'USD';
+            };
+            const formatCharge = charge => {
+                if (!charge) return '';
+                const api = currencyApi();
+                if (api?.formatMinor) return api.formatMinor(charge.chargeAmountMinor, charge.chargeCurrency);
+                return charge.chargeCurrency === 'USD'
+                    ? 'USD $' + (charge.chargeAmountMinor / 100).toFixed(2)
+                    : charge.chargeCurrency + ' ' + charge.chargeAmountMinor;
+            };
+            const validQuoteCharge = (charge, selected) => Boolean(charge)
+                && typeof charge.chargeCurrency === 'string'
+                && /^[A-Z]{3}$/.test(charge.chargeCurrency)
+                && Number.isInteger(charge.chargeAmountMinor)
+                && charge.chargeAmountMinor > 0
+                && String(charge.selectedCurrency || selected).toUpperCase() === selected;
+            const ensureChargeQuote = (force = false) => {
+                if (currentUsdPrice() <= 0) return Promise.resolve(null);
+                const wantedKey = quoteKey();
+                if (!force && chargeQuote.key === wantedKey
+                    && chargeQuote.status !== 'idle') return Promise.resolve(declaredCharge());
+                const selected = selectedCurrency();
+                const query = pack
+                    ? 'pack=' + encodeURIComponent(packKey)
+                    : 'plan=' + encodeURIComponent(key) + '&cycle=' + encodeURIComponent(cycle);
+                chargeQuote = { key: wantedKey, status: 'loading', charges: chargeQuote.charges, charge: null };
+                return fetch('/api/billing/charge-quote?currency=' + encodeURIComponent(selected)
+                    + '&' + query, { headers: { Accept: 'application/json' },
+                        signal: AbortSignal.timeout(8000) })
+                    .then(res => res.json().catch(() => null).then(data => ({ ok: res.ok, data })))
+                    .then(({ ok, data }) => {
+                        if (chargeQuote.key !== wantedKey) return declaredCharge();
+                        if (ok && data?.ok === true && validQuoteCharge(data.charge, selected)) {
+                            chargeQuote = { key: wantedKey, status: 'ready',
+                                charges: data.charges && typeof data.charges === 'object' ? data.charges : null,
+                                charge: data.charge };
+                        } else if (chargeQuote.status === 'loading') {
+                            chargeQuote = { key: wantedKey, status: 'fallback', charges: null, charge: null };
+                        }
+                        render();
+                        return declaredCharge();
+                    })
+                    .catch(() => {
+                        if (chargeQuote.key === wantedKey && chargeQuote.status === 'loading') {
+                            chargeQuote = { key: wantedKey, status: 'fallback', charges: null, charge: null };
+                            render();
+                        }
+                        return declaredCharge();
+                    });
+            };
             const displayPrice = (usd, suffix = '') => {
                 const api = currencyApi();
                 const label = api?.formatUSDPrice ? api.formatUSDPrice(usd) : '$' + usd.toFixed(2);
                 return label + suffix;
             };
+            // Exact declared label for a plan/cycle or pack when the
+            // catalog charges the selected currency; otherwise the
+            // converted estimate (or USD) as before.
+            const chargeLabelFor = (chargeKey, usd, suffix = '') => {
+                const charge = chargeQuote.charges?.[chargeKey];
+                if (charge && !charge.estimateOnly
+                    && charge.chargeCurrency === selectedCurrency()
+                    && selectedCurrency() !== 'USD'
+                    && validQuoteCharge(charge, selectedCurrency()))
+                    return formatCharge(charge) + suffix;
+                return displayPrice(usd, suffix);
+            };
             const estimateText = usd => {
                 const api = currencyApi();
-                if (!api || selectedCurrency() === 'USD') return '';
+                if (!api || selectedCurrency() === 'USD' || exactChargeMode()) return '';
                 const converted = api.convertFromUSD?.(usd, selectedCurrency());
                 return converted
-                    ? ' ≈ ' + api.formatAmount(converted.value, converted.code, { trimZeroCents: true })
+                    ? ' \u2248 ' + api.formatAmount(converted.value, converted.code, { trimZeroCents: true })
                         + ' est. at the daily rate, before tax.'
                     : '';
             };
             const payButtonLabel = usd => !ready ? 'Checkout unavailable'
-                : busy ? 'Opening Polar…'
+                : busy ? 'Opening Polar\u2026'
+                : quoteLoading() ? 'Confirming exact charge\u2026'
                 : (hasSession === false ? 'Continue as guest to Polar' : 'Continue to Polar')
-                    + ' — USD $' + usd.toFixed(2);
+                    + ' \u2014 ' + formatCharge(declaredCharge() || usdDeclaration());
             const syncSummaryUsdBase = (usd, suffix = '') => {
                 if (!summaryUsdBaseEl) return;
+                // r138 fix (audit Low): while the charge declaration is
+                // still loading, the summary must not claim "charged
+                // in USD" — the catalog may declare the selected
+                // currency. Neutral wording until the quote resolves
+                // (banner/button already say the same).
+                if (usd > 0 && quoteLoading()) {
+                    summaryUsdBaseEl.hidden = false;
+                    summaryUsdBaseEl.textContent = 'Confirming exact charge\u2026';
+                    return;
+                }
+                if (exactChargeMode()) {
+                    summaryUsdBaseEl.hidden = false;
+                    summaryUsdBaseEl.textContent = 'Exact catalog charge \u00b7 USD list $'
+                        + usd.toFixed(2) + suffix;
+                    return;
+                }
                 const showBase = usd > 0 && selectedCurrency() !== 'USD'
                     && Boolean(currencyApi()?.hasRate?.(selectedCurrency()));
                 summaryUsdBaseEl.hidden = !showBase;
                 summaryUsdBaseEl.textContent = showBase
-                    ? 'Estimate · charged in USD $' + usd.toFixed(2) + suffix : '';
+                    ? 'Estimate \u00b7 charged in USD $' + usd.toFixed(2) + suffix : '';
             };
             const syncChargeDisclosure = () => {
+                const declared = declaredCharge();
                 const required = ackRequired();
                 if (!required) chargeAcknowledged = false;
-                if (chargeBannerEl) chargeBannerEl.hidden = !required;
+                const ackRow = chargeAckEl?.closest?.('.checkout-charge-ack');
+                const setAckVisible = visible => {
+                    if (ackRow) ackRow.hidden = !visible;
+                    else {
+                        if (chargeAckEl) chargeAckEl.hidden = !visible;
+                        if (chargeAckLabelEl) chargeAckLabelEl.hidden = !visible;
+                    }
+                };
                 if (chargeAckEl) chargeAckEl.checked = required && chargeAcknowledged;
-                if (!required) return;
+                if (currentUsdPrice() <= 0 || selectedCurrency() === 'USD') {
+                    if (chargeBannerEl) chargeBannerEl.hidden = true;
+                    setAckVisible(false);
+                    return;
+                }
+                if (chargeBannerEl) chargeBannerEl.hidden = false;
+                if (!declared) {
+                    setAckVisible(false);
+                    if (chargeBannerTextEl) chargeBannerTextEl.textContent =
+                        'Confirming the exact charge amount and currency\u2026';
+                    return;
+                }
                 const usd = currentUsdPrice();
                 const code = selectedCurrency();
+                if (exactChargeMode()) {
+                    setAckVisible(false);
+                    if (chargeBannerTextEl) chargeBannerTextEl.textContent =
+                        'You will be charged ' + formatCharge(declared)
+                        + ' exactly (catalog price) plus any tax Polar shows before you confirm. '
+                        + 'No currency-conversion estimate applies to this charge.';
+                    return;
+                }
+                setAckVisible(true);
                 const estimate = estimateText(usd);
                 if (chargeBannerTextEl) chargeBannerTextEl.textContent =
-                    'You will be charged USD $' + usd.toFixed(2) + ' plus any tax Polar shows before you confirm. '
+                    'You will be charged ' + formatCharge(declared) + ' plus any tax Polar shows before you confirm. '
                     + (estimate
                         ? 'The ' + code + ' figure is an estimate only (' + estimate.trim()
                             + ') Your bank or card provider may convert at a different rate.'
                         : 'A daily ' + code + ' rate is unavailable right now, so prices are shown in USD.');
                 if (chargeAckLabelEl) chargeAckLabelEl.textContent =
-                    'I understand I will be charged USD $' + usd.toFixed(2)
+                    'I understand I will be charged ' + formatCharge(declared)
                     + (estimate ? ', not the ' + code + ' estimate.' : '.');
             };
             const isAllowedCheckoutUrl = url => {
@@ -174,24 +321,30 @@
                         && parsed.hostname === 'polar.sh' && !parsed.username && !parsed.password;
                 } catch { return false; }
             };
-            // Server charge must match the USD charge the UI displayed;
-            // any difference stops the redirect for re-confirmation.
-            const chargeMatchesDisplay = (data, usd) => {
-                if (!data || data.chargeCurrency == null) return true;
-                return String(data.chargeCurrency).toUpperCase() === 'USD'
-                    && Number(data.chargeAmountMinor) === Math.round(usd * 100);
+            // The created session must charge exactly what the
+            // declaration showed (currency AND minor amount). Missing
+            // charge fields cannot be verified, so they stop too —
+            // never redirect on an unverified charge.
+            const chargeMatchesDisplay = data => {
+                const declared = declaredCharge();
+                if (!declared || !data || data.chargeCurrency == null) return false;
+                return String(data.chargeCurrency).toUpperCase() === declared.chargeCurrency
+                    && Number(data.chargeAmountMinor) === declared.chargeAmountMinor;
             };
-            const stopForChargeMismatch = (data, usd) => {
-                const code = String(data.chargeCurrency || '').toUpperCase();
-                const minor = Number(currencyApi()?.minorUnits?.[code] ?? 2);
-                const amount = Number(data.chargeAmountMinor) / Math.pow(10, minor);
-                const shown = currencyApi()?.formatAmount
-                    ? currencyApi().formatAmount(amount, code) : code + ' ' + amount;
+            const stopForChargeMismatch = data => {
+                const declared = declaredCharge();
+                const shown = data?.chargeCurrency != null
+                    ? formatCharge({ chargeCurrency: String(data.chargeCurrency).toUpperCase(),
+                        chargeAmountMinor: Number(data.chargeAmountMinor) })
+                    : 'an unverified amount';
                 chargeAcknowledged = false;
                 busy = false;
+                // Re-declare from the catalog so the buyer re-confirms
+                // against current truth, not the stale declaration.
+                chargeQuote = { key: '', status: 'idle', charges: null, charge: null };
                 render();
                 show('The charge amount changed: Polar would charge ' + shown
-                    + ', which differs from the USD $' + usd.toFixed(2)
+                    + ', which differs from the ' + formatCharge(declared)
                     + ' shown here. Nothing was charged. Review the updated amount and confirm again before paying.');
                 chargeAckEl?.focus?.();
             };
@@ -272,8 +425,10 @@
                         if (!p) continue;
                         opt.textContent = p.key === 'free'
                             ? p.name + ' — $0'
-                            : p.name + ' — ' + displayPrice(p[cycle + 'Price'], annual ? '/yr' : '/mo')
+                            : p.name + ' — ' + chargeLabelFor(p.key + '_' + cycle,
+                                    p[cycle + 'Price'], annual ? '/yr' : '/mo')
                                 + (selectedCurrency() !== 'USD' && currencyApi()?.hasRate?.(selectedCurrency())
+                                    && chargeQuote.charges?.[p.key + '_' + cycle]?.estimateOnly !== false
                                     ? ' (USD $' + p[cycle + 'Price'].toFixed(2) + ')' : '');
                     }
                     planSelectEl.value = key;
@@ -289,6 +444,9 @@
             }
             function render() {
                 ready = isReady();
+                // Keep the exact-charge declaration current for this
+                // selection + currency (no-op when already declared).
+                if (ready) ensureChargeQuote();
                 setHidden(removePackBtn, !pack);
                 syncSwitcherUi();
                 if (pack) {
@@ -312,11 +470,11 @@
                     text('summaryPerks', 'No changes to access or quotas');
                     text('summarySeats', 'Unchanged — current plan roster');
                     text('summaryTotalLabel', 'One-time price');
-                    text('summaryTotalPrice', displayPrice(pack.cents / 100));
+                    text('summaryTotalPrice', chargeLabelFor('boost_' + packKey, pack.cents / 100));
                     syncSummaryUsdBase(pack.cents / 100);
                     text('summaryRenewalNote', 'No auto-renewal.' + estimateText(pack.cents / 100));
                     syncChargeDisclosure();
-                    button.disabled = !ready || busy || !intentConfirmed
+                    button.disabled = !ready || busy || !intentConfirmed || quoteLoading()
                         || (ackRequired() && !chargeAcknowledged);
                     button.setAttribute('aria-disabled', String(button.disabled));
                     button.setAttribute('aria-busy', String(busy));
@@ -355,7 +513,8 @@
                         el.setAttribute('aria-pressed', String(active));
                         const p = plans[el.dataset.checkoutPlan];
                         el.querySelector('span').textContent = p.key === 'free' ? '$0'
-                            : displayPrice(p[cycle + 'Price'], annual ? '/yr' : '/mo');
+                            : chargeLabelFor(p.key + '_' + cycle, p[cycle + 'Price'],
+                                annual ? '/yr' : '/mo');
                     } else {
                         const active = cycle === el.dataset.checkoutCycle;
                         el.setAttribute('aria-pressed', String(active));
@@ -371,12 +530,23 @@
                 text('summaryEngines', plan.engines);
                 text('summarySeats', plan.teamSeats + ' workspace roster entries (not login accounts)');
                 text('summaryPerks', plan.thinking + ' · ' + (plan.webSearchDailyLimit > 0 ? plan.webSearchDailyLimit + ' searches/day' : 'Web Search locked (Pro+)') + ' · All 10 workspaces');
-                text('summaryTotalPrice', displayPrice(price, paid ? annual ? '/yr' : '/mo' : ''));
+                text('summaryTotalPrice', paid ? chargeLabelFor(key + '_' + cycle, price, annual ? '/yr' : '/mo') : displayPrice(price));
                 syncSummaryUsdBase(paid ? price : 0, annual ? '/yr' : '/mo');
-                text('summaryRenewalNote', paid ? 'Due today: USD $' + price.toFixed(2) + ' + any tax Polar shows before you confirm. Renews USD $' + price.toFixed(2) + '/' + (annual ? 'year' : 'month') +
-                    ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period.' + estimateText(price) : 'No card required');
+                // While the declaration loads, do not present the USD
+                // fallback as the due/renewal charge (audit Low).
+                text('summaryRenewalNote', !paid ? 'No card required'
+                    : quoteLoading() ? 'Due today: confirming exact charge\u2026'
+                        + ' + any tax Polar shows before you confirm. Renews at the confirmed charge/'
+                        + (annual ? 'year' : 'month')
+                        + ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period.'
+                        + estimateText(price)
+                    : 'Due today: ' + formatCharge(declaredCharge() || usdDeclaration())
+                    + ' + any tax Polar shows before you confirm. Renews '
+                    + formatCharge(declaredCharge() || usdDeclaration()) + '/' + (annual ? 'year' : 'month')
+                    + ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period.'
+                    + estimateText(price));
                 syncChargeDisclosure();
-                button.disabled = !ready || !paid || busy || !intentConfirmed
+                button.disabled = !ready || !paid || busy || !intentConfirmed || quoteLoading()
                     || (ackRequired() && !chargeAcknowledged);
                 button.setAttribute('aria-disabled', String(button.disabled));
                 button.setAttribute('aria-busy', String(busy));
@@ -554,17 +724,37 @@
             document.addEventListener?.('jevexa-currency-rates', () => { render(); });
             button.addEventListener('click', async () => {
                 if (button.disabled) return;
+                if (quoteLoading()) {
+                    show('Confirming the exact charge amount and currency — please wait a moment.');
+                    return;
+                }
                 if (ackRequired() && !chargeAcknowledged) {
-                    show('Please confirm you understand you will be charged USD $'
-                        + currentUsdPrice().toFixed(2) + ' before continuing.');
+                    show('Please confirm you understand you will be charged '
+                        + formatCharge(declaredCharge()) + ' before continuing.');
                     chargeAckEl?.focus?.();
                     return;
                 }
                 busy = true;
                 render();
-                // Quote refresh before submit: re-fetch live rates and
-                // re-render the summary estimate; the USD charge is fixed.
+                // Refresh rates AND the exact-charge declaration before
+                // submit. If the declared charge changed since the
+                // buyer confirmed, stop and re-confirm against the new
+                // declaration — never create a session on a stale one.
+                const declaredBefore = declaredCharge();
                 try { await currencyApi()?.refreshRates?.(true); } catch {}
+                try { await ensureChargeQuote(true); } catch {}
+                const declaredAfter = declaredCharge();
+                if (!declaredAfter || !declaredBefore
+                    || declaredAfter.chargeCurrency !== declaredBefore.chargeCurrency
+                    || declaredAfter.chargeAmountMinor !== declaredBefore.chargeAmountMinor) {
+                    chargeAcknowledged = false;
+                    busy = false;
+                    render();
+                    show('The exact charge was updated to ' + formatCharge(declaredAfter)
+                        + '. Nothing was charged. Review the amount and confirm again before paying.');
+                    chargeAckEl?.focus?.();
+                    return;
+                }
                 render();
                 if (ackRequired() && !chargeAcknowledged) {
                     busy = false;
@@ -593,7 +783,7 @@
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
                             show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r137-20261230');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r138-20261230');
                             turnstileToken = await mod.requestTurnstileToken('auth');
                             show('Creating your secure guest checkout…');
                         }
@@ -606,11 +796,11 @@
                         });
                         const guestData = await guestRes.json().catch(() => ({}));
                         if (!guestRes.ok || guestData.provider !== 'polar' || !guestData.checkoutUrl) {
-                            if (guestData.code === 'account_exists') showGuestError(guestData.error);
+                            if (guestData.code === 'guest_checkout_unavailable') showGuestError(guestData.error);
                             throw new Error(guestData.error || 'Could not open Polar. Please retry.');
                         }
-                        if (!chargeMatchesDisplay(guestData, currentUsdPrice())) {
-                            stopForChargeMismatch(guestData, currentUsdPrice());
+                        if (!chargeMatchesDisplay(guestData)) {
+                            stopForChargeMismatch(guestData);
                             return;
                         }
                         if (!isAllowedCheckoutUrl(guestData.checkoutUrl))
@@ -667,8 +857,8 @@
                     }
                     if (!res.ok || data.provider !== 'polar' || !data.checkoutUrl)
                         throw new Error(data.error || 'Could not open Polar. Please retry.');
-                    if (!chargeMatchesDisplay(data, currentUsdPrice())) {
-                        stopForChargeMismatch(data, currentUsdPrice());
+                    if (!chargeMatchesDisplay(data)) {
+                        stopForChargeMismatch(data);
                         return;
                     }
                     if (!isAllowedCheckoutUrl(data.checkoutUrl))

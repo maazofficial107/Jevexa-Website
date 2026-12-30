@@ -125,6 +125,34 @@
         return formatAmount(Number(usd) || 0, 'USD', { trimZeroCents: true });
     }
     function formatUSDExact(usd) { return formatAmount(Number(usd) || 0, 'USD'); }
+    // r138 M2: exact catalog charge from integer minor units. Uses the
+    // ISO minor digits (never the estimate display digits), so a PKR
+    // catalog price of 140050 minor renders "PKR 1,400.50", not a
+    // rounded estimate. USD keeps the familiar "USD $5.00" form.
+    function formatMinor(minor, code) {
+        code = validCode(code) || 'USD';
+        var digits = MINOR_UNITS[code] == null ? 2 : MINOR_UNITS[code];
+        // Whole catalog amounts render whole (PKR 1,400, not 1,400.00);
+        // trimming a zero fraction is still the exact charge. USD
+        // keeps its $5.00 convention below.
+        if (code !== 'USD' && digits > 0 && Number(minor) % Math.pow(10, digits) === 0) digits = 0;
+        var value = Number(minor) / Math.pow(10, MINOR_UNITS[code] == null ? 2 : MINOR_UNITS[code]);
+        if (!isFinite(value)) return code + ' —';
+        if (code === 'USD') return 'USD $' + value.toFixed(2);
+        if (code === 'PKR') {
+            return 'PKR ' + new Intl.NumberFormat('en-US', {
+                minimumFractionDigits: digits, maximumFractionDigits: digits
+            }).format(value);
+        }
+        try {
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency', currency: code,
+                minimumFractionDigits: digits, maximumFractionDigits: digits
+            }).format(value);
+        } catch (e) {
+            return code + ' ' + value.toFixed(digits);
+        }
+    }
     function isEstimate() { return selected !== 'USD' && hasRate(selected); }
 
     function currentCycle() {
@@ -156,19 +184,29 @@
         if (!hasRate(selected)) {
             return 'Live ' + selected + ' rate unavailable right now — showing USD prices. Charged in USD.';
         }
-        return 'Estimate only at the daily rate — you will be charged in USD; checkout confirms the exact USD amount before payment.'
+        return 'Estimate only at the daily rate — checkout confirms the exact charge amount and currency before you pay.'
             + (state.stale ? ' (last known rate)' : '');
     }
     function refreshPrices() {
         var cycle = currentCycle();
         document.querySelectorAll('[data-price-usd], [data-price-usd-monthly], [data-price-usd-annual]').forEach(function (el) {
             if (el.hasAttribute('data-price-estimate')) return;
+            // r138 L2: plan CTAs carry price templates so their labels
+            // convert too, but a protected label (Current plan /
+            // Included / portal switch / unavailable) is never
+            // overwritten with a price. Defence in depth: an
+            // aria-disabled CTA is likewise never relabelled, even if
+            // a renderer forgot the protected marker.
+            if (el.dataset && el.dataset.protectedLabel === 'true') return;
+            if (el.getAttribute && el.getAttribute('aria-disabled') === 'true') return;
             var usd = usdBaseFor(el, cycle);
             if (!isFinite(usd)) return;
             var price = formatUSDPrice(usd);
             var template = el.getAttribute('data-price-template-' + cycle)
                 || el.getAttribute('data-price-template');
-            el.textContent = template ? applyTemplate(template, price) : price;
+            var labelEl = el.hasAttribute('data-checkout-plan-link') && el.querySelector
+                ? (el.querySelector('span') || el) : el;
+            labelEl.textContent = template ? applyTemplate(template, price) : price;
             el.setAttribute('data-price-length', String(price.length));
             var ariaTemplate = el.getAttribute('data-price-aria-template-' + cycle)
                 || el.getAttribute('data-price-aria-template');
@@ -194,9 +232,10 @@
                 return;
             }
             el.hidden = false;
-            el.textContent = 'Estimate at the daily rate · charged in USD '
+            el.textContent = 'Estimate at the daily rate · USD list '
                 + formatUSDExact(usd) + (el.getAttribute('data-usd-base-suffix-' + cycle)
-                || el.getAttribute('data-usd-base-suffix') || '');
+                || el.getAttribute('data-usd-base-suffix') || '')
+                + ' · checkout confirms the exact charge';
         });
         document.querySelectorAll('[data-currency-reset]').forEach(function (btn) {
             btn.hidden = !manual;
@@ -273,7 +312,7 @@
         }
         if (state.error && !state.rates) {
             resultEl.textContent = 'Exchange rates unavailable right now.';
-            showError(state.error + ' Prices are charged in USD.');
+            showError(state.error + ' Checkout confirms the exact charge before payment.');
             clearMeta(); return;
         }
         if (raw !== '' && (!isFinite(amount) || amount < 0)) {
@@ -296,7 +335,7 @@
                 + rate.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' ' + to
                 + when + (state.stale ? ' (last known rate)' : '')
                 + ' · Rates by ' + (state.source || 'ExchangeRate-API')
-                + ' · Estimate only — charged in USD.';
+                + ' · Estimate only — checkout confirms the exact charge.';
         }
     }
     function renderAll() { containers.forEach(renderOne); }
@@ -498,6 +537,11 @@
             event.preventDefault();
             applyBillingCycle(btn.getAttribute('data-billing'));
         });
+        // Plan-CTA rendering (pricing page) rewrites Choose labels in
+        // USD when the viewer's plan resolves; re-convert afterwards.
+        window.addEventListener('jevexa-plan-resolved', function () {
+            setTimeout(refreshPrices, 0);
+        });
         // Cross-tab manual choice sync.
         window.addEventListener('storage', function (event) {
             if (event.key === STORAGE_KEY || event.key === MANUAL_KEY) {
@@ -535,6 +579,7 @@
         formatAmount: formatAmount,
         formatUSDPrice: formatUSDPrice,
         formatUSDExact: formatUSDExact,
+        formatMinor: formatMinor,
         honestyText: honestyText,
         refreshPrices: refreshPrices,
         refreshRates: refreshRates,

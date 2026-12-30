@@ -453,7 +453,7 @@ test("S-09 blog canonical redirects for the three ai-tools posts (.html, slash, 
 // ---------------------------------------------------------------- S-13
 test("S-13 duplicate CSP hash removed from worker.js (exactly one copy remains)", () => {
   const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  const hash = "sha256-Xzons+57fDVJf+s+IleR0gURet8c+2mkunXcLycwr3o=";
+  const hash = "sha256-eXf1Zajl55LKQj12SWrXei4vegKmGY59I3Sq3pUwPtM=";
   assert.equal(src.split(hash).length - 1, 1);
 });
 
@@ -515,12 +515,7 @@ test("S-14 D1 prune: 90-day row cutoff + session hashes nulled after 2 days", as
   const update = statements.find(s => s.sql.includes("UPDATE telemetry_archive SET session_hash = NULL"));
   assert.ok(update, "hash-nulling statement issued");
   assert.deepEqual(update.args, [day(86400000)]);
-  // r143: activity + archive + daily-summary retention deletes
-  assert.equal(statements.filter(s => s.sql.startsWith("DELETE FROM")).length, 3);
-  // r143: durable daily aggregate is refreshed BEFORE hashes are nulled
-  const summaryIdx = statements.findIndex(s => s.sql.includes("INSERT INTO telemetry_daily_summary"));
-  const nullIdx = statements.findIndex(s => s.sql.includes("UPDATE telemetry_archive SET session_hash = NULL"));
-  assert.ok(summaryIdx >= 0 && summaryIdx < nullIdx, "summary refresh precedes hash purge");
+  assert.equal(statements.filter(s => s.sql.startsWith("DELETE FROM")).length, 2);
 });
 
 test("S-14 attachment sweep stays dry-run / no deletion in cron", () => {

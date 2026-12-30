@@ -4241,3 +4241,58 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
 #chatbotWindow .chat-plus-menu .chat-web-search-sub{display:block}
 #chatbotWindow .chat-plus-menu #chatWebSearchBtn{height:auto!important;min-height:48px!important}
 #chatbotWindow[data-chat-theme="light"] .chat-web-search-sub{color:#555}
+
+/* ==========================================================================
+   r125 screenshot fix (owner 2026-12-30): Design 2 + menu (premium,
+   halka rang), calm generating pill, visible stop icon, stable disclaimer.
+   ========================================================================== */
+#chatbotWindow .chat-plus-menu{width:min(380px,calc(100vw - 24px))!important;padding:10px!important;border-radius:20px!important}
+#chatbotWindow .chat-plus-menu .chat-plus-row{display:flex!important;width:100%;align-items:center;gap:13px;height:auto!important;min-height:64px!important;padding:12px 11px!important;border-radius:14px;background:transparent!important;border:0!important;color:#ececec!important;font-size:15px;text-align:start;cursor:pointer;box-shadow:none!important}
+#chatbotWindow .chat-plus-menu .chat-plus-row:hover{background:rgba(255,255,255,.06)!important}
+#chatbotWindow .chat-plus-menu .chat-plus-row:focus-visible{background:rgba(255,255,255,.08)!important;outline:1px solid rgba(255,255,255,.28)!important;outline-offset:-1px}
+#chatbotWindow .chat-plus-tile{flex:0 0 42px;width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center}
+#chatbotWindow .chat-plus-tile svg{width:21px;height:21px}
+#chatbotWindow .chat-plus-tile.is-violet{background:rgba(139,92,246,.16);color:#a78bfa}
+#chatbotWindow .chat-plus-tile.is-blue{background:rgba(59,130,246,.16);color:#60a5fa}
+#chatbotWindow .chat-plus-tile.is-teal{background:rgba(20,184,166,.16);color:#2dd4bf}
+#chatbotWindow .chat-plus-tile.is-amber{background:rgba(245,158,11,.16);color:#fbbf24}
+#chatbotWindow .chat-plus-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+#chatbotWindow .chat-plus-title{font-size:15px;font-weight:650;line-height:1.25;color:#ececec}
+#chatbotWindow .chat-plus-sub{display:block!important;font-size:12.5px;line-height:1.45;color:#a8a8a8;font-weight:400;white-space:normal}
+#chatbotWindow .chat-plus-sub-line{display:block;font-size:12px;color:#8e8e8e}
+#chatbotWindow .chat-plus-menu .chat-create-image-pill{flex:0 0 auto;font-size:11px;font-weight:650;padding:5px 10px;border-radius:999px;background:rgba(139,92,246,.16);color:#a78bfa;white-space:nowrap}
+#chatbotWindow .chat-plus-menu .chat-web-search-pill{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;margin-left:auto;font-size:11px;font-weight:650;padding:5px 10px;border-radius:999px;background:rgba(20,184,166,.16)!important;color:#2dd4bf!important;border:0!important;white-space:nowrap}
+#chatbotWindow .chat-plus-menu .chat-web-search-pill[hidden]{display:none!important}
+#chatbotWindow .chat-plus-status{flex:0 0 auto;margin-inline-start:auto}
+#chatbotWindow .chat-plus-chevron{font-size:19px;line-height:1;color:#8e8e8e}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu{background:#ffffff!important;border-color:rgba(0,0,0,.1)!important;color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu .chat-plus-row{color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu .chat-plus-row:hover{background:rgba(0,0,0,.05)!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-title{color:#1a1a1a}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-sub{color:#5d5d5d}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-sub-line{color:#6e6e6e}
+@media(max-width:767px){
+ #chatbotWindow .chat-plus-menu{width:min(380px,calc(100vw - 16px))!important}
+ #chatbotWindow .chat-plus-menu .chat-plus-row{min-height:60px!important;padding:10px!important}
+}
+/* Calm neutral generating pill — no gradient, no glow. */
+#chatbotWindow .message.bot .msg-content.live-status-bubble{background:rgba(255,255,255,.05)!important;background-image:none!important;border:1px solid rgba(255,255,255,.08)!important;box-shadow:none!important;color:#d6d6d6!important}
+#chatbotWindow .live-status-icon-wrap{background:transparent!important;box-shadow:none!important;color:#a8a8a8!important}
+#chatbotWindow .live-status-dot,#chatbotWindow .live-dot{background:#8e8e8e!important;box-shadow:none!important}
+#chatbotWindow[data-chat-theme="light"] .message.bot .msg-content.live-status-bubble{background:rgba(0,0,0,.04)!important;border-color:rgba(0,0,0,.08)!important;color:#3d3d3d!important}
+/* Visible send/stop SVG in both themes. */
+#chatbotWindow .chat-send svg{display:block}
+#chatbotWindow .chat-send.chat-stop-btn{background:#ffffff!important;color:#171717!important}
+#chatbotWindow[data-chat-theme="light"] .chat-send.chat-stop-btn{background:#171717!important;color:#ffffff!important}
+#chatbotWindow .chat-send:disabled{cursor:default}
+
+/* r125 v3 ultra-clean: minimal header balance, slim composer, tiny metadata */
+#chatbotWindow .workspace-credits-badge{background:transparent!important;border:0!important;box-shadow:none!important;padding:2px 4px!important;font-size:13px;color:#a8a8a8}
+#chatbotWindow .workspace-credits-badge[hidden]{display:none!important}
+#chatbotWindow .workspace-credits-val{font-weight:600;color:#d6d6d6;font-variant-numeric:tabular-nums}
+#chatbotWindow[data-chat-theme="light"] .workspace-credits-val{color:#3d3d3d}
+#chatbotWindow .chat-used-credits{display:block;margin-top:6px;font-size:11px;line-height:1.35;color:#8e8e8e}
+#chatbotWindow .chat-disclaimer{font-size:11px;color:#8e8e8e}
+#chatbotWindow .chat-composer-dock{box-shadow:none!important}
+#chatbotWindow .chat-input-area{box-shadow:none!important}
+#chatbotWindow #chatThinkingTrigger{font-size:13px;color:#a8a8a8}

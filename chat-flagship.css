@@ -4332,3 +4332,15 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
   #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option:hover{background:#f0f0f0!important;color:#171717!important}
   #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option[aria-selected="true"]{background:#ececec!important;color:#171717!important}
 }
+
+/* r127 light model-menu titles still near-white live (r126 re-check):
+   final layer wins over every dark pin incl. locked/selected/hover and
+   any text-fill/opacity inheritance; dark theme untouched. */
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option .chat-option-title,
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option.is-locked .chat-option-title,
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option[aria-selected="true"] .chat-option-title{color:#171717!important;-webkit-text-fill-color:#171717!important;opacity:1!important}
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option{opacity:1!important}
+@media(prefers-color-scheme:light){
+  #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option .chat-option-title{color:#171717!important;-webkit-text-fill-color:#171717!important;opacity:1!important}
+  #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option{opacity:1!important}
+}

@@ -794,6 +794,18 @@
             updateSidebarProfile(event.detail?.user || null);
         });
     }
+    if (!window.__jevexaLanguageSidebarBound) {
+        window.__jevexaLanguageSidebarBound = true;
+        // r127: dynamic sidebar labels (Guest Preview / Free preview) are
+        // written through tr() at profile-render time; i18n's text-node
+        // pass then treats the translated value as a new English source,
+        // so switching back to Auto left the sidebar in Urdu until
+        // reload. Re-render the profile on every language change so the
+        // labels follow immediately in both directions.
+        window.addEventListener('jevexa-language-changed', () => {
+            try { updateSidebarProfile(); } catch (_) {}
+        });
+    }
 
     function formatDateGroupLabel(ts) {
         const ms = Number(ts) || Date.now();
@@ -2979,7 +2991,18 @@
             localStorage.setItem('jevexa_language_guest', value);
             localStorage.setItem('jevexa_language_updated_at', String(Date.now()));
         } catch (_) {}
-        if (window.JEVEXA_I18N) void window.JEVEXA_I18N.setLanguage(value, { userChoice: true });
+        if (window.JEVEXA_I18N) {
+            // r127: immediate apply must not fail silently (stored choice
+            // rendered only after reload). Retry once, then toast honestly;
+            // the persisted choice itself is never rolled back.
+            void window.JEVEXA_I18N.setLanguage(value, { userChoice: true })
+                .then(result => result?.ok ? result
+                    : window.JEVEXA_I18N.setLanguage(value, { userChoice: true }))
+                .then(result => {
+                    if (!result?.ok) window.showToast?.('Language saved — it will apply on reload if it did not change now.');
+                })
+                .catch(() => window.showToast?.('Language saved — it will apply on reload if it did not change now.'));
+        }
     }
     function adoptStoredLanguage() {
         const stored = window.JEVEXA_I18N ? window.JEVEXA_I18N.getPreference() : storedLanguageChoice();
@@ -8495,7 +8518,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r126-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r127-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

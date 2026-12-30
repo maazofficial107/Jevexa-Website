@@ -59,7 +59,7 @@ test("r110 urdu: hero, trust strip, automation, tool cards and how-it-works full
   const lines = (await readAsset("index.html")).split("\n");
   // Marketing homepage ranges (tool workspaces/chat are other surfaces;
   // samples/pricing/showcase/faq stay clean English via bidi isolation).
-  const regions = [[219, 750], [2582, 2659]];
+  const regions = [[222, 735], [2567, 2644]]; // r147: line shift from preload/icons links + preloader removal
   const allowEnglish = new Set(["JEVEXA AI Studio"]); // brand, kept LTR
   for (const [a, b] of regions) {
     const nodes = textNodes(lines.slice(a - 1, b).join("\n"));

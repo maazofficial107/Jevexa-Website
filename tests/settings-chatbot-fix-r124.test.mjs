@@ -24,12 +24,12 @@ test("r124: i18n engine script is outside the pricing section tool routes strip"
     "i18n script must not be inside the pricing section");
   // Exactly one i18n engine tag, versioned with the current asset.
   assert.equal(index.split("/assets/js/i18n.min.js").length - 1, 1);
-  assert.match(index, /i18n\.min\.js\?v=r147-20261231/);
+  assert.match(index, /i18n\.min\.js\?v=r148-20261231/);
 });
 
 test("r124: worker re-injects i18n engine on tool routes if slimming stripped it", () => {
   assert.match(worker, /includes\("\/assets\/js\/i18n\.min\.js"\)/);
-  assert.match(worker, /i18n\.min\.js\?v=r147-20261231/);
+  assert.match(worker, /i18n\.min\.js\?v=r148-20261231/);
 });
 
 test("r124: chat language truth does not depend on i18n engine loading", () => {
@@ -65,7 +65,7 @@ test("r124: thinking exact subtitles, no alternate labels or multipliers", () =>
 
 test("r124: dist parity — built index carries i18n tag + exact thinking subtitles", () => {
   const dist = read("dist/index.html");
-  assert.match(dist, /i18n\.min\.js\?v=r147-20261231/);
+  assert.match(dist, /i18n\.min\.js\?v=r148-20261231/);
   for (const s of ["Ultra-Fast Responses", "Efficient Reasoning",
     "Balanced Performance", "Advanced Reasoning", "Extended Reasoning"]) {
     assert.ok(dist.includes(s), `dist missing ${s}`);

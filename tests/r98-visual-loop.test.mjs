@@ -25,9 +25,11 @@ test("contrast both themes: logo, pricing, notices, workspace", () => {
   assert.match(flagship, /jv-rail-link:is\(\.active/);
 });
 
-test("config banner in-flow below nav, never overlays", () => {
-  assert.match(flagship, /app-config-error,#staticPreviewNotice\)\{\s*position:relative!important/);
-  assert.match(flagship, /margin:84px auto/);
+test("config banner overlays below nav, never pushes content (r147)", () => {
+  // r147 loading-flash fix: in-flow banner pushed content down on late
+  // sign-in errors (CLS 0.044-0.106); fixed overlay under the navbar.
+  assert.match(flagship, /app-config-error,#staticPreviewNotice\)\{\s*position:fixed!important;top:76px/);
+  assert.doesNotMatch(flagship, /app-config-error,#staticPreviewNotice\)\{\s*position:relative/);
 });
 
 test("hero premium orbit (owner reference), wallet ring readable", () => {

@@ -321,8 +321,11 @@ test("Phase 2 CWV & SEO: inline critical CSS, slim tool shell, self-hosted SVG i
   }
 
   const bundleCss = await readFile(new URL("../dist/assets/bundle.min.css", import.meta.url), "utf8");
-  assert.ok(bundleCss.includes("--fa-svg:"), "bundle.min.css must embed self-hosted SVG icons");
-  assert.ok(Buffer.byteLength(bundleCss) < 587500, // r137: 586000 -> 587500 for price-length tiers (586395 actual); gzip negligible
+  // r147: icon glyphs live in async icons.min.css, not the blocking bundle.
+  const iconsCss = await readFile(new URL("../dist/assets/icons.min.css", import.meta.url), "utf8");
+  assert.ok(iconsCss.includes("--fa-svg:"), "icons.min.css must embed self-hosted SVG icons");
+  assert.ok(!bundleCss.includes("--fa-svg:url"), "bundle.min.css must not carry icon glyph data");
+  assert.ok(Buffer.byteLength(bundleCss) < 495000, // r147: icons split out (490047 actual)
      `bundle.min.css exceeded size budget (${Buffer.byteLength(bundleCss)} bytes)`);
 
   for (const rel of ["assets/icon-512.png", "assets/og-image.png", "assets/icon-512.webp", "assets/og-image.webp"]) {

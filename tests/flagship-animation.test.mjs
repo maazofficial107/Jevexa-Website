@@ -6,12 +6,12 @@ const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8")
 
 test("flagship animation assets are built and loaded at r45", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r147-20261231"/);
+  assert.match(build, /ASSET_VERSION = "r148-20261231"/);
   assert.match(build, /flagship-anim\.css/);
   assert.match(build, /"flagship-anim\.js"/);
   const index = read("index.html");
-  assert.match(index, /\/assets\/js\/flagship-anim\.min\.js\?v=r147-20261231/);
-  assert.match(index, /\/assets\/flagship-anim\.min\.css\?v=r147-20261231/);
+  assert.match(index, /\/assets\/js\/flagship-anim\.min\.js\?v=r148-20261231/);
+  assert.match(index, /\/assets\/flagship-anim\.min\.css\?v=r148-20261231/);
   assert.doesNotMatch(index, /r44-20261223/);
 });
 
@@ -25,7 +25,7 @@ test("homepage has animated hero flow, marquee and automation studio", () => {
   }
   // Honest copy: no fake stats or auto-send/publish claims in new section.
   const section = index.slice(index.indexOf("jv-automation-studio"),
-    index.indexOf('id="preloader"'));
+    index.indexOf('id="features"'));
   assert.doesNotMatch(section, /50K|Unlimited|auto-send|auto-publish|GPT-4o|Claude|Gemini/i);
   assert.match(section, /review before anything is sent or published/);
 });

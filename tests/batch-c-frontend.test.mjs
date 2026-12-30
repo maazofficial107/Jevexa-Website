@@ -108,10 +108,9 @@ test("batch C: CSS budgets do not grow (animation count, bundle, critical)", () 
   const infinite = (styles.match(/infinite/g) || []).length;
   assert.ok(infinite <= 56, `styles.css infinite animations ${infinite} > 56 budget`);
   const bundle = statSync(new URL("../assets/bundle.min.css", import.meta.url)).size;
-  // r136: 578500 -> 586000 for currency selector/banner styles
-  // (584101 actual); gzip negligible. Same ceiling in
-  // technical-seo/r98j.
-  assert.ok(bundle <= 587_500, `bundle.min.css ${bundle} > 587500 budget`);
+  // r147: icons split to async icons.min.css; bundle 587084 -> 490047.
+  // Ceiling lowered to lock the gain. Same ceiling in technical-seo/r98j.
+  assert.ok(bundle <= 495_000, `bundle.min.css ${bundle} > 495000 budget`);
   for (const page of ["index.html", "pricing.html", "checkout.html", "about.html", "contact.html"]) {
     const m = read(page).match(/<style id="critical-css">([\s\S]*?)<\/style>/);
     assert.ok(m && m[1].length <= 16_304, `${page} critical CSS grew`);

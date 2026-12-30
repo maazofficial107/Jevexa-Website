@@ -668,48 +668,15 @@ test("frontend explains missing Supabase configuration instead of failing silent
   assert.match(script, /Service temporarily unavailable\. Please refresh or try again shortly\./);
 });
 
-test("preloader clears on DOMContentLoaded and has a standalone timeout fallback", async () => {
+test("r147: no invisible preloader; first paint is layout-final", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  const fallback = html.match(/<script id="preloader-fallback">([\s\S]*?)<\/script>/)?.[1];
-  assert.ok(fallback, "index.html must include the preloader fallback before application scripts");
-
-  let domReady;
-  let timeout;
-  let hidden = false;
-  const document = {
-    readyState: "loading",
-    getElementById(id) {
-      assert.equal(id, "preloader");
-      return { classList: { add(name) { hidden ||= name === "hidden"; } } };
-    },
-    addEventListener(name, callback) {
-      assert.equal(name, "DOMContentLoaded");
-      domReady = callback;
-    }
-  };
-  runInNewContext(fallback, {
-    document,
-    window: { setTimeout(callback, delay) { assert.equal(delay, 8000); timeout = callback; } }
-  });
-  assert.equal(typeof domReady, "function");
-  assert.equal(typeof timeout, "function");
-  domReady();
-  assert.equal(hidden, true, "DOM ready should hide the preloader");
-  hidden = false;
-  timeout();
-  assert.equal(hidden, false, "the one-shot fallback should not repeat after DOM ready");
-
-  hidden = false;
-  const stalledDocument = {
-    ...document,
-    addEventListener() {}
-  };
-  runInNewContext(fallback, {
-    document: stalledDocument,
-    window: { setTimeout(callback) { timeout = callback; } }
-  });
-  timeout();
-  assert.equal(hidden, true, "timeout should hide the preloader if DOMContentLoaded never fires");
+  assert.doesNotMatch(html, /id="preloader"/);
+  assert.doesNotMatch(html, /preloader-fallback/);
+  const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.doesNotMatch(styles, /#preloader\s*\{/);
+  // Render-blocking bundle + async icons, no async-bundle flash.
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r148-20261231">/);
+  assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
 test("missing Supabase setup is reported without aborting page initialization", async () => {
@@ -6484,8 +6451,8 @@ test("Mini CRM: 100% zoom responsiveness, fast splash dismissal, and instant cac
   assert.match(styles, /\.crm-kanban-board\s*\{[\s\S]*?grid-auto-flow:\s*column/);
   assert.doesNotMatch(styles, /\.crm-skeleton-card/); // r98j dead CSS pruned
 
-  // 2. Preloader and splash screen responsiveness
-  assert.match(styles, /#preloader\.hidden\s*\{[\s\S]*?opacity:\s*0\s*!important/);
+  // 2. r147: preloader removed; banner is a fixed overlay (no push)
+  assert.doesNotMatch(styles, /#preloader\s*\{/);
   assert.match(script, /function finishLoading/);
   assert.match(script, /window\.setTimeout\(finishLoading,\s*2500\)/);
   assert.match(script, /openCrmWorkspace[\s\S]*?finishLoading\(\)/);
@@ -6525,8 +6492,8 @@ test("Phase 1 & 2: Universal Cross-Device Portability, Form Controls & Touch Erg
   // 5. Mobile kanban fluid sizing (320px - 480px)
   assert.match(styles, /@media\s*\(max-width:\s*480px\)\s*\{[\s\S]*?\.crm-kanban-board\s*\{[\s\S]*?grid-auto-columns:\s*minmax\(min\(270px/);
 
-  // 6. Fast splash dismissal fallback in index.html (8000ms safety net)
-  assert.match(html, /window\.setTimeout\(finish,\s*8000\)/);
+  // 6. r147: no splash/preloader fallback needed (layout-final first paint)
+  assert.doesNotMatch(html, /preloader-fallback/);
 });
 
 test("Phase 2 & 3: Newsletter Service, Route Normalization & Live Endpoints", async () => {
@@ -6635,8 +6602,9 @@ test("End-to-End Residual Verification Pass: UI Zoom Safety, Modal/Drawer Ergono
   assert.match(scriptJs, /const pw = document\.getElementById\('loginPassword'\);\s*if \(pw\) pw\.value = '';\s*const email = document\.getElementById\('loginEmail'\);\s*if \(email\) email\.value = '';/);
   assert.match(crmJs, /if \(contactForm\) contactForm\.reset\(\);/);
 
-  // 6. Preloader non-blocking safeguard
-  assert.match(styles, /#preloader\.hidden\s*\{[\s\S]*?pointer-events:\s*none\s*!important/);
+  // 6. r147: config banner overlays below nav instead of pushing content
+  const flagshipCss = await readFile(new URL("../flagship.css", import.meta.url), "utf8");
+  assert.match(flagshipCss, /\.app-config-error,#staticPreviewNotice\)\{\s*position:fixed!important;top:76px/);
 
   // 7. Test API endpoints authentication & invalid payload handling directly
   const workerModule = await import("../worker.js");

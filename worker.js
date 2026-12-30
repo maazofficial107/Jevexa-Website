@@ -16094,7 +16094,8 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=", "sha256-nm+V30WJEhs6xzUcT9CT60Q3iCHgY+vqllk3+kwFClI=",
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
     "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=", // pricing.html inline hydration r136
-    "sha256-11vqPF92ECmg4aAOxRvR7voKXHYOrcYu9+kdEFBMnOk=" // admin.html inline MFA module r145 (matches _headers)
+    "sha256-11vqPF92ECmg4aAOxRvR7voKXHYOrcYu9+kdEFBMnOk=", // admin.html inline MFA module r145 (matches _headers)
+    "sha256-+G7is4OKlCKq1aswfu0Y+R2DhjIs9io/2m/3ycnwcX0=" // admin.html inline config r148 (matches _headers)
   ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
@@ -16110,7 +16111,9 @@ const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-sbgQcUCIPfz08LoMUYhr1aDPs9zfSKckqbmgB3Fz3yc=", // i18n.js inline style r108 (matches _headers)
     "sha256-3oY53HyNdYLQebNFspVAY8Z0HaE92v8/Cx7ITbhG71I=", // script.js settings style.textContent r114 Phase-2 (matches _headers)
     "sha256-5nxoAd/EWqAd7q1vhKA9ry4Dj5Akbu7Icviaylqn3W8=", // script.js settings style.textContent r135 (matches _headers)
-    "sha256-WCYJ3SuqFtYh5RfiroITY9p69hlkks3WsqoCaNNwISc=" // pricing.html inline style r141 (matches _headers)
+    "sha256-WCYJ3SuqFtYh5RfiroITY9p69hlkks3WsqoCaNNwISc=", // pricing.html inline style r141 (matches _headers)
+    "sha256-2/vhovrv+NhQJMZOtOD4Hdj7MOxxkNtHy4oPxllUgmk=", // inline critical CSS r147, preloader rules removed (matches _headers)
+    "sha256-h05+85e87BXoHgvIgtQdjaVlnWuVHikMlxmO0K6vr2c=" // worker tool-shell style r147 (matches _headers)
   ].map(h => `'${h}'`));
 
 const cspReportRequests = new Map();
@@ -16859,6 +16862,8 @@ const TOOL_RELATED_LINKS = Object.freeze({
 const TOOL_ROUTE_SHELL_STYLE = `<style id="jevexa-tool-route-shell">`
   + `html.jevexa-tool-shell-suppressed .navbar,`
   + `html.jevexa-tool-shell-suppressed #home,`
+  + `html.jevexa-tool-shell-suppressed .flagship-trust-strip,`
+  + `html.jevexa-tool-shell-suppressed #jvOverview,`
   + `html.jevexa-tool-shell-suppressed #toolSsrOverview,`
   + `html.jevexa-tool-shell-suppressed #automation-studio,`
   + `html.jevexa-tool-shell-suppressed #samples,`
@@ -16866,6 +16871,11 @@ const TOOL_ROUTE_SHELL_STYLE = `<style id="jevexa-tool-route-shell">`
   + `html.jevexa-tool-shell-suppressed .footer,`
   + `html.jevexa-tool-shell-suppressed .jevexa-support-btn,`
   + `html.jevexa-tool-shell-suppressed .chatbot-toggle,`
+  + `html.jevexa-tool-shell-suppressed .offline-indicator,`
+  + `html.jevexa-tool-shell-suppressed .app-config-error,`
+  + `html.jevexa-tool-shell-suppressed #staticPreviewNotice,`
+  + `html.jevexa-tool-shell-suppressed .currency-selector,`
+  + `html.jevexa-tool-shell-suppressed .signup-benefit-strip,`
   + `html.jevexa-tool-shell-suppressed .back-to-top{display:none!important}`
   + `html.jevexa-tool-shell-suppressed body::before{content:"Loading workspace\\2026";`
   + `position:fixed;inset:0;z-index:900;display:grid;place-items:center;`
@@ -16989,9 +16999,19 @@ async function applyToolSeoMetadata(response, seoMeta) {
 
   // r98 M1 route marker + shell suppression, first in <head> so it applies
   // before first paint. Canonical route only (aliases already redirected).
+  // r147 loading-flash fix: the chatbot workspace stylesheet ships in
+  // <head> on its own route (render-blocking, like the bundle) instead of
+  // arriving late via JS, and the workspace scripts are preloaded so the
+  // shell settles without unstyled lines or a late restyle. Other pages
+  // keep chat assets lazy (script.js intent loader).
+  const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r148-20261231" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r148-20261231">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r148-20261231" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r148-20261231" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
-    .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}`);
+    .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
 
   updatedHtml = updatedHtml.replace(/<body([^>]*)>/i, '<body$1 data-tool-page="true" data-ssr-slim="true">');
 
@@ -17012,7 +17032,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r147-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r148-20261231"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

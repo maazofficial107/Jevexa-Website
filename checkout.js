@@ -310,7 +310,7 @@
                             + ') vs. Lite (' + lite + '):';
                 }
                 el.innerHTML = '<i class="fas fa-circle-info" aria-hidden="true"></i> <span><strong>'
-                    + head + '</strong> Boost Mini adds 750 balance-only credits (no renewal, no engine/upload unlocks). Lite provides 1,000 credits/mo and unlocks Jevexa Pro (2.5x) + PDF/ZIP uploads.</span>';
+                    + head + '</strong> Boost Mini adds 750 balance-only credits (no renewal, no engine/upload unlocks). Lite provides 1,000 credits/mo and unlocks Jevexa Smart (2.5x) + PDF/ZIP uploads.</span>';
             };
             const payButtonLabel = usd => !ready ? 'Checkout unavailable'
                 : busy ? 'Opening Polar\u2026'
@@ -597,7 +597,7 @@
                 });
                 if (cycleRowEl) cycleRowEl.style.display = paid ? 'flex' : 'none';
                 text('summaryPlanName', plan.displayName);
-                text('summaryPlanTagline', ({ free: 'All 10 workspaces open · 100 welcome credits', lite: 'Jevexa Pro engine + PDF/ZIP uploads · 1,000 credits/month', pro: 'Jevexa Max engine + Live Web Search · 3,500 credits/month', max: 'Jevexa Ultra engine + 50 searches/day · 7,500 credits/month', ultra: 'Maximum reasoning + 150 searches/day · 15,000 credits/month' })[key] || (plan.teamSeats + ' seats'));
+                text('summaryPlanTagline', ({ free: 'All 10 workspaces open · 100 welcome credits', lite: 'Jevexa Smart engine + PDF/ZIP uploads · 1,000 credits/month', pro: 'Jevexa Deep engine + Live Web Search · 3,500 credits/month', max: 'Jevexa Expert engine + 50 searches/day · 7,500 credits/month', ultra: 'Extended reasoning + 150 searches/day · 15,000 credits/month' })[key] || (plan.teamSeats + ' seats'));
                 text('summaryCycle', !paid ? 'Free' : annual ? 'Annual (save 20%)' : 'Monthly');
                 text('summaryCredits', paid ? fmt(plan.monthlyCredits) + ' credits / month' +
                     (annual ? ' (' + fmt(plan.annualCredits) + ' over a year, granted and reset monthly)' : '') : '100 one-time welcome credits (no monthly reset)');
@@ -858,7 +858,7 @@
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
                             show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r148-20261231');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r149-20261231');
                             turnstileToken = await mod.requestTurnstileToken('auth');
                             show('Creating your secure guest checkout…');
                         }

@@ -4673,3 +4673,17 @@ html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] button {
   #chatbotWindow[data-chat-contrast="high"][data-chat-theme="system"] .chat-memory-progress-bar { background: #000 !important; }
   #chatbotWindow[data-chat-contrast="high"][data-chat-theme="system"] :focus-visible { outline-color: #000 !important; }
 }
+
+/* r133 polish: collapsed-rail header overlap + plus-menu badge alignment. */
+@media (min-width: 768px) {
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-model-top-btn { left: 56px; }
+}
+#chatbotWindow .chat-plus-menu :is(.chat-plus-row, #chatAttachButton, #chatWebSearchBtn, #chatToolButton) {
+  align-items: flex-start !important;
+}
+#chatbotWindow .chat-plus-menu .chat-plus-main { padding-top: 2px; }
+#chatbotWindow .chat-plus-menu :is(.chat-create-image-pill, .chat-web-search-pill) {
+  flex: 0 0 auto; white-space: nowrap; margin-top: 0;
+}
+#chatbotWindow .chat-plus-menu .chat-web-search-pill { padding: 4px 8px; }
+#chatbotWindow .chat-plus-menu :is(.chat-plus-status, .chat-plus-chevron) { margin-top: 2px; }

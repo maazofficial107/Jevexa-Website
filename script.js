@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r125-20261230&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r125-20261230&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r126-20261230&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r126-20261230&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -849,7 +849,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r125-20261230';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r126-20261230';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1707,6 +1707,28 @@ initializeJevexaTheme();
 let isSignupMode = false;
 let authBusy = false;
 let currentUser = null;
+// r126: credits.js (lazy-loaded, separate script) reads/writes
+// window.currentUser for account personalization sync, language
+// metadata healing and confirmed-user checks — but a top-level `let`
+// never creates a window property, so every one of those paths was
+// dead and chat language never reached account metadata. Mirror the
+// lexical binding onto window with an accessor so both stay in sync
+// whichever side assigns. Confirmed-only: currentUser is seeded from
+// persisted storage before verification, and the credits.js guards
+// mean "confirmed signed-in user" — an unconfirmed seeded user must
+// still read as null through window.currentUser (r120 stale-uid rule).
+let authConfirmedUserId = null;
+try {
+    Object.defineProperty(window, 'currentUser', {
+        configurable: true,
+        enumerable: true,
+        get() {
+            return (currentUser?.id && currentUser.id === authConfirmedUserId)
+                ? currentUser : null;
+        },
+        set(value) { currentUser = value || null; }
+    });
+} catch (_) { /* window.currentUser stays unset; lexical still works */ }
 let authStateRevision = 0;
 let previousLoginFocus = null;
 let logoutInFlightPromise = null;
@@ -4326,10 +4348,15 @@ window.JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT = function syncPersonalizationFr
             // r122: explicit device language choice newer than (or
             // unstamped against) account metadata wins over the merge.
             const choiceAt = window.JEVEXA_I18N?.getChoiceUpdatedAt?.() || 0;
-            const localLang = window.JEVEXA_I18N?.normalize?.(localStorage.getItem('jevexa_language'));
+            const localLang = window.JEVEXA_I18N?.normalize?.(localStorage.getItem('jevexa_language'))
+                || window.JEVEXA_I18N?.normalize?.(localStorage.getItem('jevexa_language_guest'));
             ['language','tone','behavior','codeDepth','aboutUser','responseStyle'].forEach(field => {
+                // r126: paired timestamps only — a newer explicit
+                // remote Auto must clear; legacy untimestamped local
+                // non-Auto still beats Auto (migration safety).
                 if (field === 'language' && localLang && localLang !== remote.language
-                    && (choiceAt >= remoteAt || (remote.language === 'auto' && localLang !== 'auto'))) {
+                    && ((choiceAt > 0 && choiceAt >= remoteAt)
+                        || (choiceAt === 0 && remote.language === 'auto' && localLang !== 'auto'))) {
                     merged.language = localLang;
                     return;
                 }
@@ -4813,7 +4840,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r125-20261230</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r126-20261230</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -5575,6 +5602,9 @@ window.JEVEXA_APPLY_DISPLAY_PREFERENCES = applyDisplayPreferences;
 function applyAuthState(user, options = {}) {
     const previousUserId = currentUser?.id || null;
     currentUser = user || null;
+    // r126: applyAuthState only receives verified auth results, so this
+    // is the confirmation point for window.currentUser (see accessor).
+    authConfirmedUserId = currentUser?.id || null;
     // Final-master: a Settings panel opened for account A must never stay
     // visible/editable after a direct switch to account B or sign-out.
     if (window.__jevexaSettingsOwnerId
@@ -5594,11 +5624,6 @@ function applyAuthState(user, options = {}) {
             if (savedLanguage) {
                 const key = `jevexa_${currentUser.id}_chat_settings`;
                 const existing = JSON.parse(localStorage.getItem(key) || '{}');
-                // r119: stale account metadata must not clobber a newer
-                // local language choice (personalization sync is
-                // debounced and can be lost on reload).
-                const localAt = Math.max(Number(existing._personalizationUpdatedAt) || 0,
-                    window.JEVEXA_I18N.getChoiceUpdatedAt?.() || 0);
                 const remoteAt = Number(currentUser.user_metadata?.personalization_updated_at) || 0;
                 // r122: the device-stored preference is also local truth.
                 // Stale account metadata Auto must never clobber an
@@ -5607,10 +5632,32 @@ function applyAuthState(user, options = {}) {
                 // site copy behind the dialog was already Roman Urdu).
                 const deviceLang = window.JEVEXA_I18N.normalize(localStorage.getItem('jevexa_language'))
                     || window.JEVEXA_I18N.normalize(localStorage.getItem('jevexa_language_guest'));
-                const localLang = (existing.language && window.JEVEXA_I18N.normalize(existing.language))
-                    ? existing.language : deviceLang;
+                // r126 paired candidates: value and timestamp must stay
+                // together. Previously localLang preferred the per-user
+                // value while localAt took the max of both timestamps,
+                // so a stale per-user "auto" clobbered a fresh explicit
+                // device choice, and a stale per-user non-Auto stole the
+                // device choice's fresh timestamp and healed metadata
+                // to the wrong language. The unconditional remote-Auto
+                // clause also blocked a newer explicit Auto from another
+                // device from ever clearing. Now: newer explicit wins;
+                // non-explicit Auto is no opinion; legacy untimestamped
+                // non-Auto still beats Auto (migration safety).
+                const choiceAt = window.JEVEXA_I18N.getChoiceUpdatedAt?.() || 0;
+                const perUserLang = (existing.language
+                    && window.JEVEXA_I18N.normalize(existing.language)) || null;
+                const perUserLangAt = Number(existing._languageUpdatedAt)
+                    || (perUserLang && perUserLang !== 'auto'
+                        ? (Number(existing._personalizationUpdatedAt) || 0) : 0);
+                const deviceWins = Boolean(deviceLang && choiceAt > 0
+                    && choiceAt >= perUserLangAt);
+                const localLang = deviceWins ? deviceLang : (perUserLang || deviceLang);
+                const localAt = deviceWins ? choiceAt
+                    : (perUserLang ? perUserLangAt : choiceAt);
+                const legacyLocalNonAuto = Boolean(localLang && localLang !== 'auto'
+                    && localAt === 0 && savedLanguage === 'auto');
                 if (localLang && localLang !== savedLanguage
-                    && (localAt >= remoteAt || (savedLanguage === 'auto' && localLang !== 'auto'))) {
+                    && (localAt >= remoteAt || legacyLocalNonAuto)) {
                     if (existing.language !== localLang) {
                         localStorage.setItem(key, JSON.stringify({ ...existing, language: localLang, _personalizationUpdatedAt: Math.max(localAt, Date.now()) }));
                         window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
@@ -5629,8 +5676,18 @@ function applyAuthState(user, options = {}) {
                     } catch (_) {}
                 } else {
                 if (existing.language !== savedLanguage) {
-                    localStorage.setItem(key, JSON.stringify({ ...existing, language: savedLanguage }));
+                    localStorage.setItem(key, JSON.stringify({ ...existing, language: savedLanguage, _languageUpdatedAt: remoteAt || perUserLangAt }));
                     window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
+                }
+                // r126: a newer explicit remote choice (incl. Auto)
+                // clears the device keys too, stamped at remoteAt, or
+                // i18n boot would resurrect the older guest choice.
+                if (remoteAt > choiceAt && deviceLang !== savedLanguage) {
+                    try {
+                        localStorage.setItem('jevexa_language', savedLanguage);
+                        localStorage.setItem('jevexa_language_guest', savedLanguage);
+                        localStorage.setItem('jevexa_language_updated_at', String(remoteAt));
+                    } catch (_) {}
                 }
                 if (window.JEVEXA_I18N.getPreference() !== savedLanguage) void applyJevexaLanguage(savedLanguage);
                 }
@@ -8179,14 +8236,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r125-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r125-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r125-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r125-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r125-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r125-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r125-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r125-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r126-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r126-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r126-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r126-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r126-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r126-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r126-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r126-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

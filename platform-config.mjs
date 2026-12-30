@@ -3,9 +3,9 @@
  * 2026-12-24). Two configurations live here:
  *
  *  - ACTIVE_CONFIG: the production truth customers are billed/entitled by
- *    today (4 engines Jevexa Core 1x / Pro 2.5x / Max 5x / Ultra 8x, annual
+ *    today (4 engines Jevexa Fast 1x / Smart 2.5x / Deep 5x / Expert 8x, annual
  *    Max $278 / Ultra $470). Reasoning levels Instant/Low/Medium/High/
- *    Maximum were promoted from the staged target into ACTIVE on
+ *    Extended were promoted from the staged target into ACTIVE on
  *    2026-12-24 (r64) by owner authorization. The four-engine target was
  *    ACTIVATED into ACTIVE on 2026-12-25 (r69) by explicit owner
  *    instruction; FEATURE_FLAGS.targetArchitecture = true.
@@ -20,7 +20,9 @@
  * remains charging-authoritative via jevexa_service_pricing; the prepared
  * migration in supabase/migrations/ keeps its seed in sync with ACTIVE rates.
  */
-import { PLANS_TRUTH, BOOST_PACKS } from "./studio-truth.mjs";
+import { PLANS_TRUTH, BOOST_PACKS, ENGINE_DISPLAY_NAMES, REASONING_DISPLAY_NAMES } from "./studio-truth.mjs";
+
+export { ENGINE_DISPLAY_NAMES, REASONING_DISPLAY_NAMES };
 
 export const CONFIG_VERSION = "2026-12-25.four-engine-v1";
 export const TARGET_CONFIG_VERSION = "2026-12-24.phaseab-target-v1-staged";
@@ -62,28 +64,28 @@ export const CREDIT_FORMULA = Object.freeze({
  */
 export const ACTIVE_ENGINES = Object.freeze([
   Object.freeze({
-    id: "jevexa_core", tier: "lite", name: "Jevexa Core", display: "Jevexa Core (1.0x)",
+    id: "jevexa_core", tier: "lite", name: ENGINE_DISPLAY_NAMES.jevexa_core, display: `${ENGINE_DISPLAY_NAMES.jevexa_core} (1.0x)`,
     multiplier: 1, minPlan: "free", maxOutputTokens: 550, service: "ai_chat"
   }),
   Object.freeze({
-    id: "jevexa_pro", tier: "pro", name: "Jevexa Pro", display: "Jevexa Pro (2.5x)",
+    id: "jevexa_pro", tier: "pro", name: ENGINE_DISPLAY_NAMES.jevexa_pro, display: `${ENGINE_DISPLAY_NAMES.jevexa_pro} (2.5x)`,
     multiplier: 2.5, minPlan: "lite", maxOutputTokens: 1000, service: "ai_chat_pro"
   }),
   Object.freeze({
-    id: "jevexa_max", tier: "max", name: "Jevexa Max", display: "Jevexa Max (5.0x)",
+    id: "jevexa_max", tier: "max", name: ENGINE_DISPLAY_NAMES.jevexa_max, display: `${ENGINE_DISPLAY_NAMES.jevexa_max} (5.0x)`,
     multiplier: 5, minPlan: "pro", maxOutputTokens: 1600, service: "ai_chat_max"
   }),
   Object.freeze({
-    id: "jevexa_ultra", tier: "ultra", name: "Jevexa Ultra",
-    display: "Jevexa Ultra (8.0x)",
+    id: "jevexa_ultra", tier: "ultra", name: ENGINE_DISPLAY_NAMES.jevexa_ultra,
+    display: `${ENGINE_DISPLAY_NAMES.jevexa_ultra} (8.0x)`,
     multiplier: 8, minPlan: "max", maxOutputTokens: 2400, service: "ai_chat_ultra"
   })
 ]);
 
 /**
  * ACTIVE reasoning levels with approved plan gates (r64, 2026-12-24):
- * Guest/Free Instant+Low, Lite +Medium, Pro/Max +High, Ultra +Maximum.
- * `effort` is the provider reasoning-effort tier; High vs Maximum are
+ * Guest/Free Instant+Low, Lite +Medium, Pro/Max +High, Ultra +Extended.
+ * `effort` is the provider reasoning-effort tier; High vs Extended are
  * additionally distinguished by providerBudgetTokens (3072 vs 6144) on
  * budget-capable routes (Gemini 2.5 thinkingBudget, OpenRouter
  * reasoning.max_tokens). Effort-only routes (Gemini 3/4 thinkingLevel,
@@ -94,7 +96,7 @@ export const ACTIVE_THINKING = Object.freeze([
   Object.freeze({ id: "low", label: "Low", subtitle: "Efficient Reasoning", minPlan: "free", effort: "low", reserveTokens: 512, providerBudgetTokens: 512 }),
   Object.freeze({ id: "medium", label: "Medium", subtitle: "Balanced Performance", minPlan: "lite", effort: "medium", reserveTokens: 1536, providerBudgetTokens: 1536 }),
   Object.freeze({ id: "high", label: "High", subtitle: "Advanced Reasoning", minPlan: "pro", effort: "high", reserveTokens: 3072, providerBudgetTokens: 3072 }),
-  Object.freeze({ id: "maximum", label: "Maximum", subtitle: "Extended Reasoning", minPlan: "ultra", effort: "high", reserveTokens: 6144, providerBudgetTokens: 6144 })
+  Object.freeze({ id: "maximum", label: REASONING_DISPLAY_NAMES.maximum, subtitle: "Longest Reasoning", minPlan: "ultra", effort: "high", reserveTokens: 6144, providerBudgetTokens: 6144 })
 ]);
 
 // Legacy saved-preference / API aliases -> canonical active reasoning id.

@@ -16,6 +16,41 @@ export const ANNUAL_DISCOUNT_RATE = 0.2;
 // rates from /api/currency/rates only (currency.js), USD otherwise.
 export const DEFAULT_CHECKOUT_PLAN = "lite";
 
+// Central display-name mapping (r148 engine rename, owner-approved
+// 2026-12-31): internal IDs/tiers/service keys are UNCHANGED; only the
+// user-facing names moved so engines no longer clash with plan names
+// (Pro/Max/Ultra plans stay). Ladder order is always Fast 1.0x ->
+// Smart 2.5x -> Deep 5.0x -> Expert 8.0x. platform-config.mjs,
+// worker.js and the generated studio-truth bundle derive from here;
+// static HTML/i18n copy mirrors these strings for no-JS/SEO/i18n.
+export const ENGINE_DISPLAY_NAMES = Object.freeze({
+  jevexa_core: "Jevexa Fast",
+  jevexa_pro: "Jevexa Smart",
+  jevexa_max: "Jevexa Deep",
+  jevexa_ultra: "Jevexa Expert"
+});
+export const ENGINE_DISPLAY_BY_TIER = Object.freeze({
+  lite: ENGINE_DISPLAY_NAMES.jevexa_core,
+  pro: ENGINE_DISPLAY_NAMES.jevexa_pro,
+  max: ENGINE_DISPLAY_NAMES.jevexa_max,
+  ultra: ENGINE_DISPLAY_NAMES.jevexa_ultra
+});
+export const ENGINE_BENEFITS = Object.freeze({
+  lite: "Fastest everyday answers",
+  pro: "Smarter balanced quality",
+  max: "Deeper analysis & code",
+  ultra: "Strongest expert-level reasoning"
+});
+// Reasoning display names by internal ID (IDs unchanged; "maximum" is
+// displayed as Extended, subtitle Longest Reasoning — r148).
+export const REASONING_DISPLAY_NAMES = Object.freeze({
+  instant: "Instant",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  maximum: "Extended"
+});
+
 export const BUSINESS_IDENTITY = Object.freeze({
   brand: "JEVEXA",
   hubName: "JEVEXA AI Studio",
@@ -67,7 +102,7 @@ export const PLANS_TRUTH = Object.freeze({
     welcomeCredits: 100,
     monthlyCredits: 0,
     annualCredits: 0,
-    engines: "Jevexa Core (1.0x)",
+    engines: `${ENGINE_DISPLAY_BY_TIER.lite} (1.0x)`,
     thinking: "Instant & Low reasoning",
     webSearchDailyLimit: 0,
     teamSeats: 3,
@@ -84,7 +119,7 @@ export const PLANS_TRUTH = Object.freeze({
     annualMonthlyEquivalent: 4,
     monthlyCredits: 1000,
     annualCredits: 12000,
-    engines: "Jevexa Core (1.0x) & Jevexa Pro (2.5x)",
+    engines: `${ENGINE_DISPLAY_BY_TIER.lite} (1.0x) & ${ENGINE_DISPLAY_BY_TIER.pro} (2.5x)`,
     thinking: "Up to Medium reasoning",
     webSearchDailyLimit: 0,
     teamSeats: 5,
@@ -101,7 +136,7 @@ export const PLANS_TRUTH = Object.freeze({
     annualMonthlyEquivalent: 12,
     monthlyCredits: 3500,
     annualCredits: 42000,
-    engines: "Jevexa Core (1.0x), Jevexa Pro (2.5x) & Jevexa Max (5.0x)",
+    engines: `${ENGINE_DISPLAY_BY_TIER.lite} (1.0x), ${ENGINE_DISPLAY_BY_TIER.pro} (2.5x) & ${ENGINE_DISPLAY_BY_TIER.max} (5.0x)`,
     thinking: "Up to High reasoning",
     webSearchDailyLimit: 15,
     teamSeats: 15,
@@ -118,7 +153,7 @@ export const PLANS_TRUTH = Object.freeze({
     annualMonthlyEquivalent: 23.17,
     monthlyCredits: 7500,
     annualCredits: 90000,
-    engines: "Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x)",
+    engines: `${ENGINE_DISPLAY_BY_TIER.lite} (1.0x), ${ENGINE_DISPLAY_BY_TIER.pro} (2.5x), ${ENGINE_DISPLAY_BY_TIER.max} (5.0x) & ${ENGINE_DISPLAY_BY_TIER.ultra} (8.0x)`,
     thinking: "Up to High reasoning",
     webSearchDailyLimit: 50,
     teamSeats: 50,
@@ -135,8 +170,8 @@ export const PLANS_TRUTH = Object.freeze({
     annualMonthlyEquivalent: 39.17,
     monthlyCredits: 15000,
     annualCredits: 180000,
-    engines: "Jevexa Core (1.0x), Jevexa Pro (2.5x), Jevexa Max (5.0x) & Jevexa Ultra (8.0x)",
-    thinking: "Up to Maximum reasoning",
+    engines: `${ENGINE_DISPLAY_BY_TIER.lite} (1.0x), ${ENGINE_DISPLAY_BY_TIER.pro} (2.5x), ${ENGINE_DISPLAY_BY_TIER.max} (5.0x) & ${ENGINE_DISPLAY_BY_TIER.ultra} (8.0x)`,
+    thinking: `Up to ${REASONING_DISPLAY_NAMES.maximum} reasoning`,
     webSearchDailyLimit: 150,
     teamSeats: 250,
     crmContacts: 25000,
@@ -254,6 +289,10 @@ export const JEVEXA_TRUTH = Object.freeze({
   billingCopy: BILLING_COPY,
   dailyLimits: DAILY_LIMITS_TRUTH,
   plans: PLANS_TRUTH,
+  engineDisplayNames: ENGINE_DISPLAY_NAMES,
+  engineDisplayByTier: ENGINE_DISPLAY_BY_TIER,
+  engineBenefits: ENGINE_BENEFITS,
+  reasoningDisplayNames: REASONING_DISPLAY_NAMES,
   packs: BOOST_PACKS,
   tools: TOOLS_TRUTH,
   guestToolCount: TOOLS_TRUTH.filter((t) => t.guestAccess).length,

@@ -1,7 +1,7 @@
 // The Worker and composer use this same function. Only a successful execution
 // supplies billable actions. Estimates never reserve or deduct credits.
 // Rates/add-ons derive from platform-config.mjs (single source of truth);
-// values: Jevexa Core 1 / Pro 2.5 / Max 5 / Ultra 8 (activated 2026-12-25),
+// values: Jevexa Fast 1 / Pro 2.5 / Max 5 / Ultra 8 (activated 2026-12-25),
 // search +2, image ATTACHMENT (vision input) +2, document +1. Image
 // GENERATION is flat Standard 12 / Quality 45 (owner-approved 2026-12-26),
 // never the +2 attachment surcharge.
@@ -12,9 +12,9 @@ import {
 
 // Tier keys (lite/pro/max/ultra), current engine ids (jevexa_*) and legacy
 // pre-r69 engine ids (core/deep/deep-ultra) all resolve to one tier, so an
-// old saved preference can never silently bill at the Core rate.
+// old saved preference can never silently bill at the Fast rate.
 // Fail closed on an unknown tier (audit 17): silently billing an
-// unrecognised engine at the Core rate under-charges premium work and
+// unrecognised engine at the Fast rate under-charges premium work and
 // hides config drift. Callers must pass a canonical tier, a current
 // engine id, or a legacy id; anything else is a programming/config
 // error and must surface, not bill.
@@ -46,7 +46,7 @@ const count = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
  * Highest reasoning level each plan may select, derived from the approved
  * ACTIVE_THINKING gates in platform-config.mjs (never hardcode a second
  * matrix): Guest/Free Instant+Low, Lite +Medium, Pro/Max +High,
- * Ultra +Maximum. Keys cover canonical plans, DB aliases
+ * Ultra +Extended. Keys cover canonical plans, DB aliases
  * (starter=Lite, business=Max) and "guest" (= Free gate). Unknown plans
  * are absent on purpose; callers fall back to "low" (the guest ceiling).
  */
@@ -99,17 +99,17 @@ function tokenCredits(tokens, tier) {
  * - `low`: input (+ grounding) tokens plus search/attachment add-ons,
  *   with the 0.10 minimum — the cheapest successful outcome.
  * - `high`: low's tokens plus the engine's full maxOutputTokens
- *   (Core 550 / Pro 1000 / Max 1600 / Ultra 2400) plus the
+ *   (Fast 550 / Smart 1000 / Deep 1600 / Expert 2400) plus the
  *   reasoning allowance for `thinkingLevel` (reserveThinkingTokens:
- *   Instant 0 / Low 512 / Medium 1536 / High 3072 / Maximum 6144),
+ *   Instant 0 / Low 512 / Medium 1536 / High 3072 / Extended 6144),
  *   plus the same add-ons and minimum.
  * - Add-ons: web search +2 per query (`queries` defaults to 1 when
  *   `webSearch` is true; queries > 0 implies search), image attachment
  *   +2, document attachment +1. `groundingTokens` are counted as input
- *   only when search is on. Multipliers: Core 1 / Pro 2.5 / Max 5 /
+ *   only when search is on. Multipliers: Fast 1 / Smart 2.5 / Deep 5 /
  *   Ultra 8 (from ACTIVE_ENGINES; `tier` accepts the internal tier
  *   key lite/pro/max/ultra, a current engine id, or a legacy id;
- *   unknown tiers throw — fail closed, never bill at Core).
+ *   unknown tiers throw — fail closed, never bill at Fast).
  */
 export function generationRange({
   tier = "lite", thinkingLevel = "instant", inputTokens = 0,

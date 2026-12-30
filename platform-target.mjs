@@ -14,22 +14,22 @@ import { CREDIT_FORMULA, TARGET_CONFIG_VERSION } from "./platform-config.mjs";
  */
 export const TARGET_ENGINES = Object.freeze([
   Object.freeze({
-    id: "jevexa_core", name: "Jevexa Core", multiplier: 1, minPlan: "free",
+    id: "jevexa_core", name: "Jevexa Fast", multiplier: 1, minPlan: "free",
     availabilityLabel: "All plans",
     description: "Fast, efficient intelligence for everyday tasks."
   }),
   Object.freeze({
-    id: "jevexa_pro", name: "Jevexa Pro", multiplier: 2.5, minPlan: "lite",
+    id: "jevexa_pro", name: "Jevexa Smart", multiplier: 2.5, minPlan: "lite",
     availabilityLabel: "Lite and above",
     description: "Advanced intelligence for writing and analysis."
   }),
   Object.freeze({
-    id: "jevexa_max", name: "Jevexa Max", multiplier: 5, minPlan: "pro",
+    id: "jevexa_max", name: "Jevexa Deep", multiplier: 5, minPlan: "pro",
     availabilityLabel: "Pro and above",
     description: "Powerful reasoning for complex tasks and coding."
   }),
   Object.freeze({
-    id: "jevexa_ultra", name: "Jevexa Ultra", multiplier: 8, minPlan: "max",
+    id: "jevexa_ultra", name: "Jevexa Expert", multiplier: 8, minPlan: "max",
     availabilityLabel: "Max and above",
     description: "Flagship intelligence for the most demanding work."
   })
@@ -38,9 +38,9 @@ export const TARGET_ENGINES = Object.freeze([
 /**
  * STAGED reasoning levels (disabled). Provider parameters genuinely differ
  * per level: Gemini thinkingBudget (2.5-family) / thinkingLevel (3/4-family)
- * and OpenRouter effort are distinct for High vs Maximum in the staged
- * mapping (Maximum uses the largest budget; where a provider only exposes
- * effort tiers, Maximum additionally raises the token budget + output cap —
+ * and OpenRouter effort are distinct for High vs Extended in the staged
+ * mapping (Extended uses the largest budget; where a provider only exposes
+ * effort tiers, Extended additionally raises the token budget + output cap —
  * see compatibility matrix). Reserve allowance >= provider budget so a
  * settle can never exceed the hold for thinking tokens.
  */
@@ -70,7 +70,7 @@ export const TARGET_REASONING = Object.freeze([
     reserveTokens: 3072
   }),
   Object.freeze({
-    id: "maximum", name: "Maximum", minPlan: "ultra", availabilityLabel: "Ultra exclusive",
+    id: "maximum", name: "Extended", minPlan: "ultra", availabilityLabel: "Ultra exclusive",
     description: "Extended reasoning for the most demanding problems.",
     provider: Object.freeze({ geminiBudgetTokens: 6144, geminiLevel: "HIGH", openRouterEffort: "high", extendedBudget: true }),
     reserveTokens: 6144

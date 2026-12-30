@@ -48,9 +48,9 @@ test("r55 upsell never offers current/downgrade plan; Boost offered on credit hi
   assert.doesNotMatch(read("crm.js"), /unlimited CRM contacts/);
 });
 
-test("r55 checkout guest label, signup route, invalid intent guard", () => {
-  assert.match(checkoutJs, /Sign in \/ create account to continue/);
-  assert.match(checkoutJs, /location\.assign\('\/signup\?checkout='/);
+test("r133 checkout guest label, guest route, invalid intent guard", () => {
+  assert.match(checkoutJs, /Continue as guest to Polar/);
+  assert.match(checkoutJs, /\/api\/billing\/guest-checkout/);
   assert.match(checkoutJs, /intentConfirmed/);
   assert.match(checkoutJs, /That checkout link was not valid/);
 });

@@ -5421,7 +5421,7 @@
             const pill = document.createElement('span');
             pill.className = 'chat-send-status-pill is-failed';
             pill.setAttribute('role', 'alert');
-            pill.textContent = meta?.sendError ? 'Failed' : 'Not sent';
+            pill.textContent = /cancel/i.test(String(meta?.sendError || '')) ? 'Cancelled' : (meta?.sendError ? 'Failed' : 'Not sent');
             if (meta?.sendError) pill.title = publicChatNotice(meta.sendError).slice(0, 200);
             const retry = document.createElement('button');
             retry.type = 'button';
@@ -8521,7 +8521,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r129-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r130-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

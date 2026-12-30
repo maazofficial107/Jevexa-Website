@@ -83,6 +83,21 @@
             const cycleSelectEl = document.getElementById('summaryCycleSelect');
             const switcherDoneBtn = document.getElementById('summarySwitcherDoneBtn');
             const managePlanEl = document.getElementById('checkoutManagePlan');
+            const guestPanelEl = document.getElementById('guestCheckoutPanel');
+            const guestEmailEl = document.getElementById('guestCheckoutEmail');
+            const guestNameEl = document.getElementById('guestCheckoutName');
+            const guestErrorEl = document.getElementById('guestCheckoutError');
+            const guestClaimEl = document.getElementById('guestClaimPanel');
+            const guestClaimEmailEl = document.getElementById('guestClaimEmail');
+            const guestClaimBtn = document.getElementById('guestClaimBtn');
+            const guestClaimStatusEl = document.getElementById('guestClaimStatus');
+            const isGuestReturn = params.get('guest') === '1';
+            const showGuestError = msg => { if (guestErrorEl) { guestErrorEl.hidden = !msg; guestErrorEl.textContent = msg || ''; } };
+            const syncGuestPanel = paidSelection => {
+                const showGuest = hasSession === false && paidSelection && ready && !isGuestReturn;
+                setHidden(guestPanelEl, !showGuest);
+                if (guestPanelEl) guestPanelEl.hidden = !showGuest;
+            };
             const managePlanTextEl = document.getElementById('checkoutManagePlanText');
             const managePortalBtn = document.getElementById('checkoutManagePortalBtn');
             const billingTermsItemEl = document.getElementById('summaryBillingTermsItem');
@@ -187,7 +202,7 @@
                 syncSwitcherUi();
                 if (pack) {
                     if (pageTitleEl) pageTitleEl.textContent = 'One-time credit top-up';
-                    if (pageSubtitleEl) pageSubtitleEl.textContent = 'Sign in to continue. Polar shows applicable taxes before you confirm.';
+                    if (pageSubtitleEl) pageSubtitleEl.textContent = 'Check out as a guest or signed in. Polar shows applicable taxes before you confirm.';
                     setHidden(planTabsEl, true);
                     if (planHeadingEl) planHeadingEl.textContent = pack.name;
                     if (paymentHeadingEl) paymentHeadingEl.textContent = 'Payment with Polar';
@@ -212,14 +227,16 @@
                     button.setAttribute('aria-disabled', String(button.disabled));
                     button.hidden = false;
                     button.style.display = 'inline-flex';
-                    button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Sign in / create account to continue' : 'Continue to Polar';
+                    button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Continue as guest to Polar' : 'Continue to Polar';
+                    syncGuestPanel(true);
+                    window.JEVEXA_CURRENCY_CONVERTER?.setAmount(pack.cents / 100);
                     free.hidden = true;
                     free.style.display = 'none';
                     setHidden(managePlanEl, true);
                     return;
                 }
                 if (pageTitleEl) pageTitleEl.innerHTML = defaultPageTitle;
-                if (pageSubtitleEl) pageSubtitleEl.textContent = 'Choose a subscription and sign in to continue. Polar handles payment and shows any applicable taxes before you confirm.';
+                if (pageSubtitleEl) pageSubtitleEl.textContent = 'Choose a subscription and check out as a guest or signed in. Polar handles payment and shows any applicable taxes before you confirm.';
                 setHidden(planTabsEl, false);
                 if (planHeadingEl) planHeadingEl.textContent = '1. Choose your plan';
                 if (paymentHeadingEl) paymentHeadingEl.textContent = '2. Payment with Polar';
@@ -266,7 +283,9 @@
                 button.setAttribute('aria-disabled', String(button.disabled));
                 button.hidden = !paid;
                 button.style.display = paid ? 'inline-flex' : 'none';
-                button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Sign in / create account to continue' : 'Continue to Polar';
+                button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Continue as guest to Polar' : 'Continue to Polar';
+                syncGuestPanel(paid);
+                if (paid) window.JEVEXA_CURRENCY_CONVERTER?.setAmount(price);
                 // r107: Free CTA follows the viewer's current plan — a
                 // signed-in subscriber never sees "Start Free" -> /signup.
                 const freeCta = freeCtaState();
@@ -430,12 +449,42 @@
                 show('Checking your account…');
                 track('checkout_submit', pack ? { pack: packKey } : { plan: key, cycle });
                 try {
-                    if (!client) throw new Error('Sign-in could not load. Refresh the page and try again.');
-                    const access = await token();
+                    const access = client ? await token() : null;
                     if (!access) {
-                        track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'auth_redirect' });
-                        try { sessionStorage.setItem('jevexa_resume_checkout', pack ? 'pack:' + packKey : key + ':' + cycle); } catch {}
-                        location.assign('/signup?checkout=' + encodeURIComponent(pack ? 'pack:' + packKey : key + ':' + cycle));
+                        // Guest checkout (r133): email only, no account or
+                        // login before payment. Server creates an
+                        // unconfirmed account; credits grant only after
+                        // verified Polar payment; buyer claims by email.
+                        const email = String(guestEmailEl?.value || '').trim().toLowerCase();
+                        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+                            showGuestError('Enter a valid email address. Your receipt and secure account link go to this email.');
+                            guestEmailEl?.focus?.();
+                            busy = false; render();
+                            return;
+                        }
+                        showGuestError('');
+                        show('Creating your secure guest checkout…');
+                        let turnstileToken = '';
+                        if (cfg.turnstileAuthEnabled === true) {
+                            show('Verifying security check…');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r133-20261230');
+                            turnstileToken = await mod.requestTurnstileToken('auth');
+                            show('Creating your secure guest checkout…');
+                        }
+                        const guestRes = await fetch('/api/billing/guest-checkout', {
+                            method: 'POST', signal: AbortSignal.timeout(25000),
+                            headers: {'Content-Type':'application/json'},
+                            body: JSON.stringify({ ...(pack ? {pack:packKey} : {plan:key, cycle}),
+                                email, name: String(guestNameEl?.value || '').trim().slice(0, 80), turnstileToken })
+                        });
+                        const guestData = await guestRes.json().catch(() => ({}));
+                        if (!guestRes.ok || guestData.provider !== 'polar' || !guestData.checkoutUrl) {
+                            if (guestData.code === 'account_exists') showGuestError(guestData.error);
+                            throw new Error(guestData.error || 'Could not open Polar. Please retry.');
+                        }
+                        try { sessionStorage.setItem('jevexa_guest_checkout_email', email); } catch {}
+                        track('checkout_redirect', { ...(pack ? { pack: packKey } : { plan: key, cycle }), guest: true });
+                        location.assign(guestData.checkoutUrl);
                         return;
                     }
                     show('Creating your secure checkout…');
@@ -494,6 +543,28 @@
                     render();
                 }
             });
+            guestClaimBtn?.addEventListener?.('click', async () => {
+                const email = String(guestClaimEmailEl?.value || '').trim().toLowerCase();
+                const setClaimStatus = msg => { if (guestClaimStatusEl) { guestClaimStatusEl.hidden = !msg; guestClaimStatusEl.textContent = msg || ''; } };
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setClaimStatus('Enter the email you used at checkout.'); return; }
+                if (!client) { setClaimStatus('Account access could not load. Refresh the page and try again, or email support@jevexaai.com.'); return; }
+                guestClaimBtn.disabled = true;
+                setClaimStatus('Sending your secure link…');
+                try {
+                    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/login' });
+                    if (error) throw error;
+                    setClaimStatus('Secure link sent. Check your inbox (and spam folder) and set your password to access your credits.');
+                } catch (e) {
+                    setClaimStatus('Could not send the link right now. Please retry in a minute, or email support@jevexaai.com.');
+                } finally { guestClaimBtn.disabled = false; }
+            });
+            if (isGuestReturn && guestClaimEl) {
+                guestClaimEl.hidden = false;
+                try {
+                    const savedEmail = sessionStorage.getItem('jevexa_guest_checkout_email');
+                    if (savedEmail && guestClaimEmailEl) guestClaimEmailEl.value = savedEmail;
+                } catch {}
+            }
             window.addEventListener('pageshow', e => { if (e.persisted) { busy = false; show(''); render(); } });
             render();
             if (invalidPack) {
@@ -509,15 +580,18 @@
                     if (access && !busy && (pack || key === params.get('plan') && cycle === params.get('cycle'))) {
                         show('Welcome back — your selection is saved. Review the summary, then continue to Polar when ready.');
                         button.focus({ preventScroll: false });
-                    } else if (!access) show('Sign in to continue with this plan.');
+                    } else if (!access) show('Continue as a guest below, or sign in to continue with this plan.');
                 }).catch(() => show('Could not restore sign-in. Please try again.'));
             }
             if (!ready && !invalidPack) show('Paid checkout is unavailable right now. You can still start free or contact support@jevexaai.com.');
             if (params.get('payment') === 'cancelled') {
-                show('You returned from Polar. Check your wallet before retrying.');
+                show(isGuestReturn ? 'Guest checkout was cancelled — no payment was taken. You can retry below with the same email.' : 'You returned from Polar. Check your wallet before retrying.');
                 track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'cancelled' });
             }
-            if (params.get('payment') === 'success') {
+            if (params.get('payment') === 'success' && isGuestReturn) {
+                show('Welcome back from Polar. If your payment completed, your receipt is on its way by email and your credits activate automatically after verified payment confirmation. Use the secure email link below to set your password and access your account — do not pay again.');
+                track('checkout_returned', { ...(pack ? { pack: packKey } : { plan: key, cycle }), outcome: 'guest_success_return' });
+            } else if (params.get('payment') === 'success') {
                 busy = true;
                 render();
                 button.textContent = 'Checking payment…';

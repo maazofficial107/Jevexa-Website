@@ -107,7 +107,7 @@
             <div class="page-hero">
                 <span class="page-tag"><i class="fas fa-lock"></i> Secure checkout</span>
                 <h1 class="page-title">Plan Summary &amp; <span class="gradient-text">Checkout</span></h1>
-                <p class="page-subtitle">Choose a subscription and sign in to continue. You will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Polar shows any applicable taxes before you confirm; card details are entered only on Polar, never on JEVEXA.</p>
+                <p class="page-subtitle">Choose a subscription and check out as a guest or signed in. You will be redirected to Polar, our payment provider, to pay — your receipt may show Polar. Polar shows any applicable taxes before you confirm; card details are entered only on Polar, never on JEVEXA.</p>
             </div>
 
             <div class="checkout-shell">
@@ -166,6 +166,50 @@
                         <a href="/service-delivery-policy" style="color:var(--cyan);">Service Delivery Policy</a>.
                     </p>
 
+
+                    <div id="guestCheckoutPanel" hidden style="margin:0 0 18px; padding:16px; border-radius:12px; background:rgba(106,90,249,0.08); border:1px solid rgba(167,139,250,0.35);">
+                        <h3 style="font-size:1rem; margin:0 0 8px;"><i class="fas fa-user-check" aria-hidden="true"></i> Guest Checkout — no account needed</h3>
+                        <p style="margin:0 0 12px; font-size:0.9rem; color:var(--text-secondary); line-height:1.6;">Pay as a guest with just your email. After payment, we email you a secure link to set your password and access your credits. Already have an account? <a href="/login" style="color:var(--cyan);">Sign in</a> instead.</p>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                            <label style="flex:2; min-width:200px; font-size:0.85rem;">Email address *
+                                <input type="email" id="guestCheckoutEmail" autocomplete="email" placeholder="you@example.com" required style="display:block; width:100%; margin-top:6px; padding:11px; border-radius:8px;">
+                            </label>
+                            <label style="flex:1; min-width:150px; font-size:0.85rem;">Full name (optional)
+                                <input type="text" id="guestCheckoutName" autocomplete="name" placeholder="Your name" maxlength="80" style="display:block; width:100%; margin-top:6px; padding:11px; border-radius:8px;">
+                            </label>
+                        </div>
+                        <p id="guestCheckoutError" role="alert" hidden style="margin:10px 0 0; font-size:0.88rem; color:#fca5a5;"></p>
+                    </div>
+                    <div id="guestClaimPanel" hidden style="margin:0 0 18px; padding:16px; border-radius:12px; background:rgba(34,197,94,0.08); border:1px solid rgba(74,222,128,0.35);">
+                        <h3 style="font-size:1rem; margin:0 0 8px;"><i class="fas fa-circle-check" aria-hidden="true"></i> Access your JEVEXA account</h3>
+                        <p style="margin:0 0 12px; font-size:0.9rem; color:var(--text-secondary); line-height:1.6;">If your payment completed, Polar emails your receipt and your credits activate automatically after verified payment confirmation. Set your password with the same email you paid with — we will send a secure link.</p>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                            <label style="flex:2; min-width:200px; font-size:0.85rem;">Email used at checkout
+                                <input type="email" id="guestClaimEmail" autocomplete="email" placeholder="you@example.com" style="display:block; width:100%; margin-top:6px; padding:11px; border-radius:8px;">
+                            </label>
+                            <button type="button" id="guestClaimBtn" class="btn btn-primary" style="align-self:end; padding:11px 18px; justify-content:center;">Email me a secure link</button>
+                        </div>
+                        <p id="guestClaimStatus" role="status" aria-live="polite" hidden style="margin:10px 0 0; font-size:0.88rem;"></p>
+                    </div>
+
+                    <div data-currency-converter data-cc-sync-plan="true" style="margin:0 0 18px; padding:16px; border-radius:12px; background:rgba(6,182,212,0.06); border:1px solid rgba(6,182,212,0.25);">
+                        <h3 style="font-size:1rem; margin:0 0 10px;"><i class="fas fa-money-bill-transfer" aria-hidden="true"></i> Currency Converter</h3>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+                            <label style="flex:1; min-width:120px; font-size:0.85rem;">Amount
+                                <input type="number" inputmode="decimal" min="0" step="any" value="5" data-cc-amount aria-label="Amount to convert" style="display:block; width:100%; margin-top:6px; padding:10px; border-radius:8px;">
+                            </label>
+                            <label style="flex:1; min-width:140px; font-size:0.85rem;">From
+                                <select data-cc-from aria-label="From currency" style="display:block; width:100%; margin-top:6px; padding:10px; border-radius:8px;"></select>
+                            </label>
+                            <button type="button" data-cc-swap class="btn btn-outline" aria-label="Swap currencies" style="padding:10px 14px; width:auto; flex:0 0 auto;"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i></button>
+                            <label style="flex:1; min-width:140px; font-size:0.85rem;">To
+                                <select data-cc-to aria-label="To currency" style="display:block; width:100%; margin-top:6px; padding:10px; border-radius:8px;"></select>
+                            </label>
+                        </div>
+                        <p data-cc-result role="status" aria-live="polite" style="margin:12px 0 4px; font-weight:700; font-size:1.05rem;">Loading live exchange rates…</p>
+                        <p data-cc-meta style="margin:0; font-size:0.82rem; color:var(--text-secondary);"></p>
+                        <p data-cc-error role="alert" hidden style="margin:8px 0 0; font-size:0.85rem; color:#fca5a5;"></p>
+                    </div>
                     <div style="display:flex; gap:12px; flex-wrap:wrap;">
                         <button type="button" id="checkoutProceedBtn" class="btn btn-primary" disabled aria-disabled="true" style="flex:1; min-width:180px; justify-content:center; padding:14px;">Continue to Polar</button>
                         <a href="/signup" id="checkoutFreeCta" data-plan="free" class="btn btn-primary" style="flex:1; min-width:180px; justify-content:center; padding:14px;">
@@ -363,6 +407,7 @@
     <script defer src="/config.js" onerror="this.remove()"></script>
     <script defer src="/assets/js/nav-auth.min.js?v=r133-20261230"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous" onerror="window.__jevexaSupabaseCdnFailed=true"></script>
+    <script defer src="/assets/js/currency.min.js?v=r133-20261230"></script>
     <script defer src="/assets/js/checkout.min.js?v=r133-20261230"></script>
 </body>
 </html>

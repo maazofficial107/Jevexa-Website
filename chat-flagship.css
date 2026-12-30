@@ -4361,3 +4361,21 @@ body .toast{background:rgba(15,19,38,.96)!important;color:#f8fafc!important;-web
 @media(prefers-color-scheme:light){
   #chatbotWindow[data-chat-theme="system"] .chat-send-status-pill.is-failed,#chatbotWindow[data-chat-theme="system"] .chat-message-actions .chat-user-retry-btn{color:#991b1b!important;-webkit-text-fill-color:#991b1b!important;background:rgba(239,68,68,.12)!important;border-color:rgba(220,38,38,.4)!important;opacity:1!important}
 }
+
+/* r129 composer security banner contrast (live r128 re-check): the
+   generic layer pins .chat-turnstile-notice background #262626 with
+   color var(--jv-text); in Light --jv-text is near-black, so every
+   banner state (verifying/failed/cancelled, same element) rendered
+   near-black on black. Pin readable pairs both themes + system. */
+#chatbotWindow[data-chat-theme="light"] .chat-turnstile-notice{background:#fff8e6!important;color:#5c3d05!important;-webkit-text-fill-color:#5c3d05!important;border-color:rgba(180,120,20,.45)!important;opacity:1!important}
+#chatbotWindow[data-chat-theme="light"] .chat-turnstile-notice :is(span,button){color:#5c3d05!important;-webkit-text-fill-color:#5c3d05!important;opacity:1!important}
+#chatbotWindow[data-chat-theme="dark"] .chat-turnstile-notice{background:#262626!important;color:#f3d9a7!important;-webkit-text-fill-color:#f3d9a7!important;opacity:1!important}
+#chatbotWindow[data-chat-theme="dark"] .chat-turnstile-notice :is(span,button){color:#f3d9a7!important;-webkit-text-fill-color:#f3d9a7!important;opacity:1!important}
+@media(prefers-color-scheme:light){
+  #chatbotWindow[data-chat-theme="system"] .chat-turnstile-notice{background:#fff8e6!important;color:#5c3d05!important;-webkit-text-fill-color:#5c3d05!important;border-color:rgba(180,120,20,.45)!important;opacity:1!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-turnstile-notice :is(span,button){color:#5c3d05!important;-webkit-text-fill-color:#5c3d05!important;opacity:1!important}
+}
+@media(prefers-color-scheme:dark){
+  #chatbotWindow[data-chat-theme="system"] .chat-turnstile-notice{background:#262626!important;color:#f3d9a7!important;-webkit-text-fill-color:#f3d9a7!important;opacity:1!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-turnstile-notice :is(span,button){color:#f3d9a7!important;-webkit-text-fill-color:#f3d9a7!important;opacity:1!important}
+}

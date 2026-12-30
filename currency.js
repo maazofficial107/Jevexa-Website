@@ -25,9 +25,14 @@
  *  - Converter markup: [data-currency-converter] with [data-cc-amount],
  *    [data-cc-from], [data-cc-to] (To is synced to the selected currency),
  *    [data-cc-swap], [data-cc-result], [data-cc-meta], [data-cc-error].
- *  - Honesty: converted figures are estimates. Checkout shows the exact
- *    charge currency/amount before payment (USD unless the server confirms
- *    a catalog price in the selected currency).
+ *  - r139 display=charge: plan elements tagged [data-charge-plan] render
+ *    the EXACT Polar catalog charge from GET /api/billing/charge-quote
+ *    (all offers, cached per currency) when the catalog carries the
+ *    selected currency — never the FX estimate. While the declaration
+ *    loads (or if it fails) the USD list price shows, never a wrong
+ *    converted headline. Estimate wording remains only where the charge
+ *    really is USD: KWD (display-only), Boost packs, non-catalog cases.
+ *    The converter stays estimate-labelled.
  */
 (function () {
     var NAMES = {
@@ -155,6 +160,82 @@
     }
     function isEstimate() { return selected !== 'USD' && hasRate(selected); }
 
+    // --- r139 exact catalog charge declaration (display=charge) ---
+    // One charge-quote fetch per selected currency serves every plan
+    // card/CTA/note on the page; cached in memory for 5 minutes (the
+    // server also caches the catalog and rate-limits the endpoint).
+    // Prices only — the declaration carries no product IDs or secrets.
+    var quoteCache = {}; // code -> {status, charges, at}
+    var quoteInflight = {};
+    function validCharge(charge, code) {
+        return Boolean(charge) && typeof charge.chargeCurrency === 'string'
+            && /^[A-Z]{3}$/.test(charge.chargeCurrency)
+            && Number.isInteger(charge.chargeAmountMinor) && charge.chargeAmountMinor > 0
+            && String(charge.selectedCurrency || code).toUpperCase() === code;
+    }
+    function chargeFor(plan, cycle) {
+        if (!plan || selected === 'USD') return null;
+        var entry = quoteCache[selected];
+        if (!entry || entry.status !== 'ready') return null;
+        var charge = entry.charges && entry.charges[plan + '_' + cycle];
+        return validCharge(charge, selected) ? charge : null;
+    }
+    // Exact catalog charge in the selected currency, or null when the
+    // charge is USD (estimate display) / not yet declared.
+    function exactChargeFor(plan, cycle) {
+        var charge = chargeFor(plan, cycle);
+        return charge && !charge.estimateOnly && charge.chargeCurrency === selected
+            ? charge : null;
+    }
+    function quoteState() {
+        if (selected === 'USD') return 'usd';
+        var entry = quoteCache[selected];
+        return entry ? entry.status : 'idle';
+    }
+    function hasChargeElements() {
+        return Boolean(document.querySelector('[data-charge-plan]'));
+    }
+    function ensureChargeQuote() {
+        var code = selected;
+        if (code === 'USD' || !hasChargeElements()) return Promise.resolve(null);
+        var entry = quoteCache[code];
+        if (entry && entry.status === 'ready' && Date.now() - entry.at < 300000)
+            return Promise.resolve(entry.charges);
+        if (entry && entry.status === 'fallback' && Date.now() - entry.at < 60000)
+            return Promise.resolve(null);
+        if (quoteInflight[code]) return quoteInflight[code];
+        quoteCache[code] = { status: 'loading', charges: entry ? entry.charges : null, at: Date.now() };
+        var options = { headers: { Accept: 'application/json' } };
+        if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout)
+            options.signal = AbortSignal.timeout(8000);
+        quoteInflight[code] = fetch('/api/billing/charge-quote?currency=' + encodeURIComponent(code), options)
+            .then(function (res) {
+                return res.json().catch(function () { return null; })
+                    .then(function (d) { return { ok: res.ok, d: d }; });
+            })
+            .then(function (r) {
+                if (r.ok && r.d && r.d.ok === true && r.d.charges
+                    && String(r.d.selectedCurrency || code).toUpperCase() === code) {
+                    quoteCache[code] = { status: 'ready', charges: r.d.charges, at: Date.now() };
+                } else {
+                    // Declaration unavailable: keep USD headlines (never
+                    // an estimate presented as the price); checkout
+                    // still confirms the exact charge before payment.
+                    quoteCache[code] = { status: 'fallback', charges: null, at: Date.now() };
+                }
+                delete quoteInflight[code];
+                if (selected === code) refreshPrices();
+                return quoteCache[code].charges;
+            })
+            .catch(function () {
+                quoteCache[code] = { status: 'fallback', charges: null, at: Date.now() };
+                delete quoteInflight[code];
+                if (selected === code) refreshPrices();
+                return null;
+            });
+        return quoteInflight[code];
+    }
+
     function currentCycle() {
         var toggle = document.getElementById('billingToggle');
         if (toggle) return toggle.checked ? 'annual' : 'monthly';
@@ -178,16 +259,28 @@
     }
     function honestyText() {
         if (selected === 'USD') return 'Prices in USD — charged in USD.';
+        // r139: catalog currency = headline IS the charge.
+        if (exactChargeFor('lite', 'monthly')) {
+            return 'Plan prices in ' + selected + ' are the exact catalog charge (plus any tax shown at checkout) and renew at the same fixed amount. Boost packs are charged in USD — their ' + selected + ' figure is an estimate.';
+        }
+        if (hasChargeElements() && quoteState() !== 'fallback'
+            && selected !== 'KWD' && !chargeFor('lite', 'monthly')) {
+            return 'Confirming exact ' + selected + ' plan charges… showing USD list prices until confirmed.';
+        }
         if (state.loading && !state.rates) {
             return 'Loading daily exchange rates… showing USD prices until rates load. Charged in USD.';
         }
         if (!hasRate(selected)) {
             return 'Live ' + selected + ' rate unavailable right now — showing USD prices. Charged in USD.';
         }
-        return 'Estimate only at the daily rate — checkout confirms the exact charge amount and currency before you pay.'
+        return (selected === 'KWD'
+            ? 'KWD is display-only — charged in USD. '
+            : '')
+            + 'Estimate only at the daily rate — checkout confirms the exact charge amount and currency before you pay.'
             + (state.stale ? ' (last known rate)' : '');
     }
     function refreshPrices() {
+        ensureChargeQuote();
         var cycle = currentCycle();
         document.querySelectorAll('[data-price-usd], [data-price-usd-monthly], [data-price-usd-annual]').forEach(function (el) {
             if (el.hasAttribute('data-price-estimate')) return;
@@ -201,7 +294,25 @@
             if (el.getAttribute && el.getAttribute('aria-disabled') === 'true') return;
             var usd = usdBaseFor(el, cycle);
             if (!isFinite(usd)) return;
-            var price = formatUSDPrice(usd);
+            // r139 display=charge: a plan element shows the exact
+            // catalog charge when declared; while loading / on failure
+            // it shows the USD list price — never the FX estimate as
+            // the headline. Estimate headlines remain only when the
+            // declaration itself says the charge is USD (KWD / Boost /
+            // non-catalog), and Boost is labelled "est.".
+            var planKey = el.getAttribute('data-charge-plan');
+            var price;
+            if (planKey && selected !== 'USD') {
+                var exact = exactChargeFor(planKey, cycle);
+                var declared = chargeFor(planKey, cycle);
+                if (exact) price = formatMinor(exact.chargeAmountMinor, exact.chargeCurrency);
+                else if (declared && declared.estimateOnly) price = formatUSDPrice(usd);
+                else price = formatAmount(usd, 'USD', { trimZeroCents: true });
+            } else if (el.hasAttribute('data-boost') && selected !== 'USD' && hasRate(selected)) {
+                price = formatUSDPrice(usd) + ' est.';
+            } else {
+                price = formatUSDPrice(usd);
+            }
             var template = el.getAttribute('data-price-template-' + cycle)
                 || el.getAttribute('data-price-template');
             var labelEl = el.hasAttribute('data-checkout-plan-link') && el.querySelector
@@ -226,16 +337,50 @@
         });
         document.querySelectorAll('[data-price-usd-base]').forEach(function (el) {
             var usd = usdBaseFor(el, cycle);
-            if (!isFinite(usd) || selected === 'USD' || !hasRate(selected)) {
+            if (!isFinite(usd) || selected === 'USD') {
+                el.textContent = '';
+                el.hidden = true;
+                return;
+            }
+            var suffix = el.getAttribute('data-usd-base-suffix-' + cycle)
+                || el.getAttribute('data-usd-base-suffix') || '';
+            var planKey = el.getAttribute('data-charge-plan');
+            var exact = planKey ? exactChargeFor(planKey, cycle) : null;
+            if (exact) {
+                // Headline is the charge; renewal is the same fixed
+                // catalog amount (not re-converted at a future rate).
+                el.hidden = false;
+                el.textContent = 'Exact charge · renews at '
+                    + formatMinor(exact.chargeAmountMinor, exact.chargeCurrency)
+                    + suffix + ' · USD list ' + formatUSDExact(usd) + suffix;
+                return;
+            }
+            if (planKey && !chargeFor(planKey, cycle) && quoteState() !== 'fallback') {
+                el.hidden = false;
+                el.textContent = 'Confirming exact ' + selected + ' charge…';
+                return;
+            }
+            if (!hasRate(selected)) {
                 el.textContent = '';
                 el.hidden = true;
                 return;
             }
             el.hidden = false;
             el.textContent = 'Estimate at the daily rate · USD list '
-                + formatUSDExact(usd) + (el.getAttribute('data-usd-base-suffix-' + cycle)
-                || el.getAttribute('data-usd-base-suffix') || '')
-                + ' · checkout confirms the exact charge';
+                + formatUSDExact(usd) + suffix
+                + ' · charged in USD, checkout confirms the exact charge';
+        });
+        // Renewal notes follow the same declaration: fixed catalog
+        // amount in catalog currencies, USD wording otherwise.
+        document.querySelectorAll('[data-renew-note][data-charge-plan]').forEach(function (el) {
+            var exact = exactChargeFor(el.getAttribute('data-charge-plan'), cycle);
+            if (exact) {
+                el.textContent = (cycle === 'annual' ? 'Renews annually at ' : 'Renews monthly at ')
+                    + formatMinor(exact.chargeAmountMinor, exact.chargeCurrency);
+            } else {
+                var v = el.getAttribute('data-' + cycle);
+                if (v !== null) el.textContent = v;
+            }
         });
         document.querySelectorAll('[data-currency-reset]').forEach(function (btn) {
             btn.hidden = !manual;
@@ -580,6 +725,8 @@
         formatUSDPrice: formatUSDPrice,
         formatUSDExact: formatUSDExact,
         formatMinor: formatMinor,
+        exactChargeFor: exactChargeFor,
+        ensureChargeQuote: ensureChargeQuote,
         honestyText: honestyText,
         refreshPrices: refreshPrices,
         refreshRates: refreshRates,

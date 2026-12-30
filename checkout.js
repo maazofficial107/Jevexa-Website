@@ -227,6 +227,14 @@
                     && selectedCurrency() !== 'USD'
                     && validQuoteCharge(charge, selectedCurrency()))
                     return formatCharge(charge) + suffix;
+                // r139 display=charge: plan cards/summary never flash
+                // an FX estimate while the catalog declaration loads —
+                // USD list truth until exact is declared. Estimate
+                // display remains only when declared estimateOnly
+                // (KWD / Boost / non-catalog charge in USD).
+                if (!chargeKey.startsWith('boost_') && selectedCurrency() !== 'USD'
+                    && !(charge && charge.estimateOnly))
+                    return '$' + usd.toFixed(2).replace(/\.00$/, '') + suffix;
                 return displayPrice(usd, suffix);
             };
             const estimateText = usd => {
@@ -783,7 +791,7 @@
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
                             show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r138-20261230');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r139-20261230');
                             turnstileToken = await mod.requestTurnstileToken('auth');
                             show('Creating your secure guest checkout…');
                         }

@@ -1260,4 +1260,11 @@
  ", if you write in Roman Urdu, Urdu script, Hindi, Spanish, or any other language, Jevexa replies naturally in that exact tongue without forcing English.": ", wenn Sie in Roman Urdu, Urdu-Schrift, Hindi, Spanisch oder einer anderen Sprache schreiben, antwortet Jevexa natürlich in genau dieser Sprache, ohne Englisch zu erzwingen.",
  "Read how JEVEXA handles your data on our": "Lesen Sie, wie JEVEXA Ihre Daten behandelt, in unserer",
  "Security Overview": "Sicherheitsüberblick",
+ "Default Engine for New Chats": "Standard-Engine für neue Chats",
+ "Reasoning for this and future chats": "Reasoning für diesen und künftige Chats",
+ "Show suggested prompt starters on empty chats": "Vorgeschlagene Prompt-Starter in leeren Chats anzeigen",
+ "Enter to send (Shift+Enter inserts a new line)": "Enter zum Senden (Shift+Enter fügt eine neue Zeile ein)",
+ "Auto-scroll as responses stream in": "Automatisch scrollen, während Antworten eintreffen",
+ "Auto-read new AI replies aloud": "Neue KI-Antworten laut vorlesen",
+ "System Default Voice": "System-Standardstimme",
 };

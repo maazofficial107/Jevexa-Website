@@ -4087,6 +4087,13 @@
             updateInstructionCounters();
             updateMirrorBanner();
             modal.querySelector('.chat-custom-tab[data-tab="general"]')?.click();
+            // r135: reopening Settings must show the selected (General)
+            // tab — the nav/body kept their previous scroll position, so
+            // at short heights General was selected but scrolled off-screen.
+            const settingsNav = modal.querySelector('.chat-custom-nav');
+            if (settingsNav) { settingsNav.scrollTop = 0; settingsNav.scrollLeft = 0; }
+            const settingsBody = modal.querySelector('.chat-custom-body');
+            if (settingsBody) settingsBody.scrollTop = 0;
             const searchInput = document.getElementById('chatSettingsSearch');
             if (searchInput) searchInput.value = '';
             const searchResults = document.getElementById('chatSettingsSearchResults');
@@ -4611,6 +4618,24 @@
                 p.classList.toggle('active', match);
                 p.hidden = !match;
             });
+            // r135: keep the selected tab visible inside the nav scroller
+            // (vertical desktop rail / horizontal mobile strip) without
+            // scrolling the page or dialog behind it.
+            const nav = tab.parentElement;
+            if (nav) {
+                if (nav.scrollHeight > nav.clientHeight) {
+                    if (tab.offsetTop < nav.scrollTop) nav.scrollTop = tab.offsetTop;
+                    else if (tab.offsetTop + tab.offsetHeight > nav.scrollTop + nav.clientHeight) {
+                        nav.scrollTop = tab.offsetTop + tab.offsetHeight - nav.clientHeight;
+                    }
+                }
+                if (nav.scrollWidth > nav.clientWidth) {
+                    if (tab.offsetLeft < nav.scrollLeft) nav.scrollLeft = tab.offsetLeft;
+                    else if (tab.offsetLeft + tab.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+                        nav.scrollLeft = tab.offsetLeft + tab.offsetWidth - nav.clientWidth;
+                    }
+                }
+            }
         };
         tabs.forEach((tab, idx) => {
             bindSafe(tab, 'click', () => activateTab(tab));
@@ -4643,7 +4668,13 @@
                     const tabLabel = tab.textContent.trim().replace(/\s+/g, ' ');
                     entries.push({ label: tabLabel, tab, target: null, hay: norm(tabLabel) });
                     pane.querySelectorAll('label, h4, button, .chat-settings-section-head p').forEach(el => {
-                        const label = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 90);
+                        // r135: truncate at a word boundary with an ellipsis —
+                        // a raw 90-char slice cut words mid-letter ("histo")
+                        // and read as a dangling-dash glitch in results.
+                        const rawLabel = el.textContent.trim().replace(/\s+/g, ' ');
+                        const label = rawLabel.length > 90
+                            ? rawLabel.slice(0, 89).replace(/\s+\S*$/, '') + '…'
+                            : rawLabel;
                         if (label.length < 3) return;
                         const forId = el.getAttribute?.('for');
                         entries.push({ label, tab, target: forId ? document.getElementById(forId) : el, hay: norm(`${tabLabel} ${label}`) });
@@ -4688,7 +4719,13 @@
                         item.className = 'chat-settings-search-item';
                         item.setAttribute('role', 'option');
                         item.id = `chatSettingsSearchItem-${i}`;
-                        item.textContent = `${entry.label} — ${entry.tab.textContent.trim().replace(/\s+/g, ' ')}`;
+                        const main = document.createElement('span');
+                        main.className = 'chat-settings-search-main';
+                        main.textContent = entry.label;
+                        const where = document.createElement('small');
+                        where.className = 'chat-settings-search-where';
+                        where.textContent = entry.tab.textContent.trim().replace(/\s+/g, ' ');
+                        item.append(main, where);
                         item.addEventListener('click', () => jump(entry));
                         results.appendChild(item);
                     });
@@ -4700,10 +4737,14 @@
             input.addEventListener('input', renderResults);
             input.addEventListener('focus', () => { buildIndex(); renderResults(); });
             input.addEventListener('keydown', (e) => {
-                // r129: first Escape closes open results only; when results
-                // are already closed, let Escape bubble so the document
-                // handler closes Settings regardless of search focus.
-                if (e.key === 'Escape' && !results.hidden) { e.preventDefault(); e.stopPropagation(); closeResults(); return; }
+                // r135: first Escape clears the query and restores the full
+                // tab list (focus stays in search); Escape with an empty
+                // query bubbles so the document handler closes Settings.
+                if (e.key === 'Escape' && input.value) {
+                    e.preventDefault(); e.stopPropagation();
+                    input.value = ''; closeResults(); input.focus({ preventScroll: true });
+                    return;
+                }
                 if (results.hidden || !current.length) return;
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault();
@@ -8811,7 +8852,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r134-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r135-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

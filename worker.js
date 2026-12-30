@@ -16064,7 +16064,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-aPs5jzoGjMi6WHywFJ9MAGAEjuoCRDPJyiQq3KE0cz0=", // admin.html inline Supabase config (matches _headers)
+    "sha256-NoeR7/gbATtMXMr+EA/JPuW281N9vV7TbsV7OIngbeQ=", // admin.html inline Supabase config (matches _headers)
     "sha256-E5lO1Xl3uZsQ0U1WDDJZL0cIfm7nX/0yTwUjrbnmUqc=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16992,7 +16992,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r138-20261230"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r139-20261230"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

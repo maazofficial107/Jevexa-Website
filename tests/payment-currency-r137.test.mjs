@@ -61,7 +61,7 @@ test("r137: long converted prices get length tiers and wrap, never clip", () => 
 });
 
 test("r137: asset version bumped, prices unchanged", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r138-20261230"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r139-20261230"/);
   for (const p of ["$5", "$15", "$29", "$49", "$48", "$144", "$278", "$470"]) {
     assert.ok(pricing.includes(p), p);
   }

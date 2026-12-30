@@ -476,7 +476,7 @@
  "Next Check-in": "अगला चेक-इन",
  "Next Check-in Date": "अगली चेक-इन तिथि",
  "No Card Required": "कार्ड ज़रूरी नहीं",
- "No Polar billing account exists for this account yet, so there is no billing portal to open.": "इस खाते के लिए अभी कोई Polar बिलिंग खाता मौजूद नहीं है, इसलिए खोलने के लिए कोई बिलिंग पोर्टल नहीं है।",
+ "You don't have an active paid subscription yet.": "अभी आपकी कोई सक्रिय पेड सब्सक्रिप्शन नहीं है।",
  "No age/gender inference on anonymous traffic.": "अनाम ट्रैफ़िक पर आयु/लिंग अनुमान नहीं।",
  "No billing alerts.": "कोई बिलिंग अलर्ट नहीं।",
  "No card required.": "कार्ड ज़रूरी नहीं।",

@@ -476,7 +476,7 @@
  "Next Check-in": "اگلا چیک ان",
  "Next Check-in Date": "اگلی چیک ان تاریخ",
  "No Card Required": "کارڈ ضروری نہیں",
- "No Polar billing account exists for this account yet, so there is no billing portal to open.": "اس اکاؤنٹ کے لیے ابھی کوئی Polar بلنگ اکاؤنٹ موجود نہیں ہے، اس لیے کھولنے کے لیے کوئی بلنگ پورٹل نہیں ہے۔",
+ "You don't have an active paid subscription yet.": "ابھی آپ کی کوئی فعال ادا شدہ سبسکرپشن نہیں ہے۔",
  "No age/gender inference on anonymous traffic.": "گمنام ٹریفک پر عمر/جنس کا اندازہ نہیں لگایا جاتا۔",
  "No billing alerts.": "کوئی بلنگ الرٹ نہیں۔",
  "No card required.": "کارڈ ضروری نہیں۔",

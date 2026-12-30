@@ -476,7 +476,7 @@
  "Next Check-in": "المتابعة التالية",
  "Next Check-in Date": "تاريخ المتابعة التالي",
  "No Card Required": "لا حاجة لبطاقة",
- "No Polar billing account exists for this account yet, so there is no billing portal to open.": "لا يوجد حساب فوترة Polar لهذا الحساب بعد، لذا لا توجد بوابة فوترة لفتحها.",
+ "You don't have an active paid subscription yet.": "ليس لديك اشتراك مدفوع نشط بعد.",
  "No age/gender inference on anonymous traffic.": "لا استنتاج للعمر/الجنس من الزيارات المجهولة.",
  "No billing alerts.": "لا توجد تنبيهات فوترة.",
  "No card required.": "لا حاجة لبطاقة.",

@@ -494,6 +494,9 @@
                 window.location.assign(`/checkout?plan=${encodeURIComponent(fallbackPlan)}&cycle=${fallbackCycle}`);
                 return false;
             }
+            if (code === 'no_polar_subscription') {
+                return showMessage(window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t("You don't have an active paid subscription yet.") : "You don't have an active paid subscription yet.");
+            }
             return showMessage(message);
         };
         try {

@@ -476,7 +476,7 @@
  "Next Check-in": "Agla Check-in",
  "Next Check-in Date": "Agli Check-in Date",
  "No Card Required": "Card zaroori nahi",
- "No Polar billing account exists for this account yet, so there is no billing portal to open.": "Is account ke liye abhi koi Polar billing account mojood nahi hai, is liye kholne ke liye koi billing portal nahi hai.",
+ "You don't have an active paid subscription yet.": "Abhi aap ki koi active paid subscription nahi hai.",
  "No age/gender inference on anonymous traffic.": "Anonymous traffic par umar/jins ka andaza nahi lagaya jata.",
  "No billing alerts.": "Koi billing alert nahi.",
  "No card required.": "Card zaroori nahi.",

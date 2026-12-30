@@ -476,7 +476,7 @@
  "Next Check-in": "Próximo seguimiento",
  "Next Check-in Date": "Próxima fecha de seguimiento",
  "No Card Required": "Sin tarjeta",
- "No Polar billing account exists for this account yet, so there is no billing portal to open.": "Aún no existe una cuenta de facturación de Polar para esta cuenta, así que no hay portal de facturación que abrir.",
+ "You don't have an active paid subscription yet.": "Aún no tienes una suscripción de pago activa.",
  "No age/gender inference on anonymous traffic.": "Sin inferencia de edad/género en tráfico anónimo.",
  "No billing alerts.": "Sin alertas de facturación.",
  "No card required.": "Sin tarjeta.",

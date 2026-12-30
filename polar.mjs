@@ -822,7 +822,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
   const portalUnavailable = () => json({ok:false, code:"portal_unavailable",
     error:"Billing portal is unavailable right now. Please try again later or contact support@jevexaai.com."}, 503);
   const noPolarSubscription = () => json({ok:false, code:"no_polar_subscription",
-    error:"No Polar billing account exists for this account yet, so there is no billing portal to open."}, 404);
+    error:"You don't have an active paid subscription yet."}, 404);
   // The checkout switch must never strand a paid order or stop renewals.
   if (webhook ? !env?.POLAR_WEBHOOK_SECRET?.trim() : (!status && !alertsEndpoint && !portal && !polarEnabled(env))) return unavailable();
   if (portal && (!env?.POLAR_ACCESS_TOKEN?.trim() || env?.JEVEXA_ENVIRONMENT !== "production")) return portalUnavailable();

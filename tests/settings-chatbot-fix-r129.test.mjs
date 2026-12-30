@@ -18,17 +18,18 @@ test("r129: composer banner contrast all states both themes",()=>{
   assert.match(credits,/Verifying security check/);
 });
 test("r129: Escape in settings search closes Settings on subsequent press",()=>{
-  assert.match(credits,/e\.key === 'Escape' && !results\.hidden/);
-  assert.doesNotMatch(credits,/if \(e\.key === 'Escape'\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); closeResults/);
+  // r135 superseded: first Escape clears the query; empty-query Escape
+  // bubbles to the document handler and closes Settings.
+  assert.match(credits,/e\.key === 'Escape' && input\.value/);
 });
-test("r129: Data Controls controls localized x7 parity 1315",()=>{
+test("r129: Data Controls controls localized x7 parity 1328",()=>{
   const files={roman_urdu:"i18n-roman-urdu.js",urdu:"i18n-urdu.js",hindi:"i18n-hindi.js",es:"i18n-es.js",fr:"i18n-fr.js",de:"i18n-de.js",ar:"i18n-ar.js"};
   const keys=["Export All (JSON)","Export All (Markdown)","Import JSON","Delete All Memories","Clear Conversation History","Save new conversations in history","Download my data","Delete my chats","Delete my account"];
   for(const [code,file] of Object.entries(files)){
     const sandbox={window:{}}; vm.runInNewContext(read(file),sandbox);
     const dict=sandbox.window.JEVEXA_I18N_LOCALES[code];
-    assert.equal(Object.keys(dict).length,1315,`${code} count`);
+    assert.equal(Object.keys(dict).length,1328,`${code} count`);
     for(const k of keys){assert.ok(k in dict,`${code} ${k}`);assert.notEqual(dict[k],k,`${code} untranslated ${k}`);}
   }
-  assert.match(index,/r134-20261230/);
+  assert.match(index,/r135-20261230/);
 });

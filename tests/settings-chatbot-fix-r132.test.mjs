@@ -71,15 +71,15 @@ test("r132 QA-M01/N04/L04: mirror banner, counters, send disabled state", () => 
   assert.match(credits, /aria-valuenow/);
 });
 
-// Dictionary parity 1328 x7 with new r132 keys.
-test("r132 i18n: parity 1328 x7, new keys present", () => {
+// Dictionary parity 1340 x7 with new r132 keys.
+test("r132 i18n: parity 1340 x7, new keys present", () => {
   const files = ["i18n-roman-urdu.js", "i18n-urdu.js", "i18n-hindi.js", "i18n-ar.js", "i18n-es.js", "i18n-fr.js", "i18n-de.js"];
   const keySets = files.map((f) => {
     const src = read(f);
     const keys = [...src.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
     return new Set(keys);
   });
-  for (const s of keySets) assert.equal(s.size, 1328);
+  for (const s of keySets) assert.equal(s.size, 1340);
   const [first, ...rest] = keySets;
   for (const s of rest) for (const k of first) assert.ok(s.has(k), k);
   for (const k of ["Everyday fast replies", "Files and Tools", "Fixed language selected — replies stay in your chosen language.", "Last request on this page"]) {

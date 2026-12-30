@@ -89,7 +89,8 @@ test("r117 portal no Polar customer: specific code, never 'Checkout unavailable'
     const body = await res.json();
     assert.equal(body.code, "no_polar_subscription");
     assert.doesNotMatch(body.error, /Checkout unavailable/);
-    assert.match(body.error, /No Polar billing account/);
+    assert.equal(body.error, "You don't have an active paid subscription yet.");
+    assert.doesNotMatch(body.error, /Polar/);
   });
 });
 
@@ -173,7 +174,7 @@ test("r117 i18n: honest portal messages translated in every locale, parity kept"
   };
   const keys = [
     "Billing portal is unavailable right now. Please try again later or contact support@jevexaai.com.",
-    "No Polar billing account exists for this account yet, so there is no billing portal to open.",
+    "You don't have an active paid subscription yet.",
     "Your current plan is higher than the selected plan. To move to a lower plan, contact support@jevexaai.com so your credits are handled safely."
   ];
   const dicts = {};

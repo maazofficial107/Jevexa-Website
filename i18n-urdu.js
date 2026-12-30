@@ -1209,4 +1209,12 @@
  "No archived chats. Archived conversations will appear here.": "کوئی آرکائیو شدہ چیٹ نہیں۔ آرکائیو شدہ گفتگو یہاں نظر آئے گی۔",
  "✓ Settings saved on this device": "✓ ترتیبات اس ڈیوائس پر محفوظ ہو گئیں",
  "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "سیکیورٹی جانچ اس براؤزر کی بروقت تصدیق نہیں کر سکی، دوبارہ کوشش دبائیں یا مفت سائن ان کریں — آپ کا پیغام نہیں بھیجا گیا اور کوئی مہمان کوشش استعمال نہیں ہوئی۔",
+ "JEVEXA can make mistakes. Check important information.": "JEVEXA غلطی کر سکتا ہے۔ اہم معلومات چیک کریں۔",
+ "Standard 12 credits · Lite+ | Quality 45 · Pro+": "Standard 12 credits · Lite+ | Quality 45 · Pro+",
+ "Coming soon": "جلد آ رہا ہے",
+ "Attach file": "فائل منسلک کریں",
+ "Add a document to your message": "اپنے پیغام میں دستاویز شامل کریں",
+ "Current info from the web · +2 credits per search query": "ویب سے تازہ معلومات · فی سرچ کوئری +2 کریڈٹ",
+ "Pro 15/day · Max 50/day · Ultra 150/day": "Pro 15/day · Max 50/day · Ultra 150/day",
+ "Open all 10 AI tools": "تمام 10 AI ٹولز کھولیں",
 };

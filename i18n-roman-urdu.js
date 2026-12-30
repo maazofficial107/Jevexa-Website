@@ -1205,4 +1205,12 @@
  "No archived chats. Archived conversations will appear here.": "Koi archived chat nahi. Archived conversations yahan nazar ayengi.",
  "✓ Settings saved on this device": "✓ Settings is device par save ho gayin",
  "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "Security check is browser ko waqt par verify nahi kar saka, Retry dabayen ya free sign in karen — aapka message nahi bheja gaya aur koi guest try istemal nahi hua.",
+ "JEVEXA can make mistakes. Check important information.": "JEVEXA galti kar sakta hai. Aham maloomat check karen.",
+ "Standard 12 credits · Lite+ | Quality 45 · Pro+": "Standard 12 credits · Lite+ | Quality 45 · Pro+",
+ "Coming soon": "Jald aa raha hai",
+ "Attach file": "File attach karen",
+ "Add a document to your message": "Apne message mein document shamil karen",
+ "Current info from the web · +2 credits per search query": "Web se taza maloomat · +2 credits per search query",
+ "Pro 15/day · Max 50/day · Ultra 150/day": "Pro 15/day · Max 50/day · Ultra 150/day",
+ "Open all 10 AI tools": "Tamam 10 AI tools kholen",
 };

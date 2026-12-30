@@ -1205,4 +1205,12 @@
  "No archived chats. Archived conversations will appear here.": "No hay chats archivados. Las conversaciones archivadas aparecerán aquí.",
  "✓ Settings saved on this device": "✓ Ajustes guardados en este dispositivo",
  "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "La comprobación de seguridad no pudo verificar este navegador a tiempo; pulsa Reintentar o inicia sesión gratis para continuar: tu mensaje no se envió y no se usó ningún intento de invitado.",
+ "JEVEXA can make mistakes. Check important information.": "JEVEXA puede cometer errores. Verifica la información importante.",
+ "Standard 12 credits · Lite+ | Quality 45 · Pro+": "Standard 12 credits · Lite+ | Quality 45 · Pro+",
+ "Coming soon": "Próximamente",
+ "Attach file": "Adjuntar archivo",
+ "Add a document to your message": "Añade un documento a tu mensaje",
+ "Current info from the web · +2 credits per search query": "Información actual de la web · +2 créditos por consulta",
+ "Pro 15/day · Max 50/day · Ultra 150/day": "Pro 15/day · Max 50/day · Ultra 150/day",
+ "Open all 10 AI tools": "Abrir las 10 herramientas de IA",
 };

@@ -1205,4 +1205,12 @@
  "No archived chats. Archived conversations will appear here.": "कोई संग्रहीत चैट नहीं। संग्रहीत वार्तालाप यहाँ दिखाई देंगे।",
  "✓ Settings saved on this device": "✓ सेटिंग्स इस डिवाइस पर सहेजी गईं",
  "Security check could not verify this browser in time, so press Retry or sign in free to continue — your message was not sent and no guest try was used.": "सुरक्षा जाँच इस ब्राउज़र को समय पर सत्यापित नहीं कर सकी, Retry दबाएँ या मुफ़्त साइन इन करें — आपका संदेश नहीं भेजा गया और कोई गेस्ट ट्राई उपयोग नहीं हुआ।",
+ "JEVEXA can make mistakes. Check important information.": "JEVEXA गलती कर सकता है। महत्वपूर्ण जानकारी जाँचें।",
+ "Standard 12 credits · Lite+ | Quality 45 · Pro+": "Standard 12 credits · Lite+ | Quality 45 · Pro+",
+ "Coming soon": "जल्द आ रहा है",
+ "Attach file": "फ़ाइल संलग्न करें",
+ "Add a document to your message": "अपने संदेश में दस्तावेज़ जोड़ें",
+ "Current info from the web · +2 credits per search query": "वेब से ताज़ा जानकारी · प्रति खोज क्वेरी +2 क्रेडिट",
+ "Pro 15/day · Max 50/day · Ultra 150/day": "Pro 15/day · Max 50/day · Ultra 150/day",
+ "Open all 10 AI tools": "सभी 10 AI टूल खोलें",
 };

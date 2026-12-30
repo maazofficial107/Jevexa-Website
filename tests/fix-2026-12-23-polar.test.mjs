@@ -162,7 +162,7 @@ test("discounted Boost order grants; invalid Boost amounts reject", async () => 
   for (const bad of [
     { ...data, id: randomUUID(), net_amount: 400, total_amount: 400 },  // inconsistent
     { ...data, id: randomUUID(), discount_amount: 500, net_amount: 0, total_amount: 0 },
-    { ...data, id: randomUUID(), currency: "eur" }
+    { ...data, id: randomUUID(), currency: "kwd" } // KWD display-only, never a charge currency (r142)
   ]) assert.equal((await webhook(h, "order.paid", bad)).status, 422);
 });
 

@@ -4441,7 +4441,10 @@
             input.addEventListener('input', renderResults);
             input.addEventListener('focus', () => { buildIndex(); renderResults(); });
             input.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeResults(); return; }
+                // r129: first Escape closes open results only; when results
+                // are already closed, let Escape bubble so the document
+                // handler closes Settings regardless of search focus.
+                if (e.key === 'Escape' && !results.hidden) { e.preventDefault(); e.stopPropagation(); closeResults(); return; }
                 if (results.hidden || !current.length) return;
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault();
@@ -8518,7 +8521,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r128-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r129-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

@@ -273,7 +273,7 @@ test("Verified pack orders keep stable event and order IDs across retries and re
   const raw = rawEvent("order.paid",data);
   const headers = sign(raw);
   assert.equal((await post("webhooks/polar",raw,{},config)).status,403);
-  for (const change of [{paid:false},{currency:"eur"},{subtotal_amount:1},{subscription_id:randomUUID()},
+  for (const change of [{paid:false},{currency:"kwd"},{subtotal_amount:1},{subscription_id:randomUUID()},
     {customer:{external_id:randomUUID()}},{product_id:randomUUID()}]) {
     const bad = rawEvent("order.paid",{...data,...change});
     assert.ok((await post("webhooks/polar",bad,sign(bad),config)).status >= 400);

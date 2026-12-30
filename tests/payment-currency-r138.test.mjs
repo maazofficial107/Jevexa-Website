@@ -49,12 +49,11 @@ test("M2 declaration: mocked PKR catalog declares exact catalog amount, not FX e
     assert.equal(charges[key].chargeAmountMinor, minor, key);
     assert.equal(charges[key].estimateOnly, false, key);
   }
-  // Boost stays USD-declared honestly until the DB migration.
+  // Boost without a catalog offer falls back to USD truth + ack (r142).
   for (const pack of ["mini", "standard", "power"]) {
     assert.equal(charges["boost_" + pack].chargeCurrency, "USD", pack);
     assert.equal(charges["boost_" + pack].chargeAmountMinor, BOOST_PACKS[pack].cents, pack);
     assert.equal(charges["boost_" + pack].estimateOnly, true, pack);
-    assert.equal(charges["boost_" + pack].boostUsdOnly, true, pack);
   }
 });
 
@@ -323,7 +322,7 @@ test("L2: CTA labels currency-aware, intro amount-free, protected labels never o
       assert.ok(s.includes(`data-price-usd-monthly="${m}" data-price-usd-annual="${a}"`), f + " " + key + " bases");
       assert.ok(s.includes("data-price-template-monthly="), f + " templates");
     }
-    assert.ok(s.includes("Boost is charged in USD"), f + " Boost USD clarity");
+    assert.ok(s.includes("Boost is charged at the exact fixed price in your selected currency"), f + " Boost exact-charge clarity");
   }
   const pricing = read("pricing.html");
   const intro = pricing.match(/id="pricingIntro"[^>]*>([^<]*)</)[1];
@@ -364,7 +363,7 @@ test("r138: worker route + rate-limit wiring; truth unchanged", () => {
   const worker = read("worker.js");
   assert.ok(worker.includes('"/api/billing/charge-quote": "GET, OPTIONS"'));
   assert.ok(worker.includes('"billing_charge_quote"'));
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r141-20261231"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r142-20261231"/);
   assert.deepEqual(["lite", "pro", "max", "ultra"].map(k =>
     [PLANS_TRUTH[k].monthlyPrice, PLANS_TRUTH[k].annualPrice, PLANS_TRUTH[k].monthlyCredits]),
     [[5, 48, 1000], [15, 144, 3500], [29, 278, 7500], [49, 470, 15000]]);

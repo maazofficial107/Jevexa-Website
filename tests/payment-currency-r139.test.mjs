@@ -83,17 +83,17 @@ test("r139 markup: every plan card/CTA/note tagged for exact charge", () => {
     for (const plan of ["lite", "pro", "max", "ultra"])
       assert.ok((html.match(new RegExp('data-charge-plan="' + plan + '"', "g")) || []).length >= 3,
         file + " " + plan);
-    assert.match(html, /r141-20261231/);
+    assert.match(html, /r142-20261231/);
     assert.match(html, /Yazman, Punjab, Pakistan/);
   }
   assert.ok((read("pricing.html").match(/data-renew-note data-charge-plan=/g) || []).length === 4);
   const js = read("currency.js");
   assert.match(js, /\/api\/billing\/charge-quote\?currency=/);
   assert.match(js, /Exact charge · renews at/);
-  assert.match(js, /exact catalog charge/);
+  assert.match(js, /exact fixed charges/);
   // Checkout plan labels never flash an estimate while loading.
-  assert.match(read("checkout.js"), /r139 display=charge/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r141-20261231"/);
+  assert.match(read("checkout.js"), /r139\/r142 display=charge/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r142-20261231"/);
 });
 
 // --- Frontend harness: real currency.js in a vm, mocked rates +
@@ -176,26 +176,34 @@ function currencyHarness({ selected = "PKR", quoteCharges }) {
   return { api: sandbox.window.JEVEXA_CURRENCY, amount, cta, note, renew, boost, honesty };
 }
 const flush = () => new Promise(r => setTimeout(r, 30));
-const exactCharges = code => Object.fromEntries(
-  ["lite", "pro", "max", "ultra"].flatMap(plan => ["monthly", "annual"].map(cycle =>
+const exactCharges = code => Object.fromEntries([
+  ...["lite", "pro", "max", "ultra"].flatMap(plan => ["monthly", "annual"].map(cycle =>
     [plan + "_" + cycle, { chargeCurrency: code,
       chargeAmountMinor: CATALOG_MINOR[code]?.[plan + "_" + cycle] ?? 143000,
-      selectedCurrency: code, estimateOnly: false }])));
+      selectedCurrency: code, estimateOnly: false }])),
+  // r142: Boost declares exact catalog charges like plans.
+  ["boost_mini", { chargeCurrency: code, chargeAmountMinor: 143000,
+    selectedCurrency: code, estimateOnly: false }],
+  ["boost_standard", { chargeCurrency: code, chargeAmountMinor: 285000,
+    selectedCurrency: code, estimateOnly: false }],
+  ["boost_power", { chargeCurrency: code, chargeAmountMinor: 712000,
+    selectedCurrency: code, estimateOnly: false }]
+]);
 const usdCharges = code => Object.fromEntries(
   ["lite", "pro", "max", "ultra"].flatMap(plan => ["monthly", "annual"].map(cycle =>
     [plan + "_" + cycle, { chargeCurrency: "USD", chargeAmountMinor: 500,
       selectedCurrency: code, estimateOnly: true }])));
 
-test("r139 frontend PKR: card/CTA/note/renew show exact 1,430, Boost estimate-labelled", async () => {
+test("r139 frontend PKR: card/CTA/note/renew show exact 1,430, Boost exact (r142)", async () => {
   const h = currencyHarness({ selected: "PKR", quoteCharges: exactCharges });
   await flush();
   assert.equal(h.amount.textContent, "PKR 1,430");
   assert.equal(h.cta.textContent, "Choose Lite — PKR 1,430/mo");
   assert.match(h.note.textContent, /^Exact charge · renews at PKR 1,430\/mo/);
   assert.equal(h.renew.textContent, "Renews monthly at PKR 1,430");
-  assert.match(h.boost.textContent, /est\. · Buy once$/);
-  assert.match(h.honesty.textContent, /exact catalog charge/);
-  assert.doesNotMatch(h.honesty.textContent, /estimate|Boost/); // r141 selector line
+  assert.equal(h.boost.textContent, "PKR 1,430 · Buy once");
+  assert.match(h.honesty.textContent, /exact fixed charges/);
+  assert.doesNotMatch(h.honesty.textContent, /estimate/); // r142 selector line
 });
 
 test("r139 frontend EUR: exact €4.84 headline", async () => {
@@ -209,9 +217,9 @@ test("r139 frontend KWD: estimate display, charged USD wording", async () => {
   const h = currencyHarness({ selected: "KWD", quoteCharges: usdCharges });
   await flush();
   assert.match(h.amount.textContent, /KWD|د\.ك/);
-  assert.match(h.note.textContent, /^Estimate at the daily rate/);
+  assert.match(h.note.textContent, /^Daily-rate estimate/);
   assert.match(h.note.textContent, /charged in USD/);
-  assert.match(h.honesty.textContent, /KWD is display-only — charged in USD/);
+  assert.match(h.honesty.textContent, /KWD is display-only — you are charged in USD/);
   assert.match(h.renew.textContent, /Renews monthly at ≈ KWD\s.* est\. \(charged in USD\)/); // r141
 });
 
@@ -259,5 +267,5 @@ test("r139 no-flash: neutral skeleton until declaration, cached declaration pers
   await flush();
   assert.equal(h.amount.textContent, "PKR 1,430");
   assert.match(read("currency.js"), /jevexaChargeQuote_/);
-  assert.match(read("checkout.js"), /Neutral skeleton until declared/);
+  assert.match(read("checkout.js"), /Neutral skeleton only while declaring/);
 });

@@ -133,8 +133,8 @@ test("r141 PKR annual: strikethrough/equivalent/discount/static/renew in PKR, no
   assert.match(h.annualStatic.textContent, /^Annual: PKR 13,700\/yr billed yearly · 1,000 credits\/month/);
   assert.equal(h.renew.textContent, "Renews annually at PKR 13,700");
   assert.equal(h.note.textContent, "Exact charge · renews at PKR 13,700/yr");
-  assert.match(h.honesty.textContent, /exact catalog charge/);
-  assert.doesNotMatch(h.honesty.textContent, /estimate|Boost/);
+  assert.match(h.honesty.textContent, /exact fixed charges/);
+  assert.doesNotMatch(h.honesty.textContent, /estimate/);
   noUsdLeak(h.amount, h.strike, h.equiv, h.discount, h.annualNote,
     h.annualStatic, h.renew, h.note, h.honesty);
 });
@@ -170,7 +170,7 @@ test("r141 KWD annual: selected-currency estimate strikethrough/equivalent, char
   assert.match(h.discount.textContent, /KWD\s14\.992\/yr est\./);
   assert.match(h.annualNote.textContent, /≈ KWD\s1\.249\/mo equivalent est\./);
   assert.match(h.renew.textContent, /Renews annually at ≈ KWD\s14\.992 est\. \(charged in USD\)/);
-  assert.match(h.note.textContent, /^Estimate at the daily rate · charged in USD/);
+  assert.match(h.note.textContent, /^Daily-rate estimate · charged in USD/);
   noUsdLeak(h.strike, h.equiv, h.discount, h.annualNote, h.annualStatic, h.note);
 });
 
@@ -210,7 +210,7 @@ test("r141 markup: derived elements tagged on homepage + pricing, checkout follo
   for (const file of ["index.html", "pricing.html"]) {
     const html = read(file);
     assert.equal((html.match(/data-original-monthly data-charge-plan=/g) || []).length, 4, file);
-    assert.match(html, /r141-20261231/);
+    assert.match(html, /r142-20261231/);
     assert.match(html, /Yazman, Punjab, Pakistan/);
   }
   assert.equal((read("index.html").match(/data-annual-price data-charge-plan=/g) || []).length, 4);
@@ -225,5 +225,5 @@ test("r141 markup: derived elements tagged on homepage + pricing, checkout follo
   assert.match(checkout, /annualEquivalentText/);
   assert.match(checkout, /syncBoostCompare/);
   assert.match(checkout, /estimateOnly === true/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r141-20261231"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r142-20261231"/);
 });

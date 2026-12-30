@@ -51,7 +51,7 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r139-20261230";
+    return "r140-20261231";
   })();
 
   function normalize(code) {

@@ -20,6 +20,8 @@ const env = {
   SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co", SUPABASE_ANON_KEY: "fixture",
   SUPABASE_SERVICE_ROLE_KEY: "sb_secret_" + randomUUID(), JEVEXA_ENVIRONMENT: "production",
   POLAR_ENABLED: "true", POLAR_ACCESS_TOKEN: randomUUID(),
+  TURNSTILE_PRODUCTION_ENABLED: "true", TURNSTILE_ENABLED: "true", TURNSTILE_AUTH_ENABLED: "true",
+  TURNSTILE_SITE_KEY: "test-site-key", TURNSTILE_SECRET_KEY: "test-secret",
   POLAR_WEBHOOK_SECRET: "whsec_" + randomBytes(24).toString("base64"),
   POLAR_PRODUCTS: Object.fromEntries(offers.map(o => [o.plan + "_" + o.cycle, o.product.id]))
 };
@@ -33,6 +35,7 @@ function mockGuestFetch(t, { createStatus = 200, existing = null } = {}) {
   t.mock.method(globalThis, "fetch", async (url, options = {}) => {
     const u = String(url);
     if (u.includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
+    if (u.includes("challenges.cloudflare.com")) return Response.json({ success: true, hostname: "jevexaai.com", action: "auth" });
     if (u.endsWith("/auth/v1/admin/users") && options.method === "POST") {
       calls.created++;
       return createStatus === 200
@@ -60,7 +63,7 @@ test("guest checkout: email-only purchase reaches Polar with server-side price, 
   const { guestId, calls } = mockGuestFetch(t);
   // Client tries to tamper amount/credits/user — all must be ignored.
   const res = await post("billing/guest-checkout",
-    { plan: "lite", cycle: "monthly", email: "Guest@Example.Test", name: "Guest Buyer", amount: 1, cents: 1, credits: 99999, user_id: randomUUID() });
+    { plan: "lite", cycle: "monthly", email: "Guest@Example.Test", name: "Guest Buyer", turnstileToken: "test-token", amount: 1, cents: 1, credits: 99999, user_id: randomUUID() });
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.provider, "polar");
@@ -77,25 +80,25 @@ test("guest checkout: email-only purchase reaches Polar with server-side price, 
 
 test("guest checkout: invalid email/plan rejected before any account creation", async t => {
   const { calls } = mockGuestFetch(t);
-  assert.equal((await post("billing/guest-checkout", { plan: "lite", cycle: "monthly", email: "not-an-email" })).status, 400);
-  assert.equal((await post("billing/guest-checkout", { plan: "free", cycle: "monthly", email: "a@b.co" })).status, 400);
-  assert.equal((await post("billing/guest-checkout", { plan: "lite", cycle: "weekly", email: "a@b.co" })).status, 400);
-  assert.equal((await post("billing/guest-checkout", { pack: "nope", email: "a@b.co" })).status, 400);
+  assert.equal((await post("billing/guest-checkout", { plan: "lite", cycle: "monthly", email: "not-an-email", turnstileToken: "t" })).status, 400);
+  assert.equal((await post("billing/guest-checkout", { plan: "free", cycle: "monthly", email: "a@b.co", turnstileToken: "t" })).status, 400);
+  assert.equal((await post("billing/guest-checkout", { plan: "lite", cycle: "weekly", email: "a@b.co", turnstileToken: "t" })).status, 400);
+  assert.equal((await post("billing/guest-checkout", { pack: "nope", email: "a@b.co", turnstileToken: "t" })).status, 400);
   assert.equal(calls.created, 0);
 });
 
 test("guest checkout: existing confirmed account is never usable as guest", async t => {
   const existing = { id: randomUUID(), email: "owner@example.test", email_confirmed_at: "2026-12-01T00:00:00Z", user_metadata: {} };
   mockGuestFetch(t, { createStatus: 422, existing });
-  const res = await post("billing/guest-checkout", { plan: "pro", cycle: "monthly", email: "owner@example.test" });
+  const res = await post("billing/guest-checkout", { plan: "pro", cycle: "monthly", email: "owner@example.test", turnstileToken: "t" });
   assert.equal(res.status, 409);
   assert.equal((await res.json()).code, "account_exists");
 });
 
 test("guest checkout: abandoned unconfirmed guest account can retry", async t => {
-  const existing = { id: randomUUID(), email: "retry@example.test", email_confirmed_at: null, user_metadata: { guest_checkout: true } };
+  const existing = { id: randomUUID(), email: "retry@example.test", email_confirmed_at: null, app_metadata: { guest_checkout: true }, user_metadata: {} };
   const { calls } = mockGuestFetch(t, { createStatus: 422, existing });
-  const res = await post("billing/guest-checkout", { plan: "max", cycle: "annual", email: "retry@example.test" });
+  const res = await post("billing/guest-checkout", { plan: "max", cycle: "annual", email: "retry@example.test", turnstileToken: "t" });
   assert.equal(res.status, 200);
   assert.equal(calls.order.external_customer_id, existing.id);
   assert.equal(calls.order.metadata.credits, 90000);

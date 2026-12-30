@@ -63,7 +63,7 @@ test('R119-B2 behavioral: guest language survives reload even if dictionary fail
   const boot = () => {
     const window = { dispatchEvent() {}, localStorage };
     const document = {
-      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r133-20261230' },
+      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r134-20261230' },
       documentElement: { setAttribute() {} },
       head: { appendChild(el) { queueMicrotask(() => el.onerror && el.onerror()); } },
       createElement: () => ({ remove() {} }),
@@ -93,7 +93,7 @@ test('R119-B3 boot adoption: stale auto main key + guest choice -> guest wins', 
   const store = new Map([['jevexa_language', 'auto'], ['jevexa_language_guest', 'urdu']]);
   const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
   const window = { dispatchEvent() {}, localStorage };
-  const document = { currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r133-20261230' },
+  const document = { currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r134-20261230' },
     documentElement: { setAttribute() {} }, head: { appendChild(el) { queueMicrotask(() => el.onerror && el.onerror()); } },
     createElement: () => ({ remove() {} }), body: null };
   runInNewContext(i18n, { window, document, localStorage, navigator: { languages: ['en'], language: 'en' },

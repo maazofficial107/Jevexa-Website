@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
-import { PLANS_TRUTH, BOOST_PACKS, PKR_PER_USD, DEFAULT_CHECKOUT_PLAN } from "../studio-truth.mjs";
+import { PLANS_TRUTH, BOOST_PACKS, DEFAULT_CHECKOUT_PLAN, JEVEXA_TRUTH } from "../studio-truth.mjs";
 import { handleAdminTelemetrySummary } from "../telemetry.mjs";
 
 const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const fmt = n => n.toLocaleString("en-US");
 
-test("batch C: prices/credits unchanged, truth carries PKR rate + Lite default", () => {
-  assert.equal(PKR_PER_USD, 280);
+test("batch C: prices/credits unchanged, no static PKR rate (r136 live rates), Lite default", () => {
+  assert.equal("pkrPerUsd" in JEVEXA_TRUTH, false);
   assert.equal(DEFAULT_CHECKOUT_PLAN, "lite");
   const expect = { lite: [5, 48, 1000], pro: [15, 144, 3500], max: [29, 278, 7500], ultra: [49, 470, 15000] };
   for (const [k, [m, a, c]] of Object.entries(expect)) {
@@ -21,18 +21,20 @@ test("batch C: prices/credits unchanged, truth carries PKR rate + Lite default",
     [[500, 750], [1000, 2000], [2500, 5500]]);
 });
 
-test("batch C: cold checkout defaults to Lite, PKR from truth not a literal", () => {
+test("batch C: cold checkout defaults to Lite, conversion via live currency API only", () => {
   const checkout = read("checkout.js");
   assert.match(checkout, /defaultCheckoutPlan/);
   assert.doesNotMatch(checkout, /params\.get\('plan'\) \|\| 'pro'/);
   assert.doesNotMatch(checkout, /price \* 280/);
-  assert.match(checkout, /pkrPerUsd/);
+  assert.doesNotMatch(checkout, /pkrPerUsd/);
+  assert.match(checkout, /window\.JEVEXA_CURRENCY/);
 });
 
-test("batch C: script.js pricing/PKR derive from JEVEXA_TRUTH", () => {
+test("batch C: script.js pricing derives from JEVEXA_TRUTH, currency live only", () => {
   const script = read("script.js");
   assert.match(script, /JEVEXA_TRUTH\?\.plans/);
-  assert.match(script, /JEVEXA_TRUTH\?\.pkrPerUsd/);
+  assert.doesNotMatch(script, /pkrPerUsd/);
+  assert.match(script, /window\.JEVEXA_CURRENCY/);
   assert.doesNotMatch(script, /PKR_REFERENCE_RATE = 280/);
   assert.doesNotMatch(script, /monthlyPrice: 5, annualPrice: 48/);
   assert.doesNotMatch(script, /\(~280 PKR\/USD\)/);
@@ -40,18 +42,22 @@ test("batch C: script.js pricing/PKR derive from JEVEXA_TRUTH", () => {
 
 test("batch C: static pricing fallback in index+pricing matches truth (drift lock)", () => {
   const index = read("index.html"), pricing = read("pricing.html");
+  // r136: static fallback is USD-only (converted figures come from
+  // live rates at runtime); no static PKR estimate may reappear.
+  for (const html of [index, pricing]) {
+    assert.doesNotMatch(html, /~PKR [\d,]+ est\./);
+    assert.doesNotMatch(html, /\(~280 PKR\/USD\)/);
+    assert.match(html, /data-currency-select/);
+    assert.match(html, /data-currency-honesty[^>]*>Prices in USD — charged in USD\./);
+  }
   for (const plan of Object.values(PLANS_TRUTH).filter(p => p.monthlyPrice > 0)) {
-    const pkrMonthly = fmt(Math.round(plan.monthlyPrice * PKR_PER_USD));
-    const pkrAnnual = fmt(Math.round(plan.annualPrice * PKR_PER_USD));
     // index card fallback
-    assert.ok(index.includes(`~PKR ${pkrMonthly} est./mo (~${PKR_PER_USD} PKR/USD)`), `index PKR ${plan.key}`);
     assert.ok(index.includes(`${fmt(plan.monthlyCredits)} credits/month, reset monthly`), `index credits ${plan.key}`);
     assert.ok(index.includes(`Choose ${plan.name} — $${plan.monthlyPrice}/mo`), `index CTA ${plan.key}`);
     // pricing page fallback (amounts + annual-note data attributes)
     assert.ok(pricing.includes(`data-monthly="$${plan.monthlyPrice}" data-annual="$${plan.annualPrice}"`), `pricing amount ${plan.key}`);
-    assert.ok(pricing.includes(`${fmt(plan.monthlyCredits)} credits/mo · $${plan.monthlyPrice} (~PKR ${pkrMonthly} est.)`), `pricing note ${plan.key}`);
-    assert.ok(pricing.includes(`$${plan.annualPrice} billed/yr`), `pricing annual ${plan.key}`);
-    assert.ok(pricing.includes(`(~PKR ${pkrAnnual} est.)`), `pricing annual PKR ${plan.key}`);
+    assert.ok(pricing.includes(`data-monthly="${fmt(plan.monthlyCredits)} credits/mo"`), `pricing note ${plan.key}`);
+    assert.ok(pricing.includes(`Annual: $${plan.annualPrice}/yr billed yearly · ${fmt(plan.monthlyCredits)} credits/month, reset monthly`), `pricing annual ${plan.key}`);
   }
   for (const pack of Object.values(BOOST_PACKS)) {
     assert.ok(index.includes(`<strong>${fmt(pack.credits)}</strong> credits`), `index boost ${pack.name}`);
@@ -102,12 +108,10 @@ test("batch C: CSS budgets do not grow (animation count, bundle, critical)", () 
   const infinite = (styles.match(/infinite/g) || []).length;
   assert.ok(infinite <= 56, `styles.css infinite animations ${infinite} > 56 budget`);
   const bundle = statSync(new URL("../assets/bundle.min.css", import.meta.url)).size;
-  // r132: raised 575000 -> 578500 only after trimming the r132 Light
-  // modal block (grouped declarations, duplicate styles.css copy and
-  // the one added gradient removed: 580201 -> 578018). Headroom was
-  // 1195 bytes; QA-C03/C04 confirmed contrast fixes cannot fit it
-  // without dropping fixes. Ceiling = trimmed size + ~500.
-  assert.ok(bundle <= 578_500, `bundle.min.css ${bundle} > 578500 budget`);
+  // r136: 578500 -> 586000 for currency selector/banner styles
+  // (584101 actual); gzip negligible. Same ceiling in
+  // technical-seo/r98j.
+  assert.ok(bundle <= 586_000, `bundle.min.css ${bundle} > 586000 budget`);
   for (const page of ["index.html", "pricing.html", "checkout.html", "about.html", "contact.html"]) {
     const m = read(page).match(/<style id="critical-css">([\s\S]*?)<\/style>/);
     assert.ok(m && m[1].length <= 16_304, `${page} critical CSS grew`);

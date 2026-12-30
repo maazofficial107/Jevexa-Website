@@ -53,7 +53,7 @@ test("r77: no 'all workspaces unlocked' overclaim; guest limits on homepage card
 test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh", () => {
   const privacy = read("privacy-policy.html");
   assert.match(privacy, /Cloudflare Web Analytics \(Cloudflare Insights\)/);
-  assert.match(privacy, /Last Updated: December 28, 2026/);
+  assert.match(privacy, /Last Updated: December 30, 2026/);
   const kit = read("media-kit.html");
   assert.match(kit, /Muhammad Maaz, Owner &amp; Founder of JEVEXA AI — JEVEXA \(Individual \/ Sole Proprietorship\), Yazman, Punjab, Pakistan/);
   assert.match(kit, /Updated 2026-12-28/);
@@ -96,7 +96,7 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r135-20261230" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r136-20261230" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r73: asset version bumped so immutable cache cannot serve stale r72', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r135-20261230"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r136-20261230"/);
 });
 
 test('r72: credit usage examples disclose system/context tokens honestly', () => {
@@ -64,7 +64,7 @@ test('r72: metered handlers rate-limited per user, health cached', () => {
 
 test('r72: checkout summary due-today and no auto-resume click', () => {
   const c = read('checkout.js');
-  assert.match(c, /Due today: \$/);
+  assert.match(c, /Due today: USD \$/);
   assert.match(c, /your selection is saved\. Review the summary/);
   assert.doesNotMatch(c, /button\.click\(\)/);
 });

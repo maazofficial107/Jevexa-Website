@@ -1277,4 +1277,13 @@
  "Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits": "Muft guest tries khatam (3/3) · Tries 24 ghantay baad reset hongi, ya 100 welcome credits ke liye free sign up karen",
  "Guest preview is limited to 3 free AI Chat tries per 24 hours. The timer starts with the first try.": "Mehmaan preview mein har 24 ghantay mein 3 muft AI Chat tries hain. Timer pehli try se shuru hota hai.",
  "Security check": "Security check (Hifazati jaanch)",
+ "Export All (JSON)": "Sab export karen (JSON)",
+ "Export All (Markdown)": "Sab export karen (Markdown)",
+ "Import JSON": "JSON import karen",
+ "Delete All Memories": "Saari memories delete karen",
+ "Clear Conversation History": "Conversation history saaf karen",
+ "Save new conversations in history": "Nayi conversations history mein save karen",
+ "Download my data": "Mera data download karen",
+ "Delete my chats": "Meri chats delete karen",
+ "Delete my account": "Mera account delete karen",
 };

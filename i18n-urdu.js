@@ -1281,4 +1281,13 @@
  "Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits": "مفت مہمان کوششیں ختم (3/3) · کوششیں 24 گھنٹے بعد بحال ہوں گی، یا 100 خوش آمدیدی کریڈٹ کے لیے مفت سائن اپ کریں",
  "Guest preview is limited to 3 free AI Chat tries per 24 hours. The timer starts with the first try.": "مہمان پیش نظارہ ہر 24 گھنٹے میں 3 مفت AI چیٹ کوششوں تک محدود ہے۔ ٹائمر پہلی کوشش سے شروع ہوتا ہے۔",
  "Security check": "سیکیورٹی جانچ",
+ "Export All (JSON)": "تمام برآمد کریں (JSON)",
+ "Export All (Markdown)": "تمام برآمد کریں (Markdown)",
+ "Import JSON": "JSON درآمد کریں",
+ "Delete All Memories": "تمام یادیں حذف کریں",
+ "Clear Conversation History": "گفتگو کی تاریخ صاف کریں",
+ "Save new conversations in history": "نئی گفتگو تاریخ میں محفوظ کریں",
+ "Download my data": "میرا ڈیٹا ڈاؤن لوڈ کریں",
+ "Delete my chats": "میری چیٹس حذف کریں",
+ "Delete my account": "میرا اکاؤنٹ حذف کریں",
 };

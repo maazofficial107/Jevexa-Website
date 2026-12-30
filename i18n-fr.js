@@ -1277,4 +1277,13 @@
  "Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits": "Essais invité gratuits épuisés (3/3) · Réinitialisation après 24 heures, ou inscription gratuite pour 100 crédits de bienvenue",
  "Guest preview is limited to 3 free AI Chat tries per 24 hours. The timer starts with the first try.": "L'aperçu invité est limité à 3 essais gratuits d'AI Chat par 24 heures. Le minuteur démarre au premier essai.",
  "Security check": "Vérification de sécurité",
+ "Export All (JSON)": "Tout exporter (JSON)",
+ "Export All (Markdown)": "Tout exporter (Markdown)",
+ "Import JSON": "Importer JSON",
+ "Delete All Memories": "Supprimer tous les souvenirs",
+ "Clear Conversation History": "Effacer l'historique des conversations",
+ "Save new conversations in history": "Enregistrer les nouvelles conversations dans l'historique",
+ "Download my data": "Télécharger mes données",
+ "Delete my chats": "Supprimer mes discussions",
+ "Delete my account": "Supprimer mon compte",
 };

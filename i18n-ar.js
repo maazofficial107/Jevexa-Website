@@ -1277,4 +1277,13 @@
  "Free guest tries used (3/3) · Tries reset after 24 hours, or sign up free for 100 welcome credits": "انتهت محاولات الضيف المجانية (3/3) · تُعاد بعد 24 ساعة، أو سجّل مجانًا للحصول على 100 رصيد ترحيبي",
  "Guest preview is limited to 3 free AI Chat tries per 24 hours. The timer starts with the first try.": "معاينة الضيف محدودة بـ 3 محاولات مجانية في AI Chat كل 24 ساعة. يبدأ المؤقّت مع أول محاولة.",
  "Security check": "فحص الأمن",
+ "Export All (JSON)": "تصدير الكل (JSON)",
+ "Export All (Markdown)": "تصدير الكل (Markdown)",
+ "Import JSON": "استيراد JSON",
+ "Delete All Memories": "حذف كل الذكريات",
+ "Clear Conversation History": "مسح سجل المحادثات",
+ "Save new conversations in history": "حفظ المحادثات الجديدة في السجل",
+ "Download my data": "تنزيل بياناتي",
+ "Delete my chats": "حذف محادثاتي",
+ "Delete my account": "حذف حسابي",
 };

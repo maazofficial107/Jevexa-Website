@@ -25,7 +25,7 @@ function bootI18n(store) {
       removeItem: k => { delete store[k]; }
     },
     document: {
-      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r125-20261230' },
+      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r126-20261230' },
       documentElement: { setAttribute() {}, lang: '', dir: '' },
       body: null, head: { appendChild(el) { if (el && el.onerror) queueMicrotask(() => el.onerror()); } },
       createElement: () => ({ setAttribute() {}, style: {} }),
@@ -87,10 +87,10 @@ test('R122-3 boot mirrors non-auto main preference to guest key (stored=displaye
 test('R122-4 auth restore cannot clobber explicit device choice with stale Auto metadata', () => {
   const auth = script.slice(script.indexOf('function applyAuthState'), script.indexOf('// Immediate synchronous UI restoration'));
   assert.match(auth, /getChoiceUpdatedAt/);
-  assert.match(auth, /savedLanguage === 'auto' && localLang !== 'auto'/);
+  assert.match(auth, /legacyLocalNonAuto/); // r126 paired timestamps replace unconditional Auto clause
   assert.match(auth, /Heal stale metadata/);
   const sync = script.slice(script.indexOf('JEVEXA_SYNC_PERSONALIZATION_FROM_ACCOUNT ='), script.indexOf('function openSettingsView'));
-  assert.match(sync, /choiceAt >= remoteAt/);
+  assert.match(sync, /choiceAt > 0 && choiceAt >= remoteAt/);
 });
 
 test('R122-5 chat language select is explicit choice; account sync fires on metadata mismatch', () => {

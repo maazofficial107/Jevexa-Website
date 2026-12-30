@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r141-20261231";
+const ASSET_VERSION = "r142-20261231";
 // Admin MFA enrolment fix ships on its own cache-bust version so the
 // immutable-cached r103 admin-mfa asset can never serve the old code,
 // without touching billing/pricing/credits assets or their versions.

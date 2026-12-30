@@ -17,7 +17,7 @@ import {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
 
-test("migrations README tells the truth: #1-#40 applied", () => {
+test("migrations README tells the truth: #1-#41 applied", () => {
   const readme = read("supabase/migrations/README.md");
   assert.doesNotMatch(readme, /#1–#36 are applied on production/);
   assert.match(readme, /#29[\s\S]{0,160}applied/);

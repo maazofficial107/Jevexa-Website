@@ -4344,3 +4344,20 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
   #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option .chat-option-title{color:#171717!important;-webkit-text-fill-color:#171717!important;opacity:1!important}
   #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option{opacity:1!important}
 }
+
+/* r128 security dialog + cancellation banner contrast (live r127
+   re-check): dialog sits on body outside #chatbotWindow with a dark
+   surface in BOTH themes, but light-theme heading/text variables
+   (--text-heading dark in light) made its heading + status text dark
+   on dark, nearly unreadable. Pin light-on-dark explicitly; failed/
+   cancelled pill + toast pinned readable in light + system-light.
+   Dark theme values unchanged in effect. */
+body #securityCheckDialog,body #jevexaTurnstileDialog{background:#10162b!important;color:#f8fafc!important}
+body #securityCheckDialog h2,body #jevexaTurnstileDialog h2{color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important;opacity:1!important}
+body #securityCheckDialog p,body #jevexaTurnstileDialog p,body #jevexaTurnstileDialog .security-instruction,body #jevexaTurnstileDialog .security-loading{color:#e2e8f0!important;-webkit-text-fill-color:#e2e8f0!important;opacity:1!important}
+body #securityCheckDialog button,body #jevexaTurnstileDialog button{color:#f8fafc!important;border-color:rgba(248,250,252,.45)!important}
+body .toast{background:rgba(15,19,38,.96)!important;color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important}
+#chatbotWindow[data-chat-theme="light"] .chat-send-status-pill.is-failed,#chatbotWindow[data-chat-theme="light"] .chat-message-actions .chat-user-retry-btn{color:#991b1b!important;-webkit-text-fill-color:#991b1b!important;background:rgba(239,68,68,.12)!important;border-color:rgba(220,38,38,.4)!important;opacity:1!important}
+@media(prefers-color-scheme:light){
+  #chatbotWindow[data-chat-theme="system"] .chat-send-status-pill.is-failed,#chatbotWindow[data-chat-theme="system"] .chat-message-actions .chat-user-retry-btn{color:#991b1b!important;-webkit-text-fill-color:#991b1b!important;background:rgba(239,68,68,.12)!important;border-color:rgba(220,38,38,.4)!important;opacity:1!important}
+}

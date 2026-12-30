@@ -322,13 +322,17 @@ test("#7, #8, #10, #11, #12, #20, #21, #22, #23, #24, #25, #27: Copy consistency
   assert.match(securityHtml, /class="security-tech-details"/);
   assert.match(securityHtml, /<summary[^>]*>Technical details \(Authentication &amp; Database Isolation\)<\/summary>/);
 
-  // #22 & #23 PKR estimates & CRM contact tier limits across homepage & pricing
-  assert.equal((indexHtml.match(/data-pkr-estimate/g) || []).length, 4);
+  // #22 & #23 currency honesty (r136: live-rate selector replaces the
+  // static PKR estimate) & CRM contact tier limits across homepage & pricing
+  assert.equal((indexHtml.match(/data-pkr-estimate/g) || []).length, 0);
+  assert.match(indexHtml, /data-currency-honesty[^>]*>Prices in USD — charged in USD\./);
+  assert.match(indexHtml, /data-currency-select/);
+  assert.match(pricingHtml, /data-currency-honesty[^>]*>Prices in USD — charged in USD\./);
   for (const crmText of ["50 CRM contacts", "250 CRM contacts", "1,000 CRM contacts", "5,000 CRM contacts", "25,000 CRM contacts"]) {
     assert.ok(indexHtml.includes(crmText), `Homepage pricing missing ${crmText}`);
     assert.ok(pricingHtml.includes(crmText), `Pricing page missing ${crmText}`);
   }
-  assert.match(fs.readFileSync(path.join(rootDir, "checkout.js"), "utf8"), /~PKR /); // PKR estimate lives in externalised checkout.js (r53)
+  assert.match(fs.readFileSync(path.join(rootDir, "checkout.js"), "utf8"), /charged in USD \$/); // r136 USD-charge disclosure in checkout.js
 
   // #24 Unified footer omits partial redundant <h2>AI Tools</h2> column across all 20 pages
   const rootFiles = fs.readdirSync(rootDir).filter((f) => f.endsWith(".html") && f !== "admin.html");

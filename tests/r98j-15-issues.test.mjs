@@ -189,9 +189,9 @@ test("r98j #4: admin revenue chunks checkout UUIDs 100 per request", async t => 
 // #5 CSS bundle budget after dead-code removal.
 test("r98j #5: bundle.min.css under budget, dead rules gone", () => {
   const size = statSync(new URL("../assets/bundle.min.css", import.meta.url)).size;
-  // r132: 573000 -> 578500 after trimming r132 Light-modal CSS to
-  // 578018 (see batch-c budget note); same ceiling in both tests.
-  assert.ok(size < 578500, `bundle ${size} bytes`);
+  // r136: -> 586000 for currency selector/banner styles (584101
+  // actual); gzip negligible. Same ceiling in technical-seo/batch-c.
+  assert.ok(size < 586000, `bundle ${size} bytes`);
   const bundle = read("assets/bundle.min.css");
   for (const dead of [".status-card{", ".fa-paperclip", ".blob-4{", ".coming-soon-modal{"]) {
     assert.ok(!bundle.includes(dead), `${dead} pruned`);
@@ -275,6 +275,6 @@ test("r98j #15: SSRF guard blocks 6to4/Teredo/NAT64/v4-compatible/site-local", (
 
 // Asset version bump.
 test("r98j: asset version bumped", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r135-20261230"/);
-  assert.ok(read("index.html").includes("r135-20261230"));
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r136-20261230"/);
+  assert.ok(read("index.html").includes("r136-20261230"));
 });

@@ -85,7 +85,10 @@ test("Polar refuses missing auth, kill switch, staging, absent keys, unsupported
     assert.equal((await post("billing/checkout",body,headers,{...env,...changes})).status,503);
   for(const changes of [{plan:"__proto__"},{cycle:"weekly"}])
     assert.equal((await post("billing/checkout",{...body,...changes},headers)).status,400);
-  assert.equal((await post("billing/checkout",body,headers)).status,503);
+  // r136: catalog is cached 60s keyed by env identity; a fresh env
+  // object forces a refetch so the sliced catalog (lite missing) is
+  // what checkout validates against, not the previous test's cache.
+  assert.equal((await post("billing/checkout",body,headers,{...env})).status,503);
   const drift=structuredClone(products);
   drift[0].prices[0].price_amount++;
   drift[1].prices[0].price_currency="eur";

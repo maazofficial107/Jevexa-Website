@@ -175,6 +175,9 @@ test("flexa: public billing plans response carries no Polar product IDs", async 
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input?.url || input);
+    // r136: /api/billing/plans is behind the fail-closed billing_plans
+    // rate limiter; allow it so the plans handler itself is exercised.
+    if (url.includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     if (url.includes("polar.sh")) return Response.json({ items: products });
     throw new Error(`unexpected fetch ${url}`);
   };

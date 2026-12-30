@@ -192,9 +192,9 @@ test("M13: annual fallback is exact whole dollars, never .40 cents", () => {
 test("M14: checkout static HTML pre-selects no plan or cycle", () => {
   const html = read("checkout.html");
   assert.doesNotMatch(html, /checkout-plan-tab active/);
-  assert.doesNotMatch(html, /data-checkout-plan="[a-z]+" aria-selected="true"/);
+  assert.doesNotMatch(html, /data-checkout-plan="[a-z]+" aria-pressed="true"/);
   for (const plan of ["free", "lite", "pro", "max", "ultra"])
-    assert.ok(html.includes(`data-checkout-plan="${plan}" aria-selected="false"`), plan);
+    assert.ok(html.includes(`data-checkout-plan="${plan}" aria-pressed="false"`), plan);
   assert.doesNotMatch(html, /data-checkout-cycle="(monthly|annual)"[^>]*btn-primary|btn-primary[^>]*data-checkout-cycle/);
   // No-JS state stays readable and honest.
   assert.match(html, /<noscript><p[^>]*>JavaScript is required to choose a plan/);

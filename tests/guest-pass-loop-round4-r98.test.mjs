@@ -11,9 +11,9 @@ const turnstile = read('turnstile.js');
 const script = read('script.js');
 
 test('asset version bumped to r98e past immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r135-20261230"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r136-20261230"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r135-20261230/, f);
+    assert.match(read(f), /r136-20261230/, f);
     assert.doesNotMatch(read(f), /r98d-20261227/, f);
   }
 });

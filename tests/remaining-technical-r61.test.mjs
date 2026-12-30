@@ -11,8 +11,8 @@ const workerCode = read("worker.js");
 test("pricing: no stale rounded-from annual values; $278/$470 stand", () => {
   const pricing = read("pricing.html");
   assert.doesNotMatch(pricing, /278\.40|470\.40/);
-  assert.match(pricing, /\$278 billed\/yr/);
-  assert.match(pricing, /\$470 billed\/yr/);
+  assert.match(pricing, /Annual: \$278\/yr billed yearly/);
+  assert.match(pricing, /Annual: \$470\/yr billed yearly/);
   for (const rel of ["index.html", "terms.html", "studio-truth.mjs", "platform-config.mjs"]) {
     assert.doesNotMatch(read(rel), /278\.40|470\.40/, rel);
   }

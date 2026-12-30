@@ -51,7 +51,7 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r134-20261230";
+    return "r135-20261230";
   })();
 
   function normalize(code) {
@@ -157,7 +157,11 @@
       });
       var els = root.querySelectorAll ? root.querySelectorAll("[placeholder],[aria-label],[title]") : [];
       els.forEach(function (el) {
-        if (isSkipped(el)) return;
+        // r135: a textarea's own placeholder/aria-label/title are UI copy,
+        // not user content — the skip list protects its text value, but
+        // self-skip left the composer aria/placeholder English forever.
+        var skipMatch = el.closest ? el.closest(SKIP_SELECTOR) : null;
+        if (skipMatch && !(skipMatch === el && el.tagName === "TEXTAREA")) return;
         var stored = originalAttr.get(el) || {};
         ATTRS.forEach(function (attr) {
           var current = el.getAttribute(attr);

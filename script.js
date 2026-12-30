@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r134-20261230&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r134-20261230&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r135-20261230&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r135-20261230&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -897,7 +897,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r134-20261230';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r135-20261230';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1737,7 +1737,7 @@ function applyJevexaTheme(theme) {
     }
 
     root.setAttribute('data-jevexa-theme', resolvedTheme);
-    localStorage.setItem('jevexaTheme', theme);
+    try { localStorage.setItem('jevexaTheme', theme); } catch (_) { /* theme applies this session */ }
     if (!window.__jevexaSystemThemeBound && typeof window.matchMedia === 'function') {
         window.__jevexaSystemThemeBound = true;
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
@@ -3454,7 +3454,7 @@ function profileEditorHtml(user, { showCancel = false } = {}) {
         </div>
       </div>
       <label>Full name<input id="profileEditName" name="full_name" value="${escapeHtml(getUserName(user))}" minlength="2" maxlength="80" required autocomplete="name"></label>
-      <label>Username<input id="profileEditUsername" name="username" value="${escapeHtml(String(meta.username || ''))}" maxlength="30" autocomplete="username" placeholder="e.g. maaz_07"><small class="settings-muted">Display label shown on your profile. Usernames are unique — if yours is taken, you will be asked to choose another.</small></label>
+      <label>Username<input id="profileEditUsername" name="username" value="${escapeHtml(String(meta.username || ''))}" maxlength="30" autocomplete="username" placeholder="Choose a username"><small class="settings-muted">Display label shown on your profile. Usernames are unique — if yours is taken, you will be asked to choose another.</small></label>
       <label>Bio<textarea id="profileEditBio" name="bio" rows="3" maxlength="160" placeholder="A short line about you…">${escapeHtml(String(meta.bio || ''))}</textarea></label>
       <label>Preferred language<select id="profileEditLanguage" name="language">${langOptions}</select></label>
       <label>Timezone<select id="profileEditTimezone" name="timezone">${tzOptions}</select></label>
@@ -4508,7 +4508,7 @@ function openSettingsView(user) {
     // of silently discarding. Successful saves re-capture the snapshot.
     let settingsFormSnapshot = '';
     const snapshotSettingsForm = () => {
-      const form = content.querySelector('#profileEditForm, #settingsPersonalizationForm, #settingsPasswordForm, #settingsSupportForm');
+      const form = content.querySelector('#profileEditForm, #settingsPersonalizationForm, #settingsPasswordForm, #settingsSupportForm, #settingsDeleteForm');
       if (!form) return '';
       const fields = [...form.querySelectorAll('input, select, textarea')]
         .filter(el => el.type !== 'file')
@@ -4569,7 +4569,9 @@ function openSettingsView(user) {
       const statusNode = content.querySelector('#settingsCreditStatus');
       if (!balanceNode) return;
       balanceNode.textContent = '…';
-      const { data, error } = await readCreditWallet(user.id);
+      let data = null, error = null;
+      try { ({ data, error } = await readCreditWallet(user.id)); }
+      catch (err) { error = err; }
       // S9: on any wallet failure the cached plan must not stay
       // authoritative — plan name becomes Unavailable and actions drop
       // to Refresh + Compare plans (no checkout/portal from cache).
@@ -4657,7 +4659,7 @@ function openSettingsView(user) {
             <div class="settings-info-row"><span>Current plan</span><span class="settings-plan-badge" id="settingsAccountPlan">${escape((() => { const labels = { free: 'Free', lite: 'Lite', starter: 'Lite', pro: 'Pro', max: 'Max', business: 'Max', ultra: 'Ultra' }; try { const cached = window.JEVEXA_CACHED_PLAN_FOR(user.id); return cached ? (labels[cached] || cached) : 'Loading…'; } catch (_) { return 'Loading…'; } })())}</span></div>
             <div class="settings-info-row"><span>Member since</span><strong>${escape(user.created_at ? window.JEVEXA_TIME.formatDate(user.created_at) : '—')}</strong></div>
             ${action('Log out of this device','logout',true)}`)}`;
-        supabaseClient?.auth?.getSession?.().then(({ data }) => {
+        Promise.resolve().then(() => supabaseClient?.auth?.getSession?.()).then(result => { const data = result?.data;
           const node = content.querySelector('#settingsSessionStatus');
           if (node) node.textContent = data?.session ? 'Active session' : 'Session expired — sign in again';
         }).catch(() => {
@@ -4679,7 +4681,6 @@ function openSettingsView(user) {
         // plan is never overwritten with a defaulted Free.
         readCreditWallet(user.id).then(result => {
           const node = content.querySelector('#settingsAccountPlan');
-          if (!node) return;
           let cachedPlan = null;
           try { cachedPlan = window.JEVEXA_CACHED_PLAN_FOR(user.id); } catch (_) {}
           const resolved = window.JEVEXA_RESOLVE_PROFILE_PLAN({
@@ -4687,7 +4688,7 @@ function openSettingsView(user) {
             profileResult: null,
             cachedPlan
           });
-          node.textContent = resolved.label;
+          if (node) node.textContent = resolved.label;
           const navPlan = panel.querySelector('#settingsNavPlan');
           if (navPlan) {
             navPlan.textContent = resolved.state === 'resolved'
@@ -4765,6 +4766,7 @@ function openSettingsView(user) {
         const openChatModalBtn = content.querySelector('#openChatbotSettingsModalBtn');
         if (openChatModalBtn) {
           window.JEVEXA_SAFE_INTERACTION.bind(openChatModalBtn, 'click', async () => {
+            if (!(await confirmDiscardSettingsEdits())) return;
             try {
               const loaded = await window.JEVEXA_LOAD_CHAT_ASSETS();
               if (!loaded || typeof window.openExactServiceWorkspace !== 'function') throw new Error('chat unavailable');
@@ -4900,7 +4902,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r134-20261230</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r135-20261230</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -5227,7 +5229,7 @@ function openSettingsView(user) {
       const prefName = target.dataset.notifyPref;
       const prefValue = target.checked;
       target.disabled = true;
-      window.__jevexaNotifyWriteChain = (window.__jevexaNotifyWriteChain || Promise.resolve()).then(async () => {
+      window.__jevexaNotifyWriteChain = (window.__jevexaNotifyWriteChain || Promise.resolve()).catch(() => {}).then(async () => {
         if (currentUser?.id !== user.id) return;
         const accountPrefs = (currentUser?.user_metadata?.notification_prefs || {});
         const prefs = {};
@@ -5252,7 +5254,7 @@ function openSettingsView(user) {
           target.disabled = false;
         }
       });
-      await window.__jevexaNotifyWriteChain;
+      try { await window.__jevexaNotifyWriteChain; } catch (_) { target.disabled = false; }
     });
 
     // B8: each entry names its exact target card heading, so the jump
@@ -5269,6 +5271,7 @@ function openSettingsView(user) {
       ['Connected account and sign-in method','security','google email provider verified login','Connected account'],
       ['Sessions and sign out all devices','security','logout devices session','Sessions'],
       ['Email notifications','notifications','product updates tips weekly summary credit alerts email','Email notifications'],
+      ['Security alerts and billing receipts','notifications','always on security alerts billing receipts','Always on'],
       ['Theme','appearance','dark light system color','Color theme'],
       ['Reduce motion, compact layout and confirmations','appearance','reduce motion compact confirmations display animation','Display'],
       ['Font size and high contrast','appearance','accessibility text size contrast','Accessibility'],
@@ -5293,7 +5296,7 @@ function openSettingsView(user) {
     const normalizeSearch = value => String(value || '').toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const closeSearchResults = () => {
-      if (searchResults) searchResults.hidden = true;
+      if (searchResults) { searchResults.hidden = true; searchResults.innerHTML = ''; }
       searchActiveIndex = -1;
       searchInput?.setAttribute('aria-expanded', 'false');
       searchInput?.removeAttribute('aria-activedescendant');
@@ -5316,7 +5319,7 @@ function openSettingsView(user) {
       if (searchInput) searchInput.value = '';
       const cardEl = content.querySelector(`[data-settings-card="${CSS.escape(cardHeading)}"]`)
         || content.querySelector('.settings-section');
-      cardEl?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      cardEl?.scrollIntoView({ block: 'start', behavior: (document.documentElement.classList.contains('jevexa-reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth' });
       if (cardEl) {
         cardEl.classList.add('settings-highlight');
         setTimeout(() => cardEl.classList.remove('settings-highlight'), 1800);
@@ -5335,7 +5338,7 @@ function openSettingsView(user) {
       }).slice(0, 7);
       searchResults.innerHTML = matches.length
         ? matches.map(([label, section, , cardHeading], i) =>
-            `<button type="button" role="option" tabindex="-1" id="settingsSearchOpt-${i}" aria-selected="false" data-search-section="${section}" data-search-label="${escape(label)}" data-search-card="${escape(cardHeading)}">${escape(label)}<small>${escape(titlesSafe(section))}</small></button>`).join('')
+            `<button type="button" role="option" tabindex="-1" id="settingsSearchOpt-${i}" aria-selected="false" data-search-section="${section}" data-search-label="${escape(label)}" data-search-card="${escape(cardHeading)}"><span class="settings-search-main">${escape(label)}</span><small>${escape(titlesSafe(section))}</small></button>`).join('')
         : '<p class="settings-search-empty">No settings found.</p>';
       searchResults.hidden = false;
       searchInput.setAttribute('aria-expanded', 'true');
@@ -5356,12 +5359,16 @@ function openSettingsView(user) {
       const idx = options.indexOf(btn);
       if (idx >= 0 && idx !== searchActiveIndex) setSearchActive(idx);
     });
+    panel.addEventListener('pointerdown', event => {
+      if (searchResults && !searchResults.hidden
+        && !event.target.closest?.('.settings-search, #settingsSearchResults')) closeSearchResults();
+    });
     searchInput?.addEventListener('keydown', event => {
       const options = [...(searchResults?.querySelectorAll('[data-search-section]') || [])];
-      if (event.key === 'ArrowDown' && options.length) {
+      if (event.key === 'ArrowDown' && options.length && !searchResults.hidden) {
         event.preventDefault();
         setSearchActive(searchActiveIndex + 1);
-      } else if (event.key === 'ArrowUp' && options.length) {
+      } else if (event.key === 'ArrowUp' && options.length && !searchResults.hidden) {
         event.preventDefault();
         setSearchActive(searchActiveIndex - 1);
       } else if (event.key === 'Home' && options.length && !searchResults.hidden) {
@@ -5370,18 +5377,19 @@ function openSettingsView(user) {
       } else if (event.key === 'End' && options.length && !searchResults.hidden) {
         event.preventDefault();
         setSearchActive(options.length - 1);
-      } else if (event.key === 'Enter') {
+      } else if (event.key === 'Enter' && !searchResults.hidden && options.length) {
         event.preventDefault();
         const target = options[searchActiveIndex] || options[0];
         target?.click();
       } else if (event.key === 'Escape') {
-        if (searchResults && !searchResults.hidden) {
-          event.stopPropagation();
-          closeSearchResults();
-        } else if (searchInput.value) {
+        // r135: match chat Settings — first Escape clears the query and
+        // restores the full section list; empty query lets Escape close.
+        if (searchInput.value) {
           event.stopPropagation();
           searchInput.value = '';
           closeSearchResults();
+          if (searchResults) searchResults.innerHTML = '';
+          searchInput.focus({ preventScroll: true });
         }
       }
     });
@@ -7980,6 +7988,8 @@ const JEVEXA_PLANS = {
       .jvp-edit-form input:disabled{opacity:.6}
       #settingsPanel.flagship-settings .jvp-edit-form label{grid-template-columns:190px minmax(0,1fr);align-items:center;column-gap:20px}
       #settingsPanel.flagship-settings .jvp-edit-form label:has(textarea){align-items:start}
+      /* r135: field hint (username) belongs under the input, not in the 190px label column where it wrapped into a narrow tower. */
+      #settingsPanel.flagship-settings .jvp-edit-form label>small{grid-column:2;margin-top:-2px}
       .jvp-dp-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
       .jvp-avatar-lg{width:84px;height:84px;font-size:28px}
       .jvp-dp-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1;min-width:200px}
@@ -7997,6 +8007,7 @@ const JEVEXA_PLANS = {
       html.jevexa-compact .tool-launcher-card,html.jevexa-compact .price-card{padding:18px}
       @media (max-width:700px){
         #settingsPanel.flagship-settings .jvp-edit-form label{grid-template-columns:1fr;row-gap:7px}
+        #settingsPanel.flagship-settings .jvp-edit-form label>small{grid-column:1}
         .jvp-edit-form input:not([type=file]),.jvp-edit-form select{height:44px;font-size:16px}
         .jvp-edit-form textarea{font-size:16px}
         .jvp-avatar-lg{width:72px;height:72px}
@@ -8060,6 +8071,9 @@ const JEVEXA_PLANS = {
       #settingsPanel.flagship-settings .settings-search-results button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:#ECECEC;font:inherit;font-size:13px;font-weight:550;text-align:left;cursor:pointer}
       #settingsPanel.flagship-settings .settings-search-results button:hover,#settingsPanel.flagship-settings .settings-search-results button.settings-search-active{background:rgba(99,102,241,.16)}
       #settingsPanel.flagship-settings .settings-search-results small{color:#A3A3A3;font-size:11.5px;white-space:nowrap}
+      #settingsPanel.flagship-settings .settings-search-main{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      #settingsPanel.flagship-settings main{scroll-padding-bottom:24px}
+      #settingsPanel.flagship-settings #settingsContent{padding-bottom:32px}
       #settingsPanel.flagship-settings .settings-search-empty{margin:4px 8px;font-size:13px;color:#A3A3A3}
       #settingsPanel.flagship-settings .settings-section.settings-highlight{border-radius:12px;box-shadow:0 0 0 2px rgba(99,102,241,.55);transition:box-shadow .3s ease}
       #settingsPanel.flagship-settings .settings-select-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.08)}
@@ -8081,6 +8095,17 @@ const JEVEXA_PLANS = {
       html[data-jevexa-theme="light"] .jvp-crop-card{background:#FFFFFF;color:#171717}
       html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search input{background:#FFFFFF;border-color:rgba(0,0,0,.16);color:#171717}
       html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search-results button{color:#171717}
+      /* r135 Light contrast repair: dark !important input backgrounds beat
+         the Light overrides, leaving typed text dark-on-dark; several
+         values/labels had no Light colour at all (near-white on white). */
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings input:not([type=checkbox]),html[data-jevexa-theme="light"] #settingsPanel.flagship-settings textarea,html[data-jevexa-theme="light"] .jvp-edit-form input:not([type=file]),html[data-jevexa-theme="light"] .jvp-edit-form textarea{background:#FFFFFF!important;color:#171717!important}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search input{background:#FFFFFF!important;color:#171717!important}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .jv-wallet-card p strong,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-transaction strong,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-transaction b{color:#171717}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-nav-user small,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-close,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-toggle-row small,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-choice,html[data-jevexa-theme="light"] .jvp-dp-hint,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search-results small,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-search-empty,html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-select-row small{color:#595959}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-choice.active{color:#171717}
+      html[data-jevexa-theme="light"] .jvp-edit-error,html[data-jevexa-theme="light"] .jvp-crop-card .jvp-edit-error{color:#B91C1C}
+      html[data-jevexa-theme="light"] #settingsPanel.flagship-settings .settings-danger-btn{color:#B91C1C;border-color:rgba(185,28,28,.5)}
+      html[data-jevexa-theme="light"] .jvp-dp-menu button.is-danger{color:#B91C1C}
       @media (max-width:700px){
         #settingsPanel.flagship-settings .settings-search{margin:0 2px 10px}
         #settingsPanel.flagship-settings .settings-search input{height:40px;font-size:16px}
@@ -8306,14 +8331,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r134-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r134-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r134-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r134-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r134-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r134-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r134-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r134-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

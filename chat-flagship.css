@@ -4296,3 +4296,39 @@ body:has(#chatbotWindow.open) .toast{bottom:calc(118px + env(safe-area-inset-bot
 #chatbotWindow .chat-composer-dock{box-shadow:none!important}
 #chatbotWindow .chat-input-area{box-shadow:none!important}
 #chatbotWindow #chatThinkingTrigger{font-size:13px;color:#a8a8a8}
+/* r126 light-theme menu contrast (live r124 re-check): the dark menu
+   layers pin option titles to #f2f2f2 and + menu rows to #ececec with
+   two-ID specificity, beating the earlier light-theme title rule, so
+   model names / Thinking titles / Web Search title rendered near-white
+   on the white light menu. Final light overrides at matching-or-higher
+   specificity; dark theme untouched. */
+#chatbotWindow[data-chat-theme="light"] #chatTierOptions .chat-option-title,
+#chatbotWindow[data-chat-theme="light"] #chatThinkingOptions .chat-option-title,
+#chatbotWindow[data-chat-theme="light"] #chatThinkingOptions .chat-select-option[data-group="tier"] .chat-option-title{color:#171717!important}
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option{color:#171717!important}
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-option-sub{color:#5d5d5d!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton){color:#171717!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton):hover{background:rgba(0,0,0,.05)!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton):focus-visible{background:rgba(0,0,0,.07)!important;outline-color:rgba(0,0,0,.25)!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu .chat-web-search-label{color:#171717!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu .chat-web-search-sub{color:#5d5d5d!important}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu .jv-composer-icon{color:#5d5d5d}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu .chat-web-search-pill{color:#5d5d5d!important}
+@media(prefers-color-scheme:light){
+  #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions,#chatPlusMenu){background:#fff!important;color:#171717!important;border:1px solid rgba(0,0,0,.1)!important}
+  #chatbotWindow[data-chat-theme="system"] #chatTierOptions .chat-option-title,
+  #chatbotWindow[data-chat-theme="system"] #chatThinkingOptions .chat-option-title,
+  #chatbotWindow[data-chat-theme="system"] #chatThinkingOptions .chat-select-option[data-group="tier"] .chat-option-title{color:#171717!important}
+  #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option{color:#171717!important}
+  #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-option-sub{color:#5d5d5d!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-plus-menu :is(#chatAttachButton,#chatWebSearchBtn,#chatToolButton){color:#171717!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-plus-menu .chat-web-search-label{color:#171717!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-plus-menu .chat-web-search-sub{color:#5d5d5d!important}
+}
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option:hover{background:#f0f0f0!important;color:#171717!important}
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option[aria-selected="true"]{background:#ececec!important;color:#171717!important}
+#chatbotWindow[data-chat-theme="light"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option.is-locked{color:#5d5d5d!important}
+@media(prefers-color-scheme:light){
+  #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option:hover{background:#f0f0f0!important;color:#171717!important}
+  #chatbotWindow[data-chat-theme="system"] :is(#chatTierOptions,#chatThinkingOptions) .chat-select-option[aria-selected="true"]{background:#ececec!important;color:#171717!important}
+}

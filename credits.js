@@ -765,8 +765,12 @@
                 avatarEl.textContent = 'G';
                 avatarEl.classList.remove('is-signed-in');
             }
-            if (nameEl) nameEl.textContent = 'Guest Preview';
-            if (planEl) planEl.textContent = 'Free preview';
+            // r126: localize through the dictionary directly; setting
+            // the English source after i18n rendered left "Guest
+            // Preview" English under Urdu/Arabic.
+            const tr = (s) => window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(s) : s;
+            if (nameEl) nameEl.textContent = tr('Guest Preview');
+            if (planEl) planEl.textContent = tr('Free preview');
             if (actionBtn) {
                 actionBtn.setAttribute('aria-label', 'Sign in to account');
                 actionBtn.title = 'Sign in';
@@ -3935,9 +3939,20 @@
             // even when the value equals the in-memory one (stale-uid /
             // account-metadata states can make prevLang lie). Record it
             // timestamped + device-mirrored so reload cannot revert it.
-            if (chatCustomSettings.language !== prevLang || sourceEl?.id === 'chatLanguageSelect') {
+            // r126: Done/live-save also heals stored≠displayed
+            // divergence. If the select already shows Auto while the
+            // device keys still hold Roman Urdu, no change event ever
+            // fires for the language select, so the divergence (and
+            // the Roman Urdu site copy) survived every Done press.
+            if (chatCustomSettings.language !== prevLang || sourceEl?.id === 'chatLanguageSelect'
+                || storedLanguageChoice() !== chatCustomSettings.language) {
                 const activeSess = chatSessions.find(item => item.id === activeChatId);
                 if (activeSess) delete activeSess.languageOverride;
+                // r126: language-only timestamp so applyAuthState can
+                // pair value+time (shared personalization timestamp is
+                // bumped by tone/about saves and must not speak for
+                // language).
+                chatCustomSettings._languageUpdatedAt = Date.now();
                 persistLanguageChoice(chatCustomSettings.language);
             }
             chatCustomSettings.tone = document.getElementById('chatToneSelect')?.value || 'default';
@@ -4259,9 +4274,13 @@
         });
 
         bindSafe(saveBtn, 'click', () => {
+            // r126: stored≠displayed language divergence healed by this
+            // Done counts as a change for the honest saved toast.
+            const langDiverged = storedLanguageChoice()
+                !== (document.getElementById('chatLanguageSelect')?.value || 'auto');
             const saved = syncSettingsFromInputs();
-            const changed = settingsSnapshotOnOpen !== null
-                && JSON.stringify(chatCustomSettings) !== JSON.stringify(JSON.parse(settingsSnapshotOnOpen).settings || {});
+            const changed = langDiverged || (settingsSnapshotOnOpen !== null
+                && JSON.stringify(chatCustomSettings) !== JSON.stringify(JSON.parse(settingsSnapshotOnOpen).settings || {}));
             settingsSnapshotOnOpen = null;
             if (changed) {
                 if (saved) {
@@ -8476,7 +8495,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r125-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r126-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

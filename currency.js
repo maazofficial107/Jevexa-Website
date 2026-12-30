@@ -750,8 +750,9 @@
         initialised = true;
         containers = Array.prototype.slice.call(document.querySelectorAll('[data-currency-converter]'));
         var selectors = document.querySelectorAll('[data-currency-select]');
-        // Selector/converter markup ships hidden so no-JS and slow-network
-        // visitors never see an empty control; JS reveals it on init.
+        // r147: selector/converter markup ships visible with USD prefilled
+        // so its space is reserved from first paint (no layout push when
+        // JS fills the full option list); unhide stays as a safe no-op.
         containers.forEach(function (box) { box.hidden = false; });
         selectors.forEach(function (sel) {
             var wrap = sel.closest ? sel.closest('.currency-selector') : null;

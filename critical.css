@@ -13,8 +13,6 @@ a{text-decoration:none;color:inherit}ul{list-style:none}img{max-width:100%}butto
 .mesh-blob{position:absolute;border-radius:50%;filter:blur(40px);opacity:.22}
 .blob-1{width:600px;height:600px;background:#8b5cf6;top:-10%;left:-10%}.blob-2{width:500px;height:500px;background:#22d3ee;top:40%;right:-15%}.blob-3{width:400px;height:400px;background:#6A5AF9;bottom:-10%;left:30%}
 #particles-canvas{position:fixed;inset:0;z-index:-1;pointer-events:none}
-#preloader{position:fixed;inset:0;z-index:100000;background:transparent;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;pointer-events:none}
-#preloader.hidden{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
 .glass{background:var(--surface);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--border);border-radius:var(--radius)}
 .gradient-text,.text-gradient{background:var(--gradient-text);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .btn{display:inline-flex;align-items:center;gap:10px;padding:14px 28px;border-radius:14px;font-weight:600;font-size:15px;cursor:pointer;border:none;position:relative;overflow:hidden;text-decoration:none}

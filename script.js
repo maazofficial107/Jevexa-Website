@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r135-20261230&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r135-20261230&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r136-20261230&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r136-20261230&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -897,7 +897,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r135-20261230';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r136-20261230';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -4902,7 +4902,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r135-20261230</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r136-20261230</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -6494,12 +6494,9 @@ const formatPackagePrice = (value, showCents = false) => {
     return packagePriceFormatters[1].format(num);
 };
 
-const PKR_REFERENCE_RATE = Number(window.JEVEXA_TRUTH?.pkrPerUsd) || 0;
-
-function formatPkrEstimate(usdAmount) {
-    const val = Math.round(Number(usdAmount || 0) * PKR_REFERENCE_RATE);
-    return `~PKR ${val.toLocaleString('en-US')} est.`;
-}
+// r136: converted prices come only from live rates via currency.js
+// (window.JEVEXA_CURRENCY). No static PKR/USD estimate rate anywhere;
+// without a live rate the exact USD price stays on screen.
 
 function initializePackagePricing() {
     Object.entries(PRICING_CONFIG.plans).forEach(([planName, plan]) => {
@@ -6509,7 +6506,6 @@ function initializePackagePricing() {
         const period = card?.querySelector('[data-plan-period]');
         const original = card?.querySelector('[data-original-monthly]');
         const annualNote = card?.querySelector('[data-annual-price]');
-        const pkrNote = card?.querySelector('[data-pkr-estimate]');
         if (!amount || !period) {
             console.error(`Pricing card markup is incomplete for "${planName}".`);
             return;
@@ -6520,14 +6516,11 @@ function initializePackagePricing() {
         amount.dataset.monthly = String(plan.monthlyPrice);
         amount.dataset.yearly = String(plan.annualEligible ? annualTotal : plan.monthlyPrice);
         amount.dataset.annualEligible = String(plan.annualEligible);
-        amount.textContent = formatPackagePrice(plan.monthlyPrice);
+        amount.dataset.priceUsdMonthly = String(plan.monthlyPrice);
+        amount.dataset.priceUsdAnnual = String(plan.annualEligible ? annualTotal : plan.monthlyPrice);
+        amount.textContent = `$${formatPackagePrice(plan.monthlyPrice)}`;
         period.dataset.monthlyLabel = plan.annualEligible ? 'per month' : 'per plan';
         period.dataset.yearlyLabel = plan.annualEligible ? 'per year, billed yearly' : 'per plan';
-        if (pkrNote && plan.monthlyPrice > 0 && PKR_REFERENCE_RATE > 0) {
-            pkrNote.dataset.monthlyPkr = `${formatPkrEstimate(plan.monthlyPrice)}/mo (~${PKR_REFERENCE_RATE} PKR/USD)`;
-            pkrNote.dataset.yearlyPkr = `${formatPkrEstimate(annualTotal)} billed annually (~${PKR_REFERENCE_RATE} PKR/USD)`;
-            pkrNote.textContent = pkrNote.dataset.monthlyPkr;
-        }
         const creditsEl = card.querySelector('[data-plan-credits]');
         if (creditsEl && Number.isFinite(plan.monthlyCredits)) {
             creditsEl.textContent = `${plan.monthlyCredits.toLocaleString('en-US')} credits/month, reset monthly (${(plan.monthlyCredits * 12).toLocaleString('en-US')} over a year)`;
@@ -6544,9 +6537,7 @@ function initializePackagePricing() {
         }
         original.textContent = `$${formatPackagePrice(plan.monthlyPrice)} / mo`;
         original.hidden = true;
-        annualNote.textContent = PKR_REFERENCE_RATE > 0
-            ? `≈ $${formatPackagePrice(annualEquivalent, true)}/mo equivalent · ${formatPkrEstimate(annualTotal)} billed yearly`
-            : `≈ $${formatPackagePrice(annualEquivalent, true)}/mo equivalent billed yearly`;
+        annualNote.textContent = `≈ $${formatPackagePrice(annualEquivalent, true)}/mo equivalent billed yearly`;
         annualNote.hidden = true;
         const badge20 = card.querySelector('[data-badge-20-off]');
         if (badge20) badge20.hidden = true;
@@ -6561,6 +6552,7 @@ function initializePackagePricing() {
         const pack = packs[link.dataset.boost];
         if (!pack) return;
         const price = pack.cents / 100;
+        link.dataset.priceUsd = String(price);
         link.textContent = `$${formatPackagePrice(price)} · Buy once`;
         link.setAttribute('aria-label', `Buy ${pack.name} for $${formatPackagePrice(price)} one-time`);
         const creditsEl = link.closest('.boost-card')?.querySelector('p strong');
@@ -6620,11 +6612,6 @@ function syncPricingDisplay() {
         const original = card.querySelector('[data-original-monthly]');
         const annualNote = card.querySelector('[data-annual-price]');
         const badge20 = card.querySelector('[data-badge-20-off]');
-        const pkrNote = card.querySelector('[data-pkr-estimate]');
-        if (pkrNote) {
-            const nextPkr = yearly ? pkrNote.dataset.yearlyPkr : pkrNote.dataset.monthlyPkr;
-            if (nextPkr) pkrNote.textContent = nextPkr;
-        }
         if (!plan || !original || !annualNote) return;
         const showAnnual = yearly && Boolean(plan.annualEligible);
         original.hidden = !showAnnual;
@@ -6639,6 +6626,12 @@ function syncPricingDisplay() {
         el.textContent = yearly ? el.dataset.yearlyLabel : el.dataset.monthlyLabel;
     });
 
+    if (window.JEVEXA_CURRENCY?.refreshPrices) {
+        // Converted headline is rendered from the USD base by currency.js;
+        // the numeric count animation would overwrite it with a USD figure.
+        window.JEVEXA_CURRENCY.refreshPrices();
+        return;
+    }
     document.querySelectorAll('.price-card .amount[data-monthly][data-yearly]').forEach(el => {
         const previousFrame = priceAnimationFrames.get(el);
         if (previousFrame !== undefined) cancelAnimationFrame(previousFrame);
@@ -6713,6 +6706,7 @@ if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
         initializePackagePricing();
         syncPricingDisplay();
+        window.JEVEXA_CURRENCY?.refreshPrices?.();
     }, { once: true });
 } else {
     initializePackagePricing();
@@ -8331,14 +8325,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r135-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r136-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r136-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r136-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r136-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r136-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r136-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r136-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r136-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

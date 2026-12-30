@@ -1,5 +1,6 @@
 import { BOOST_PACKS, PLANS_TRUTH, SITE_URL } from "./studio-truth.mjs";
 import { recordServerTelemetryEvent } from "./telemetry.mjs";
+import { isSupportedCurrency, isPaymentSupportedCurrency } from "./currency.mjs";
 
 const VERSION = "2026-10";
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -260,8 +261,34 @@ export function validatePaidOrderAmounts(order, listCents) {
   return { listCents, discountCents: discount, paidCents: paid, taxCents: tax, totalCents: total };
 }
 
-// Only a unique active, fixed-price USD subscription may back each offer.
-// Pin by ID so similarly named products cannot be sold by accident.
+// Active fixed catalog prices as { currency(lower): minorAmount }, or null
+// when the product carries anything we cannot price exactly: a non-fixed
+// active price, a duplicate currency, a non-integer/non-positive amount,
+// or a currency Polar cannot present (KWD / outside the display set).
+// Multi-currency catalogs (r136) are expected: USD stays mandatory and
+// exact; extra currencies only become chargeable when present here.
+export function catalogPrices(product) {
+  const prices = product?.prices?.filter(price => !price.is_archived) || [];
+  if (!prices.length) return null;
+  const out = {};
+  for (const price of prices) {
+    const currency = String(price.price_currency || "").toLowerCase();
+    // M1 (r136 audit): a non-chargeable extra price (unsupported currency,
+    // non-fixed, bad amount) must never make the product unbuyable in USD;
+    // ignore it. Duplicate chargeable currency is ambiguous -> disqualify.
+    if (price.amount_type !== "fixed" || !isPaymentSupportedCurrency(currency)
+      || !Number.isInteger(price.price_amount) || price.price_amount <= 0) continue;
+    if (Object.hasOwn(out, currency)) return null;
+    out[currency] = price.price_amount;
+  }
+  if (!Object.keys(out).length) return null;
+  return out;
+}
+
+// Only a unique pinned subscription with an exact fixed USD price may
+// back each offer. Pin by ID so similarly named products cannot be sold
+// by accident. Extra active fixed prices in payment-supported currencies
+// ride along in `prices` for exact-currency checkout (r136).
 export function matchProducts(products, pins = {}) {
   const offers = {};
   for (const plan of plans) {
@@ -269,15 +296,14 @@ export function matchProducts(products, pins = {}) {
       const key = plan.key + "_" + cycle;
       const cents = Math.round(plan[cycle + "Price"] * 100);
       const matches = products.filter(p => {
-        const prices = p.prices?.filter(price => !price.is_archived) || [];
+        const prices = catalogPrices(p);
         return p.id === pins[key]
           && UUID.test(p.id) && !p.is_archived && p.is_recurring
           && p.recurring_interval === (cycle === "annual" ? "year" : "month")
-          && p.recurring_interval_count === 1 && prices.length === 1
-          && prices[0].amount_type === "fixed" && prices[0].price_currency === "usd"
-          && prices[0].price_amount === cents;
+          && p.recurring_interval_count === 1 && prices?.usd === cents;
       });
-      if (matches.length === 1) offers[key] = { product_id: matches[0].id, cents };
+      if (matches.length === 1)
+        offers[key] = { product_id: matches[0].id, cents, prices: catalogPrices(matches[0]) };
     }
   }
   if (new Set(Object.values(offers).map(o => o.product_id)).size !== Object.keys(offers).length)
@@ -287,17 +313,20 @@ export function matchProducts(products, pins = {}) {
 
 // Fail-closed verification that a Polar product IS the named Boost pack:
 // UUID id, exact product name, one-time (non-recurring), not archived, and
-// exactly one active fixed USD price at the pack's exact cents. Used for
-// both the env-pin checkout path (a pin pointing at a different one-time
-// product with the same price must never sell it) and catalog matching.
+// an active fixed USD price at the pack's exact cents. Extra fixed prices
+// in other currencies do not disqualify the pack, but they are never
+// charged: the DB check constraint on polar_boost_checkouts pins
+// (pack,cents,credits) to the USD amounts and there is no currency
+// column, so Boost stays USD + estimate disclosure until a migration
+// (BLOCKED, r136). Used for both the env-pin checkout path (a pin
+// pointing at a different one-time product with the same price must
+// never sell it) and catalog matching.
 export function verifyBoostProduct(product, pack) {
   const spec = BOOST_PACKS[pack];
   if (!spec || !product || !UUID.test(product.id || "")) return false;
-  const prices = product.prices?.filter(price => !price.is_archived) || [];
   return !product.is_archived && product.is_recurring === false
     && typeof product.name === "string" && product.name.trim() === spec.name
-    && prices.length === 1 && prices[0].amount_type === "fixed"
-    && prices[0].price_currency === "usd" && prices[0].price_amount === spec.cents;
+    && catalogPrices(product)?.usd === spec.cents;
 }
 
 // Exact catalog candidates for one Boost pack: verifyBoostProduct plus
@@ -434,23 +463,62 @@ export function normalizeEvent(event, id, env) {
     attempt: meta.jevexa_attempt, subscription_id: sub?.id, status: checkout ? d.status : sub.status,
     cancel_at_end: sub?.cancel_at_period_end === true, ended_at: sub?.ended_at
   };
+  // Charge currency (r136): USD path is unchanged and exact. A non-USD
+  // subscription/order is only grantable in a Polar presentment currency
+  // on a pinned product; anything else (incl. KWD) is rejected so the
+  // webhook alerts instead of granting on an unvalidated amount. The DB
+  // has no currency column yet: `cents` carries the list minor amount in
+  // the charge currency and must match the prepare snapshot exactly.
+  const subCurrency = typeof sub?.currency === "string" ? sub.currency.toLowerCase() : null;
+  const orderCurrency = order && typeof d.currency === "string" ? d.currency.toLowerCase() : null;
+  const eventCurrency = order ? orderCurrency : subCurrency;
+  if (eventCurrency && !isPaymentSupportedCurrency(eventCurrency)) return null;
+  if (eventCurrency && eventCurrency !== "usd" && !offer) return null;
   if (offer) {
     // Current-plan snapshot for the RPC: on a portal plan change this is the
     // NEW plan, so the RPC can move the checkout snapshot, plan field and
     // monthly allowance to it. event_id (plus dedupe_key) makes a duplicate
     // delivery a no-op in the RPC instead of a second grant.
+    // Non-USD list amount: the subscription's own recurring amount (the
+    // catalog price in that currency; discounted subs carry the
+    // discounted amount, so a discounted non-USD plan change can still
+    // mismatch the renewal subtotal and strand for operator review —
+    // never a wrong grant). subscription.updated without a usable
+    // non-USD amount is rejected rather than snapshotting USD cents.
+    let listCents = offer.cents;
+    if (eventCurrency && eventCurrency !== "usd" && order
+        && Number.isInteger(d.subtotal_amount) && d.subtotal_amount > 0)
+      listCents = d.subtotal_amount;
+    if (eventCurrency && eventCurrency !== "usd" && !order) {
+      if (!Number.isInteger(sub?.amount) || sub.amount <= 0) {
+        if (type === "subscription.updated") return null;
+      } else listCents = sub.amount;
+    }
     Object.assign(out, {
       plan_id: offer.plan, billing_interval: offer.cycle, interval: offer.interval,
-      monthly_credits: offer.monthlyCredits, credits: offer.credits, list_cents: offer.cents
+      monthly_credits: offer.monthlyCredits, credits: offer.credits, list_cents: listCents,
+      ...(eventCurrency ? { currency: eventCurrency } : {})
     });
     const pending = offerForProduct(env, sub?.pending_update?.product_id);
-    if (pending && pending.key !== offer.key)
+    if (pending && pending.key !== offer.key) {
+      let pendingCents = pending.cents;
+      if (eventCurrency && eventCurrency !== "usd") {
+        const pendingAmount = sub.pending_update?.amount;
+        // Unknown non-USD pending amount: reject (alert) instead of
+        // letting the RPC apply the change immediately or snapshot USD.
+        if (!Number.isInteger(pendingAmount) || pendingAmount <= 0) return null;
+        pendingCents = pendingAmount;
+      }
       Object.assign(out, {
         pending_plan_id: pending.plan, pending_billing_interval: pending.cycle,
         pending_product_id: sub.pending_update.product_id,
         pending_monthly_credits: pending.monthlyCredits,
-        pending_list_cents: pending.cents
+        pending_list_cents: pendingCents
       });
+    }
+  } else if (checkout && typeof d.currency === "string"
+      && isPaymentSupportedCurrency(d.currency)) {
+    out.currency = d.currency.toLowerCase();
   }
   if (!order && sub) {
     const start = sub.current_period_start;
@@ -462,11 +530,17 @@ export function normalizeEvent(event, id, env) {
         out.status || "", out.cancel_at_end ? "cancel" : "keep"].join(":");
   }
   if (order) {
-    if (d.paid !== true || d.currency !== "usd" || sub.product_id !== product
-      || sub.currency !== "usd" || sub.recurring_interval_count !== 1
+    // Order and subscription currencies must agree exactly and be a
+    // Polar presentment currency. USD validates against the pinned
+    // offer's exact cents (unchanged); non-USD validates internal
+    // consistency against the order subtotal (the catalog list amount
+    // in that currency) and the DB prepare snapshot compare.
+    if (d.paid !== true || !orderCurrency || sub.product_id !== product
+      || subCurrency !== orderCurrency || sub.recurring_interval_count !== 1
       || !["month", "year"].includes(sub.recurring_interval)) return null;
     if (offer && sub.recurring_interval !== offer.interval) return null;
-    const listCents = offer ? offer.cents : d.subtotal_amount;
+    const listCents = orderCurrency === "usd"
+      ? (offer ? offer.cents : d.subtotal_amount) : d.subtotal_amount;
     const amounts = validatePaidOrderAmounts(d, listCents);
     if (!amounts) return null;
     // Subscription amount is the list price, or the discounted recurring
@@ -478,7 +552,7 @@ export function normalizeEvent(event, id, env) {
     const start = item?.start_timestamp || sub.current_period_start;
     const end = item?.end_timestamp || sub.current_period_end;
     if (!(Date.parse(start) < Date.parse(end))) return null;
-    Object.assign(out, { order_id: d.id, cents: listCents, interval: sub.recurring_interval, start, end,
+    Object.assign(out, { order_id: d.id, cents: listCents, currency: orderCurrency, interval: sub.recurring_interval, start, end,
       paid_cents: amounts.paidCents, discount_cents: amounts.discountCents,
       tax_cents: amounts.taxCents, total_cents: amounts.totalCents,
       refunded_cents: Number.isInteger(d.refunded_amount) && d.refunded_amount > 0
@@ -546,6 +620,43 @@ export function validateGuestEmail(raw) {
   if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(email)) return null;
   return email;
 }
+// Selected display currency from a checkout body (r136): optional;
+// absent/empty means USD. Anything present must be one of the 48
+// display currencies or the request is a 400 — never silently coerced,
+// so a manipulated client cannot smuggle an unvalidated charge code.
+export function parseSelectedCurrency(raw) {
+  if (raw === undefined || raw === null || raw === "") return { ok: true, currency: "USD" };
+  if (typeof raw !== "string" || !isSupportedCurrency(raw.trim()))
+    return { ok: false };
+  return { ok: true, currency: raw.trim().toUpperCase() };
+}
+
+// Decide the exact charge for a subscription offer: the selected
+// currency's active fixed catalog price when Polar can present it and
+// the catalog carries it; otherwise the exact USD price (the selected
+// amount is then a display estimate only). Boost never reaches this
+// helper — it stays USD until the DB constraint migration (BLOCKED).
+export function resolveCharge(offer, selectedCurrency) {
+  const selected = String(selectedCurrency || "USD").toUpperCase();
+  const minor = selected !== "USD" && isPaymentSupportedCurrency(selected)
+    ? offer?.prices?.[selected.toLowerCase()] : null;
+  if (Number.isInteger(minor) && minor > 0)
+    return { chargeCurrency: selected, chargeAmountMinor: minor, selectedCurrency: selected, estimateOnly: false };
+  return { chargeCurrency: "USD", chargeAmountMinor: offer.cents, selectedCurrency: selected, estimateOnly: selected !== "USD" };
+}
+
+// CF-Connecting-IP for Polar tax/country determination. Passed through
+// transiently only — never logged or stored by us. Basic shape check so
+// a spoofed/garbage header is dropped instead of forwarded.
+function customerIpAddress(request) {
+  const ip = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (ip.length > 45) return null;
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip)
+    && ip.split(".").every(part => Number(part) <= 255)) return ip;
+  if (/^[0-9a-f:]+$/i.test(ip) && ip.includes(":")) return ip;
+  return null;
+}
+
 export function sanitizeGuestName(raw) {
   return String(raw || "").replace(/[<>"'\\\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
 }
@@ -713,6 +824,11 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           net_amount: Number.isInteger(orderAmounts.net_amount) ? orderAmounts.net_amount : null,
           discount_amount: Number.isInteger(orderAmounts.discount_amount) ? orderAmounts.discount_amount : null,
           total_amount: Number.isInteger(orderAmounts.total_amount) ? orderAmounts.total_amount : null,
+          // Charge currency when Polar reports a presentment currency;
+          // the DB has no currency column yet, so adjustment matching
+          // stays amount-based (documented r136 residual).
+          currency: isPaymentSupportedCurrency(orderAmounts.currency || d.currency)
+            ? String(orderAmounts.currency || d.currency).toLowerCase() : null,
           dispute_status: disputeStatus,
           occurred: event.timestamp
         });
@@ -807,7 +923,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         // the discounted amount actually paid rides along for the ledger.
         const result = await db({kind:"order.paid", event_id:eventId,
           order_id:d.id, checkout_id:d.checkout_id, product_id:d.product_id, user_id:userId,
-          pack, cents:BOOST_PACKS[pack].cents, paid_cents:amounts.paidCents,
+          pack, cents:BOOST_PACKS[pack].cents, currency:"usd", paid_cents:amounts.paidCents,
           discount_cents:amounts.discountCents, tax_cents:amounts.taxCents,
           total_cents:amounts.totalCents,
           refunded_cents: Number.isInteger(d.refunded_amount) && d.refunded_amount > 0
@@ -821,7 +937,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
             user_id:userId, refunded_amount:d.refunded_amount,
             subtotal_amount:d.subtotal_amount ?? null, net_amount:d.net_amount ?? null,
             discount_amount:d.discount_amount ?? null, total_amount:d.total_amount ?? null,
-            dispute_status:"", occurred:event.timestamp});
+            currency:"usd", dispute_status:"", occurred:event.timestamp});
           if (!sync?.ok || sync.unmatched || sync.pending) throw new Error("refund sync unconfirmed");
         }
         if (result.ok && !result.duplicate && amounts.discountCents > 0) {
@@ -906,7 +1022,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
           user_id:payload.user_id, refunded_amount:payload.refunded_cents,
           subtotal_amount:d.subtotal_amount ?? null, net_amount:d.net_amount ?? null,
           discount_amount:d.discount_amount ?? null, total_amount:d.total_amount ?? null,
-          dispute_status:"", occurred:event.timestamp});
+          currency:payload.currency || null, dispute_status:"", occurred:event.timestamp});
           if (!sync?.ok || sync.unmatched || sync.pending) throw new Error("refund sync unconfirmed");
       }
       if (result.ok && !result.duplicate && payload.discount_cents > 0) {
@@ -986,6 +1102,8 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         ? (typeof guestPack !== "string" || !Object.hasOwn(BOOST_PACKS, guestPack) || guestBody.plan || guestCycle)
         : (!guestPlan || !["monthly", "annual"].includes(guestCycle)))
         return json({ok:false, code:"invalid_selection", error:"Choose a valid plan or Boost pack to continue."}, 400);
+      if (!parseSelectedCurrency(guestBody.currency).ok)
+        return json({ok:false, code:"unsupported_currency", error:"Unsupported currency code."}, 400);
       const email = validateGuestEmail(guestBody.email);
       if (!email) return json({ok:false, code:"invalid_email",
         error:"Enter a valid email address for guest checkout. Your receipt and account access link go to this email."}, 400);
@@ -1035,11 +1153,14 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
     }
     const parsed = guestBody ? { body: guestBody } : await read(request, 4096);
     if (parsed.error) return json({error:parsed.error}, parsed.status || 400);
+    const selected = parseSelectedCurrency(parsed.body?.currency);
+    if (!selected.ok)
+      return json({ok:false, code:"unsupported_currency", error:"Unsupported currency code."}, 400);
     const plan = plans.find(p => p.key === parsed.body?.plan || p.dbKey === parsed.body?.plan);
     const cycle = parsed.body?.cycle === "yearly" ? "annual" : parsed.body?.cycle;
     const pack = parsed.body?.pack;
     const attempt = crypto.randomUUID();
-    let offer, metadata, back;
+    let offer, metadata, back, charge;
     if (pack !== undefined) {
       if (typeof pack !== "string" || !Object.hasOwn(BOOST_PACKS, pack) || parsed.body.plan || cycle)
         return json({error:"Choose one credit pack."}, 400);
@@ -1059,13 +1180,25 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       // Both pin and catalog paths: exact name/price/one-time/not-archived.
       if (product.id !== id || !verifyBoostProduct(product, pack)) return unavailable();
       offer = {product_id:id, cents};
+      // Boost charges USD exactly until the DB currency migration
+      // (BLOCKED, see verifyBoostProduct); a non-USD selection is an
+      // estimate only and the response says so.
+      charge = { chargeCurrency: "USD", chargeAmountMinor: cents,
+        selectedCurrency: selected.currency, estimateOnly: selected.currency !== "USD" };
       metadata = {user_id:user.id, jevexa_pack:pack, credits, jevexa_attempt:attempt, ...(guestCheckout ? {guest_checkout:"true"} : {})};
       back = SITE_URL + "/checkout?pack=" + pack;
     } else {
       if (!plan || !["monthly","annual"].includes(cycle)) return json({error:"Choose a plan and billing interval."}, 400);
-      const products = await catalog(env, true);
-      offer = products[plan.key + "_" + cycle];
-      if (!offer) return unavailable();
+      // 60s catalog cache (r136) instead of a fresh Polar fetch per
+      // checkout: prices are owner-controlled and the session amount
+      // is verified below, so a stale catalog cannot mischarge.
+      const products = await catalog(env);
+      const catalogOffer = products[plan.key + "_" + cycle];
+      if (!catalogOffer) return unavailable();
+      charge = resolveCharge(catalogOffer, selected.currency);
+      // Prepare snapshot `cents` = expected list minor amount in the
+      // charge currency; the webhook compares against it exactly.
+      offer = { product_id: catalogOffer.product_id, cents: charge.chargeAmountMinor };
       metadata = {user_id:user.id, plan_id:plan.key, billing_interval:cycle,
         monthly_credits:plan.monthlyCredits, credits:plan[cycle + "Credits"], jevexa_attempt:attempt,
         ...(guestCheckout ? {guest_checkout:"true"} : {})};
@@ -1106,14 +1239,19 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       return json({code:"subscription_or_checkout_exists",
         error:"A subscription or checkout already exists. Check your account or retry in a minute."}, 409);
     }
+    const customerIp = customerIpAddress(request);
     const checkout = await api(env, "checkouts/", {
       products:[offer.product_id], customer_email:user.email, external_customer_id:user.id, metadata,
-      currency:"usd", allow_discount_codes:false, allow_trial:false,
+      currency:charge.chargeCurrency.toLowerCase(), allow_discount_codes:false, allow_trial:false,
+      ...(customerIp ? { customer_ip_address: customerIp } : {}),
       success_url:back + "&payment=success&attempt=" + attempt + (guestCheckout ? "&guest=1" : ""), return_url:back + "&payment=cancelled" + (guestCheckout ? "&guest=1" : "")
     });
     const target = new URL(checkout.url);
+    // Session must be for the exact product, amount and charge currency
+    // we prepared — any drift fails closed before the buyer sees it.
     if (!UUID.test(checkout.id) || checkout.product_id !== offer.product_id
-      || checkout.amount !== offer.cents || checkout.currency !== "usd" || target.protocol !== "https:"
+      || checkout.amount !== charge.chargeAmountMinor
+      || checkout.currency !== charge.chargeCurrency.toLowerCase() || target.protocol !== "https:"
       || !["polar.sh","checkout.polar.sh"].includes(target.host) || target.username || target.password) return unavailable();
     const saved = await db({kind:"link", user_id:user.id, attempt, checkout_id:checkout.id}, !!pack);
     if (!saved.ok) {
@@ -1125,7 +1263,9 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       });
       return unavailable();
     }
-    return json({provider:"polar", checkoutUrl:target.href, ...(guestCheckout ? {guest:true} : {})});
+    return json({provider:"polar", checkoutUrl:target.href, ...(guestCheckout ? {guest:true} : {}),
+      chargeCurrency: charge.chargeCurrency, chargeAmountMinor: charge.chargeAmountMinor,
+      selectedCurrency: charge.selectedCurrency, estimateOnly: charge.estimateOnly});
   } catch (error) {
     console.error("Polar request failed", webhook ? "delivery" : "checkout",
       /^(Polar API unavailable|jevexa_(polar|boost)(_adjust)? RPC failed) \(\d{3}\)$/.test(error?.message)

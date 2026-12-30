@@ -96,10 +96,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r135-20261230" media="print" fetchpriority="high" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r135-20261230" media="print" fetchpriority="low" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r136-20261230" media="print" fetchpriority="high" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r136-20261230" media="print" fetchpriority="low" onload="this.media='all'">
 <!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
-<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r135-20261230"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r135-20261230"></noscript></head>
+<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r136-20261230"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r136-20261230"></noscript></head>
 
 <body data-page="home" class="flagship-home">
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -198,7 +198,7 @@
 
                         <span>Get Started</span>
 
-                        <i class="fas fa-arrow-right"></i>
+                        <i class="fas fa-arrow-right" aria-hidden="true"></i>
 
                     </a>
 
@@ -2855,6 +2855,13 @@
 
             </div>
 
+            <div class="currency-selector" hidden>
+                        <label>Prices in
+                            <select data-currency-select aria-label="Display currency for prices"></select>
+                        </label>
+                        <button type="button" class="currency-reset-btn" data-currency-reset hidden>Use auto-detected currency</button>
+                        <p class="currency-honesty" data-currency-honesty aria-live="polite">Prices in USD — charged in USD.</p>
+                    </div>
             <p class="pricing-checkout-notice" id="pricingCheckoutNotice" role="status" aria-live="polite" style="border-color:rgba(245,158,11,0.35); background:rgba(245,158,11,0.08); color:#fde68a;">
                 Subscriptions renew automatically until canceled. Credits reset monthly, including on annual plans.
             </p>
@@ -2913,9 +2920,7 @@
 
                         <span class="old-price" data-original-monthly hidden></span>
 
-                        <span class="currency">$</span>
-
-                        <span class="amount" data-plan-amount>5</span>
+                        <span class="amount" data-plan-amount data-price-usd-monthly="5" data-price-usd-annual="48">$5</span>
 
                         <span class="period" data-plan-period>per month</span>
                         <span class="save-badge badge-20-off" data-badge-20-off hidden>20% OFF</span>
@@ -2924,7 +2929,7 @@
 
                     <p class="annual-price-note" data-annual-price hidden></p>
 
-                    <p class="pkr-estimate-note" data-pkr-estimate>~PKR 1,400 est./mo (~280 PKR/USD)</p>
+                    <p class="currency-estimate-note" data-price-usd-base data-price-usd-monthly="5" data-price-usd-annual="48" data-usd-base-suffix-monthly="/mo" data-usd-base-suffix-annual="/yr" hidden></p>
 
                     <div class="discount-tag" data-annual-discount>Save 20% with annual billing ($48/yr · 1,000 credits/month, reset monthly — not granted upfront)</div>
 
@@ -2964,9 +2969,7 @@
 
                         <span class="old-price" data-original-monthly hidden></span>
 
-                        <span class="currency">$</span>
-
-                        <span class="amount" data-plan-amount>15</span>
+                        <span class="amount" data-plan-amount data-price-usd-monthly="15" data-price-usd-annual="144">$15</span>
 
                         <span class="period" data-plan-period>per month</span>
                         <span class="save-badge badge-20-off" data-badge-20-off hidden>20% OFF</span>
@@ -2975,7 +2978,7 @@
 
                     <p class="annual-price-note" data-annual-price hidden></p>
 
-                    <p class="pkr-estimate-note" data-pkr-estimate>~PKR 4,200 est./mo (~280 PKR/USD)</p>
+                    <p class="currency-estimate-note" data-price-usd-base data-price-usd-monthly="15" data-price-usd-annual="144" data-usd-base-suffix-monthly="/mo" data-usd-base-suffix-annual="/yr" hidden></p>
 
                     <div class="discount-tag" data-annual-discount>Save 20% with annual billing ($144/yr · 3,500 credits/month, reset monthly — not granted upfront)</div>
 
@@ -3008,9 +3011,7 @@
 
                         <span class="old-price" data-original-monthly hidden></span>
 
-                        <span class="currency">$</span>
-
-                        <span class="amount" data-plan-amount>29</span>
+                        <span class="amount" data-plan-amount data-price-usd-monthly="29" data-price-usd-annual="278">$29</span>
 
                         <span class="period" data-plan-period>per month</span>
                         <span class="save-badge badge-20-off" data-badge-20-off hidden>20% OFF</span>
@@ -3019,7 +3020,7 @@
 
                     <p class="annual-price-note" data-annual-price hidden></p>
 
-                    <p class="pkr-estimate-note" data-pkr-estimate>~PKR 8,120 est./mo (~280 PKR/USD)</p>
+                    <p class="currency-estimate-note" data-price-usd-base data-price-usd-monthly="29" data-price-usd-annual="278" data-usd-base-suffix-monthly="/mo" data-usd-base-suffix-annual="/yr" hidden></p>
 
                     <div class="discount-tag gold" data-annual-discount>Save 20% with annual billing ($278/yr · 7,500 credits/month, reset monthly — not granted upfront)</div>
 
@@ -3047,14 +3048,13 @@
 
                     <div class="price-amount">
                         <span class="old-price" data-original-monthly hidden></span>
-                        <span class="currency">$</span>
-                        <span class="amount" data-plan-amount>49</span>
+                        <span class="amount" data-plan-amount data-price-usd-monthly="49" data-price-usd-annual="470">$49</span>
                         <span class="period" data-plan-period>per month</span>
                         <span class="save-badge badge-20-off" data-badge-20-off hidden>20% OFF</span>
                     </div>
 
                     <p class="annual-price-note" data-annual-price hidden></p>
-                    <p class="pkr-estimate-note" data-pkr-estimate>~PKR 13,720 est./mo (~280 PKR/USD)</p>
+                    <p class="currency-estimate-note" data-price-usd-base data-price-usd-monthly="49" data-price-usd-annual="470" data-usd-base-suffix-monthly="/mo" data-usd-base-suffix-annual="/yr" hidden></p>
                     <div class="discount-tag gold" data-annual-discount>Save 20% with annual billing ($470/yr · 15,000 credits/month, reset monthly — not granted upfront)</div>
 
                     <ul class="price-features">
@@ -3072,7 +3072,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r135-20261230" fetchpriority="low"></script>
+            <script defer src="/assets/js/boost.min.js?v=r136-20261230" fetchpriority="low"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -3080,18 +3080,18 @@
                     <article class="glass boost-card">
                         <h3>Mini Boost</h3>
                         <p><strong>750</strong> credits</p>
-                        <a class="btn btn-outline" href="/checkout?pack=mini" data-boost="mini" aria-label="Buy Mini Boost for $5 one-time">$5 · Buy once</a>
+                        <a class="btn btn-outline" href="/checkout?pack=mini" data-boost="mini" data-price-usd="5" data-price-template="{price} · Buy once" data-price-aria-template="Buy Mini Boost for {price} one-time, charged in USD $5" aria-label="Buy Mini Boost for $5 one-time">$5 · Buy once</a>
                     </article>
                     <article class="glass boost-card boost-featured">
                         <h3>Standard Boost</h3>
                         <span class="boost-badge">Featured pack</span>
                         <p><strong>2,000</strong> credits</p>
-                        <a class="btn btn-outline" href="/checkout?pack=standard" data-boost="standard" aria-label="Buy Standard Boost for $10 one-time">$10 · Buy once</a>
+                        <a class="btn btn-outline" href="/checkout?pack=standard" data-boost="standard" data-price-usd="10" data-price-template="{price} · Buy once" data-price-aria-template="Buy Standard Boost for {price} one-time, charged in USD $10" aria-label="Buy Standard Boost for $10 one-time">$10 · Buy once</a>
                     </article>
                     <article class="glass boost-card">
                         <h3>Power Boost</h3>
                         <p><strong>5,500</strong> credits</p>
-                        <a class="btn btn-outline" href="/checkout?pack=power" data-boost="power" aria-label="Buy Power Boost for $25 one-time">$25 · Buy once</a>
+                        <a class="btn btn-outline" href="/checkout?pack=power" data-boost="power" data-price-usd="25" data-price-template="{price} · Buy once" data-price-aria-template="Buy Power Boost for {price} one-time, charged in USD $25" aria-label="Buy Power Boost for $25 one-time">$25 · Buy once</a>
                     </article>
                 </div>
                 <p>One-time purchase · Never expires while your account is active · No auto-renewal</p>
@@ -3102,6 +3102,24 @@
                     <div class="boost-toast" role="status" hidden></div>
             </div>
 
+            <div class="currency-converter" hidden data-currency-converter>
+                        <h3 style="font-size:1rem; margin:0 0 10px;"><i class="fas fa-coins" aria-hidden="true"></i> Currency Converter</h3>
+                        <div class="currency-converter-fields">
+                            <label>Amount
+                                <input type="number" inputmode="decimal" min="0" step="any" value="5" data-cc-amount aria-label="Amount to convert">
+                            </label>
+                            <label>From
+                                <select data-cc-from aria-label="From currency"></select>
+                            </label>
+                            <button type="button" data-cc-swap class="btn btn-outline currency-swap-btn" aria-label="Swap currencies"><i class="fas fa-arrows-rotate" aria-hidden="true"></i></button>
+                            <label>To
+                                <select data-cc-to aria-label="To currency"></select>
+                            </label>
+                        </div>
+                        <p class="currency-converter-result" data-cc-result role="status" aria-live="polite">Loading daily exchange rates…</p>
+                        <p class="currency-converter-meta" data-cc-meta></p>
+                        <p class="currency-converter-error" data-cc-error role="alert" hidden></p>
+                    </div>
             <div class="glass" style="margin:24px auto; padding:20px 24px; border-radius:14px; max-width:860px;">
                     <h3 style="margin-bottom:8px;">What credits get you — usage examples</h3>
                     <p style="color:var(--text-secondary); line-height:1.65;">Minimum 0.1 credit per successful run · web search +2 credits · image attachment +2 · document +1 · image generation coming soon (planned Standard 12 credits paid / Quality 45 credits Pro+; not available yet). Full metering table on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.<br>
@@ -3509,7 +3527,7 @@
                     </div>
                     <form id="newsletterForm" class="newsletter-form" novalidate>
                         <label for="newsletterEmail" class="newsletter-label">Get automation tips &amp; product updates</label>
-                        <div class="newsletter-row"><input id="newsletterEmail" type="email" placeholder="you@company.com" autocomplete="email" required aria-label="Email for newsletter"><button type="submit" class="btn btn-primary" aria-label="Subscribe"><i class="fas fa-arrow-right"></i></button></div>
+                        <div class="newsletter-row"><input id="newsletterEmail" type="email" placeholder="you@company.com" autocomplete="email" required aria-label="Email for newsletter"><button type="submit" class="btn btn-primary" aria-label="Subscribe"><i class="fas fa-arrow-right" aria-hidden="true"></i></button></div>
                         <p id="newsletterStatus" class="newsletter-status" role="status" aria-live="polite" hidden></p>
                         <p class="newsletter-note">No spam. Unsubscribe anytime by emailing support@jevexaai.com.</p>
                     </form>
@@ -4472,10 +4490,11 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/i18n.min.js?v=r135-20261230"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r135-20261230"></script>
- <script defer src="/assets/js/script.min.js?v=r135-20261230"></script>
- <script defer src="/assets/js/content.min.js?v=r135-20261230" fetchpriority="low"></script>
+ <script defer src="/assets/js/i18n.min.js?v=r136-20261230"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r136-20261230"></script>
+ <script defer src="/assets/js/script.min.js?v=r136-20261230"></script>
+<script defer src="/assets/js/currency.min.js?v=r136-20261230"></script>
+ <script defer src="/assets/js/content.min.js?v=r136-20261230" fetchpriority="low"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4831,7 +4850,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r135-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r136-20261230" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4887,8 +4906,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r135-20261230" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r135-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r136-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r136-20261230" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

@@ -1,0 +1,20 @@
+-- DRAFT ONLY — DO NOT APPLY without owner approval, fresh verified logical
+-- backup, and review of every RPC that reads/writes polar_boost_checkouts.
+-- Purpose: allow Boost checkout in a non-USD Polar catalog currency.
+-- Current blocker: check constraint pins (pack, cents, credits) to USD
+-- amounts and there is no currency column, so r136 code charges Boost in
+-- USD only and discloses the estimate. Subscriptions are unaffected.
+--
+-- Required changes (review each against live schema before applying):
+-- 1. alter table public.polar_boost_checkouts
+--      add column if not exists currency text not null default 'usd';
+-- 2. Replace the (pack,cents,credits) USD check with:
+--      credits pinned per pack; cents > 0; currency in Polar
+--      payment-supported set (all r136 codes except KWD, lowercase).
+-- 3. prepare/claim RPCs: accept + snapshot currency, compare exact
+--    currency + minor amount on webhook claim (never amount-only).
+-- 4. Backfill existing rows currency='usd' (default covers this).
+-- 5. Regression: USD Boost prepare/claim/refund unchanged; non-USD
+--    mismatch rejected; duplicate webhook grants once.
+-- Rollback: keep currency column, restore USD check only after confirming
+-- no non-USD rows exist.

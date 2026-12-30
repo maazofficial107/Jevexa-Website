@@ -3628,3 +3628,106 @@ html[data-jevexa-theme=light] :is(#securityCheckDialog,#jevexaTurnstileDialog)[o
 html[data-jevexa-theme=light] :is(#securityCheckDialog,#jevexaTurnstileDialog) h2{color:#171717}
 html[data-jevexa-theme=light] :is(#securityCheckDialog,#jevexaTurnstileDialog) p{color:#3d3d3d}
 html[data-jevexa-theme=light] :is(#securityCheckDialog,#jevexaTurnstileDialog) button:focus-visible{outline-color:#4c3ec4}
+
+/* r136 (payment/currency): light-theme form + card contrast.
+   Theme-aware via --jv-* tokens (flip in light), so dark keeps the
+   calm neutral surfaces and light no longer gets dark-on-dark text
+   from the legacy hard-coded input background. */
+body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]):not([type="submit"]):not([type="button"]),
+body select, body textarea{
+ background-color:var(--jv-surface-2);color:var(--jv-text);
+ border:1px solid var(--jv-border-strong);caret-color:var(--jv-text)}
+body input::placeholder,body textarea::placeholder{color:var(--jv-muted);opacity:1}
+body select option,body select optgroup{background-color:var(--jv-surface);color:var(--jv-text)}
+/* Login fields sit inside their wrapper surface; keep them transparent. */
+body .login-input-wrapper input{background-color:transparent;border:none}
+/* Focus: visible outline for every form control, both themes. */
+body input:focus,body select:focus,body textarea:focus{
+ border-color:var(--jv-accent);box-shadow:0 0 0 3px var(--jv-accent-soft,rgba(106,90,249,.25))}
+body input:focus-visible,body select:focus-visible,body textarea:focus-visible{
+ outline:2px solid var(--jv-accent-text);outline-offset:2px}
+/* Checkout switcher (plan tabs + summary selects): theme-aware. */
+body .checkout-plan-tab{background:var(--jv-surface-2);color:var(--jv-text);border:1px solid var(--jv-border-strong)}
+body .checkout-plan-tab strong{color:var(--jv-text)}
+body .checkout-plan-tab span{color:var(--jv-muted)}
+body .checkout-plan-tab.active{background:var(--jv-accent);color:#fff;border-color:transparent}
+body .checkout-plan-tab.active strong,body .checkout-plan-tab.active span{color:#fff}
+body .checkout-switcher-field label,body .checkout-switcher-note,
+body .checkout-switcher-footer{color:var(--jv-muted)}
+body .checkout-switcher-select{background-color:var(--jv-surface-2);color:var(--jv-text);border:1px solid var(--jv-border-strong)}
+/* Pricing annual note: readable in light (legacy inline colours were
+   light-violet on translucent violet). */
+body .annual-note,body .annual-price-note{
+ background:var(--jv-surface-2)!important;color:var(--jv-text)!important;
+ border:1px solid var(--jv-border-strong)}
+/* Error text: dark red on light, light red stays for dark. */
+html[data-jevexa-theme=light] :is(.auth-field-error,.team-invite-error){color:#b91c1c}
+html[data-jevexa-theme=light] :is(.ocr-status-msg.error,.social-status-msg.error,
+ .analytics-status-msg.error,.analytics-status-msg.danger,.workflow-status-msg.error,
+ .data-status-msg.error,.team-status-msg.error){
+ background:#fef2f2;border-color:rgba(185,28,28,.5);color:#991b1b}
+html[data-jevexa-theme=light] #guestCheckoutError{color:#b91c1c!important}
+/* Contact cards in light: white surface, dark text (legacy gradient
+   card stayed dark while its text flipped dark). */
+html[data-jevexa-theme=light] :is(.business-contact-card,.contact-detail-card){
+ background:#fff;color:#171717;border:1px solid rgba(0,0,0,.12);
+ box-shadow:0 1px 2px rgba(0,0,0,.08)}
+html[data-jevexa-theme=light] :is(.business-contact-card,.contact-detail-card) :is(h3,h4,strong){color:#171717}
+html[data-jevexa-theme=light] :is(.business-contact-list li,.contact-detail-text,.contact-detail-text p){color:#2b2b2b}
+html[data-jevexa-theme=light] .business-contact-card .bc-label{color:#4a4a4a}
+html[data-jevexa-theme=light] :is(.business-contact-card,.contact-detail-card) a{color:#4c3ec4}
+html[data-jevexa-theme=light] .contact-detail-icon{background:#f0f0f1;color:#4c3ec4;border-color:rgba(0,0,0,.12)}
+
+/* r136 currency selector / converter / checkout charge disclosure.
+   Clean neutral surfaces from --jv-* tokens (theme-aware), no gradients
+   or glow; 44px touch targets; wraps cleanly on mobile. */
+body .currency-selector{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;
+ margin:18px auto 0;max-width:760px;padding:14px 16px;border-radius:14px;
+ background:var(--jv-surface-2);border:1px solid var(--jv-border-strong);text-align:left}
+body .currency-selector label{font-size:.9rem;font-weight:600;color:var(--jv-text);
+ display:flex;align-items:center;gap:10px;flex:1 1 240px;min-width:0}
+body .currency-selector select{flex:1 1 180px;min-width:0;min-height:44px;padding:10px 12px;
+ border-radius:10px;font-size:.95rem}
+body .currency-reset-btn{min-height:44px;padding:10px 14px;border-radius:10px;cursor:pointer;
+ background:transparent;color:var(--jv-accent-text);border:1px solid var(--jv-border-strong);
+ font-size:.88rem;font-weight:600}
+body .currency-reset-btn:hover{border-color:var(--jv-accent)}
+body .currency-reset-btn:focus-visible{outline:2px solid var(--jv-accent-text);outline-offset:2px}
+body .currency-honesty{flex:1 1 100%;margin:0;font-size:.85rem;line-height:1.55;color:var(--jv-muted)}
+body .currency-converter{margin:24px 0;padding:16px;border-radius:14px;text-align:left;
+ background:var(--jv-surface-2);border:1px solid var(--jv-border-strong)}
+body .currency-converter h2,body .currency-converter h3{color:var(--jv-text)}
+body .currency-converter-fields{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+body .currency-converter-fields label{flex:1 1 140px;min-width:0;font-size:.85rem;color:var(--jv-text)}
+body .currency-converter-fields input,body .currency-converter-fields select{
+ display:block;width:100%;min-height:44px;margin-top:6px;padding:10px 12px;border-radius:10px}
+body .currency-swap-btn{flex:0 0 auto;width:auto;min-width:44px;min-height:44px;
+ padding:10px 14px;justify-content:center}
+body .currency-converter-result{margin:12px 0 4px;font-weight:700;font-size:1.05rem;color:var(--jv-text);
+ overflow-wrap:anywhere}
+body .currency-converter-meta{margin:0;font-size:.82rem;line-height:1.55;color:var(--jv-muted)}
+body .currency-converter-error{margin:8px 0 0;font-size:.85rem;color:#fca5a5}
+html[data-jevexa-theme=light] body .currency-converter-error{color:#b91c1c}
+body .currency-estimate-note{font-size:12.5px;color:var(--jv-muted);line-height:1.45;
+ margin:2px 0 0;overflow-wrap:anywhere}
+body .checkout-charge-banner{margin:0 0 14px;padding:14px 16px;border-radius:12px;
+ background:var(--jv-surface-2);border:1px solid var(--jv-accent);color:var(--jv-text);
+ font-size:.95rem;line-height:1.6;text-align:left}
+body .checkout-charge-banner strong{color:var(--jv-text)}
+body .checkout-charge-ack{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;
+ font-size:.92rem;line-height:1.55;color:var(--jv-text);cursor:pointer}
+body .checkout-charge-ack input{flex:0 0 auto;width:20px;height:20px;margin-top:2px;
+ accent-color:var(--jv-accent)}
+body .checkout-charge-ack input:focus-visible{outline:2px solid var(--jv-accent-text);outline-offset:2px}
+body .summary-usd-base{display:block;font-size:.82rem;color:var(--jv-muted);margin-top:2px}
+@media(max-width:640px){
+ body .currency-selector{padding:12px}
+ body .currency-selector label{flex-basis:100%}
+ body .currency-converter-fields label{flex-basis:calc(50% - 5px)}
+ body .currency-swap-btn{flex-basis:100%}
+}
+/* Converted headline amounts (e.g. VND/KRW) wrap inside the card instead
+   of overflowing it; USD amounts keep their existing size. */
+body .pricing-price .amount{white-space:normal;overflow-wrap:anywhere}
+body .price-amount .amount{overflow-wrap:anywhere}
+body .checkout-plan-tab span{overflow-wrap:anywhere}

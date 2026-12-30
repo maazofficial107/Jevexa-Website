@@ -224,7 +224,7 @@ test("HI-06, LO-01, LO-02, LO-03, LO-04, LO-06, HI-07, HI-09: routing, portal, p
   assert.match(pricing, /data-billing="monthly" aria-pressed="true"/);
   assert.match(pricing, /data-billing="annual" aria-pressed="false"/);
   assert.doesNotMatch(pricing, /278\.40|470\.40/);
-  assert.match(pricing, /\$278 billed\/yr/); assert.match(pricing, /\$470 billed\/yr/);
+  assert.match(pricing, /Annual: \$278\/yr billed yearly/); assert.match(pricing, /Annual: \$470\/yr billed yearly/);
   assert.match(pricing, /3\.5 MB/);
 
   const privacy = readFileSync("privacy-policy.html", "utf8");

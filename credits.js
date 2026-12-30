@@ -111,12 +111,11 @@
         else ensureTurnstileNoticeRetry();
         turnstileNotice.hidden = false;
     }
-    function showTurnstileVerifying() {
-        if (!turnstileNotice || !turnstileNoticeText) return;
-        turnstileNoticeText.textContent = 'Verifying security check…';
-        removeTurnstileNoticeRetry();
-        turnstileNotice.hidden = false;
-    }
+    // r132 (QA-N06, owner-strengthened): the composer banner is NEVER
+    // used for a verifying state — terminal error + Retry only. A fast
+    // send shows no "Verifying security check…" anywhere; only if token
+    // acquisition is still pending after ~4s does the single chat pill
+    // switch its text once (see acquireChatTurnstileToken).
     function clearTurnstileNotice() {
         if (turnstileNotice) turnstileNotice.hidden = true;
         if (turnstileNoticeText) turnstileNoticeText.textContent = '';
@@ -144,6 +143,28 @@
     // no tokenless send and no fake success. The single 403 retry with
     // the same requestId remains as a fallback for an expired-token race.
     const TURNSTILE_PREWARM_AWAIT_MS = 5000;
+    const TURNSTILE_VERIFYING_PILL_DELAY_MS = 4000;
+    // r132: prewarm refresh — a cached token lives 60s (turnstile.js
+    // TTL); refresh at TTL-10s while chat is open and the composer is
+    // focused or holds a draft, so a normal send stays on the 0ms
+    // cached path. turnstile.js replaces a token inside its last 10s
+    // on prewarm; the old token is discarded unused, never reused.
+    const TURNSTILE_PREWARM_REFRESH_MS = 50000;
+    let turnstilePrewarmRefreshTimer = null;
+    function scheduleTurnstilePrewarmRefresh() {
+        if (turnstilePrewarmRefreshTimer !== null) clearTimeout(turnstilePrewarmRefreshTimer);
+        turnstilePrewarmRefreshTimer = setTimeout(() => {
+            turnstilePrewarmRefreshTimer = null;
+            const chatOpen = document.getElementById('chatbotWindow')?.classList.contains('open');
+            const composerActive = document.activeElement === input || Boolean(input?.value.trim());
+            if (!chatOpen || !composerActive) return;
+            if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true
+                && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
+                void window.JEVEXA_PREWARM_TURNSTILE();
+            }
+            scheduleTurnstilePrewarmRefresh();
+        }, TURNSTILE_PREWARM_REFRESH_MS);
+    }
     // r119: outer watchdog backstop — abort the underlying check so a
     // stuck widget reaches a terminal honest state and Retry is never
     // poisoned by a predecessor that never settles.
@@ -152,8 +173,35 @@
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
         const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
         if (cached) return cached;
-        // r125: verifying shows once (live pill + notice); footer stays clean.
-        showTurnstileVerifying();
+        // r132 (QA-N06): no verifying text on the fast path and no
+        // composer banner ever. The pill already says Thinking; only a
+        // token wait past ~4s switches that one pill to Verifying once.
+        // Cleared on dispatch (showDispatch), cancel, fail and success
+        // via the finally below — acquisition settling ends the wait.
+        let verifyingPillTimer = setTimeout(() => {
+            verifyingPillTimer = null;
+            if (signal?.aborted) return;
+            const typingEl = document.getElementById('typingMsg');
+            if (!typingEl || typingEl.dataset.phase === 'generating') return;
+            typingEl.dataset.phase = 'verifying';
+            const textEl = document.getElementById('liveChatStatusText');
+            const iconEl = document.getElementById('liveChatIcon');
+            if (textEl) textEl.textContent = 'Verifying security check…';
+            if (iconEl) iconEl.className = 'fas fa-shield-halved';
+        }, TURNSTILE_VERIFYING_PILL_DELAY_MS);
+        const clearVerifyingPillTimer = () => {
+            if (verifyingPillTimer !== null) {
+                clearTimeout(verifyingPillTimer);
+                verifyingPillTimer = null;
+            }
+        };
+        try {
+            return await acquireChatTurnstileTokenInner(signal);
+        } finally {
+            clearVerifyingPillTimer();
+        }
+    }
+    async function acquireChatTurnstileTokenInner(signal) {
         if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
             let timer = null;
             try {
@@ -229,6 +277,19 @@
         if (typeof syncImagePickerUI === 'function') {
             try { syncImagePickerUI(); } catch (_) {}
         }
+        updateSendButtonState();
+    }
+    // r132 (QA-L04): Send is disabled + dimmed with an empty composer
+    // (attachment-only sends stay enabled); the stop state while
+    // generating is never disabled.
+    function updateSendButtonState() {
+        if (!sendButton) return;
+        const hasDraft = Boolean(input?.value.trim())
+            || pendingAttachments.length > 0;
+        const disabled = !sending && !hasDraft;
+        sendButton.disabled = disabled;
+        sendButton.style.opacity = disabled ? '0.45' : '';
+        sendButton.setAttribute('aria-disabled', String(disabled));
     }
     let ambiguousRequestId = null;
     const conversation = [];
@@ -366,9 +427,15 @@
     // stopPropagation does not stop sibling listeners on the same node,
     // so each handler checks this priority list, bails if a higher layer
     // is open, and uses stopImmediatePropagation when it acts.
-    const ESCAPE_LAYER_PRIORITY = ['popover', 'plusMenu', 'lightbox', 'confirm', 'settings', 'historyMenu', 'sidebar'];
+    const ESCAPE_LAYER_PRIORITY = ['upgrade', 'login', 'popover', 'plusMenu', 'lightbox', 'confirm', 'settings', 'historyMenu', 'sidebar'];
     function topEscapeLayer() {
-        // r118: native popover (Tools panel) and plus menu are topmost;
+        // r132: upgrade/sign-in modals sit above the plus menu — the
+        // first Escape closes the modal, never the menu behind it.
+        const upgrade = document.getElementById('upgradeModal');
+        if (upgrade && !upgrade.hidden && upgrade.classList.contains('is-open')) return 'upgrade';
+        const login = document.getElementById('loginModal');
+        if (login && login.classList.contains('open')) return 'login';
+        // r118: native popover (Tools panel) and plus menu are next;
         // Escape must close only them, never fall through to page nav.
         if (document.querySelector('#chatToolPanel:popover-open')) return 'popover';
         const plus = document.getElementById('chatPlusMenu');
@@ -1197,7 +1264,7 @@
     function syncChatDefaults() {
         for (const [id, order, max, current] of [
             ['chatDefaultTierSelect', tierOrder, maximumChatTier, chatCustomSettings.defaultTier],
-            ['chatDefaultThinking', thinkingOrder, maximumThinkingLevel, currentThinkingLevel]
+            ['chatDefaultThinking', thinkingOrder, maximumThinkingLevel, canonicalThinkingPref(chatCustomSettings.defaultThinking)]
         ]) {
             const select = document.getElementById(id);
             if (!select) continue;
@@ -1537,6 +1604,7 @@
             // Guest: remove any legacy stored draft, start clean.
             try { localStorage.removeItem(draftKey(null)); } catch (_) {}
             input.value = '';
+            updateSendButtonState();
             return;
         }
         try {
@@ -2967,14 +3035,29 @@
         } catch (_) {}
     }
 
+    // r132: guest device allowlist for the shared mirror. Device
+    // preferences (appearance, chat behaviour, voice, notifications,
+    // defaults, tone enums) persist for guests on this browser;
+    // personal content never does: aboutUser, responseStyle and
+    // memories stay out, and language keeps its own device keys.
+    // Keep in sync with the mirror merge in script.js.
+    const GUEST_DEVICE_SETTINGS_FIELDS = [
+        'theme', 'density', 'fontSize', 'highContrast', 'reducedMotion',
+        'showWelcomePrompts', 'enterToSend', 'saveHistory', 'streamReplies',
+        'autoScroll', 'showTimestamps', 'markdownEnabled', 'mathEnabled',
+        'codeWrap', 'voiceURI', 'voiceRate', 'voiceAutoPlay',
+        'notifyToasts', 'notifySound', 'notifyErrors',
+        'defaultTier', 'defaultThinking', 'tone', 'behavior', 'codeDepth'
+    ];
     function stripPersonalSettings(settings) {
-        // S14: allowlist, not denylist — the global (guest/shared) mirror
-        // carries appearance fields only. Tone, behavior, code depth,
-        // language and personalization can never leak to a guest or the
-        // next account on this browser.
+        // S14/r132: allowlist, not denylist — return ONLY allowlisted
+        // keys actually present. Consumers merge over
+        // DEFAULT_CHAT_SETTINGS (loadCustomSettings), so absent keys
+        // take defaults and no personal field can leak to a guest or
+        // the next account on this browser.
         const src = settings && typeof settings === 'object' ? settings : {};
-        const clean = { ...DEFAULT_CHAT_SETTINGS };
-        ['theme', 'density', 'fontSize', 'highContrast', 'reducedMotion', 'notifyToasts']
+        const clean = {};
+        GUEST_DEVICE_SETTINGS_FIELDS
             .forEach(field => { if (src[field] !== undefined) clean[field] = src[field]; });
         return clean;
     }
@@ -3003,6 +3086,10 @@
             localStorage.setItem('jevexa_language_updated_at', String(Date.now()));
         } catch (_) {}
         if (window.JEVEXA_I18N) {
+            // r132: aria-busy on the language select until the
+            // dictionary load/apply settles.
+            const langSelect = document.getElementById('chatLanguageSelect');
+            langSelect?.setAttribute('aria-busy', 'true');
             // r127: immediate apply must not fail silently (stored choice
             // rendered only after reload). Retry once, then toast honestly;
             // the persisted choice itself is never rolled back.
@@ -3012,7 +3099,8 @@
                 .then(result => {
                     if (!result?.ok) window.showToast?.('Language saved — it will apply on reload if it did not change now.');
                 })
-                .catch(() => window.showToast?.('Language saved — it will apply on reload if it did not change now.'));
+                .catch(() => window.showToast?.('Language saved — it will apply on reload if it did not change now.'))
+                .finally(() => langSelect?.removeAttribute('aria-busy'));
         }
     }
     function adoptStoredLanguage() {
@@ -3047,6 +3135,29 @@
             } catch (_) {}
         }
         chatCustomSettings.defaultThinking = canonicalThinkingPref(chatCustomSettings.defaultThinking);
+        // r132 (QA-M06): with no stored chat theme, seed from the site
+        // theme instead of forcing dark over a Light site. An explicit
+        // stored chat choice always wins.
+        try {
+            const storedRawForTheme = localStorage.getItem(customSettingsKey(userId || null));
+            const storedParsedForTheme = storedRawForTheme ? JSON.parse(storedRawForTheme) : null;
+            if (!storedParsedForTheme || storedParsedForTheme.theme === undefined) {
+                let siteTheme = null;
+                try {
+                    const appearance = JSON.parse(localStorage.getItem('jevexa_appearance_global') || '{}');
+                    if (['dark', 'light', 'system'].includes(appearance?.theme)) siteTheme = appearance.theme;
+                } catch (_) {}
+                if (!siteTheme) {
+                    const saved = localStorage.getItem('jevexaTheme');
+                    if (['dark', 'light', 'system'].includes(saved)) siteTheme = saved;
+                }
+                if (!siteTheme) {
+                    const attr = document.documentElement.getAttribute('data-jevexa-theme');
+                    if (attr === 'light' || attr === 'dark') siteTheme = attr;
+                }
+                if (siteTheme) chatCustomSettings.theme = siteTheme;
+            }
+        } catch (_) {}
         // Final-master: with no stored choice, follow the OS
         // reduced-motion preference instead of defaulting to motion on.
         try {
@@ -3178,6 +3289,56 @@
         }
     }
 
+    // r132 (QA-M01): the mirroring banner must match the language mode —
+    // Auto shows the Active copy, a fixed language shows the fixed note.
+    function updateMirrorBanner() {
+        const banner = document.getElementById('chatMirrorBanner')
+            || document.querySelector('#pane-language .chat-info-callout');
+        if (!banner) return;
+        const fixed = (chatCustomSettings.language || 'auto') !== 'auto';
+        const titleEl = banner.querySelector('strong');
+        const bodyEl = banner.querySelector('p');
+        const t = (text) => window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(text) : text;
+        if (titleEl) {
+            titleEl.textContent = fixed
+                ? t('Fixed language selected — replies stay in your chosen language.')
+                : t('Automatic Multilingual Mirroring Active');
+        }
+        if (bodyEl) bodyEl.hidden = fixed;
+        banner.hidden = false;
+    }
+    // r132 (QA-N04): "n / 1,000" counters under the instruction fields.
+    function updateInstructionCounters() {
+        const pairs = [
+            ['chatCustomAbout', 'chatAboutCounter'],
+            ['chatCustomResponse', 'chatStyleCounter']
+        ];
+        pairs.forEach(([fieldId, counterId]) => {
+            const field = document.getElementById(fieldId);
+            const counter = document.getElementById(counterId)
+                || document.querySelector(`[data-counter-for="${fieldId}"]`);
+            if (!field || !counter) return;
+            const n = String(field.value || '').length;
+            counter.textContent = `${n.toLocaleString('en-US')} / 1,000`;
+        });
+    }
+    // r132 (QA-H03): guest Privacy gating — all six account-data
+    // controls disabled with the sign-in note; signed-in unchanged.
+    // Called on settings open and on every auth-driven UI sync.
+    function syncGuestPrivacyGating() {
+        const guestLocked = !historyUserId;
+        ['chatSaveHistoryToggle', 'chatExportAllJsonBtn', 'chatExportAllMdBtn',
+            'chatImportJsonBtn', 'chatClearMemoriesBtn', 'chatPrivacyClearAllBtn',
+            'chatSettingsClearAllBtn'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.disabled = guestLocked;
+        });
+        ['chatGuestPrivacyNote', 'chatGuestAppearanceNote'].forEach(id => {
+            const note = document.getElementById(id);
+            if (note) note.hidden = !guestLocked;
+        });
+    }
+
     function applyCustomSettingsToUI() {
         const chatbotWin = document.getElementById('chatbotWindow');
         if (chatbotWin) {
@@ -3188,8 +3349,18 @@
             chatbotWin.setAttribute('data-chat-code-wrap', chatCustomSettings.codeWrap ? 'on' : 'off');
             chatbotWin.setAttribute('data-chat-timestamps', chatCustomSettings.showTimestamps === false ? 'off' : 'on');
         }
+        // r132 (QA-H02): OFF hides every prompt starter — the welcome
+        // cards AND the Tools-panel quick-prompt chips.
+        const promptsHidden = chatCustomSettings.showWelcomePrompts === false;
         const chipsEl = document.getElementById('chatWelcomeChips');
-        if (chipsEl) chipsEl.hidden = chatCustomSettings.showWelcomePrompts === false;
+        if (chipsEl) chipsEl.hidden = promptsHidden;
+        document.querySelectorAll('#chatToolPanel .chat-welcome-chip').forEach(chip => {
+            chip.hidden = promptsHidden;
+        });
+        const quickPromptsDetails = document.querySelector('#chatToolPanel details');
+        if (quickPromptsDetails && quickPromptsDetails.querySelector('.chat-welcome-chip')) {
+            quickPromptsDetails.hidden = promptsHidden;
+        }
 
         const densityInput = document.getElementById('chatDensity');
         if (densityInput) {
@@ -3231,7 +3402,11 @@
         setChk('chatHighContrastToggle', chatCustomSettings.highContrast);
 
         const aboutEngine = document.getElementById('chatAboutActiveEngine');
-        if (aboutEngine) aboutEngine.textContent = getActiveEngineLabel(currentTier);
+        // r132: About shows the multiplier like the header (Core 1.0x).
+        if (aboutEngine) aboutEngine.textContent = getEngineLabelWithMultiplier(currentTier);
+        updateMirrorBanner();
+        updateInstructionCounters();
+        syncGuestPrivacyGating();
 
         document.documentElement.classList.toggle('jevexa-reduce-motion', Boolean(chatCustomSettings.reducedMotion));
     }
@@ -3322,6 +3497,8 @@
         if (progressBar) {
             const pct = Math.min(100, Math.round((totalCount / limits.maxMemories) * 100));
             progressBar.style.width = `${pct}%`;
+            progressBar.setAttribute('aria-valuenow', String(totalCount));
+            progressBar.setAttribute('aria-valuemax', String(limits.maxMemories));
         }
         if (planHint) {
             if (totalCount >= limits.maxMemories) {
@@ -3872,7 +4049,7 @@
                 || (window.JEVEXA_I18N.getPreference() !== 'auto' && (!chatCustomSettings.language || chatCustomSettings.language === 'auto'))) {
                 chatCustomSettings.language = window.JEVEXA_I18N.getPreference();
             }
-            settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings });
+            settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings, composerThinking: currentThinkingLevel });
             if (closeTimer) {
                 clearTimeout(closeTimer);
                 closeTimer = null;
@@ -3890,6 +4067,9 @@
                 const el = document.getElementById(id);
                 if (el) el.disabled = guestLocked;
             });
+            syncGuestPrivacyGating();
+            updateInstructionCounters();
+            updateMirrorBanner();
             modal.querySelector('.chat-custom-tab[data-tab="general"]')?.click();
             const searchInput = document.getElementById('chatSettingsSearch');
             if (searchInput) searchInput.value = '';
@@ -3999,6 +4179,11 @@
             if (sourceEl?.id === 'chatDefaultTierSelect') {
                 chatCustomSettings.defaultTier = sourceEl.value || 'lite';
             }
+            // r132: default thinking is a settings value until Done —
+            // it must not leak into the composer (or survive Cancel).
+            if (sourceEl?.id === 'chatDefaultThinking') {
+                chatCustomSettings.defaultThinking = canonicalThinkingPref(sourceEl.value);
+            }
             chatCustomSettings.density = document.getElementById('chatModalDensitySelect')?.value || 'comfortable';
             chatCustomSettings.reducedMotion = Boolean(document.getElementById('chatModalReducedMotion')?.checked);
             chatCustomSettings.showWelcomePrompts = document.getElementById('chatShowWelcomePromptsToggle')?.checked !== false;
@@ -4052,6 +4237,7 @@
             'chatCodeDepthSelect',
             'chatModalThemeSelect',
             'chatDefaultTierSelect',
+            'chatDefaultThinking',
             'chatModalDensitySelect',
             'chatModalReducedMotion',
             'chatShowWelcomePromptsToggle',
@@ -4079,6 +4265,35 @@
             if (!el) return;
             const evtName = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
             bindSafe(el, evtName, () => { lastSettingsSourceEl = el; syncSettingsFromInputs(); });
+        });
+        // r132: warm dictionaries + fonts when the language select is
+        // about to be used (focus/hover/open), so choosing a language
+        // does not wait on a cold dictionary download. Prefetch is
+        // low-priority; the i18n engine still owns loading/applying.
+        let languagePreloadDone = false;
+        const preloadLanguageAssets = () => {
+            if (languagePreloadDone || !window.JEVEXA_I18N?.registry) return;
+            languagePreloadDone = true;
+            // Font stylesheets only: prefetching all 7 dictionaries
+            // (~766KB) on hover would waste mobile data; the chosen
+            // dictionary loads on select, font in parallel (i18n.js).
+            Object.values(window.JEVEXA_I18N.registry).forEach(meta => {
+                if (meta?.font) {
+                    const fontLink = document.createElement('link');
+                    fontLink.rel = 'prefetch';
+                    fontLink.as = 'style';
+                    fontLink.href = `https://fonts.googleapis.com/css2?family=${meta.font}&display=swap`;
+                    document.head.appendChild(fontLink);
+                }
+            });
+        };
+        const languageSelectEl = document.getElementById('chatLanguageSelect');
+        ['focus', 'mouseover', 'pointerdown'].forEach(evt => {
+            languageSelectEl?.addEventListener(evt, preloadLanguageAssets, { passive: true });
+        });
+        // r132 (QA-N04): counters track typing even before any save.
+        ['chatCustomAbout', 'chatCustomResponse'].forEach(id => {
+            document.getElementById(id)?.addEventListener('input', updateInstructionCounters);
         });
 
         // Voice settings actions
@@ -4298,6 +4513,14 @@
                     }
                     const langChanged = snapshot.language !== chatCustomSettings.language;
                     chatCustomSettings = { ...chatCustomSettings, ...snapshot };
+                    // r132: Cancel also restores the composer reasoning
+                    // level captured on open (the old handler leaked it).
+                    if (typeof parsedSnap.composerThinking === 'string'
+                        && thinkingOrder.includes(parsedSnap.composerThinking)) {
+                        currentThinkingLevel = parsedSnap.composerThinking;
+                        if (thinkingSelect) thinkingSelect.value = currentThinkingLevel;
+                        updateSelectorDisplay('thinking');
+                    }
                     saveCustomSettings(historyUserId);
                     applyCustomSettingsToUI();
                     if (langChanged) persistLanguageChoice(chatCustomSettings.language || 'auto');
@@ -4313,6 +4536,15 @@
             const langDiverged = storedLanguageChoice()
                 !== (document.getElementById('chatLanguageSelect')?.value || 'auto');
             const saved = syncSettingsFromInputs();
+            // r132: Done is when the reasoning default reaches the
+            // composer (clamped to the plan ceiling). The engine
+            // default is "for new chats" and applies in
+            // createChatSession, never mid-chat.
+            const doneThinking = canonicalThinkingPref(chatCustomSettings.defaultThinking);
+            currentThinkingLevel = thinkingOrder.indexOf(doneThinking) <= thinkingOrder.indexOf(maximumThinkingLevel)
+                ? doneThinking : maximumThinkingLevel;
+            if (thinkingSelect) thinkingSelect.value = currentThinkingLevel;
+            updateSelectorDisplay('thinking');
             const changed = langDiverged || (settingsSnapshotOnOpen !== null
                 && JSON.stringify(chatCustomSettings) !== JSON.stringify(JSON.parse(settingsSnapshotOnOpen).settings || {}));
             settingsSnapshotOnOpen = null;
@@ -4649,6 +4881,7 @@
             attachmentList.appendChild(chip);
         });
         attachmentList.hidden = pendingAttachments.length === 0;
+        updateSendButtonState();
         updateComposerCreditEstimate();
     }
 
@@ -4731,7 +4964,18 @@
         return PLAN_UPLOAD_CONFIG[plan] || PLAN_UPLOAD_CONFIG.free;
     }
 
+    // r132: guests cannot send attachments (paid-feature gate at send),
+    // so never accept files they cannot use — honest sign-in notice at
+    // attach time instead of a blocked send later.
+    function guestAttachmentBlocked() {
+        if (activeAuthUserId || getPersistedUserId()) return false;
+        const msg = 'Sign in or create a free account for 100 credits to attach files to your message.';
+        setStatus(msg, true);
+        if (typeof window.showToast === 'function') window.showToast(msg);
+        return true;
+    }
     async function addAttachments(files) {
+        if (files?.length && guestAttachmentBlocked()) return;
         const isPaid = isPaidPlanActive();
         const planConfig = getCurrentPlanConfig();
         const maxFiles = isPaid ? planConfig.maxFiles : 5; // Free plan allows up to 5 images
@@ -6606,7 +6850,6 @@
         removeImageProgressCard();
         setSendingLock(false);
         if (sendButton) {
-            sendButton.disabled = false;
             sendButton.classList.remove('chat-stop-btn');
             sendButton.setAttribute('aria-label', 'Send message');
             sendButton.title = 'Send message';
@@ -6614,15 +6857,15 @@
         }
         if (input) input.disabled = false;
         if (attachButton) attachButton.disabled = false;
+        updateSendButtonState();
     }
     window.abortChatRequest = abortInFlightChatRequest;
 
-    // r125 send-phase state machine: exactly one honest phase at a time.
-    // verifying (Turnstile token not yet acquired) -> thinking (request
-    // dispatched) -> generating (server acknowledged). No timer may claim
-    // "Generating" before dispatch — that was the screenshot defect where
-    // "Generating response..." and "Verifying security check..." showed
-    // together.
+    // r125/r132 send-phase state machine: exactly one honest phase at a
+    // time. The pill always starts Thinking (QA-N06: no verifying text
+    // on a fast send); a token wait past ~4s switches this one pill to
+    // Verifying, dispatch returns it to Thinking, and only a server ack
+    // may say Generating.
     function setLiveStatusText(text, icon) {
         const textEl = document.getElementById('liveChatStatusText');
         const iconEl = document.getElementById('liveChatIcon');
@@ -6632,13 +6875,11 @@
     function showTyping(options = {}) {
         if (!messages) return;
         removeTyping();
-        const phase = options?.phase === 'verifying' ? 'verifying' : 'thinking';
+        const phase = 'thinking';
         const isSearchingWeb = Boolean(webSearchEnabled && isWebSearchAllowed());
-        const initial = phase === 'verifying'
-            ? { text: 'Verifying security check…', icon: 'fa-shield-halved' }
-            : isSearchingWeb
-                ? { text: 'Searching the web...', icon: 'fa-globe' }
-                : { text: 'Thinking...', icon: 'fa-brain' };
+        const initial = isSearchingWeb
+            ? { text: 'Searching the web...', icon: 'fa-globe' }
+            : { text: 'Thinking...', icon: 'fa-brain' };
         const typing = document.createElement('div');
         typing.className = 'message bot live-typing-msg';
         typing.id = 'typingMsg';
@@ -7264,16 +7505,22 @@
         const reportTiming = server => {
             timing.totalMs = elapsed();
             const el = document.getElementById('chatLatency');
-            if (el) el.textContent = Object.entries({ ...timing, ...server })
+            if (!el) return;
+            const t = (text) => window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(text) : text;
+            const phaseLabel = (key) => {
+                const words = key.replace(/Ms$/, '').replace(/[A-Z]/g, c => ' ' + c.toLowerCase()).trim();
+                return words.split(' ').map(word => t(word)).join(' ');
+            };
+            el.textContent = `${t('Last request on this page')}: ` + Object.entries({ ...timing, ...server })
                 .filter(([, value]) => Number.isFinite(value))
-                .map(([key, value]) => key.replace(/Ms$/, '').replace(/[A-Z]/g, c => ' ' + c.toLowerCase()) + ' ' + value + ' ms').join(' · ');
+                .map(([key, value]) => phaseLabel(key) + ' ' + value + ' ms').join(' · ');
         };
 
         // Show lightweight thinking / image-progress indicator in the same tick
         if (isLikelyImagePrompt) {
             showImageProgressCard(displayText, imageRequestAspect);
         } else {
-            showTyping({ skipScroll: true, phase: window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true ? 'verifying' : 'thinking' });
+            showTyping({ skipScroll: true, phase: 'thinking' });
         }
         // Coalesce scroll-to-bottom into the next paint frame to avoid forced sync reflow before fetch dispatch
         if (typeof requestAnimationFrame === 'function') {
@@ -7326,7 +7573,6 @@
             activeChatRequestId = null;
             setSendingLock(false);
             if (sendButton) {
-                sendButton.disabled = false;
                 sendButton.classList.remove('chat-stop-btn');
                 sendButton.setAttribute('aria-label', 'Send message');
                 sendButton.title = 'Send message';
@@ -7341,6 +7587,7 @@
                 if (chatOpen && !modalOpen && focusInChat) input.focus({ preventScroll: true });
             }
             if (attachButton) attachButton.disabled = false;
+            updateSendButtonState();
         };
 
         // Finish the input event before preparing history, serialization and network I/O.
@@ -7579,6 +7826,7 @@
                 }
                 if (needsCheck && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
                     void window.JEVEXA_PREWARM_TURNSTILE();
+                    scheduleTurnstilePrewarmRefresh();
                 }
                 if (activeChatRequestId !== requestId) return;
                 reportTiming(payload?.timing);
@@ -8025,6 +8273,7 @@
                 } finally {
                     if (turnstileEnabledNow && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
                         void window.JEVEXA_PREWARM_TURNSTILE();
+                        scheduleTurnstilePrewarmRefresh();
                     }
                 }
 
@@ -8224,7 +8473,6 @@
                     }
                     setSendingLock(false);
                     if (sendButton) {
-                        sendButton.disabled = false;
                         sendButton.classList.remove('chat-stop-btn');
                         sendButton.setAttribute('aria-label', 'Send message');
                         sendButton.title = 'Send message';
@@ -8232,6 +8480,7 @@
                     }
                     if (input) input.disabled = false;
                     if (attachButton) attachButton.disabled = false;
+                    updateSendButtonState();
                     void refreshDisplayedCredits();
                     return;
                 }
@@ -8521,6 +8770,7 @@
     // Draft persistence and quotes must work before idle viewport initialization.
     input?.addEventListener('input', () => {
         const follow = isScrolledNearBottom();
+        updateSendButtonState();
         resizeChatInput();
         if (follow && messages) messages.scrollTop = messages.scrollHeight;
         updateScrollBottomButton();
@@ -8537,6 +8787,7 @@
     let turnstilePreloadLinksAdded = false;
     const triggerTurnstilePrewarm = () => {
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return;
+        scheduleTurnstilePrewarmRefresh();
         if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
             void window.JEVEXA_PREWARM_TURNSTILE();
             return;
@@ -8544,7 +8795,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r131-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r132-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -8556,6 +8807,16 @@
     };
     input?.addEventListener('focus', triggerTurnstilePrewarm);
     input?.addEventListener('input', triggerTurnstilePrewarm);
+    updateSendButtonState();
+    // r132: returning to the tab/window re-warms a token that expired
+    // while away, instead of paying the check at Send time.
+    const reprewarmOnReturn = () => {
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+        if (!document.getElementById('chatbotWindow')?.classList.contains('open')) return;
+        triggerTurnstilePrewarm();
+    };
+    window.addEventListener('focus', reprewarmOnReturn);
+    document.addEventListener('visibilitychange', reprewarmOnReturn);
     const chatbotWindowEl = document.getElementById('chatbotWindow');
     if (chatbotWindowEl?.classList.contains('open')) {
         if (typeof window.requestIdleCallback === 'function') {
@@ -8592,6 +8853,7 @@
         const multiline = Boolean(input.value.trim()) &&
             (input.value.includes('\n') || input.scrollHeight > 48);
         dock?.classList.toggle('is-multiline', multiline);
+        updateSendButtonState();
         input.style.height = 'auto';
         input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
         input.style.setProperty('--chat-input-h', input.style.height);
@@ -8724,7 +8986,15 @@
                 ev.preventDefault();
                 ev.stopPropagation();
                 cleanupEdit();
-            } else if (ev.key === 'Enter' && (!ev.shiftKey || ev.ctrlKey || ev.metaKey) && !ev.isComposing) {
+            } else if (ev.key === 'Enter' && !ev.isComposing) {
+                // r132 (QA-M08): same rule as the composer — Shift+Enter
+                // is always a newline; Enter sends only when
+                // enter-to-send is ON; Ctrl/Cmd+Enter sends when OFF.
+                const enterToSend = chatCustomSettings.enterToSend !== false;
+                const shouldSend = enterToSend
+                    ? !ev.shiftKey
+                    : (ev.ctrlKey || ev.metaKey);
+                if (!shouldSend) return; // native newline
                 ev.preventDefault();
                 ev.stopPropagation();
                 commitEdit();
@@ -9093,11 +9363,12 @@
         const thinkingMenu = document.getElementById('chatThinkingOptions');
         const tierMenu = document.getElementById('chatTierOptions');
         if (thinkingMenu && tierMenu && tierWrap) {
+            const tDesc = (text) => window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(text) : text;
             const engineDesc = {
-                lite: 'Everyday fast replies',
-                pro: 'Stronger quality for analysis and writing',
-                max: 'Complex professional work',
-                ultra: 'Flagship maximum depth'
+                lite: tDesc('Everyday fast replies'),
+                pro: tDesc('Stronger quality for analysis and writing'),
+                max: tDesc('Complex professional work'),
+                ultra: tDesc('Flagship maximum depth')
             };
             // r98 (M8): menu plan labels derive from the shared
             // required-plan maps so labels and upgrade modal can never
@@ -9206,6 +9477,8 @@
             // DOM, and !undefined === true would always "find" theme,
             // swallow Escape here, and block plus/settings/drawer close.
             if (event.key === 'Escape') {
+                // r132: a modal above the menu owns this Escape.
+                if (['upgrade', 'login'].includes(topEscapeLayer())) return;
                 const toolPanelEl = document.getElementById('chatToolPanel');
                 if (toolPanelEl?.matches(':popover-open')) {
                     // r118: close only the Tools popover; draft + page stay.
@@ -9278,6 +9551,7 @@
     syncImagePickerUI();
 
     bindSafe(attachButton, 'click', async () => {
+        if (guestAttachmentBlocked()) return;
         try {
             fileInput?.click();
         } catch (error) {
@@ -9747,11 +10021,10 @@
         saveCustomSettings(historyUserId);
         updateSelectorDisplay('thinking');
     });
-    document.getElementById('chatDefaultThinking')?.addEventListener('change', event => {
-        thinkingSelect.value = event.target.value;
-        thinkingSelect.dispatchEvent(new Event('change', { bubbles: true }));
-        syncChatDefaults();
-    });
+    // r132: chatDefaultThinking is owned by the settings suite
+    // (liveControls -> syncSettingsFromInputs, applied on Done,
+    // restored on Cancel). The former handler here dispatched a
+    // composer change immediately, leaking past Cancel.
     function handleWebSearchButtonActivation(event) {
         if (event) {
             event.preventDefault();

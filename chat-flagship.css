@@ -4402,3 +4402,274 @@ body .toast{background:rgba(15,19,38,.96)!important;color:#f8fafc!important;-web
 @media(prefers-color-scheme:dark){
   #chatbotWindow[data-chat-theme="system"] .chat-memory-empty{background:#2a2a2a!important;color:#c9c9c9!important;-webkit-text-fill-color:#c9c9c9!important;border-color:rgba(255,255,255,.08)!important;opacity:1!important}
 }
+
+/* ==========================================================================
+   r132 CSS fix round (QA audit r131): contrast/layout only. Copy, pricing,
+   credits, image OFF 12/45 and + menu Design 2 look are untouched.
+   ========================================================================== */
+
+/* QA-C01 CRITICAL: collapsed sidebar blanked main. The resizer is
+   display:none when minimized, so grid auto-placement dropped .chat-main
+   into the 0px resizer column. Pin every column explicitly (expanded and
+   collapsed, both grid variants) so main always lands in column 3. */
+@media (min-width: 768px) {
+  #chatbotWindow > .chat-sidebar { grid-column: 1; }
+  #chatbotWindow > .chat-sidebar-resizer { grid-column: 2; }
+  #chatbotWindow > .chat-main { grid-column: 3; min-width: 0; }
+}
+@media (max-width: 767px) {
+  #chatbotWindow > .chat-main { grid-column: 1; min-width: 0; }
+}
+
+/* QA-N02 collapsed rail: hide the pen icon so only the centred "+" shows;
+   rail items are uniform centred 40x40 targets. */
+@media (min-width: 768px) {
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-new-button {
+    display: flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; min-height: 40px; margin-inline: auto;
+  }
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-new-button :is(i, svg) { display: none !important; }
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-new-button::before { line-height: 1; }
+  #chatbotWindow[data-sidebar-minimized="true"] :is(.studio-side :is(a, button), .chat-tools-row, .chat-sidebar-collapse-btn, .chat-sidebar-profile) {
+    width: 40px; height: 40px; min-height: 40px; margin-inline: auto;
+    display: flex; align-items: center; justify-content: center; padding: 0;
+  }
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-sidebar-top-bar { justify-content: center; }
+}
+
+/* QA-M04 + menu: wider on desktop so subtitles stop wrapping to 2-4 lines,
+   consistent row alignment/min-height, pill text >= 4.5:1 in both themes.
+   Design 2 tiles/copy unchanged. */
+#chatbotWindow .chat-plus-menu { width: min(420px, calc(100vw - 24px)) !important; }
+#chatbotWindow .chat-plus-menu :is(.chat-plus-row, #chatAttachButton, #chatWebSearchBtn, #chatToolButton) {
+  align-items: center !important; min-height: 64px !important; height: auto !important;
+  box-sizing: border-box;
+}
+#chatbotWindow .chat-plus-main { flex: 1 1 auto; min-width: 0; }
+#chatbotWindow .chat-plus-sub { overflow-wrap: break-word; }
+#chatbotWindow .chat-plus-menu .chat-create-image-pill {
+  background: rgba(139, 92, 246, .30); color: #e2d9ff;
+}
+#chatbotWindow .chat-plus-menu .chat-web-search-pill {
+  background: rgba(20, 184, 166, .26) !important; color: #5eead4 !important;
+}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu .chat-create-image-pill {
+  background: #ede9fe; color: #4c1d95;
+}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-menu .chat-web-search-pill {
+  background: #ccfbf1 !important; color: #115e59 !important;
+}
+#chatbotWindow[data-chat-theme="light"] .chat-plus-sub { color: #4d4d4d; }
+#chatbotWindow[data-chat-theme="light"] .chat-plus-sub-line { color: #595959; }
+@media (prefers-color-scheme: light) {
+  #chatbotWindow[data-chat-theme="system"] .chat-plus-menu .chat-create-image-pill {
+    background: #ede9fe; color: #4c1d95;
+  }
+  #chatbotWindow[data-chat-theme="system"] .chat-plus-menu .chat-web-search-pill {
+    background: #ccfbf1 !important; color: #115e59 !important;
+  }
+  #chatbotWindow[data-chat-theme="system"] .chat-plus-sub { color: #4d4d4d; }
+  #chatbotWindow[data-chat-theme="system"] .chat-plus-sub-line { color: #595959; }
+}
+@media (max-width: 767px) {
+  #chatbotWindow .chat-plus-menu { width: min(420px, calc(100vw - 16px)) !important; }
+  #chatbotWindow .chat-plus-menu :is(.chat-plus-row, #chatAttachButton, #chatWebSearchBtn, #chatToolButton) { min-height: 60px !important; }
+}
+
+/* QA-M07 memory progress: Light track was solid #3a3a3a at 0/5. */
+#chatbotWindow[data-chat-theme="light"] .chat-memory-progress-track { background: #e5e5e5 !important; }
+#chatbotWindow[data-chat-theme="light"] .chat-memory-progress-bar { background: #171717 !important; }
+@media (prefers-color-scheme: light) {
+  #chatbotWindow[data-chat-theme="system"] .chat-memory-progress-track { background: #e5e5e5 !important; }
+  #chatbotWindow[data-chat-theme="system"] .chat-memory-progress-bar { background: #171717 !important; }
+}
+
+/* QA-L03 history search Light: no nested #ececec pill, visible focus ring,
+   readable placeholder/icon. */
+#chatbotWindow[data-chat-theme="light"] .chat-history-search {
+  background: #ffffff !important; border: 1px solid rgba(0, 0, 0, .18) !important;
+}
+#chatbotWindow[data-chat-theme="light"] .chat-history-search:focus-within {
+  border-color: rgba(0, 0, 0, .35) !important;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, .12) !important;
+}
+#chatbotWindow[data-chat-theme="light"] .chat-history-search input {
+  background: transparent !important; color: #171717 !important;
+}
+#chatbotWindow[data-chat-theme="light"] .chat-history-search input::placeholder { color: #595959; opacity: 1; }
+#chatbotWindow[data-chat-theme="light"] .chat-history-search i { color: #595959; }
+@media (prefers-color-scheme: light) {
+  #chatbotWindow[data-chat-theme="system"] .chat-history-search {
+    background: #ffffff !important; border: 1px solid rgba(0, 0, 0, .18) !important;
+  }
+  #chatbotWindow[data-chat-theme="system"] .chat-history-search:focus-within {
+    border-color: rgba(0, 0, 0, .35) !important;
+    box-shadow: 0 0 0 3px rgba(0, 0, 0, .12) !important;
+  }
+  #chatbotWindow[data-chat-theme="system"] .chat-history-search input {
+    background: transparent !important; color: #171717 !important;
+  }
+  #chatbotWindow[data-chat-theme="system"] .chat-history-search input::placeholder { color: #595959; opacity: 1; }
+  #chatbotWindow[data-chat-theme="system"] .chat-history-search i { color: #595959; }
+}
+
+/* QA-L05 settings footer: Cancel/Done sit together at the end (no 366px
+   space-between gap), equal 40px heights, status keeps the left side. */
+#chatbotWindow .chat-custom-footer { justify-content: flex-end !important; gap: 10px; }
+#chatbotWindow .chat-custom-save-status { margin-right: auto; }
+#chatbotWindow :is(.chat-custom-cancel-btn, .chat-custom-save-btn) {
+  min-height: 40px; height: 40px; margin-right: 0;
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+}
+
+/* r132 mobile Add Memory: input shrinks (min-width:0) instead of clipping
+   the button at 390/360px; button never shrinks or wraps. */
+#chatbotWindow .chat-memory-add-box { max-width: 100%; box-sizing: border-box; flex-wrap: wrap; }
+#chatbotWindow .chat-memory-add-box input { flex: 1 1 0; min-width: 0; box-sizing: border-box; }
+#chatbotWindow .chat-memory-add-btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* r132 disclaimer + settings-search placeholder contrast (Light only;
+   disclaimer copy/count unchanged, exactly once). */
+#chatbotWindow[data-chat-theme="light"] .chat-disclaimer { color: #595959; }
+#chatbotWindow[data-chat-theme="light"] .chat-settings-search::placeholder { color: #595959; opacity: 1; }
+#chatbotWindow .chat-settings-search::placeholder { color: #b4b4b4; opacity: 1; }
+@media (prefers-color-scheme: light) {
+  #chatbotWindow[data-chat-theme="system"] .chat-disclaimer { color: #595959; }
+  #chatbotWindow[data-chat-theme="system"] .chat-settings-search::placeholder { color: #595959; opacity: 1; }
+}
+
+/* QA-N04/QA-H03 counters + guest note (markup by implementer C). */
+#chatbotWindow .chat-char-counter {
+  display: block; text-align: right; margin-top: 4px;
+  font-size: 11.5px; line-height: 1.4; color: #b4b4b4;
+  font-variant-numeric: tabular-nums;
+}
+#chatbotWindow[data-chat-theme="light"] .chat-char-counter { color: #595959; }
+#chatbotWindow .chat-custom-pane .chat-guest-note, #chatbotWindow .chat-guest-note {
+  font-size: 13px; line-height: 1.55; color: #d6d6d6 !important;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 10px; padding: 10px 12px; margin: 10px 0;
+}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-pane .chat-guest-note, #chatbotWindow[data-chat-theme="light"] .chat-guest-note {
+  color: #3d3d3d !important; background: #f4f4f4; border-color: rgba(0, 0, 0, .16);
+}
+@media (prefers-color-scheme: light) {
+  #chatbotWindow[data-chat-theme="system"] .chat-char-counter { color: #595959; }
+  #chatbotWindow[data-chat-theme="system"] .chat-custom-pane .chat-guest-note, #chatbotWindow[data-chat-theme="system"] .chat-guest-note {
+    color: #3d3d3d !important; background: #f4f4f4; border-color: rgba(0, 0, 0, .16);
+  }
+}
+
+/* QA-N05 High Contrast completion (extends the section-7 HC block; placed
+   at file end so the cascade wins): muted text, borders, focus ring and
+   modal/menu/pill/memory/placeholder surfaces in both themes. */
+#chatbotWindow[data-chat-contrast="high"] :is(
+  .chat-disclaimer, .chat-plus-sub, .chat-plus-sub-line, .chat-char-counter,
+  .chat-history-heading span, .chat-history-view-all, .chat-memory-usage-text,
+  .chat-memory-plan-hint, .chat-form-hint, .chat-settings-search-label,
+  .chat-settings-search-empty, .chat-custom-subtitle, .chat-used-credits,
+  .studio-route, .chat-guest-note, .chat-memory-empty
+) { color: #ffffff !important; -webkit-text-fill-color: #ffffff !important; opacity: 1 !important; }
+#chatbotWindow[data-chat-contrast="high"] :is(
+  .chat-plus-menu, .chat-select-menu, .chat-custom-dialog, .chat-custom-header,
+  .chat-custom-body, .chat-custom-pane, .chat-custom-footer
+) { background: #000000 !important; border-color: rgba(255, 255, 255, .55) !important; }
+#chatbotWindow[data-chat-contrast="high"] :is(
+  .chat-history-search, .chat-settings-search, .chat-memory-add-box input,
+  .chat-plus-menu .chat-plus-row, .chat-welcome-chip
+) { border-color: rgba(255, 255, 255, .55) !important; }
+#chatbotWindow[data-chat-contrast="high"] .chat-history-search:focus-within {
+  border-color: #ffffff !important; box-shadow: 0 0 0 3px rgba(255, 255, 255, .45) !important;
+}
+#chatbotWindow[data-chat-contrast="high"] :is(.chat-history-search input, .chat-settings-search)::placeholder {
+  color: #ffffff !important; opacity: 1;
+}
+#chatbotWindow[data-chat-contrast="high"] .chat-plus-menu :is(.chat-create-image-pill, .chat-web-search-pill) {
+  background: #000000 !important; color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, .55) !important;
+}
+#chatbotWindow[data-chat-contrast="high"] .chat-memory-progress-track {
+  background: #000000 !important; border: 1px solid rgba(255, 255, 255, .55) !important;
+}
+#chatbotWindow[data-chat-contrast="high"] .chat-memory-progress-bar { background: #ffffff !important; }
+#chatbotWindow[data-chat-contrast="high"] :focus-visible {
+  outline: 3px solid #22d3ee !important; outline-offset: 2px;
+}
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] :is(
+  .chat-disclaimer, .chat-plus-sub, .chat-plus-sub-line, .chat-char-counter,
+  .chat-history-heading span, .chat-history-view-all, .chat-memory-usage-text,
+  .chat-memory-plan-hint, .chat-form-hint, .chat-settings-search-label,
+  .chat-settings-search-empty, .chat-custom-subtitle, .chat-used-credits,
+  .studio-route, .chat-guest-note, .chat-memory-empty, .chat-plus-title
+) { color: #000000 !important; -webkit-text-fill-color: #000000 !important; opacity: 1 !important; }
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] :is(
+  .chat-plus-menu, .chat-select-menu, .chat-custom-dialog, .chat-custom-header,
+  .chat-custom-body, .chat-custom-pane, .chat-custom-footer
+) { background: #ffffff !important; border-color: rgba(0, 0, 0, .55) !important; }
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] :is(
+  .chat-history-search, .chat-settings-search, .chat-memory-add-box input,
+  .chat-plus-menu .chat-plus-row, .chat-welcome-chip
+) { border-color: rgba(0, 0, 0, .55) !important; }
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] .chat-history-search:focus-within {
+  border-color: #000000 !important; box-shadow: 0 0 0 3px rgba(0, 0, 0, .35) !important;
+}
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] :is(.chat-history-search input, .chat-settings-search)::placeholder {
+  color: #000000 !important; opacity: 1;
+}
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] .chat-plus-menu :is(.chat-create-image-pill, .chat-web-search-pill) {
+  background: #ffffff !important; color: #000000 !important;
+  border: 1px solid rgba(0, 0, 0, .55) !important;
+}
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] .chat-memory-progress-track {
+  background: #ffffff !important; border: 1px solid rgba(0, 0, 0, .55) !important;
+}
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] .chat-memory-progress-bar { background: #000000 !important; }
+#chatbotWindow[data-chat-contrast="high"][data-chat-theme="light"] :focus-visible {
+  outline: 3px solid #000000 !important; outline-offset: 2px;
+}
+
+/* QA-M03 (chat pin): the r131 pin above forces the Turnstile/security
+   dialog dark with !important in every theme. Light theme gets a
+   white dialog; [open]-scoped so the stealth state stays untouched. */
+html[data-jevexa-theme="light"] body #securityCheckDialog[open],
+html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] {
+  background: #ffffff !important; color: #171717 !important;
+  border-color: rgba(0, 0, 0, .25) !important;
+}
+html[data-jevexa-theme="light"] body #securityCheckDialog[open] h2,
+html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] h2 {
+  color: #171717 !important; -webkit-text-fill-color: #171717 !important;
+}
+html[data-jevexa-theme="light"] body #securityCheckDialog[open] p,
+html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] p,
+html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] .security-instruction,
+html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] .security-loading {
+  color: #3d3d3d !important; -webkit-text-fill-color: #3d3d3d !important;
+}
+html[data-jevexa-theme="light"] body #securityCheckDialog[open] button,
+html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] button {
+  color: #171717 !important; border-color: rgba(0, 0, 0, .35) !important;
+}
+
+/* QA-N05 r132 audit fix: System theme + light OS must get the Light HC
+   palette, not white-on-white. */
+@media (prefers-color-scheme: light) {
+  #chatbotWindow[data-chat-contrast="high"][data-chat-theme="system"] :is(
+    .chat-disclaimer, .chat-plus-sub, .chat-plus-sub-line, .chat-char-counter,
+    .chat-history-heading span, .chat-history-view-all, .chat-memory-usage-text,
+    .chat-memory-plan-hint, .chat-form-hint, .chat-settings-search-label,
+    .chat-settings-search-empty, .chat-custom-subtitle, .chat-used-credits,
+    .studio-route, .chat-guest-note, .chat-memory-empty, .chat-plus-title
+  ) { color: #000 !important; -webkit-text-fill-color: #000 !important; }
+  #chatbotWindow[data-chat-contrast="high"][data-chat-theme="system"] :is(
+    .chat-plus-menu, .chat-select-menu, .chat-custom-dialog, .chat-custom-header,
+    .chat-custom-body, .chat-custom-pane, .chat-custom-footer, .chat-memory-progress-track
+  ) { background: #fff !important; border-color: rgba(0,0,0,.55) !important; }
+  #chatbotWindow[data-chat-contrast="high"][data-chat-theme="system"] :is(
+    .chat-history-search, .chat-settings-search, .chat-memory-add-box input,
+    .chat-plus-menu .chat-plus-row, .chat-welcome-chip
+  ) { border-color: rgba(0,0,0,.55) !important; }
+  #chatbotWindow[data-chat-contrast="high"][data-chat-theme="system"] :is(.chat-history-search input, .chat-settings-search)::placeholder { color: #000 !important; }
+  #chatbotWindow[data-chat-contrast="high"][data-chat-theme="system"] .chat-memory-progress-bar { background: #000 !important; }
+  #chatbotWindow[data-chat-contrast="high"][data-chat-theme="system"] :focus-visible { outline-color: #000 !important; }
+}

@@ -187,7 +187,11 @@ function loadI18n({ currentScriptSrc = "https://jevexaai.com/assets/js/i18n.min.
   sandbox.window.addEventListener = () => {};
   vm.createContext(sandbox);
   vm.runInContext(read("i18n.js"), sandbox);
-  return { sandbox, scripts, localStorage, documentElement, i18n: sandbox.window.JEVEXA_I18N };
+  // Dictionary requests only: r132 ensureFont appends a font <link> in
+  // parallel and render appends the RTL stylesheet; neither is a
+  // dictionary load and neither may trigger one.
+  const dictScripts = () => scripts.filter((el) => /i18n-[a-z-]+\.min\.js/.test(el.src || ""));
+  return { sandbox, get scripts() { return dictScripts(); }, dictScripts, allHead: scripts, localStorage, documentElement, i18n: sandbox.window.JEVEXA_I18N };
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -208,6 +212,9 @@ test("r110: Urdu load retries after a failed dictionary request and then succeed
   assert.equal(result.active, "urdu");
   assert.equal(h.documentElement.dir, "rtl");
   assert.equal(h.localStorage.getItem("jevexa_language"), "urdu", "preference persisted after success");
+  // r132: parallel font load appends exactly one stylesheet link and
+  // never a second dictionary request (setLanguage + render dedupe).
+  assert.equal(h.allHead.filter((el) => /fonts\.googleapis\.com/.test(el.href || "")).length, 1);
 });
 
 test("r110: onload-without-dictionary failure is not cached forever", async () => {

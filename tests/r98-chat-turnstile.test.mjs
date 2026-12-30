@@ -101,7 +101,9 @@ test("M9 settings selects single-bound; Escape closes only topmost layer", () =>
   assert.match(credits, /'chatModalDensitySelect',/);
   assert.match(credits, /'chatModalReducedMotion',/);
   // Escape priority + guards + stopImmediatePropagation.
-  assert.match(credits, /ESCAPE_LAYER_PRIORITY = \['popover', 'plusMenu', 'lightbox', 'confirm', 'settings', 'historyMenu', 'sidebar'\]/);
+  // r132: upgrade/sign-in modals sit above plusMenu; topmost-only holds.
+  assert.match(credits, /ESCAPE_LAYER_PRIORITY = \['upgrade', 'login', 'popover', 'plusMenu', 'lightbox', 'confirm', 'settings', 'historyMenu', 'sidebar'\]/);
+  assert.match(credits, /\['upgrade', 'login'\]\.includes\(topEscapeLayer\(\)\)/);
   assert.match(credits, /isTopEscapeLayer\('confirm'\)/);
   assert.match(credits, /isTopEscapeLayer\('settings'\)/);
   assert.match(credits, /isTopEscapeLayer\('historyMenu'\)/);

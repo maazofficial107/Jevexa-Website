@@ -98,7 +98,10 @@ test("Homepage add-on is labelled Image attachment and result styling is calm ne
   assert.match(flagshipCss, /\[data-chat-theme="light"\][\s\S]*?--jv-img-surface:#f4f4f4/);
   assert.match(flagshipCss, /\.chat-image-download-btn\{[^}]*min-height:44px/);
   assert.match(flagshipCss, /@media\(max-width:767px\)\{[\s\S]*?\.chat-image-loader-canvas\{max-height:min\(52dvh,320px\)\}/);
-  const imageCss = flagshipCss.slice(flagshipCss.indexOf("Image creation picker + result"));
+  // Bound at the r132 block: its focus-ring/HC box-shadows belong to
+  // history-search/high-contrast, not image result styling (pinned below).
+  const imageCss = flagshipCss.slice(flagshipCss.indexOf("Image creation picker + result"),
+    flagshipCss.indexOf("r132 CSS fix round"));
   // Calm neutral in flagship CSS; the animated loading shimmer/blur
   // (owner 2026-12-28: professional 1-100% loading) lives in the base
   // styles.css loader rules and flagship must not kill it.
@@ -107,6 +110,9 @@ test("Homepage add-on is labelled Image attachment and result styling is calm ne
   assert.doesNotMatch(imageCss, /\.chat-image-loader-aurora\{[^}]*display:none/);
   assert.match(imageCss, /\.chat-image-loader-aurora\{opacity:\.55;filter:blur\(26px\)\}/);
   assert.match(imageCss, /prefers-reduced-motion:reduce\)\{#chatbotWindow \.chat-image-loader-ring,#chatbotWindow \.chat-image-loader-shimmer/);
+  const r132Css = flagshipCss.slice(flagshipCss.indexOf("r132 CSS fix round"));
+  assert.doesNotMatch(r132Css, /linear-gradient|radial-gradient/);
+  assert.doesNotMatch(r132Css, /chat-image/);
 });
 
 test("Loader: aspect-sized placeholder, 1-95 cap, 100 only on arrival, error charge line", () => {

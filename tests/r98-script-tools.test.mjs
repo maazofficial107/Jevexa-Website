@@ -26,8 +26,8 @@ test("M2: chat CSS/JS are not eager in index.html", () => {
 
 test("M2: script.js lazy-loads chat assets on intent, gated until styled", () => {
   const loader = extractBlock(script, "chat-lazy-loader");
-  assert.match(loader, /\/assets\/chat-flagship\.min\.css\?v=r131-20261230&chat=5/);
-  assert.match(loader, /\/assets\/js\/credits\.min\.js\?v=r131-20261230&chat=4/);
+  assert.match(loader, /\/assets\/chat-flagship\.min\.css\?v=r132-20261230&chat=5/);
+  assert.match(loader, /\/assets\/js\/credits\.min\.js\?v=r132-20261230&chat=4/);
   // Intent preload: hover/focus/press of a chat entry.
   assert.match(loader, /'pointerover', 'focusin', 'pointerdown'/);
   assert.match(loader, /#chatbotToggle/);

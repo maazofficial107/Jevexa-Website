@@ -93,7 +93,7 @@ function tokenCredits(tokens, tier) {
  *
  * - `inputCredits`: token component of the input alone (message +
  *   history + search grounding when search is on), before add-ons and
- *   before the 0.10 minimum. Example: Pro engine, 1,000 input tokens
+ *   before the 0.10 minimum. Example: Smart engine, 1,000 input tokens
  *   => 2.5 credits; a full 1,000 in + 1,000 out reply settles at 5.0,
  *   which lies inside [low, high].
  * - `low`: input (+ grounding) tokens plus search/attachment add-ons,

@@ -314,11 +314,10 @@ export function matchProducts(products, pins = {}) {
 // Fail-closed verification that a Polar product IS the named Boost pack:
 // UUID id, exact product name, one-time (non-recurring), not archived, and
 // an active fixed USD price at the pack's exact cents. Extra fixed prices
-// in other currencies do not disqualify the pack, but they are never
-// charged: the DB check constraint on polar_boost_checkouts pins
-// (pack,cents,credits) to the USD amounts and there is no currency
-// column, so Boost stays USD + estimate disclosure until a migration
-// (BLOCKED, r136). Used for both the env-pin checkout path (a pin
+// in other currencies are the exact catalog charges for those
+// currencies (r142, migration #41 stores the charge currency and the
+// prepare snapshot is compared exactly in the webhook). Used for both
+// the env-pin checkout path (a pin
 // pointing at a different one-time product with the same price must
 // never sell it) and catalog matching.
 export function verifyBoostProduct(product, pack) {
@@ -352,6 +351,46 @@ export function matchBoostPacks(products, env = {}) {
     if (matches.length === 1) out[pack] = matches[0].id;
   }
   return out;
+}
+
+// Boost offers shaped like plan offers ({product_id, cents: USD list,
+// prices: {currency: minor}}) so resolveCharge/buildChargeQuotes treat
+// Boost exactly like plans (r142). Env pin wins when it verifies;
+// otherwise a unique exact catalog match. Missing/ambiguous -> no
+// offer (declaration falls back to the USD truth + acknowledgement).
+export function matchBoostOffers(products, env = {}) {
+  const out = {};
+  for (const pack of Object.keys(BOOST_PACKS)) {
+    const pinned = packId(env, pack);
+    const matches = boostPackMatches(products, pack, env);
+    const product = pinned
+      ? matches.find(p => p.id === pinned)
+      : (matches.length === 1 ? matches[0] : null);
+    if (product)
+      out[pack] = { product_id: product.id, cents: BOOST_PACKS[pack].cents,
+        prices: catalogPrices(product) };
+  }
+  return out;
+}
+
+async function boostOffers(env) {
+  return matchBoostOffers(await packCatalog(env), env);
+}
+
+// List minor amount a Boost order must validate against (r142): USD is
+// the pinned exact cents; a non-USD order validates against the
+// catalog fixed price for that currency when resolvable, else the
+// order subtotal — either way the DB prepare snapshot (cents+currency,
+// server-created from catalog truth) must match exactly before any
+// grant, so a manipulated amount cannot credit. KWD/unknown -> null.
+export function boostListMinor(pack, currency, subtotal, prices) {
+  const spec = BOOST_PACKS[pack];
+  const cur = String(currency || "").toLowerCase();
+  if (!spec || !isPaymentSupportedCurrency(cur)) return null;
+  if (cur === "usd") return spec.cents;
+  const catalogMinor = prices?.[cur];
+  if (Number.isInteger(catalogMinor) && catalogMinor > 0) return catalogMinor;
+  return Number.isInteger(subtotal) && subtotal > 0 ? subtotal : null;
 }
 
 // Fetch the full product catalog, following pagination instead of failing
@@ -634,8 +673,8 @@ export function parseSelectedCurrency(raw) {
 // Decide the exact charge for a subscription offer: the selected
 // currency's active fixed catalog price when Polar can present it and
 // the catalog carries it; otherwise the exact USD price (the selected
-// amount is then a display estimate only). Boost never reaches this
-// helper — it stays USD until the DB constraint migration (BLOCKED).
+// amount is then a display estimate only). Plans and Boost packs
+// (r142) share this helper and the same display=charge rule.
 export function resolveCharge(offer, selectedCurrency) {
   const selected = String(selectedCurrency || "USD").toUpperCase();
   const minor = selected !== "USD" && isPaymentSupportedCurrency(selected)
@@ -653,12 +692,12 @@ export function resolveCharge(offer, selectedCurrency) {
 // session is created, so adding a non-USD catalog price later needs no
 // frontend change: the declaration flips to that exact catalog amount
 // (never an FX estimate) and the USD acknowledgement drops away.
-// Boost stays USD-declared (estimateOnly for non-USD selections) until
-// the DB currency migration is approved (BLOCKED, see
-// verifyBoostProduct). A missing catalog offer declares nothing for
-// that plan (null) — the UI must fall back to the USD truth + ack and
-// the session-mismatch guard, never invent a charge.
-export function buildChargeQuotes(offers, selectedCurrency) {
+// Boost declares its exact catalog charge the same way (r142,
+// migration #41); a missing Boost offer falls back to the USD truth +
+// acknowledgement. A missing plan offer declares nothing for that
+// plan (null) — the UI must fall back to the USD truth + ack and the
+// session-mismatch guard, never invent a charge.
+export function buildChargeQuotes(offers, selectedCurrency, boost = null) {
   const selected = String(selectedCurrency || "USD").toUpperCase();
   const charges = {};
   for (const plan of plans) {
@@ -671,11 +710,14 @@ export function buildChargeQuotes(offers, selectedCurrency) {
     }
   }
   for (const [pack, spec] of Object.entries(BOOST_PACKS)) {
-    charges["boost_" + pack] = {
-      chargeCurrency: "USD", chargeAmountMinor: spec.cents,
-      selectedCurrency: selected, estimateOnly: selected !== "USD",
-      usdAmountMinor: spec.cents, boostUsdOnly: true
-    };
+    const offer = boost?.[pack];
+    charges["boost_" + pack] = offer && Number.isInteger(offer.cents)
+      ? { ...resolveCharge(offer, selected), usdAmountMinor: spec.cents }
+      : {
+          chargeCurrency: "USD", chargeAmountMinor: spec.cents,
+          selectedCurrency: selected, estimateOnly: selected !== "USD",
+          usdAmountMinor: spec.cents
+        };
   }
   return charges;
 }
@@ -942,10 +984,25 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
             return json({error:"Pack mapping unavailable."}, 503);
           }
         }
-        const amounts = validatePaidOrderAmounts(d, BOOST_PACKS[pack].cents);
+        // r142: exact charge currency. USD validates against the
+        // pinned cents; non-USD against the catalog fixed price (or
+        // subtotal) plus the DB prepare snapshot compare. KWD or any
+        // non-presentment currency is rejected + alerted, never granted.
+        const boostCurrency = typeof d.currency === "string" ? d.currency.toLowerCase() : "";
+        let boostPrices = null;
+        if (boostCurrency && boostCurrency !== "usd") {
+          try {
+            const products = await packCatalog(env);
+            const product = products.find(p => p.id === d.product_id
+              && verifyBoostProduct(p, pack));
+            boostPrices = product ? catalogPrices(product) : null;
+          } catch { boostPrices = null; }
+        }
+        const listMinor = boostListMinor(pack, boostCurrency, d.subtotal_amount, boostPrices);
+        const amounts = listMinor ? validatePaidOrderAmounts(d, listMinor) : null;
         if (d.paid !== true || d.subscription || d.subscription_id || d.product?.is_recurring
           || (d.billing_reason && d.billing_reason !== "purchase")
-          || d.currency !== "usd" || !amounts
+          || !listMinor || !amounts
           || !UUID.test(d.id) || !UUID.test(d.checkout_id) || !UUID.test(userId)
           || (meta.user_id && userId !== meta.user_id) || (metaPack && metaPack !== pack)) {
           await enqueuePolarAlert(env, dbAdjust, {
@@ -959,7 +1016,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         // the discounted amount actually paid rides along for the ledger.
         const result = await db({kind:"order.paid", event_id:eventId,
           order_id:d.id, checkout_id:d.checkout_id, product_id:d.product_id, user_id:userId,
-          pack, cents:BOOST_PACKS[pack].cents, currency:"usd", paid_cents:amounts.paidCents,
+          pack, cents:listMinor, currency:boostCurrency, paid_cents:amounts.paidCents,
           discount_cents:amounts.discountCents, tax_cents:amounts.taxCents,
           total_cents:amounts.totalCents,
           refunded_cents: Number.isInteger(d.refunded_amount) && d.refunded_amount > 0
@@ -973,7 +1030,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
             user_id:userId, refunded_amount:d.refunded_amount,
             subtotal_amount:d.subtotal_amount ?? null, net_amount:d.net_amount ?? null,
             discount_amount:d.discount_amount ?? null, total_amount:d.total_amount ?? null,
-            currency:"usd", dispute_status:"", occurred:event.timestamp});
+            currency:boostCurrency, dispute_status:"", occurred:event.timestamp});
           if (!sync?.ok || sync.unmatched || sync.pending) throw new Error("refund sync unconfirmed");
         }
         if (result.ok && !result.duplicate && amounts.discountCents > 0) {
@@ -1136,8 +1193,9 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         : (url.searchParams.has("plan") || quoteCycleRaw)
           && (!quotePlan || !["monthly", "annual"].includes(quoteCycle)))
         return json({ok:false, code:"invalid_selection", error:"Choose a valid plan or Boost pack."}, 400);
-      const offers = await catalog(env);
-      const charges = buildChargeQuotes(offers, selected.currency);
+      const [offers, boost] = await Promise.all([
+        catalog(env), boostOffers(env).catch(() => null)]);
+      const charges = buildChargeQuotes(offers, selected.currency, boost);
       const charge = quotePack !== null ? charges["boost_" + quotePack]
         : quotePlan ? charges[quotePlan.key + "_" + quoteCycle] : null;
       if ((quotePack !== null || quotePlan) && !charge) return unavailable();
@@ -1253,13 +1311,14 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       const { cents, credits } = BOOST_PACKS[pack];
       // Both pin and catalog paths: exact name/price/one-time/not-archived.
       if (product.id !== id || !verifyBoostProduct(product, pack)) return unavailable();
-      offer = {product_id:id, cents};
-      // Boost charges USD exactly until the DB currency migration
-      // (BLOCKED, see verifyBoostProduct); a non-USD selection is an
-      // estimate only and the response says so.
-      charge = { chargeCurrency: "USD", chargeAmountMinor: cents,
-        selectedCurrency: selected.currency, estimateOnly: selected.currency !== "USD" };
-      metadata = {user_id:user.id, jevexa_pack:pack, credits, jevexa_attempt:attempt, ...(guestCheckout ? {guest_checkout:"true"} : {})};
+      // r142 display=charge: Boost charges the exact fixed catalog
+      // price in the selected currency when Polar carries it (KWD /
+      // missing price -> exact USD + estimate disclosure + ack).
+      charge = resolveCharge({ cents, prices: catalogPrices(product) }, selected.currency);
+      offer = {product_id:id, cents: charge.chargeAmountMinor};
+      metadata = {user_id:user.id, jevexa_pack:pack, credits, jevexa_attempt:attempt,
+        jevexa_currency: charge.chargeCurrency.toLowerCase(),
+        ...(guestCheckout ? {guest_checkout:"true"} : {})};
       back = SITE_URL + "/checkout?pack=" + pack;
     } else {
       if (!plan || !["monthly","annual"].includes(cycle)) return json({error:"Choose a plan and billing interval."}, 400);
@@ -1278,7 +1337,8 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
         ...(guestCheckout ? {guest_checkout:"true"} : {})};
       back = SITE_URL + "/checkout?plan=" + plan.key + "&cycle=" + cycle;
     }
-    const claim = await db({...metadata, kind:"prepare", pack, attempt, ...offer}, !!pack);
+    const claim = await db({...metadata, kind:"prepare", pack, attempt, ...offer,
+      ...(pack ? {currency: charge.chargeCurrency.toLowerCase()} : {})}, !!pack);
     if (claim.ok) checkoutClaim = { attempt, pack: pack || null, user_id: user.id };
     if (!claim.ok) {
       if (!pack && claim.reason === "recent_checkout") {

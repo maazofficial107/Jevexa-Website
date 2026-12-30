@@ -227,16 +227,27 @@
                     && selectedCurrency() !== 'USD'
                     && validQuoteCharge(charge, selectedCurrency()))
                     return formatCharge(charge) + suffix;
-                // r139 display=charge: plan cards/summary never flash
-                // an FX estimate while the catalog declaration loads —
-                // USD list truth until exact is declared. Estimate
-                // display remains only when declared estimateOnly
-                // (KWD / Boost / non-catalog charge in USD).
-                if (!chargeKey.startsWith('boost_') && selectedCurrency() !== 'USD'
-                    && !(charge && charge.estimateOnly))
-                    // Neutral skeleton until declared — no USD/estimate
-                    // flash differing from the fixed catalog charge.
+                // r139/r142 display=charge: plan and Boost cards/
+                // summary never flash an FX estimate while the catalog
+                // declaration loads. Estimate display remains only
+                // when declared estimateOnly (KWD / non-catalog).
+                if (selectedCurrency() !== 'USD'
+                    && !(charge && charge.estimateOnly)) {
+                    // Neutral skeleton only while declaring — no
+                    // USD/estimate flash differing from the fixed
+                    // catalog charge. On quote failure (fallback) or a
+                    // ready declaration without this charge, show the
+                    // exact USD truth the banner/button/ack declare,
+                    // never a stuck skeleton (r142 audit fix).
+                    if (chargeQuote.status === 'fallback'
+                        || chargeQuote.status === 'ready') {
+                        const api = currencyApi();
+                        return (api?.formatAmount
+                            ? api.formatAmount(usd, 'USD', { trimZeroCents: true })
+                            : '$' + usd.toFixed(2)) + suffix;
+                    }
                     return '\u2026';
+                }
                 return displayPrice(usd, suffix);
             };
             const estimateText = usd => {
@@ -277,9 +288,9 @@
                 return '';
             };
             // Boost-vs-Lite compare line follows the selected currency:
-            // Lite exact catalog / estimate, Boost estimate labelled;
-            // USD amounts only when USD is selected or as the honest
-            // KWD/Boost charge disclosure. Neutral while declaring.
+            // both exact catalog amounts (r142); estimate + USD charge
+            // disclosure only when declared estimateOnly (KWD).
+            // Neutral while declaring.
             const syncBoostCompare = () => {
                 const el = document.getElementById('summaryBoostCompareItem');
                 if (!el) return;
@@ -290,10 +301,13 @@
                 if (code === 'USD') head = 'Boost Mini ($5 one-time) vs. Lite ($5/mo):';
                 else {
                     const lite = chargeLabelFor('lite_monthly', liteMonthly, '/mo');
-                    const boost = displayPrice(miniCents / 100) + ' est.';
-                    head = lite === '\u2026'
+                    const boostCharge = chargeQuote.charges?.boost_mini;
+                    const boost = chargeLabelFor('boost_mini', miniCents / 100);
+                    head = (lite === '\u2026' || boost === '\u2026')
                         ? 'Boost Mini vs. Lite:'
-                        : 'Boost Mini (' + boost + ' one-time, charged in USD $5) vs. Lite (' + lite + '):';
+                        : 'Boost Mini (' + boost + ' one-time'
+                            + (boostCharge?.estimateOnly ? ' est., charged in USD $5' : '')
+                            + ') vs. Lite (' + lite + '):';
                 }
                 el.innerHTML = '<i class="fas fa-circle-info" aria-hidden="true"></i> <span><strong>'
                     + head + '</strong> Boost Mini adds 750 balance-only credits (no renewal, no engine/upload unlocks). Lite provides 1,000 credits/mo and unlocks Jevexa Pro (2.5x) + PDF/ZIP uploads.</span>';
@@ -844,7 +858,7 @@
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
                             show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r141-20261231');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r142-20261231');
                             turnstileToken = await mod.requestTurnstileToken('auth');
                             show('Creating your secure guest checkout…');
                         }

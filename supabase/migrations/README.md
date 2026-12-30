@@ -1,10 +1,10 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **40 numbered migrations** applied in strict order,
+The database is built by **41 numbered migrations** applied in strict order,
 plus one fresh-install bootstrap file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 40 entries in the correct order, and that every listed file exists.
+exactly 41 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,9 +20,9 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (40 migrations)
+## Canonical sequence (41 migrations)
 
-Applied state (verified on production 2026-12-30): **#1–#40 are all
+Applied state (verified on production 2026-12-31): **#1–#41 are all
 applied**, including #29 (`20261225000200_feature_quota_release.sql`, applied
 2026-12-29 after a fresh verified backup) and #40
 (`20261229210000_username_uniqueness_and_chat_tombstones.sql`, applied
@@ -74,6 +74,7 @@ data are preserved.
 | 38 | `20261228000800` | `supabase/migrations/20261228000800_legacy_gateway_cleanup.sql` | Legacy gateway cleanup (**applied 2026-12-28, never re-apply**): drops only the dead `jevexa_apply_safepay_payment(text, bigint, text)` RPC; `billing_orders` and all Polar billing records preserved. Apply gate: verified backup, disposable-DB run, caller check, owner approval |
 | 39 | `20261228000900` | `supabase/migrations/20261228000900_admin_mfa_recovery_codes.sql` | Admin MFA recovery codes: hash-only `admin_mfa_recovery_codes` table (RLS on, service_role only, no client policies) + replace/redeem/status RPCs (security definer, single-use atomic redeem, regenerate invalidates old set). Additive only; no billing/Polar data touched. Worker degrades honestly (503) until applied |
 | 40 | `20261229210000` | `supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.sql` | **APPLIED on production 2026-12-30** after a logical backup; never re-apply: additive `profiles.username` + idempotent format check + unique index on lower(username), chat/memory tombstone tables + `deletion_watermarks` clear-all table (RLS on, no client policies/grants, service-role only; r120 repair S-04/C-05, re-run safe). Rollback: `supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.rollback.sql` (emergency only, verified backup first) |
+| 41 | `20261231000100` | `supabase/migrations/20261231000100_boost_multi_currency.sql` | **APPLIED on production 2026-12-31** after a fresh logical backup (owner-approved Boost DB change); never re-apply: Boost multi-currency fixed catalog prices — `currency` column (48-currency allowlist, KWD excluded display-only) on `polar_boost_checkouts` + `polar_orders`, USD tuple pin replaced with pack/credits pin + USD exactness, `jevexa_boost` stores/matches charge currency, subscription orders record charge currency, Boost refund/dispute currency equality. Credits 750/2,000/5,500 and USD $5/$10/$25 unchanged. Rollback: `supabase/migrations/20261231000100_boost_multi_currency.rollback.sql` (emergency only, verified backup first, refused while non-USD rows exist) |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset

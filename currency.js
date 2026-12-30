@@ -203,7 +203,20 @@
         return entry ? entry.status : 'idle';
     }
     function hasChargeElements() {
-        return Boolean(document.querySelector('[data-charge-plan]'));
+        return Boolean(document.querySelector('[data-charge-plan], [data-boost]'));
+    }
+    // r142: Boost packs declare exact catalog charges like plans.
+    function chargeForBoost(pack) {
+        if (!pack || selected === 'USD') return null;
+        var entry = quoteCache[selected];
+        if (!entry || entry.status !== 'ready') return null;
+        var charge = entry.charges && entry.charges['boost_' + pack];
+        return validCharge(charge, selected) ? charge : null;
+    }
+    function exactBoostChargeFor(pack) {
+        var charge = chargeForBoost(pack);
+        return charge && !charge.estimateOnly && charge.chargeCurrency === selected
+            ? charge : null;
     }
     function ensureChargeQuote() {
         var code = selected;
@@ -280,25 +293,33 @@
         return template.split('{price}').join(price);
     }
     function honestyText() {
-        if (selected === 'USD') return 'Prices in USD — charged in USD.';
-        // r139: catalog currency = headline IS the charge.
+        if (selected === 'USD') return 'Prices in USD \u2014 charged in USD.';
+        // r142: catalog currency = headline IS the charge, plans + Boost.
+        if (exactChargeFor('lite', 'monthly') && exactBoostChargeFor('mini')) {
+            return 'Prices in ' + selected + ' are exact fixed charges (plus any tax shown at checkout); subscriptions renew at the same fixed amount and Boost is one-time.';
+        }
         if (exactChargeFor('lite', 'monthly')) {
-            return 'Plan prices in ' + selected + ' are the exact catalog charge (plus any tax shown at checkout) and renew at the same fixed amount.';
+            return 'Plan prices in ' + selected + ' are exact fixed charges (plus any tax shown at checkout) and renew at the same fixed amount.';
         }
         if (hasChargeElements() && quoteState() !== 'fallback'
             && selected !== 'KWD' && !chargeFor('lite', 'monthly')) {
-            return 'Confirming exact ' + selected + ' plan charges\u2026';
+            return 'Confirming exact ' + selected + ' charges\u2026';
+        }
+        if (selected === 'KWD') {
+            return 'KWD is display-only \u2014 you are charged in USD. The KWD figure is a daily-rate estimate; checkout confirms the exact USD charge before you pay.';
+        }
+        // Declaration failed for a catalog currency: never attach
+        // "estimate" wording to a fixed catalog price.
+        if (quoteState() === 'fallback') {
+            return 'Exact ' + selected + ' charges could not be confirmed right now \u2014 showing USD prices. Checkout confirms the exact charge amount and currency before you pay.';
         }
         if (state.loading && !state.rates) {
-            return 'Loading daily exchange rates… showing USD prices until rates load. Charged in USD.';
+            return 'Loading daily exchange rates\u2026 showing USD prices until rates load. Charged in USD.';
         }
         if (!hasRate(selected)) {
-            return 'Live ' + selected + ' rate unavailable right now — showing USD prices. Charged in USD.';
+            return 'Live ' + selected + ' rate unavailable right now \u2014 showing USD prices. Charged in USD.';
         }
-        return (selected === 'KWD'
-            ? 'KWD is display-only — charged in USD. '
-            : '')
-            + 'Estimate only at the daily rate — checkout confirms the exact charge amount and currency before you pay.'
+        return 'Estimate only at the daily rate \u2014 checkout confirms the exact charge amount and currency before you pay.'
             + (state.stale ? ' (last known rate)' : '');
     }
     function refreshPrices() {
@@ -333,8 +354,18 @@
                 // Neutral skeleton while declaring: never flash a
                 // USD/estimate headline that differs from the charge.
                 else price = '\u2026';
-            } else if (el.hasAttribute('data-boost') && selected !== 'USD' && hasRate(selected)) {
-                price = formatUSDPrice(usd) + ' est.';
+            } else if (el.hasAttribute('data-boost') && selected !== 'USD') {
+                // r142 display=charge for Boost: exact catalog amount,
+                // estimate label only when declared estimateOnly
+                // (KWD / missing price), USD truth on fallback, and a
+                // neutral skeleton while declaring (never a flash).
+                var packKey = el.getAttribute('data-boost');
+                var exactBoost = exactBoostChargeFor(packKey);
+                var declaredBoost = chargeForBoost(packKey);
+                if (exactBoost) price = formatMinor(exactBoost.chargeAmountMinor, exactBoost.chargeCurrency);
+                else if (declaredBoost && declaredBoost.estimateOnly) price = formatUSDPrice(usd) + ' est.';
+                else if (quoteState() === 'fallback') price = formatAmount(usd, 'USD', { trimZeroCents: true });
+                else price = '\u2026';
             } else {
                 price = formatUSDPrice(usd);
             }
@@ -385,14 +416,21 @@
                 el.textContent = 'Confirming exact ' + selected + ' charge…';
                 return;
             }
-            if (!hasRate(selected)) {
+            var declaredBase = planKey ? chargeFor(planKey, cycle) : null;
+            el.hidden = false;
+            if (declaredBase && declaredBase.estimateOnly) {
+                el.textContent = 'Daily-rate estimate'
+                    + ' \u00b7 charged in USD, checkout confirms the exact charge';
+            } else if (quoteState() === 'fallback' && selected !== 'KWD') {
+                el.textContent = 'Exact ' + selected
+                    + ' charge could not be confirmed right now \u2014 checkout confirms it before you pay.';
+            } else if (hasRate(selected)) {
+                el.textContent = 'Estimate at the daily rate'
+                    + ' \u00b7 charged in USD, checkout confirms the exact charge';
+            } else {
                 el.textContent = '';
                 el.hidden = true;
-                return;
             }
-            el.hidden = false;
-            el.textContent = 'Estimate at the daily rate'
-                + ' · charged in USD, checkout confirms the exact charge';
         });
         // r141 derived annual presentation in the SELECTED currency:
         // strikethrough = selected monthly amount, equivalent =
@@ -511,6 +549,11 @@
         document.querySelectorAll('[data-currency-honesty]').forEach(function (el) {
             el.textContent = honestyText();
         });
+        // r142: Free is zero in the selected currency (PKR 0 / \u20ac0),
+        // not a stray "$0" next to selected-currency prices.
+        document.querySelectorAll('[data-free-price]').forEach(function (el) {
+            el.textContent = formatAmount(0, selected, { trimZeroCents: true });
+        });
         // Converter "To" stays synced to the selected currency.
         containers.forEach(function (box) {
             var toEl = box.querySelector('[data-cc-to]');
@@ -576,7 +619,7 @@
         }
         if (state.error && !state.rates) {
             resultEl.textContent = 'Exchange rates unavailable right now.';
-            showError(state.error + ' Checkout confirms the exact charge before payment.');
+            showError(state.error + ' Plan cards and checkout show your exact fixed charge.');
             clearMeta(); return;
         }
         if (raw !== '' && (!isFinite(amount) || amount < 0)) {
@@ -592,14 +635,14 @@
         }
         var rate = rt / rf; // cross-rate from the USD base, never chained
         var value = isFinite(amount) ? amount : 0;
-        resultEl.textContent = formatAmount(value, from) + ' = ' + formatAmount(value * rate, to);
+        resultEl.textContent = formatAmount(value, from) + (from === to ? ' = ' : ' \u2248 ') + formatAmount(value * rate, to);
         if (metaEl) {
             var when = state.updatedAt ? ' · updated ' + state.updatedAt : '';
             metaEl.textContent = '1 ' + from + ' = '
                 + rate.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' ' + to
                 + when + (state.stale ? ' (last known rate)' : '')
                 + ' · Rates by ' + (state.source || 'ExchangeRate-API')
-                + ' · Estimate only — checkout confirms the exact charge.';
+                + ' \u00b7 Daily-rate reference estimate \u2014 not the plan price. Your exact fixed charge is on the plan card and confirmed at checkout before you pay.';
         }
     }
     function renderAll() { containers.forEach(renderOne); }

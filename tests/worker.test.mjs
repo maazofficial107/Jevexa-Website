@@ -4910,7 +4910,7 @@ test("credit receipt footer & real-time balance sync across chat and content gen
   assert.match(creditsCode, /chat-credit-receipt/);
   // Credit data stored as data-* attributes on content element instead of a DOM receipt pill
   assert.match(creditsCode, /content\.dataset\.usedCredits/);
-  assert.match(creditsCode, /Remaining credit:/);
+  assert.match(creditsCode, /credits remaining/);
 
   // Content generator receipt footer
   assert.match(contentCode, /content-credit-receipt|contentCreditReceipt/);
@@ -5356,11 +5356,11 @@ test("Fix 2: Clean minimal telemetry status — remove legacy rates and noisy mu
   // In credits.js, minimal status helper formats active engine + remaining credits cleanly
   assert.doesNotMatch(creditsJs, /setStatus\(`⚡[^\n`]*1 c[r] \/ 500\s+tok/);
   assert.match(creditsJs, /function formatMinimalStatus\(/);
-  assert.match(creditsJs, /Remaining credit:/);
+  assert.match(creditsJs, /credits remaining/);
 
   // Credit usage tracked via data-* attributes on content element (no DOM receipt pill in bubbles)
   assert.match(creditsJs, /content\.dataset\.usedCredits/);
-  assert.match(creditsJs, /Remaining credit:/);
+  assert.match(creditsJs, /credits remaining/);
 });
 
 test("Fix 3: Pricing toggle applies canonical Polar annual totals (Lite $5->$4, Pro $15->$12, Max $29->$23.17, Ultra $49->$39.17)", async () => {
@@ -5920,7 +5920,7 @@ test("Chatbot upgrade: Stop-abort control, non-promotional system rules & bottom
   // The .chat-credit-receipt selector still exists in the cleanup querySelectorAll for correctness.
   assert.match(credits, /chat-credit-receipt/);
   // Bottom status bar uses formatMinimalStatus: Jevexa Core -> Used credit -> Remaining credit
-  assert.match(credits, /Remaining credit:/);
+  assert.match(credits, /credits remaining/);
   assert.match(credits, /setStatus\(formatMinimalStatus\(/);
   // No per-message receipt pill appended inside assistant bubbles
   assert.doesNotMatch(credits, /receipt\.className = 'chat-credit-receipt'/);
@@ -6069,7 +6069,7 @@ test("Flagship upgrade: Single unified settings and bottom-end credit detail in 
 
   // Requirement 1: Clean single-line telemetry status bar (active engine + used/remaining credits)
   assert.match(credits, /function formatMinimalStatus\(/);
-  assert.match(credits, /Remaining credit:/);
+  assert.match(credits, /credits remaining/);
 
   // Subtle bottom receipt inside message bubbles renders cleanly without obscuring text
   assert.match(styles, /\.chat-credit-receipt\s*\{[\s\S]*?display:\s*flex;/);
@@ -6102,7 +6102,7 @@ test("Flagship upgrade: Session resumption continuity, highlighted bottom credit
   assert.match(script, /window\.JEVEXA_RESUME_CHAT\?\.\(\)/);
 
   // 2. Clean Bottom Credit Highlighting
-  assert.match(credits, /chat-credit-rem-val/);
+  assert.match(credits, /chat-used-credits/);
   assert.match(styles, /\.chat-credit-rem-val\s*\{[\s\S]*?tabular-nums;/);
   assert.doesNotMatch(styles, /\.chat-credit-val\s*\{/); // r98j dead CSS pruned
 

@@ -155,7 +155,7 @@ test("Retired domains always redirect to the same secure path and public HTML ha
   }
 });
 
-test("guest annual Lite selection survives sign-in and creates a single checkout on return", async () => {
+test("guest annual Lite checks out as guest without sign-in; signed-in resume still works", async () => {
   const checkout = readFileSync("checkout.js", "utf8"); // externalised r53
   const script = readFileSync("script.js", "utf8");
   const resume = script.slice(script.indexOf("const checkoutPattern"), script.indexOf("function getCanonicalAuthRedirectUrl"));
@@ -178,7 +178,7 @@ test("guest annual Lite selection survives sign-in and creates a single checkout
         supabase:{createClient:()=>({auth:{getSession:async()=>({data:{session}})}})}
       },
       initialAuthUrlState:{}, authViewMode:"login", sessionStorage, URLSearchParams, AbortSignal,
-      document:{getElementById,querySelectorAll:()=>[]},
+      document:{getElementById,querySelectorAll:()=>[],querySelector:()=>null},
       history:{replaceState:(_,__,next)=>navigate(next)},
       location:{search:url.search, assign:navigate, replace:navigate},
       fetch:async (path,options) => {
@@ -189,14 +189,27 @@ test("guest annual Lite selection survives sign-in and creates a single checkout
   };
   const guest = context(null);
   vm.runInNewContext(checkout,guest);
+  // r133 guest checkout: no email yet -> stays on checkout, no call, no
+  // forced signup redirect.
   await guest.document.getElementById("checkoutProceedBtn").click();
-  assert.equal(url.pathname,"/signup");
-  assert.equal(url.searchParams.get("checkout"),"lite:annual");
+  assert.equal(url.pathname,"/checkout");
   assert.equal(calls.length,0);
+  // With an email, guest checkout goes straight to Polar (no login).
+  guest.document.getElementById("guestCheckoutEmail").value = "guest@example.test";
+  await guest.document.getElementById("checkoutProceedBtn").click();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],"/api/billing/guest-checkout");
+  assert.equal(calls[0][1].email,"guest@example.test");
+  assert.equal(calls[0][1].plan,"lite");
+  assert.equal(calls[0][1].cycle,"annual");
+  url = new URL("https://jevexaai.com/checkout?plan=lite&cycle=annual");
+  calls.length = 0;
+  // Signed-in resume path (legacy signup return) still honoured.
+  storage.set("jevexa_resume_checkout", "lite:annual");
   const loggedIn = context({access_token:"test"});
   vm.runInNewContext(resume+";resumePolarCheckout();resumePolarCheckout();",loggedIn);
   assert.equal(url.pathname,"/checkout");
-  assert.equal(storage.size,0);
+  assert.equal(storage.has("jevexa_resume_checkout"),false);
   vm.runInNewContext(checkout,context({access_token:"test"}));
   await new Promise(resolve => setImmediate(resolve));
   // r72: resume no longer auto-clicks to Polar; summary is shown for reconfirmation.

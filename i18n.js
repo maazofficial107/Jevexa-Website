@@ -51,7 +51,7 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r125-20261230";
+    return "r126-20261230";
   })();
 
   function normalize(code) {
@@ -403,11 +403,24 @@
     // (dictionary-failure rollback / sign-out writing auto).
     var legacyGuest = localStorage.getItem(GUEST_KEY);
     var legacyNorm = legacyGuest ? normalize(legacyGuest) : null;
-    if (legacyNorm && (!saved || (normalize(saved) === "auto" && legacyNorm !== "auto"))) {
+    // r126: an explicit choice is timestamped and writes BOTH keys, so
+    // guest="auto" with a choice timestamp means explicit Auto was the
+    // last user choice; a non-auto main key beside it can only be a
+    // later non-choice write (account-metadata restore). The boot
+    // mirror previously overwrote the guest key with that stale main
+    // value, resurrecting a language the user had explicitly cleared.
+    var choiceAt = Number(localStorage.getItem(CHOICE_AT_KEY)) || 0;
+    if (legacyNorm && choiceAt > 0 && normalize(saved) !== legacyNorm) {
+      // Diverged keys with a choice timestamp: guest holds the last
+      // explicit choice, main was overwritten non-explicitly. Trust
+      // guest (explicit Auto clears; explicit Roman Urdu/Urdu stays).
+      saved = legacyNorm;
+      localStorage.setItem(STORAGE_KEY, saved);
+    } else if (legacyNorm && (!saved || (normalize(saved) === "auto" && legacyNorm !== "auto"))) {
       saved = legacyNorm;
       localStorage.setItem(STORAGE_KEY, saved);
     } else if (saved && normalize(saved) && normalize(saved) !== "auto"
-        && legacyNorm !== normalize(saved)) {
+        && legacyNorm !== normalize(saved) && choiceAt === 0) {
       // Stored vs displayed consistency: a non-auto main preference is
       // an explicit device choice; mirror it so sign-out restore and
       // guest surfaces can never resurrect a stale Auto guest key.

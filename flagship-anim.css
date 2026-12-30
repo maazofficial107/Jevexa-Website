@@ -1064,7 +1064,11 @@ body .tool-card-icon{width:50px!important;height:50px!important;font-size:21px!i
 #supportModal .support-direct-channels{flex:none;margin:10px 0 0}
 #supportModal .support-ai-phase{flex:1;min-height:0;display:flex;flex-direction:column;background:none;border:0;box-shadow:none;padding:0;margin:14px 0 10px}
 #supportModal .support-role-note{flex:none;color:var(--jv-muted,#A3A3A3);font-size:13px;line-height:1.55}
-#supportModal .support-ai-messages{flex:1;min-height:0;max-height:none;overflow-y:auto;background:none;border:0;border-radius:0;padding:6px 2px;scrollbar-width:thin;scrollbar-gutter:stable}
+/* r145: reserve the welcome height. flex:1 + min-height:0 inside the
+   shrink-to-fit flex card gave the welcome text ~0 intrinsic height, so it
+   was squeezed to a clipped sliver with scroll arrows (owner 2026-12-31). */
+#supportModal .support-ai-messages{flex:1 1 auto;min-height:80px;max-height:none;overflow-y:auto;background:none;border:0;border-radius:0;padding:6px 2px;scrollbar-width:thin;scrollbar-gutter:stable}
+@media(max-width:768px){#supportModal .support-ai-messages{min-height:108px}}
 #supportModal .support-ai-message{background:none;border:0;box-shadow:none;color:var(--jv-text,#ECECEC);padding:2px 0;max-width:100%;font-size:14px}
 #supportModal .support-ai-message.user{align-self:flex-end;background:var(--jv-surface-2,#262626);border:1px solid var(--jv-border,rgba(255,255,255,.09));border-radius:16px;padding:10px 14px;max-width:88%}
 #supportModal .support-ai-message.support-typing{color:var(--jv-muted,#A3A3A3);font-style:italic}
@@ -1096,4 +1100,70 @@ body .tool-card-icon{width:50px!important;height:50px!important;font-size:21px!i
    (per-component rules above remain; this catches anything they miss). */
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* r145 tool-page compact pass (owner 2026-12-31): Content Generation +
+   Social Media Assistant looked right only at 90% zoom; at 100% controls
+   wrapped, Generate fell below the fold and panels felt oversized. Same
+   design/colours/components — just compact professional spacing so 100%
+   feels like his 90% screenshot. Scoped to these two workspaces only. */
+#contentWorkspace .workspace-header,#socialWorkspace .workspace-top-bar{min-height:56px;padding:8px 16px}
+#contentWorkspace .workspace-title,#socialWorkspace .workspace-tool-name{font-size:17px}
+#socialWorkspace .workspace-tool-tagline{font-size:11.5px}
+#contentWorkspace .workspace-back-btn,#socialWorkspace .workspace-back-btn,
+#contentWorkspace .workspace-close-btn,#socialWorkspace .workspace-close-btn{min-height:40px}
+#contentWorkspace .workspace-credits-badge,#socialWorkspace .workspace-credits-badge{padding:6px 12px;font-size:13px}
+#contentWorkspace .workspace-container,#socialWorkspace .workspace-container{max-width:1240px;padding-inline:20px}
+/* Content Generation */
+#contentWorkspace .content-tool-panel{padding:22px;gap:22px;border-radius:20px}
+#contentWorkspace .content-tool-form{display:flex;flex-direction:column;gap:14px}
+#contentWorkspace .content-tool-form .form-group{margin:0}
+#contentWorkspace .content-tool-form label{font-size:13.5px;margin-bottom:7px}
+#contentWorkspace #contentTopic{min-height:118px;padding:12px 14px;font-size:14.5px}
+#contentWorkspace #contentTopicHelp{font-size:11.5px;margin-top:5px}
+#contentWorkspace .content-presets-row{gap:6px!important;margin-top:8px!important}
+#contentWorkspace .content-preset-chip{min-height:34px;padding:6px 12px;font-size:12.5px}
+#contentWorkspace .content-tool-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#contentWorkspace .content-tool-controls label{font-size:12.5px}
+#contentWorkspace .content-tool-panel select{min-height:42px;padding:8px 10px;font-size:13.5px}
+#contentWorkspace #contentGenerate{min-height:44px;padding:10px 22px;font-size:14.5px;align-self:flex-start}
+#contentWorkspace .guest-try-banner{padding:10px 12px;font-size:12.5px}
+#contentWorkspace .content-output-header h3{font-size:16px;margin:0}
+#contentWorkspace .content-output-actions{gap:8px}
+#contentWorkspace .content-output-actions .btn{min-height:36px;padding:6px 12px;font-size:12.5px}
+#contentWorkspace #contentOutput{min-height:min(38vh,340px);padding:16px;font-size:14px}
+/* Social Media Assistant */
+#socialWorkspace .tool-workspace-grid{grid-template-columns:minmax(340px,420px) minmax(0,1fr)!important;gap:18px!important}
+#socialWorkspace .tool-pane-setup,#socialWorkspace .tool-pane-preview{padding:20px}
+#socialWorkspace .pane-head h3{font-size:17px;margin:0}
+#socialWorkspace .pane-head{margin-bottom:14px}
+#socialWorkspace .workspace-form{display:flex;flex-direction:column;gap:12px}
+#socialWorkspace .ocr-form-group,#socialWorkspace .crm-form-col{margin:0}
+#socialWorkspace label{font-size:11.5px;letter-spacing:.04em;margin-bottom:6px}
+#socialWorkspace select,#socialWorkspace input[type="text"],#socialWorkspace input[type="date"]{min-height:42px;padding:8px 12px;font-size:13.5px}
+#socialWorkspace #socialTopic{min-height:96px;padding:11px 13px;font-size:14px}
+#socialWorkspace .crm-form-row{gap:10px}
+#socialWorkspace #socialGenerateBtn{min-height:44px;padding:10px 20px;font-size:14px}
+#socialWorkspace .social-hooks-grid{gap:10px;margin-bottom:14px}
+#socialWorkspace .social-editor-box{padding:16px}
+#socialWorkspace .social-editor-header{flex-wrap:wrap;gap:6px 12px}
+#socialWorkspace .social-editor-header label{font-size:14px;letter-spacing:0;margin:0}
+#socialWorkspace .social-char-count{font-size:12px;white-space:nowrap}
+#socialWorkspace #socialPostBody{min-height:170px;padding:12px 14px;font-size:14px}
+#socialWorkspace .social-meta-bar{font-size:12.5px;padding:8px 10px;flex-wrap:wrap;gap:6px 14px}
+#socialWorkspace .social-strategy-tip-box{padding:10px 12px;font-size:12.5px}
+#socialWorkspace .ocr-actions-bar{gap:8px;flex-wrap:wrap}
+#socialWorkspace .ocr-actions-bar .btn{min-height:40px;padding:8px 14px;font-size:13px}
+#socialWorkspace .social-calendar-section{padding:18px;margin-top:18px}
+@media(max-width:900px){
+  #socialWorkspace .tool-workspace-grid{grid-template-columns:minmax(0,1fr)!important}
+  #contentWorkspace .content-tool-controls{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:767px){
+  #contentWorkspace .workspace-container,#socialWorkspace .workspace-container{padding-inline:12px}
+  #contentWorkspace .content-tool-panel{padding:16px;gap:16px}
+  #contentWorkspace .content-tool-controls{grid-template-columns:minmax(0,1fr)}
+  #contentWorkspace #contentGenerate{align-self:stretch}
+  #socialWorkspace .tool-pane-setup,#socialWorkspace .tool-pane-preview{padding:16px}
+  #socialWorkspace .crm-form-row{flex-direction:column}
 }

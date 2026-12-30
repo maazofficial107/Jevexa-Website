@@ -96,10 +96,15 @@ test("S13: DP shrunk, username reserved + lowercase + honest hint", () => {
 test("S14: no whole-content live region; global mirror allowlist; logout clears", () => {
   assert.doesNotMatch(script, /id="settingsContent" aria-live/);
   assert.match(script, /id="settingsAnnouncer" class="sr-only" role="status"/);
-  // Appearance-only mirror survives sign-out by design; personal fields
-  // are stripped by the allowlist before anything reaches it.
+  // r132 guest-device mirror survives sign-out by design; personal
+  // fields are stripped by the allowlist before anything reaches it,
+  // and script.js mirror merges use the identical field set.
   assert.doesNotMatch(script, /removeItem\('jevexa_chat_settings_global'\)/);
-  assert.match(credits, /\['theme', 'density', 'fontSize', 'highContrast', 'reducedMotion', 'notifyToasts'\]/);
+  const guestFields = credits.slice(credits.indexOf("GUEST_DEVICE_SETTINGS_FIELDS = ["));
+  const guestList = guestFields.slice(0, guestFields.indexOf("];"));
+  assert.deepEqual([...guestList.matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]), ['theme','density','fontSize','highContrast','reducedMotion','showWelcomePrompts','enterToSend','saveHistory','streamReplies','autoScroll','showTimestamps','markdownEnabled','mathEnabled','codeWrap','voiceURI','voiceRate','voiceAutoPlay','notifyToasts','notifySound','notifyErrors','defaultTier','defaultThinking','tone','behavior','codeDepth']);
+  assert.doesNotMatch(guestList, /aboutUser|responseStyle|language|memory/);
+  for (const f of ['theme','density','fontSize','highContrast','reducedMotion','showWelcomePrompts','enterToSend','saveHistory','streamReplies','autoScroll','showTimestamps','markdownEnabled','mathEnabled','codeWrap','voiceURI','voiceRate','voiceAutoPlay','notifyToasts','notifySound','notifyErrors','defaultTier','defaultThinking','tone','behavior','codeDepth']) assert.ok(script.includes(`'${f}'`), `script mirror keeps ${f}`);
   assert.match(credits, /const keysToTry = userId \? \[customSettingsKey\(userId\)\] : \[globalKey\];/);
 });
 

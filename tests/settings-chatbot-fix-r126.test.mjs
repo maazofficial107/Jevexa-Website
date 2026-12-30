@@ -38,17 +38,17 @@ test("r126: settings descriptive strings localized in all 7 dictionaries", () =>
     const sandbox = { window: {} };
     vm.runInNewContext(read(file), sandbox);
     dicts[code] = sandbox.window.JEVEXA_I18N_LOCALES[code];
-    assert.equal(Object.keys(dicts[code]).length, 1285, `${code} count`);
+    assert.equal(Object.keys(dicts[code]).length, 1315, `${code} count`);
   }
   const keys = [
     "Settings categories", "Personalization & Memory",
     "Customize & Instructions", "Free preview", "Guest preview",
-    "Configure core theme, default engine behavior, and startup preferences for new conversations.",
+    "Choose the default engine, reasoning level, and startup preferences for new conversations.",
     "Facts and project details saved here persist across chats for your signed-in account, so Jevexa AI remembers your preferences without you repeating yourself.",
     "Choose your preferred response language mode. By default, Jevexa AI automatically detects and mirrors whatever language and script you write in.",
     "Shape the voice, reasoning depth, and delivery style of your assistant.",
     "Manage conversation history saving, portable exports, JSON backups, and permanent deletion.",
-    "Adjust reading comfort, contrast, motion, and review keyboard shortcuts."
+    "Adjust reading comfort, contrast, and review keyboard shortcuts."
   ];
   for (const [code, dict] of Object.entries(dicts)) {
     for (const key of keys) {
@@ -125,7 +125,7 @@ test("r126: i18n boot divergence trusts explicit guest choice", () => {
       window: {}, localStorage,
       navigator: { languages: ["en"], language: "en" },
       document: {
-        currentScript: { src: "https://jevexaai.com/assets/js/i18n.min.js?v=r131-20261230" },
+        currentScript: { src: "https://jevexaai.com/assets/js/i18n.min.js?v=r132-20261230" },
         documentElement: { setAttribute() {} },
         head: { appendChild() {} },
         body: null,

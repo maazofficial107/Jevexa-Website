@@ -3295,7 +3295,12 @@
         const banner = document.getElementById('chatMirrorBanner')
             || document.querySelector('#pane-language .chat-info-callout');
         if (!banner) return;
-        const fixed = (chatCustomSettings.language || 'auto') !== 'auto';
+        // r133: read the live i18n preference first — on a language
+        // switch chatCustomSettings may still hold the previous value.
+        const preference = window.JEVEXA_I18N?.getPreference
+            ? window.JEVEXA_I18N.getPreference()
+            : (chatCustomSettings.language || 'auto');
+        const fixed = (preference || 'auto') !== 'auto';
         const titleEl = banner.querySelector('strong');
         const bodyEl = banner.querySelector('p');
         const t = (text) => window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(text) : text;
@@ -3306,6 +3311,17 @@
         }
         if (bodyEl) bodyEl.hidden = fixed;
         banner.hidden = false;
+    }
+    // r133: the banner title is written pre-translated via t(), so i18n's
+    // text-node pass later treats that translation as a new English
+    // source and a language switch (e.g. Roman Urdu -> Urdu) left this
+    // one line in the old language. Re-run on every language change,
+    // mirroring the r127 sidebar fix.
+    if (!window.__jevexaMirrorBannerBound) {
+        window.__jevexaMirrorBannerBound = true;
+        window.addEventListener('jevexa-language-changed', () => {
+            try { updateMirrorBanner(); } catch (_) {}
+        });
     }
     // r132 (QA-N04): "n / 1,000" counters under the instruction fields.
     function updateInstructionCounters() {

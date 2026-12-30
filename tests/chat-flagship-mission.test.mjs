@@ -97,9 +97,15 @@ test("Flagship mission: Guest Settings survive signed-out reset without leaking 
   const scriptSrc = await readFile(new URL("../script.js", import.meta.url), "utf8");
   const navAuthSrc = await readFile(new URL("../nav-auth.js", import.meta.url), "utf8");
   assert.match(creditsSrc, /function stripPersonalSettings\(settings\)/);
-  // S14: allowlist strip — only appearance keys survive, personal fields
-  // (aboutUser/responseStyle/tone/memory) can never reach the mirror.
-  assert.match(creditsSrc, /\['theme', 'density', 'fontSize', 'highContrast', 'reducedMotion', 'notifyToasts'\]/);
+  // S14/r132: allowlist strip — guest DEVICE prefs survive (appearance,
+  // chat behaviour, voice, notifications, defaults, tone enums); personal
+  // content (aboutUser/responseStyle/language/memory) can never reach
+  // the mirror. Exact set pinned, not a substring.
+  const guestFields = creditsSrc.slice(creditsSrc.indexOf("GUEST_DEVICE_SETTINGS_FIELDS = ["));
+  const guestList = guestFields.slice(0, guestFields.indexOf("];"));
+  assert.deepEqual([...guestList.matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]), ['theme','density','fontSize','highContrast','reducedMotion','showWelcomePrompts','enterToSend','saveHistory','streamReplies','autoScroll','showTimestamps','markdownEnabled','mathEnabled','codeWrap','voiceURI','voiceRate','voiceAutoPlay','notifyToasts','notifySound','notifyErrors','defaultTier','defaultThinking','tone','behavior','codeDepth']);
+  assert.doesNotMatch(guestList, /aboutUser|responseStyle|language|memory/);
+  assert.match(creditsSrc, /GUEST_DEVICE_SETTINGS_FIELDS\s*\.forEach\(field => \{ if \(src\[field\] !== undefined\) clean\[field\] = src\[field\]; \}\)/);
   assert.match(creditsSrc, /if \(userId\) localStorage\.setItem\(customSettingsKey\(null\), JSON\.stringify\(stripPersonalSettings\(trimmed\)\)\);/);
   assert.doesNotMatch(creditsSrc, /memoryDraft\.value = '';\s*chatCustomSettings = \{ \.\.\.DEFAULT_CHAT_SETTINGS \};/);
   assert.match(creditsSrc, /memoryDraft\.value = '';\s*loadCustomSettings\(null\);/);

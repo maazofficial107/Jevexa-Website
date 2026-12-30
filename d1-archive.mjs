@@ -35,6 +35,7 @@ const telemetryQueue = [];
 let cooldownUntilMs = 0;
 let lastFailureReason = "";
 let lastFailureDetail = "";
+let lastPruneSummaryCutoffDay = "";
 
 export function resetD1ArchiveStateForTests() {
   activityQueue.length = 0;
@@ -42,6 +43,7 @@ export function resetD1ArchiveStateForTests() {
   cooldownUntilMs = 0;
   lastFailureReason = "";
   lastFailureDetail = "";
+  lastPruneSummaryCutoffDay = "";
 }
 
 export function getD1ArchiveBufferStats() {
@@ -84,6 +86,90 @@ export function shouldSampleEvent(sampleRate, rng = Math.random) {
 export function hasD1Binding(env) {
   const db = env?.DB;
   return Boolean(db && typeof db.prepare === "function" && typeof db.batch === "function");
+}
+
+// Durable daily aggregate (r143 real-analytics fix). Session hashes in
+// telemetry_archive are nulled after ~2 days (privacy retention), which
+// used to make weekly unique-human counts unrecoverable. This summary
+// keeps only aggregate counts per UTC day/event/path — no hashes, no raw
+// IPs, no personal data — refreshed from the archive before hashes are
+// purged and on every telemetry write. The '__all__' row (path '') holds
+// the day's total unique sessions across all events. unique_sessions is
+// NULL for days whose hashes were already purged before this table
+// existed (unknown, never reported as a fake 0). Rows follow the same
+// 90-day retention as the archive.
+export const TELEMETRY_DAILY_SUMMARY_DDL = `CREATE TABLE IF NOT EXISTS telemetry_daily_summary (
+  day_utc TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  path TEXT NOT NULL DEFAULT '',
+  hits INTEGER NOT NULL DEFAULT 0,
+  weighted_hits INTEGER NOT NULL DEFAULT 0,
+  unique_sessions INTEGER,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (day_utc, event_type, path)
+)`;
+
+const TELEMETRY_SUMMARY_UPSERT_TAIL = `
+  ON CONFLICT (day_utc, event_type, path) DO UPDATE SET
+    hits = MAX(hits, excluded.hits),
+    weighted_hits = MAX(weighted_hits, excluded.weighted_hits),
+    unique_sessions = CASE
+      WHEN excluded.unique_sessions IS NULL THEN unique_sessions
+      WHEN unique_sessions IS NULL THEN excluded.unique_sessions
+      ELSE MAX(unique_sessions, excluded.unique_sessions)
+    END,
+    updated_at = excluded.updated_at
+  WHERE excluded.hits > hits
+     OR excluded.weighted_hits > weighted_hits
+     OR (excluded.unique_sessions IS NOT NULL
+         AND (unique_sessions IS NULL OR excluded.unique_sessions > unique_sessions))`;
+
+function telemetrySummaryRefreshStatements(db, sinceDay, nowIso, untilDay = null) {
+  return [
+    db.prepare(TELEMETRY_DAILY_SUMMARY_DDL).bind(),
+    db.prepare(
+      `INSERT INTO telemetry_daily_summary (day_utc, event_type, path, hits, weighted_hits, unique_sessions, updated_at)
+       SELECT day_utc, event_type, path, COUNT(*), COALESCE(SUM(weight), 0),
+              CASE WHEN COUNT(session_hash) = 0 THEN NULL ELSE COUNT(DISTINCT session_hash) END, ?
+       FROM telemetry_archive
+       WHERE day_utc >= ? AND day_utc < ? AND event_type <> 'd1_probe'
+       GROUP BY day_utc, event_type, path${TELEMETRY_SUMMARY_UPSERT_TAIL}`
+    ).bind(nowIso, sinceDay, untilDay || "9999-12-31"),
+    db.prepare(
+      `INSERT INTO telemetry_daily_summary (day_utc, event_type, path, hits, weighted_hits, unique_sessions, updated_at)
+       SELECT day_utc, '__all__', '', COUNT(*), COALESCE(SUM(weight), 0),
+              CASE WHEN COUNT(session_hash) = 0 THEN NULL ELSE COUNT(DISTINCT session_hash) END, ?
+       FROM telemetry_archive
+       WHERE day_utc >= ? AND day_utc < ? AND event_type <> 'd1_probe'
+       GROUP BY day_utc${TELEMETRY_SUMMARY_UPSERT_TAIL}`
+    ).bind(nowIso, sinceDay, untilDay || "9999-12-31")
+  ];
+}
+
+/**
+ * Refreshes telemetry_daily_summary from telemetry_archive for days on or
+ * after sinceDay. Idempotent and monotonic (MAX guards), so re-running it
+ * after session hashes were purged can never lower a stored count.
+ */
+export async function refreshTelemetryDailySummary(db, { sinceDay = null, untilDay = null, quiet = false } = {}) {
+  if (!db || typeof db.prepare !== "function" || typeof db.batch !== "function") {
+    return { ok: false, reason: "no_binding" };
+  }
+  const safeSince = typeof sinceDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sinceDay)
+    ? sinceDay
+    : new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  try {
+    await db.batch(telemetrySummaryRefreshStatements(db, safeSince, new Date().toISOString(), untilDay));
+    return { ok: true, sinceDay: safeSince };
+  } catch (err) {
+    // quiet: a summary-refresh failure must never cooldown-block the
+    // primary telemetry write path that just succeeded.
+    if (quiet) {
+      try { console.warn("[d1-archive] telemetry summary refresh failed (write path unaffected)"); } catch { /* ignore */ }
+      return { ok: false, reason: "summary_refresh_failed" };
+    }
+    return { ok: false, reason: recordFailure(err, "refreshTelemetryDailySummary") };
+  }
 }
 
 function isQuotaOrUnavailableError(err) {
@@ -269,7 +355,15 @@ export async function writeTelemetryBatch(db, rows) {
       r.created_at
     ));
     await db.batch(batch);
-    return { ok: true, written: rows.length };
+    // Keep the durable daily aggregate current so today's unique-human
+    // count survives the ~2-day session-hash purge. Best-effort: a
+    // summary failure never fails the telemetry write itself, and the
+    // scheduled prune refreshes again before nulling hashes.
+    const minDay = rows.reduce((min, r) => (r.day_utc < min ? r.day_utc : min), rows[0].day_utc);
+    const maxDay = rows.reduce((max, r) => (r.day_utc > max ? r.day_utc : max), rows[0].day_utc);
+    const untilDay = new Date(Date.parse(`${maxDay}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const summary = await refreshTelemetryDailySummary(db, { sinceDay: minDay, untilDay, quiet: true });
+    return { ok: true, written: rows.length, summaryRefreshed: summary.ok };
   } catch (err) {
     const reason = recordFailure(err, "writeTelemetryBatch");
     return { ok: false, written: 0, reason };
@@ -396,10 +490,27 @@ export async function pruneD1Archive(db, { keepDays = D1_DEFAULT_KEEP_DAYS } = {
   // yesterday, so a day-D hash is gone by D+2). Aggregate counts in the
   // retained rows are unaffected.
   const sessionHashCutoffDay = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  // Refresh the durable daily aggregate for the window about to lose its
+  // session hashes BEFORE nulling them. Cron runs every minute, so this
+  // refresh is windowed (14 days before the hash cutoff) and runs once
+  // per cutoff day per isolate; the upsert guard skips unchanged rows.
+  // It is a separate best-effort batch: a summary failure is logged but
+  // must never block the privacy purge below.
+  if (lastPruneSummaryCutoffDay !== sessionHashCutoffDay) {
+    const refreshSince = new Date(Date.parse(`${sessionHashCutoffDay}T00:00:00Z`) - 14 * 24 * 60 * 60 * 1000)
+      .toISOString().slice(0, 10);
+    const refreshed = await refreshTelemetryDailySummary(db, {
+      sinceDay: refreshSince > cutoffDay ? refreshSince : cutoffDay,
+      untilDay: sessionHashCutoffDay,
+      quiet: true
+    });
+    if (refreshed.ok) lastPruneSummaryCutoffDay = sessionHashCutoffDay;
+  }
   try {
     await db.batch([
       db.prepare("DELETE FROM activity_logs WHERE day_utc < ?").bind(cutoffDay),
       db.prepare("DELETE FROM telemetry_archive WHERE day_utc < ?").bind(cutoffDay),
+      db.prepare("DELETE FROM telemetry_daily_summary WHERE day_utc < ?").bind(cutoffDay),
       db.prepare("UPDATE telemetry_archive SET session_hash = NULL WHERE session_hash IS NOT NULL AND day_utc < ?").bind(sessionHashCutoffDay)
     ]);
     return { ok: true, cutoffDay, sessionHashCutoffDay };
@@ -499,7 +610,79 @@ export async function queryD1TelemetrySummary(db, days = 30) {
     for (const item of byEvent) {
       counts[item.event] = (counts[item.event] || 0) + item.weightedCount;
     }
-    const uniqueDailySessions = Number(row.unique_daily_sessions) || 0;
+    // Durable daily aggregate: unique sessions for days whose hashes were
+    // already purged live only in telemetry_daily_summary ('__all__' row).
+    // Combine per day with MAX so a day present in both stores (hashes not
+    // yet purged) is never double-counted. Best-effort: a missing summary
+    // table (pre-r143 database) falls back to archive-only uniques.
+    let dailySummary = [];
+    let uniqueSessionsUnknownDays = 0;
+    let uniqueDailySessions = Number(row.unique_daily_sessions) || 0;
+    try {
+      if (typeof db.batch === "function") {
+        await db.batch([db.prepare(TELEMETRY_DAILY_SUMMARY_DDL).bind()]);
+      }
+      // '__all__' rows (<=90) are queried separately so the detail-row
+      // cap can never truncate the unique-session total; detail rows are
+      // newest-first so truncation drops the oldest days, not recent ones.
+      const summaryAllRes = await db
+        .prepare(
+          `SELECT day_utc, event_type, path, hits, weighted_hits, unique_sessions
+           FROM telemetry_daily_summary
+           WHERE day_utc >= ? AND event_type = '__all__'
+           ORDER BY day_utc ASC`
+        )
+        .bind(sinceDay)
+        .all();
+      const summaryRes = await db
+        .prepare(
+          `SELECT day_utc, event_type, path, hits, weighted_hits, unique_sessions
+           FROM telemetry_daily_summary
+           WHERE day_utc >= ?
+           ORDER BY day_utc DESC, event_type ASC, path ASC
+           LIMIT 5000`
+        )
+        .bind(sinceDay)
+        .all();
+      const archiveDailyRes = await db
+        .prepare(
+          `SELECT day_utc, COUNT(DISTINCT session_hash) AS uniq
+           FROM telemetry_archive
+           WHERE day_utc >= ? AND session_hash IS NOT NULL
+           GROUP BY day_utc`
+        )
+        .bind(sinceDay)
+        .all();
+      dailySummary = Array.isArray(summaryRes?.results)
+        ? summaryRes.results.map(r => ({
+            day: r.day_utc,
+            event: r.event_type,
+            path: r.path,
+            hits: Number(r.hits) || 0,
+            weightedHits: Number(r.weighted_hits) || 0,
+            uniqueSessions: r.unique_sessions === null || r.unique_sessions === undefined
+              ? null
+              : Number(r.unique_sessions) || 0
+          }))
+        : [];
+      const perDayUnique = new Map();
+      for (const r of Array.isArray(archiveDailyRes?.results) ? archiveDailyRes.results : []) {
+        perDayUnique.set(r.day_utc, Number(r.uniq) || 0);
+      }
+      for (const r of Array.isArray(summaryAllRes?.results) ? summaryAllRes.results : []) {
+        if (r.unique_sessions === null || r.unique_sessions === undefined) {
+          uniqueSessionsUnknownDays += 1;
+          continue;
+        }
+        perDayUnique.set(r.day_utc, Math.max(perDayUnique.get(r.day_utc) || 0, Number(r.unique_sessions) || 0));
+      }
+      if (perDayUnique.size > 0) {
+        uniqueDailySessions = [...perDayUnique.values()].reduce((sum, n) => sum + n, 0);
+      }
+    } catch {
+      dailySummary = [];
+      uniqueSessionsUnknownDays = 0;
+    }
     return {
       available: true,
       backend: "d1",
@@ -509,6 +692,8 @@ export async function queryD1TelemetrySummary(db, days = 30) {
       weightedEvents: Number(row.weighted_events) || 0,
       uniqueDailySessions,
       byEvent,
+      dailySummary,
+      uniqueSessionsUnknownDays,
       totals: {
         pageViews: counts.page_view || 0,
         routeImpressions: counts.route_impression || 0,

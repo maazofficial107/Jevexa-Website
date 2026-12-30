@@ -58,3 +58,21 @@ CREATE INDEX IF NOT EXISTS idx_telemetry_archive_path_day
 
 CREATE INDEX IF NOT EXISTS idx_telemetry_archive_created
   ON telemetry_archive (created_at DESC);
+
+-- Durable daily aggregate (r143): aggregate counts only, no hashes/IPs/PII.
+-- Written idempotently in code (d1-archive.mjs) before session hashes are
+-- purged; '__all__' row holds the day's total unique sessions.
+-- unique_sessions is NULL when hashes were already purged (unknown).
+CREATE TABLE IF NOT EXISTS telemetry_daily_summary (
+  day_utc TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  path TEXT NOT NULL DEFAULT '',
+  hits INTEGER NOT NULL DEFAULT 0,
+  weighted_hits INTEGER NOT NULL DEFAULT 0,
+  unique_sessions INTEGER,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (day_utc, event_type, path)
+);
+
+CREATE INDEX IF NOT EXISTS idx_telemetry_daily_summary_day
+  ON telemetry_daily_summary (day_utc);

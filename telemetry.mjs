@@ -99,7 +99,13 @@ const KNOWN_EXACT_PATHS = Object.freeze(new Set([
   "/reset-password"
 ]));
 
-const BOT_UA_PATTERN = /(?:bot|crawl|spider|slurp|mediapartners|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|pinterest|bingpreview|lighthouse|pagespeed|gtmetrix|headlesschrome|phantomjs|puppeteer|playwright|selenium|curl\/|wget\/|python-requests|python-urllib|axios\/|node-fetch|undici|go-http-client|java\/|ruby\/|php\/|okhttp|uptime|pingdom|statuscake|datadog|newrelic|monitoring|ahrefs|semrush|mj12bot|dotbot|bytespider|gptbot|claudebot|anthropic-ai|ccbot|applebot|amazonbot|petalbot|yandex|baidu|duckduckbot|sogou|exabot|ia_archiver|archive\.org)/i;
+// Bot / automation user-agents that must never count as a human visitor.
+// Includes JEVEXA's own live-verification traffic (JevexaLiveVerification,
+// ~1,260 Cloudflare visits) and common scanner / HTTP-library tokens seen
+// in production logs (wp-admin install.php scanner UA, curl, node).
+const BOT_UA_PATTERN = /(?:bot|crawl|spider|slurp|mediapartners|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|pinterest|bingpreview|lighthouse|pagespeed|gtmetrix|headlesschrome|headless|phantomjs|puppeteer|playwright|selenium|webdriver|cypress|chrome-lighthouse|curl\/|wget\/|python-requests|python-urllib|python\/|aiohttp|httpx|scrapy|mechanize|axios\/|node-fetch|undici|go-http-client|java\/|ruby\/|php\/|okhttp|apache-httpclient|libwww|postmanruntime|postman\/|insomnia|httpie|uptime|pingdom|statuscake|datadog|newrelic|monitoring|ahrefs|semrush|mj12bot|dotbot|bytespider|gptbot|claudebot|anthropic-ai|ccbot|applebot|amazonbot|petalbot|yandex|baidu|duckduckbot|sogou|exabot|ia_archiver|archive\.org|jevexaliveverification|zgrab|masscan|nmap|nikto|sqlmap|dirbuster|gobuster|wfuzz|hydra|nuclei|wpscan|acunetix|nessus|qualys|censys|shodan|binaryedge|onyphe|leakix|securitytrails|internetmeasurement|expanse|synthetic|webpagetest|speedcurve|feedfetcher|iframely|embedly)/i;
+// Bare automation runtimes send a token-only UA (e.g. "node", "deno/1.x").
+const AUTOMATION_RUNTIME_UA_PATTERN = /^(?:node|deno|bun|python|java|curl|wget|go-http-client|okhttp|axios|undici|postman|insomnia|httpie|scrapy|zgrab)(?:\/|\s|$)/i;
 
 const TELEMETRY_RATE_WINDOW_MS = 60_000;
 const TELEMETRY_RATE_LIMIT = 30;
@@ -118,6 +124,10 @@ export function hasPrivacyOptOut(request) {
 export function isLikelyBot(request) {
   const ua = String(request?.headers?.get("User-Agent") || "").trim();
   if (ua.length < 8 || BOT_UA_PATTERN.test(ua)) return true;
+  if (AUTOMATION_RUNTIME_UA_PATTERN.test(ua)) return true;
+  // Scanner probes sometimes send a bare URL as the user-agent
+  // (e.g. "http://jevexaai.com/wp-admin/install.php?step=1").
+  if (/^https?:\/\//i.test(ua) || ua.includes("://")) return true;
   const purpose = [
     request?.headers?.get("Purpose") || "",
     request?.headers?.get("Sec-Purpose") || "",
@@ -458,12 +468,28 @@ const TELEMETRY_TOTAL_KEYS = [
   "uniqueDailySessions"
 ];
 
+// D1 is the primary telemetry store since 2026-12-20; Supabase
+// site_telemetry_daily is fallback-only and holds overlapping 20 Dec rows.
+// Adding the two totals double-counts that overlap, so when a D1 summary
+// is available the headline totals come from D1 alone and the Supabase
+// figures are exposed separately (supabaseTotals) for transparency.
+// Non-headline funnel keys that only the Supabase RPC reports (e.g.
+// checkoutReturnedSuccess) still pass through.
 function mergeTelemetryTotals(primaryTotals, d1Totals) {
   const base = primaryTotals && typeof primaryTotals === "object" ? primaryTotals : {};
-  const extra = d1Totals && typeof d1Totals === "object" ? d1Totals : {};
+  if (!d1Totals || typeof d1Totals !== "object") {
+    const merged = { ...base };
+    for (const key of TELEMETRY_TOTAL_KEYS) {
+      merged[key] = Number(base[key]) || 0;
+    }
+    return merged;
+  }
+  // Empty/partial D1 (e.g. fresh database) must not hide events that
+  // were recorded through the Supabase fallback during a D1 outage.
+  const d1HasData = TELEMETRY_TOTAL_KEYS.some(key => (Number(d1Totals[key]) || 0) > 0);
   const merged = { ...base };
   for (const key of TELEMETRY_TOTAL_KEYS) {
-    merged[key] = (Number(base[key]) || 0) + (Number(extra[key]) || 0);
+    merged[key] = d1HasData ? (Number(d1Totals[key]) || 0) : (Number(base[key]) || 0);
   }
   return merged;
 }
@@ -536,7 +562,9 @@ export async function handleAdminTelemetrySummary(request, env, { authorizeAdmin
       // (e.g. checkoutReturnedSuccess) pass through via the merge spread.
       totals: mergeTelemetryTotals(summary?.totals, hasD1Summary ? d1Archive.totals : null),
       ...(hasD1Summary ? {
-        backend: "hybrid",
+        backend: TELEMETRY_TOTAL_KEYS.some(key => (Number(d1Archive.totals[key]) || 0) > 0)
+          ? "d1"
+          : "supabase_fallback",
         supabaseTotals: summary?.totals || {}
       } : {}),
       ...(d1Archive ? { d1Archive } : {}),

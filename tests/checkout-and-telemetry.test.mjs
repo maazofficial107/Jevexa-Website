@@ -200,8 +200,26 @@ test("Telemetry validation enforces zero PII, zero demographic inference, path/r
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36" }
   });
   assert.equal(isLikelyBot(browserReq), false);
-  for (const ua of ["Googlebot/2.1", "curl/8.4.0", "HeadlessChrome/130", ""]) {
+  for (const ua of [
+    "Googlebot/2.1", "curl/8.4.0", "HeadlessChrome/130", "",
+    // r143: own verification + scanner/automation UAs seen in production
+    "JevexaLiveVerification/2.0",
+    "http://jevexaai.com/wp-admin/install.php?step=1",
+    "node", "deno/1.40.0", "python-requests/2.31", "zgrab/0.x",
+    "Mozilla/5.0 (compatible; CensysInspect/1.1)",
+    "PostmanRuntime/7.32.3", "okhttp/4.12.0"
+  ]) {
     assert.equal(isLikelyBot(new Request("https://jevexaai.com/", { headers: { "User-Agent": ua } })), true, ua);
+  }
+  // Real browsers must still count as human
+  for (const ua of [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+    "Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Gecko/20100101 Firefox/131.0"
+  ]) {
+    assert.equal(isLikelyBot(new Request("https://jevexaai.com/", { headers: { "User-Agent": ua } })), false, ua);
   }
   assert.equal(isLikelyBot(new Request("https://jevexaai.com/", {
     headers: { "User-Agent": "Mozilla/5.0 Windows NT 10.0", "Sec-Purpose": "prefetch" }

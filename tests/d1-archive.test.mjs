@@ -12,7 +12,9 @@ import {
   logActivityToD1,
   logTelemetryToD1,
   flushArchiveQueues,
-  pruneD1Archive
+  pruneD1Archive,
+  refreshTelemetryDailySummary,
+  queryD1TelemetrySummary
 } from "../d1-archive.mjs";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -175,7 +177,8 @@ test("D1 archive sanitizes sensitive metadata, samples accurately, batches write
   for (let i = 0; i < D1_BATCH_SIZE - 1; i++) {
     await logTelemetryToD1(env, { event: "route_impression", path: "/" }, { rng: () => 0.01 });
   }
-  assert.equal(db.batchCalls.length, 1, "Queue should flush automatically at D1_BATCH_SIZE");
+  // 1 telemetry batch + 1 r143 daily-summary refresh batch
+  assert.equal(db.batchCalls.length, 2, "Queue should flush automatically at D1_BATCH_SIZE");
   assert.equal(db.telemetryRows.length, D1_BATCH_SIZE);
 
   // 4. Buffer stays bounded when never flushed
@@ -275,7 +278,9 @@ test("D1 telemetry routes writes to env.DB, falls back cleanly on quota/outage, 
     assert.equal(supabaseTelemetryCalls, 1);
     assert.equal(getD1ArchiveBufferStats().inCooldown, true);
 
-    // 5. Hybrid summary merges Supabase historical totals + D1 archive totals cleanly
+    // 5. r143: D1 is primary — headline totals come from D1 alone so the
+    // overlapping 20 Dec Supabase fallback rows are never double-counted;
+    // Supabase figures stay visible separately as supabaseTotals.
     resetD1ArchiveStateForTests();
     const hybridDb = createMockD1();
     await logTelemetryToD1({ DB: hybridDb }, { event: "pricing_view", path: "/pricing", session_hash: "a".repeat(32) }, { flushImmediately: true });
@@ -301,10 +306,10 @@ test("D1 telemetry routes writes to env.DB, falls back cleanly on quota/outage, 
     }), { ...env, DB: hybridDb });
     assert.equal(hybridRes.status, 200);
     const hybridJson = await hybridRes.json();
-    assert.equal(hybridJson.backend, "hybrid");
-    assert.equal(hybridJson.totals.pageViews, 10);
-    assert.equal(hybridJson.totals.pricingViews, 4);
-    assert.equal(hybridJson.totals.uniqueDailySessions, 3);
+    assert.equal(hybridJson.backend, "d1");
+    assert.equal(hybridJson.totals.pageViews, 0);
+    assert.equal(hybridJson.totals.pricingViews, 1);
+    assert.equal(hybridJson.totals.uniqueDailySessions, 1);
     assert.equal(hybridJson.supabaseTotals.pricingViews, 3);
     assert.equal(hybridJson.d1Archive.totals.pricingViews, 1);
   } finally {
@@ -350,4 +355,95 @@ test("worker.scheduled flushes buffered D1 writes and prunes expired archive row
     globalThis.fetch = originalFetch;
     resetD1ArchiveStateForTests();
   }
+});
+
+test("r143 daily summary: unique humans survive session-hash purge (real SQLite)", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(`CREATE TABLE activity_logs (id TEXT PRIMARY KEY, user_id TEXT, event_type TEXT, source TEXT, path TEXT, status TEXT, metadata_json TEXT, day_utc TEXT, created_at TEXT);
+    CREATE TABLE telemetry_archive (id TEXT PRIMARY KEY, day_utc TEXT, event_type TEXT, path TEXT, plan TEXT, cycle TEXT, pack TEXT, outcome TEXT, referrer_host TEXT, device_class TEXT, session_hash TEXT, sample_rate REAL, weight INTEGER, created_at TEXT);`);
+  const run = (sql, args) => {
+    const stmt = sqlite.prepare(sql);
+    if (/^\s*SELECT/i.test(sql)) return { results: stmt.all(...args) };
+    stmt.run(...args);
+    return { results: [] };
+  };
+  const db = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { return { sql, args, all: async () => run(sql, args) }; },
+        all: async () => run(sql, [])
+      };
+    },
+    async batch(stmts) {
+      for (const s of stmts) run(s.sql, s.args || []);
+      return stmts.map(() => ({ success: true }));
+    }
+  };
+  const day = ms => new Date(Date.now() - ms).toISOString().slice(0, 10);
+  const oldDay = day(3 * 86400000);
+  const insert = sqlite.prepare(
+    `INSERT INTO telemetry_archive (id, day_utc, event_type, path, plan, cycle, pack, outcome, referrer_host, device_class, session_hash, sample_rate, weight, created_at)
+     VALUES (?, ?, 'page_view', '/', '', '', '', '', 'direct', 'desktop', ?, 1.0, 1, ?)`
+  );
+  // Old day: 3 page views from 2 unique sessions; hashes will be purged.
+  insert.run("old1", oldDay, "a".repeat(32), `${oldDay}T10:00:00.000Z`);
+  insert.run("old2", oldDay, "a".repeat(32), `${oldDay}T10:05:00.000Z`);
+  insert.run("old3", oldDay, "b".repeat(32), `${oldDay}T11:00:00.000Z`);
+
+  resetD1ArchiveStateForTests();
+  const refresh = await refreshTelemetryDailySummary(db, { sinceDay: oldDay });
+  assert.equal(refresh.ok, true);
+  // Idempotent: second refresh does not double-count and does not
+  // rewrite unchanged summary rows (D1 write-quota guard).
+  const updatedBefore = sqlite.prepare(
+    "SELECT updated_at FROM telemetry_daily_summary WHERE day_utc = ? AND event_type = '__all__'"
+  ).get(oldDay).updated_at;
+  await new Promise(r => setTimeout(r, 5));
+  await refreshTelemetryDailySummary(db, { sinceDay: oldDay });
+  const updatedAfter = sqlite.prepare(
+    "SELECT updated_at FROM telemetry_daily_summary WHERE day_utc = ? AND event_type = '__all__'"
+  ).get(oldDay).updated_at;
+  assert.equal(updatedAfter, updatedBefore);
+  let all = sqlite.prepare(
+    "SELECT hits, unique_sessions FROM telemetry_daily_summary WHERE day_utc = ? AND event_type = '__all__'"
+  ).get(oldDay);
+  assert.equal(all.hits, 3);
+  assert.equal(all.unique_sessions, 2);
+
+  // Prune nulls the old hashes; the summary unique count must survive,
+  // and a post-purge refresh must not overwrite it with 0/NULL.
+  const prune = await pruneD1Archive(db, { keepDays: 90 });
+  assert.equal(prune.ok, true);
+  const remaining = sqlite.prepare(
+    "SELECT COUNT(session_hash) AS hashed FROM telemetry_archive WHERE day_utc = ?"
+  ).get(oldDay);
+  assert.equal(remaining.hashed, 0);
+  await refreshTelemetryDailySummary(db, { sinceDay: oldDay });
+  all = sqlite.prepare(
+    "SELECT hits, unique_sessions FROM telemetry_daily_summary WHERE day_utc = ? AND event_type = '__all__'"
+  ).get(oldDay);
+  assert.equal(all.hits, 3);
+  assert.equal(all.unique_sessions, 2);
+
+  // Admin/weekly summary reads the durable unique count for the purged day.
+  const summary = await queryD1TelemetrySummary(db, 30);
+  assert.equal(summary.available, true);
+  assert.equal(summary.uniqueDailySessions, 2);
+  const oldSummary = summary.dailySummary.find(s => s.day === oldDay && s.event === "__all__");
+  assert.ok(oldSummary, "dailySummary carries the purged day");
+  assert.equal(oldSummary.uniqueSessions, 2);
+
+  // Live write path increments today's summary; same session dedupes.
+  resetD1ArchiveStateForTests();
+  const today = day(0);
+  await logTelemetryToD1({ DB: db }, { event: "page_view", path: "/", session_hash: "c".repeat(32) }, { flushImmediately: true });
+  await logTelemetryToD1({ DB: db }, { event: "page_view", path: "/pricing", session_hash: "c".repeat(32) }, { flushImmediately: true });
+  const todayAll = sqlite.prepare(
+    "SELECT hits, unique_sessions FROM telemetry_daily_summary WHERE day_utc = ? AND event_type = '__all__'"
+  ).get(today);
+  assert.equal(todayAll.hits, 2);
+  assert.equal(todayAll.unique_sessions, 1);
+  resetD1ArchiveStateForTests();
 });

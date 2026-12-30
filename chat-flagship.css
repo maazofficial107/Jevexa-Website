@@ -4379,3 +4379,26 @@ body .toast{background:rgba(15,19,38,.96)!important;color:#f8fafc!important;-web
   #chatbotWindow[data-chat-theme="system"] .chat-turnstile-notice{background:#262626!important;color:#f3d9a7!important;-webkit-text-fill-color:#f3d9a7!important;opacity:1!important}
   #chatbotWindow[data-chat-theme="system"] .chat-turnstile-notice :is(span,button){color:#f3d9a7!important;-webkit-text-fill-color:#f3d9a7!important;opacity:1!important}
 }
+
+/* r131 Personalization memories strip contrast (live r130 re-check):
+   the dark layer pins .chat-memory-list>* background #2a2a2a, but the
+   Light / system-light callout overrides omitted .chat-memory-list>*,
+   so "No memories saved yet" (and saved-memory rows) stayed a dark
+   strip in Light with #4d4d4d paragraph text on it — low contrast.
+   Pin readable pairs both themes + system; empty state gets real
+   padding/spacing (it had no dedicated rule at all). */
+#chatbotWindow .chat-memory-empty{margin:0;padding:12px 14px;font-size:13px;line-height:1.5}
+#chatbotWindow[data-chat-theme="dark"] .chat-memory-empty{background:#2a2a2a!important;color:#c9c9c9!important;-webkit-text-fill-color:#c9c9c9!important;border-color:rgba(255,255,255,.08)!important;opacity:1!important}
+#chatbotWindow[data-chat-theme="light"] .chat-custom-pane .chat-memory-list>*{background:#f7f7f7!important;color:#1a1a1a!important;border-color:rgba(0,0,0,.08)!important}
+#chatbotWindow[data-chat-theme="light"] .chat-memory-empty{color:#4d4d4d!important;-webkit-text-fill-color:#4d4d4d!important;opacity:1!important}
+#chatbotWindow[data-chat-theme="light"] .chat-memory-text{color:#1a1a1a!important;-webkit-text-fill-color:#1a1a1a!important}
+#chatbotWindow[data-chat-theme="light"] .chat-memory-btn{background:rgba(0,0,0,.06)!important;color:#3d3d3d!important}
+@media(prefers-color-scheme:light){
+  #chatbotWindow[data-chat-theme="system"] .chat-custom-pane .chat-memory-list>*{background:#f7f7f7!important;color:#1a1a1a!important;border-color:rgba(0,0,0,.08)!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-memory-empty{color:#4d4d4d!important;-webkit-text-fill-color:#4d4d4d!important;opacity:1!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-memory-text{color:#1a1a1a!important;-webkit-text-fill-color:#1a1a1a!important}
+  #chatbotWindow[data-chat-theme="system"] .chat-memory-btn{background:rgba(0,0,0,.06)!important;color:#3d3d3d!important}
+}
+@media(prefers-color-scheme:dark){
+  #chatbotWindow[data-chat-theme="system"] .chat-memory-empty{background:#2a2a2a!important;color:#c9c9c9!important;-webkit-text-fill-color:#c9c9c9!important;border-color:rgba(255,255,255,.08)!important;opacity:1!important}
+}

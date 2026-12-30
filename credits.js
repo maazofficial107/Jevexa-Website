@@ -121,6 +121,16 @@
         if (turnstileNotice) turnstileNotice.hidden = true;
         if (turnstileNoticeText) turnstileNoticeText.textContent = '';
     }
+    // r131: terminal states (cancel/fail/success) must never leave the
+    // stale "Verifying security check…" banner behind (live r130: banner
+    // stayed >10s after Cancelled + prompt restored). Clears ONLY the
+    // verifying state — an honest error notice with Retry replaces it
+    // and must stay visible.
+    function clearStaleVerifyingNotice() {
+        if (/^Verifying security check/.test(turnstileNoticeText?.textContent || '')) {
+            clearTurnstileNotice();
+        }
+    }
     // r98 (M6): acquire the Turnstile token BEFORE the first POST. The
     // server requires a token on guest and signed-in chat whenever the
     // check is enabled, so firing tokenless first was a guaranteed 403
@@ -154,11 +164,12 @@
             } finally {
                 if (timer !== null) clearTimeout(timer);
             }
-            if (signal?.aborted) throw new Error('Security check cancelled.');
+            if (signal?.aborted) { clearTurnstileNotice(); throw new Error('Security check cancelled.'); }
             const afterPrewarm = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
             if (afterPrewarm) { clearTurnstileNotice(); return afterPrewarm; }
         }
         if (typeof window.JEVEXA_REQUEST_TURNSTILE !== 'function') {
+            clearTurnstileNotice();
             throw new Error('Security check unavailable. Please try again.');
         }
         const watchdog = new AbortController();
@@ -6590,6 +6601,7 @@
             activeChatAbortController = null;
         }
         activeChatRequestId = null;
+        clearStaleVerifyingNotice();
         removeTyping();
         removeImageProgressCard();
         setSendingLock(false);
@@ -7656,6 +7668,10 @@
                 }
                 else window.showToast?.(recoveryMessage);
             } finally {
+                // r131: every guest terminal state clears a stale
+                // verifying banner (cancel early-returns included);
+                // a newer in-flight request owns the banner instead.
+                if (!activeChatRequestId || activeChatRequestId === requestId) clearStaleVerifyingNotice();
                 clearGuestTimer();
                 clearGuestStream(false);
                 if (activeStreamFinalizeFn === finalizeGuestStream) activeStreamFinalizeFn = null;
@@ -8413,6 +8429,7 @@
                 }
             }
         } catch (error) {
+            clearStaleVerifyingNotice();
             removeTyping();
             const baseMessage = error?.message || 'The AI assistant encountered an error. Please try again shortly.';
             const message = isImageRequest && !/0 credits charged|credits were released/i.test(baseMessage)
@@ -8425,8 +8442,14 @@
             if (activeChatAbortController === currentAbortController) {
                 activeStreamFinalizeFn = null;
                 activeChatAbortController = null;
+                clearStaleVerifyingNotice();
                 removeTyping();
                 releaseComposerLock();
+            } else if (!activeChatRequestId) {
+                // r131: cancelled before this finally ran (abort handler
+                // already nulled the controller) — still clear stale
+                // verifying banner; a newer request would own it.
+                clearStaleVerifyingNotice();
             }
         }
     }
@@ -8521,7 +8544,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r130-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r131-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

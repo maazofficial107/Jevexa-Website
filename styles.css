@@ -3809,7 +3809,7 @@ body.chat-is-resizing {
 #securityCheckDialog::backdrop,
 #jevexaTurnstileDialog::backdrop { background: rgba(3, 7, 18, 0.78); }
 #securityCheckDialog h2,
-#jevexaTurnstileDialog h2 { font-size: 1.2rem; }
+#jevexaTurnstileDialog h2 { font-size: 1.2rem; color: #f8fafc; }
 #securityCheckDialog p,
 #jevexaTurnstileDialog p { margin-top: 6px; color: #cbd5e1; }
 #securityCheckDialog .security-widget,

@@ -2364,7 +2364,11 @@ test("Removed legacy webhook 404; canonical checkout paused 503, never 410 (B-02
     );
     assert.equal(checkout.status, 503);
     assert.equal(webhook.status, 404);
-    assert.equal(mock.calls.length, 0);
+    // r136: the only fetch is the fail-closed billing_checkout rate-
+    // limit RPC before the paused handler; no Polar/downstream call.
+    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls[0].url.pathname, "/rest/v1/rpc/jevexa_rate_limit_check");
+    assert.match(mock.calls[0].options.body, /billing_checkout/);
   } finally {
     mock.restore();
   }

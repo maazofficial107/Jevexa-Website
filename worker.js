@@ -13751,7 +13751,14 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   "webhook_inbound", "webhook_inbound_ip", "webhook_test", "admin", "admin_mfa",
   "chat_burst", "quote_user", "analytics_fetch_url", "crm_score",
   "chat_feedback_ip", "chat_feedback_user", "chat_feedback_anon", "chat_sessions", "username_claim",
-  "newsletter_unsubscribe", "email_test_user", "email_test_ip"
+  "newsletter_unsubscribe", "email_test_user", "email_test_ip",
+  // r136 billing/currency: guest account creation, checkout/portal/
+  // status/plans, the Polar webhook IP bucket and the rates proxy all
+  // fail closed when the distributed limiter errors. Polar retries a
+  // 429 webhook, so fail-closed cannot strand a paid order.
+  "guest_checkout", "guest_checkout_email", "currency_rates",
+  "billing_checkout", "billing_portal", "billing_status", "billing_plans",
+  "polar_webhook_ip"
 ]);
 function rateBucketFailsClosed(bucket) {
   return FAIL_CLOSED_RATE_BUCKETS.has(bucket) || String(bucket).startsWith("metered_");
@@ -16038,9 +16045,9 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
   "sha256-JCByXBauBioa8EOauY9MY7Smsns+PGJBKdp48iFAzx8=" // window.__jevexaSupabaseCdnFailed=true
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
-  "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-wjSIFPzkDzZbXVr3cpEF5Ab1WOHnhAUj8OH35lHz9/4=", // admin.html inline Supabase config (matches _headers)
-    "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
+    "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
+    "sha256-LwO+NVG49oBSa1WbZ382cY88ORntxBj8ec7wPBwJomI=", // admin.html inline Supabase config (matches _headers)
+    "sha256-E5lO1Xl3uZsQ0U1WDDJZL0cIfm7nX/0yTwUjrbnmUqc=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
     "sha256-RqXYhbo3vmsYaz8mi+GeLSocwfcS0Nz1qTcgpmR60bM=",
@@ -16049,7 +16056,8 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-j1uT3vsT7+s4SWwJGlpfsdU3YSIldFGDWMc+Q5Z7qeY=",
     "sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=",
     "sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=", "sha256-nm+V30WJEhs6xzUcT9CT60Q3iCHgY+vqllk3+kwFClI=",
-    "sha256-Cw1V5AfkNmIAz2KW1ALqJ1Ach9KW7hpz12rA71l/BXg=" // pricing.html inline CTA r107
+    "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
+    "sha256-1KXR4ybjbhsqmaWsLoJqqg35PFnKcamhzoHx86WBxP0=" // pricing.html inline hydration r136
   ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
@@ -16966,7 +16974,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r135-20261230"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r136-20261230"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -17467,15 +17475,17 @@ export default {
       return handleSupportAi(request, env, ctx);
     }
 
-    if (url.pathname === "/api/rapidgateway/status") {
+    // Trailing-slash variants get the same retired 410 (r136), never a
+    // fallthrough 404/SPA response.
+    if (url.pathname === "/api/rapidgateway/status" || url.pathname === "/api/rapidgateway/status/") {
       return handleRapidGatewayStatus(request, env);
     }
 
-    if (url.pathname === "/api/rapidgateway/checkout") {
+    if (url.pathname === "/api/rapidgateway/checkout" || url.pathname === "/api/rapidgateway/checkout/") {
       return handleRapidGatewayCheckout(request, env);
     }
 
-    if (url.pathname === "/api/rapidgateway/webhook") {
+    if (url.pathname === "/api/rapidgateway/webhook" || url.pathname === "/api/rapidgateway/webhook/") {
       return handleRapidGatewayWebhook(request, env);
     }
 
@@ -17508,10 +17518,37 @@ export default {
       if (!await allowEdgeRateLimit(env, "currency_rates", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 60, guestRequests)) {
         return applyStrictCors(json({ ok: false, error: "Too many rate requests. Please wait a minute and try again." }, 429), request);
       }
-      return applyStrictCors(await handleCurrencyRates(request, json), request);
+      // Detected country comes from the CF edge only, is used for this
+      // response's detectedCurrency, and is never stored or logged.
+      return applyStrictCors(await handleCurrencyRates(request, json, request.cf?.country), request);
     }
 
     if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/polar/status", "/api/billing/checkout", "/api/billing/polar/checkout", "/api/billing/guest-checkout", "/api/billing/polar/portal", "/api/admin/billing-alerts"].includes(url.pathname)) {
+      // r136 billing hardening. Origin: a present-but-foreign Origin on
+      // a billing POST is rejected (apex/www/localhost allowed). A
+      // missing Origin is allowed outside the webhook too: signed-in
+      // billing uses Bearer auth (not cookies) and guest checkout is
+      // Turnstile-gated, so a non-browser client gains nothing, while
+      // strict missing-Origin rejection would break legitimate
+      // non-browser clients. Webhook origin is never checked (Polar
+      // sends none; signature verification is the gate).
+      if (request.method === "POST" && url.pathname !== "/api/webhooks/polar"
+          && request.headers.get("Origin") && !resolveAllowedCorsOrigin(request)) {
+        return applyStrictCors(json({ ok: false, code: "origin_not_allowed", error: "Origin not allowed." }, 403), request);
+      }
+      // Per-IP rate limits (fail-closed buckets, see
+      // FAIL_CLOSED_RATE_BUCKETS). Guest checkout keeps its own
+      // stricter gate in verifyGuest below.
+      const billingLimit = url.pathname === "/api/webhooks/polar" ? ["polar_webhook_ip", 300]
+        : url.pathname === "/api/billing/polar/portal" ? ["billing_portal", 20]
+        : url.pathname === "/api/billing/polar/status" ? ["billing_status", 60]
+        : url.pathname === "/api/billing/plans" ? ["billing_plans", 60]
+        : (url.pathname === "/api/billing/checkout" || url.pathname === "/api/billing/polar/checkout")
+          ? ["billing_checkout", 20] : null;
+      if (billingLimit && !await allowEdgeRateLimit(env, billingLimit[0],
+          request.headers.get("CF-Connecting-IP") || "unknown", 60_000, billingLimit[1], guestRequests)) {
+        return applyStrictCors(json({ ok: false, code: "rate_limited", error: "Too many billing requests. Please wait a minute and try again." }, 429), request);
+      }
       const polarResponse = await handlePolar(request, env, {
         config: getSupabaseConfig,
         auth: getAuthenticatedUser,
@@ -17528,9 +17565,28 @@ export default {
         json,
         // Guest checkout gate (r133): per-IP rate limit + Turnstile 'auth'
         // verification before any guest account is created.
-        verifyGuest: async (req, token) => {
+        verifyGuest: async (req, token, email) => {
           if (!await allowEdgeRateLimit(env, "guest_checkout", req.headers.get("CF-Connecting-IP") || "unknown", 60_000, 10, guestRequests)) {
             return { ok: false, status: 429, code: "rate_limited", error: "Too many checkout attempts. Please wait a minute and try again." };
+          }
+          // Per-email cap (r136, guest welcome-farming mitigation): the
+          // limiter hashes the key with a salt, so no raw email is
+          // stored. Root fix (defer welcome until claim/payment) needs
+          // a DB trigger migration — documented residual, not applied.
+          const emailKey = String(email || "").trim().toLowerCase().slice(0, 254);
+          if (emailKey && !await allowEdgeRateLimit(env, "guest_checkout_email", emailKey, 600_000, 5, guestRequests)) {
+            return { ok: false, status: 429, code: "rate_limited", error: "Too many checkout attempts for this email. Please wait a few minutes and try again." };
+          }
+          // Turnstile fail-closed (r136): in production with the
+          // production Turnstile opt-in present but the auth action
+          // disabled, guest checkout is a misconfiguration — refuse
+          // (503) instead of silently skipping the bot check. Flags
+          // fully absent = intentional disable (dev/tests); signed-in
+          // checkout is unaffected either way.
+          if (env?.JEVEXA_ENVIRONMENT === "production"
+              && env.TURNSTILE_PRODUCTION_ENABLED === "true"
+              && !turnstileFlags(env).turnstileAuthEnabled) {
+            return { ok: false, status: 503, code: "security_unavailable", error: "Security verification is temporarily unavailable. Please retry, or sign in to continue." };
           }
           const check = await verifyTurnstileGraceful(req, env, typeof token === "string" ? token : "", "auth");
           if (check.unavailable) return { ok: false, status: 503, code: "security_unavailable", error: "Security verification is temporarily unavailable. Please retry, or sign in to continue." };

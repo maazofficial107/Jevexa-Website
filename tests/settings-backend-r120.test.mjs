@@ -453,7 +453,7 @@ test("S-09 blog canonical redirects for the three ai-tools posts (.html, slash, 
 // ---------------------------------------------------------------- S-13
 test("S-13 duplicate CSP hash removed from worker.js (exactly one copy remains)", () => {
   const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  const hash = "sha256-wjSIFPzkDzZbXVr3cpEF5Ab1WOHnhAUj8OH35lHz9/4=";
+  const hash = "sha256-LwO+NVG49oBSa1WbZ382cY88ORntxBj8ec7wPBwJomI=";
   assert.equal(src.split(hash).length - 1, 1);
 });
 

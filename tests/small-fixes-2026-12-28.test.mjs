@@ -54,14 +54,14 @@ test("small-fixes: overlay-only paths stay 404 (no fake deep link)", async () =>
   }
 });
 
-test("small-fixes: changed legal pages dated Dec 28 2026; privacy refund wording matches policy", () => {
+test("small-fixes: changed legal pages dated Dec 30 2026 (r136); privacy refund wording matches policy", () => {
   for (const f of ["privacy-policy.html", "terms.html", "refund-policy.html"]) {
-    assert.match(read(f), /(Last Updated|Effective Date): December 28, 2026/, f);
+    assert.match(read(f), /(Last Updated|Effective Date): December 30, 2026/, f);
   }
   const privacy = read("privacy-policy.html");
   assert.doesNotMatch(privacy, /refund inquiries[^<]*can be requested anytime/i);
   assert.match(privacy, /within 7 calendar days of purchase with less than 10% of the monthly allowance used/);
-  assert.match(privacy, /Boost packs are non-refundable once delivered except for a verified billing error/);
+  assert.match(privacy, /Boost packs are non-refundable once delivered, except billing errors or where law requires/);
   assert.match(privacy, /href="\/refund-policy"/);
 });
 

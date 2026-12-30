@@ -44,5 +44,5 @@ test("r133: settings dialog desktop modal + mobile full-screen intact", () => {
 });
 
 test("r133: asset version bumped", () => {
-  assert.match(build, /ASSET_VERSION = "r135-20261230"/);
+  assert.match(build, /ASSET_VERSION = "r136-20261230"/);
 });

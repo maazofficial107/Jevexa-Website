@@ -1,11 +1,33 @@
 /**
- * JEVEXA Currency Converter widget (r133, RapidGateway compliance).
- * Shared by pricing + checkout. Rates come from the server proxy
- * (/api/currency/rates) — no API key in the browser. Display-only:
- * JEVEXA prices are always charged in USD.
- * Markup contract: a [data-currency-converter] container with
- * [data-cc-amount], [data-cc-from], [data-cc-to], [data-cc-swap],
- * [data-cc-result], [data-cc-meta], [data-cc-error] elements.
+ * JEVEXA currency selector + converter (r136).
+ * One engine shared by homepage pricing, /pricing and /checkout:
+ *  - 49 display currencies, live USD-base rates from /api/currency/rates
+ *    (server proxy, no API key in the browser, cross-rate, no chaining).
+ *  - Selected currency persists in localStorage `jevexaCurrency`; a manual
+ *    choice (`jevexaCurrencyManual=1`) is NEVER auto-overridden. Without a
+ *    manual choice the server-detected currency (edge country) applies,
+ *    else USD.
+ *  - Price elements are tagged with their original USD base and always
+ *    re-rendered from that base (never converted from a converted value):
+ *      [data-price-usd="5"]                       static USD base
+ *      [data-price-usd-monthly][data-price-usd-annual]  cycle-aware base
+ *      [data-price-template="{price} · Buy once"] optional text template
+ *      [data-price-template-monthly/-annual]      cycle templates
+ *      [data-price-aria-template="...{price}..."] optional aria-label
+ *      [data-price-estimate] (+ monthly/annual attrs, data-estimate-suffix)
+ *        renders "≈ <converted> est." only when selected != USD and a live
+ *        rate exists; otherwise empty/hidden (no fake rate, USD only).
+ *      [data-price-usd-base] (+ monthly/annual attrs) USD charge base line,
+ *        shown only when selected != USD and a live rate exists
+ *      [data-currency-select]  the visible "Prices in" selector(s)
+ *      [data-currency-reset]   "Use auto-detected" button (manual only)
+ *      [data-currency-honesty] estimate/charge honesty text next to it
+ *  - Converter markup: [data-currency-converter] with [data-cc-amount],
+ *    [data-cc-from], [data-cc-to] (To is synced to the selected currency),
+ *    [data-cc-swap], [data-cc-result], [data-cc-meta], [data-cc-error].
+ *  - Honesty: converted figures are estimates. Checkout shows the exact
+ *    charge currency/amount before payment (USD unless the server confirms
+ *    a catalog price in the selected currency).
  */
 (function () {
     var NAMES = {
@@ -16,22 +38,214 @@
         AUD: 'Australian Dollar', CAD: 'Canadian Dollar', CHF: 'Swiss Franc',
         SGD: 'Singapore Dollar', MYR: 'Malaysian Ringgit', TRY: 'Turkish Lira',
         ZAR: 'South African Rand', NGN: 'Nigerian Naira', KES: 'Kenyan Shilling',
-        EGP: 'Egyptian Pound'
+        EGP: 'Egyptian Pound',
+        BRL: 'Brazilian Real', MXN: 'Mexican Peso', PLN: 'Polish Zloty',
+        SEK: 'Swedish Krona', NOK: 'Norwegian Krone', DKK: 'Danish Krone',
+        NZD: 'New Zealand Dollar', HKD: 'Hong Kong Dollar', TWD: 'Taiwan Dollar',
+        KRW: 'South Korean Won', IDR: 'Indonesian Rupiah', THB: 'Thai Baht',
+        PHP: 'Philippine Peso', VND: 'Vietnamese Dong', ILS: 'Israeli Shekel',
+        CZK: 'Czech Koruna', HUF: 'Hungarian Forint', RON: 'Romanian Leu',
+        UAH: 'Ukrainian Hryvnia', KZT: 'Kazakhstani Tenge', ARS: 'Argentine Peso',
+        CLP: 'Chilean Peso', COP: 'Colombian Peso', PEN: 'Peruvian Sol',
+        UYU: 'Uruguayan Peso'
     };
-    var state = { rates: null, source: '', updatedAt: '', stale: false, loading: false, error: '' };
-    var containers = [];
-
-    function fmt(n, code) {
-        var digits = (code === 'JPY' || code === 'PKR' || code === 'INR' || code === 'IDR') ? 0 : 2;
-        try {
-            return n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-        } catch (e) { return n.toFixed(digits); }
+    var CODES = Object.keys(NAMES);
+    // ISO minor units: 0-decimal JPY/KRW/VND/CLP, 3-decimal KWD, else 2.
+    var MINOR_UNITS = {};
+    CODES.forEach(function (code) {
+        MINOR_UNITS[code] = (code === 'JPY' || code === 'KRW' || code === 'VND' || code === 'CLP') ? 0
+            : code === 'KWD' ? 3 : 2;
+    });
+    // Display decimals for estimates: minor units, except large-unit
+    // currencies shown whole (PKR/INR/IDR estimates carry no paise/cents).
+    function displayDigits(code) {
+        if (code === 'PKR' || code === 'INR' || code === 'IDR') return 0;
+        return MINOR_UNITS[code] == null ? 2 : MINOR_UNITS[code];
     }
+    var STORAGE_KEY = 'jevexaCurrency';
+    var MANUAL_KEY = 'jevexaCurrencyManual';
+
+    function storageGet(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
+    function storageSet(key, value) { try { window.localStorage.setItem(key, value); } catch (e) {} }
+    function storageRemove(key) { try { window.localStorage.removeItem(key); } catch (e) {} }
+    function validCode(code) {
+        code = String(code || '').trim().toUpperCase();
+        return Object.prototype.hasOwnProperty.call(NAMES, code) ? code : null;
+    }
+
+    var manual = storageGet(MANUAL_KEY) === '1';
+    var selected = validCode(storageGet(STORAGE_KEY)) || 'USD';
+    var state = {
+        rates: null, source: '', updatedAt: '', stale: false,
+        loading: false, error: '', detectedCurrency: null,
+        paymentSupported: null, minorUnits: null
+    };
+    var containers = [];
+    var inflight = null;
+    var initialised = false;
+
     function rateFor(code) {
         if (code === 'USD') return 1;
         var r = state.rates && state.rates[code];
         return (typeof r === 'number' && isFinite(r) && r > 0) ? r : null;
     }
+    function hasRate(code) { return rateFor(code || selected) !== null; }
+    // Convert a USD base amount into `code` (default: selected). Returns
+    // null when no live rate exists — callers must fall back to USD, never
+    // invent a rate.
+    function convertFromUSD(usd, code) {
+        code = validCode(code) || selected;
+        var rate = rateFor(code);
+        if (rate === null || !isFinite(usd)) return null;
+        return { code: code, value: Number(usd) * rate, rate: rate };
+    }
+    function formatAmount(value, code, opts) {
+        code = validCode(code) || 'USD';
+        var digits = displayDigits(code);
+        if (opts && opts.trimZeroCents && digits === 2 && Math.abs(value - Math.round(value)) < 0.000001) digits = 0;
+        try {
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency', currency: code,
+                minimumFractionDigits: digits, maximumFractionDigits: digits
+            }).format(value);
+        } catch (e) {
+            return code + ' ' + Number(value).toFixed(digits);
+        }
+    }
+    // Price label for a USD base: converted estimate in the selected
+    // currency when a live rate exists, else the exact USD price.
+    function formatUSDPrice(usd) {
+        var converted = convertFromUSD(usd, selected);
+        if (converted && selected !== 'USD') return formatAmount(converted.value, selected, { trimZeroCents: true });
+        return formatAmount(Number(usd) || 0, 'USD', { trimZeroCents: true });
+    }
+    function formatUSDExact(usd) { return formatAmount(Number(usd) || 0, 'USD'); }
+    function isEstimate() { return selected !== 'USD' && hasRate(selected); }
+
+    function currentCycle() {
+        var toggle = document.getElementById('billingToggle');
+        if (toggle) return toggle.checked ? 'annual' : 'monthly';
+        var active = document.querySelector('.billing-btn.active[data-billing]');
+        if (active) return active.getAttribute('data-billing') === 'annual' ? 'annual' : 'monthly';
+        return 'monthly';
+    }
+    function usdBaseFor(el, cycle) {
+        var monthly = el.getAttribute('data-price-usd-monthly');
+        var annual = el.getAttribute('data-price-usd-annual');
+        if (monthly !== null || annual !== null) {
+            var v = cycle === 'annual' ? annual : monthly;
+            if (v === null) v = monthly !== null ? monthly : annual;
+            return Number(v);
+        }
+        var single = el.getAttribute('data-price-usd');
+        return single === null ? NaN : Number(single);
+    }
+    function applyTemplate(template, price) {
+        return template.split('{price}').join(price);
+    }
+    function honestyText() {
+        if (selected === 'USD') return 'Prices in USD — charged in USD.';
+        if (state.loading && !state.rates) {
+            return 'Loading daily exchange rates… showing USD prices until rates load. Charged in USD.';
+        }
+        if (!hasRate(selected)) {
+            return 'Live ' + selected + ' rate unavailable right now — showing USD prices. Charged in USD.';
+        }
+        return 'Estimate only at the daily rate — you will be charged in USD; checkout confirms the exact USD amount before payment.'
+            + (state.stale ? ' (last known rate)' : '');
+    }
+    function refreshPrices() {
+        var cycle = currentCycle();
+        document.querySelectorAll('[data-price-usd], [data-price-usd-monthly], [data-price-usd-annual]').forEach(function (el) {
+            if (el.hasAttribute('data-price-estimate')) return;
+            var usd = usdBaseFor(el, cycle);
+            if (!isFinite(usd)) return;
+            var price = formatUSDPrice(usd);
+            var template = el.getAttribute('data-price-template-' + cycle)
+                || el.getAttribute('data-price-template');
+            el.textContent = template ? applyTemplate(template, price) : price;
+            var ariaTemplate = el.getAttribute('data-price-aria-template-' + cycle)
+                || el.getAttribute('data-price-aria-template');
+            if (ariaTemplate) el.setAttribute('aria-label', applyTemplate(ariaTemplate, price));
+        });
+        document.querySelectorAll('[data-price-estimate]').forEach(function (el) {
+            var usd = usdBaseFor(el, cycle);
+            var converted = isFinite(usd) ? convertFromUSD(usd, selected) : null;
+            if (!converted || selected === 'USD') {
+                el.textContent = '';
+                el.hidden = true;
+                return;
+            }
+            el.hidden = false;
+            el.textContent = '≈ ' + formatAmount(converted.value, selected, { trimZeroCents: true })
+                + ' est.' + (el.getAttribute('data-estimate-suffix') || '');
+        });
+        document.querySelectorAll('[data-price-usd-base]').forEach(function (el) {
+            var usd = usdBaseFor(el, cycle);
+            if (!isFinite(usd) || selected === 'USD' || !hasRate(selected)) {
+                el.textContent = '';
+                el.hidden = true;
+                return;
+            }
+            el.hidden = false;
+            el.textContent = 'Estimate at the daily rate · charged in USD '
+                + formatUSDExact(usd) + (el.getAttribute('data-usd-base-suffix-' + cycle)
+                || el.getAttribute('data-usd-base-suffix') || '');
+        });
+        document.querySelectorAll('[data-currency-reset]').forEach(function (btn) {
+            btn.hidden = !manual;
+        });
+        document.querySelectorAll('[data-currency-select]').forEach(function (sel) {
+            fillSelect(sel, selected);
+            if (sel.value !== selected) sel.value = selected;
+        });
+        document.querySelectorAll('[data-currency-honesty]').forEach(function (el) {
+            el.textContent = honestyText();
+        });
+        // Converter "To" stays synced to the selected currency.
+        containers.forEach(function (box) {
+            var toEl = box.querySelector('[data-cc-to]');
+            if (toEl && toEl.value !== selected) toEl.value = selected;
+            renderOne(box);
+        });
+    }
+    function dispatchChanged(source) {
+        try {
+            document.dispatchEvent(new CustomEvent('jevexa-currency-changed', {
+                detail: { currency: selected, manual: manual, source: source || '' }
+            }));
+        } catch (e) {}
+    }
+    function setSelected(code, opts) {
+        code = validCode(code);
+        if (!code) return false;
+        var isManual = !opts || opts.manual !== false;
+        var changed = code !== selected || (isManual && !manual);
+        selected = code;
+        if (isManual) manual = true;
+        storageSet(STORAGE_KEY, selected);
+        if (manual) storageSet(MANUAL_KEY, '1');
+        refreshPrices();
+        if (changed) dispatchChanged(isManual ? 'manual' : 'detected');
+        return true;
+    }
+
+    // Clear the manual choice and return to the auto-detected currency
+    // (edge country via the rates API), else USD. Manual choices are
+    // otherwise never overridden.
+    function resetToAuto() {
+        manual = false;
+        storageRemove(MANUAL_KEY);
+        var next = state.detectedCurrency || 'USD';
+        var changed = next !== selected;
+        selected = next;
+        storageSet(STORAGE_KEY, selected);
+        refreshPrices();
+        if (changed) dispatchChanged('auto');
+        if (!state.rates) refreshRates(false);
+        return selected;
+    }
+
     function renderOne(box) {
         var amountEl = box.querySelector('[data-cc-amount]');
         var fromEl = box.querySelector('[data-cc-from]');
@@ -46,93 +260,245 @@
         function showError(msg) {
             if (errorEl) { errorEl.hidden = !msg; errorEl.textContent = msg || ''; }
         }
-        if (state.loading) { resultEl.textContent = 'Loading live exchange rates…'; showError(''); return; }
-        if (state.error) {
+        function clearMeta() { if (metaEl) metaEl.textContent = ''; }
+        if (state.loading && !state.rates) {
+            resultEl.textContent = 'Loading daily exchange rates…';
+            showError(''); clearMeta(); return;
+        }
+        if (state.error && !state.rates) {
             resultEl.textContent = 'Exchange rates unavailable right now.';
             showError(state.error + ' Prices are charged in USD.');
-            if (metaEl) metaEl.textContent = '';
-            return;
+            clearMeta(); return;
         }
         if (raw !== '' && (!isFinite(amount) || amount < 0)) {
             resultEl.textContent = 'Enter a valid amount (0 or more).';
             showError('Amount must be a number of 0 or more.');
-            return;
+            clearMeta(); return;
         }
         showError('');
         var rf = rateFor(from), rt = rateFor(to);
-        if (rf === null || rt === null) { resultEl.textContent = 'Rate unavailable for this pair.'; return; }
-        var rate = rt / rf;
+        if (rf === null || rt === null) {
+            resultEl.textContent = 'Rate unavailable for this pair.';
+            clearMeta(); return;
+        }
+        var rate = rt / rf; // cross-rate from the USD base, never chained
         var value = isFinite(amount) ? amount : 0;
-        resultEl.textContent = fmt(value, from) + ' ' + from + ' = ' + fmt(value * rate, to) + ' ' + to;
+        resultEl.textContent = formatAmount(value, from) + ' = ' + formatAmount(value * rate, to);
         if (metaEl) {
             var when = state.updatedAt ? ' · updated ' + state.updatedAt : '';
-            metaEl.textContent = '1 ' + from + ' = ' + rate.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' ' + to
+            metaEl.textContent = '1 ' + from + ' = '
+                + rate.toLocaleString('en-US', { maximumFractionDigits: 6 }) + ' ' + to
                 + when + (state.stale ? ' (last known rate)' : '')
                 + ' · Rates by ' + (state.source || 'ExchangeRate-API')
                 + ' · Estimate only — charged in USD.';
         }
     }
     function renderAll() { containers.forEach(renderOne); }
-    function fillSelect(sel, selected) {
-        if (!sel || sel.options.length) return;
-        Object.keys(NAMES).forEach(function (code) {
+    function fillSelect(sel, selectedCode) {
+        if (!sel) return;
+        if (sel.options.length === CODES.length && sel.options[0] && sel.options[0].value === CODES[0]) {
+            if (selectedCode) sel.value = selectedCode;
+            return;
+        }
+        var current = selectedCode || sel.value;
+        sel.textContent = '';
+        CODES.forEach(function (code) {
             var opt = document.createElement('option');
             opt.value = code;
             opt.textContent = code + ' — ' + NAMES[code];
-            if (code === selected) opt.selected = true;
             sel.appendChild(opt);
         });
+        if (validCode(current)) sel.value = current;
     }
+
+    function fetchRates() {
+        var controller = null;
+        var timer = null;
+        var options = { headers: { Accept: 'application/json' } };
+        if (typeof AbortController !== 'undefined') {
+            controller = new AbortController();
+            options.signal = controller.signal;
+            timer = setTimeout(function () { try { controller.abort(); } catch (e) {} }, 8000);
+        }
+        return fetch('/api/currency/rates?from=USD&to=' + encodeURIComponent(selected), options)
+            .then(function (res) {
+                return res.json().catch(function () { return null; })
+                    .then(function (d) { return { ok: res.ok, d: d }; });
+            })
+            .then(function (r) {
+                if (timer) clearTimeout(timer);
+                if (!r.ok || !r.d || r.d.ok !== true || !r.d.rates) {
+                    throw new Error((r.d && r.d.error) || 'Exchange rates are temporarily unavailable.');
+                }
+                return r.d;
+            })
+            .catch(function (err) {
+                if (timer) clearTimeout(timer);
+                throw err;
+            });
+    }
+    function refreshRates(force) {
+        if (inflight) return inflight;
+        if (state.rates && !force) return Promise.resolve(state);
+        state.loading = true;
+        renderAll();
+        refreshPrices();
+        inflight = fetchRates()
+            .then(function (d) {
+                state.loading = false;
+                state.error = '';
+                state.rates = d.rates;
+                state.source = d.source || '';
+                state.updatedAt = d.updatedAt || '';
+                state.stale = d.stale === true;
+                state.detectedCurrency = validCode(d.detectedCurrency);
+                state.paymentSupported = Array.isArray(d.paymentSupported) ? d.paymentSupported : null;
+                if (d.minorUnits && typeof d.minorUnits === 'object') {
+                    state.minorUnits = d.minorUnits;
+                    CODES.forEach(function (code) {
+                        var m = Number(d.minorUnits[code]);
+                        if (m === 0 || m === 2 || m === 3) MINOR_UNITS[code] = m;
+                    });
+                }
+                window.JEVEXA_CURRENCY_RATES = d;
+                // Detected currency applies only without a manual choice —
+                // a manual selection is never overridden.
+                if (!manual && state.detectedCurrency && state.detectedCurrency !== selected) {
+                    selected = state.detectedCurrency;
+                    storageSet(STORAGE_KEY, selected);
+                    refreshPrices();
+                    dispatchChanged('detected');
+                } else {
+                    refreshPrices();
+                }
+                try {
+                    document.dispatchEvent(new CustomEvent('jevexa-currency-rates', { detail: d }));
+                } catch (e) {}
+                return state;
+            })
+            .catch(function (err) {
+                state.loading = false;
+                if (state.rates) {
+                    // Keep the last known rates, labelled stale — never
+                    // silently swap in an invented rate.
+                    state.stale = true;
+                    state.error = '';
+                } else {
+                    state.error = (err && err.message) || 'Exchange rates are temporarily unavailable.';
+                }
+                refreshPrices();
+                return state;
+            })
+            .then(function (s) { inflight = null; return s; });
+        return inflight;
+    }
+
     function init() {
+        if (initialised) { refreshPrices(); return; }
+        initialised = true;
         containers = Array.prototype.slice.call(document.querySelectorAll('[data-currency-converter]'));
-        if (!containers.length) return;
+        var selectors = document.querySelectorAll('[data-currency-select]');
+        // Selector/converter markup ships hidden so no-JS and slow-network
+        // visitors never see an empty control; JS reveals it on init.
+        containers.forEach(function (box) { box.hidden = false; });
+        selectors.forEach(function (sel) {
+            var wrap = sel.closest ? sel.closest('.currency-selector') : null;
+            if (wrap) wrap.hidden = false;
+        });
+        var hasPrices = document.querySelector('[data-price-usd], [data-price-usd-monthly], [data-price-estimate], [data-price-usd-base]');
+        document.querySelectorAll('[data-currency-reset]').forEach(function (btn) {
+            btn.addEventListener('click', function () { resetToAuto(); });
+        });
+        if (!containers.length && !selectors.length && !hasPrices) return;
+        selectors.forEach(function (sel) {
+            fillSelect(sel, selected);
+            sel.addEventListener('change', function () { setSelected(sel.value, { manual: true }); });
+        });
         containers.forEach(function (box) {
             fillSelect(box.querySelector('[data-cc-from]'), box.getAttribute('data-cc-default-from') || 'USD');
-            fillSelect(box.querySelector('[data-cc-to]'), box.getAttribute('data-cc-default-to') || 'PKR');
-            ['input', 'change'].forEach(function (ev) { box.addEventListener(ev, function () { renderOne(box); }); });
+            // Converter "To" is the selected currency (synced both ways).
+            fillSelect(box.querySelector('[data-cc-to]'), selected);
+            var amountEl = box.querySelector('[data-cc-amount]');
+            var fromEl = box.querySelector('[data-cc-from]');
+            var toEl = box.querySelector('[data-cc-to]');
+            if (amountEl) amountEl.addEventListener('input', function () { renderOne(box); });
+            if (fromEl) fromEl.addEventListener('change', function () { renderOne(box); });
+            if (toEl) toEl.addEventListener('change', function () {
+                setSelected(toEl.value, { manual: true });
+            });
             var swap = box.querySelector('[data-cc-swap]');
             if (swap) swap.addEventListener('click', function () {
-                var f = box.querySelector('[data-cc-from]'), t = box.querySelector('[data-cc-to]');
-                if (f && t) { var v = f.value; f.value = t.value; t.value = v; renderOne(box); }
+                if (!fromEl || !toEl) return;
+                var v = fromEl.value;
+                fromEl.value = toEl.value;
+                toEl.value = v;
+                // New "To" becomes the selected currency, keeping sync.
+                setSelected(toEl.value, { manual: true });
             });
         });
-        state.loading = true; renderAll();
-        fetch('/api/currency/rates?from=USD&to=PKR', { headers: { Accept: 'application/json' } })
-            .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
-            .then(function (r) {
-                state.loading = false;
-                if (!r.ok || !r.d || r.d.ok !== true || !r.d.rates) {
-                    state.error = (r.d && r.d.error) || 'Exchange rates are temporarily unavailable.';
+        // Billing-cycle switches re-render cycle-aware prices from USD base.
+        document.addEventListener('change', function (event) {
+            if (event.target && event.target.id === 'billingToggle') {
+                setTimeout(refreshPrices, 0);
+            }
+        });
+        document.addEventListener('click', function (event) {
+            var btn = event.target && event.target.closest
+                ? event.target.closest('.billing-btn[data-billing]') : null;
+            if (btn) setTimeout(refreshPrices, 0);
+        });
+        // Cross-tab manual choice sync.
+        window.addEventListener('storage', function (event) {
+            if (event.key === STORAGE_KEY || event.key === MANUAL_KEY) {
+                manual = storageGet(MANUAL_KEY) === '1';
+                var code = validCode(storageGet(STORAGE_KEY));
+                if (code && code !== selected) {
+                    selected = code;
+                    refreshPrices();
+                    dispatchChanged('storage');
                 } else {
-                    state.rates = r.d.rates;
-                    state.source = r.d.source || '';
-                    state.updatedAt = r.d.updatedAt || '';
-                    state.stale = r.d.stale === true;
-                    window.JEVEXA_CURRENCY_RATES = r.d;
-                    document.dispatchEvent(new CustomEvent('jevexa-currency-rates', { detail: r.d }));
+                    refreshPrices();
                 }
-                renderAll();
-            })
-            .catch(function () {
-                state.loading = false;
-                state.error = 'Exchange rates are temporarily unavailable.';
-                renderAll();
-            });
+            }
+        });
+        refreshPrices();
+        refreshRates(false);
     }
-    // Checkout syncs the converter amount with the selected plan price.
-    window.JEVEXA_CURRENCY_CONVERTER = {
+
+    var api = {
+        codes: CODES.slice(),
+        names: NAMES,
+        minorUnits: MINOR_UNITS,
+        getSelected: function () { return selected; },
+        isManual: function () { return manual; },
+        setSelected: setSelected,
+        resetToAuto: resetToAuto,
+        hasRate: hasRate,
+        isEstimate: isEstimate,
+        convertFromUSD: convertFromUSD,
+        formatAmount: formatAmount,
+        formatUSDPrice: formatUSDPrice,
+        formatUSDExact: formatUSDExact,
+        honestyText: honestyText,
+        refreshPrices: refreshPrices,
+        refreshRates: refreshRates,
+        getState: function () { return state; },
+        // Checkout syncs the converter amount with the selected plan price.
         setAmount: function (usd) {
             containers.forEach(function (box) {
                 if (box.getAttribute('data-cc-sync-plan') !== 'true') return;
                 var amountEl = box.querySelector('[data-cc-amount]');
                 var fromEl = box.querySelector('[data-cc-from]');
-                if (amountEl && fromEl && fromEl.value === 'USD' && isFinite(usd)) {
-                    amountEl.value = String(usd);
-                    renderOne(box);
-                }
+                var toEl = box.querySelector('[data-cc-to]');
+                if (amountEl && isFinite(usd)) amountEl.value = String(usd);
+                if (fromEl) fromEl.value = 'USD';
+                if (toEl) toEl.value = selected;
+                renderOne(box);
             });
         }
     };
+    window.JEVEXA_CURRENCY = api;
+    window.JEVEXA_CURRENCY_CONVERTER = api;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();

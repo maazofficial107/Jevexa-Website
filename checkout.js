@@ -106,6 +106,95 @@
             const defaultPageTitle = pageTitleEl?.innerHTML || 'Plan Summary &amp; <span class="gradient-text">Checkout</span>';
             let busy = false;
             let hasSession = null;
+            // r136 currency: display prices convert from the USD base via
+            // live rates (currency.js); the charge is USD unless the server
+            // confirms a catalog price in the selected currency. When the
+            // selected currency is not USD, a prominent USD-charge banner
+            // plus an explicit acknowledgement gate the Pay button.
+            const chargeBannerEl = document.getElementById('checkoutChargeBanner');
+            const chargeBannerTextEl = document.getElementById('checkoutChargeBannerText');
+            const chargeAckEl = document.getElementById('checkoutChargeAck');
+            const chargeAckLabelEl = document.getElementById('checkoutChargeAckLabel');
+            const summaryUsdBaseEl = document.getElementById('summaryUsdBase');
+            let chargeAcknowledged = false;
+            const currencyApi = () => window.JEVEXA_CURRENCY || null;
+            const selectedCurrency = () => currencyApi()?.getSelected?.() || 'USD';
+            const currentUsdPrice = () => pack ? pack.cents / 100
+                : (key !== 'free' ? plans[key][cycle + 'Price'] : 0);
+            const ackRequired = () => currentUsdPrice() > 0 && selectedCurrency() !== 'USD';
+            const displayPrice = (usd, suffix = '') => {
+                const api = currencyApi();
+                const label = api?.formatUSDPrice ? api.formatUSDPrice(usd) : '$' + usd.toFixed(2);
+                return label + suffix;
+            };
+            const estimateText = usd => {
+                const api = currencyApi();
+                if (!api || selectedCurrency() === 'USD') return '';
+                const converted = api.convertFromUSD?.(usd, selectedCurrency());
+                return converted
+                    ? ' ≈ ' + api.formatAmount(converted.value, converted.code, { trimZeroCents: true })
+                        + ' est. at the daily rate, before tax.'
+                    : '';
+            };
+            const payButtonLabel = usd => !ready ? 'Checkout unavailable'
+                : busy ? 'Opening Polar…'
+                : (hasSession === false ? 'Continue as guest to Polar' : 'Continue to Polar')
+                    + ' — USD $' + usd.toFixed(2);
+            const syncSummaryUsdBase = (usd, suffix = '') => {
+                if (!summaryUsdBaseEl) return;
+                const showBase = usd > 0 && selectedCurrency() !== 'USD'
+                    && Boolean(currencyApi()?.hasRate?.(selectedCurrency()));
+                summaryUsdBaseEl.hidden = !showBase;
+                summaryUsdBaseEl.textContent = showBase
+                    ? 'Estimate · charged in USD $' + usd.toFixed(2) + suffix : '';
+            };
+            const syncChargeDisclosure = () => {
+                const required = ackRequired();
+                if (!required) chargeAcknowledged = false;
+                if (chargeBannerEl) chargeBannerEl.hidden = !required;
+                if (chargeAckEl) chargeAckEl.checked = required && chargeAcknowledged;
+                if (!required) return;
+                const usd = currentUsdPrice();
+                const code = selectedCurrency();
+                const estimate = estimateText(usd);
+                if (chargeBannerTextEl) chargeBannerTextEl.textContent =
+                    'You will be charged USD $' + usd.toFixed(2) + ' plus any tax Polar shows before you confirm. '
+                    + (estimate
+                        ? 'The ' + code + ' figure is an estimate only (' + estimate.trim()
+                            + ') Your bank or card provider may convert at a different rate.'
+                        : 'A daily ' + code + ' rate is unavailable right now, so prices are shown in USD.');
+                if (chargeAckLabelEl) chargeAckLabelEl.textContent =
+                    'I understand I will be charged USD $' + usd.toFixed(2)
+                    + (estimate ? ', not the ' + code + ' estimate.' : '.');
+            };
+            const isAllowedCheckoutUrl = url => {
+                try {
+                    const parsed = new URL(url);
+                    return parsed.protocol === 'https:'
+                        && parsed.hostname === 'polar.sh' && !parsed.username && !parsed.password;
+                } catch { return false; }
+            };
+            // Server charge must match the USD charge the UI displayed;
+            // any difference stops the redirect for re-confirmation.
+            const chargeMatchesDisplay = (data, usd) => {
+                if (!data || data.chargeCurrency == null) return true;
+                return String(data.chargeCurrency).toUpperCase() === 'USD'
+                    && Number(data.chargeAmountMinor) === Math.round(usd * 100);
+            };
+            const stopForChargeMismatch = (data, usd) => {
+                const code = String(data.chargeCurrency || '').toUpperCase();
+                const minor = Number(currencyApi()?.minorUnits?.[code] ?? 2);
+                const amount = Number(data.chargeAmountMinor) / Math.pow(10, minor);
+                const shown = currencyApi()?.formatAmount
+                    ? currencyApi().formatAmount(amount, code) : code + ' ' + amount;
+                chargeAcknowledged = false;
+                busy = false;
+                render();
+                show('The charge amount changed: Polar would charge ' + shown
+                    + ', which differs from the USD $' + usd.toFixed(2)
+                    + ' shown here. Nothing was charged. Review the updated amount and confirm again before paying.');
+                chargeAckEl?.focus?.();
+            };
             // r107: current-plan awareness for the Free tab/CTA. Decision
             // logic is shared from nav-auth.js (window.JEVEXA_PLAN_CTA,
             // loaded before checkout.js); the persisted plan is only a
@@ -183,7 +272,9 @@
                         if (!p) continue;
                         opt.textContent = p.key === 'free'
                             ? p.name + ' — $0'
-                            : p.name + ' — $' + p[cycle + 'Price'].toFixed(2) + (annual ? '/yr' : '/mo');
+                            : p.name + ' — ' + displayPrice(p[cycle + 'Price'], annual ? '/yr' : '/mo')
+                                + (selectedCurrency() !== 'USD' && currencyApi()?.hasRate?.(selectedCurrency())
+                                    ? ' (USD $' + p[cycle + 'Price'].toFixed(2) + ')' : '');
                     }
                     planSelectEl.value = key;
                     setDisabled(planSelectEl, busy);
@@ -221,13 +312,17 @@
                     text('summaryPerks', 'No changes to access or quotas');
                     text('summarySeats', 'Unchanged — current plan roster');
                     text('summaryTotalLabel', 'One-time price');
-                    text('summaryTotalPrice', '$' + (pack.cents / 100).toFixed(2));
-                    text('summaryRenewalNote', 'No auto-renewal');
-                    button.disabled = !ready || busy || !intentConfirmed;
+                    text('summaryTotalPrice', displayPrice(pack.cents / 100));
+                    syncSummaryUsdBase(pack.cents / 100);
+                    text('summaryRenewalNote', 'No auto-renewal.' + estimateText(pack.cents / 100));
+                    syncChargeDisclosure();
+                    button.disabled = !ready || busy || !intentConfirmed
+                        || (ackRequired() && !chargeAcknowledged);
                     button.setAttribute('aria-disabled', String(button.disabled));
+                    button.setAttribute('aria-busy', String(busy));
                     button.hidden = false;
                     button.style.display = 'inline-flex';
-                    button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Continue as guest to Polar' : 'Continue to Polar';
+                    button.textContent = payButtonLabel(pack.cents / 100);
                     syncGuestPanel(true);
                     window.JEVEXA_CURRENCY_CONVERTER?.setAmount(pack.cents / 100);
                     free.hidden = true;
@@ -257,10 +352,10 @@
                     if (el.dataset.checkoutPlan) {
                         const active = key === el.dataset.checkoutPlan;
                         el.classList.toggle('active', active);
-                        el.setAttribute('aria-selected', String(active));
+                        el.setAttribute('aria-pressed', String(active));
                         const p = plans[el.dataset.checkoutPlan];
                         el.querySelector('span').textContent = p.key === 'free' ? '$0'
-                            : '$' + p[cycle + 'Price'].toFixed(2) + (annual ? '/yr' : '/mo');
+                            : displayPrice(p[cycle + 'Price'], annual ? '/yr' : '/mo');
                     } else {
                         const active = cycle === el.dataset.checkoutCycle;
                         el.setAttribute('aria-pressed', String(active));
@@ -276,14 +371,18 @@
                 text('summaryEngines', plan.engines);
                 text('summarySeats', plan.teamSeats + ' workspace roster entries (not login accounts)');
                 text('summaryPerks', plan.thinking + ' · ' + (plan.webSearchDailyLimit > 0 ? plan.webSearchDailyLimit + ' searches/day' : 'Web Search locked (Pro+)') + ' · All 10 workspaces');
-                text('summaryTotalPrice', '$' + price.toFixed(2) + (paid ? annual ? '/yr' : '/mo' : ''));
-                text('summaryRenewalNote', paid ? 'Due today: $' + price.toFixed(2) + ' + any tax Polar shows before you confirm. Renews $' + price.toFixed(2) + '/' + (annual ? 'year' : 'month') +
-                    ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period. ~PKR ' + fmt(Math.round(price * (Number(window.JEVEXA_TRUTH?.pkrPerUsd) || 0))) + ' estimated, before tax.' : 'No card required');
-                button.disabled = !ready || !paid || busy || !intentConfirmed;
+                text('summaryTotalPrice', displayPrice(price, paid ? annual ? '/yr' : '/mo' : ''));
+                syncSummaryUsdBase(paid ? price : 0, annual ? '/yr' : '/mo');
+                text('summaryRenewalNote', paid ? 'Due today: USD $' + price.toFixed(2) + ' + any tax Polar shows before you confirm. Renews USD $' + price.toFixed(2) + '/' + (annual ? 'year' : 'month') +
+                    ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period.' + estimateText(price) : 'No card required');
+                syncChargeDisclosure();
+                button.disabled = !ready || !paid || busy || !intentConfirmed
+                    || (ackRequired() && !chargeAcknowledged);
                 button.setAttribute('aria-disabled', String(button.disabled));
+                button.setAttribute('aria-busy', String(busy));
                 button.hidden = !paid;
                 button.style.display = paid ? 'inline-flex' : 'none';
-                button.textContent = !ready ? 'Checkout unavailable' : busy ? 'Opening Polar…' : hasSession === false ? 'Continue as guest to Polar' : 'Continue to Polar';
+                button.textContent = payButtonLabel(price);
                 syncGuestPanel(paid);
                 if (paid) window.JEVEXA_CURRENCY_CONVERTER?.setAmount(price);
                 // r107: Free CTA follows the viewer's current plan — a
@@ -320,6 +419,7 @@
                 }
             }
             function selectPlan(nextKey, nextCycle, source = 'tabs') {
+                chargeAcknowledged = false;
                 const clearedPack = Boolean(pack);
                 if (Object.hasOwn(plans, nextKey)) { key = nextKey; intentConfirmed = true; }
                 if (nextCycle === 'monthly' || nextCycle === 'annual') cycle = nextCycle;
@@ -385,7 +485,7 @@
                         const portalUrl = portalData.portalUrl || portalData.url;
                         const allowed = planCtaApi?.isPolarPortalUrl
                             ? planCtaApi.isPolarPortalUrl(portalUrl)
-                            : /^https:\/\/(?:[a-z0-9-]+\.)*polar\.sh\//i.test(portalUrl || '');
+                            : isAllowedCheckoutUrl(portalUrl);
                         if (!portalRes.ok || !portalUrl || !allowed)
                             throw new Error(portalData.error || 'Could not open the billing portal. Please retry.');
                         location.assign(portalUrl);
@@ -432,6 +532,7 @@
             });
             removePackBtn?.addEventListener?.('click', () => {
                 if (!pack || busy) return;
+                chargeAcknowledged = false;
                 const removedPack = packKey;
                 packKey = null;
                 pack = null;
@@ -442,10 +543,35 @@
                 track('checkout_pack_removed', { pack: removedPack, plan: key, cycle });
                 switchPlanBtn?.focus?.();
             });
+            chargeAckEl?.addEventListener?.('change', () => {
+                chargeAcknowledged = Boolean(chargeAckEl.checked);
+                render();
+            });
+            document.addEventListener?.('jevexa-currency-changed', () => {
+                chargeAcknowledged = false;
+                render();
+            });
+            document.addEventListener?.('jevexa-currency-rates', () => { render(); });
             button.addEventListener('click', async () => {
                 if (button.disabled) return;
+                if (ackRequired() && !chargeAcknowledged) {
+                    show('Please confirm you understand you will be charged USD $'
+                        + currentUsdPrice().toFixed(2) + ' before continuing.');
+                    chargeAckEl?.focus?.();
+                    return;
+                }
                 busy = true;
                 render();
+                // Quote refresh before submit: re-fetch live rates and
+                // re-render the summary estimate; the USD charge is fixed.
+                try { await currencyApi()?.refreshRates?.(true); } catch {}
+                render();
+                if (ackRequired() && !chargeAcknowledged) {
+                    busy = false;
+                    render();
+                    chargeAckEl?.focus?.();
+                    return;
+                }
                 show('Checking your account…');
                 track('checkout_submit', pack ? { pack: packKey } : { plan: key, cycle });
                 try {
@@ -467,7 +593,7 @@
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
                             show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r135-20261230');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r136-20261230');
                             turnstileToken = await mod.requestTurnstileToken('auth');
                             show('Creating your secure guest checkout…');
                         }
@@ -475,6 +601,7 @@
                             method: 'POST', signal: AbortSignal.timeout(25000),
                             headers: {'Content-Type':'application/json'},
                             body: JSON.stringify({ ...(pack ? {pack:packKey} : {plan:key, cycle}),
+                                currency: selectedCurrency(),
                                 email, name: String(guestNameEl?.value || '').trim().slice(0, 80), turnstileToken })
                         });
                         const guestData = await guestRes.json().catch(() => ({}));
@@ -482,6 +609,12 @@
                             if (guestData.code === 'account_exists') showGuestError(guestData.error);
                             throw new Error(guestData.error || 'Could not open Polar. Please retry.');
                         }
+                        if (!chargeMatchesDisplay(guestData, currentUsdPrice())) {
+                            stopForChargeMismatch(guestData, currentUsdPrice());
+                            return;
+                        }
+                        if (!isAllowedCheckoutUrl(guestData.checkoutUrl))
+                            throw new Error('Could not open Polar securely. Please retry or contact support@jevexaai.com.');
                         try { sessionStorage.setItem('jevexa_guest_checkout_email', email); } catch {}
                         track('checkout_redirect', { ...(pack ? { pack: packKey } : { plan: key, cycle }), guest: true });
                         location.assign(guestData.checkoutUrl);
@@ -491,7 +624,8 @@
                     const res = await fetch('/api/billing/checkout', {
                         method: 'POST', signal: AbortSignal.timeout(25000),
                         headers: {Authorization: 'Bearer ' + access, 'Content-Type':'application/json'},
-                        body: JSON.stringify(pack ? {pack:packKey} : {plan:key, cycle})
+                        body: JSON.stringify(pack ? {pack:packKey, currency: selectedCurrency()}
+                            : {plan:key, cycle, currency: selectedCurrency()})
                     });
                     const data = await res.json().catch(() => ({}));
                     if (res.status === 409 && (data.code === 'plan_change_via_portal' || data.code === 'subscription_already_active')) {
@@ -519,7 +653,7 @@
                                 });
                                 const portalData = await portalRes.json().catch(() => ({}));
                                 const portalUrl = portalData.portalUrl || portalData.url;
-                                if (!portalRes.ok || !portalUrl || !/^https:\/\/(?:[a-z0-9-]+\.)*polar\.sh\//i.test(portalUrl))
+                                if (!portalRes.ok || !portalUrl || !isAllowedCheckoutUrl(portalUrl))
                                     throw new Error(portalData.error || 'Could not open the billing portal. Please retry.');
                                 location.assign(portalUrl);
                             } catch (portalError) {
@@ -533,6 +667,12 @@
                     }
                     if (!res.ok || data.provider !== 'polar' || !data.checkoutUrl)
                         throw new Error(data.error || 'Could not open Polar. Please retry.');
+                    if (!chargeMatchesDisplay(data, currentUsdPrice())) {
+                        stopForChargeMismatch(data, currentUsdPrice());
+                        return;
+                    }
+                    if (!isAllowedCheckoutUrl(data.checkoutUrl))
+                        throw new Error('Could not open Polar securely. Please retry or contact support@jevexaai.com.');
                     track('checkout_redirect', pack ? { pack: packKey } : { plan: key, cycle });
                     location.assign(data.checkoutUrl);
                 } catch (e) {
@@ -549,6 +689,7 @@
                 if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setClaimStatus('Enter the email you used at checkout.'); return; }
                 if (!client) { setClaimStatus('Account access could not load. Refresh the page and try again, or email support@jevexaai.com.'); return; }
                 guestClaimBtn.disabled = true;
+                guestClaimBtn.setAttribute('aria-busy', 'true');
                 setClaimStatus('Sending your secure link…');
                 try {
                     const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/login' });
@@ -556,7 +697,7 @@
                     setClaimStatus('Secure link sent. Check your inbox (and spam folder) and set your password to access your credits.');
                 } catch (e) {
                     setClaimStatus('Could not send the link right now. Please retry in a minute, or email support@jevexaai.com.');
-                } finally { guestClaimBtn.disabled = false; }
+                } finally { guestClaimBtn.disabled = false; guestClaimBtn.setAttribute('aria-busy', 'false'); }
             });
             if (isGuestReturn && guestClaimEl) {
                 guestClaimEl.hidden = false;

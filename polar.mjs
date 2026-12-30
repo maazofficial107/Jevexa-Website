@@ -1141,9 +1141,15 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       const charge = quotePack !== null ? charges["boost_" + quotePack]
         : quotePlan ? charges[quotePlan.key + "_" + quoteCycle] : null;
       if ((quotePack !== null || quotePlan) && !charge) return unavailable();
-      return json({ ok: true, selectedCurrency: selected.currency,
+      const res = json({ ok: true, selectedCurrency: selected.currency,
         paymentSupported: isPaymentSupportedCurrency(selected.currency),
         charges, charge });
+      // r139: public prices only; brief shared cache so homepage/
+      // pricing cards in a catalog currency stay fast without
+      // hammering Polar. Checkout re-declares before submit and the
+      // session-vs-declaration guard still fails closed on drift.
+      try { res.headers.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300"); } catch { /* best-effort */ }
+      return res;
     }
     let user = null;
     let guestBody = null;

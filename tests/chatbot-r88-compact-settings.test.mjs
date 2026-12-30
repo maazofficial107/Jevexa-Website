@@ -118,7 +118,8 @@ test("r91 selected rows neutral grey, settings toast only on change", () => {
   const r91 = css.slice(css.indexOf("r91 selected model"), css.indexOf("r125 screenshot fix"));
   assert.match(r91, /aria-selected="true"\]\{background:rgba\(255,255,255,\.09\)!important/);
   assert.doesNotMatch(r91, /139,92,246|purple|#c4b5fd/i);
-  assert.ok(credits.includes("settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings })"));
+  // r132: snapshot also captures composer reasoning so Cancel restores it.
+  assert.ok(credits.includes("settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings, composerThinking: currentThinkingLevel })"));
   assert.match(credits, /const changed = langDiverged \|\| \(settingsSnapshotOnOpen !== null[\s\S]*?if \(changed\) \{[\s\S]*?Settings saved successfully/);
 });
 

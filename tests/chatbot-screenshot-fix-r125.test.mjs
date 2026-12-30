@@ -8,9 +8,17 @@ const html = read("index.html");
 const css = read("chat-flagship.css");
 const r125 = css.slice(css.indexOf("r125 screenshot fix"));
 
-test("r125 send phase: verifying before dispatch, generating only after ack, no timer fiction", () => {
-  assert.match(credits, /phase: window\.JEVEXA_SUPABASE_CONFIG\?\.turnstileEnabled === true \? 'verifying' : 'thinking'/);
-  assert.match(credits, /Verifying security check…/);
+test("r125/r132 send phase: pill starts Thinking, verifying only after 4s, generating only after ack", () => {
+  // QA-N06 (owner-strengthened): fast path shows NO verifying text and
+  // no composer banner; only a token wait past ~4s switches the single
+  // chat pill to Verifying once.
+  assert.match(credits, /showTyping\(\{ skipScroll: true, phase: 'thinking' \}\)/);
+  assert.doesNotMatch(credits, /phase: window\.JEVEXA_SUPABASE_CONFIG\?\.turnstileEnabled === true \? 'verifying'/);
+  assert.doesNotMatch(credits, /function showTurnstileVerifying/);
+  assert.match(credits, /TURNSTILE_VERIFYING_PILL_DELAY_MS = 4000/);
+  assert.equal((credits.match(/textContent = 'Verifying security check…'/g) || []).length, 1,
+    "exactly one delayed pill write of the verifying text");
+  assert.match(credits, /typingEl\.dataset\.phase = 'verifying'/);
   // No 1200ms timer flipping to Generating regardless of progress.
   assert.doesNotMatch(credits, /setTimeout\(\(\) => \{\s*setPhase\(1\)/);
   // Dispatch ends verifying everywhere; ack is the only Generating claim.
@@ -83,7 +91,7 @@ test("r125 i18n parity: new strings in all 7 dictionaries", () => {
 });
 
 test("r125 asset version propagated", () => {
-  assert.ok(html.includes("r131-20261230"));
+  assert.ok(html.includes("r132-20261230"));
   assert.doesNotMatch(html, /r123-20261230/);
 });
 

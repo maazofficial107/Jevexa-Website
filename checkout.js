@@ -248,6 +248,56 @@
                         + ' est. at the daily rate, before tax.'
                     : '';
             };
+            // r141 annual per-month equivalent in the SELECTED currency:
+            // declared annual charge / 12 for catalog currencies, the
+            // live-rate estimate / 12 for KWD, USD when USD selected.
+            // Neutral (empty) while the declaration loads — no USD flash.
+            const annualEquivalentText = usd => {
+                if (cycle !== 'annual' || pack || !(usd > 0)) return '';
+                const api = currencyApi();
+                const code = selectedCurrency();
+                if (code === 'USD')
+                    return ' \u2248 $' + (usd / 12).toFixed(2).replace(/\.00$/, '') + '/mo equivalent billed yearly.';
+                const declared = declaredCharge();
+                if (declared && !declared.estimateOnly && declared.chargeCurrency === code
+                    && api?.formatMinor) {
+                    const digits = api.minorUnits?.[code] ?? 2;
+                    const value = declared.chargeAmountMinor / 12 / Math.pow(10, digits);
+                    const label = code === 'PKR'
+                        ? 'PKR ' + Math.round(value).toLocaleString('en-US')
+                        : api.formatAmount(value, code);
+                    return ' \u2248 ' + label + '/mo equivalent billed yearly.';
+                }
+                if (declared && declared.estimateOnly) {
+                    const converted = api?.convertFromUSD?.(usd / 12, code);
+                    if (converted) return ' \u2248 '
+                        + api.formatAmount(converted.value, code)
+                        + '/mo equivalent billed yearly est.';
+                }
+                return '';
+            };
+            // Boost-vs-Lite compare line follows the selected currency:
+            // Lite exact catalog / estimate, Boost estimate labelled;
+            // USD amounts only when USD is selected or as the honest
+            // KWD/Boost charge disclosure. Neutral while declaring.
+            const syncBoostCompare = () => {
+                const el = document.getElementById('summaryBoostCompareItem');
+                if (!el) return;
+                const code = selectedCurrency();
+                const liteMonthly = plans.lite?.monthlyPrice || 5;
+                const miniCents = packs.mini?.cents || 500;
+                let head;
+                if (code === 'USD') head = 'Boost Mini ($5 one-time) vs. Lite ($5/mo):';
+                else {
+                    const lite = chargeLabelFor('lite_monthly', liteMonthly, '/mo');
+                    const boost = displayPrice(miniCents / 100) + ' est.';
+                    head = lite === '\u2026'
+                        ? 'Boost Mini vs. Lite:'
+                        : 'Boost Mini (' + boost + ' one-time, charged in USD $5) vs. Lite (' + lite + '):';
+                }
+                el.innerHTML = '<i class="fas fa-circle-info" aria-hidden="true"></i> <span><strong>'
+                    + head + '</strong> Boost Mini adds 750 balance-only credits (no renewal, no engine/upload unlocks). Lite provides 1,000 credits/mo and unlocks Jevexa Pro (2.5x) + PDF/ZIP uploads.</span>';
+            };
             const payButtonLabel = usd => !ready ? 'Checkout unavailable'
                 : busy ? 'Opening Polar\u2026'
                 : quoteLoading() ? 'Confirming exact charge\u2026'
@@ -267,8 +317,7 @@
                 }
                 if (exactChargeMode()) {
                     summaryUsdBaseEl.hidden = false;
-                    summaryUsdBaseEl.textContent = 'Exact catalog charge \u00b7 USD list $'
-                        + usd.toFixed(2) + suffix;
+                    summaryUsdBaseEl.textContent = 'Exact catalog charge';
                     return;
                 }
                 const showBase = usd > 0 && selectedCurrency() !== 'USD'
@@ -438,7 +487,7 @@
                             : p.name + ' — ' + chargeLabelFor(p.key + '_' + cycle,
                                     p[cycle + 'Price'], annual ? '/yr' : '/mo')
                                 + (selectedCurrency() !== 'USD' && currencyApi()?.hasRate?.(selectedCurrency())
-                                    && chargeQuote.charges?.[p.key + '_' + cycle]?.estimateOnly !== false
+                                    && chargeQuote.charges?.[p.key + '_' + cycle]?.estimateOnly === true
                                     ? ' (USD $' + p[cycle + 'Price'].toFixed(2) + ')' : '');
                     }
                     planSelectEl.value = key;
@@ -484,6 +533,7 @@
                     syncSummaryUsdBase(pack.cents / 100);
                     text('summaryRenewalNote', 'No auto-renewal.' + estimateText(pack.cents / 100));
                     syncChargeDisclosure();
+                    syncBoostCompare();
                     button.disabled = !ready || busy || !intentConfirmed || quoteLoading()
                         || (ackRequired() && !chargeAcknowledged);
                     button.setAttribute('aria-disabled', String(button.disabled));
@@ -554,8 +604,9 @@
                     + ' + any tax Polar shows before you confirm. Renews '
                     + formatCharge(declaredCharge() || usdDeclaration()) + '/' + (annual ? 'year' : 'month')
                     + ' until canceled — cancel anytime in the Polar billing portal; access continues to the end of the paid period.'
-                    + estimateText(price));
+                    + annualEquivalentText(price) + estimateText(price));
                 syncChargeDisclosure();
+                syncBoostCompare();
                 button.disabled = !ready || !paid || busy || !intentConfirmed || quoteLoading()
                     || (ackRequired() && !chargeAcknowledged);
                 button.setAttribute('aria-disabled', String(button.disabled));
@@ -793,7 +844,7 @@
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
                             show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r140-20261231');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r141-20261231');
                             turnstileToken = await mod.requestTurnstileToken('auth');
                             show('Creating your secure guest checkout…');
                         }

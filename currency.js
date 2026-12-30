@@ -29,10 +29,20 @@
  *    the EXACT Polar catalog charge from GET /api/billing/charge-quote
  *    (all offers, cached per currency) when the catalog carries the
  *    selected currency — never the FX estimate. While the declaration
- *    loads (or if it fails) the USD list price shows, never a wrong
+ *    loads (or if it fails) the USD price shows, never a wrong
  *    converted headline. Estimate wording remains only where the charge
  *    really is USD: KWD (display-only), Boost packs, non-catalog cases.
  *    The converter stays estimate-labelled.
+ *  - r141 selected-currency annual presentation (ChatGPT style): the
+ *    annual strikethrough is the SELECTED currency's monthly amount
+ *    (fixed catalog monthly for the 48 payment currencies, KWD monthly
+ *    estimate), the per-month equivalent is annual/12 in the selected
+ *    currency, and discount/static/renewal notes follow the same
+ *    declaration. No USD strikethrough/equivalent/list price is shown
+ *    when the selected currency is not USD (the only USD amounts left
+ *    are the honest Boost/KWD charge disclosure at checkout). While
+ *    the declaration loads, derived amounts stay neutral/hidden —
+ *    never a USD or estimate flash differing from the charge.
  */
 (function () {
     var NAMES = {
@@ -273,7 +283,7 @@
         if (selected === 'USD') return 'Prices in USD — charged in USD.';
         // r139: catalog currency = headline IS the charge.
         if (exactChargeFor('lite', 'monthly')) {
-            return 'Plan prices in ' + selected + ' are the exact catalog charge (plus any tax shown at checkout) and renew at the same fixed amount. Boost packs are charged in USD — their ' + selected + ' figure is an estimate.';
+            return 'Plan prices in ' + selected + ' are the exact catalog charge (plus any tax shown at checkout) and renew at the same fixed amount.';
         }
         if (hasChargeElements() && quoteState() !== 'fallback'
             && selected !== 'KWD' && !chargeFor('lite', 'monthly')) {
@@ -308,7 +318,7 @@
             if (!isFinite(usd)) return;
             // r139 display=charge: a plan element shows the exact
             // catalog charge when declared; while loading / on failure
-            // it shows the USD list price — never the FX estimate as
+            // it shows the USD price — never the FX estimate as
             // the headline. Estimate headlines remain only when the
             // declaration itself says the charge is USD (KWD / Boost /
             // non-catalog), and Boost is labelled "est.".
@@ -367,7 +377,7 @@
                 el.hidden = false;
                 el.textContent = 'Exact charge · renews at '
                     + formatMinor(exact.chargeAmountMinor, exact.chargeCurrency)
-                    + suffix + ' · USD list ' + formatUSDExact(usd) + suffix;
+                    + suffix;
                 return;
             }
             if (planKey && !chargeFor(planKey, cycle) && quoteState() !== 'fallback') {
@@ -381,20 +391,114 @@
                 return;
             }
             el.hidden = false;
-            el.textContent = 'Estimate at the daily rate · USD list '
-                + formatUSDExact(usd) + suffix
+            el.textContent = 'Estimate at the daily rate'
                 + ' · charged in USD, checkout confirms the exact charge';
         });
+        // r141 derived annual presentation in the SELECTED currency:
+        // strikethrough = selected monthly amount, equivalent =
+        // annual/12 selected, discount/static/renewal notes follow.
+        // Exact catalog amounts for the 48 payment currencies; KWD
+        // (declared estimateOnly) uses the live-rate estimate labelled
+        // est.; USD keeps the USD presentation. Pending/fallback/no
+        // rate = neutral or hidden, never a USD flash.
+        function formatMinorValue(minor, code) {
+            var digits = displayDigits(code);
+            var value = Number(minor) / Math.pow(10, MINOR_UNITS[code] == null ? 2 : MINOR_UNITS[code]);
+            if (!isFinite(value)) return code + ' \u2014';
+            if (code === 'USD') return '$' + value.toFixed(digits === 0 ? 0 : 2).replace(/\.00$/, '');
+            if (code === 'PKR') return 'PKR ' + new Intl.NumberFormat('en-US', {
+                minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+            try {
+                return new Intl.NumberFormat('en-US', { style: 'currency', currency: code,
+                    minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+            } catch (e) { return code + ' ' + value.toFixed(digits); }
+        }
+        function derivedFor(el) {
+            var plan = el.getAttribute('data-charge-plan');
+            var usdMonthly = Number(el.getAttribute('data-usd-monthly'));
+            var usdAnnual = Number(el.getAttribute('data-usd-annual'));
+            if (!plan || !isFinite(usdMonthly) || !isFinite(usdAnnual)) return null;
+            if (selected === 'USD') return { kind: 'usd',
+                monthly: formatAmount(usdMonthly, 'USD', { trimZeroCents: true }),
+                annual: formatAmount(usdAnnual, 'USD', { trimZeroCents: true }),
+                equivalent: formatMinorValue(Math.round(usdAnnual * 100 / 12), 'USD') };
+            var exactMonthly = exactChargeFor(plan, 'monthly');
+            var exactAnnual = exactChargeFor(plan, 'annual');
+            if (exactMonthly && exactAnnual) return { kind: 'exact',
+                monthly: formatMinor(exactMonthly.chargeAmountMinor, selected),
+                annual: formatMinor(exactAnnual.chargeAmountMinor, selected),
+                equivalent: formatMinorValue(exactAnnual.chargeAmountMinor / 12, selected) };
+            var declared = chargeFor(plan, 'monthly');
+            if (declared && declared.estimateOnly && hasRate(selected)) {
+                var m = convertFromUSD(usdMonthly, selected);
+                var a = convertFromUSD(usdAnnual, selected);
+                if (m && a) return { kind: 'estimate',
+                    monthly: formatAmount(m.value, selected, { trimZeroCents: true }),
+                    annual: formatAmount(a.value, selected, { trimZeroCents: true }),
+                    equivalent: formatAmount(a.value / 12, selected) };
+            }
+            return { kind: 'pending', monthly: null, annual: null, equivalent: null };
+        }
+        function creditsOf(el) {
+            var c = Number(el.getAttribute('data-credits-monthly'));
+            return isFinite(c) && c > 0 ? c.toLocaleString('en-US') : '';
+        }
+        function estSuffix(d) { return d && d.kind === 'estimate' ? ' est.' : ''; }
+        document.querySelectorAll('[data-original-monthly][data-charge-plan]').forEach(function (el) {
+            var d = derivedFor(el);
+            if (!d) return;
+            var show = cycle === 'annual' && Boolean(d.monthly);
+            el.hidden = !show;
+            if (show) el.textContent = d.monthly + ' / mo' + estSuffix(d);
+        });
+        document.querySelectorAll('[data-annual-price][data-charge-plan]').forEach(function (el) {
+            var d = derivedFor(el);
+            if (!d) return;
+            var show = cycle === 'annual' && Boolean(d.equivalent);
+            el.hidden = !show;
+            if (show) el.textContent = '\u2248 ' + d.equivalent + '/mo equivalent billed yearly' + estSuffix(d);
+        });
+        document.querySelectorAll('[data-annual-discount][data-charge-plan]').forEach(function (el) {
+            var d = derivedFor(el);
+            if (!d) return;
+            el.textContent = 'Save 20% with annual billing'
+                + (d.annual ? ' (' + d.annual + '/yr' + estSuffix(d) + ' \u00b7 ' : ' \u00b7 ')
+                + creditsOf(el) + ' credits/month, reset monthly \u2014 not granted upfront'
+                + (d.annual ? ')' : '');
+        });
+        document.querySelectorAll('[data-annual-note][data-charge-plan]').forEach(function (el) {
+            var d = derivedFor(el);
+            if (!d) return;
+            el.textContent = cycle === 'annual'
+                ? creditsOf(el) + ' credits/mo, reset monthly'
+                    + (d.equivalent ? ' \u00b7 \u2248 ' + d.equivalent + '/mo equivalent' + estSuffix(d) : '')
+                : creditsOf(el) + ' credits/mo';
+        });
+        document.querySelectorAll('[data-annual-static][data-charge-plan]').forEach(function (el) {
+            var d = derivedFor(el);
+            if (!d) return;
+            el.textContent = (d.annual
+                ? 'Annual: ' + d.annual + '/yr billed yearly' + estSuffix(d) + ' \u00b7 '
+                : 'Annual billing \u00b7 ')
+                + creditsOf(el) + ' credits/month, reset monthly \u2014 not granted upfront.';
+        });
         // Renewal notes follow the same declaration: fixed catalog
-        // amount in catalog currencies, USD wording otherwise.
+        // amount in catalog currencies, selected-currency estimate
+        // (charged in USD) for KWD, neutral while pending, USD
+        // wording only when USD is selected.
         document.querySelectorAll('[data-renew-note][data-charge-plan]').forEach(function (el) {
-            var exact = exactChargeFor(el.getAttribute('data-charge-plan'), cycle);
-            if (exact) {
+            var d = derivedFor(el);
+            if (d && d.kind === 'exact') {
                 el.textContent = (cycle === 'annual' ? 'Renews annually at ' : 'Renews monthly at ')
-                    + formatMinor(exact.chargeAmountMinor, exact.chargeCurrency);
-            } else {
+                    + (cycle === 'annual' ? d.annual : d.monthly);
+            } else if (d && d.kind === 'estimate') {
+                el.textContent = (cycle === 'annual' ? 'Renews annually at \u2248 ' : 'Renews monthly at \u2248 ')
+                    + (cycle === 'annual' ? d.annual : d.monthly) + ' est. (charged in USD)';
+            } else if (selected === 'USD') {
                 var v = el.getAttribute('data-' + cycle);
                 if (v !== null) el.textContent = v;
+            } else {
+                el.textContent = cycle === 'annual' ? 'Renews annually' : 'Renews monthly';
             }
         });
         document.querySelectorAll('[data-currency-reset]').forEach(function (btn) {

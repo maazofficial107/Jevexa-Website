@@ -22,14 +22,14 @@ test("r129: Escape in settings search closes Settings on subsequent press",()=>{
   // bubbles to the document handler and closes Settings.
   assert.match(credits,/e\.key === 'Escape' && input\.value/);
 });
-test("r129: Data Controls controls localized x7 parity 1340",()=>{
+test("r129: Data Controls controls localized x7 parity 1349",()=>{
   const files={roman_urdu:"i18n-roman-urdu.js",urdu:"i18n-urdu.js",hindi:"i18n-hindi.js",es:"i18n-es.js",fr:"i18n-fr.js",de:"i18n-de.js",ar:"i18n-ar.js"};
   const keys=["Export All (JSON)","Export All (Markdown)","Import JSON","Delete All Memories","Clear Conversation History","Save new conversations in history","Download my data","Delete my chats","Delete my account"];
   for(const [code,file] of Object.entries(files)){
     const sandbox={window:{}}; vm.runInNewContext(read(file),sandbox);
     const dict=sandbox.window.JEVEXA_I18N_LOCALES[code];
-    assert.equal(Object.keys(dict).length,1340,`${code} count`);
+    assert.equal(Object.keys(dict).length,1349,`${code} count`);
     for(const k of keys){assert.ok(k in dict,`${code} ${k}`);assert.notEqual(dict[k],k,`${code} untranslated ${k}`);}
   }
-  assert.match(index,/r146-20261231/);
+  assert.match(index,/r147-20261231/);
 });

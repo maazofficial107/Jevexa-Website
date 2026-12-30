@@ -105,7 +105,7 @@ test("UltraMax A6: data summary counters describe cleaned (post-dedupe) rows", (
   assert.equal(result.summary.cleanedCount, 2);
   assert.equal(result.summary.duplicatesRemoved, 1);
   assert.equal(result.summary.emailsCleaned, 1, "only Sarah's kept row counts");
-  assert.equal(result.summary.datesFixed, 1, "only Sarah's kept row counts");
+  assert.equal(result.summary.datesFixed, 0, "r147 ISO default: Sarah ISO date already ISO; Alex ambiguous slash date flagged, not guessed");
   // Rendered Cleaned Rows counter is authoritative from kept records.
   assert.match(dataMgmt, /state\.summary\.cleanedCount = state\.cleanedRecords\.length;/);
 });

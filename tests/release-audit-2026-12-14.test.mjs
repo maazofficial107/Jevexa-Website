@@ -189,7 +189,9 @@ test("#2 & #3 Data Management: rejects impossible calendar dates (31/02/2026) an
           formatPhones: true,
           normalizeDates: true,
           flagAnomalies: true,
-          removeDuplicates: true
+          removeDuplicates: true,
+          phoneRegion: "pk",
+          dateFormat: "eu"
         }
       })
     }), env);

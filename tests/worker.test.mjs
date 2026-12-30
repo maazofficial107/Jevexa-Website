@@ -7606,7 +7606,7 @@ test("Architectural & Service Modernization: (Jevexa AI) removal, edge 304 handl
 
   // 3. E.164 phone formatting & anomaly detection
   assert.match(workerJs, /operations\.formatPhones/);
-  assert.match(workerJs, /Ambiguous 10-digit phone number/);
+  assert.match(workerJs, /Ambiguous phone number \(no country code\)/);
   assert.match(workerJs, /Negative monetary value/);
 
   // 4. Edge 304 & bodyless response handling in secureAssetResponse

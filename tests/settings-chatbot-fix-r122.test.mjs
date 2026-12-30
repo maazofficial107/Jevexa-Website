@@ -25,7 +25,7 @@ function bootI18n(store) {
       removeItem: k => { delete store[k]; }
     },
     document: {
-      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r146-20261231' },
+      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r147-20261231' },
       documentElement: { setAttribute() {}, lang: '', dir: '' },
       body: null, head: { appendChild(el) { if (el && el.onerror) queueMicrotask(() => el.onerror()); } },
       createElement: () => ({ setAttribute() {}, style: {} }),

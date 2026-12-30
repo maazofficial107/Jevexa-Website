@@ -102,7 +102,7 @@ test("r142 Boost copy: exact fixed price, no USD-only claim, Free zero hook", ()
     assert.ok(!html.includes("Boost is charged in USD —"), file + " stale USD-only copy gone");
     assert.ok(!html.includes("charged in USD $5\""), file + " stale aria USD claim gone");
     assert.ok(html.includes("data-free-price"), file + " Free selected-currency zero");
-    assert.ok(html.includes("r146-20261231"), file + " asset version");
+    assert.ok(html.includes("r147-20261231"), file + " asset version");
   }
   const checkout = read("checkout.js");
   assert.ok(checkout.includes("boostCharge?.estimateOnly"), "compare line estimate only when declared");
@@ -121,12 +121,12 @@ test("r142 migration #41: currency columns, allowlist, KWD excluded, ledger", ()
   assert.match(readme, /20261231000100_boost_multi_currency\.rollback\.sql/);
 });
 
-test("r142 i18n: converter keys present x7, dictionary parity 1340", () => {
+test("r142 i18n: converter keys present x7, dictionary parity 1349", () => {
   const files = ["i18n-roman-urdu.js", "i18n-urdu.js", "i18n-hindi.js", "i18n-ar.js",
     "i18n-es.js", "i18n-fr.js", "i18n-de.js"];
   for (const file of files) {
     const src = read(file);
-    assert.equal((src.match(/^ "/gm) || []).length, 1340, file + " parity");
+    assert.equal((src.match(/^ "/gm) || []).length, 1349, file + " parity");
     assert.ok(src.includes('"Currency Converter"'), file);
     assert.ok(src.includes('"Prices in {code} are exact fixed charges'), file);
     assert.ok(src.includes('"KWD is display-only'), file);

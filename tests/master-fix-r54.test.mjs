@@ -130,13 +130,13 @@ test("r54 F8/F11/F13/F14: migration guards, data flags, admin revenue, CSP", () 
   for (const s of ["jevexa_guest_release", "pending_plan", "out_of_order", "dedupe_key", "20261224000100"])
     assert.ok(migration.includes(s), s);
   assert.match(read("polar.mjs"), /pending_monthly_credits/);
-  assert.match(read("data-mgmt.js"), /Ambiguous 10-digit phone number/);
-  assert.match(workerJs, /Ambiguous 10-digit phone number/);
+  assert.match(read("data-mgmt.js"), /Ambiguous phone number/);
+  assert.match(workerJs, /Ambiguous phone number/);
   assert.match(workerJs, /\/api\/admin\/revenue/);
   assert.match(read("admin.html"), /Revenue \(Polar\)/);
   assert.doesNotMatch(workerJs, /unpkg\.com/);
   assert.doesNotMatch(read("_headers"), /unpkg\.com/);
   assert.match(pricing, /favicon-16x16\.png/);
   assert.match(pricing, /Prices in USD — charged in USD\./);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r146-20261231"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r147-20261231"/);
 });

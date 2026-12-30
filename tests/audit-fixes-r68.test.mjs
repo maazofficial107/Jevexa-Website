@@ -60,11 +60,11 @@ test('r68: data tool does not pre-render sample results; NANP phones normalize',
   const data = read('data-mgmt.js');
   assert.match(data, /renderEmptyState\('Sample dataset loaded/);
   assert.doesNotMatch(data, /counters are never 0/);
-  assert.match(data, /val = `\+1\$\{digits\}`/);
+  assert.match(data, /normalizePhoneE164/);
   const worker = read('worker.js');
-  assert.match(worker, /str = `\+1\$\{digits\}`/);
+  assert.match(worker, /normalizePhoneE164/);
   // Bare ambiguous 10-digit still flagged, invalid data still flagged
-  assert.match(data, /Ambiguous 10-digit/);
+  assert.match(data, /Ambiguous phone number/);
   assert.match(data, /Invalid email — kept for review/);
   assert.match(data, /Negative monetary value/);
 });
@@ -76,6 +76,6 @@ test('r68: compact auth layout keeps signup button reachable', () => {
 });
 
 test('r68: asset version bumped', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r146-20261231"/);
-  assert.match(read('index.html'), /r146-20261231/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r147-20261231"/);
+  assert.match(read('index.html'), /r147-20261231/);
 });

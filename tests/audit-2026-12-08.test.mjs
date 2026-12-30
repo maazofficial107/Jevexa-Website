@@ -384,7 +384,7 @@ test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY d
       body: JSON.stringify({
         requestId: "11111111-1111-4111-8111-000000000401",
         csvText: csvInput,
-        operations: { deduplicate: true, cleanWhitespace: true, normalizeEmails: true, formatPhones: true, normalizeDates: true, detectAnomalies: true },
+        operations: { deduplicate: true, cleanWhitespace: true, normalizeEmails: true, formatPhones: true, normalizeDates: true, detectAnomalies: true, phoneRegion: "pk", dateFormat: "eu" },
         dedupKey: "Email"
       })
     }), authEnv);

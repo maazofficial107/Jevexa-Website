@@ -3688,6 +3688,19 @@ body .currency-selector label{font-size:.9rem;font-weight:600;color:var(--jv-tex
  display:flex;align-items:center;gap:10px;flex:1 1 240px;min-width:0}
 body .currency-selector select{flex:1 1 180px;min-width:0;min-height:44px;padding:10px 12px;
  border-radius:10px;font-size:.95rem}
+/* r138 L6: currency/guest inputs and selects carry explicit theme
+   surface + text colours (never browser-default white-on-dark or
+   inherited low-contrast text), in both themes via --jv tokens. */
+body .currency-selector select,body .currency-converter-fields input,
+body .currency-converter-fields select,#guestCheckoutEmail,#guestCheckoutName,
+#guestClaimEmail{background:var(--jv-surface);color:var(--jv-text);
+ border:1px solid var(--jv-border-strong)}
+body .currency-selector select:focus-visible,body .currency-converter-fields input:focus-visible,
+body .currency-converter-fields select:focus-visible,#guestCheckoutEmail:focus-visible,
+#guestCheckoutName:focus-visible,#guestClaimEmail:focus-visible{
+ outline:2px solid var(--jv-accent-text);outline-offset:2px}
+#guestCheckoutEmail::placeholder,#guestCheckoutName::placeholder,
+#guestClaimEmail::placeholder{color:var(--jv-muted);opacity:1}
 body .currency-reset-btn{min-height:44px;padding:10px 14px;border-radius:10px;cursor:pointer;
  background:transparent;color:var(--jv-accent-text);border:1px solid var(--jv-border-strong);
  font-size:.88rem;font-weight:600}

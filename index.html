@@ -96,10 +96,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r137-20261230" media="print" fetchpriority="high" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r137-20261230" media="print" fetchpriority="low" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r138-20261230" media="print" fetchpriority="high" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r138-20261230" media="print" fetchpriority="low" onload="this.media='all'">
 <!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
-<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r137-20261230"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r137-20261230"></noscript></head>
+<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r138-20261230"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r138-20261230"></noscript></head>
 
 <body data-page="home" class="flagship-home">
     <a class="skip-link" href="#main">Skip to main content</a>
@@ -2945,7 +2945,7 @@
 
                     </ul>
 
-                    <a class="btn btn-outline" data-plan="starter" data-checkout-plan-link="lite" href="/checkout?plan=lite&amp;cycle=monthly" aria-label="Choose Lite plan, $5/mo monthly, or annual billing at checkout">Choose Lite — $5/mo</a>
+                    <a class="btn btn-outline" data-plan="starter" data-checkout-plan-link="lite" href="/checkout?plan=lite&amp;cycle=monthly" data-price-usd-monthly="5" data-price-usd-annual="48" data-price-template-monthly="Choose Lite — {price}/mo" data-price-template-annual="Choose Lite — {price}/yr billed yearly" data-price-aria-template-monthly="Choose Lite plan, {price}/mo monthly billing" data-price-aria-template-annual="Choose Lite plan, {price}/yr annual billing" aria-label="Choose Lite plan, $5/mo monthly, or annual billing at checkout">Choose Lite — $5/mo</a>
 
                 </div>
 
@@ -2993,7 +2993,7 @@
 
                     </ul>
 
-                    <a class="btn btn-outline" data-plan="pro" data-checkout-plan-link="pro" href="/checkout?plan=pro&amp;cycle=monthly" aria-label="Choose Pro plan, $15/mo monthly, or annual billing at checkout">Choose Pro — $15/mo</a>
+                    <a class="btn btn-outline" data-plan="pro" data-checkout-plan-link="pro" href="/checkout?plan=pro&amp;cycle=monthly" data-price-usd-monthly="15" data-price-usd-annual="144" data-price-template-monthly="Choose Pro — {price}/mo" data-price-template-annual="Choose Pro — {price}/yr billed yearly" data-price-aria-template-monthly="Choose Pro plan, {price}/mo monthly billing" data-price-aria-template-annual="Choose Pro plan, {price}/yr annual billing" aria-label="Choose Pro plan, $15/mo monthly, or annual billing at checkout">Choose Pro — $15/mo</a>
 
                 </div>
 
@@ -3035,7 +3035,7 @@
 
                     </ul>
 
-                    <a class="btn btn-outline" data-plan="business" data-checkout-plan-link="max" href="/checkout?plan=max&amp;cycle=monthly" aria-label="Choose Max plan, $29/mo monthly, or annual billing at checkout">Choose Max — $29/mo</a>
+                    <a class="btn btn-outline" data-plan="business" data-checkout-plan-link="max" href="/checkout?plan=max&amp;cycle=monthly" data-price-usd-monthly="29" data-price-usd-annual="278" data-price-template-monthly="Choose Max — {price}/mo" data-price-template-annual="Choose Max — {price}/yr billed yearly" data-price-aria-template-monthly="Choose Max plan, {price}/mo monthly billing" data-price-aria-template-annual="Choose Max plan, {price}/yr annual billing" aria-label="Choose Max plan, $29/mo monthly, or annual billing at checkout">Choose Max — $29/mo</a>
 
                 </div>
 
@@ -3066,13 +3066,13 @@
                         <li><i class="fas fa-check"></i> 250 workspace roster entries (not separate login accounts; credits stay in the owner wallet) · 25,000 CRM contacts · expanded limits</li>
                     </ul>
 
-                    <a class="btn btn-outline" data-plan="ultra" data-checkout-plan-link="ultra" href="/checkout?plan=ultra&amp;cycle=monthly" aria-label="Choose Ultra plan, $49/mo monthly, or annual billing at checkout">Choose Ultra — $49/mo</a>
+                    <a class="btn btn-outline" data-plan="ultra" data-checkout-plan-link="ultra" href="/checkout?plan=ultra&amp;cycle=monthly" data-price-usd-monthly="49" data-price-usd-annual="470" data-price-template-monthly="Choose Ultra — {price}/mo" data-price-template-annual="Choose Ultra — {price}/yr billed yearly" data-price-aria-template-monthly="Choose Ultra plan, {price}/mo monthly billing" data-price-aria-template-annual="Choose Ultra plan, {price}/yr annual billing" aria-label="Choose Ultra plan, $49/mo monthly, or annual billing at checkout">Choose Ultra — $49/mo</a>
 
                 </div>
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r137-20261230" fetchpriority="low"></script>
+            <script defer src="/assets/js/boost.min.js?v=r138-20261230" fetchpriority="low"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -3098,7 +3098,7 @@
                 <p>Monthly plan credits are always used first; top-up credits are used only after your monthly balance reaches 0.</p>
                 <p>Top-up credits add extra balance only and use the engines unlocked by your current plan.</p>
                                 <p class="roster-note">Workspace roster entries are a recorded team directory — not separate login accounts; credits stay in the owner wallet.</p>
-<p class="boost-vs-lite"><strong>Boost vs. Lite:</strong> Boost tops up balance only — 750 credits for $5, 2,000 credits for $10, or 5,500 credits for $25, one-time, no renewal, no expiry while your account stays active; it unlocks no engines, reasoning, web search, roster entries or quotas. Lite renews monthly with plan features unlocked. Full comparison on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.</p>
+<p class="boost-vs-lite"><strong>Boost vs. Lite:</strong> Boost tops up balance only — 750 credits for $5, 2,000 credits for $10, or 5,500 credits for $25, one-time, no renewal, no expiry while your account stays active; it unlocks no engines, reasoning, web search, roster entries or quotas. Lite renews monthly with plan features unlocked. Boost is charged in USD — checkout confirms the exact USD amount before you pay. Full comparison on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.</p>
                     <div class="boost-toast" role="status" hidden></div>
             </div>
 
@@ -4490,11 +4490,11 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/i18n.min.js?v=r137-20261230"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r137-20261230"></script>
- <script defer src="/assets/js/script.min.js?v=r137-20261230"></script>
-<script defer src="/assets/js/currency.min.js?v=r137-20261230"></script>
- <script defer src="/assets/js/content.min.js?v=r137-20261230" fetchpriority="low"></script>
+ <script defer src="/assets/js/i18n.min.js?v=r138-20261230"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r138-20261230"></script>
+ <script defer src="/assets/js/script.min.js?v=r138-20261230"></script>
+<script defer src="/assets/js/currency.min.js?v=r138-20261230"></script>
+ <script defer src="/assets/js/content.min.js?v=r138-20261230" fetchpriority="low"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4850,7 +4850,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r137-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r138-20261230" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4906,8 +4906,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r137-20261230" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r137-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r138-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r138-20261230" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

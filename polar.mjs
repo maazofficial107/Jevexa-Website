@@ -645,6 +645,41 @@ export function resolveCharge(offer, selectedCurrency) {
   return { chargeCurrency: "USD", chargeAmountMinor: offer.cents, selectedCurrency: selected, estimateOnly: selected !== "USD" };
 }
 
+// r138 M2 charge declaration: the authoritative exact charge for every
+// plan/cycle and Boost pack at a selected display currency, derived
+// ONLY from Polar catalog truth (matchProducts offers carry the active
+// fixed prices; USD is mandatory and exact there). The checkout UI
+// renders banner/button/ack/summary from this declaration BEFORE any
+// session is created, so adding a non-USD catalog price later needs no
+// frontend change: the declaration flips to that exact catalog amount
+// (never an FX estimate) and the USD acknowledgement drops away.
+// Boost stays USD-declared (estimateOnly for non-USD selections) until
+// the DB currency migration is approved (BLOCKED, see
+// verifyBoostProduct). A missing catalog offer declares nothing for
+// that plan (null) — the UI must fall back to the USD truth + ack and
+// the session-mismatch guard, never invent a charge.
+export function buildChargeQuotes(offers, selectedCurrency) {
+  const selected = String(selectedCurrency || "USD").toUpperCase();
+  const charges = {};
+  for (const plan of plans) {
+    for (const cycle of ["monthly", "annual"]) {
+      const key = plan.key + "_" + cycle;
+      const offer = offers?.[key];
+      charges[key] = offer && Number.isInteger(offer.cents)
+        ? { ...resolveCharge(offer, selected), usdAmountMinor: offer.cents }
+        : null;
+    }
+  }
+  for (const [pack, spec] of Object.entries(BOOST_PACKS)) {
+    charges["boost_" + pack] = {
+      chargeCurrency: "USD", chargeAmountMinor: spec.cents,
+      selectedCurrency: selected, estimateOnly: selected !== "USD",
+      usdAmountMinor: spec.cents, boostUsdOnly: true
+    };
+  }
+  return charges;
+}
+
 // CF-Connecting-IP for Polar tax/country determination. Passed through
 // transiently only — never logged or stored by us. Basic shape check so
 // a spoofed/garbage header is dropped instead of forwarded.
@@ -719,6 +754,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
   const url = new URL(request.url);
   const webhook = url.pathname === "/api/webhooks/polar";
   const listing = url.pathname === "/api/billing/plans";
+  const chargeQuote = url.pathname === "/api/billing/charge-quote";
   const status = url.pathname === "/api/billing/polar/status";
   const portal = url.pathname === "/api/billing/polar/portal";
   const alertsEndpoint = url.pathname === "/api/admin/billing-alerts";
@@ -728,9 +764,9 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
   const checkoutPaths = new Set(["/api/billing/checkout", "/api/billing/polar/checkout", "/api/billing/guest-checkout"]);
   const guestCheckout = url.pathname === "/api/billing/guest-checkout";
   const isCheckoutPath = checkoutPaths.has(url.pathname);
-  if (!webhook && !listing && !status && !portal && !alertsEndpoint && !isCheckoutPath)
+  if (!webhook && !listing && !chargeQuote && !status && !portal && !alertsEndpoint && !isCheckoutPath)
     return json({ok:false, code:"not_found", error:"Not found."}, 404);
-  const allowedMethod = (listing || status || alertsEndpoint) ? "GET" : "POST";
+  const allowedMethod = (listing || chargeQuote || status || alertsEndpoint) ? "GET" : "POST";
   if (request.method !== allowedMethod) {
     const res = json({ok:false, code:"method_not_allowed", error:"Method not allowed."}, 405);
     try { res.headers.set("Allow", allowedMethod); } catch { /* header is best-effort */ }
@@ -1080,6 +1116,35 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       const products = await catalog(env);
       return json({products, ready:Object.keys(products).length === 8});
     }
+    if (chargeQuote) {
+      // r138 M2: public, account-free exact-charge declaration for the
+      // checkout UI (guest and signed-in alike). Prices only — no
+      // product IDs, no account data. Derived from the same catalog
+      // offers checkout charges from, so declaration and session can
+      // only differ if the catalog changed in between (the frontend
+      // then stops and re-confirms instead of redirecting).
+      const selected = parseSelectedCurrency(url.searchParams.get("currency") || undefined);
+      if (!selected.ok)
+        return json({ok:false, code:"unsupported_currency", error:"Unsupported currency code."}, 400);
+      const quotePack = url.searchParams.get("pack");
+      const quotePlan = plans.find(p => p.key === url.searchParams.get("plan")
+        || p.dbKey === url.searchParams.get("plan"));
+      const quoteCycleRaw = url.searchParams.get("cycle");
+      const quoteCycle = quoteCycleRaw === "yearly" ? "annual" : quoteCycleRaw;
+      if (quotePack !== null
+        ? (!Object.hasOwn(BOOST_PACKS, quotePack) || url.searchParams.has("plan") || quoteCycleRaw)
+        : (url.searchParams.has("plan") || quoteCycleRaw)
+          && (!quotePlan || !["monthly", "annual"].includes(quoteCycle)))
+        return json({ok:false, code:"invalid_selection", error:"Choose a valid plan or Boost pack."}, 400);
+      const offers = await catalog(env);
+      const charges = buildChargeQuotes(offers, selected.currency);
+      const charge = quotePack !== null ? charges["boost_" + quotePack]
+        : quotePlan ? charges[quotePlan.key + "_" + quoteCycle] : null;
+      if ((quotePack !== null || quotePlan) && !charge) return unavailable();
+      return json({ ok: true, selectedCurrency: selected.currency,
+        paymentSupported: isPaymentSupportedCurrency(selected.currency),
+        charges, charge });
+    }
     let user = null;
     let guestBody = null;
     if (guestCheckout) {
@@ -1108,8 +1173,11 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       if (!email) return json({ok:false, code:"invalid_email",
         error:"Enter a valid email address for guest checkout. Your receipt and account access link go to this email."}, 400);
       const resolved = await resolveGuestUser(cfg, email, sanitizeGuestName(guestBody.name), rpc);
-      if (resolved.conflict) return json({ok:false, code:"account_exists",
-        error:"An account with this email already exists. Sign in to continue, or use a different email for guest checkout."}, 409);
+      // r138 L5: never confirm that an email is registered (enumeration
+      // oracle). The guidance stays useful for a genuine buyer who
+      // already has an account without stating that this email does.
+      if (resolved.conflict) return json({ok:false, code:"guest_checkout_unavailable",
+        error:"Guest checkout could not be started with this email. If you already have a JEVEXA account, sign in to continue, or use a different email for guest checkout."}, 409);
       if (!resolved.user) return unavailable();
       user = resolved.user;
     } else {

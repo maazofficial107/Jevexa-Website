@@ -1114,7 +1114,7 @@ STRICT FACT PRESERVATION RULES:
 - If contact/order details are not supplied in the brief, omit them or use a short bracketed placeholder like [Order link / address] rather than guessing.
 Return PLAIN TEXT only: no markdown, no ** bold marks, no # headings, no backticks.
 Follow only the system rules and the selected content type, tone, and length. Return only the finished content.
-Match the user's language (English, Urdu, or Roman Urdu).`;
+Match the user's language and script exactly (interface languages: English, Roman Urdu, Urdu, Hindi, Arabic, Spanish, French, German; mirror any other language the user writes in). Preserve their currency, prices and dates exactly as supplied — never convert or localise amounts.`;
 const STAGING_SUPABASE_HOST = "qibnzlmgewlwzdrihcrs.supabase.co";
 const PRODUCTION_SUPABASE_HOST = "byopcuspgnhwsrmsxqvm.supabase.co";
 const GEMINI_PRIMARY_MODEL = "gemini-3.5-flash-lite";
@@ -5488,7 +5488,7 @@ JSON Schema:
   "invoice_number": "string (if present, else Not found)",
   "date": "YYYY-MM-DD or exact date string, else Not found",
   "due_date": "YYYY-MM-DD or terms if present, else Not found",
-  "currency": "USD" | "EUR" | "GBP" | "PKR" | "CAD" | "AUD",
+  "currency": "USD" | "EUR" | "GBP" | "AED" | "PKR" | "AUD" | "CAD",
   "subtotal": null,
   "tax_rate": null,
   "tax_amount": null,
@@ -5510,7 +5510,7 @@ JSON Schema:
 }`;
 
 const SOCIAL_SYSTEM_PROMPT = `You are JEVEXA Social Media Assistant.
-Write naturally and professionally, like a capable human specialist: direct, warm, no robotic filler, no stock phrases, no repetition. Match the user's language (including Roman Urdu) and platform voice; hooks must feel native to the platform, not translated templates.
+Write naturally and professionally, like a capable human specialist: direct, warm, no robotic filler, no stock phrases, no repetition. Match the user's language and script exactly (interface languages: English, Roman Urdu, Urdu, Hindi, Arabic, Spanish, French, German; mirror any other language the user writes in). Preserve their currency, prices and dates exactly as supplied — never convert or localise amounts. Match the platform voice; hooks must feel native to the platform, not translated templates.
 Generate platform-optimized social media content drafts based on the user's topic, platform, tone, and drafting goal.
 STRICT RULES:
 - Preserve every fact in the topic exactly (price, date, offer, location); never invent discounts, statistics, testimonials or guarantees not supplied.
@@ -5645,7 +5645,8 @@ function parseOcrPayload(body) {
   const fileId = typeof body?.fileId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(body.fileId.trim()) ? body.fileId.trim() : "";
   const fileName = typeof body?.fileName === "string" ? body.fileName.trim().slice(0, 200) : "document.pdf";
   const documentType = typeof body?.documentType === "string" ? body.documentType.trim() : "auto";
-  const currency = typeof body?.currency === "string" ? body.currency.trim().toUpperCase() : "USD";
+  const currencyRaw = typeof body?.currency === "string" ? body.currency.trim().toUpperCase() : "USD";
+  const currency = ["USD", "EUR", "GBP", "AED", "PKR", "AUD", "CAD"].includes(currencyRaw) ? currencyRaw : "USD";
   const fileSizeBytes = Math.max(Number(body?.fileSizeBytes) || 0, fileData ? base64ByteLength(fileData.split(",")[1] || "") : new TextEncoder().encode(documentText).length);
 
   if (!documentText && !fileData && !fileId) {
@@ -5723,6 +5724,8 @@ function parseAnalyticsPayload(body) {
   const topSegments = Array.isArray(body?.topSegments) ? body.topSegments : null;
   const anomalies = Array.isArray(body?.anomalies) ? body.anomalies : null;
   const datasetSummary = (body?.datasetSummary && typeof body.datasetSummary === "object") ? body.datasetSummary : null;
+  const currencyRaw = typeof body?.currency === "string" ? body.currency.trim().toUpperCase() : (typeof metrics?.currency === "string" ? metrics.currency.trim().toUpperCase() : "USD");
+  const currency = ["USD", "EUR", "GBP", "AED", "PKR"].includes(currencyRaw) ? currencyRaw : "USD";
 
   const estimatedTokens = estimateTokens(csvText || JSON.stringify(metrics)) + 1800;
 
@@ -5735,6 +5738,7 @@ function parseAnalyticsPayload(body) {
     topSegments,
     anomalies,
     datasetSummary,
+    currency,
     maxTokens: 1400,
     estimatedTokens
   };
@@ -5790,6 +5794,8 @@ function parseDataCleanPayload(body) {
     detectAnomalies: true
   };
   const dedupKey = typeof body?.dedupKey === "string" ? body.dedupKey.trim() : "email";
+  operations.phoneRegion = ["international", "us", "uk", "uae", "pk", "au"].includes(operations.phoneRegion) ? operations.phoneRegion : "international";
+  operations.dateFormat = ["iso", "us", "eu"].includes(operations.dateFormat) ? operations.dateFormat : "iso";
   const estimatedTokens = estimateTokens(JSON.stringify(records)) + 1000;
 
   return {
@@ -11008,7 +11014,8 @@ function deterministicSocialGenerate(topic, platform, tone, goal, cta) {
   };
 }
 
-function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
+function deterministicAnalyticsReport(metrics = {}, businessType, timeframe, currency = "USD") {
+  const sym = { USD: "$", EUR: "€", GBP: "£", AED: "د.إ ", PKR: "Rs " }[currency] || "$";
   const isObjMetrics = Boolean(metrics && typeof metrics === "object" && !Array.isArray(metrics) && Object.keys(metrics).length > 0);
   // Never invent a business: empty metrics stay empty (handler rejects
   // empty reports before charging). Missing values are unknown, not
@@ -11072,24 +11079,24 @@ function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
     },
     report: {
       executive_summary: isLoss
-        ? `Over the last ${timeframe || "90 days"}, gross revenue stands at $${totalRevenue.toLocaleString()} against $${totalCosts.toLocaleString()} in total costs (expenses $${totalExpenses.toLocaleString()} + growth spend $${growthSpend.toLocaleString()}${feeDeduction ? ` + fees $${feeDeduction.toLocaleString()}` : ""}), resulting in a net deficit of $${Math.abs(netProfit).toLocaleString()} (${netMargin}% net margin). Prioritize expense reduction and margin recovery before scaling spend.`
-        : `Your business recorded $${totalRevenue.toLocaleString()} in revenue over the last ${timeframe || "90 days"}, generating $${netProfit.toLocaleString()} in net operating profit (${netMargin}% margin)${ltvCac ? ` with an LTV/CAC ratio of ${ltvCac}x` : ""}.`,
+        ? `Over the last ${timeframe || "90 days"}, gross revenue stands at ${sym}${totalRevenue.toLocaleString()} against ${sym}${totalCosts.toLocaleString()} in total costs (expenses ${sym}${totalExpenses.toLocaleString()} + growth spend ${sym}${growthSpend.toLocaleString()}${feeDeduction ? ` + fees ${sym}${feeDeduction.toLocaleString()}` : ""}), resulting in a net deficit of ${sym}${Math.abs(netProfit).toLocaleString()} (${netMargin}% net margin). Prioritize expense reduction and margin recovery before scaling spend.`
+        : `Your business recorded ${sym}${totalRevenue.toLocaleString()} in revenue over the last ${timeframe || "90 days"}, generating ${sym}${netProfit.toLocaleString()} in net operating profit (${netMargin}% margin)${ltvCac ? ` with an LTV/CAC ratio of ${ltvCac}x` : ""}.`,
       health_score: healthScore,
       top_strengths: isLoss
         ? [
-            `Gross revenue of $${totalRevenue.toLocaleString()} recorded for the ${timeframe || "90-day"} window.`,
-            `Annualized recurring run-rate stands at $${arr.toLocaleString()}.`,
+            `Gross revenue of ${sym}${totalRevenue.toLocaleString()} recorded for the ${timeframe || "90-day"} window.`,
+            `Annualized recurring run-rate stands at ${sym}${arr.toLocaleString()}.`,
             ltvCac ? `Measured LTV/CAC ratio is ${ltvCac}x based on provided customer inputs.` : `Active customer baseline stands at ${activeCustomers} accounts.`
           ]
         : [
-            `Net profit margin is ${netMargin}% ($${netProfit.toLocaleString()} net operating profit).`,
-            ltvCac ? `Strong LTV to CAC efficiency (${ltvCac}x) supports sustainable acquisition.` : `Consistent revenue tracking at $${arr.toLocaleString()} annualized run-rate.`,
+            `Net profit margin is ${netMargin}% (${sym}${netProfit.toLocaleString()} net operating profit).`,
+            ltvCac ? `Strong LTV to CAC efficiency (${ltvCac}x) supports sustainable acquisition.` : `Consistent revenue tracking at ${sym}${arr.toLocaleString()} annualized run-rate.`,
             churn !== null ? `Recorded logo churn rate stands at ${churn}%.` : `Operating structure covers costs across ${activeCustomers} accounts.`
           ],
       top_risks: [
         isLoss
-          ? `Negative net margin (${netMargin}%) with a period deficit of $${Math.abs(netProfit).toLocaleString()} requires immediate cost control.`
-          : `Total costs are $${totalCosts.toLocaleString()} (expenses $${totalExpenses.toLocaleString()} + growth spend $${growthSpend.toLocaleString()}${feeDeduction ? ` + fees $${feeDeduction.toLocaleString()}` : ""}) and should remain monitored relative to revenue growth.`,
+          ? `Negative net margin (${netMargin}%) with a period deficit of ${sym}${Math.abs(netProfit).toLocaleString()} requires immediate cost control.`
+          : `Total costs are ${sym}${totalCosts.toLocaleString()} (expenses ${sym}${totalExpenses.toLocaleString()} + growth spend ${sym}${growthSpend.toLocaleString()}${feeDeduction ? ` + fees ${sym}${feeDeduction.toLocaleString()}` : ""}) and should remain monitored relative to revenue growth.`,
         churn !== null && churn > 5
           ? `Churn at ${churn}% is elevated and erodes recurring retention.`
           : `Channel concentration and customer payback timing should be tracked monthly.`
@@ -11102,7 +11109,7 @@ function deterministicAnalyticsReport(metrics = {}, businessType, timeframe) {
       },
       strategic_actions: isLoss
         ? [
-            `Reduce operating costs by at least $${Math.abs(netProfit).toLocaleString()} per period or adjust pricing to reach break-even before scaling spend.`,
+            `Reduce operating costs by at least ${sym}${Math.abs(netProfit).toLocaleString()} per period or adjust pricing to reach break-even before scaling spend.`,
             `Pause variable acquisition increases in unprofitable channels until net margin turns positive.`,
             `Audit recurring vendor overhead and retention drop-offs to stabilize cash flow.`
           ]
@@ -11165,6 +11172,75 @@ function isValidCalendarDate(year, month, day) {
   return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
 }
 
+
+    // Global-first phone/date normalization (r147): International E.164 +
+    // ISO dates by default; regional trunk/date presets are explicit options.
+    const DATA_PHONE_REGIONS = { international: null, us: "1", uk: "44", uae: "971", pk: "92", au: "61" };
+    function normalizePhoneE164(value, region) {
+        const raw = String(value || "").trim();
+        if (!raw) return { value: raw, reason: null };
+        const digits = raw.replace(/\D/g, "");
+        const preset = Object.prototype.hasOwnProperty.call(DATA_PHONE_REGIONS, region) ? region : "international";
+        const pkSpaced = (d) => `+92 ${d.slice(0, 3)} ${d.slice(3)}`;
+        // Explicit international: + or 00 prefix, or bare country-code digits.
+        let intl = null;
+        if (raw.startsWith("+")) intl = digits;
+        else if (digits.startsWith("00") && digits.length > 9) intl = digits.slice(2);
+        else if (!digits.startsWith("0") && digits.length >= 11 && digits.length <= 15) intl = digits;
+        if (intl) {
+            if (intl.length >= 7 && intl.length <= 15 && !intl.startsWith("0")) {
+                return { value: /^923\d{9}$/.test(intl) ? pkSpaced(intl.slice(2)) : `+${intl}`, reason: null };
+            }
+            return { value: raw, reason: "Invalid international phone number — kept original for review" };
+        }
+        // Unambiguous NANP punctuation, e.g. (415) 555-8902.
+        if (digits.length === 10 && /^(?:\([2-9]\d{2}\)\s*|[2-9]\d{2}[-. ])[2-9]\d{2}[-. ]\d{4}$/.test(raw)) {
+            return { value: `+1${digits}`, reason: null };
+        }
+        // Regional trunk-0 / national formats only under an explicit preset.
+        if (preset === "pk" && /^03\d{9}$/.test(digits)) return { value: pkSpaced(digits.slice(1)), reason: null };
+        if (preset === "uk" && /^07\d{9}$/.test(digits)) return { value: `+44${digits.slice(1)}`, reason: null };
+        if (preset === "uae" && /^05\d{8}$/.test(digits)) return { value: `+971${digits.slice(1)}`, reason: null };
+        if (preset === "au" && /^04\d{8}$/.test(digits)) return { value: `+61${digits.slice(1)}`, reason: null };
+        if (preset === "us" && digits.length === 10 && /^[2-9]\d{9}$/.test(digits)) return { value: `+1${digits}`, reason: null };
+        if (digits.length === 0) return { value: raw, reason: "Invalid phone number (no digits) — kept original for review" };
+        if (digits.length < 10) return { value: raw, reason: "Incomplete phone number (<10 digits) — kept original for review" };
+        if (digits.startsWith("0")) return { value: raw, reason: "Local trunk-0 number — select a phone region preset or use +country code (kept original for review)" };
+        return { value: raw, reason: "Ambiguous phone number (no country code) — kept original for review" };
+    }
+    function normalizeDateValue(value, format) {
+        const raw = String(value || "").trim();
+        const fmt = ["iso", "us", "eu"].includes(format) ? format : "iso";
+        const valid = (y, m, d) => {
+            if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+            const dt = new Date(Date.UTC(y, m - 1, d));
+            return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+        };
+        const render = (y, m, d) => fmt === "iso"
+            ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+            : fmt === "us"
+                ? `${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}/${y}`
+                : `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+        const iso = raw.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+        if (iso) {
+            const [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+            return valid(y, m, d) ? { value: render(y, m, d), reason: null }
+                : { value: raw, reason: `Impossible or invalid calendar date (${raw}) — kept original for review` };
+        }
+        const slash = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+        if (!slash) return { value: raw, reason: `Unrecognized or invalid date format (${raw}) — kept original for review` };
+        const a = Number(slash[1]), b = Number(slash[2]);
+        const y = slash[3].length === 2 ? 2000 + Number(slash[3]) : Number(slash[3]);
+        let m, d, reason = null;
+        if (fmt === "us") { m = a; d = b; }
+        else if (fmt === "eu") { d = a; m = b; }
+        else if (a > 12 && b <= 12) { d = a; m = b; }
+        else if (b > 12 && a <= 12) { m = a; d = b; }
+        else return { value: raw, reason: `Ambiguous date (${raw}) — select a date format preset to normalize (kept original for review)` };
+        if (!valid(y, m, d)) return { value: raw, reason: `Impossible or invalid calendar date (${raw}) — kept original for review` };
+        return { value: render(y, m, d), reason };
+    }
+
 function deterministicDataClean(records, operations = {}, dedupKey) {
   const originalCount = records.length;
   let duplicatesRemoved = 0;
@@ -11208,82 +11284,24 @@ function deterministicDataClean(records, operations = {}, dedupKey) {
           }
         }
 
-        // Phone normalization (PK +92 3xx xxxxxxx, E.164 US fallback) — preserve invalid/incomplete input with anomaly flag
-        if ((operations.formatPhones || operations.normalizePhones) && (col.toLowerCase().includes("phone") || col.toLowerCase().includes("mobile") || col.toLowerCase().includes("tel"))) {
-          const digits = str.replace(/\D/g, "");
-          if (/^03\d{9}$/.test(digits)) {
-            str = `+92 ${digits.slice(1, 4)} ${digits.slice(4)}`;
-          } else if (/^923\d{9}$/.test(digits)) {
-            str = `+92 ${digits.slice(2, 5)} ${digits.slice(5)}`;
-          } else if (/^00923\d{9}$/.test(digits)) {
-            str = `+92 ${digits.slice(4, 7)} ${digits.slice(7)}`;
-          } else if (digits.length === 10 && /^(?:\([2-9]\d{2}\)\s*|[2-9]\d{2}[-. ])[2-9]\d{2}[-. ]\d{4}$/.test(str)) {
-            // Unambiguous NANP formatting, e.g. (415) 555-8902 — E.164.
-            str = `+1${digits}`;
-          } else if (digits.length === 10) {
-            // Ambiguous: could be US without country code or a truncated
-            // local number. Flag for review instead of silently adding +1.
+        // Phone normalization (International E.164 default; regional presets selectable)
+        if ((operations.formatPhones || operations.normalizePhones) && (col.toLowerCase().includes("phone") || col.toLowerCase().includes("mobile") || col.toLowerCase().includes("tel")) && str) {
+          const phone = normalizePhoneE164(str, operations.phoneRegion);
+          str = phone.value;
+          if (phone.reason) {
             anomaliesDetected++;
-            anomalies.push({ row: i + 1, column: col, value: str, reason: "Ambiguous 10-digit phone number (no country code) — kept original for review" });
-            str = str;
-          } else if (digits.length === 11 && digits.startsWith("1")) {
-            str = `+${digits}`;
-          } else if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith("0")) {
-            str = `+${digits}`;
-          } else if (str.length > 0) {
-            const phoneReason = digits.length === 0
-              ? "Invalid phone number (no digits) — kept original for review"
-              : (digits.length < 10
-                ? "Incomplete phone number (<10 digits) — kept original for review"
-                : "Invalid leading-zero phone format — kept original for review (expected 03xx mobile or country code)");
-            anomaliesDetected++;
-            anomalies.push({ row: i + 1, column: col, value: str, reason: phoneReason });
+            anomalies.push({ row: i + 1, column: col, value: str, reason: phone.reason });
           }
         }
 
-        // Date normalization (Pakistan DD/MM/YYYY standard; strict calendar validation prevents impossible dates like 31/02/2026)
+        // Date normalization (ISO YYYY-MM-DD default; MM/DD/YYYY and DD/MM/YYYY presets)
         if ((operations.normalizeDates || operations.standardizeDates) && str && (col.toLowerCase().includes("date") || /^\d{1,4}[/-]\d{1,2}[/-]\d{1,4}$/.test(str))) {
-          const isoMatch = str.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
-          const slashMatch = !isoMatch && str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
-          if (isoMatch) {
-            const yrNum = parseInt(isoMatch[1], 10);
-            const monthNum = parseInt(isoMatch[2], 10);
-            const dayNum = parseInt(isoMatch[3], 10);
-            if (isValidCalendarDate(yrNum, monthNum, dayNum)) {
-              const formatted = `${String(dayNum).padStart(2, "0")}/${String(monthNum).padStart(2, "0")}/${String(yrNum)}`;
-              if (formatted !== str) {
-                datesFixed++;
-                str = formatted;
-              }
-            } else {
-              anomaliesDetected++;
-              anomalies.push({ row: i + 1, column: col, value: str, reason: `Impossible or invalid calendar date (${str}) — kept original for review` });
-            }
-          } else if (slashMatch) {
-            let dayNum = parseInt(slashMatch[1], 10);
-            let monthNum = parseInt(slashMatch[2], 10);
-            const year = slashMatch[3].length === 2 ? "20" + slashMatch[3] : slashMatch[3];
-            const yrNum = parseInt(year, 10);
-            if (monthNum > 12 && dayNum >= 1 && dayNum <= 12) {
-              anomaliesDetected++;
-              anomalies.push({ row: i + 1, column: col, value: str, reason: "Date looks like MM/DD/YYYY; converted to DD/MM/YYYY — verify" });
-              const tmp = dayNum;
-              dayNum = monthNum;
-              monthNum = tmp;
-            }
-            if (isValidCalendarDate(yrNum, monthNum, dayNum)) {
-              const formatted = `${String(dayNum).padStart(2, "0")}/${String(monthNum).padStart(2, "0")}/${year}`;
-              if (formatted !== str) {
-                datesFixed++;
-                str = formatted;
-              }
-            } else {
-              anomaliesDetected++;
-              anomalies.push({ row: i + 1, column: col, value: str, reason: `Impossible or invalid calendar date (${str}) — kept original for review` });
-            }
-          } else if (col.toLowerCase().includes("date")) {
+          const date = normalizeDateValue(str, operations.dateFormat);
+          if (date.value !== str) datesFixed++;
+          str = date.value;
+          if (date.reason && (col.toLowerCase().includes("date") || date.reason.startsWith("Ambiguous") || date.reason.startsWith("Impossible"))) {
             anomaliesDetected++;
-            anomalies.push({ row: i + 1, column: col, value: str, reason: `Unrecognized or invalid date format (${str}) — kept original for review` });
+            anomalies.push({ row: i + 1, column: col, value: str, reason: date.reason });
           }
         }
 
@@ -11894,7 +11912,7 @@ async function handleAnalyticsReport(request, env, ctx) {
   });
   if (reserveResult.errorResponse) { await releaseFeatureQuotaClaim(cfg, user.id, analyticsQuota); return reserveResult.errorResponse; }
 
-  const analyticsBase = deterministicAnalyticsReport(parsed.metrics, parsed.businessType, parsed.timeframe);
+  const analyticsBase = deterministicAnalyticsReport(parsed.metrics, parsed.businessType, parsed.timeframe, parsed.currency);
 
   let finalReport = analyticsBase.report;
   let measuredPromptTokens = null;
@@ -11905,20 +11923,20 @@ async function handleAnalyticsReport(request, env, ctx) {
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
 
-  const promptText = `Business Model: ${parsed.businessType}
+  const promptText = `Currency: ${parsed.currency} (amounts are in this currency; do not convert or relabel)\nBusiness Model: ${parsed.businessType}
 Time Horizon: ${parsed.timeframe}
 Computed Real KPIs:
-- Revenue: $${analyticsBase.kpis.revenue}
-- MRR: $${analyticsBase.kpis.mrr}
-- ARR: $${analyticsBase.kpis.arr}
-- Expenses (excluding growth spend): $${analyticsBase.kpis.expenses}
-- Growth Spend: $${analyticsBase.kpis.growth_spend}
-- Fees: $${analyticsBase.kpis.fee_deduction}
-- Net Profit (revenue - expenses - growth spend - fees): $${analyticsBase.kpis.net_profit}
+- Revenue: ${parsed.currency} ${analyticsBase.kpis.revenue}
+- MRR: ${parsed.currency} ${analyticsBase.kpis.mrr}
+- ARR: ${parsed.currency} ${analyticsBase.kpis.arr}
+- Expenses (excluding growth spend): ${parsed.currency} ${analyticsBase.kpis.expenses}
+- Growth Spend: ${parsed.currency} ${analyticsBase.kpis.growth_spend}
+- Fees: ${parsed.currency} ${analyticsBase.kpis.fee_deduction}
+- Net Profit (revenue - expenses - growth spend - fees): ${parsed.currency} ${analyticsBase.kpis.net_profit}
 - Net Profit Margin: ${analyticsBase.kpis.net_margin}%
 - Active Customers: ${analyticsBase.kpis.customers}
-- CAC: $${analyticsBase.kpis.cac}
-- LTV: $${analyticsBase.kpis.ltv}
+- CAC: ${parsed.currency} ${analyticsBase.kpis.cac}
+- LTV: ${parsed.currency} ${analyticsBase.kpis.ltv}
 - LTV/CAC Ratio: ${analyticsBase.kpis.ltv_cac_ratio}x
 - Churn Rate: ${analyticsBase.kpis.churn_rate}%
 - MoM Growth Rate: ${analyticsBase.kpis.mom_growth === null ? "unknown (do not invent)" : analyticsBase.kpis.mom_growth + "%"}
@@ -16185,7 +16203,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-XU1FPBe0aBBcg7HWHkYMKqC0o3PAydK2KnT8OzCmL3M=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -16696,21 +16714,21 @@ const TOOL_SEO_ROUTES = Object.freeze({
   "/tools/data-management": {
     canonical: "/tools/data-management",
     workspaceSectionId: "dataTool",
-    title: "CSV Data Cleanup for Pakistan | JEVEXA",
-    description: "Deduplicate CSV/JSON records, format +92 3xx mobile numbers, normalize DD/MM/YYYY dates, and inspect clear anomaly reasons.",
+    title: "CSV Data Cleanup & Phone/Date Normalization | JEVEXA",
+    description: "Clean messy Shopify, CRM, and spreadsheet exports — normalize international phone numbers (E.164), standardize dates, deduplicate rows, and flag anomalies.",
     h1: "CSV Data <span class=\"text-gradient\">Cleanup</span>",
-    summary: "Clean messy spreadsheets and JSON arrays with +92 3xx xxxxxxx mobile formatting, DD/MM/YYYY date normalization, deduplication, and explicit anomaly reasons.",
+    summary: "Clean messy spreadsheets and JSON arrays with international E.164 phone formatting, ISO/regional date normalization, deduplication, and explicit anomaly reasons.",
     bullets: [
-      "Formats PK 03xx mobiles as +92 3xx xxxxxxx and standardizes dates to DD/MM/YYYY.",
+      "Formats phones to E.164 (+1, +44, +971, +92, +61 presets) and standardizes dates to ISO, MM/DD/YYYY, or DD/MM/YYYY.",
       "Every flagged anomaly includes a non-empty reason column and value.",
       "Download normalized CSV or JSON files in one click."
     ],
     accessNote: "Try free — no sign-in for local CSV/JSON cleaning; sign in for AI-assisted cloud classification.",
     guideHref: "/blog/pakistan-csv-data-cleanup-phone-dates",
-    guideTitle: "Guide: PK Phone & Date CSV Cleanup",
+    guideTitle: "Guide: E.164 Phone & ISO Date CSV Cleanup",
     workflowSteps: [
-      "Clean a Pakistani contact or sales sheet before importing it into a CRM or sending messages.",
-      "A column of 03xx numbers becomes +92 3xx format and mixed dates become DD/MM/YYYY.",
+      "Clean messy Shopify, CRM, and spreadsheet exports before importing it into a CRM or sending messages.",
+      "A column of mixed local numbers becomes E.164 format and mixed dates become ISO format.",
       "Duplicate rows are removed and every flagged row shows its anomaly reason."
     ],
     faqs: [
@@ -16994,7 +17012,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r146-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r147-20261231"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

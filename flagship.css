@@ -3731,3 +3731,37 @@ body .summary-usd-base{display:block;font-size:.82rem;color:var(--jv-muted);marg
 body .pricing-price .amount{white-space:normal;overflow-wrap:anywhere}
 body .price-amount .amount{overflow-wrap:anywhere}
 body .checkout-plan-tab span{overflow-wrap:anywhere}
+/* r137: long-code/large converted prices (UYU, PKR annual, JPY, VND…)
+   must never clip at card edges. Length tiers are set by currency.js
+   (data-price-length); the price row wraps instead of overflowing. */
+body .pricing-price,body .price-amount{flex-wrap:wrap;min-width:0;max-width:100%}
+body .pricing-price .amount,body .price-amount .amount{max-width:100%;min-width:0}
+body .pricing-price .period{white-space:normal;min-width:0}
+body .pricing-card .pricing-price .amount[data-price-length="8"],body .pricing-card .pricing-price .amount[data-price-length="9"],
+body .pricing-card .pricing-price .amount[data-price-length="10"]{font-size:1.65rem}
+body .pricing-card .pricing-price .amount[data-price-length="11"],body .pricing-card .pricing-price .amount[data-price-length="12"],
+body .pricing-card .pricing-price .amount[data-price-length="13"]{font-size:1.4rem}
+body .pricing-card .pricing-price .amount[data-price-length="14"],body .pricing-card .pricing-price .amount[data-price-length="15"],
+body .pricing-card .pricing-price .amount[data-price-length="16"],body .pricing-card .pricing-price .amount[data-price-length="17"],
+body .pricing-card .pricing-price .amount[data-price-length="18"]{font-size:1.18rem}
+@media(max-width:640px){
+ body .pricing-card .pricing-price .amount[data-price-length="8"],body .pricing-card .pricing-price .amount[data-price-length="9"],
+ body .pricing-card .pricing-price .amount[data-price-length="10"]{font-size:1.5rem}
+ body .pricing-card .pricing-price .amount[data-price-length="11"],body .pricing-card .pricing-price .amount[data-price-length="12"],
+ body .pricing-card .pricing-price .amount[data-price-length="13"]{font-size:1.3rem}
+}
+/* r137 honest loading state: while daily rates load, converted-price
+   elements are dimmed (USD shown meanwhile, honesty text explains). */
+html.currency-loading [data-price-usd-monthly],html.currency-loading [data-price-usd]{opacity:.55}
+
+body .price-card .price-amount .amount[data-price-length="8"],
+body .price-card .price-amount .amount[data-price-length="9"],
+body .price-card .price-amount .amount[data-price-length="10"]{font-size:1.65rem}
+body .price-card .price-amount .amount[data-price-length="11"],
+body .price-card .price-amount .amount[data-price-length="12"],
+body .price-card .price-amount .amount[data-price-length="13"]{font-size:1.4rem}
+body .price-card .price-amount .amount[data-price-length="14"],
+body .price-card .price-amount .amount[data-price-length="15"],
+body .price-card .price-amount .amount[data-price-length="16"],
+body .price-card .price-amount .amount[data-price-length="17"],
+body .price-card .price-amount .amount[data-price-length="18"]{font-size:1.18rem}

@@ -1,5 +1,5 @@
 /**
- * JEVEXA currency selector + converter (r136).
+ * JEVEXA currency selector + converter (r137).
  * One engine shared by homepage pricing, /pricing and /checkout:
  *  - 49 display currencies, live USD-base rates from /api/currency/rates
  *    (server proxy, no API key in the browser, cross-rate, no chaining).
@@ -103,6 +103,11 @@
         code = validCode(code) || 'USD';
         var digits = displayDigits(code);
         if (opts && opts.trimZeroCents && digits === 2 && Math.abs(value - Math.round(value)) < 0.000001) digits = 0;
+        if (code === 'PKR') {
+            return 'PKR ' + new Intl.NumberFormat('en-US', {
+                minimumFractionDigits: digits, maximumFractionDigits: digits
+            }).format(value);
+        }
         try {
             return new Intl.NumberFormat('en-US', {
                 style: 'currency', currency: code,
@@ -164,6 +169,7 @@
             var template = el.getAttribute('data-price-template-' + cycle)
                 || el.getAttribute('data-price-template');
             el.textContent = template ? applyTemplate(template, price) : price;
+            el.setAttribute('data-price-length', String(price.length));
             var ariaTemplate = el.getAttribute('data-price-aria-template-' + cycle)
                 || el.getAttribute('data-price-aria-template');
             if (ariaTemplate) el.setAttribute('aria-label', applyTemplate(ariaTemplate, price));
@@ -437,15 +443,60 @@
             });
         });
         // Billing-cycle switches re-render cycle-aware prices from USD base.
+        // r137: this delegated handler is authoritative for the /pricing
+        // Monthly/Annual buttons (mouse + keyboard Enter/Space both fire
+        // click on a <button>). It sets the pressed state itself instead
+        // of assuming the page inline handler ran, then refreshPrices()
+        // renders the annual headline converted from the USD annual base.
+        // Idempotent: the inline handler setting the same cycle is harmless.
+        function applyBillingCycle(cycle) {
+            cycle = cycle === 'annual' ? 'annual' : 'monthly';
+            document.querySelectorAll('.billing-btn[data-billing]').forEach(function (b) {
+                var isActive = b.getAttribute('data-billing') === cycle;
+                b.classList.toggle('active', isActive);
+                b.setAttribute('aria-pressed', String(isActive));
+            });
+            document.querySelectorAll('.pricing-price .period[data-monthly], .annual-note[data-monthly], [data-renew-note]').forEach(function (el) {
+                var v = el.getAttribute('data-' + cycle);
+                if (v !== null) el.textContent = v;
+            });
+            var intro = document.getElementById('pricingIntro');
+            if (intro && intro.getAttribute('data-' + cycle)) {
+                intro.textContent = intro.getAttribute('data-' + cycle);
+            }
+            document.querySelectorAll('[data-checkout-plan-link]').forEach(function (link) {
+                // Never resurrect href on protected CTAs (current plan /
+                // included / unavailable / portal-switch) — renderPlanCtas
+                // deliberately removed it; mirror the inline guard.
+                if (link.getAttribute('aria-disabled') === 'true' || link.dataset.protectedLabel === 'true') return;
+                var planKey = link.getAttribute('data-checkout-plan-link');
+                if (planKey) link.href = '/checkout?plan=' + encodeURIComponent(planKey) + '&cycle=' + cycle;
+            });
+            refreshPrices();
+            // The pricing page inline handler may run after this one and
+            // rewrite amounts with static USD text; re-render converted
+            // prices once it has finished so annual GBP/PKR/etc. sticks.
+            setTimeout(refreshPrices, 0);
+        }
         document.addEventListener('change', function (event) {
             if (event.target && event.target.id === 'billingToggle') {
-                setTimeout(refreshPrices, 0);
+                refreshPrices();
             }
         });
         document.addEventListener('click', function (event) {
             var btn = event.target && event.target.closest
                 ? event.target.closest('.billing-btn[data-billing]') : null;
-            if (btn) setTimeout(refreshPrices, 0);
+            if (btn) applyBillingCycle(btn.getAttribute('data-billing'));
+        });
+        // Keyboard: Enter/Space on a focused billing button must switch
+        // even if native button activation is intercepted elsewhere.
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+            var btn = event.target && event.target.closest
+                ? event.target.closest('.billing-btn[data-billing]') : null;
+            if (!btn) return;
+            event.preventDefault();
+            applyBillingCycle(btn.getAttribute('data-billing'));
         });
         // Cross-tab manual choice sync.
         window.addEventListener('storage', function (event) {
@@ -461,8 +512,13 @@
                 }
             }
         });
+        if (selected !== 'USD' && !state.rates) {
+            document.documentElement.classList.add('currency-loading');
+        }
         refreshPrices();
-        refreshRates(false);
+        refreshRates(false).then(function () {
+            document.documentElement.classList.remove('currency-loading');
+        });
     }
 
     var api = {

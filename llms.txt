@@ -36,3 +36,8 @@ Free sign-in required: Team Admin, Workflow Automation, Mini CRM, Email & Outrea
 - AI Tools for Freelancers: Proposals, Invoices and Client Notes: https://jevexaai.com/blog/ai-tools-for-freelancers
 - AI Tools for Online Sellers: Product Copy, Social Drafts and Sales Data: https://jevexaai.com/blog/ai-tools-for-online-sellers
 - AI Tools for Students: Study Help, Notes and Document Work: https://jevexaai.com/blog/ai-tools-for-students
+## Global-first facts
+- Pricing is shown in clean USD by default ($5/$15/$29/$49 per month); the pricing-page currency selector shows exact fixed catalog prices in 48 currencies (display = charge; KWD is display-only and charged in USD).
+- Supports 8 languages including English, Spanish, Urdu and Arabic (English, Roman Urdu, Urdu, Hindi, Arabic, Spanish, French, German, plus Auto).
+- Failed runs cost 0 credits. Refund: 7 days if under 10% of the monthly allowance was used.
+- Data Management normalizes international phone numbers to E.164 (+1, +44, +971, +92, +61 presets) and dates to ISO YYYY-MM-DD (MM/DD/YYYY and DD/MM/YYYY presets available).

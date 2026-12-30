@@ -199,6 +199,16 @@
         var code = selected;
         if (code === 'USD' || !hasChargeElements()) return Promise.resolve(null);
         var entry = quoteCache[code];
+        if (!entry) {
+            // Cached declaration (15 min): repeat visits and currency
+            // switches render the exact fixed price instantly, with
+            // no loading flash. Checkout still re-declares live.
+            try {
+                var cached = JSON.parse(window.sessionStorage.getItem('jevexaChargeQuote_' + code) || 'null');
+                if (cached && cached.charges && Date.now() - cached.at < 900000)
+                    entry = quoteCache[code] = { status: 'ready', charges: cached.charges, at: cached.at };
+            } catch (e) {}
+        }
         if (entry && entry.status === 'ready' && Date.now() - entry.at < 300000)
             return Promise.resolve(entry.charges);
         if (entry && entry.status === 'fallback' && Date.now() - entry.at < 60000)
@@ -217,6 +227,8 @@
                 if (r.ok && r.d && r.d.ok === true && r.d.charges
                     && String(r.d.selectedCurrency || code).toUpperCase() === code) {
                     quoteCache[code] = { status: 'ready', charges: r.d.charges, at: Date.now() };
+                    try { window.sessionStorage.setItem('jevexaChargeQuote_' + code,
+                        JSON.stringify({ at: Date.now(), charges: r.d.charges })); } catch (e) {}
                 } else {
                     // Declaration unavailable: keep USD headlines (never
                     // an estimate presented as the price); checkout
@@ -265,7 +277,7 @@
         }
         if (hasChargeElements() && quoteState() !== 'fallback'
             && selected !== 'KWD' && !chargeFor('lite', 'monthly')) {
-            return 'Confirming exact ' + selected + ' plan charges… showing USD list prices until confirmed.';
+            return 'Confirming exact ' + selected + ' plan charges\u2026';
         }
         if (state.loading && !state.rates) {
             return 'Loading daily exchange rates… showing USD prices until rates load. Charged in USD.';
@@ -307,7 +319,10 @@
                 var declared = chargeFor(planKey, cycle);
                 if (exact) price = formatMinor(exact.chargeAmountMinor, exact.chargeCurrency);
                 else if (declared && declared.estimateOnly) price = formatUSDPrice(usd);
-                else price = formatAmount(usd, 'USD', { trimZeroCents: true });
+                else if (quoteState() === 'fallback') price = formatAmount(usd, 'USD', { trimZeroCents: true });
+                // Neutral skeleton while declaring: never flash a
+                // USD/estimate headline that differs from the charge.
+                else price = '\u2026';
             } else if (el.hasAttribute('data-boost') && selected !== 'USD' && hasRate(selected)) {
                 price = formatUSDPrice(usd) + ' est.';
             } else {

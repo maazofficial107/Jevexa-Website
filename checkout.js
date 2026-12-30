@@ -234,7 +234,9 @@
                 // (KWD / Boost / non-catalog charge in USD).
                 if (!chargeKey.startsWith('boost_') && selectedCurrency() !== 'USD'
                     && !(charge && charge.estimateOnly))
-                    return '$' + usd.toFixed(2).replace(/\.00$/, '') + suffix;
+                    // Neutral skeleton until declared — no USD/estimate
+                    // flash differing from the fixed catalog charge.
+                    return '\u2026';
                 return displayPrice(usd, suffix);
             };
             const estimateText = usd => {
@@ -791,7 +793,7 @@
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
                             show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r139-20261230');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r140-20261231');
                             turnstileToken = await mod.requestTurnstileToken('auth');
                             show('Creating your secure guest checkout…');
                         }

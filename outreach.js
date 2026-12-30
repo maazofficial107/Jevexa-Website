@@ -733,7 +733,7 @@
 
             updateSequenceStatusPill('Draft');
             switchStep(1);
-            const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || data.tier || 'Jevexa Core') || 'Jevexa Core';
+            const engineLabel = window.JEVEXA_SANITIZE_ENGINE_NAME?.(usage?.tier || data.tier || 'Jevexa Fast') || 'Jevexa Fast';
             const costText = outreachCharged !== null && outreachRemaining !== undefined
                 ? ` (${engineLabel}   Used credit: ${outreachCharged}   Remaining credit: ${outreachRemaining})`
                 : (outreachCharged ? ` (${engineLabel}   Used credit: ${outreachCharged})` : '');

@@ -270,11 +270,11 @@ descriptions together.
   15,000 credits — the wallet is shared — so the seat number is a
   collaboration cap, not a COGS multiplier; the risk is 250 seats burning
   one wallet faster and generating support/usage breadth, not 250× cost.
-- Full burn: 15,000cr at Jevexa Ultra 8.0× = **1,875,000 tokens**
-  (15,000 ÷ 8 × 1,000); at Core 1.0× the same wallet is 15,000,000 tokens.
+- Full burn: 15,000cr at Jevexa Expert 8.0× = **1,875,000 tokens**
+  (15,000 ÷ 8 × 1,000); at Fast 1.0× the same wallet is 15,000,000 tokens.
   Which engine a heavy user picks swings token volume 8× for identical
   revenue — the multiplier is the margin protection, provided the 8×
-  engine's provider cost/token is < 8× Core's.
+  engine's provider cost/token is < 8× Fast's.
 - COGS budget (direct provider cost only, before Polar fees/hosting/support):
 
 | Plan | 60% gross margin → COGS ≤ | 40% gross margin → COGS ≤ | Annual-equiv 60% / 40% |

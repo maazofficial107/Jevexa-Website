@@ -407,14 +407,14 @@
     const tierOrder = ['lite', 'pro', 'max', 'ultra'];
     const thinkingOrder = ['instant', 'low', 'medium', 'high', 'maximum'];
     // Approved reasoning unlocking: Guest/Free Instant+Low, Lite +Medium,
-    // Pro/Max +High, Ultra +Maximum (matches server gate exactly).
+    // Pro/Max +High, Ultra +Extended (matches server gate exactly).
     const thinkingMaximumByPlan = { free: 'low', starter: 'medium', lite: 'medium', pro: 'high', business: 'high', max: 'high', ultra: 'maximum' };
     const activeThinkingCeilings = window.JEVEXA_CREDIT_POLICY?.thinkingCeilings || thinkingMaximumByPlan;
     const thinkingRequiredPlan = { medium: 'Lite', high: 'Pro', maximum: 'Ultra' };
     // r98 (M8): one shared required-plan truth for locked rows. Engine
     // Pro unlocks on Lite+, Max on Pro+, Ultra on Max+ (the old inline
     // maps told users to buy Max/Ultra — one plan too high). Reasoning
-    // Medium=Lite+, High=Pro+, Maximum=Ultra was already correct.
+    // Medium=Lite+, High=Pro+, Extended=Ultra was already correct.
     const engineRequiredPlan = { pro: 'Lite', max: 'Pro', ultra: 'Max' };
     function requiredPlanFor(kind, value) {
         return kind === 'thinking'
@@ -485,22 +485,18 @@
 
     function getActiveEngineLabel(tier = currentTier) {
         const labels = {
-            lite: 'Jevexa Core',
-            pro: 'Jevexa Pro',
-            max: 'Jevexa Max',
-            ultra: 'Jevexa Ultra'
+            lite: 'Jevexa Fast',
+            pro: 'Jevexa Smart',
+            max: 'Jevexa Deep',
+            ultra: 'Jevexa Expert'
         };
-        return labels[(tier || 'lite').toLowerCase()] || 'Jevexa Core';
+        return labels[(tier || 'lite').toLowerCase()] || 'Jevexa Fast';
     }
 
     function getPublicResponseBrandLabel(tier = currentTier) {
-        const labels = {
-            lite: 'Jevexa Core',
-            pro: 'Jevexa Pro',
-            max: 'Jevexa Max',
-            ultra: 'Jevexa Ultra'
-        };
-        return labels[(tier || 'lite').toLowerCase()] || 'Jevexa Core';
+        // Single label map (getActiveEngineLabel); r148 names Fast/Smart/
+        // Deep/Expert, internal tier keys unchanged.
+        return getActiveEngineLabel(tier);
     }
 
     const ENGINE_MULTIPLIERS = { lite: '1.0x', pro: '2.5x', max: '5.0x', ultra: '8.0x' };
@@ -999,7 +995,7 @@
         control.trigger.setAttribute('aria-label', `${control.label}: ${selected?.dataset.label || 'Choose'}`);
         if (name === 'tier') {
             const topLabel = document.querySelector('.chat-model-top-label');
-            if (topLabel) topLabel.textContent = 'Jevexa ' + (selected?.dataset.label || 'Core 1.0x');
+            if (topLabel) topLabel.textContent = 'Jevexa ' + (selected?.dataset.label || 'Fast 1.0x');
         }
     }
 
@@ -3418,7 +3414,7 @@
         setChk('chatHighContrastToggle', chatCustomSettings.highContrast);
 
         const aboutEngine = document.getElementById('chatAboutActiveEngine');
-        // r132: About shows the multiplier like the header (Core 1.0x).
+        // r132: About shows the multiplier like the header (Fast 1.0x).
         if (aboutEngine) aboutEngine.textContent = getEngineLabelWithMultiplier(currentTier);
         updateMirrorBanner();
         updateInstructionCounters();
@@ -7917,7 +7913,7 @@
                     ? `Guest preview (0 credits) · ${rem} free ${rem === 1 ? 'try' : 'tries'} left`
                     : 'Last free guest try used · Sign in to continue';
                 const botMeta = {
-                    tier: 'lite', modelName: 'Jevexa Core', creditsUsed: 0, note: guestNote,
+                    tier: 'lite', modelName: 'Jevexa Fast', creditsUsed: 0, note: guestNote,
                     ...(typeof payload?.thinkingLevel === 'string' && payload.thinkingLevel
                         ? { thinkingLevel: payload.thinkingLevel } : {}),
                     ...(typeof payload?.notice === 'string' && payload.notice.trim()
@@ -8852,7 +8848,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r148-20261231'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r149-20261231'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -9422,10 +9418,10 @@
         if (thinkingMenu && tierMenu && tierWrap) {
             const tDesc = (text) => window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(text) : text;
             const engineDesc = {
-                lite: tDesc('Everyday fast replies'),
-                pro: tDesc('Stronger quality for analysis and writing'),
-                max: tDesc('Complex professional work'),
-                ultra: tDesc('Flagship maximum depth')
+                lite: tDesc('Fastest everyday answers'),
+                pro: tDesc('Smarter balanced quality'),
+                max: tDesc('Deeper analysis & code'),
+                ultra: tDesc('Strongest expert-level reasoning')
             };
             // r98 (M8): menu plan labels derive from the shared
             // required-plan maps so labels and upgrade modal can never
@@ -9468,7 +9464,7 @@
                 topBtn.setAttribute('aria-haspopup', 'listbox');
                 topBtn.setAttribute('aria-controls', 'chatTierOptions');
                 topBtn.setAttribute('aria-expanded', 'false');
-                topBtn.innerHTML = '<span class="chat-model-top-label">Jevexa Core 1.0x</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+                topBtn.innerHTML = '<span class="chat-model-top-label">Jevexa Fast 1.0x</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
                 topBtn.addEventListener('click', (event) => {
                     event.stopPropagation();
                     if (selectorControls.tier.menu.hidden) openSelector('tier', true, topBtn);

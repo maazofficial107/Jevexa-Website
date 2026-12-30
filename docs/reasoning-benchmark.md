@@ -1,4 +1,4 @@
-# Reasoning benchmark (Instant / Low / Medium / High / Maximum)
+# Reasoning benchmark (Instant / Low / Medium / High / Extended)
 
 Identical questions for every level. Live runs require funded provider
 accounts (owner top-ups planned next month; no spend authorized yet), so

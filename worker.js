@@ -16075,7 +16075,8 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=",
     "sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=", "sha256-nm+V30WJEhs6xzUcT9CT60Q3iCHgY+vqllk3+kwFClI=",
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
-    "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=" // pricing.html inline hydration r136
+    "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=", // pricing.html inline hydration r136
+    "sha256-EyQLsJBHb4+0P8ce/HxDOIacgtD/x/RTmHJnaR78s1c=" // admin.html inline MFA module r145 (matches _headers)
   ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
@@ -16993,7 +16994,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r144-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r145-20261231"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

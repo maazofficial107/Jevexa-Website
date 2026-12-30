@@ -14,6 +14,10 @@
     };
     const input = document.getElementById('chatInput');
     const sendButton = document.getElementById('chatSend');
+    // r125: inline SVG send/stop icons (icon-font glyph was invisible
+    // under layered CSS, leaving a blank white circle while generating).
+    const SEND_ICON_SVG = '<svg class="jv-composer-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>';
+    const STOP_ICON_SVG = '<svg class="jv-composer-icon jv-stop-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true" focusable="false"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
     const messages = document.getElementById('chatMessages');
     const status = document.getElementById('chatCreditStatus');
     const upgradeLink = document.getElementById('chatCreditUpgrade');
@@ -138,7 +142,7 @@
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
         const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
         if (cached) return cached;
-        setStatus('Verifying security check…');
+        // r125: verifying shows once (live pill + notice); footer stays clean.
         showTurnstileVerifying();
         if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
             let timer = null;
@@ -252,9 +256,7 @@
     function syncImagePickerUI() {
         const flagOn = imageGenerationFlagOn();
         const anyEligible = imagePlanEligible('standard');
-        const sub = flagOn
-            ? 'Standard 12 credits Lite+ · Quality 45 Pro+'
-            : 'Standard 12 credits Lite+ · Quality 45 Pro+ · coming soon';
+        const sub = 'Standard 12 credits · Lite+ | Quality 45 · Pro+';
         document.querySelectorAll('#chatCreateImageRow, #chatCreateImage').forEach(row => {
             const locked = !flagOn || !anyEligible;
             row.classList.toggle('is-locked', locked);
@@ -262,6 +264,12 @@
             row.disabled = sending;
             const subEl = row.querySelector('.chat-create-image-sub');
             if (subEl) subEl.textContent = sub;
+            const pillEl = row.querySelector('.chat-create-image-pill');
+            if (pillEl) {
+                // r125 Design 2: one status pill only, never lock + pill.
+                pillEl.textContent = !flagOn ? 'Coming soon' : (!anyEligible ? 'Lite+' : '');
+                pillEl.hidden = flagOn && anyEligible;
+            }
             const lockEl = row.querySelector('.chat-create-image-lock');
             if (lockEl) lockEl.hidden = !locked;
         });
@@ -417,40 +425,22 @@
         return labels[(tier || 'lite').toLowerCase()] || 'Jevexa Core';
     }
 
+    const ENGINE_MULTIPLIERS = { lite: '1.0x', pro: '2.5x', max: '5.0x', ultra: '8.0x' };
+    function getEngineLabelWithMultiplier(tier = currentTier) {
+        const key = (tier || 'lite').toLowerCase();
+        return getPublicResponseBrandLabel(key) + ' ' + (ENGINE_MULTIPLIERS[key] || '1.0x');
+    }
+
     function updateComposerCreditEstimate() {
+        // r125 (owner 03:30 PKT): the decimal draft-estimate footer line
+        // is removed entirely — no changing numbers, no layout jitter.
+        // The stable mistake disclaimer under the composer is the footer.
+        // Flat-charge disclosure stays where the charge is chosen: the
+        // + menu (+2 search, image 12/45) and the image mode bar price.
+        // Kept as a no-op so every existing caller stays safe; if a stale
+        // cached page still has the element, clear it.
         const el = document.getElementById('chatCreditEstimate');
-        if (!el) return;
-        const draft = input?.value || '';
-        const imageIntent = imageMode || Boolean(pendingImageRequest)
-            || (draft.trim() && typeof detectClientImageIntent === 'function' && detectClientImageIntent(draft, pendingAttachments));
-        if (imageIntent) {
-            // Flat image price pre-send: never a token estimate/range.
-            el.textContent = imagePriceLabel()
-                + (imageGenerationFlagOn() ? '' : ' · coming soon — no credits used');
-            el.title = 'Flat price per generated image. Failed image generation charges 0 credits.';
-            return;
-        }
-        const policy = window.JEVEXA_CREDIT_POLICY;
-        if (!policy) return;
-        let estimate;
-        try {
-            estimate = policy.calculateUsageCredits({
-                tier: currentTier, inputText: input?.value || '', attachments: pendingAttachments
-            });
-        } catch (_) {
-            el.textContent = 'Credit estimate unavailable';
-            return;
-        }
-        const range = policy.generationRange?.({
-            tier: currentTier, thinkingLevel: currentThinkingLevel,
-            inputTokens: (estimate.totalTokens || 0) + 1600, attachments: pendingAttachments,
-            webSearch: webSearchEnabled
-        });
-        el.textContent = estimate.modelMultiplier.toFixed(1) + 'x · Draft estimate ~' + estimate.credits +
-            (estimate.credits === 1 ? ' credit' : ' credits') + ' input only' +
-            (range ? ' · full reply est. ' + range.low + '–' + range.high + ' credits' : '') +
-            (webSearchEnabled ? ' · +2 credits per search query (a reply may run several)' : '');
-        el.title = 'Estimate includes a system/context allowance. Input estimate only. Full-reply range is an estimate, not a fixed price or cap; actual usage includes the reply, context and reasoning. A temporary credit hold may be higher and the unused part is released.';
+        if (el) { el.textContent = ''; el.hidden = true; }
     }
 
     function getCachedRemainingCredits() {
@@ -461,27 +451,15 @@
     const GUEST_CHAT_MAX_TRIES = 3;
 
     const GUEST_CHAT_WINDOW_MS = 24 * 60 * 60 * 1000;
-    function formatMinimalStatus({ tier = currentTier, webSearch = webSearchEnabled, used = null, remaining = undefined } = {}) {
+    function formatMinimalStatus({ tier = currentTier, webSearch = webSearchEnabled } = {}) {
+        // r125 v3: remaining credits live once in the header (minimal
+        // "⚡ 11,810"), used credits once under each reply. The footer
+        // status stays a short transient line only — no duplication.
         const engine = getActiveEngineLabel(tier);
-        if (!activeAuthUserId && !Number.isFinite(remaining)) {
+        if (!activeAuthUserId) {
             return engine + '   ' + Math.max(0, GUEST_CHAT_MAX_TRIES - getGuestChatTriesUsed()) + ' guest tries left';
         }
-        const rem = Number.isFinite(remaining) ? remaining : getCachedRemainingCredits();
-        const effectiveUsed = Number.isFinite(used) && used >= 0
-            ? used
-            : (lastTurnCreditUsage && Number.isFinite(lastTurnCreditUsage.used) && Number.isFinite(rem) && lastTurnCreditUsage.remaining === rem
-                ? lastTurnCreditUsage.used
-                : null);
         const enginePrefix = (webSearch && isWebSearchAllowed()) ? `${engine} (Web Search)` : engine;
-        if (Number.isFinite(effectiveUsed) && effectiveUsed >= 0 && Number.isFinite(rem)) {
-            return `${enginePrefix}   Used credit: ${effectiveUsed}   Remaining credit: ${rem.toLocaleString()}`;
-        }
-        if (Number.isFinite(rem)) {
-            return `${enginePrefix}   Remaining credit: ${rem.toLocaleString()}`;
-        }
-        if (!activeAuthUserId) {
-            return `${enginePrefix}   Guest preview`;
-        }
         return `${enginePrefix}   Ready`;
     }
 
@@ -536,14 +514,14 @@
             }
             const subEl = btn.querySelector('.chat-web-search-sub');
             if (subEl) {
-                subEl.textContent = !allowed
-                    ? 'Pro 15/day · Max 50/day · Ultra 150/day · +2 credits per search query'
-                    : '+2 credits per search query (a reply may run several)';
+                subEl.innerHTML = !allowed
+                    ? 'Current info from the web · +2 credits per search query<small class="chat-plus-sub-line">Pro 15/day · Max 50/day · Ultra 150/day</small>'
+                    : 'Current info from the web · +2 credits per search query (a reply may run several)';
             }
             const pillEl = btn.querySelector('.chat-web-search-pill');
             if (pillEl) {
                 if (!allowed) {
-                    pillEl.innerHTML = '<i class="fas fa-lock" aria-hidden="true"></i>';
+                    pillEl.innerHTML = '<svg class="jv-composer-icon jv-composer-icon-sm" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Pro+';
                     pillEl.className = 'chat-web-search-pill is-lock';
                     pillEl.hidden = false;
                 } else if (webSearchEnabled) {
@@ -4844,20 +4822,28 @@
         }
     }
 
+    function syncHeaderCredits() {
+        const badge = document.getElementById('chatWorkspaceCredits');
+        if (!badge) return;
+        let signedIn = false;
+        try { signedIn = Boolean(activeAuthUserId); } catch (_) { signedIn = false; }
+        // Guest: no fake balance — guest tries are shown in the sign-in row.
+        badge.hidden = !signedIn;
+        if (!signedIn) return;
+        const bal = getCachedRemainingCredits();
+        const val = badge.querySelector('.workspace-credits-val');
+        if (Number.isFinite(bal)) {
+            const display = window.JEVEXA_FORMAT_CREDITS ? window.JEVEXA_FORMAT_CREDITS(bal) : String(Math.round(bal));
+            if (val) val.textContent = display;
+            badge.setAttribute('aria-label', display + ' credits remaining');
+            badge.title = display + ' credits remaining';
+        }
+    }
     function setStatus(message, showUpgrade = false) {
         if (!status) return;
-        const turnMatch = typeof message === 'string' && message.match(/^(.+?)\s+(?:•\s*)?Used credit:\s*([\d,]+(?:\.\d+)?)\s+(?:·\s*)?Remaining credit:\s*([\d,]+(?:\.\d+)?)$/i);
-        const remOnlyMatch = !turnMatch && typeof message === 'string' && message.match(/^(.+?)\s+(?:•\s*)?Remaining credit:\s*([\d,]+(?:\.\d+)?)$/i);
-        if (turnMatch) {
-            const [, prefixPart, usedVal, remainingVal] = turnMatch;
-            status.innerHTML = `<span class="chat-status-tier">${escapeMarkdownHtml(prefixPart.trim())}</span> <span class="chat-status-stat">Used credit: <strong class="chat-credit-used-val">${escapeMarkdownHtml(usedVal)}</strong></span> <span class="chat-status-stat">Remaining credit: <strong class="chat-credit-rem-val">${escapeMarkdownHtml(remainingVal)}</strong></span>`;
-        } else if (remOnlyMatch) {
-            const [, prefixPart, remainingVal] = remOnlyMatch;
-            status.innerHTML = `<span class="chat-status-tier">${escapeMarkdownHtml(prefixPart.trim())}</span> <span class="chat-status-stat">Remaining credit: <strong class="chat-credit-rem-val">${escapeMarkdownHtml(remainingVal)}</strong></span>`;
-        } else {
-            status.textContent = message;
-        }
+        status.textContent = message;
         if (upgradeLink) upgradeLink.hidden = !showUpgrade;
+        syncHeaderCredits();
         updateComposerCreditEstimate();
     }
 
@@ -5578,7 +5564,7 @@
             // Instant is the default fast path; naming it on every reply is
             // clutter. Show reasoning only when Low+ actually ran.
             const showDepth = depth && canonicalThinkingPref(meta.thinkingLevel) !== 'instant';
-            route.textContent = [getPublicResponseBrandLabel(meta.tier), showDepth && 'Reasoning ' + depth.dataset.label]
+            route.textContent = [getEngineLabelWithMultiplier(meta.tier), showDepth && 'Reasoning ' + depth.dataset.label]
                 .filter(Boolean).join(' · ');
             content.append(route);
         }
@@ -5652,14 +5638,32 @@
             content.appendChild(verifyEl);
         }
         if (sourcesEl) content.appendChild(sourcesEl);
-        // Per-message credit receipt pills are intentionally NOT rendered inside assistant
-        // message bubbles. All credit usage is shown exclusively on the bottom status bar
-        // (#chatCreditStatus) in the order: Jevexa Core → Used credit → Remaining credit.
-        // We store the values as data-* attributes on the content element for test introspection.
+        // r125 v3: used credits render as tiny muted metadata under the
+        // reply; remaining credits live once in the header. Exact values
+        // are also stored as data-* attributes for test introspection.
         if (used !== null && used >= 0) {
             content.dataset.usedCredits = String(used);
             if (remaining !== null && remaining >= 0) {
                 content.dataset.remainingCredits = String(remaining);
+            }
+            // r125 v3: tiny muted exact-charge metadata under the reply.
+            // Exact backend/settlement amount only (rounded for display);
+            // replaces the route label so engine/reasoning are not
+            // duplicated in every message. Failed/guest runs: 0 honest.
+            // Exact settlement value as charged (decimals kept, e.g.
+            // 0.1); never rounded up into a different charge.
+            const exactUsed = String(Number(used.toFixed(4)));
+            const usedLabel = exactUsed + (used === 1 ? ' credit used' : ' credits used');
+            let usedEl = content.querySelector('.chat-used-credits');
+            if (!usedEl) {
+                usedEl = document.createElement('small');
+                usedEl.className = 'chat-used-credits';
+                content.append(usedEl);
+            }
+            usedEl.textContent = usedLabel;
+            if (remaining !== null && remaining >= 0 && !meta._fromHistory) {
+                window.JEVEXA_UPDATE_CREDIT_BALANCE?.(remaining);
+                syncHeaderCredits();
             }
         }
     }
@@ -6549,39 +6553,47 @@
             sendButton.classList.remove('chat-stop-btn');
             sendButton.setAttribute('aria-label', 'Send message');
             sendButton.title = 'Send message';
-            sendButton.innerHTML = '<i class="fas fa-paper-plane" aria-hidden="true"></i>';
+            sendButton.innerHTML = SEND_ICON_SVG;
         }
         if (input) input.disabled = false;
         if (attachButton) attachButton.disabled = false;
     }
     window.abortChatRequest = abortInFlightChatRequest;
 
+    // r125 send-phase state machine: exactly one honest phase at a time.
+    // verifying (Turnstile token not yet acquired) -> thinking (request
+    // dispatched) -> generating (server acknowledged). No timer may claim
+    // "Generating" before dispatch — that was the screenshot defect where
+    // "Generating response..." and "Verifying security check..." showed
+    // together.
+    function setLiveStatusText(text, icon) {
+        const textEl = document.getElementById('liveChatStatusText');
+        const iconEl = document.getElementById('liveChatIcon');
+        if (textEl) textEl.textContent = text;
+        if (iconEl && icon) iconEl.className = 'fas ' + icon;
+    }
     function showTyping(options = {}) {
         if (!messages) return;
         removeTyping();
-
+        const phase = options?.phase === 'verifying' ? 'verifying' : 'thinking';
+        const isSearchingWeb = Boolean(webSearchEnabled && isWebSearchAllowed());
+        const initial = phase === 'verifying'
+            ? { text: 'Verifying security check…', icon: 'fa-shield-halved' }
+            : isSearchingWeb
+                ? { text: 'Searching the web...', icon: 'fa-globe' }
+                : { text: 'Thinking...', icon: 'fa-brain' };
         const typing = document.createElement('div');
         typing.className = 'message bot live-typing-msg';
         typing.id = 'typingMsg';
         typing.setAttribute('role', 'status');
         typing.setAttribute('aria-live', 'polite');
-        const isSearchingWeb = Boolean(webSearchEnabled && isWebSearchAllowed());
-        const liveStates = isSearchingWeb
-            ? [
-                { text: 'Searching the web...', icon: 'fa-globe' },
-                { text: 'Synthesizing live results...', icon: 'fa-wand-magic-sparkles' }
-            ]
-            : [
-                { text: 'Thinking...', icon: 'fa-brain' },
-                { text: 'Generating response...', icon: 'fa-wand-magic-sparkles' }
-            ];
-
+        typing.dataset.phase = phase;
         typing.innerHTML = `
             <div class="msg-avatar"><i class="fas fa-wand-magic-sparkles"></i></div>
             <div class="msg-content live-status-bubble">
                 <div class="live-status-indicator">
-                    <div class="live-status-icon-wrap"><i class="fas ${liveStates[0].icon}" id="liveChatIcon"></i></div>
-                    <span class="live-status-text" id="liveChatStatusText">${liveStates[0].text}</span>
+                    <div class="live-status-icon-wrap"><i class="fas ${initial.icon}" id="liveChatIcon"></i></div>
+                    <span class="live-status-text" id="liveChatStatusText">${initial.text}</span>
                     <div class="live-status-dots" aria-hidden="true">
                         <span class="live-dot"></span>
                         <span class="live-dot"></span>
@@ -6592,33 +6604,7 @@
         `;
         messages.appendChild(typing);
         if (!options?.skipScroll) scrollChatToBottom(false);
-
         clearTypingTimers();
-
-        function setPhase(idx) {
-            const textEl = document.getElementById('liveChatStatusText');
-            const iconEl = document.getElementById('liveChatIcon');
-            if (textEl && iconEl && liveStates[idx]) {
-                textEl.classList.add('fade-out');
-                const fadeTimer = setTimeout(() => {
-                    const liveText = document.getElementById('liveChatStatusText');
-                    const liveIcon = document.getElementById('liveChatIcon');
-                    if (!liveText || !liveIcon) return;
-                    liveText.textContent = liveStates[idx].text;
-                    liveIcon.className = `fas ${liveStates[idx].icon}`;
-                    liveText.classList.remove('fade-out');
-                    liveText.classList.add('fade-in');
-                }, 140);
-                typingPhaseTimeouts.push(fadeTimer);
-            }
-        }
-
-        // Phase 1 is immediately visible: "Thinking..."
-        // Phase 2: Transition smoothly to "Generating response..." before first token arrives
-        const t1 = setTimeout(() => {
-            setPhase(1);
-        }, 1200);
-        typingPhaseTimeouts.push(t1);
     }
 
     function removeTyping() {
@@ -7158,7 +7144,7 @@
             sendButton.classList.add('chat-stop-btn');
             sendButton.setAttribute('aria-label', 'Stop generation');
             sendButton.title = 'Stop generation';
-            sendButton.innerHTML = '<i class="fas fa-square" aria-hidden="true"></i>';
+            sendButton.innerHTML = STOP_ICON_SVG;
         }
         // Keep focus and allow drafting while the submission lock guards Enter.
         if (attachButton) attachButton.disabled = true;
@@ -7196,6 +7182,15 @@
         requestAnimationFrame(() => { timing.frameMs = elapsed(); });
         const showDispatch = () => {
             clearTurnstileNotice();
+            // r125: token acquired + request dispatching — verifying phase
+            // ends everywhere at once (pill, notice, footer status).
+            const typingEl = document.getElementById('typingMsg');
+            if (typingEl?.dataset.phase === 'verifying') {
+                typingEl.dataset.phase = 'thinking';
+                setLiveStatusText(webSearchEnabled && isWebSearchAllowed() ? 'Searching the web...' : 'Thinking...',
+                    webSearchEnabled && isWebSearchAllowed() ? 'fa-globe' : 'fa-brain');
+            }
+            setStatus(formatMinimalStatus({ tier: selectedTier, webSearch: Boolean(isWebSearchAllowed() && webSearchEnabled) }));
             logPhase('fetchStart');
             timing.dispatchMs = timing.fetchStart;
         };
@@ -7203,6 +7198,10 @@
             if (conversation[userMsgIndex]?.meta?.clientId !== requestId) return;
             logPhase('firstByte');
             timing.headersMs = timing.firstByte - timing.dispatchMs;
+            // Server acknowledged: only now may the pill say Generating.
+            const typingEl = document.getElementById('typingMsg');
+            if (typingEl) typingEl.dataset.phase = 'generating';
+            setLiveStatusText('Generating response...', 'fa-wand-magic-sparkles');
             setUserMessageSendStatus(userMsgIndex, 'sent');
         };
         const reportTiming = server => {
@@ -7217,7 +7216,7 @@
         if (isLikelyImagePrompt) {
             showImageProgressCard(displayText, imageRequestAspect);
         } else {
-            showTyping({ skipScroll: true });
+            showTyping({ skipScroll: true, phase: window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true ? 'verifying' : 'thinking' });
         }
         // Coalesce scroll-to-bottom into the next paint frame to avoid forced sync reflow before fetch dispatch
         if (typeof requestAnimationFrame === 'function') {
@@ -7274,7 +7273,7 @@
                 sendButton.classList.remove('chat-stop-btn');
                 sendButton.setAttribute('aria-label', 'Send message');
                 sendButton.title = 'Send message';
-                sendButton.innerHTML = '<i class="fas fa-paper-plane" aria-hidden="true"></i>';
+                sendButton.innerHTML = SEND_ICON_SVG;
             }
             if (input) {
                 input.disabled = false;
@@ -8168,7 +8167,7 @@
                         sendButton.classList.remove('chat-stop-btn');
                         sendButton.setAttribute('aria-label', 'Send message');
                         sendButton.title = 'Send message';
-                        sendButton.innerHTML = '<i class="fas fa-paper-plane" aria-hidden="true"></i>';
+                        sendButton.innerHTML = SEND_ICON_SVG;
                     }
                     if (input) input.disabled = false;
                     if (attachButton) attachButton.disabled = false;
@@ -8477,7 +8476,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r124-20261230'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r125-20261230'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -8967,17 +8966,55 @@
             document.body.classList.add('jv-chat-ready');
             return;
         }
-        const addLabel = (btn, text) => {
-            if (!btn || btn.querySelector('.chat-plus-label')) return;
-            const span = document.createElement('span');
-            span.className = 'chat-plus-label';
-            span.textContent = text;
-            btn.appendChild(span);
+        // r125 Design 2 (owner-approved): every + menu row shares one
+        // structure — tinted 42px icon tile, title, muted subtitle,
+        // right-side status. Relocated composer buttons keep their ids,
+        // handlers and state; only their inner layout is rebuilt.
+        const buildPlusRow = (btn, { tile, title, subtitle, statusHtml = '' }) => {
+            if (!btn || btn.classList.contains('chat-plus-row')) return;
+            btn.classList.add('chat-plus-row');
+            const icon = btn.querySelector(':scope > svg, :scope > i');
+            const tileEl = document.createElement('span');
+            tileEl.className = 'chat-plus-tile ' + tile;
+            tileEl.setAttribute('aria-hidden', 'true');
+            if (icon) tileEl.appendChild(icon);
+            const main = document.createElement('span');
+            main.className = 'chat-plus-main';
+            const titleEl = document.createElement('span');
+            titleEl.className = 'chat-plus-title';
+            titleEl.textContent = title;
+            const subEl = document.createElement('small');
+            subEl.className = 'chat-plus-sub';
+            subEl.textContent = subtitle;
+            main.append(titleEl, subEl);
+            btn.replaceChildren(tileEl, main);
+            if (statusHtml) {
+                const statusEl = document.createElement('span');
+                statusEl.className = 'chat-plus-status';
+                statusEl.setAttribute('aria-hidden', 'true');
+                statusEl.innerHTML = statusHtml;
+                btn.appendChild(statusEl);
+            }
         };
         const webBtn = document.getElementById('chatWebSearchBtn');
         const toolBtn = document.getElementById('chatToolButton');
-        addLabel(attachButton, 'Attach file');
-        addLabel(toolBtn, 'Tools');
+        buildPlusRow(attachButton, { tile: 'is-blue', title: 'Attach file', subtitle: 'Add a document to your message' });
+        if (webBtn && !webBtn.classList.contains('chat-plus-row')) {
+            webBtn.classList.add('chat-plus-row');
+            const icon = webBtn.querySelector(':scope > svg');
+            const tileEl = document.createElement('span');
+            tileEl.className = 'chat-plus-tile is-teal';
+            tileEl.setAttribute('aria-hidden', 'true');
+            if (icon) tileEl.appendChild(icon);
+            webBtn.prepend(tileEl);
+            const main = webBtn.querySelector('.chat-web-search-main');
+            if (main) main.classList.add('chat-plus-main');
+            const label = webBtn.querySelector('.chat-web-search-label');
+            if (label) label.classList.add('chat-plus-title');
+            const sub = webBtn.querySelector('.chat-web-search-sub');
+            if (sub) sub.classList.add('chat-plus-sub');
+        }
+        buildPlusRow(toolBtn, { tile: 'is-amber', title: 'Tools', subtitle: 'Open all 10 AI tools', statusHtml: '<span class="chat-plus-chevron">›</span>' });
         if (attachButton) plusMenu.appendChild(attachButton);
         if (webBtn) plusMenu.appendChild(webBtn);
         if (toolBtn) plusMenu.appendChild(toolBtn);

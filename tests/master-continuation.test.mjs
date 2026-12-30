@@ -175,7 +175,7 @@ test("quota mapping, quote fields, files endpoint and credits client wiring", as
 
 test("asset version r65 everywhere in source/tests; package check covers new modules; pricing truth", async () => {
   const buildSrc = await read("scripts/build-assets.mjs");
-  assert.ok(buildSrc.includes('ASSET_VERSION = "r143-20261231"'));
+  assert.ok(buildSrc.includes('ASSET_VERSION = "r144-20261231"'));
   const pkg = JSON.parse(await read("package.json"));
   assert.ok(pkg.scripts.check.includes("node --check provider-accounting.mjs"));
   assert.ok(pkg.scripts.check.includes("node --check chat-media.mjs"));

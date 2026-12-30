@@ -60,9 +60,10 @@
     // Currency Formatting Helper
     const CURRENCIES = {
         USD: { symbol: '$', code: 'USD', position: 'prefix' },
-        PKR: { symbol: 'Rs ', code: 'PKR', position: 'prefix' },
         EUR: { symbol: '€', code: 'EUR', position: 'prefix' },
-        GBP: { symbol: '£', code: 'GBP', position: 'prefix' }
+        GBP: { symbol: '£', code: 'GBP', position: 'prefix' },
+        AED: { symbol: 'د.إ ', code: 'AED', position: 'prefix' },
+        PKR: { symbol: 'Rs ', code: 'PKR', position: 'prefix' }
     };
 
     function formatCurrency(num, currCode = 'USD') {
@@ -2051,6 +2052,7 @@
             requestId,
             metrics: state.kpis || (PRESETS[presetKey] || PRESETS.saas_50k).baseMetrics,
             businessType: (PRESETS[presetKey] || PRESETS.saas_50k).businessType,
+            currency: state.activeCurrency,
             timeframe,
             datasetSummary: {
                 totalRows: state.cleanedRecords.length,

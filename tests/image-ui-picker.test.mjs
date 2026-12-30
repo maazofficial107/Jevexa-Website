@@ -30,16 +30,14 @@ test("Standard/Quality picker with locked states and aspect selector", () => {
   assert.match(credits, /showImageUpgrade\(q, btn\)/);
 });
 
-test("Pre-send estimate is the flat image price, never a token range", () => {
+test("Pre-send image price is flat in menu/mode bar, no estimate footer (r125)", () => {
   assert.match(credits, /imagePriceLabel\(\)/);
   assert.match(credits, /`\$\{opt\.label\} image · \$\{opt\.credits\} credits`/);
-  const estimate = credits.slice(
-    credits.indexOf("function updateComposerCreditEstimate()"),
-    credits.indexOf("function getCachedRemainingCredits()")
-  );
-  assert.match(estimate, /if \(imageIntent\) \{[\s\S]*?imagePriceLabel\(\)[\s\S]*?return;\s*\}/);
-  assert.ok(estimate.indexOf("imageIntent") < estimate.indexOf("generationRange"),
-    "flat image price must short-circuit before the token range");
+  // Owner removed the decimal draft-estimate footer entirely; the flat
+  // 12/45 price stays in the + menu row and the image mode bar.
+  assert.doesNotMatch(credits, /Draft estimate/);
+  assert.doesNotMatch(html, /id="chatCreditEstimate"/);
+  assert.ok(html.includes("Standard 12 credits · Lite+ | Quality 45 · Pro+"));
   assert.match(html, /id="chatImageModePrice"[^>]*>Standard image · 12 credits</);
 });
 

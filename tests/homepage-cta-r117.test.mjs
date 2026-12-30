@@ -74,6 +74,6 @@ test("r117 i18n: new hero labels translated in every locale, key parity kept", a
 });
 
 test("r117 asset version bumped so immutable cache cannot serve stale r116", async () => {
-  assert.match(await read("scripts/build-assets.mjs"), /ASSET_VERSION = "r124-20261230"/);
-  assert.match(await read("index.html"), /r124-20261230/);
+  assert.match(await read("scripts/build-assets.mjs"), /ASSET_VERSION = "r125-20261230"/);
+  assert.match(await read("index.html"), /r125-20261230/);
 });

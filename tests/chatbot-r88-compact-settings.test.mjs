@@ -88,15 +88,15 @@ test("r98k verification indicator: green only with sources, amber only when sear
 });
 
 test("r91 clean bar: plus left menu, reasoning+mic+send right only", () => {
-  const r91 = css.slice(css.indexOf("r91 clean typer bar"));
+  const r91 = css.slice(css.indexOf("r91 clean typer bar"), css.indexOf("r125 screenshot fix"));
   assert.ok(html.includes('id="chatPlusButton"'));
   assert.ok(html.includes('id="chatPlusMenu"'));
   assert.ok(html.indexOf('id="chatPlusButton"') < html.indexOf('id="chatInput"'));
   for (const id of ["chatAttachButton", "chatWebSearchBtn", "chatToolButton"]) {
     assert.ok(credits.includes(`plusMenu.appendChild(`), id);
   }
-  assert.ok(credits.includes("addLabel(attachButton, 'Attach file')"));
-  assert.ok(credits.includes("addLabel(toolBtn, 'Tools')"));
+  assert.ok(credits.includes("buildPlusRow(attachButton"));
+  assert.ok(credits.includes("buildPlusRow(toolBtn"));
   assert.ok(!credits.includes("engineRow.appendChild(tierWrap)")); // r93 engine moved to Instant menu
   assert.match(r91, /\.chat-plus-wrap\{order:1/);
   assert.match(r91, /\.chat-input-area\{order:2;flex:1 1 0;min-width:0/);
@@ -105,7 +105,7 @@ test("r91 clean bar: plus left menu, reasoning+mic+send right only", () => {
 });
 
 test("r91 multiline full width, controls bottom row, Enter/Shift+Enter", () => {
-  const r91 = css.slice(css.indexOf("r91 clean typer bar"));
+  const r91 = css.slice(css.indexOf("r91 clean typer bar"), css.indexOf("r125 screenshot fix"));
   assert.match(r91, /\.is-multiline \.chat-input-area\{order:1;flex:1 1 100%\}/);
   assert.match(r91, /\.is-multiline \.chat-plus-wrap\{order:2\}/);
   assert.match(r91, /\.is-multiline \.chat-tier-controls\{order:3\}/);
@@ -115,7 +115,7 @@ test("r91 multiline full width, controls bottom row, Enter/Shift+Enter", () => {
 });
 
 test("r91 selected rows neutral grey, settings toast only on change", () => {
-  const r91 = css.slice(css.indexOf("r91 selected model"));
+  const r91 = css.slice(css.indexOf("r91 selected model"), css.indexOf("r125 screenshot fix"));
   assert.match(r91, /aria-selected="true"\]\{background:rgba\(255,255,255,\.09\)!important/);
   assert.doesNotMatch(r91, /139,92,246|purple|#c4b5fd/i);
   assert.ok(credits.includes("settingsSnapshotOnOpen = JSON.stringify({ ownerId: historyUserId || null, settings: chatCustomSettings })"));

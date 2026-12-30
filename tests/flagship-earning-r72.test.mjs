@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r73: asset version bumped so immutable cache cannot serve stale r72', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r124-20261230"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r125-20261230"/);
 });
 
 test('r72: credit usage examples disclose system/context tokens honestly', () => {
@@ -15,7 +15,8 @@ test('r72: credit usage examples disclose system/context tokens honestly', () =>
     assert.match(html, /cover roughly 50 such Core turns/);
     assert.doesNotMatch(html, /roughly 100 short Core replies/);
   }
-  assert.match(read('credits.js'), /estimate\.totalTokens \|\| 0\) \+ 1600/);
+  // r125: decimal draft-estimate footer removed by owner; no estimate line.
+  assert.doesNotMatch(read('credits.js'), /Draft estimate/);
 });
 
 test('r72: support Pro answer includes Jevexa Max engine', () => {

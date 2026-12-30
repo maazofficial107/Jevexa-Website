@@ -25,7 +25,7 @@ function bootI18n(store) {
       removeItem: k => { delete store[k]; }
     },
     document: {
-      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r124-20261230' },
+      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r125-20261230' },
       documentElement: { setAttribute() {}, lang: '', dir: '' },
       body: null, head: { appendChild(el) { if (el && el.onerror) queueMicrotask(() => el.onerror()); } },
       createElement: () => ({ setAttribute() {}, style: {} }),
@@ -95,7 +95,7 @@ test('R122-4 auth restore cannot clobber explicit device choice with stale Auto 
 
 test('R122-5 chat language select is explicit choice; account sync fires on metadata mismatch', () => {
   assert.match(credits, /sourceEl\?\.id === 'chatLanguageSelect'/);
-  assert.match(credits, /persistLanguageChoice\(chatCustomSettings\.language\)/); // r124: direct-key persist + i18n userChoice
+  assert.match(credits, /persistLanguageChoice\(chatCustomSettings\.language\)/);
   assert.match(credits, /metaLangDiffers/);
   assert.match(script, /applyJevexaLanguage\(language, \{ userChoice: true \}\)/);
   assert.match(script, /applyJevexaLanguage\(updated\.language, \{ userChoice: true \}\)/);

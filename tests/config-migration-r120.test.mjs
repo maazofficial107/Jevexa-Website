@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
-const DUP_HASH = "'sha256-cDECfwfkdsVAHVDoqbulYQMi6o82oD84dkmQGW/mX1U='";
+const DUP_HASH = "'sha256-05E793wOUHy6042uvnkzRSVNuQKJi1hUuxqNeyPpj4w='";
 
 test("S-07 .gitattributes pins LF, CRLF only for Windows scripts, binaries marked", () => {
   const ga = read(".gitattributes");

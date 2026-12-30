@@ -103,8 +103,9 @@ test("A-to-Z Audit 3: worker.js CRM PATCH 404 on missing row, social release che
 
 test("A-to-Z Audit 4: Client-side correctness fixes (credits, ocr, premium, turnstile, boost, workflows, nav-auth, support, polar)", () => {
   const credits = read("credits.js");
-  assert.ok(credits.includes("Used credit:\\s*([\\d,]+(?:\\.\\d+)?)"));
-  assert.ok(credits.includes("Remaining credit:\\s*([\\d,]+(?:\\.\\d+)?)"));
+  // r125 v3: used under reply, remaining in header — no footer receipt parsing.
+  assert.ok(credits.includes("chat-used-credits"));
+  assert.ok(credits.includes("credits remaining"));
   assert.ok(credits.includes("if (!getPersistedUserId()) void syncGuestChatIndicator();"));
 
   const ocr = read("ocr.js");
@@ -170,7 +171,7 @@ test("A-to-Z Audit 5: All indexable HTML pages carry unified WebSite JSON-LD, co
     assert.ok(foundWebSite, `${rel} missing WebSite JSON-LD node`);
     assert.ok(!/WhatsApp\/Email|or WhatsApp\./i.test(html), `${rel} has stale WhatsApp support text`);
     if (html.includes("nav-auth.min.js")) {
-      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r124-20261230"), `${rel} nav-auth version mismatch`);
+      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r125-20261230"), `${rel} nav-auth version mismatch`);
     }
   }
 });

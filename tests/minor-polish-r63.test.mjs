@@ -49,5 +49,5 @@ test("minor polish: cookie-policy alias and media-kit canonical redirect", () =>
   // /media-kit in canonical pages => /media-kit/ and /media-kit.html 301 to it.
   const pages = worker.match(/const CANONICAL_HTML_PAGES = new Set\(\[([\s\S]*?)\]\);/);
   assert.ok(pages && pages[1].includes('"/media-kit"'), "/media-kit canonical page");
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r124-20261230"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r125-20261230"/);
 });

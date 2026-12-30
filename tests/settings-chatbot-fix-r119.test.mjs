@@ -33,7 +33,8 @@ test('R119-B guest language choice survives reload (no rollback/clobber)', () =>
 test('R119-C Web Search locked disclosure + visible sub-line, Lite quota truth', () => {
   assert.match(credits, /Requires Pro \(15\/day\), Max \(50\/day\), or Ultra \(150\/day\) · \+2 credits per search query/);
   assert.match(index, /id="chatWebSearchSub"/);
-  assert.match(index, /Pro 15\/day · Max 50\/day · Ultra 150\/day · \+2 credits per search query/);
+  assert.match(index, /Current info from the web · \+2 credits per search query/);
+  assert.match(index, /Pro 15\/day · Max 50\/day · Ultra 150\/day/);
   assert.doesNotMatch(credits + index + support + worker, /Lite gets 3|Lite \(3\/day\)|lite[^\n]{0,40}3 searches\/day/i);
   assert.match(worker, /lite: \{[\s\S]{0,700}webSearchDailyLimit: 0/);
 });
@@ -62,7 +63,7 @@ test('R119-B2 behavioral: guest language survives reload even if dictionary fail
   const boot = () => {
     const window = { dispatchEvent() {}, localStorage };
     const document = {
-      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r124-20261230' },
+      currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r125-20261230' },
       documentElement: { setAttribute() {} },
       head: { appendChild(el) { queueMicrotask(() => el.onerror && el.onerror()); } },
       createElement: () => ({ remove() {} }),
@@ -92,7 +93,7 @@ test('R119-B3 boot adoption: stale auto main key + guest choice -> guest wins', 
   const store = new Map([['jevexa_language', 'auto'], ['jevexa_language_guest', 'urdu']]);
   const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
   const window = { dispatchEvent() {}, localStorage };
-  const document = { currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r124-20261230' },
+  const document = { currentScript: { src: 'https://jevexaai.com/assets/js/i18n.min.js?v=r125-20261230' },
     documentElement: { setAttribute() {} }, head: { appendChild(el) { queueMicrotask(() => el.onerror && el.onerror()); } },
     createElement: () => ({ remove() {} }), body: null };
   runInNewContext(i18n, { window, document, localStorage, navigator: { languages: ['en'], language: 'en' },

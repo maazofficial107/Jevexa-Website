@@ -428,34 +428,39 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
     assert.deepEqual(prewarmState, { active: false, renders: 1, executes: 1 },
       "Background prewarm caches a silent single-use token ready for 0ms send");
 
-    // 1. Open chat workspace & verify live pre-send composer estimate updates cleanly.
-    // Chat JS/CSS lazy-load on first chat intent, so wait for the estimate
-    // to initialise (and the send handler to exist) before reading it.
+    // 1. Open chat workspace & verify r125 footer: stable mistake
+    // disclaimer exactly once, no draft-estimate line in any state.
     await cdp.eval(`window.openExactServiceWorkspace('ai-chatbot', true)`);
     await cdp.eval(`new Promise((r, rej) => {
       const deadline = Date.now() + 8000;
       const tick = () => {
-        const el = document.getElementById('chatCreditEstimate');
-        if (window.JEVEXA_CHAT_ASSETS_READY?.() && /Draft estimate/.test(el?.textContent || '')) return r();
-        if (Date.now() > deadline) return rej(new Error('Chat assets/estimate timeout: ' + (el?.textContent || '')));
+        if (window.JEVEXA_CHAT_ASSETS_READY?.()) return r();
+        if (Date.now() > deadline) return rej(new Error('Chat assets timeout'));
         setTimeout(tick, 25);
       };
       tick();
     })`);
-    const estCheck = await cdp.eval(`(() => {
-      const estEl = document.getElementById('chatCreditEstimate');
-      const shortEst = estEl?.textContent?.trim() || '';
+    const footerCheck = await cdp.eval(`(() => {
+      const disclaimers = [...document.querySelectorAll('.chat-disclaimer')];
       const inp = document.getElementById('chatInput');
       inp.value = 'a'.repeat(3000);
       inp.dispatchEvent(new Event('input', { bubbles: true }));
-      const longEst = estEl?.textContent?.trim() || '';
+      const whileTyping = document.body.innerText.includes('Draft estimate');
       inp.value = '';
       inp.dispatchEvent(new Event('input', { bubbles: true }));
-      return { shortEst, longEst };
+      return {
+        count: disclaimers.length,
+        text: disclaimers[0]?.textContent?.trim() || '',
+        estimateEl: Boolean(document.getElementById('chatCreditEstimate')),
+        draftTextWhileTyping: whileTyping,
+        draftTextEmpty: document.body.innerText.includes('Draft estimate')
+      };
     })()`);
-    assert.match(estCheck.shortEst, /1\.0x · Draft estimate ~0\.1 credits/);
-    assert.match(estCheck.longEst, /1\.0x · Draft estimate ~\d/);
-    assert.notEqual(estCheck.longEst, estCheck.shortEst, "Draft length changes live credit estimate");
+    assert.equal(footerCheck.count, 1, "disclaimer exactly once");
+    assert.equal(footerCheck.text, 'JEVEXA can make mistakes. Check important information.');
+    assert.equal(footerCheck.estimateEl, false, "estimate element removed");
+    assert.equal(footerCheck.draftTextWhileTyping, false);
+    assert.equal(footerCheck.draftTextEmpty, false);
 
     // 2. Send 3 consecutive messages under passive clearance: widget rendered ONCE, modal NEVER opened, 3 distinct single-use tokens sent
     for (let i = 1; i <= 3; i++) {

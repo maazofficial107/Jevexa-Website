@@ -9,9 +9,9 @@ const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const turnstile = read('turnstile.js');
 
 test('asset version bumped past r98c immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r132-20261230"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r133-20261230"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r132-20261230/, f);
+    assert.match(read(f), /r133-20261230/, f);
     assert.doesNotMatch(read(f), /r98c-20261227/, f);
   }
 });

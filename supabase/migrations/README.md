@@ -1,10 +1,10 @@
 # JEVEXA Ordered Supabase Migrations
 
-The database is built by **39 numbered migrations** applied in strict order,
+The database is built by **40 numbered migrations** applied in strict order,
 plus one fresh-install bootstrap file that is **not** a numbered migration.
 `tests/migration-inventory.test.mjs` asserts that this document lists every
 `.sql` file in `supabase/migrations/`, that the numbered sequence below has
-exactly 39 entries in the correct order, and that every listed file exists.
+exactly 40 entries in the correct order, and that every listed file exists.
 
 Rules that apply everywhere:
 
@@ -20,23 +20,14 @@ Rules that apply everywhere:
   production project. This document describes the sequence; it does not
   prove what production has applied (see "Production state").
 
-## Canonical sequence (39 migrations)
+## Canonical sequence (40 migrations)
 
-Prepared vs applied (verified read-only on production 2026-12-28):
-#1–#28 and #30–#38 are applied (#37/#38 applied once each on
-2026-12-28 after the owner's backup-verification statement and a
-disposable-DB run; never re-apply them), and #39 (Admin MFA recovery codes, hash-only) is applied. But **#29
-
-(`20261225000200_feature_quota_release.sql`) was never applied** — the
-custom ledger jumps #28 → #30 and `jevexa_feature_quota_release` does not
-exist live, so failed OCR/Social/Analytics/Workflow runs still hold their
-feature-quota claim for the 5-minute counting window (Worker release calls
-are best-effort no-ops until #29 lands). #29's only prerequisites are the
-ledger (#16) and the claims table (#23); no later migration alters
-either, so #29 is a safe out-of-order gap-fill — but only through the
-gated package in `docs/migration-29-gap-fill/` (preflight → verified
-backup → disposable-DB run → owner approval → apply the original #29
-file unchanged → postflight; rollback in the same folder). #38 dropped
+Applied state (verified on production 2026-12-30): **#1–#40 are all
+applied**, including #29 (`20261225000200_feature_quota_release.sql`, applied
+2026-12-29 after a fresh verified backup) and #40
+(`20261229210000_username_uniqueness_and_chat_tombstones.sql`, applied
+2026-12-30 after a logical backup). #37/#38 were applied once each on
+2026-12-28; never re-apply any applied migration. #38 dropped
 only the dead legacy gateway payment RPC
 (`jevexa_apply_safepay_payment`); `billing_orders` and all Polar billing
 data are preserved.
@@ -71,7 +62,7 @@ data are preserved.
 | 26 | `20261224000500` | `supabase/migrations/20261224000500_provider_finance_ledger.sql` | Durable provider-attempt finance ledger for margin reconciliation (counts/costs/unit-price snapshot only, RLS on, service_role only); Worker write path flagged `FINANCE_LEDGER_WRITE_ENABLED` (default off), compatible before/after |
 | 27 | `20261224000600` | `supabase/migrations/20261224000600_web_search_claim_release.sql` | Web-search daily claim release RPC (`jevexa_web_search_release`, exact claim id + settled-search guard, service_role only) so a definitively failed/non-grounded request does not burn a daily search slot; prepared for owner approval, Worker compatible before/after (missing RPC = release unavailable, request unaffected) |
 | 28 | `20261225000100` | `supabase/migrations/20261225000100_four_engine_activation.sql` | Four-engine activation (owner instruction 2026-12-25): ai_chat_max rate 8.00 -> 5.00 (Jevexa Max 5.0x, Pro+), Jevexa Ultra 8.0x from Max, platform config four-engine-v1 enabled; owner applies manually |
-| 29 | `20261225000200` | `supabase/migrations/20261225000200_feature_quota_release.sql` | r72 feature-quota claim release RPC (`jevexa_feature_quota_release`, service_role only) so a failed OCR/Social/Analytics/Workflow run does not burn quota; **never applied on production (verified 2026-12-28)** — gap-fill via `docs/migration-29-gap-fill/` after backup/disposable/owner gate, Worker calls are best-effort until applied |
+| 29 | `20261225000200` | `supabase/migrations/20261225000200_feature_quota_release.sql` | r72 feature-quota claim release RPC (`jevexa_feature_quota_release`, service_role only) so a failed OCR/Social/Analytics/Workflow run does not burn quota; **applied on production 2026-12-29** after a fresh verified backup; never re-apply |
 | 30 | `20261227000100` | `supabase/migrations/20261227000100_webhook_engine.sql` | Webhook engine Phase 1 (inbound endpoints, outbound subscriptions, events, deliveries, Credit Rule A quota RPCs, service-role-only secrets, owner RLS); flag `JEVEXA_WEBHOOKS_ENABLED` default OFF, owner applies manually after backup, Worker returns honest 503 until applied+enabled |
 | 31 | `20261228000100` | `supabase/migrations/20261228000100_polar_money_edges.sql` | P1 money edges: `polar_orders` net-paid basis + order/cycle refund attribution, pending refund/dispute replay, dispute-won credit restore, 30-minute subscription checkout guard, sweeper respects reservation TTL, expired hold may settle; owner applies manually after backup, Worker compatible before/after |
 | 32 | `20261228000200` | `supabase/migrations/20261228000200_polar_reconciliation.sql` | Batch A money gaps + Phase 3 reconciliation: unknown-order refund parking, checkout-id pending replay, old-cycle dispute-won restore, order-level dispute basis, Boost 30-minute checkout guard, stale-revoked guard, stranded-revoked alert, reconciliation dead-letter/unknown-order alerts (alert-only, never auto-grants); NOT applied by authoring batch, coordinator/owner applies after backup, Worker guarded-skip before applied |
@@ -82,7 +73,7 @@ data are preserved.
 | 37 | `20261228000700` | `supabase/migrations/20261228000700_grant_policy_hygiene.sql` | Grant/policy hygiene (**applied 2026-12-28, never re-apply**): backfills the #36 custom-ledger row, fixes `handle_crm_leads_updated_at()` search_path + revokes trigger EXECUTE, drops duplicate `credit_transactions` SELECT policy, revokes TRUNCATE/REFERENCES/TRIGGER wart grants, drops webhook INSERT/UPDATE policies, narrows own-row public policies to authenticated, `auth.uid()` initplan rewrite, 10 unindexed-FK indexes. No data/price/credit change. Apply gate: verified backup first (backup/PITR unverified), disposable-DB run, advisor recheck, owner approval |
 | 38 | `20261228000800` | `supabase/migrations/20261228000800_legacy_gateway_cleanup.sql` | Legacy gateway cleanup (**applied 2026-12-28, never re-apply**): drops only the dead `jevexa_apply_safepay_payment(text, bigint, text)` RPC; `billing_orders` and all Polar billing records preserved. Apply gate: verified backup, disposable-DB run, caller check, owner approval |
 | 39 | `20261228000900` | `supabase/migrations/20261228000900_admin_mfa_recovery_codes.sql` | Admin MFA recovery codes: hash-only `admin_mfa_recovery_codes` table (RLS on, service_role only, no client policies) + replace/redeem/status RPCs (security definer, single-use atomic redeem, regenerate invalidates old set). Additive only; no billing/Polar data touched. Worker degrades honestly (503) until applied |
-| 40 | `20261229210000` | `supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.sql` | **PREPARED, NOT APPLIED (final-master 2026-12-29)**: additive `profiles.username` + idempotent format check + unique index on lower(username), chat/memory tombstone tables + `deletion_watermarks` clear-all table (RLS on, no client policies/grants, service-role only; r120 repair S-04/C-05, re-run safe). Apply gate: fresh verified backup + duplicate check (0 usernames/0 duplicates verified read-only 2026-12-29) + owner approval. Rollback: `supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.rollback.sql`. Worker claim endpoint degrades honestly (503) until applied |
+| 40 | `20261229210000` | `supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.sql` | **APPLIED on production 2026-12-30** after a logical backup; never re-apply: additive `profiles.username` + idempotent format check + unique index on lower(username), chat/memory tombstone tables + `deletion_watermarks` clear-all table (RLS on, no client policies/grants, service-role only; r120 repair S-04/C-05, re-run safe). Rollback: `supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.rollback.sql` (emergency only, verified backup first) |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -110,13 +101,13 @@ created by #16. On a brand-new database that reference fails
 `to_regclass` check can help, so the sequence cannot complete. The
 bootstrap file creates the empty ledger with exactly the DDL, RLS and
 grants of #16 and inserts no rows; #16 then registers the baseline
-versions as usual, so the final ledger (39 rows) is identical to an
+versions as usual, so the final ledger (40 rows) is identical to an
 upgraded database. The bootstrap is idempotent and is **not** recorded in
 `applied_migrations`. Run it before #1 (in any case before #11), and only
 on a fresh/restored database — never use it to paper over a missing ledger
 on a database that has already applied migrations.
 
-Then apply #1 → #39 from the table above, in order, one file at a time
+Then apply #1 → #40 from the table above, in order, one file at a time
 (Supabase SQL Editor or `psql -v ON_ERROR_STOP=1 -f <file>`), stopping on
 the first error. Most files wrap themselves in `begin; … commit;`; the
 early baseline files (#1–#9) are idempotent `create … if not exists`
@@ -192,9 +183,9 @@ Before applying any migration to production:
 ## Verification after applying
 
 ```sql
--- Ledger: expect 39 rows ending at 20261228000900 after a full install
--- (production reached #39 / 20261228000900 on 2026-12-28 with #29 still
--- missing from the sequence; the #29 gap-fill adds its row out of order).
+-- Ledger: expect 40 rows ending at 20261229210000 after a full install
+-- (production reached #40 / 20261229210000 on 2026-12-30; #29 was
+-- applied 2026-12-29 after a fresh verified backup).
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 
@@ -291,17 +282,13 @@ balance).
 
 This README is the canonical sequence, not a record of production.
 Production state must be read from `public.applied_migrations` on the
-production project before applying anything. Verified read-only
-2026-12-28: migrations #1–#28 and #30–#39 are applied live (#37/#38
-applied once each that evening after the owner's backup-verification
-statement and a disposable-DB run; Safepay RPC removed, billing_orders
-still 40; never re-apply #37/#38), but **#29 (`20261225000200`) is
-missing** — no ledger row and no `jevexa_feature_quota_release` RPC live
-(the #27 web-search release RPC does exist). The only remaining apply
-step is the #29 gap-fill through `docs/migration-29-gap-fill/`, gated on
-a verified backup, a disposable-DB run and owner approval. Nothing in
-this paragraph authorises applying anything. Do not apply the full
-historical sequence to production.
+production project before applying anything. Verified on production
+2026-12-30: migrations **#1–#40 are all applied live**, including #29
+(`20261225000200`, applied 2026-12-29 after a fresh verified backup) and
+#40 (`20261229210000`, applied 2026-12-30 after a logical backup).
+#37/#38 were applied once each on 2026-12-28; never re-apply #37/#38 or any
+applied migration. Nothing in this paragraph authorises applying anything.
+Do not apply the full historical sequence to production.
 
 ## Legacy root-level scripts (not in the sequence)
 
@@ -315,4 +302,4 @@ task says so:
 - `supabase/safepay_billing_migration.sql`, `supabase/safepay_service_role_permissions_migration.sql` — retired SafePay gateway
 - `supabase/credit_system_staging_verification.sql`, `supabase/fractional_credits_verification.sql` — read-only verification snippets
 
-Superseded draft (not in the 39 sequence, never applied, do not run): `supabase/migrations/20261226000100_image_generation_events.sql` — the original image-events draft, renumbered/replaced by #35 (`20261228000500`). Image generation flag stays OFF until January funding + a controlled Standard/Quality test, even though #35 is applied.
+Superseded draft (not in the 40 sequence, never applied, do not run): `supabase/migrations/20261226000100_image_generation_events.sql` — the original image-events draft, renumbered/replaced by #35 (`20261228000500`). Image generation flag stays OFF until January funding + a controlled Standard/Quality test, even though #35 is applied.

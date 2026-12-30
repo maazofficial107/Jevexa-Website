@@ -564,7 +564,8 @@ async function resolveGuestUser(cfg, email, name, rpc) {
     method: "POST",
     body: JSON.stringify({
       email, email_confirm: false,
-      user_metadata: { full_name: name || email.split("@")[0], guest_checkout: true }
+      app_metadata: { guest_checkout: true },
+      user_metadata: { full_name: name || email.split("@")[0] }
     })
   });
   const created = await create.json().catch(() => null);
@@ -595,7 +596,7 @@ async function resolveGuestUser(cfg, email, name, rpc) {
     if (!id) return { conflict: true };
     const got = await sbAdmin(cfg, "/auth/v1/admin/users/" + encodeURIComponent(id));
     const existing = await got.json().catch(() => null);
-    if (got.ok && existing?.user_metadata?.guest_checkout === true
+    if (got.ok && (existing?.app_metadata?.guest_checkout === true || existing?.user_metadata?.guest_checkout === true)
       && !existing.email_confirmed_at
       && String(existing.email || "").toLowerCase() === email)
       return { user: { id, email }, created: false };
@@ -972,7 +973,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       // Bot check + rate limit are enforced by the Worker dispatcher
       // (Turnstile 'auth' action, per-IP limit) before any account work.
       if (typeof verifyGuest === "function") {
-        const gate = await verifyGuest(request, guestBody.turnstileToken);
+        const gate = await verifyGuest(request, guestBody.turnstileToken, guestBody.email);
         if (!gate?.ok) return json({ok:false, code:gate?.code || "security_check_failed",
           error:gate?.error || "Security verification failed. Please retry."}, gate?.status || 403);
       }

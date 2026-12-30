@@ -4719,3 +4719,10 @@ html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] button {
   #chatbotWindow[data-sidebar-minimized="true"] .chat-back-studio-row{width:40px;height:40px;min-height:40px;margin-inline:auto;justify-content:center;padding:0}
   #chatbotWindow[data-sidebar-minimized="true"] .chat-back-studio-row span{display:none}
 }
+
+/* r147 smoothness: suspend backdrop blur while scrolling (see flagship.css). */
+html.is-scrolling .chatbot-window .glass,
+html.is-scrolling .chat-sidebar,
+html.is-scrolling .chat-header,
+html.is-scrolling .chat-composer{
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

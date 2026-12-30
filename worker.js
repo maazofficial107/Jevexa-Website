@@ -39,6 +39,7 @@ const telemetrySequencer = createTelemetrySequencer();
 const providerCircuitBreaker = createCircuitBreaker();
 const guestInFlightGuard = createInFlightGuard();
 import { enabledPacksAsync, paymentsActive, polarEnabled, handlePolar, reconcilePolar } from "./polar.mjs";
+import { handleCurrencyRates } from "./currency.mjs";
 import { handleWebhooks, processDueDeliveries, webhooksEnabled } from "./webhooks.mjs";
 import { supportDeterministicReply, guardSupportReply, SUPPORT_TRUTH_PROMPT } from "./support-knowledge.mjs";
 import { isTelemetryEnabled, handleTelemetryIngest, handleAdminTelemetrySummary, recordRouteImpression, recordWorkerError, recordServerTelemetryEvent } from "./telemetry.mjs";
@@ -17280,6 +17281,8 @@ export default {
         "/api/billing/checkout": POST_ONLY,
         "/api/billing/polar/checkout": POST_ONLY,
         "/api/billing/polar/portal": POST_ONLY,
+        "/api/billing/guest-checkout": POST_ONLY,
+        "/api/currency/rates": GET_HEAD,
         "/api/admin/billing-alerts": "GET, OPTIONS",
         "/api/auth/turnstile": POST_ONLY,
         "/api/auth/bootstrap": POST_ONLY,
@@ -17499,7 +17502,15 @@ export default {
     // paused/unconfigured handlePolar returns the honest 503, never the
     // retired-gateway 410. A dashboard POLAR_ENABLED override
     // (keep_vars=true) must not silently retire the canonical route.
-    if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/polar/status", "/api/billing/checkout", "/api/billing/polar/checkout", "/api/billing/polar/portal", "/api/admin/billing-alerts"].includes(url.pathname)) {
+    // Currency Converter rates (r133): server proxy + cache, display-only.
+    if (url.pathname === "/api/currency/rates") {
+      if (!await allowEdgeRateLimit(env, "currency_rates", request.headers.get("CF-Connecting-IP") || "unknown", 60_000, 60, guestRequests)) {
+        return applyStrictCors(json({ ok: false, error: "Too many rate requests. Please wait a minute and try again." }, 429), request);
+      }
+      return applyStrictCors(await handleCurrencyRates(request, json), request);
+    }
+
+    if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/polar/status", "/api/billing/checkout", "/api/billing/polar/checkout", "/api/billing/guest-checkout", "/api/billing/polar/portal", "/api/admin/billing-alerts"].includes(url.pathname)) {
       const polarResponse = await handlePolar(request, env, {
         config: getSupabaseConfig,
         auth: getAuthenticatedUser,
@@ -17513,7 +17524,18 @@ export default {
         },
         rpc: callCreditRpc,
         read: readRequestJson,
-        json
+        json,
+        // Guest checkout gate (r133): per-IP rate limit + Turnstile 'auth'
+        // verification before any guest account is created.
+        verifyGuest: async (req, token) => {
+          if (!await allowEdgeRateLimit(env, "guest_checkout", req.headers.get("CF-Connecting-IP") || "unknown", 60_000, 10, guestRequests)) {
+            return { ok: false, status: 429, code: "rate_limited", error: "Too many checkout attempts. Please wait a minute and try again." };
+          }
+          const check = await verifyTurnstileGraceful(req, env, typeof token === "string" ? token : "", "auth");
+          if (check.unavailable) return { ok: false, status: 503, code: "security_unavailable", error: "Security verification is temporarily unavailable. Please retry, or sign in to continue." };
+          if (!check.ok) return { ok: false, status: 403, code: "security_check_failed", error: "Security verification failed. Please retry, or sign in to continue." };
+          return { ok: true };
+        }
       });
       if (polarResponse.status >= 500) {
         recordWorkerError({

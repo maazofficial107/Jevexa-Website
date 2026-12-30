@@ -90,6 +90,7 @@ const JS_MODULES = [
   "boost.js",
   "nav-auth.js",
   "checkout.js",
+  "currency.js",
   "admin-mfa.js"
 ];
 

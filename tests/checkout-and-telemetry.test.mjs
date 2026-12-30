@@ -131,7 +131,7 @@ test("Checkout Switch Plan and Remove Boost Pack controls transition cleanly bet
   assert.match(h.nodes.summaryBoostRulesText.textContent, /One-time payment.*no auto-renewal.*spent after plan credits/i);
   // r98n: unlisted pack (cold isolate) no longer dead-ends; backend resolves catalog
   assert.equal(h.nodes.checkoutProceedBtn.disabled, false);
-  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Sign in / create account to continue");
+  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Continue as guest to Polar");
 
   // Toggle Switch Plan open & close with Escape
   h.nodes.summarySwitchPlanBtn.dispatch("click");
@@ -152,7 +152,7 @@ test("Checkout Switch Plan and Remove Boost Pack controls transition cleanly bet
   assert.ok(h.nodes.summaryBillingTermsText.textContent.includes(CANCEL_LINE));
   assert.equal(h.nodes.summaryResetPolicyText.textContent, RESET_LINE);
   assert.equal(h.nodes.checkoutProceedBtn.disabled, false);
-  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Sign in / create account to continue");
+  assert.equal(h.nodes.checkoutProceedBtn.textContent, "Continue as guest to Polar");
   assert.equal(h.getUrl().search, "?plan=max&cycle=annual");
   assert.ok(h.events.some(e => e.ev === "checkout_pack_removed" && e.detail.pack === "mini" && e.detail.plan === "max"));
 

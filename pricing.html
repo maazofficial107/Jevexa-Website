@@ -361,7 +361,28 @@
                     <div class="boost-toast" role="status" hidden></div>
                 </section>
 
-                <div class="glass" style="margin-top:24px; padding:20px 24px; border-radius:14px;">
+                
+                    <div data-currency-converter style="margin:24px 0; padding:16px; border-radius:12px; background:rgba(6,182,212,0.06); border:1px solid rgba(6,182,212,0.25);">
+                        <h2 style="font-size:1.2rem; margin:0 0 10px;"><i class="fas fa-money-bill-transfer" aria-hidden="true"></i> Currency Converter</h2>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+                            <label style="flex:1; min-width:120px; font-size:0.85rem;">Amount
+                                <input type="number" inputmode="decimal" min="0" step="any" value="5" data-cc-amount aria-label="Amount to convert" style="display:block; width:100%; margin-top:6px; padding:10px; border-radius:8px;">
+                            </label>
+                            <label style="flex:1; min-width:140px; font-size:0.85rem;">From
+                                <select data-cc-from aria-label="From currency" style="display:block; width:100%; margin-top:6px; padding:10px; border-radius:8px;"></select>
+                            </label>
+                            <button type="button" data-cc-swap class="btn btn-outline" aria-label="Swap currencies" style="padding:10px 14px; width:auto; flex:0 0 auto;"><i class="fas fa-arrow-right-arrow-left" aria-hidden="true"></i></button>
+                            <label style="flex:1; min-width:140px; font-size:0.85rem;">To
+                                <select data-cc-to aria-label="To currency" style="display:block; width:100%; margin-top:6px; padding:10px; border-radius:8px;"></select>
+                            </label>
+                        </div>
+                        <p data-cc-result role="status" aria-live="polite" style="margin:12px 0 4px; font-weight:700; font-size:1.05rem;">Loading live exchange rates…</p>
+                        <p data-cc-meta style="margin:0; font-size:0.82rem; color:var(--text-secondary);"></p>
+                        <p data-cc-error role="alert" hidden style="margin:8px 0 0; font-size:0.85rem; color:#fca5a5;"></p>
+                    </div>
+
+                <p style="margin:0 0 4px; color:var(--text-secondary);"><strong>Guest checkout available:</strong> you can buy any plan or Boost pack with just your email — no account or sign-in required before payment. After payment, a secure email link lets you set your password and access your credits.</p>
+<div class="glass" style="margin-top:24px; padding:20px 24px; border-radius:14px;">
                     <h2 style="font-size:1.2rem; margin-bottom:8px;">What credits get you</h2>
                     <p style="color:var(--text-secondary); line-height:1.65;"><strong>1 credit = 1,000 tokens</strong> · Jevexa Core 1.0x · Jevexa Pro 2.5x · Jevexa Max 5.0x · Jevexa Ultra 8.0x · minimum 0.1 credit per successful run · web search +2 credits · image attachment +2 · document +1 · image generation is <strong>coming soon</strong> (planned: Standard 12 credits on paid plans / Quality 45 credits on Pro+; not available yet, no credits are charged for it).<br>
                     <strong>Usage examples (actual length varies):</strong> a short chat turn of about 2,000 tokens in total — including system/context tokens, your message and the reply — costs about 2 credits on Jevexa Core, 5 on Jevexa Pro, 10 on Jevexa Max and 16 on Jevexa Ultra, before search/image/document add-ons. So 100 welcome credits (100,000 Core tokens) cover roughly 50 such Core turns, and Lite's 1,000 credits/month (1,000,000 Core tokens) cover roughly 200 such turns on the Pro engine. Longer conversations cost more per turn because history is counted each time. Failed runs cost 0 credits.</p>
@@ -548,6 +569,7 @@
     <script defer src="/config.js" onerror="this.remove()"></script>
     <script defer src="/assets/js/nav-auth.min.js?v=r133-20261230"></script>
     <script defer src="/assets/js/studio-truth.min.js?v=r133-20261230"></script>
+    <script defer src="/assets/js/currency.min.js?v=r133-20261230"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
 

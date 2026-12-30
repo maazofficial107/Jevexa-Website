@@ -4841,9 +4841,13 @@ test("Frontend connection resilience and offline error recovery", async () => {
   assert.match(supportCode, /!navigator\.onLine/);
   assert.match(scriptCode, /!navigator\.onLine/);
 
-  // AbortController timeouts on checkout and contact
+  // AbortController timeouts on contact; checkout session creation
+  // lives only in checkout.js (r138 audit fix removed script.js's
+  // direct fetch) with its own AbortSignal timeout.
   assert.match(scriptCode, /const contactController = new AbortController\(\)/);
-  assert.match(scriptCode, /const checkoutController = new AbortController\(\)/);
+  assert.ok(!scriptCode.includes("fetch('/api/billing/checkout'"));
+  const checkoutCode = await readFile(new URL("../checkout.js", import.meta.url), "utf8");
+  assert.match(checkoutCode, /fetch\('\/api\/billing\/checkout',[\s\S]*?AbortSignal\.timeout\(25000\)/);
   assert.match(scriptCode, /const pollController = new AbortController\(\)/);
 
   // Anchors (#how, #contact) close workspaces cleanly and scroll

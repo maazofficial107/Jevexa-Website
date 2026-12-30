@@ -13757,7 +13757,7 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   // fail closed when the distributed limiter errors. Polar retries a
   // 429 webhook, so fail-closed cannot strand a paid order.
   "guest_checkout", "guest_checkout_email", "currency_rates",
-  "billing_checkout", "billing_portal", "billing_status", "billing_plans",
+  "billing_checkout", "billing_portal", "billing_status", "billing_plans", "billing_charge_quote",
   "polar_webhook_ip"
 ]);
 function rateBucketFailsClosed(bucket) {
@@ -13765,7 +13765,25 @@ function rateBucketFailsClosed(bucket) {
 }
 
 async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore) {
-  const safeIp = String(ip || "unknown").trim().slice(0, 100);
+  // r138 fix (audit Low): never truncate a long key to 100 chars —
+  // composite keys such as guest_checkout_email's "email|IP" (email up
+  // to 254 chars) lost the IP suffix, so every IP shared one bucket
+  // for a long email (and long emails sharing a 100-char prefix
+  // collided). Hash the FULL key instead so email+IP uniqueness is
+  // preserved in both the distributed and memory limiters; short keys
+  // (plain IPs / user ids) keep their existing form, so their buckets
+  // do not reset. Head+tail is only a no-crypto fallback.
+  const rawKey = String(ip || "unknown").trim() || "unknown";
+  let safeIp = rawKey;
+  if (rawKey.length > 100) {
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawKey));
+      safeIp = "h:" + Array.from(new Uint8Array(digest),
+        b => b.toString(16).padStart(2, "0")).join("").slice(0, 64);
+    } catch {
+      safeIp = rawKey.slice(0, 48) + "|" + rawKey.slice(-48);
+    }
+  }
   const windowSec = Math.max(1, Math.floor(windowMs / 1000));
   let cfg = null;
   try {
@@ -16046,7 +16064,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-afUDdquzlnpUw3kkp0zV/2TlsTWFmkaZxCgrgk11Y40=", // admin.html inline Supabase config (matches _headers)
+    "sha256-aPs5jzoGjMi6WHywFJ9MAGAEjuoCRDPJyiQq3KE0cz0=", // admin.html inline Supabase config (matches _headers)
     "sha256-E5lO1Xl3uZsQ0U1WDDJZL0cIfm7nX/0yTwUjrbnmUqc=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16974,7 +16992,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r137-20261230"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r138-20261230"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -17286,6 +17304,7 @@ export default {
         "/api/support/ai": POST_ONLY,
         "/api/webhooks/polar": POST_ONLY,
         "/api/billing/plans": "GET, OPTIONS",
+        "/api/billing/charge-quote": "GET, OPTIONS",
         "/api/billing/polar/status": "GET, OPTIONS",
         "/api/billing/checkout": POST_ONLY,
         "/api/billing/polar/checkout": POST_ONLY,
@@ -17523,7 +17542,7 @@ export default {
       return applyStrictCors(await handleCurrencyRates(request, json, request.cf?.country), request);
     }
 
-    if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/polar/status", "/api/billing/checkout", "/api/billing/polar/checkout", "/api/billing/guest-checkout", "/api/billing/polar/portal", "/api/admin/billing-alerts"].includes(url.pathname)) {
+    if (["/api/webhooks/polar", "/api/billing/plans", "/api/billing/charge-quote", "/api/billing/polar/status", "/api/billing/checkout", "/api/billing/polar/checkout", "/api/billing/guest-checkout", "/api/billing/polar/portal", "/api/admin/billing-alerts"].includes(url.pathname)) {
       // r136 billing hardening. Origin: a present-but-foreign Origin on
       // a billing POST is rejected (apex/www/localhost allowed). A
       // missing Origin is allowed outside the webhook too: signed-in
@@ -17543,6 +17562,7 @@ export default {
         : url.pathname === "/api/billing/polar/portal" ? ["billing_portal", 20]
         : url.pathname === "/api/billing/polar/status" ? ["billing_status", 60]
         : url.pathname === "/api/billing/plans" ? ["billing_plans", 60]
+        : url.pathname === "/api/billing/charge-quote" ? ["billing_charge_quote", 60]
         : (url.pathname === "/api/billing/checkout" || url.pathname === "/api/billing/polar/checkout")
           ? ["billing_checkout", 20] : null;
       if (billingLimit && !await allowEdgeRateLimit(env, billingLimit[0],
@@ -17574,7 +17594,12 @@ export default {
           // stored. Root fix (defer welcome until claim/payment) needs
           // a DB trigger migration — documented residual, not applied.
           const emailKey = String(email || "").trim().toLowerCase().slice(0, 254);
-          if (emailKey && !await allowEdgeRateLimit(env, "guest_checkout_email", emailKey, 600_000, 5, guestRequests)) {
+          // r138 L5: key the cap on email+IP, not email alone — an
+          // attacker burning the cap from their own IP must not lock
+          // the email's owner out of guest checkout from theirs. The
+          // per-IP cap above + Turnstile still bound farming.
+          const emailIpKey = emailKey + "|" + (req.headers.get("CF-Connecting-IP") || "unknown");
+          if (emailKey && !await allowEdgeRateLimit(env, "guest_checkout_email", emailIpKey, 600_000, 5, guestRequests)) {
             return { ok: false, status: 429, code: "rate_limited", error: "Too many checkout attempts for this email. Please wait a few minutes and try again." };
           }
           // Turnstile fail-closed (r136): in production with the

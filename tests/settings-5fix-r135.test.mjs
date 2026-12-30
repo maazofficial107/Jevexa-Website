@@ -63,7 +63,7 @@ test("r135 signed-in: username hint under input, not label column", () => {
 });
 
 test("r135: asset version bumped", () => {
-  assert.match(build, /ASSET_VERSION = "r140-20261231"/);
+  assert.match(build, /ASSET_VERSION = "r141-20261231"/);
 });
 
 test("r135 signed-in audit: Light inputs readable, search hidden-safe, failure guards", () => {

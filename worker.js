@@ -16064,7 +16064,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-4T4jmGeAx9DAqp0gNtyPaf6IkFqa747YeLIdCUdEy2A=", // admin.html inline Supabase config (matches _headers)
+    "sha256-K7JL67nwUpWn49Rz23pmecduVA5wvmmUxfxOA1BiCV8=", // admin.html inline Supabase config (matches _headers)
     "sha256-E5lO1Xl3uZsQ0U1WDDJZL0cIfm7nX/0yTwUjrbnmUqc=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16075,7 +16075,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-jz82gRbWZklkMXXvUgtT8ccs+nR9rX8xbn0w1ukxlO0=",
     "sha256-oeU+B+v2lr6zZ0H0gYyJUY90fpcfe0MPleCpEN7LYdo=", "sha256-nm+V30WJEhs6xzUcT9CT60Q3iCHgY+vqllk3+kwFClI=",
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
-    "sha256-1KXR4ybjbhsqmaWsLoJqqg35PFnKcamhzoHx86WBxP0=" // pricing.html inline hydration r136
+    "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=" // pricing.html inline hydration r136
   ].map(h => `'${h}'`));
 const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-5bAmNdwVYG5cf01nK1pXitfmkbXHIGwfaEt1Vn5Int8=",
@@ -16090,7 +16090,8 @@ const CSP_INLINE_STYLE_HASHES = Object.freeze([
     "sha256-PkXliAvbTlnJFNT2zHQUBnavPo/4Zl9xS3en9PfbNB8=", // nav-auth.js appearance style r107 (matches _headers)
     "sha256-sbgQcUCIPfz08LoMUYhr1aDPs9zfSKckqbmgB3Fz3yc=", // i18n.js inline style r108 (matches _headers)
     "sha256-3oY53HyNdYLQebNFspVAY8Z0HaE92v8/Cx7ITbhG71I=", // script.js settings style.textContent r114 Phase-2 (matches _headers)
-    "sha256-5nxoAd/EWqAd7q1vhKA9ry4Dj5Akbu7Icviaylqn3W8=" // script.js settings style.textContent r135 (matches _headers)
+    "sha256-5nxoAd/EWqAd7q1vhKA9ry4Dj5Akbu7Icviaylqn3W8=", // script.js settings style.textContent r135 (matches _headers)
+    "sha256-WCYJ3SuqFtYh5RfiroITY9p69hlkks3WsqoCaNNwISc=" // pricing.html inline style r141 (matches _headers)
   ].map(h => `'${h}'`));
 
 const cspReportRequests = new Map();
@@ -16992,7 +16993,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r140-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r141-20261231"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

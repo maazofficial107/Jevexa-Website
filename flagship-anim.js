@@ -257,10 +257,12 @@
     });
   }
   if(reducedMotion) setSmilPaused(true);
+  // r147 smoothness: capture phase so inner workspace/chat scrollers
+  // (scroll does not bubble) also trigger the is-scrolling pause state.
   window.addEventListener('scroll',function(){
     if(!scrollTick){scrollTick=true;requestAnimationFrame(function(){scrollTick=false;root.classList.add('is-scrolling');setSmilPaused(true);});}
     clearTimeout(scrollTimer);scrollTimer=setTimeout(function(){root.classList.remove('is-scrolling');setSmilPaused(false);},140);
-  },{passive:true});
+  },{passive:true,capture:true});
 })();
 
 /* r76: samples filter tabs (homepage). Cards are crawlable HTML; this only

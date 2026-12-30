@@ -3175,15 +3175,19 @@ body :is(.pricing-trial-note,.credit-explainer-strip) :is(strong,span,p){color:v
 body .credit-exp-badge{background:var(--jv-surface-2);border:1px solid var(--jv-border-strong);color:var(--jv-accent-text)}
 body .section-tag,body .hero-badge{background:var(--jv-surface-2);border:1px solid var(--jv-border-strong);color:var(--jv-text)}
 body .hero-badge :is(.hero-badge-total,.hero-badge-split){color:var(--jv-text)}
-/* Config/static banner: in-flow below fixed nav, pushes content down,
-   never covers logo/links/buttons; readable both themes. */
+/* Config/static banner (r147 loading-flash fix): fixed overlay below the
+   fixed nav so a late sign-in/network error never pushes page content
+   down (that push alone measured CLS 0.044-0.106). It only appears in an
+   error state, sits under the navbar (z 1000), and is readable in both
+   themes. */
 body :is(.app-config-error,#staticPreviewNotice){
- position:relative!important;inset:auto!important;z-index:900!important;
- max-width:1240px;margin:84px auto 0;padding:12px 18px;
+ position:fixed!important;top:76px;left:12px;right:12px;inset-inline:12px;z-index:950!important;
+ max-width:1240px;margin:0 auto;padding:12px 18px;
  background:var(--jv-surface)!important;border:1px solid var(--jv-border-strong)!important;
- color:var(--jv-text)!important;pointer-events:auto!important;box-shadow:none}
+ color:var(--jv-text)!important;pointer-events:auto!important;
+ box-shadow:0 16px 40px rgba(0,0,0,.35)}
 body :is(.app-config-error,#staticPreviewNotice)[hidden]{display:none!important}
-@media(max-width:768px){body :is(.app-config-error,#staticPreviewNotice){margin:76px 12px 0}}
+@media(max-width:768px){body :is(.app-config-error,#staticPreviewNotice){top:68px}}
 /* Tool workspaces (all 9): chatbot-level contrast, flat neutral. */
 body .tool-workspace :is(label,.form-label,.preset-label,.char-count,small,.pane-title,.content-output-title,h2,h3,h4){color:var(--jv-text)}
 body .tool-workspace :is(small,.char-count,.preset-label,.workspace-tool-tagline,.pane-sub){color:var(--jv-muted)}
@@ -3778,3 +3782,16 @@ body .price-card .price-amount .amount[data-price-length="15"],
 body .price-card .price-amount .amount[data-price-length="16"],
 body .price-card .price-amount .amount[data-price-length="17"],
 body .price-card .price-amount .amount[data-price-length="18"]{font-size:1.18rem}
+
+/* r147 smoothness: backdrop-filter repaint is the main scroll-jank source
+   on glass/workspace surfaces. Suspend it only while scrolling
+   (html.is-scrolling, removed 140ms after scroll ends); resting design
+   is unchanged. */
+html.is-scrolling .glass,
+html.is-scrolling .tool-workspace *,
+html.is-scrolling .chatbot-window *,
+html.is-scrolling .navbar.scrolled,
+html.is-scrolling .offline-indicator,
+html.is-scrolling .pricing-card,
+html.is-scrolling .feature-card{
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

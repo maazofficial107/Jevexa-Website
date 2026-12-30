@@ -120,11 +120,11 @@ test("small-fixes: RapidGateway doc corrected, 410 preserved", async () => {
   }
 });
 
-test("small-fixes: media-kit updated Dec 28 and logo alt text tells the truth", () => {
+test("small-fixes: media-kit updated Dec 31 and logo alt text tells the truth", () => {
   const kit = read("media-kit.html");
   const data = JSON.parse(read("media-kit.json"));
-  assert.equal(data.last_updated, "2026-12-28");
-  assert.match(kit, /Updated 2026-12-28/);
+  assert.equal(data.last_updated, "2026-12-31");
+  assert.match(kit, /Updated 2026-12-31/);
   assert.doesNotMatch(kit, /2026-12-26/);
   assert.match(kit, /captured 2026-12-24/); // screenshot date stays honest
   for (const img of kit.match(/<img\b[^>]*>/gi) || []) {

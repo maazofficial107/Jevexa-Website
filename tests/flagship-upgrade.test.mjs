@@ -388,8 +388,8 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
       res.write(`event: done\ndata: ${JSON.stringify({
         reply,
         tier: body.tier || "lite",
-        model: body.tier === "pro" ? "Jevexa Pro" : "Jevexa Lite",
-        modelName: body.tier === "pro" ? "Jevexa Pro" : "Jevexa Lite",
+        model: body.tier === "pro" ? "Jevexa Smart" : "Jevexa Lite",
+        modelName: body.tier === "pro" ? "Jevexa Smart" : "Jevexa Lite",
         webSearch: webGrounded,
         webSearchSurcharge: webGrounded ? 5 : 0,
         creditsCharged: webGrounded ? 6 : 1,
@@ -654,7 +654,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     assert.equal(firstChatState.webBtnLabel, "Web Search");
     assert.equal(firstChatState.webBtnLocked, "true");
     assert.equal(firstChatState.webBtnAriaDisabled, "true", "Batch C: locked Web Search aria-disabled is truthful");
-    assert.match(firstChatState.statusText, /Jevexa Core\s+Used credit:\s*1\s+Remaining credit:\s*99/);
+    assert.match(firstChatState.statusText, /Jevexa Fast\s+Used credit:\s*1\s+Remaining credit:\s*99/);
     assert.doesNotMatch(firstChatState.statusText, /Token-weighted|Credits used:/);
     assert.match(firstChatState.botText, /const hello/);
     assert.equal(firstChatState.credits, "99");

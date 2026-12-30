@@ -15,7 +15,7 @@ const MODES = [
   ["low", "Low", "Efficient Reasoning", "free"],
   ["medium", "Medium", "Balanced Performance", "lite"],
   ["high", "High", "Advanced Reasoning", "pro"],
-  ["maximum", "Maximum", "Extended Reasoning", "ultra"]
+  ["maximum", "Extended", "Longest Reasoning", "ultra"]
 ];
 
 test("exact five label+subtitle pairs in config, public config and menu HTML", () => {
@@ -59,15 +59,15 @@ test("plan gating unchanged; forged locked level still 403", () => {
 });
 
 test("genuine provider mapping for all five modes incl. ceilings/floors", () => {
-  // Gemini 3/4 thinkingLevel (Maximum capped at HIGH ceiling, disclosed).
+  // Gemini 3/4 thinkingLevel (Extended capped at HIGH ceiling, disclosed).
   assert.match(worker, /instant: lowest, low: "LOW", medium: "MEDIUM", high: "HIGH", maximum: "HIGH"/);
   // Gemini 2.5 distinct budgets 0/512/1536/3072/6144 (128 floor on 2.5-pro Instant).
   for (const b of ["6144", "3072", "1536", "512"]) assert.ok(worker.includes(b), b);
   assert.match(worker, /model\.includes\("pro"\) && budget === 0[\s\S]{0,80}?thinkingBudget: 128/);
-  // Groq gpt-oss only; Instant floor low, Maximum ceiling high.
+  // Groq gpt-oss only; Instant floor low, Extended ceiling high.
   assert.match(worker, /\/\^openai\\\/gpt-oss-\/\.test\(model\)/);
   assert.match(worker, /payload\.reasoning_effort = \(lvl === "high" \|\| lvl === "maximum"\) \? "high"/);
-  // OpenRouter: Instant effort none, Low/Medium effort + cap raise, High/Maximum budgets.
+  // OpenRouter: Instant effort none, Low/Medium effort + cap raise, High/Extended budgets.
   assert.ok((worker.match(/"none" : CHAT_THINKING_LEVELS/g) || []).length >= 3, "Instant none at callers");
   assert.match(worker, /payload\.reasoning = \{ effort: thinkingEffort \};\s*\n\s*const budget = lvl === "medium" \? 1536 : lvl === "low" \? 512 : 0;/);
   assert.match(worker, /const budget = lvl === "maximum" \? 6144 : 3072;/);
@@ -88,7 +88,7 @@ test("persistence + switching changes next request payload", () => {
   assert.match(credits, /currentThinkingLevel = selected|currentThinkingLevel=selected/);
 });
 
-test("fallback honesty: capped Maximum and stripped reasoning disclosed, never claimed", () => {
+test("fallback honesty: capped Extended and stripped reasoning disclosed, never claimed", () => {
   const capped = appliedCapabilities(
     traceWith({ thinkingLevel: "HIGH" }),
     { requestedThinking: "maximum", authorizedThinking: "maximum" });

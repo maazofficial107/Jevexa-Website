@@ -11,9 +11,9 @@ test("r88 composer compact, engine label not truncated", () => {
   assert.match(r88, /textarea\{min-height:30px/);
   assert.match(r88, /\.chat-tier-controls\{min-height:38px/);
   assert.match(r88, /\.chat-select-trigger\{max-width:none;white-space:nowrap\}/);
-  assert.ok(html.includes('id="chatTierValue" data-compact="Core 1.0x">Core 1.0x<'));
-  assert.ok(html.includes('data-label="Core 1.0x"'));
-  assert.ok(html.includes('<span class="chat-option-title">Jevexa Core (1.0x)</span>'));
+  assert.ok(html.includes('id="chatTierValue" data-compact="Fast 1.0x">Fast 1.0x<'));
+  assert.ok(html.includes('data-label="Fast 1.0x"'));
+  assert.ok(html.includes('<span class="chat-option-title">Jevexa Fast (1.0x)</span>'));
 });
 
 test("r88 settings flat neutral, opens on General, nav labels visible", () => {
@@ -194,10 +194,10 @@ test("r96 menu polish professional flat menus", () => {
 test("r97 Qwen-style model top-left, thinking in composer", () => {
   assert.ok(credits.includes("r97 Qwen-style layout"));
   assert.ok(credits.includes("chat-model-top-btn"));
-  assert.ok(credits.includes("Jevexa Core 1.0x"));
-  assert.ok(credits.includes("Everyday fast replies"));
-  assert.ok(credits.includes("Complex professional work"));
-  assert.ok(credits.includes("Flagship maximum depth"));
+  assert.ok(credits.includes("Jevexa Fast 1.0x"));
+  assert.ok(credits.includes("Fastest everyday answers"));
+  assert.ok(credits.includes("Deeper analysis & code"));
+  assert.ok(credits.includes("Strongest expert-level reasoning"));
   assert.ok(!credits.includes("chat-thinking-effort-row"));
   assert.ok(!credits.includes(">Kimi"));
   assert.ok(!credits.includes(">Qwen"));

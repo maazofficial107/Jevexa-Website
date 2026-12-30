@@ -50,9 +50,9 @@ test("r128: settings strings localized x7 parity 1349", () => {
 
 // r128 (3) copy truth in served source: engines/thinking/search/image.
 test("r128: copy truth + asset r128", () => {
-  assert.match(index, /Jevexa Core \(1\.0x\)/);
+  assert.match(index, /Jevexa Fast \(1\.0x\)/);
   assert.match(index, /Instant — Ultra-Fast Responses/);
-  assert.match(index, /Maximum — Extended Reasoning · Ultra/);
-  assert.match(index, /r148-20261231/);
+  assert.match(index, /Extended — Longest Reasoning · Ultra/);
+  assert.match(index, /r149-20261231/);
   assert.doesNotMatch(index, /r128-20261230/);
 });

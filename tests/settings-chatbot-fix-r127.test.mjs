@@ -61,7 +61,7 @@ test("r127: settings tabs/labels localized, sidebar immediate", () => {
 test("r127: thinking/search/image/engine copy truth", () => {
   for (const s of ["Instant", "Ultra-Fast Responses", "Low",
     "Efficient Reasoning", "Medium", "Balanced Performance", "High",
-    "Advanced Reasoning", "Maximum", "Extended Reasoning"]) {
+    "Advanced Reasoning", "Extended", "Longest Reasoning"]) {
     assert.ok(config.includes(s) && index.includes(s), s);
   }
   assert.match(config, /id: "medium"[^}]*minPlan: "lite"/);
@@ -70,8 +70,8 @@ test("r127: thinking/search/image/engine copy truth", () => {
   assert.ok(index.includes("Pro 15/day · Max 50/day · Ultra 150/day"));
   assert.ok(index.includes("+2 credits per search query"));
   assert.ok(index.includes("Standard 12 credits Lite+ · Quality 45 Pro+ · coming soon"));
-  for (const s of ["Jevexa Core (1.0x)", "Jevexa Pro (2.5x)",
-    "Jevexa Max (5.0x)", "Jevexa Ultra (8.0x)"]) {
+  for (const s of ["Jevexa Fast (1.0x)", "Jevexa Smart (2.5x)",
+    "Jevexa Deep (5.0x)", "Jevexa Expert (8.0x)"]) {
     assert.ok(index.includes(s), s);
   }
   for (const bad of ["Extra High", "Fast answers for everyday questions",

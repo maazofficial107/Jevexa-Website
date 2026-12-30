@@ -113,7 +113,7 @@ test("generationRange: engine output caps and reasoning allowances per level", (
   assert.equal(generationRange({thinkingLevel: "off"}).reasoningAllowance, 0);
   assert.equal(generationRange({thinkingLevel: "standard"}).reasoningAllowance, 1536);
   assert.equal(generationRange({thinkingLevel: "max"}).reasoningAllowance, 6144);
-  // Jevexa Max multiplier is 5, Ultra 8: 1,000 input tokens = 5 / 8 credits.
+  // Jevexa Deep multiplier is 5, Ultra 8: 1,000 input tokens = 5 / 8 credits.
   assert.equal(generationRange({tier: "max", inputTokens: 1000}).inputCredits, 5);
   assert.equal(generationRange({tier: "ultra", inputTokens: 1000}).inputCredits, 8);
   assert.equal(generationRange({tier: "lite", inputTokens: 1000}).inputCredits, 1);

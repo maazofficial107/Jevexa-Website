@@ -56,19 +56,19 @@ test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh",
   assert.match(privacy, /Last Updated: December 30, 2026/);
   const kit = read("media-kit.html");
   assert.match(kit, /Muhammad Maaz, Owner &amp; Founder of JEVEXA AI — JEVEXA \(Individual \/ Sole Proprietorship\), Yazman, Punjab, Pakistan/);
-  assert.match(kit, /Updated 2026-12-28/);
+  assert.match(kit, /Updated 2026-12-31/);
   assert.match(kit, /captured 2026-12-24/); // screenshot date stays honest
   assert.match(kit, /illustrative example outputs, not customer reviews or ratings/);
   const kitJson = JSON.parse(read("media-kit.json"));
-  assert.equal(kitJson.last_updated, "2026-12-28");
+  assert.equal(kitJson.last_updated, "2026-12-31");
   assert.equal(kitJson.brand.founder, "Muhammad Maaz");
   assert.equal(kitJson.brand.location, "Yazman, Punjab, Pakistan");
 });
 
 test("r77: migration README counts/rates/production state corrected", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*41 numbered migrations\*\*/);
-  assert.match(readme, /Canonical sequence \(41 migrations\)/);
+  assert.match(readme, /\*\*42 numbered migrations\*\*/);
+  assert.match(readme, /Canonical sequence \(42 migrations\)/);
   assert.match(readme, /active engine rates 1\.00\/2\.50\/5\.00\/8\.00/);
   assert.doesNotMatch(readme, /27 numbered|27 migrations|2\.50\/8\.00\/8\.00/);
   assert.match(readme, /#29[\s\S]{0,300}applied/i);
@@ -96,7 +96,7 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r148-20261231" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r149-20261231" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);

@@ -33,13 +33,13 @@ test('R118-3 search disclosure is per-query everywhere in chatbot/settings copy'
 });
 
 test('R118-4 menu multipliers and thinking locks match server truth', () => {
-  assert.match(index, /Jevexa Pro \(2\.5x\)/);
-  assert.match(index, /Jevexa Max \(5\.0x\)/);
-  assert.match(index, /Jevexa Ultra \(8\.0x\)/);
-  assert.doesNotMatch(index, /Jevexa Pro \(1\.5x\)/);
+  assert.match(index, /Jevexa Smart \(2\.5x\)/);
+  assert.match(index, /Jevexa Deep \(5\.0x\)/);
+  assert.match(index, /Jevexa Expert \(8\.0x\)/);
+  assert.doesNotMatch(index, /Jevexa Smart \(1\.5x\)/);
   assert.match(credits, /thinkingRequiredPlan = \{ medium: 'Lite', high: 'Pro', maximum: 'Ultra' \}/);
   assert.match(credits, /engineRequiredPlan = \{ pro: 'Lite', max: 'Pro', ultra: 'Max' \}/);
-  for (const s of ['Instant — Ultra-Fast Responses','Low — Efficient Reasoning','Medium — Balanced Performance','High — Advanced Reasoning','Maximum — Extended Reasoning'])
+  for (const s of ['Instant — Ultra-Fast Responses','Low — Efficient Reasoning','Medium — Balanced Performance','High — Advanced Reasoning','Extended — Longest Reasoning'])
     assert.ok(index.includes(s) || credits.includes(s), s);
 });
 

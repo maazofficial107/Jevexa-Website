@@ -10,10 +10,10 @@ test('r69: four engines active with owner entitlement', () => {
   assert.equal(FEATURE_FLAGS.targetArchitecture, true);
   assert.equal(publicPlatformConfig().targetArchitectureEnabled, true);
   assert.deepEqual(ACTIVE_ENGINES.map(e => [e.name, e.multiplier, e.minPlan]), [
-    ['Jevexa Core', 1, 'free'],
-    ['Jevexa Pro', 2.5, 'lite'],
-    ['Jevexa Max', 5, 'pro'],
-    ['Jevexa Ultra', 8, 'max'],
+    ['Jevexa Fast', 1, 'free'],
+    ['Jevexa Smart', 2.5, 'lite'],
+    ['Jevexa Deep', 5, 'pro'],
+    ['Jevexa Expert', 8, 'max'],
   ]);
   assert.deepEqual({ ...ACTIVE_PLAN_TIER_CEILING }, {
     free: 'lite', starter: 'pro', lite: 'pro', pro: 'max',
@@ -48,9 +48,9 @@ test('r69: no old Deep Reasoning engine claim on customer surfaces', () => {
   for (const f of ['index.html', 'pricing.html', 'about.html', 'terms.html', 'llms.txt', 'support.js', 'credits.js']) {
     assert.doesNotMatch(read(f), /Deep Reasoning \(8\.0x\)/, f);
   }
-  assert.match(read('index.html'), /Jevexa Max \(5\.0x\)/);
-  assert.match(read('pricing.html'), /Jevexa Ultra/);
-  assert.match(read('llms.txt'), /Jevexa Max \(5\.0x, Pro\+\)/);
+  assert.match(read('index.html'), /Jevexa Deep \(5\.0x\)/);
+  assert.match(read('pricing.html'), /Jevexa Expert/);
+  assert.match(read('llms.txt'), /Jevexa Deep \(5\.0x, Pro\+\)/);
 });
 
 test('r69: migration 28 updates DB rate + config, rollback documented', () => {
@@ -72,7 +72,7 @@ test('r69: spacious chat layout CSS', () => {
 
 test('r69: margin impact of 5x Max engine is quantified, prices unchanged', () => {
   // Worst case: a Pro user ($15 / 3,500 credits) spends every credit on
-  // Jevexa Max at 5 credits per 1k tokens = 700k flagship tokens.
+  // Jevexa Deep at 5 credits per 1k tokens = 700k flagship tokens.
   // Repo provider price table (worker PROVIDER_MODEL_USD_PER_1M):
   // gemini-4-carbon $4/$20, claude-sonnet-4.6 $3/$15, gemini-3.8-flash
   // fallback $0.75/$3.75 per 1M. At a 50/50 in/out mix that is

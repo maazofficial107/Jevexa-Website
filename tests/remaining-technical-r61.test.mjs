@@ -18,15 +18,16 @@ test("pricing: no stale rounded-from annual values; $278/$470 stand", () => {
   }
 });
 
-test("naming: active engines are Jevexa Core/Pro/Max/Ultra (r69 four-engine)", () => {
-  assert.match(workerCode, /lite: "Jevexa Core"/);
-  assert.match(workerCode, /max: "Jevexa Max"/);
-  assert.match(workerCode, /ultra: "Jevexa Ultra"/);
+test("naming: active engines are Jevexa Fast/Smart/Deep/Expert (r148 rename)", () => {
+  assert.match(workerCode, /ACTIVE_ENGINES\.map\(engine => \[engine\.tier, engine\.name\]\)/);
+  assert.match(read("studio-truth.mjs"), /jevexa_core: "Jevexa Fast"/);
+  assert.match(read("studio-truth.mjs"), /jevexa_max: "Jevexa Deep"/);
+  assert.match(read("studio-truth.mjs"), /jevexa_ultra: "Jevexa Expert"/);
   assert.doesNotMatch(workerCode, /Jevexa Deep Reasoning|: "Jevexa Lite"/);
-  assert.match(read("index.html"), /Jevexa Max \(5\.0x\)/);
+  assert.match(read("index.html"), /Jevexa Deep \(5\.0x\)/);
   assert.doesNotMatch(read("index.html"), /Deep Reasoning/);
   const target = read("platform-target.mjs");
-  assert.match(target, /name: "Jevexa Max", multiplier: 5/);
+  assert.match(target, /name: "Jevexa Deep", multiplier: 5/);
   assert.match(read("platform-config.mjs"), /targetArchitecture: true/);
 });
 
@@ -38,7 +39,7 @@ test("reserve hold: safety factor, grounding allowance, multi-query search hold"
   assert.match(workerCode, /reserveTokenHold\(parsed\.estimatedTokens\)/);
 });
 
-test("reasoning params: Groq reasoning_effort gpt-oss only; OpenRouter max_tokens High/Maximum distinct", () => {
+test("reasoning params: Groq reasoning_effort gpt-oss only; OpenRouter max_tokens High/Extended distinct", () => {
   assert.match(workerCode, /payload\.reasoning_effort/);
   assert.match(workerCode, /\/\^openai\\\/gpt-oss-\//);
   assert.match(workerCode, /const budget = lvl === "maximum" \? 6144 : 3072/);

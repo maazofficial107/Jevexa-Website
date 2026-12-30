@@ -16,11 +16,11 @@ const baseEnv = {
   ...verification
 };
 
-test("r54 F1: Lite never advertised with Jevexa Max/Ultra; usage examples truthful", () => {
+test("r54 F1: Lite never advertised with Jevexa Deep/Expert; usage examples truthful", () => {
   for (const html of [index, pricing]) {
     assert.doesNotMatch(html, /Deep Reasoning/);
     assert.match(html, /including system\/context tokens/);
-    assert.match(html, /100 welcome credits \(100,000 Core tokens\) cover roughly 50 such Core turns/);
+    assert.match(html, /100 welcome credits \(100,000 Fast tokens\) cover roughly 50 such Fast turns/);
   }
 });
 
@@ -138,5 +138,5 @@ test("r54 F8/F11/F13/F14: migration guards, data flags, admin revenue, CSP", () 
   assert.doesNotMatch(read("_headers"), /unpkg\.com/);
   assert.match(pricing, /favicon-16x16\.png/);
   assert.match(pricing, /Prices in USD — charged in USD\./);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r148-20261231"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r149-20261231"/);
 });

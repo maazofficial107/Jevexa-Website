@@ -440,7 +440,7 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
       res.write(`event: done\ndata: ${JSON.stringify({
         reply: mdReply,
         tier: "pro",
-        modelName: "Jevexa Pro",
+        modelName: "Jevexa Smart",
         creditsUsed: 1.4,
         remainingCredits: 2498.6,
         webSearch: true,

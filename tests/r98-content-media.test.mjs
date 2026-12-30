@@ -65,7 +65,7 @@ test("r98 D7: icon images carry srcset/sizes; chat sidebar logo is eager", () =>
   assert.match(sidebar, /loading="eager"/);
   assert.match(sidebar, /srcset="\/assets\/icon-192\.png 192w, \/assets\/icon-512\.png 512w" sizes="44px"/);
   assert.match(index, /class="studio-logo" src="\/assets\/icon-512\.webp" srcset="[^"]+" sizes="40px"/);
-  assert.match(index, /sizes="128px"[^>]*alt="Jevexa Ultra"/);
+  assert.match(index, /sizes="128px"[^>]*alt="Jevexa Expert"/);
 });
 
 test("r98 annual label: badge is a sibling of the label span, hooks intact", () => {

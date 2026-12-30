@@ -19,7 +19,7 @@ test('R120-1 stale persisted uid cannot pin chat language to Auto', () => {
 
 test('R120-2 thinking subtitles exact, alternate labels absent', () => {
   for (const sub of ['Ultra-Fast Responses', 'Efficient Reasoning', 'Balanced Performance',
-    'Advanced Reasoning', 'Extended Reasoning']) assert.ok(index.includes(sub), sub);
+    'Advanced Reasoning', 'Longest Reasoning']) assert.ok(index.includes(sub), sub);
   assert.doesNotMatch(index + credits, /Fastest replies|Deep Thinking|Thinking Step-by-step/);
 });
 

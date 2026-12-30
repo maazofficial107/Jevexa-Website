@@ -299,7 +299,7 @@ test("Boost balances cannot elevate a Free or Lite wallet before reservation", a
     return Response.json([{plan:"ultra"}]);
   });
   for (plan of ["free","starter","lite"]) {
-    // Medium is Lite+ (r64): blocked on Free only; High/Maximum blocked on all three.
+    // Medium is Lite+ (r64): blocked on Free only; High/Extended blocked on all three.
     const features = [{tier:"max"},{tier:"ultra"},{thinkingLevel:"high"},{thinkingLevel:"maximum"},{webSearch:true},
       ...(plan === "free" ? [{thinkingLevel:"medium"}] : [])];
     for (const feature of features) {

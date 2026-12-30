@@ -12,7 +12,7 @@ const worker = read("worker.js"), credits = read("credits.js"),
   index = read("index.html"), pricing = read("pricing.html");
 
 // Approved unlocking matrix (owner 2026-12-24): Guest/Free Instant+Low,
-// Lite +Medium, Pro/Max +High, Ultra +Maximum.
+// Lite +Medium, Pro/Max +High, Ultra +Extended.
 const MATRIX = {
   free: ["instant", "low"],
   lite: ["instant", "low", "medium"],
@@ -62,7 +62,7 @@ test("r64 genuine per-level provider budgets, reserve covers budget", () => {
   // Groq gpt-oss reasoning_effort only, Instant floor = low (disclosed).
   assert.match(worker, /payload\.reasoning_effort = \(lvl === "high" \|\| lvl === "maximum"\) \? "high"/);
   assert.match(worker, /lvl === "medium" \? "medium" : "low"/);
-  // OpenRouter High vs Maximum distinct max_tokens + cap raise.
+  // OpenRouter High vs Extended distinct max_tokens + cap raise.
   assert.match(worker, /const budget = lvl === "maximum" \? 6144 : 3072;/);
   assert.match(worker, /payload\.reasoning = \{ max_tokens: budget \};/);
   assert.match(worker, /payload\.max_tokens = maxTokens \+ budget;/);
@@ -90,13 +90,13 @@ test("r64 guest: Instant+Low execute, Medium+ rejected before inference", () => 
 });
 
 test("r64 frontend menu names, locks and plan mapping match backend", () => {
-  for (const [value, label] of [["instant", "Instant"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["maximum", "Maximum"]]) {
+  for (const [value, label] of [["instant", "Instant"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["maximum", "Extended"]]) {
     assert.match(index, new RegExp(`data-value="${value}" data-label="${label}"`));
   }
   assert.doesNotMatch(index, /data-value="(off|standard)"|data-value="max" data-label="Max"/);
   assert.match(index, /Medium \(Lite\+\)/);
   assert.match(index, /High \(Pro\+\)/);
-  assert.match(index, /Maximum \(Ultra\)/);
+  assert.match(index, /Extended \(Ultra\)/);
   assert.match(credits, /thinkingMaximumByPlan = \{ free: 'low', starter: 'medium', lite: 'medium', pro: 'high', business: 'high', max: 'high', ultra: 'maximum' \}/);
   assert.match(credits, /thinkingRequiredPlan = \{ medium: 'Lite', high: 'Pro', maximum: 'Ultra' \}/);
   // Guest lock state: only above Low locked.
@@ -107,7 +107,7 @@ test("r64 pricing copy matches unlocking matrix", () => {
   assert.match(pricing, /Instant &amp; Low reasoning included/);
   assert.match(pricing, /Instant, Low &amp; Medium reasoning/);
   assert.match(pricing, /Reasoning up to High/);
-  assert.match(pricing, /Maximum Reasoning/);
+  assert.match(pricing, /Extended Reasoning/);
   assert.doesNotMatch(pricing, /Thinking Mode &amp; Live Web Search locked/);
   assert.doesNotMatch(index, /Off \(Fast\)|Low \(Pro\+\)|High \(Max\+\)|Max \(Ultra\)/);
 });
@@ -123,6 +123,6 @@ test("r64 temperature differentiation is sampling-only, levels distinct", () => 
 });
 
 test("r64 asset version bumped for cache refresh", () => {
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r148-20261231"/);
-  assert.match(index, /r148-20261231/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r149-20261231"/);
+  assert.match(index, /r149-20261231/);
 });

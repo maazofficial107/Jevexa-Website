@@ -45,7 +45,7 @@ test("target architecture activated r69, rollback flag still rejects when off", 
   const pub = publicPlatformConfig();
   assert.equal(pub.targetArchitectureEnabled, true);
   assert.equal(pub.version, CONFIG_VERSION);
-  // Public config exposes the four active engines incl. Jevexa Max 5x.
+  // Public config exposes the four active engines incl. Jevexa Deep 5x.
   assert.deepEqual(pub.engines.map(e => e.multiplier), [1, 2.5, 5, 8]);
   assert.deepEqual(pub.engines.map(e => e.id),
     ["jevexa_core", "jevexa_pro", "jevexa_max", "jevexa_ultra"]);
@@ -113,7 +113,7 @@ test("target compatibility matrix is separate and conservative", () => {
       assert.ok(TARGET_REASONING.some(r => r.id === level));
     }
   }
-  // Maximum only compatible with Jevexa Ultra engine.
+  // Extended only compatible with Jevexa Expert engine.
   for (const engine of TARGET_ENGINES) {
     assert.equal(
       TARGET_COMPATIBILITY[engine.id].includes("maximum"),
@@ -122,7 +122,7 @@ test("target compatibility matrix is separate and conservative", () => {
   }
 });
 
-test("staged reasoning levels genuinely differ (High != Maximum params)", () => {
+test("staged reasoning levels genuinely differ (High != Extended params)", () => {
   const budgets = TARGET_REASONING.map(r => r.provider.geminiBudgetTokens);
   assert.deepEqual(budgets, [0, 512, 1536, 3072, 6144]);
   const high = TARGET_REASONING.find(r => r.id === "high");
@@ -135,7 +135,7 @@ test("staged reasoning levels genuinely differ (High != Maximum params)", () => 
   }
 });
 
-test("active gates: four engines, reasoning Instant..Maximum by plan (r64+r69)", () => {
+test("active gates: four engines, reasoning Instant..Extended by plan (r64+r69)", () => {
   const allowed = (plan, engineId, thinkingId) =>
     authorizeCombination({ plan, engineId, reasoningId: thinkingId }).allowed;
   assert.equal(allowed("free", "core", "instant"), true);
@@ -146,7 +146,7 @@ test("active gates: four engines, reasoning Instant..Maximum by plan (r64+r69)",
   assert.equal(allowed("lite", "pro", "high"), false);
   assert.equal(allowed("pro", "pro", "high"), true);
   assert.equal(allowed("pro", "pro", "maximum"), false);
-  assert.equal(allowed("pro", "deep", "high"), true); // legacy deep = Jevexa Max, Pro+ since r69
+  assert.equal(allowed("pro", "deep", "high"), true); // legacy deep = Jevexa Deep, Pro+ since r69
   assert.equal(allowed("lite", "jevexa_max", "medium"), false);
   assert.equal(allowed("pro", "jevexa_ultra", "high"), false);
   assert.equal(allowed("max", "deep", "high"), true);

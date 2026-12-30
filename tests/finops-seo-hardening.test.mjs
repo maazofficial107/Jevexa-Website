@@ -110,7 +110,7 @@ test("FinOps: Web Search disabled on Free/Lite (403) and capped on Pro (15/day) 
   }
 });
 
-test("FinOps: Jevexa Max 5.0x multiplier & Maximum locked below Ultra, High allowed on Max", async () => {
+test("FinOps: Jevexa Deep 5.0x multiplier & Extended locked below Ultra, High allowed on Max", async () => {
   const originalFetch = globalThis.fetch;
   let capturedModel = "";
   globalThis.fetch = async (input, options = {}) => {
@@ -120,8 +120,8 @@ test("FinOps: Jevexa Max 5.0x multiplier & Maximum locked below Ultra, High allo
     return Response.json({});
   };
   try {
-    // r69: Pro plan unlocks Jevexa Max tier, but Maximum reasoning stays
-    // Ultra-only; a forged Jevexa Ultra tier from Pro is still rejected.
+    // r69: Pro plan unlocks Jevexa Deep tier, but Extended reasoning stays
+    // Ultra-only; a forged Jevexa Expert tier from Pro is still rejected.
     const blockedRes = await worker.fetch(makeChatReq({ message: "Deep reasoning", tier: "max", thinkingLevel: "max" }, { "Idempotency-Key": "00000000-0000-4000-8000-000000000097" }), baseEnv);
     assert.equal(blockedRes.status, 403);
     const blockedData = await blockedRes.json();
@@ -285,14 +285,14 @@ test("Jevexa AI Branding & Web Search UX: zero raw model names, aligned 5-tier p
     assert.match(html, /7,500/);
     assert.match(html, /15,000/);
     assert.match(html, /20%/);
-    assert.match(html, /Jevexa Core/);
-    assert.match(html, /Jevexa Pro/);
-    assert.match(html, /Jevexa Max \(5\.0x\)/);
+    assert.match(html, /Jevexa Fast/);
+    assert.match(html, /Jevexa Smart/);
+    assert.match(html, /Jevexa Deep \(5\.0x\)/);
   }
 
-  // Four-engine selector: Jevexa Max 5.0x (Pro+) vs Jevexa Ultra 8.0x (Max+)
-  assert.match(indexHtml, /data-value="max"[^>]*data-label="Max 5\.0x"/);
-  assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Ultra 8\.0x"/);
+  // Four-engine selector: Jevexa Deep 5.0x (Pro+) vs Jevexa Expert 8.0x (Max+)
+  assert.match(indexHtml, /data-value="max"[^>]*data-label="Deep 5\.0x"/);
+  assert.match(indexHtml, /data-value="ultra"[^>]*data-label="Expert 8\.0x"/);
 
   // Interactive Web Search toggle wiring, clean label, lock/active pill, composer dock, and upgrade modal gating
   assert.match(indexHtml, /id="chatWebSearchBtn"[^>]*aria-pressed="false"[^>]*aria-disabled="true"[^>]*data-locked="true"/); // Batch C: locked state is truthful

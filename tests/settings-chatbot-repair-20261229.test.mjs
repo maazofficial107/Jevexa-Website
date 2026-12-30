@@ -68,7 +68,7 @@ test("S4: Settings thinking select carries exact Thinking Effort subtitles", () 
   for (const s of [
     "Instant — Ultra-Fast Responses", "Low — Efficient Reasoning",
     "Medium — Balanced Performance", "High — Advanced Reasoning",
-    "Maximum — Extended Reasoning"
+    "Extended — Longest Reasoning"
   ]) assert.ok(index.includes(s), s);
 });
 

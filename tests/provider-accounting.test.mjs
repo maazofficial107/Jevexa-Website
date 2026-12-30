@@ -310,7 +310,7 @@ test("reasoning applied: explicit budget / level matching authorized", () => {
   assert.equal(caps.reasoningStatus, "applied");
 });
 
-test("Maximum capped to High on effort routes is reduced, not claimed", () => {
+test("Extended capped to High on effort routes is reduced, not claimed", () => {
   const trace = traceWith([{ provider: "groq",
     begin: { reasoning: { effort: "high" } },
     finish: { outcome: "success",

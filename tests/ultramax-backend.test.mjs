@@ -33,7 +33,7 @@ test("ultramax: worker support seat/reasoning/search answers match PLANS_TRUTH f
       }
     }
     // Reasoning ceiling wording per plan.
-    const reasoning = { free: "Instant & Low", lite: "Medium", pro: "High", max: "High", ultra: "Maximum" }[plan.key];
+    const reasoning = { free: "Instant & Low", lite: "Medium", pro: "High", max: "High", ultra: "Extended" }[plan.key];
     assert.ok(
       generateContextualSupportResponse(`What reasoning does ${plan.name} include?`).includes(reasoning),
       `${plan.name} reasoning ${reasoning}`
@@ -50,7 +50,7 @@ test("ultramax: worker support Roman Urdu seat answers match truth", () => {
   assert.ok(pro.includes("3,500"), pro);
   const ultra = generateContextualSupportResponse("Ultra mein kitni seats hain aur reasoning kya hai?");
   assert.ok(ultra.includes("Roster entries: 250 (not login accounts)"), ultra);
-  assert.ok(ultra.includes("Maximum"), ultra);
+  assert.ok(ultra.includes("Extended"), ultra);
   const free = generateContextualSupportResponse("Free plan mein kitni seats hain?");
   assert.ok(free.includes("Roster entries: 3 (not login accounts)"), free);
 });

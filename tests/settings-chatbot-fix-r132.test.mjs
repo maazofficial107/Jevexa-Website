@@ -82,7 +82,7 @@ test("r132 i18n: parity 1349 x7, new keys present", () => {
   for (const s of keySets) assert.equal(s.size, 1349);
   const [first, ...rest] = keySets;
   for (const s of rest) for (const k of first) assert.ok(s.has(k), k);
-  for (const k of ["Everyday fast replies", "Files and Tools", "Fixed language selected — replies stay in your chosen language.", "Last request on this page"]) {
+  for (const k of ["Fastest everyday answers", "Files and Tools", "Fixed language selected — replies stay in your chosen language.", "Last request on this page"]) {
     assert.ok(first.has(k), k);
   }
   assert.doesNotMatch(read("i18n-fr.js"), /Rechercher dans les paramètres/);

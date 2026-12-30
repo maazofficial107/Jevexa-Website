@@ -305,7 +305,7 @@ test("Image Generation Standard: FLUX Klein via OpenRouter Image API, flat 12 re
     assert.equal(payload.isImageGeneration, true);
     assert.equal(payload.imageDataUrl, samplePngDataUrl);
     assert.equal(payload.providerUsed, undefined); // final-master: provider identity stripped
-    assert.equal(payload.modelName, "Jevexa Core");
+    assert.equal(payload.modelName, "Jevexa Fast");
     assert.equal(payload.actualModelUsed, undefined); // final-master: provider identity stripped
     // Exact flat hold + settle: 12, no token/attachment stacking.
     assert.equal(reserveArgs.p_estimated_tokens, 1);
@@ -877,7 +877,7 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     assert.equal(finalState.imgSrc, samplePngDataUrl);
     assert.equal(finalState.hasDlBtn, true, "Download button must render below generated image");
     assert.equal(finalState.noBubbleReceipt, true, "No .chat-credit-receipt inside assistant bubble");
-    assert.match(finalState.statusText, /Jevexa Core\s+Used credit:\s*3\s+Remaining credit:\s*97/);
+    assert.match(finalState.statusText, /Jevexa Fast\s+Used credit:\s*3\s+Remaining credit:\s*97/);
     assert.equal(finalState.inputDisabled, false);
     assert.equal(finalState.sendDisabled, false);
 

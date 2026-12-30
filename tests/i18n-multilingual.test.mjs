@@ -51,7 +51,7 @@ test("every locale dictionary has the exact same key set (measured coverage)", a
     }
   }
   // Brand / prices / credits numbers never translated away; thinking subtitles present as keys
-  for (const sub of ["Ultra-Fast Responses", "Efficient Reasoning", "Balanced Performance", "Advanced Reasoning", "Extended Reasoning"]) {
+  for (const sub of ["Ultra-Fast Responses", "Efficient Reasoning", "Balanced Performance", "Advanced Reasoning", "Longest Reasoning"]) {
     assert.ok(base.includes(sub), `thinking subtitle key missing: ${sub}`);
   }
   for (const code of LOCALES) {

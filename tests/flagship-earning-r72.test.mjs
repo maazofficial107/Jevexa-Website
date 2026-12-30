@@ -5,23 +5,23 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r73: asset version bumped so immutable cache cannot serve stale r72', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r148-20261231"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r149-20261231"/);
 });
 
 test('r72: credit usage examples disclose system/context tokens honestly', () => {
   for (const f of ['pricing.html', 'index.html']) {
     const html = read(f);
     assert.match(html, /including system\/context tokens/);
-    assert.match(html, /cover roughly 50 such Core turns/);
+    assert.match(html, /cover roughly 50 such Fast turns/);
     assert.doesNotMatch(html, /roughly 100 short Core replies/);
   }
   // r125: decimal draft-estimate footer removed by owner; no estimate line.
   assert.doesNotMatch(read('credits.js'), /Draft estimate/);
 });
 
-test('r72: support Pro answer includes Jevexa Max engine', () => {
+test('r72: support Pro answer includes Jevexa Deep engine', () => {
   for (const f of ['support.js', 'worker.js']) {
-    assert.match(read(f), /\*\*Jevexa Max \(5\.0x\)\*\* unlocked/);
+    assert.match(read(f), /\*\*Jevexa Deep \(5\.0x\)\*\* unlocked/);
   }
 });
 

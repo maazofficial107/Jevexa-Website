@@ -114,7 +114,7 @@ test("support flagship: guidance battery (EN + Roman Urdu) answers first with ne
     ["human se baat karni hai", /Muhammad Maaz se direct/, /support@jevexaai\.com/, /kabhi nahi/],
     ["Is my data safe?", /HTTPS/, /Polar/, /\/privacy-policy/],
     ["Do you have reviews?", /no customer reviews yet/, /illustrative samples/, /100 welcome credits/],
-    ["reasoning levels batao", /Instant & Low/, /Maximum/, /Jevexa Ultra \(8\.0x\)/],
+    ["reasoning levels batao", /Instant & Low/, /Extended/, /Jevexa Expert \(8\.0x\)/],
     ["my password is hunter2", /do not share/i, /never ask for your password/, /Forgot password/],
     ["How do I upgrade to Pro?", /Manage Subscription/, /proration/, /do not buy a second subscription/],
     ["Where is my invoice and tax receipt?", /Polar/, /taxes/, /Manage Subscription/],

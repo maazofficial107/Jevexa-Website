@@ -84,7 +84,7 @@ class SimpleCdp {
   }
 }
 
-test("Controlled Credit Pricing Audit: Core (1.0x) vs Pro (2.5x) quote metadata, settlement & refund release", async () => {
+test("Controlled Credit Pricing Audit: Fast (1.0x) vs Smart (2.5x) quote metadata, settlement & refund release", async () => {
   const baseEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon-key",
@@ -498,7 +498,7 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
     assert.equal(afterThree.events.openedInteractively, 0, "Passive checks never trigger interactive security modal");
     assert.equal(afterThree.dialogOpen, false);
     assert.equal(afterThree.isStealth, true);
-    assert.match(afterThree.statusText, /^Jevexa Core\s+Used credit:\s*0\.1\s+Remaining credit:\s*149\.7$/);
+    assert.match(afterThree.statusText, /^Jevexa Fast\s+Used credit:\s*0\.1\s+Remaining credit:\s*149\.7$/);
     assert.deepEqual(sentTokens, ["fresh-tok-1", "fresh-tok-2", "fresh-tok-3"]);
 
     const delayedToken = await cdp.eval(`(async () => {

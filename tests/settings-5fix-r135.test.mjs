@@ -54,7 +54,7 @@ test("r135: i18n leftovers translated, textarea own attrs translated", () => {
   // Thinking Effort exact English subtitles untouched in source HTML.
   const html = read("index.html");
   for (const sub of ["Ultra-Fast Responses", "Efficient Reasoning", "Balanced Performance",
-    "Advanced Reasoning", "Extended Reasoning"]) assert.ok(html.includes(sub), sub);
+    "Advanced Reasoning", "Longest Reasoning"]) assert.ok(html.includes(sub), sub);
 });
 
 test("r135 signed-in: username hint under input, not label column", () => {
@@ -63,7 +63,7 @@ test("r135 signed-in: username hint under input, not label column", () => {
 });
 
 test("r135: asset version bumped", () => {
-  assert.match(build, /ASSET_VERSION = "r148-20261231"/);
+  assert.match(build, /ASSET_VERSION = "r149-20261231"/);
 });
 
 test("r135 signed-in audit: Light inputs readable, search hidden-safe, failure guards", () => {

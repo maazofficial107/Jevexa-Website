@@ -219,7 +219,7 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
             res.write(`event: token\ndata: ${JSON.stringify({ text: `chunk-${sent} ` })}\n\n`);
             if (sent >= 25) {
               clearInterval(timer);
-              res.write(`event: done\ndata: ${JSON.stringify({ reply: "done", tier: "pro", modelName: "Jevexa Pro", creditsUsed: 0.5, remainingCredits: 2999.5 })}\n\n`);
+              res.write(`event: done\ndata: ${JSON.stringify({ reply: "done", tier: "pro", modelName: "Jevexa Smart", creditsUsed: 0.5, remainingCredits: 2999.5 })}\n\n`);
               res.end();
             }
           }, 120);
@@ -237,7 +237,7 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
         res.write(`event: done\ndata: ${JSON.stringify({
           reply,
           tier: parsed.tier || "pro",
-          modelName: "Jevexa Pro",
+          modelName: "Jevexa Smart",
           creditsUsed: 0.4,
           remainingCredits: 2999.6,
           truncated: msg.includes("TRIGGER_TRUNC"),

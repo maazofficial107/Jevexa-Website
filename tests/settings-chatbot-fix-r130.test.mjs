@@ -27,8 +27,8 @@ test("r130: username hint truth + legal notice x7 parity 1349",()=>{
     assert.ok(d[notice] && d[notice]!==notice,`${code} notice`);
   }
 });
-test("r130: migration docs truth 41 applied",()=>{
-  assert.match(mig,/\*\*41 numbered migrations\*\*/);
+test("r130: migration docs truth 42 applied",()=>{
+  assert.match(mig,/\*\*42 numbered migrations\*\*/);
   assert.match(mig,/#1–#40 are all/);
   assert.doesNotMatch(mig,/PREPARED, NOT APPLIED/);
   assert.doesNotMatch(mig,/was never applied/);

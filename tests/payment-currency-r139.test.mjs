@@ -83,7 +83,7 @@ test("r139 markup: every plan card/CTA/note tagged for exact charge", () => {
     for (const plan of ["lite", "pro", "max", "ultra"])
       assert.ok((html.match(new RegExp('data-charge-plan="' + plan + '"', "g")) || []).length >= 3,
         file + " " + plan);
-    assert.match(html, /r140-20261231/);
+    assert.match(html, /r141-20261231/);
     assert.match(html, /Yazman, Punjab, Pakistan/);
   }
   assert.ok((read("pricing.html").match(/data-renew-note data-charge-plan=/g) || []).length === 4);
@@ -93,7 +93,7 @@ test("r139 markup: every plan card/CTA/note tagged for exact charge", () => {
   assert.match(js, /exact catalog charge/);
   // Checkout plan labels never flash an estimate while loading.
   assert.match(read("checkout.js"), /r139 display=charge/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r140-20261231"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r141-20261231"/);
 });
 
 // --- Frontend harness: real currency.js in a vm, mocked rates +
@@ -125,6 +125,7 @@ function currencyHarness({ selected = "PKR", quoteCharges }) {
     "data-price-usd-monthly": "5", "data-price-usd-annual": "48",
     "data-usd-base-suffix-monthly": "/mo", "data-usd-base-suffix-annual": "/yr" });
   const renew = makeEl({ "data-charge-plan": "lite", "data-renew-note": "",
+    "data-usd-monthly": "5", "data-usd-annual": "48", "data-credits-monthly": "1000",
     "data-monthly": "Renews monthly", "data-annual": "Renews annually ($48/yr)" });
   const boost = makeEl({ "data-boost": "mini", "data-price-usd": "5",
     "data-price-template": "{price} · Buy once" });
@@ -194,7 +195,7 @@ test("r139 frontend PKR: card/CTA/note/renew show exact 1,430, Boost estimate-la
   assert.equal(h.renew.textContent, "Renews monthly at PKR 1,430");
   assert.match(h.boost.textContent, /est\. · Buy once$/);
   assert.match(h.honesty.textContent, /exact catalog charge/);
-  assert.match(h.honesty.textContent, /Boost packs are charged in USD/);
+  assert.doesNotMatch(h.honesty.textContent, /estimate|Boost/); // r141 selector line
 });
 
 test("r139 frontend EUR: exact €4.84 headline", async () => {
@@ -211,7 +212,7 @@ test("r139 frontend KWD: estimate display, charged USD wording", async () => {
   assert.match(h.note.textContent, /^Estimate at the daily rate/);
   assert.match(h.note.textContent, /charged in USD/);
   assert.match(h.honesty.textContent, /KWD is display-only — charged in USD/);
-  assert.equal(h.renew.textContent, "Renews monthly");
+  assert.match(h.renew.textContent, /Renews monthly at ≈ KWD\s.* est\. \(charged in USD\)/); // r141
 });
 
 test("r139 webhook: PKR order validates exact catalog minor; KWD/mismatch rejected; dedupe stable", async () => {

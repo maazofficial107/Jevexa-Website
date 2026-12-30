@@ -532,7 +532,78 @@ export async function reconcilePolar(env, { config, rpc }) {
     checkedOrders: orderIds.length, unknownOrders: seen.unknown_count ?? 0 };
 }
 
-export async function handlePolar(request, env, { config, auth, authorizeAdmin, rpc, read, json }) {
+// --- Guest checkout (r133, RapidGateway compliance) ---
+// A guest pays through the same Polar checkout + verified webhook path as a
+// registered user. The server creates an unconfirmed Supabase account for
+// the guest email (no password, no login before payment); credits are only
+// granted by the signature-verified Polar webhook to that account, and the
+// buyer claims the account afterwards by proving email ownership
+// (password-reset / magic link). An existing confirmed account can never be
+// used through guest checkout.
+export function validateGuestEmail(raw) {
+  const email = String(raw || "").trim().toLowerCase();
+  if (email.length < 5 || email.length > 254) return null;
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(email)) return null;
+  return email;
+}
+export function sanitizeGuestName(raw) {
+  return String(raw || "").replace(/[<>"'\\\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
+}
+async function sbAdmin(cfg, path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("apikey", cfg.service);
+  if (!/^sb_(?:publishable|secret)_/.test(cfg.service))
+    headers.set("Authorization", "Bearer " + cfg.service);
+  if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  return fetch(cfg.url + path, { ...options, headers, redirect: "error", signal: AbortSignal.timeout(10000) });
+}
+// Resolve the account a guest checkout may pay into. Returns
+// { user } | { conflict: true } | { unavailable: true }.
+async function resolveGuestUser(cfg, email, name, rpc) {
+  const create = await sbAdmin(cfg, "/auth/v1/admin/users", {
+    method: "POST",
+    body: JSON.stringify({
+      email, email_confirm: false,
+      user_metadata: { full_name: name || email.split("@")[0], guest_checkout: true }
+    })
+  });
+  const created = await create.json().catch(() => null);
+  if (create.ok && UUID.test(created?.id)) {
+    // Profile row (best effort) so a later guest retry can find this
+    // unconfirmed guest account by email; welcome wallet like a normal
+    // signup (idempotent RPC; auth bootstrap re-provisions on claim).
+    try {
+      await sbAdmin(cfg, "/rest/v1/profiles?on_conflict=id", {
+        method: "POST", headers: { Prefer: "resolution=ignore-duplicates" },
+        body: JSON.stringify([{ id: created.id, email, full_name: name || email.split("@")[0], plan: "free", credits: 100 }])
+      });
+    } catch { /* best effort */ }
+    try { await rpc(cfg, "jevexa_provision_welcome_wallet", { p_user_id: created.id }); } catch { /* bootstrap covers it */ }
+    return { user: { id: created.id, email }, created: true };
+  }
+  const exists = create.status === 422 || create.status === 400;
+  if (!exists) return { unavailable: true };
+  // Email already registered. Reuse ONLY an unconfirmed guest-checkout
+  // account (abandoned earlier guest attempt): claiming it still requires
+  // proving email ownership, so a payer cannot steal its credits.
+  try {
+    const pattern = email.replace(/([\\%_])/g, "\\$1");
+    const lookup = await sbAdmin(cfg,
+      "/rest/v1/profiles?select=id,email&email=ilike." + encodeURIComponent(pattern) + "&limit=1");
+    const rows = await lookup.json().catch(() => null);
+    const id = Array.isArray(rows) && UUID.test(rows[0]?.id) ? rows[0].id : null;
+    if (!id) return { conflict: true };
+    const got = await sbAdmin(cfg, "/auth/v1/admin/users/" + encodeURIComponent(id));
+    const existing = await got.json().catch(() => null);
+    if (got.ok && existing?.user_metadata?.guest_checkout === true
+      && !existing.email_confirmed_at
+      && String(existing.email || "").toLowerCase() === email)
+      return { user: { id, email }, created: false };
+    return { conflict: true };
+  } catch { return { conflict: true }; }
+}
+
+export async function handlePolar(request, env, { config, auth, authorizeAdmin, rpc, read, json, verifyGuest }) {
   const url = new URL(request.url);
   const webhook = url.pathname === "/api/webhooks/polar";
   const listing = url.pathname === "/api/billing/plans";
@@ -542,7 +613,8 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
   // Explicit route table (B-02 companion): checkout is only ever these two
   // paths. An unknown path is a 404, never an implicit checkout fallthrough,
   // so a future dispatcher mistake cannot turn an arbitrary route into one.
-  const checkoutPaths = new Set(["/api/billing/checkout", "/api/billing/polar/checkout"]);
+  const checkoutPaths = new Set(["/api/billing/checkout", "/api/billing/polar/checkout", "/api/billing/guest-checkout"]);
+  const guestCheckout = url.pathname === "/api/billing/guest-checkout";
   const isCheckoutPath = checkoutPaths.has(url.pathname);
   if (!webhook && !listing && !status && !portal && !alertsEndpoint && !isCheckoutPath)
     return json({ok:false, code:"not_found", error:"Not found."}, 404);
@@ -891,8 +963,40 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       const products = await catalog(env);
       return json({products, ready:Object.keys(products).length === 8});
     }
-    const user = await auth(request, cfg);
-    if (!user?.email || !UUID.test(user.id)) return json({error:"Sign in to continue."}, 401);
+    let user = null;
+    let guestBody = null;
+    if (guestCheckout) {
+      const parsedGuest = await read(request, 4096);
+      if (parsedGuest.error) return json({error:parsedGuest.error}, parsedGuest.status || 400);
+      guestBody = parsedGuest.body || {};
+      // Bot check + rate limit are enforced by the Worker dispatcher
+      // (Turnstile 'auth' action, per-IP limit) before any account work.
+      if (typeof verifyGuest === "function") {
+        const gate = await verifyGuest(request, guestBody.turnstileToken);
+        if (!gate?.ok) return json({ok:false, code:gate?.code || "security_check_failed",
+          error:gate?.error || "Security verification failed. Please retry."}, gate?.status || 403);
+      }
+      // Validate the purchase intent BEFORE creating any guest account,
+      // so invalid requests cannot spam account creation.
+      const guestPack = guestBody.pack;
+      const guestPlan = plans.find(p => p.key === guestBody.plan || p.dbKey === guestBody.plan);
+      const guestCycle = guestBody.cycle === "yearly" ? "annual" : guestBody.cycle;
+      if (guestPack !== undefined
+        ? (typeof guestPack !== "string" || !Object.hasOwn(BOOST_PACKS, guestPack) || guestBody.plan || guestCycle)
+        : (!guestPlan || !["monthly", "annual"].includes(guestCycle)))
+        return json({ok:false, code:"invalid_selection", error:"Choose a valid plan or Boost pack to continue."}, 400);
+      const email = validateGuestEmail(guestBody.email);
+      if (!email) return json({ok:false, code:"invalid_email",
+        error:"Enter a valid email address for guest checkout. Your receipt and account access link go to this email."}, 400);
+      const resolved = await resolveGuestUser(cfg, email, sanitizeGuestName(guestBody.name), rpc);
+      if (resolved.conflict) return json({ok:false, code:"account_exists",
+        error:"An account with this email already exists. Sign in to continue, or use a different email for guest checkout."}, 409);
+      if (!resolved.user) return unavailable();
+      user = resolved.user;
+    } else {
+      user = await auth(request, cfg);
+      if (!user?.email || !UUID.test(user.id)) return json({error:"Sign in to continue."}, 401);
+    }
     if (portal) {
       let session;
       try {
@@ -928,7 +1032,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       if (!UUID.test(attempt)) return json({error:"Invalid reference."}, 400);
       return json(await db({kind:"status", user_id:user.id, attempt}, url.searchParams.has("pack")));
     }
-    const parsed = await read(request, 4096);
+    const parsed = guestBody ? { body: guestBody } : await read(request, 4096);
     if (parsed.error) return json({error:parsed.error}, parsed.status || 400);
     const plan = plans.find(p => p.key === parsed.body?.plan || p.dbKey === parsed.body?.plan);
     const cycle = parsed.body?.cycle === "yearly" ? "annual" : parsed.body?.cycle;
@@ -954,7 +1058,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       // Both pin and catalog paths: exact name/price/one-time/not-archived.
       if (product.id !== id || !verifyBoostProduct(product, pack)) return unavailable();
       offer = {product_id:id, cents};
-      metadata = {user_id:user.id, jevexa_pack:pack, credits, jevexa_attempt:attempt};
+      metadata = {user_id:user.id, jevexa_pack:pack, credits, jevexa_attempt:attempt, ...(guestCheckout ? {guest_checkout:"true"} : {})};
       back = SITE_URL + "/checkout?pack=" + pack;
     } else {
       if (!plan || !["monthly","annual"].includes(cycle)) return json({error:"Choose a plan and billing interval."}, 400);
@@ -962,7 +1066,8 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       offer = products[plan.key + "_" + cycle];
       if (!offer) return unavailable();
       metadata = {user_id:user.id, plan_id:plan.key, billing_interval:cycle,
-        monthly_credits:plan.monthlyCredits, credits:plan[cycle + "Credits"], jevexa_attempt:attempt};
+        monthly_credits:plan.monthlyCredits, credits:plan[cycle + "Credits"], jevexa_attempt:attempt,
+        ...(guestCheckout ? {guest_checkout:"true"} : {})};
       back = SITE_URL + "/checkout?plan=" + plan.key + "&cycle=" + cycle;
     }
     const claim = await db({...metadata, kind:"prepare", pack, attempt, ...offer}, !!pack);
@@ -1003,7 +1108,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
     const checkout = await api(env, "checkouts/", {
       products:[offer.product_id], customer_email:user.email, external_customer_id:user.id, metadata,
       currency:"usd", allow_discount_codes:false, allow_trial:false,
-      success_url:back + "&payment=success&attempt=" + attempt, return_url:back + "&payment=cancelled"
+      success_url:back + "&payment=success&attempt=" + attempt + (guestCheckout ? "&guest=1" : ""), return_url:back + "&payment=cancelled" + (guestCheckout ? "&guest=1" : "")
     });
     const target = new URL(checkout.url);
     if (!UUID.test(checkout.id) || checkout.product_id !== offer.product_id
@@ -1019,7 +1124,7 @@ export async function handlePolar(request, env, { config, auth, authorizeAdmin, 
       });
       return unavailable();
     }
-    return json({provider:"polar", checkoutUrl:target.href});
+    return json({provider:"polar", checkoutUrl:target.href, ...(guestCheckout ? {guest:true} : {})});
   } catch (error) {
     console.error("Polar request failed", webhook ? "delivery" : "checkout",
       /^(Polar API unavailable|jevexa_(polar|boost)(_adjust)? RPC failed) \(\d{3}\)$/.test(error?.message)

@@ -4703,3 +4703,19 @@ html[data-jevexa-theme="light"] body #jevexaTurnstileDialog[open] button {
   #chatbotWindow .chat-settings-section-head{margin-bottom:8px}
   #chatbotWindow .chat-custom-nav{scroll-padding-top:8px;scroll-padding-bottom:8px}
 }
+
+/* r145 back-to-studio row (owner 2026-12-31): same sidebar design, just
+   smaller, muted and stable — under the logo, before New Chat. No box,
+   pill or gradient. The old footer button is retired so the way back
+   shows exactly once. */
+#chatbotWindow .chat-sidebar .chat-back-studio-row{display:flex;align-items:center;gap:8px;min-height:30px;height:30px;padding:0 8px;border-radius:8px;font-size:12.5px;font-weight:450;line-height:1;color:var(--jv-side-muted);text-decoration:none;flex:none}
+#chatbotWindow .chat-back-studio-row i{font-size:12px;width:18px;text-align:center;color:var(--jv-side-muted)}
+#chatbotWindow .chat-back-studio-row:hover{background:var(--jv-side-hover);color:var(--jv-side-text)}
+#chatbotWindow .chat-back-studio-row:hover i{color:var(--jv-side-text)}
+#chatbotWindow .chat-back-studio-row:focus-visible{outline:2px solid var(--jv-side-muted);outline-offset:-2px}
+#chatbotWindow #chatSidebarCloseChatBtn{display:none!important}
+@media(max-width:767px){#chatbotWindow .chat-sidebar .chat-back-studio-row{min-height:40px;height:40px}}
+@media(min-width:768px){
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-back-studio-row{width:40px;height:40px;min-height:40px;margin-inline:auto;justify-content:center;padding:0}
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-back-studio-row span{display:none}
+}

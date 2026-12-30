@@ -782,7 +782,7 @@ test("homepage metrics reflect the staged tool release without fabricating activ
   assert.match(html, /id="heroFeatureOrbit"/);
   assert.match(html, /AI Chat/);
   assert.doesNotMatch(html, /Platform Status|Service Catalog[\s\S]*?Limited availability/);
-  assert.doesNotMatch(html, /Tasks completed|12842|>Running<|>Online</);
+  assert.doesNotMatch(html, /Tasks completed|12852|>Running<|>Online</);
 });
 
 test("chat uses one authenticated, idempotent credits controller instead of legacy fallbacks", async () => {

@@ -106,6 +106,75 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
         return { headers: parsedRows[0], rows: parsedRows.slice(1) };
     }
 
+
+    // Global-first phone/date normalization (r147): International E.164 +
+    // ISO dates by default; regional trunk/date presets are explicit options.
+    const DATA_PHONE_REGIONS = { international: null, us: "1", uk: "44", uae: "971", pk: "92", au: "61" };
+    function normalizePhoneE164(value, region) {
+        const raw = String(value || "").trim();
+        if (!raw) return { value: raw, reason: null };
+        const digits = raw.replace(/\D/g, "");
+        const preset = Object.prototype.hasOwnProperty.call(DATA_PHONE_REGIONS, region) ? region : "international";
+        const pkSpaced = (d) => `+92 ${d.slice(0, 3)} ${d.slice(3)}`;
+        // Explicit international: + or 00 prefix, or bare country-code digits.
+        let intl = null;
+        if (raw.startsWith("+")) intl = digits;
+        else if (digits.startsWith("00") && digits.length > 9) intl = digits.slice(2);
+        else if (!digits.startsWith("0") && digits.length >= 11 && digits.length <= 15) intl = digits;
+        if (intl) {
+            if (intl.length >= 7 && intl.length <= 15 && !intl.startsWith("0")) {
+                return { value: /^923\d{9}$/.test(intl) ? pkSpaced(intl.slice(2)) : `+${intl}`, reason: null };
+            }
+            return { value: raw, reason: "Invalid international phone number — kept original for review" };
+        }
+        // Unambiguous NANP punctuation, e.g. (415) 555-8902.
+        if (digits.length === 10 && /^(?:\([2-9]\d{2}\)\s*|[2-9]\d{2}[-. ])[2-9]\d{2}[-. ]\d{4}$/.test(raw)) {
+            return { value: `+1${digits}`, reason: null };
+        }
+        // Regional trunk-0 / national formats only under an explicit preset.
+        if (preset === "pk" && /^03\d{9}$/.test(digits)) return { value: pkSpaced(digits.slice(1)), reason: null };
+        if (preset === "uk" && /^07\d{9}$/.test(digits)) return { value: `+44${digits.slice(1)}`, reason: null };
+        if (preset === "uae" && /^05\d{8}$/.test(digits)) return { value: `+971${digits.slice(1)}`, reason: null };
+        if (preset === "au" && /^04\d{8}$/.test(digits)) return { value: `+61${digits.slice(1)}`, reason: null };
+        if (preset === "us" && digits.length === 10 && /^[2-9]\d{9}$/.test(digits)) return { value: `+1${digits}`, reason: null };
+        if (digits.length === 0) return { value: raw, reason: "Invalid phone number (no digits) — kept original for review" };
+        if (digits.length < 10) return { value: raw, reason: "Incomplete phone number (<10 digits) — kept original for review" };
+        if (digits.startsWith("0")) return { value: raw, reason: "Local trunk-0 number — select a phone region preset or use +country code (kept original for review)" };
+        return { value: raw, reason: "Ambiguous phone number (no country code) — kept original for review" };
+    }
+    function normalizeDateValue(value, format) {
+        const raw = String(value || "").trim();
+        const fmt = ["iso", "us", "eu"].includes(format) ? format : "iso";
+        const valid = (y, m, d) => {
+            if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+            const dt = new Date(Date.UTC(y, m - 1, d));
+            return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+        };
+        const render = (y, m, d) => fmt === "iso"
+            ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+            : fmt === "us"
+                ? `${String(m).padStart(2, "0")}/${String(d).padStart(2, "0")}/${y}`
+                : `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+        const iso = raw.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+        if (iso) {
+            const [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+            return valid(y, m, d) ? { value: render(y, m, d), reason: null }
+                : { value: raw, reason: `Impossible or invalid calendar date (${raw}) — kept original for review` };
+        }
+        const slash = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+        if (!slash) return { value: raw, reason: `Unrecognized or invalid date format (${raw}) — kept original for review` };
+        const a = Number(slash[1]), b = Number(slash[2]);
+        const y = slash[3].length === 2 ? 2000 + Number(slash[3]) : Number(slash[3]);
+        let m, d, reason = null;
+        if (fmt === "us") { m = a; d = b; }
+        else if (fmt === "eu") { d = a; m = b; }
+        else if (a > 12 && b <= 12) { d = a; m = b; }
+        else if (b > 12 && a <= 12) { m = a; d = b; }
+        else return { value: raw, reason: `Ambiguous date (${raw}) — select a date format preset to normalize (kept original for review)` };
+        if (!valid(y, m, d)) return { value: raw, reason: `Impossible or invalid calendar date (${raw}) — kept original for review` };
+        return { value: render(y, m, d), reason };
+    }
+
     function cleanDatasetLocally(csvText, operations = {}, dedupKey = 'Email') {
         let headers;
         let rawRows;
@@ -188,81 +257,24 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
                     return dt.getUTCFullYear() === yr && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
                 };
 
-                // Phone formatting (PK +92 3xx xxxxxxx, E.164 US fallback) — always preserve invalid/incomplete input with anomaly flag
-                if (operations.formatPhones !== false && /phone|mobile|tel/i.test(h)) {
-                    const digits = val.replace(/\D/g, '');
-                    if (/^03\d{9}$/.test(digits)) {
-                        val = `+92 ${digits.slice(1, 4)} ${digits.slice(4)}`;
-                    } else if (/^923\d{9}$/.test(digits)) {
-                        val = `+92 ${digits.slice(2, 5)} ${digits.slice(5)}`;
-                    } else if (/^00923\d{9}$/.test(digits)) {
-                        val = `+92 ${digits.slice(4, 7)} ${digits.slice(7)}`;
-                    } else if (digits.length === 10 && /^(?:\([2-9]\d{2}\)\s*|[2-9]\d{2}[-. ])[2-9]\d{2}[-. ]\d{4}$/.test(val)) {
-                        // Unambiguous NANP formatting, e.g. (415) 555-8902 or
-                        // 415-555-2671 — normalize to E.164 like +1 numbers.
-                        val = `+1${digits}`;
-                    } else if (digits.length === 10) {
-                        anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Ambiguous 10-digit phone number (no country code) — kept original for review' });
-                        anomaliesDetected++;
-                        isAnomaly = true;
-                    } else if (digits.length === 11 && digits.startsWith('1')) {
-                        val = `+${digits}`;
-                    } else if (digits.length >= 11 && digits.length <= 15 && !digits.startsWith('0')) {
-                        val = `+${digits}`;
-                    } else if (val.length > 0) {
-                        const phoneReason = digits.length === 0
-                            ? 'Invalid phone number (no digits) — kept original for review'
-                            : (digits.length < 10
-                                ? 'Incomplete phone number (<10 digits) — kept original for review'
-                                : 'Invalid leading-zero phone format — kept original for review (expected 03xx mobile or country code)');
-                        anomalies.push({ row: rowNumber, column: h, value: val, reason: phoneReason });
+                // Phone formatting (International E.164 default; regional presets selectable)
+                if (operations.formatPhones !== false && /phone|mobile|tel/i.test(h) && val) {
+                    const phone = normalizePhoneE164(val, operations.phoneRegion);
+                    val = phone.value;
+                    if (phone.reason) {
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: phone.reason });
                         anomaliesDetected++;
                         isAnomaly = true;
                     }
                 }
 
-                // Date normalization (Pakistan DD/MM/YYYY standard; strict calendar validation rejects impossible dates like 31/02/2026)
+                // Date normalization (ISO YYYY-MM-DD default; MM/DD/YYYY and DD/MM/YYYY presets)
                 if (operations.normalizeDates !== false && /date/i.test(h) && val) {
-                    const isoMatch = val.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
-                    const slashMatch = !isoMatch && val.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-                    if (isoMatch) {
-                        const yrNum = parseInt(isoMatch[1], 10);
-                        const mNum = parseInt(isoMatch[2], 10);
-                        const dNum = parseInt(isoMatch[3], 10);
-                        if (isValidCalendarDate(yrNum, mNum, dNum)) {
-                            const formatted = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}/${String(yrNum)}`;
-                            if (formatted !== val) datesFixed++;
-                            val = formatted;
-                        } else {
-                            anomalies.push({ row: rowNumber, column: h, value: val, reason: `Impossible or invalid calendar date (${val}) — kept original for review` });
-                            anomaliesDetected++;
-                            isAnomaly = true;
-                        }
-                    } else if (slashMatch) {
-                        let dNum = parseInt(slashMatch[1], 10);
-                        let mNum = parseInt(slashMatch[2], 10);
-                        const yr = slashMatch[3].length === 2 ? `20${slashMatch[3]}` : slashMatch[3];
-                        const yrNum = parseInt(yr, 10);
-                        // Swap only when second segment exceeds 12 (unambiguous MM/DD/YYYY input)
-                        if (mNum > 12 && dNum >= 1 && dNum <= 12) {
-                            anomalies.push({ row: rowNumber, column: h, value: val, reason: 'Date looks like MM/DD/YYYY; converted to DD/MM/YYYY — verify' });
-                            anomaliesDetected++;
-                            isAnomaly = true;
-                            const tmp = dNum;
-                            dNum = mNum;
-                            mNum = tmp;
-                        }
-                        if (isValidCalendarDate(yrNum, mNum, dNum)) {
-                            const formatted = `${String(dNum).padStart(2, '0')}/${String(mNum).padStart(2, '0')}/${yr}`;
-                            if (formatted !== val) datesFixed++;
-                            val = formatted;
-                        } else {
-                            anomalies.push({ row: rowNumber, column: h, value: val, reason: `Impossible or invalid calendar date (${val}) — kept original for review` });
-                            anomaliesDetected++;
-                            isAnomaly = true;
-                        }
-                    } else {
-                        anomalies.push({ row: rowNumber, column: h, value: val, reason: `Unrecognized or invalid date format (${val}) — kept original for review` });
+                    const date = normalizeDateValue(val, operations.dateFormat);
+                    if (date.value !== val) datesFixed++;
+                    val = date.value;
+                    if (date.reason) {
+                        anomalies.push({ row: rowNumber, column: h, value: val, reason: date.reason });
                         anomaliesDetected++;
                         isAnomaly = true;
                     }
@@ -351,6 +363,8 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
     const opDates = document.getElementById('dataOpDates');
     const opAnomalies = document.getElementById('dataOpAnomalies');
     const dedupKeySelect = document.getElementById('dataDedupKey');
+    const phoneRegionSelect = document.getElementById('dataPhoneRegion');
+    const dateFormatSelect = document.getElementById('dataDateFormat');
 
     // Summary Counter Elements
     const countOriginalEl = document.getElementById('dataCountOriginal');
@@ -532,7 +546,9 @@ ORD-104,Emma Watson,not-an-email,10/28/2026,45.00,Pending`
             normalizeEmails: opEmails ? opEmails.checked : true,
             formatPhones: opPhones ? opPhones.checked : true,
             normalizeDates: opDates ? opDates.checked : true,
-            detectAnomalies: opAnomalies ? opAnomalies.checked : true
+            detectAnomalies: opAnomalies ? opAnomalies.checked : true,
+            phoneRegion: phoneRegionSelect ? phoneRegionSelect.value : 'international',
+            dateFormat: dateFormatSelect ? dateFormatSelect.value : 'iso'
         };
         const dedupKey = dedupKeySelect ? dedupKeySelect.value : 'Email';
 

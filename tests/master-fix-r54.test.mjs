@@ -138,5 +138,5 @@ test("r54 F8/F11/F13/F14: migration guards, data flags, admin revenue, CSP", () 
   assert.doesNotMatch(read("_headers"), /unpkg\.com/);
   assert.match(pricing, /favicon-16x16\.png/);
   assert.match(pricing, /Prices in USD — charged in USD\./);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r145-20261231"/);
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r146-20261231"/);
 });

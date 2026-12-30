@@ -13751,7 +13751,7 @@ const FAIL_CLOSED_RATE_BUCKETS = new Set([
   "webhook_inbound", "webhook_inbound_ip", "webhook_test", "admin", "admin_mfa",
   "chat_burst", "quote_user", "analytics_fetch_url", "crm_score",
   "chat_feedback_ip", "chat_feedback_user", "chat_feedback_anon", "chat_sessions", "username_claim",
-  "newsletter_unsubscribe", "email_test_user", "email_test_ip"
+  "newsletter_unsubscribe", "email_test_user", "email_test_ip", "guest_checkout", "guest_checkout_email", "currency_rates"
 ]);
 function rateBucketFailsClosed(bucket) {
   return FAIL_CLOSED_RATE_BUCKETS.has(bucket) || String(bucket).startsWith("metered_");
@@ -16039,7 +16039,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-ZRwhXTWzG9f5DHQg1MgXEtgH3DXVmXliTyGNcF0rdvU=", // admin.html inline Supabase config (matches _headers)
+    "sha256-IClJqA1D6NoCXN9JWyYKt8hF2Yu++54Jqpv6RGESdJc=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16965,7 +16965,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r133-20261230"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r134-20261230"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 
@@ -17527,9 +17527,19 @@ export default {
         json,
         // Guest checkout gate (r133): per-IP rate limit + Turnstile 'auth'
         // verification before any guest account is created.
-        verifyGuest: async (req, token) => {
+        verifyGuest: async (req, token, email) => {
           if (!await allowEdgeRateLimit(env, "guest_checkout", req.headers.get("CF-Connecting-IP") || "unknown", 60_000, 10, guestRequests)) {
             return { ok: false, status: 429, code: "rate_limited", error: "Too many checkout attempts. Please wait a minute and try again." };
+          }
+          const emailKey = String(email || "").trim().toLowerCase().slice(0, 254);
+          if (emailKey && !await allowEdgeRateLimit(env, "guest_checkout_email", emailKey, 3_600_000, 5, guestRequests)) {
+            return { ok: false, status: 429, code: "rate_limited", error: "Too many checkout attempts for this email. Please wait and try again, or sign in." };
+          }
+          // Fail closed: guest account creation must never run without the
+          // bot check. If Turnstile auth is not enabled/configured, guest
+          // checkout pauses honestly instead of silently skipping it.
+          if (!turnstileFlags(env).turnstileAuthEnabled) {
+            return { ok: false, status: 503, code: "security_unavailable", error: "Guest checkout is temporarily unavailable. Please sign in to continue, or contact support@jevexaai.com." };
           }
           const check = await verifyTurnstileGraceful(req, env, typeof token === "string" ? token : "", "auth");
           if (check.unavailable) return { ok: false, status: 503, code: "security_unavailable", error: "Security verification is temporarily unavailable. Please retry, or sign in to continue." };

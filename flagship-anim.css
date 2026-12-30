@@ -1167,3 +1167,18 @@ body .tool-card-icon{width:50px!important;height:50px!important;font-size:21px!i
   #socialWorkspace .tool-pane-setup,#socialWorkspace .tool-pane-preview{padding:16px}
   #socialWorkspace .crm-form-row{flex-direction:column}
 }
+/* r146 social selects full-value pass (owner 2026-12-31): live check found
+   Tone "Professional & Authoritative" and Goal "Max Comments & Discussion"
+   truncated in equal half-width columns of the 420px setup pane. Same
+   design/components — setup pane a little wider, the long-value column in
+   each row gets the larger share, select text a touch smaller. */
+#socialWorkspace .tool-workspace-grid{grid-template-columns:minmax(380px,460px) minmax(0,1fr)!important}
+#socialWorkspace select,#socialWorkspace input[type="text"]{font-size:12.5px;padding:8px 10px}
+#socialWorkspace .crm-form-row:has(#socialTone){grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+#socialWorkspace .crm-form-row:has(#socialGoal){grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}
+@media(max-width:900px){
+  #socialWorkspace .tool-workspace-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+@media(max-width:640px){
+  #socialWorkspace .crm-form-row:has(#socialTone),#socialWorkspace .crm-form-row:has(#socialGoal){grid-template-columns:minmax(0,1fr)}
+}

@@ -82,9 +82,9 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r131-20261230" media="print" fetchpriority="high" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r131-20261230" media="print" fetchpriority="low" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r131-20261230"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r131-20261230"></noscript></head>
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r132-20261230" media="print" fetchpriority="high" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r132-20261230" media="print" fetchpriority="low" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r132-20261230"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r132-20261230"></noscript></head>
 <body data-page="home" class="flagship-home">
 <a class="skip-link" href="#main">Skip to main content</a>
 <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
@@ -2622,7 +2622,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <a class="btn btn-outline" data-plan="ultra" data-checkout-plan-link="ultra" href="/checkout?plan=ultra&amp;cycle=monthly" aria-label="Choose Ultra plan, $49/mo monthly, or annual billing at checkout">Choose Ultra — $49/mo</a>
 </div>
 </div>
-<script defer src="/assets/js/boost.min.js?v=r131-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/boost.min.js?v=r132-20261230" fetchpriority="low"></script>
 <div class="boost-packs" role="region" aria-label="One-time credit packs">
 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
 <div class="boost-grid">
@@ -3435,7 +3435,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <div class="chat-custom-pane active" id="pane-general" role="tabpanel" aria-labelledby="chat-tab-general">
 <div class="chat-settings-section-head">
 <h4>General Preferences</h4>
-<p>Configure core theme, default engine behavior, and startup preferences for new conversations.</p>
+<p>Choose the default engine, reasoning level, and startup preferences for new conversations.</p>
 </div>
 <div class="chat-form-group">
 <label for="chatDefaultTierSelect"><strong>Default Engine for New Chats</strong></label>
@@ -3476,7 +3476,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <span class="chat-memory-usage-text" id="chatMemoryUsageText">0 / 5 memories used</span>
 </div>
 <div class="chat-memory-progress-track">
-<div class="chat-memory-progress-bar" id="chatMemoryProgressBar" style="width: 0%;"></div>
+<div class="chat-memory-progress-bar" id="chatMemoryProgressBar" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-label="Memory usage" style="width: 0%;"></div>
 </div>
 <p class="chat-memory-plan-hint" id="chatMemoryPlanHint">Free plan includes 5 persistent memory slots with zero daily credit spend caps. Higher plans unlock up to 150 memory slots &amp; deeper chat context.</p>
 </div>
@@ -3495,12 +3495,14 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <div class="chat-form-group">
 <label for="chatCustomAbout"><strong>What would you like Jevexa AI to know about you?</strong></label>
 <p class="chat-form-hint">Your role, industry, preferences, or technical background (e.g. "Full-stack developer building SaaS in Node.js &amp; Python").</p>
-<textarea id="chatCustomAbout" rows="3" maxlength="1000" placeholder="e.g. Senior software engineer, prefers modular clean architecture, direct answers..."></textarea>
+<textarea id="chatCustomAbout" rows="3" maxlength="1000" aria-describedby="chatAboutCounter" placeholder="e.g. Senior software engineer, prefers modular clean architecture, direct answers..."></textarea>
+<output class="chat-char-counter" id="chatAboutCounter">0 / 1,000</output>
 </div>
 <div class="chat-form-group">
 <label for="chatCustomResponse"><strong>How would you like Jevexa AI to respond?</strong></label>
 <p class="chat-form-hint">Preferred formatting, detail preferences, constraints, or coding conventions.</p>
-<textarea id="chatCustomResponse" rows="3" maxlength="1000" placeholder="e.g. Be concise, provide copy-pasteable code, omit boilerplate, explain trade-offs..."></textarea>
+<textarea id="chatCustomResponse" rows="3" maxlength="1000" aria-describedby="chatStyleCounter" placeholder="e.g. Be concise, provide copy-pasteable code, omit boilerplate, explain trade-offs..."></textarea>
+<output class="chat-char-counter" id="chatStyleCounter">0 / 1,000</output>
 </div>
 </div>
 <div class="chat-custom-pane" id="pane-language" role="tabpanel" aria-labelledby="chat-tab-language" hidden>
@@ -3523,7 +3525,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 </select>
 <p class="chat-form-hint">When set to <em>Auto</em>, if you write in Roman Urdu, Urdu script, Hindi, Spanish, or any other language, Jevexa replies naturally in that exact tongue without forcing English.</p>
 </div>
-<div class="chat-info-callout">
+<div class="chat-info-callout" id="chatMirrorBanner">
 <i class="fas fa-circle-info" aria-hidden="true"></i>
 <div class="chat-info-callout-text">
 <strong>Automatic Multilingual Mirroring Active</strong>
@@ -3599,6 +3601,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <h4>Chat History &amp; Actions</h4>
 <p>Manage your saved conversations or wipe local chats.</p>
 </div>
+<p class="chat-guest-note" id="chatGuestAppearanceNote" hidden>Sign in free to manage privacy and data controls for your account.</p>
 <div class="chat-history-controls-row">
 <button type="button" class="chat-settings-danger-btn" id="chatSettingsClearAllBtn">
 <i class="fas fa-trash-can" aria-hidden="true"></i>
@@ -3728,6 +3731,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <h4>Privacy &amp; Data Controls</h4>
 <p>Manage conversation history saving, portable exports, JSON backups, and permanent deletion.</p>
 </div>
+<p class="chat-guest-note" id="chatGuestPrivacyNote" hidden>Sign in free to manage privacy and data controls for your account.</p>
 <div class="chat-form-group">
 <label class="chat-checkbox-label">
 <input type="checkbox" id="chatSaveHistoryToggle" checked>
@@ -3761,7 +3765,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <div class="chat-custom-pane" id="pane-accessibility" role="tabpanel" aria-labelledby="chat-tab-accessibility" hidden>
 <div class="chat-settings-section-head">
 <h4>Accessibility &amp; Shortcuts</h4>
-<p>Adjust reading comfort, contrast, motion, and review keyboard shortcuts.</p>
+<p>Adjust reading comfort, contrast, and review keyboard shortcuts.</p>
 </div>
 <div class="chat-form-group">
 <label for="chatFontSizeSelect"><strong>Message Font Size</strong></label>
@@ -3842,10 +3846,10 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
 <script defer src="/config.js" onerror="this.remove()"></script>
-<script defer src="/assets/js/i18n.min.js?v=r131-20261230"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r131-20261230"></script>
-<script defer src="/assets/js/script.min.js?v=r131-20261230"></script>
-<script defer src="/assets/js/content.min.js?v=r131-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/i18n.min.js?v=r132-20261230"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r132-20261230"></script>
+<script defer src="/assets/js/script.min.js?v=r132-20261230"></script>
+<script defer src="/assets/js/content.min.js?v=r132-20261230" fetchpriority="low"></script>
 <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <div id="loginModal" class="login-modal" role="dialog" aria-modal="true" aria-labelledby="loginDialogTitle" tabindex="-1">
 <div class="login-box">
@@ -4034,7 +4038,7 @@ Create Account →
 </div>
 </div>
 </div>
-<script defer src="/assets/js/premium.min.js?v=r131-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r132-20261230" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
 <div class="upgrade-modal-card">
 <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4089,8 +4093,8 @@ Create Account →
 <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
 </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r131-20261230" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r131-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r132-20261230" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r132-20261230" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
 <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
 <span class="support-label">Support</span>

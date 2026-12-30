@@ -93,12 +93,12 @@ test("batch D: POLAR.md states 8 subscription + 3 Boost = 11 products", () => {
   }
 });
 
-test("batch D: migrations README states 39 numbered, #37/#38 applied, #39 MFA recovery", () => {
+test("batch D: migrations README states 40 numbered, #1-#40 applied", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*39 numbered migrations\*\*/);
-  assert.match(readme, /#29[\s\S]{0,160}never applied/);
-  assert.match(readme, /never re-apply them/);
-  assert.match(readme, /#39 \(Admin MFA recovery codes, hash-only\)/);
+  assert.match(readme, /\*\*40 numbered migrations\*\*/);
+  assert.match(readme, /#29[\s\S]{0,160}applied/);
+  assert.match(readme, /never re-apply/);
+  assert.match(readme, /Admin MFA recovery codes: hash-only/);
   assert.match(readme, /20261228000700_grant_policy_hygiene\.sql/);
   assert.match(readme, /20261228000800_legacy_gateway_cleanup\.sql/);
   assert.match(readme, /20261228000900_admin_mfa_recovery_codes\.sql/);

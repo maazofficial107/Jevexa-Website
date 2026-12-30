@@ -69,7 +69,7 @@ function documentedSequence() {
   return rows;
 }
 
-test("README documents exactly 40 numbered migrations in canonical order (39 applied + 1 prepared final-master)", () => {
+test("README documents exactly 40 numbered migrations in canonical order (40 applied)", () => {
   const rows = documentedSequence();
   assert.equal(rows.length, 40, `expected 40 numbered rows, found ${rows.length}`);
   assert.deepEqual(rows.map(r => r.n), EXPECTED.map((_, i) => i + 1));

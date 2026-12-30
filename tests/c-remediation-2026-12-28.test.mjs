@@ -17,14 +17,14 @@ import {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
 
-test("migrations README tells the truth: #29 never applied, #37/#38/#39 applied", () => {
+test("migrations README tells the truth: #1-#40 applied", () => {
   const readme = read("supabase/migrations/README.md");
   assert.doesNotMatch(readme, /#1–#36 are applied on production/);
-  assert.match(readme, /#29[\s\S]{0,160}never applied/);
-  assert.match(readme, /docs\/migration-29-gap-fill\//);
-  assert.match(readme, /never re-apply them/);
-  assert.match(readme, /#39 \(Admin MFA recovery/);
-  assert.match(readme, /39 rows ending at 20261228000900/);
+  assert.match(readme, /#29[\s\S]{0,160}applied/);
+  assert.match(readme, /20261229210000/);
+  assert.match(readme, /never re-apply/);
+  assert.match(readme, /Admin MFA recovery codes/);
+  assert.match(readme, /40 rows ending at 20261229210000/);
 });
 
 test("#29 file is the original idempotent, service-role-only RPC", () => {

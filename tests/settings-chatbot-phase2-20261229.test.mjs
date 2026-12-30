@@ -89,7 +89,7 @@ test("S13: DP shrunk, username reserved + lowercase + honest hint", () => {
   assert.match(script, /dataUrl\.length <= 60000/);
   assert.match(script, /'admin','jevexa','jevexaai','support','official'/);
   assert.match(script, /That username is reserved/);
-  assert.match(script, /Usernames are not unique yet/);
+  assert.match(script, /Usernames are unique/);
   assert.match(script, /replace\(\/\^@\/, ''\)\.toLowerCase\(\)/);
 });
 

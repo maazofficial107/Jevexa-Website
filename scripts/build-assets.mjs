@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const assetsDir = path.join(rootDir, "assets");
 const assetsJsDir = path.join(assetsDir, "js");
-const ASSET_VERSION = "r147-20261231";
+const ASSET_VERSION = "r148-20261231";
 // Admin MFA enrolment fix ships on its own cache-bust version so the
 // immutable-cached r103 admin-mfa asset can never serve the old code,
 // without touching billing/pricing/credits assets or their versions.
@@ -112,7 +112,7 @@ function stagePublicSite() {
     "site.webmanifest", "robots.txt", "sitemap.xml", "llms.txt", "8af64dabec81e9b4ee9e1c202e58f2a9.txt",
     ...fs.readdirSync(path.join(rootDir, "blog")).filter(name => /^[-a-z0-9]+\.html$/.test(name)).map(name => `blog/${name}`),
     ...["apple-touch-icon.png", "favicon-16x16.png", "favicon.ico", "favicon.svg", "icon-192.png",
-      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "i18n-rtl.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
+      "icon-512.png", "icon-512.webp", "logo.svg", "og-image.png", "og-image.webp", "bundle.min.css", "icons.min.css", "chat-flagship.min.css", "webhooks.min.css", "flagship-anim.min.css", "i18n-rtl.min.css", "media/jevexa-proof-video.mp4", "media/jevexa-proof-poster.webp"].map(name => `assets/${name}`),
     // Founder photos are NOT staged into dist/assets/founder: nothing
     // references that path. The Worker serves them at /founder-photo/*.jpg
     // from founder-images.mjs for schema/sitemap/Google Images only; the
@@ -185,7 +185,11 @@ async function buildAssets() {
   const esbuild = await loadEsbuild();
   fs.mkdirSync(assetsJsDir, { recursive: true });
 
-  // Bundle styles.css + premium.css + icons.css into assets/bundle.min.css
+  // Bundle styles.css + premium.css + flagship.css into assets/bundle.min.css.
+  // r147 loading-flash fix: icons.css (SVG mask glyphs, ~97KB source) is
+  // emitted separately as async icons.min.css so the render-blocking
+  // bundle stays lean; icon boxes are fixed-size in critical CSS, so
+  // glyphs arriving late cannot shift layout.
   const stylesEntryPath = path.join(assetsDir, ".bundle-entry.css");
   const stylesCss = fs.readFileSync(path.join(rootDir, "styles.css"), "utf8");
   const premiumCssPath = path.join(rootDir, "premium.css");
@@ -205,7 +209,7 @@ async function buildAssets() {
     ? fs.readFileSync(flagshipAnimCssPath, "utf8")
     : "";
 
-  fs.writeFileSync(stylesEntryPath, `${stylesCss}\n${premiumCss}\n${iconsCss}\n${flagshipCss}\n`, "utf8");
+  fs.writeFileSync(stylesEntryPath, `${stylesCss}\n${premiumCss}\n${flagshipCss}\n`, "utf8");
   try {
     await esbuild.build({
       entryPoints: [stylesEntryPath],
@@ -219,6 +223,18 @@ async function buildAssets() {
     if (fs.existsSync(stylesEntryPath)) {
       fs.unlinkSync(stylesEntryPath);
     }
+  }
+
+  // Emit icon glyph stylesheet separately (async-loaded; see above).
+  if (iconsCss) {
+    await esbuild.build({
+      entryPoints: [iconsCssPath],
+      outfile: path.join(assetsDir, "icons.min.css"),
+      bundle: false,
+      minify: true,
+      charset: "utf8",
+      legalComments: "none"
+    });
   }
 
   // Emit flagship animation stylesheet separately (homepage-only, async

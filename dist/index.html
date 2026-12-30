@@ -82,9 +82,9 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r141-20261231" media="print" fetchpriority="high" onload="this.media='all'">
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r141-20261231" media="print" fetchpriority="low" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r141-20261231"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r141-20261231"></noscript></head>
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r142-20261231" media="print" fetchpriority="high" onload="this.media='all'">
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r142-20261231" media="print" fetchpriority="low" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="/assets/bundle.min.css?v=r142-20261231"><link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r142-20261231"></noscript></head>
 <body data-page="home" class="flagship-home">
 <a class="skip-link" href="#main">Skip to main content</a>
 <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
@@ -2508,8 +2508,7 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <p class="price-desc">Explore the Jevexa Core at no cost</p>
 </div>
 <div class="price-amount">
-<span class="currency">$</span>
-<span class="amount">0</span>
+<span class="amount" data-free-price>$0</span>
 <span class="period">one-time starter</span>
 </div>
 <div class="discount-tag free-tag">No Card Required</div>
@@ -2625,36 +2624,37 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
 <a class="btn btn-outline" data-plan="ultra" data-checkout-plan-link="ultra" href="/checkout?plan=ultra&amp;cycle=monthly" data-price-usd-monthly="49" data-price-usd-annual="470" data-price-template-monthly="Choose Ultra — {price}/mo" data-price-template-annual="Choose Ultra — {price}/yr billed yearly" data-price-aria-template-monthly="Choose Ultra plan, {price}/mo monthly billing" data-price-aria-template-annual="Choose Ultra plan, {price}/yr annual billing" aria-label="Choose Ultra plan, $49/mo monthly, or annual billing at checkout" data-charge-plan="ultra">Choose Ultra — $49/mo</a>
 </div>
 </div>
-<script defer src="/assets/js/boost.min.js?v=r141-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/boost.min.js?v=r142-20261231" fetchpriority="low"></script>
 <div class="boost-packs" role="region" aria-label="One-time credit packs">
 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
 <div class="boost-grid">
 <article class="glass boost-card">
 <h3>Mini Boost</h3>
 <p><strong>750</strong> credits</p>
-<a class="btn btn-outline" href="/checkout?pack=mini" data-boost="mini" data-price-usd="5" data-price-template="{price} · Buy once" data-price-aria-template="Buy Mini Boost for {price} one-time, charged in USD $5" aria-label="Buy Mini Boost for $5 one-time">$5 · Buy once</a>
+<a class="btn btn-outline" href="/checkout?pack=mini" data-boost="mini" data-price-usd="5" data-price-template="{price} · Buy once" data-price-aria-template="Buy Mini Boost for {price} one-time" aria-label="Buy Mini Boost for $5 one-time">$5 · Buy once</a>
 </article>
 <article class="glass boost-card boost-featured">
 <h3>Standard Boost</h3>
 <span class="boost-badge">Featured pack</span>
 <p><strong>2,000</strong> credits</p>
-<a class="btn btn-outline" href="/checkout?pack=standard" data-boost="standard" data-price-usd="10" data-price-template="{price} · Buy once" data-price-aria-template="Buy Standard Boost for {price} one-time, charged in USD $10" aria-label="Buy Standard Boost for $10 one-time">$10 · Buy once</a>
+<a class="btn btn-outline" href="/checkout?pack=standard" data-boost="standard" data-price-usd="10" data-price-template="{price} · Buy once" data-price-aria-template="Buy Standard Boost for {price} one-time" aria-label="Buy Standard Boost for $10 one-time">$10 · Buy once</a>
 </article>
 <article class="glass boost-card">
 <h3>Power Boost</h3>
 <p><strong>5,500</strong> credits</p>
-<a class="btn btn-outline" href="/checkout?pack=power" data-boost="power" data-price-usd="25" data-price-template="{price} · Buy once" data-price-aria-template="Buy Power Boost for {price} one-time, charged in USD $25" aria-label="Buy Power Boost for $25 one-time">$25 · Buy once</a>
+<a class="btn btn-outline" href="/checkout?pack=power" data-boost="power" data-price-usd="25" data-price-template="{price} · Buy once" data-price-aria-template="Buy Power Boost for {price} one-time" aria-label="Buy Power Boost for $25 one-time">$25 · Buy once</a>
 </article>
 </div>
 <p>One-time purchase · Never expires while your account is active · No auto-renewal</p>
 <p>Monthly plan credits are always used first; top-up credits are used only after your monthly balance reaches 0.</p>
 <p>Top-up credits add extra balance only and use the engines unlocked by your current plan.</p>
 <p class="roster-note">Workspace roster entries are a recorded team directory — not separate login accounts; credits stay in the owner wallet.</p>
-<p class="boost-vs-lite"><strong>Boost vs. Lite:</strong> Boost tops up balance only — 750 credits for $5, 2,000 credits for $10, or 5,500 credits for $25, one-time, no renewal, no expiry while your account stays active; it unlocks no engines, reasoning, web search, roster entries or quotas. Lite renews monthly with plan features unlocked. Boost is charged in USD — checkout confirms the exact USD amount before you pay. Full comparison on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.</p>
+<p class="boost-vs-lite"><strong>Boost vs. Lite:</strong> Boost tops up balance only — 750 credits for $5, 2,000 credits for $10, or 5,500 credits for $25, one-time, no renewal, no expiry while your account stays active; it unlocks no engines, reasoning, web search, roster entries or quotas. Lite renews monthly with plan features unlocked. Boost is charged at the exact fixed price in your selected currency — checkout confirms it before you pay (KWD is display-only and charged in USD). Full comparison on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.</p>
 <div class="boost-toast" role="status" hidden></div>
 </div>
 <div class="currency-converter" hidden data-currency-converter>
 <h3 style="font-size:1rem; margin:0 0 10px;"><i class="fas fa-coins" aria-hidden="true"></i> Currency Converter</h3>
+<p class="currency-converter-note">Reference only — converts at today's daily exchange rate. This is not a plan price: the plan cards and checkout show the exact fixed amount you will be charged.</p>
 <div class="currency-converter-fields">
 <label>Amount
 <input type="number" inputmode="decimal" min="0" step="any" value="5" data-cc-amount aria-label="Amount to convert">
@@ -3867,11 +3867,11 @@ Subscriptions renew automatically until canceled. Credits reset monthly, includi
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
 <script defer src="/config.js" onerror="this.remove()"></script>
-<script defer src="/assets/js/i18n.min.js?v=r141-20261231"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r141-20261231"></script>
-<script defer src="/assets/js/script.min.js?v=r141-20261231"></script>
-<script defer src="/assets/js/currency.min.js?v=r141-20261231"></script>
-<script defer src="/assets/js/content.min.js?v=r141-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/i18n.min.js?v=r142-20261231"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r142-20261231"></script>
+<script defer src="/assets/js/script.min.js?v=r142-20261231"></script>
+<script defer src="/assets/js/currency.min.js?v=r142-20261231"></script>
+<script defer src="/assets/js/content.min.js?v=r142-20261231" fetchpriority="low"></script>
 <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <div id="loginModal" class="login-modal" role="dialog" aria-modal="true" aria-labelledby="loginDialogTitle" tabindex="-1">
 <div class="login-box">
@@ -4060,7 +4060,7 @@ Create Account →
 </div>
 </div>
 </div>
-<script defer src="/assets/js/premium.min.js?v=r141-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r142-20261231" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
 <div class="upgrade-modal-card">
 <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -4115,8 +4115,8 @@ Create Account →
 <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
 </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r141-20261231" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r141-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r142-20261231" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r142-20261231" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
 <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
 <span class="support-label">Support</span>

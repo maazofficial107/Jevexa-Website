@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r131-20261230&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r131-20261230&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r132-20261230&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r132-20261230&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -200,7 +200,21 @@ function gateChatWindowUntilStyled() {
     if (win.dataset.chatAssetsLoading === 'true') return;
     win.dataset.chatAssetsLoading = 'true';
     win.setAttribute('aria-busy', 'true');
-    win.style.backgroundColor = '#212121';
+    // r132 (QA-M05): loading gate follows the saved theme — no dark
+    // flash over a Light site.
+    const gateTheme = (() => {
+        const attr = document.documentElement.getAttribute('data-jevexa-theme');
+        if (attr === 'light' || attr === 'dark') return attr;
+        try {
+            const saved = localStorage.getItem('jevexaTheme');
+            if (saved === 'light' || saved === 'dark') return saved;
+            if (saved === 'system') {
+                return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+        } catch (_) {}
+        return 'dark';
+    })();
+    win.style.backgroundColor = gateTheme === 'light' ? '#ffffff' : '#212121';
     const hiddenChildren = [];
     [...win.children].forEach(child => {
         hiddenChildren.push([child, child.style.visibility]);
@@ -210,7 +224,7 @@ function gateChatWindowUntilStyled() {
     loading.className = 'chat-assets-loading';
     loading.setAttribute('role', 'status');
     loading.textContent = 'Loading Jevexa AI…';
-    loading.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ececec;font:500 15px Inter,system-ui,sans-serif;';
+    loading.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${gateTheme === 'light' ? '#171717' : '#ececec'};font:500 15px Inter,system-ui,sans-serif;`;
     win.appendChild(loading);
     void ensureChatAssets().then(ok => {
         delete win.dataset.chatAssetsLoading;
@@ -234,6 +248,27 @@ function gateChatWindowUntilStyled() {
     });
 }
 window.JEVEXA_GATE_CHAT_WINDOW = gateChatWindowUntilStyled;
+
+// r132 (QA-M05): while the aria-modal chat is open, the page <main>
+// behind it is inert (keyboard/AT cannot wander behind the dialog);
+// removed on close. An observer covers every open/close entry point.
+function syncChatMainInert() {
+    const main = document.querySelector('main');
+    const win = document.getElementById('chatbotWindow');
+    if (!main || !win || main.contains(win)) return;
+    if (win.classList.contains('open')) main.setAttribute('inert', '');
+    else main.removeAttribute('inert');
+}
+window.JEVEXA_SYNC_CHAT_MAIN_INERT = syncChatMainInert;
+(() => {
+    const win = document.getElementById('chatbotWindow');
+    if (!win) return;
+    syncChatMainInert();
+    if (typeof MutationObserver === 'function') {
+        new MutationObserver(syncChatMainInert)
+            .observe(win, { attributes: true, attributeFilter: ['class'] });
+    }
+})();
 
 // Preload on first chat intent so the click itself opens styled.
 const JEVEXA_CHAT_INTENT_SELECTOR = '#chatbotToggle, .chat-tool-link, [data-service-id="chatbot"], [data-jv-nav="chatbot"], a[href="/tools/ai-chatbot"], a[href="/tools/ai-chat"], a[href="/tools/chatbot"]';
@@ -539,7 +574,17 @@ function navigateToPricingAndHighlight(plan) {
 }
 window.JEVEXA_SCROLL_TO_PRICING = navigateToPricingAndHighlight;
 
+// r132: opening a modal above chat closes the composer plus menu and
+// Tools popover first, so nothing stays open behind the modal and the
+// first Escape closes the modal itself.
+function closeChatMenusBehindModal() {
+    try { window.JEVEXA_CLOSE_PLUS_MENU?.(); } catch (_) {}
+    try { document.getElementById('chatToolPanel')?.hidePopover?.(); } catch (_) {}
+}
+window.JEVEXA_CLOSE_CHAT_MENUS = closeChatMenusBehindModal;
+
 function openUpgradeModal(plan, feature, returnFocusElement = document.activeElement) {
+    closeChatMenusBehindModal();
     const modal = document.getElementById('upgradeModal');
     if (!modal) {
         showToast(`Upgrade to ${plan} to unlock ${feature}.`);
@@ -692,8 +737,11 @@ function initializeUpgradeModal() {
         if (event.target === modal) close(true);
     }, { matches: event => event.target === modal, getKey: () => modal, debounceMs: 50 });
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !modal.hidden) {
+        if (event.key === 'Escape' && !modal.hidden && modal.classList.contains('is-open')) {
+            // r132: topmost layer — capture phase, first press closes
+            // this modal only (plus menu behind it is already closed).
             event.preventDefault();
+            event.stopImmediatePropagation();
             close();
             return;
         }
@@ -708,7 +756,7 @@ function initializeUpgradeModal() {
             event.preventDefault();
             focusable[0].focus();
         }
-    });
+    }, true);
 }
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initializeUpgradeModal, { once: true });
@@ -849,7 +897,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r131-20261230';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r132-20261230';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -1808,6 +1856,7 @@ if (earlyPersistedAuth?.user) {
 let authViewMode = 'login'; // 'login' | 'signup' | 'forgot' | 'recovery'
 
 function showLoginModal() {
+    closeChatMenusBehindModal();
     const modal = document.getElementById('loginModal');
     if (!modal) return;
     syncAuthCheckoutPlanSummary();
@@ -4317,10 +4366,21 @@ function jevexaSyncChatAppearance(user, state) {
             notifyToasts: state.confirmations
         };
         localStorage.setItem(key, JSON.stringify(next));
-        // S14: global mirror is an appearance-only allowlist — tone,
-        // behavior and personalization never leak to guest/next account.
-        const stripped = { theme: next.theme, density: next.density, fontSize: next.fontSize,
-            highContrast: next.highContrast, reducedMotion: next.reducedMotion, notifyToasts: next.notifyToasts };
+        // S14/r132: global mirror is the guest device allowlist (see
+        // credits.js GUEST_DEVICE_SETTINGS_FIELDS) — personalization
+        // never leaks, and guest device prefs already in the mirror
+        // are preserved, not wiped by an appearance sync.
+        let existingMirror = {};
+        try { existingMirror = JSON.parse(localStorage.getItem('jevexa_chat_settings_global') || '{}') || {}; } catch (_) {}
+        const stripped = {};
+        ['theme','density','fontSize','highContrast','reducedMotion','showWelcomePrompts',
+            'enterToSend','saveHistory','streamReplies','autoScroll','showTimestamps',
+            'markdownEnabled','mathEnabled','codeWrap','voiceURI','voiceRate','voiceAutoPlay',
+            'notifyToasts','notifySound','notifyErrors','defaultTier','defaultThinking',
+            'tone','behavior','codeDepth']
+            .forEach(field => { if (existingMirror[field] !== undefined) stripped[field] = existingMirror[field]; });
+        Object.assign(stripped, { theme: next.theme, density: next.density, fontSize: next.fontSize,
+            highContrast: next.highContrast, reducedMotion: next.reducedMotion, notifyToasts: next.notifyToasts });
         localStorage.setItem('jevexa_chat_settings_global', JSON.stringify(stripped));
         window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
     } catch (_) {}
@@ -4840,7 +4900,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r131-20261230</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r132-20261230</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -5020,12 +5080,22 @@ function openSettingsView(user) {
             if (data?.user) currentUser = data.user;
           }
           const langResult = await applyJevexaLanguage(updated.language, { userChoice: true });
-          // Global mirror keeps appearance/tone for guests but never the
-          // signed-in language, so it cannot leak across accounts.
+          // Global mirror keeps the guest device allowlist but never
+          // personalization or the signed-in language, so it cannot
+          // leak across accounts; existing guest prefs are preserved.
           try {
+            let existingMirror = {};
+            try { existingMirror = JSON.parse(localStorage.getItem('jevexa_chat_settings_global') || '{}') || {}; } catch (_) {}
             const appearanceMirror = {};
-            ['theme','density','fontSize','highContrast','reducedMotion','notifyToasts']
-              .forEach(field => { if (existing[field] !== undefined) appearanceMirror[field] = existing[field]; });
+            ['theme','density','fontSize','highContrast','reducedMotion','showWelcomePrompts',
+              'enterToSend','saveHistory','streamReplies','autoScroll','showTimestamps',
+              'markdownEnabled','mathEnabled','codeWrap','voiceURI','voiceRate','voiceAutoPlay',
+              'notifyToasts','notifySound','notifyErrors','defaultTier','defaultThinking',
+              'tone','behavior','codeDepth']
+              .forEach(field => {
+                if (existingMirror[field] !== undefined) appearanceMirror[field] = existingMirror[field];
+                else if (existing[field] !== undefined && ['theme','density','fontSize','highContrast','reducedMotion','notifyToasts'].includes(field)) appearanceMirror[field] = existing[field];
+              });
             localStorage.setItem('jevexa_chat_settings_global', JSON.stringify(appearanceMirror));
           } catch (_) {}
           window.dispatchEvent(new CustomEvent('jevexa-chat-settings-updated'));
@@ -8236,14 +8306,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r131-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r131-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r131-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r131-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r131-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r131-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r131-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r131-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r132-20261230', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r132-20261230', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r132-20261230', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r132-20261230', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r132-20261230', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r132-20261230', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r132-20261230', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r132-20261230', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');

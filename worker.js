@@ -13734,7 +13734,14 @@ async function allowMeteredUserRequest(env, bucket, userId) {
 // is configured but errors — falling back to a per-isolate Map would
 // silently multiply the effective limit across edge isolates exactly
 // when the backend is degraded. Low-risk buckets keep the memory
-// fallback for availability. When Supabase is not configured at all,
+// fallback for availability. guest_status deliberately stays
+// fail-open (r132 decision, reverted after regression): it is a
+// read-only quota status poll, and failing it closed turned a
+// degraded limiter backend into a guest-status outage (429 instead
+// of the server allowance) — an availability regression not worth
+// the Low-severity hardening. memories likewise stays fail-open.
+// When
+// Supabase is not configured at all,
 // the memory fallback applies and downstream handlers return their
 // honest 503 (never a fake success).
 const FAIL_CLOSED_RATE_BUCKETS = new Set([
@@ -16031,7 +16038,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
   "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-A/1BACgcUU4zcXlyrgiegD3AB8rBhRwyj1urCmecp8s=", // admin.html inline Supabase config (matches _headers)
+    "sha256-+gqL1s18e9njgSnTbj+I4pjbMuVpvNa/MbW/YBOwz18=", // admin.html inline Supabase config (matches _headers)
     "sha256-/h5SOivD8HbBharUaNWzj85dhMfkQbmGyYQoDHvl+yU=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16957,7 +16964,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r131-20261230"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r132-20261230"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

@@ -59,6 +59,27 @@ export const TURNSTILE_TIMEOUTS = Object.freeze({
 // Turnstile tokens are single-use and short-lived (~5 min server-side);
 // cache a prewarmed token for at most 60s so a stale token is never sent.
 const TURNSTILE_PREWARM_TTL_MS = 60000;
+// r132: inside the last 10s of TTL a prewarm acquires a FRESH token and
+// replaces the cached one (old token discarded unused, never reused),
+// so the credits.js TTL-10s refresh timer actually renews the cache.
+const TURNSTILE_PREWARM_REFRESH_WINDOW_MS = 10000;
+function prewarmTokenFreshEnough(siteKey) {
+    return Boolean(prewarmToken && prewarmTokenSiteKey === siteKey
+        && Date.now() < prewarmTokenExpiresAt - TURNSTILE_PREWARM_REFRESH_WINDOW_MS);
+}
+// r132 (QA-M03): widget follows the app theme at render time
+// (appearance only; verification behaviour unchanged).
+function appWidgetTheme() {
+    try {
+        const attr = document.documentElement.getAttribute('data-jevexa-theme');
+        if (attr === 'light' || attr === 'dark') return attr;
+        const chatTheme = document.getElementById('chatbotWindow')?.getAttribute('data-chat-theme');
+        if (chatTheme === 'light' || chatTheme === 'dark') return chatTheme;
+        const saved = localStorage.getItem('jevexaTheme');
+        if (saved === 'light' || saved === 'dark') return saved;
+    } catch { /* fall through to auto */ }
+    return 'auto';
+}
 
 function clearPrewarmToken() {
     prewarmToken = null;
@@ -376,7 +397,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         execution: visible ? 'render' : 'execute',
         appearance: visible ? 'always' : 'interaction-only',
         size: visible && typeof window !== 'undefined' && window.innerWidth < 380 ? 'compact' : 'normal',
-        theme: 'auto',
+        theme: appWidgetTheme(),
         retry: 'auto',
         'refresh-expired': 'auto',
         'refresh-timeout': 'auto',
@@ -678,7 +699,7 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
                 sitekey: siteKey,
                 action,
                 size: mount.clientWidth < 300 ? 'compact' : 'normal',
-                theme: 'auto',
+                theme: appWidgetTheme(),
                 retry: 'auto',
                 'refresh-expired': 'auto',
                 'response-field': false,
@@ -705,7 +726,7 @@ export async function prewarmChatTurnstile() {
     const config = window.JEVEXA_SUPABASE_CONFIG;
     if (config?.turnstileEnabled !== true || !config.turnstileSiteKey) return;
     if (turnstilePending || prewarmInFlight || document.getElementById('securityCheckDialog')) return;
-    if (prewarmToken && prewarmTokenSiteKey === config.turnstileSiteKey && Date.now() < prewarmTokenExpiresAt) return;
+    if (prewarmTokenFreshEnough(config.turnstileSiteKey)) return;
 
     const epoch = turnstileEpoch;
     const flight = (async () => {
@@ -714,7 +735,7 @@ export async function prewarmChatTurnstile() {
             if (epoch !== turnstileEpoch) return;
             if (typeof api.reset !== 'function' || typeof api.execute !== 'function') return;
             if (turnstilePending || document.getElementById('securityCheckDialog')) return;
-            if (prewarmToken && prewarmTokenSiteKey === config.turnstileSiteKey && Date.now() < prewarmTokenExpiresAt) return;
+            if (prewarmTokenFreshEnough(config.turnstileSiteKey)) return;
             turnstilePending = true;
             try {
                 const token = await requestPersistentChatToken(api, config.turnstileSiteKey, undefined, { silentPrewarm: true });

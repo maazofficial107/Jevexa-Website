@@ -44,3 +44,40 @@ html[dir="rtl"] :where([dir="ltr"], bdi, .stat-number, .tool-card-num) {
   unicode-bidi: isolate;
 }
 html[dir="rtl"] a[href^="mailto:"], html[dir="rtl"] a[href^="http"] { unicode-bidi: isolate; }
+
+/* ===== r132 QA-C02 locale fonts: html lang values come from i18n.js
+   REGISTRY htmlLang (urdu="ur", ar="ar", hindi="hi", roman_urdu="ur-Latn"
+   stays LTR Latin). Body-only Noto was overridden by the chat window font
+   stack and Space Grotesk headings, Nastaliq clipped at heading
+   line-heights, and letter-spacing broke Arabic-script joining. Route
+   every font variable to the locale face so body, headings and chat all
+   follow, and drop letter-spacing for Urdu/Arabic. ===== */
+html[lang="ur"] {
+  --font-body: "Noto Nastaliq Urdu", "Segoe UI", Tahoma, sans-serif;
+  --font-display: "Noto Nastaliq Urdu", "Segoe UI", Tahoma, sans-serif;
+  --font-alt: "Noto Nastaliq Urdu", "Segoe UI", Tahoma, sans-serif;
+}
+html[lang="ar"] {
+  --font-body: "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+  --font-display: "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+  --font-alt: "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+}
+html[lang="hi"] {
+  --font-body: "Noto Sans Devanagari", "Segoe UI", sans-serif;
+  --font-display: "Noto Sans Devanagari", "Segoe UI", sans-serif;
+  --font-alt: "Noto Sans Devanagari", "Segoe UI", sans-serif;
+}
+html[lang="ur"] #chatbotWindow,
+html[lang="ar"] #chatbotWindow,
+html[lang="hi"] #chatbotWindow { font-family: var(--font-body); }
+html[lang="ur"] :is(h1, h2, h3, h4, h5, h6),
+html[lang="ar"] :is(h1, h2, h3, h4, h5, h6),
+html[lang="hi"] :is(h1, h2, h3, h4, h5, h6) { font-family: var(--font-body); }
+html[lang="ur"] :is(h1, h2, h3, h4, h5, h6) { line-height: 1.9; }
+html[lang="ar"] :is(h1, h2, h3, h4, h5, h6) { line-height: 1.6; }
+html[lang="hi"] :is(h1, h2, h3, h4, h5, h6) { line-height: 1.5; }
+/* Letter-spacing breaks cursive joining in Urdu/Arabic script. */
+html[lang="ur"] #chatbotWindow, html[lang="ur"] #chatbotWindow *,
+html[lang="ar"] #chatbotWindow, html[lang="ar"] #chatbotWindow *,
+html[lang="ur"] :is(h1, h2, h3, h4, h5, h6),
+html[lang="ar"] :is(h1, h2, h3, h4, h5, h6) { letter-spacing: 0 !important; }

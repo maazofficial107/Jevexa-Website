@@ -15,12 +15,12 @@
     auto: { label: "Auto — match my language", native: "Auto", dir: "ltr", htmlLang: "en", intl: "en-US", file: null },
     en: { label: "English", native: "English", dir: "ltr", htmlLang: "en", intl: "en-US", file: null },
     roman_urdu: { label: "Roman Urdu", native: "Roman Urdu", dir: "ltr", htmlLang: "ur-Latn", intl: "en-PK", file: "i18n-roman-urdu" },
-    urdu: { label: "Urdu", native: "اردو", dir: "rtl", htmlLang: "ur", intl: "ur-PK", file: "i18n-urdu", font: "Noto+Nastaliq+Urdu:wght@400;600" },
-    hindi: { label: "Hindi", native: "हिन्दी", dir: "ltr", htmlLang: "hi", intl: "hi-IN", file: "i18n-hindi", font: "Noto+Sans+Devanagari:wght@400;600" },
+    urdu: { label: "Urdu", native: "اردو", dir: "rtl", htmlLang: "ur", intl: "ur-PK", file: "i18n-urdu", font: "Noto+Nastaliq+Urdu:wght@400;600;700" },
+    hindi: { label: "Hindi", native: "हिन्दी", dir: "ltr", htmlLang: "hi", intl: "hi-IN", file: "i18n-hindi", font: "Noto+Sans+Devanagari:wght@400;600;700" },
     es: { label: "Spanish", native: "Español", dir: "ltr", htmlLang: "es", intl: "es-ES", file: "i18n-es" },
     fr: { label: "French", native: "Français", dir: "ltr", htmlLang: "fr", intl: "fr-FR", file: "i18n-fr" },
     de: { label: "German", native: "Deutsch", dir: "ltr", htmlLang: "de", intl: "de-DE", file: "i18n-de" },
-    ar: { label: "Arabic", native: "العربية", dir: "rtl", htmlLang: "ar", intl: "ar-EG", file: "i18n-ar", font: "Noto+Naskh+Arabic:wght@400;600" }
+    ar: { label: "Arabic", native: "العربية", dir: "rtl", htmlLang: "ar", intl: "ar-EG", file: "i18n-ar", font: "Noto+Naskh+Arabic:wght@400;600;700" }
   };
   var STORAGE_KEY = "jevexa_language";
   var GUEST_KEY = "jevexa_language_guest";
@@ -51,7 +51,7 @@
       var match = /[?&]v=([^&#]+)/.exec(src);
       if (match) return decodeURIComponent(match[1]);
     } catch (e) { /* fall through */ }
-    return "r131-20261230";
+    return "r132-20261230";
   })();
 
   function normalize(code) {
@@ -185,15 +185,55 @@
     document.head.appendChild(link);
   }
 
-  function ensureFont(meta) {
-    if (!meta.font) return;
-    var id = "jevexa-i18n-font-" + meta.htmlLang;
-    if (document.getElementById(id)) return;
-    var link = document.createElement("link");
-    link.id = id;
-    link.rel = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?family=" + meta.font + "&display=swap";
-    document.head.appendChild(link);
+  // QA-C02 (r132): kick the actual font faces (400/600/700) with a native
+  // sample string so bold native-script UI does not flash/fall back while
+  // the stylesheet loads. Runs parallel to dictionary load + render.
+  function loadFontFaces(meta) {
+    if (!meta.font || !document.fonts || !document.fonts.load) return;
+    var family = meta.font.split(":")[0].replace(/\+/g, " ");
+    var sample = meta.native || "Aa";
+    ["400", "600", "700"].forEach(function (weight) {
+      try {
+        var p = document.fonts.load(weight + ' 16px "' + family + '"', sample);
+        if (p && p.catch) p.catch(function () { /* stylesheet retry covers it */ });
+      } catch (e) { /* Font Loading API unavailable: stylesheet still applies */ }
+    });
+  }
+
+  // Font links already requested, by htmlLang. Tracked here (not only
+  // via getElementById) so parallel ensureFont calls from setLanguage
+  // + render can never append duplicate stylesheet links, and font
+  // loading can never trigger a dictionary reload.
+  var fontLinks = {};
+  function ensureFont(meta, attempt) {
+    // Font loading is an enhancement: it must never throw into
+    // setLanguage/boot (a throw here broke guest-language boot
+    // adoption, R119-B3) or block the dictionary load.
+    try {
+      if (!meta.font) return;
+      var id = "jevexa-i18n-font-" + meta.htmlLang;
+      if (fontLinks[meta.htmlLang]
+          || (document.getElementById && document.getElementById(id))) {
+        loadFontFaces(meta);
+        return;
+      }
+      var link = document.createElement("link");
+      link.id = id;
+      link.rel = "stylesheet";
+      link.href = "https://fonts.googleapis.com/css2?family=" + meta.font + "&display=swap";
+      link.onload = function () { loadFontFaces(meta); };
+      link.onerror = function () {
+        // Remove the failed link so it cannot block a retry forever, then
+        // retry exactly once (CSP-compatible googleapis/gstatic only).
+        delete fontLinks[meta.htmlLang];
+        if (link.parentNode) link.parentNode.removeChild(link);
+        else if (link.remove) link.remove();
+        if (!attempt) ensureFont(meta, 1);
+      };
+      fontLinks[meta.htmlLang] = link;
+      document.head.appendChild(link);
+      loadFontFaces(meta);
+    } catch (e) { /* dictionary/render proceed without the webfont */ }
   }
 
   function validDictionary(d) {
@@ -316,6 +356,10 @@
       } catch (e) { /* private mode */ }
     }
     var resolved = normalized === "auto" ? resolveAuto() : normalized;
+    // QA-C02 (r132): start the native-script font in parallel with the
+    // dictionary load, not after it (render() re-calls ensureFont, which
+    // is idempotent), so text is not painted in a fallback face first.
+    ensureFont(REGISTRY[resolved]);
     return loadDictionary(resolved).then(function (d) {
       if (seq !== requestSeq) {
         // A newer choice superseded this one while loading: do not apply

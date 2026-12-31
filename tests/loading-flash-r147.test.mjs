@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const read = f => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-const V = "r159-20261231";
+const V = "r160-20261231";
 const htmlFiles = [
   ...readdirSync(new URL("../", import.meta.url)).filter(f => f.endsWith(".html")),
   ...readdirSync(new URL("../blog/", import.meta.url)).filter(f => f.endsWith(".html")).map(f => "blog/" + f)
@@ -37,7 +37,7 @@ test("r147: every bundle page loads CSS render-blocking, icons async", () => {
 
 test("r147: icons split out of blocking bundle, build stages icons.min.css", () => {
   const build = read("scripts/build-assets.mjs");
-  assert.match(build, /ASSET_VERSION = "r159-20261231"/);
+  assert.match(build, /ASSET_VERSION = "r160-20261231"/);
   assert.match(build, /"icons\.min\.css"/);
   assert.doesNotMatch(build, /stylesCss\}\\n\$\{premiumCss\}\\n\$\{iconsCss\}/);
   assert.ok(existsSync(new URL("../assets/icons.min.css", import.meta.url)));

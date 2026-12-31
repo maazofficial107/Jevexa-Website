@@ -16,19 +16,19 @@ test("r130: Roman Urdu privacy fully localized",()=>{
   assert.equal(dicts.roman_urdu["Privacy & Data Controls"],"Razdaari aur Data Controls");
   assert.equal(dicts.roman_urdu["Privacy Policy"],"Razdaari Policy");
 });
-test("r130: username hint truth + legal notice x7 parity 1867",()=>{
+test("r130: username hint truth + legal notice x7 parity 1902",()=>{
   const hint="Display label shown on your profile. Usernames are unique — if yours is taken, you will be asked to choose another.";
   const notice="Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.";
   assert.ok(script.includes(hint)); assert.ok(script.includes(notice));
   assert.doesNotMatch(script,/Usernames are not unique yet/);
   for(const [code,d] of Object.entries(dicts)){
-    assert.equal(Object.keys(d).length,1867,`${code} count`);
+    assert.equal(Object.keys(d).length,1902,`${code} count`);
     assert.ok(d[hint] && d[hint]!==hint,`${code} hint`);
     assert.ok(d[notice] && d[notice]!==notice,`${code} notice`);
   }
 });
-test("r130: migration docs truth 46 numbered, #1-#44 applied, #45/#46 prepared not applied",()=>{
-  assert.match(mig,/\*\*46 numbered migrations\*\*/);
+test("r130: migration docs truth 47 numbered, #1-#44 applied, #45/#46/#47 prepared not applied",()=>{
+  assert.match(mig,/\*\*47 numbered migrations\*\*/);
   assert.match(mig,/#1–#44 are all\s+applied/);
   assert.match(mig,/20261231000300_crm_email_flagship/);
   assert.match(mig,/20261231000400_workflow_persistence/);

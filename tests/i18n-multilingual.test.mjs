@@ -86,10 +86,11 @@ const baseEnv = {
   GROQ_API_KEY: "unit-groq"
 };
 function makeChatReq(body) {
+  const requestId = crypto.randomUUID();
   return new Request("https://jevexaai.com/api/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer unit", "Idempotency-Key": crypto.randomUUID() },
-    body: JSON.stringify({ requestId: crypto.randomUUID(), tier: "lite", thinkingLevel: "low", ...body })
+    headers: { "Content-Type": "application/json", Authorization: "Bearer unit", "Idempotency-Key": requestId },
+    body: JSON.stringify({ requestId, tier: "lite", thinkingLevel: "low", ...body })
   });
 }
 async function chatWith(body, captured) {

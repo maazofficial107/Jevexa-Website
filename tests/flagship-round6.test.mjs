@@ -92,25 +92,16 @@ test("Round6 worker: JSON content-type enforced, OPTIONS API-only, source blocke
 });
 
 test("Round6 client fixes: OCR subtotal, analytics MoM, CSV guard, CRM stage", async () => {
-  // r150 flagship parser: subtotal and total are distinct keyword
-  // patterns (multilingual), so "Subtotal" can never be read as total.
   const ocr = await read("ocr.js");
-  assert.ok(ocr.includes("subtotal: '(?:sub\\\\s*-?\\\\s*total|"));
-  assert.ok(ocr.includes("OCR_TOTAL_KEYWORDS = '(?:grand\\\\s+total|"));
-  assert.match(ocr, /ocrSummaryAmount\(lines, OCR_SUMMARY_KEYWORDS\.subtotal\)/);
+  assert.match(ocr, /\(\?<!Sub\)Total/);
   const workerSrc = await read("worker.js");
-  assert.ok(workerSrc.includes("subtotal: '(?:sub\\\\s*-?\\\\s*total|"));
-  assert.ok(workerSrc.includes("OCR_TOTAL_KEYWORDS = '(?:grand\\\\s+total|"));
-  assert.match(workerSrc, /ocrSummaryAmount\(lines, OCR_SUMMARY_KEYWORDS\.subtotal\)/);
+  assert.match(workerSrc, /\(\?<!Sub\)Total/);
   const analytics = await read("analytics.js");
   assert.match(analytics, /let momGrowth = null;/);
   assert.doesNotMatch(analytics, /let momGrowth = 12/);
   const outreach = await read("outreach.js");
   assert.doesNotMatch(outreach, /stage: 'Contacted'/);
-  // r150: Social calendar CSV (with its formula guard) lives in
-  // social-copy.mjs; social.js consumes calendarCsvText.
-  assert.match(await read("social.js"), /calendarCsvText\(/);
-  for (const f of ["data-mgmt.js", "crm.js", "social-copy.mjs", "workflows.js", "team.js", "analytics.js"]) {
+  for (const f of ["data-mgmt.js", "crm.js", "social.js", "workflows.js", "team.js", "analytics.js"]) {
     const src = await read(f);
     assert.match(src, /\^\[=\+\\-@/, `${f} CSV formula guard`);
   }

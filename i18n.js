@@ -5,8 +5,10 @@
    Adding a language = one registry entry + one i18n-<code>.js dictionary
    file registering window.JEVEXA_I18N_LOCALES[code]. A language is only
    offered in the UI once its dictionary exists and is tested.
-   User-generated content is never translated: chat messages, history
-   titles, code, form values and [data-i18n-skip] subtrees are excluded. */
+   User-generated content is never translated: chat message bodies
+   (.msg-body), history titles, code, form values and [data-i18n-skip]
+   subtrees are excluded; in-message chrome (Thinking/Copy/Retry/
+   credits-used/sources) translates via CHROME_SELECTOR (r150). */
 (function () {
   "use strict";
   if (window.JEVEXA_I18N) return;
@@ -25,9 +27,23 @@
   var STORAGE_KEY = "jevexa_language";
   var GUEST_KEY = "jevexa_language_guest";
   var CHOICE_AT_KEY = "jevexa_language_updated_at";
+  // r150: .chat-messages/.msg-content are NOT skipped wholesale any more —
+  // that left every in-message chrome string (Thinking pill, Copy/Retry/
+  // Regenerate, credits-used, sources label, verified line) in English in
+  // every locale. Only the actual user/AI message body (.msg-body,
+  // .chat-user-text), source-link titles, timestamps and history titles
+  // are protected; chrome around them translates normally. Known chrome
+  // inside a protected body (code-block Copy button) is re-enabled via
+  // CHROME_SELECTOR / [data-i18n-chrome]; explicit [data-i18n-skip] and
+  // [data-user-content] always win over the chrome override.
   var SKIP_SELECTOR = "script,style,code,pre,textarea,[contenteditable],[data-i18n-skip],[data-user-content]," +
-    ".chat-messages,.support-ai-messages,.msg-content,.chat-history-list,.chat-code-block";
-  var ATTRS = ["placeholder", "aria-label", "title"];
+    ".support-ai-messages,.msg-body,.chat-user-text,.chat-source-pill,.chat-msg-timestamp," +
+    ".chat-history-list,.chat-code-block";
+  var HARD_SKIP_SELECTOR = "script,style,code,pre,textarea,[contenteditable],[data-i18n-skip],[data-user-content]";
+  var CHROME_SELECTOR = "[data-i18n-chrome],.chat-message-actions,.chat-sources-label," +
+    ".chat-used-credits,.chat-verify-indicator,.chat-web-grounded-badge,.live-status-text," +
+    ".chat-send-status-pill,.studio-route,.chat-code-copy,.chat-capability-notice";
+  var ATTRS = ["placeholder", "aria-label", "title", "data-empty-text"];
 
   var preference = "auto";      // what the user selected (auto/en/roman_urdu/...)
   var active = "en";            // resolved locale actually rendered
@@ -129,7 +145,17 @@
 
   function isSkipped(node) {
     var el = node.nodeType === 1 ? node : node.parentElement;
-    return !el || (el.closest && el.closest(SKIP_SELECTOR));
+    if (!el || !el.closest) return true;
+    if (el.closest(HARD_SKIP_SELECTOR)) {
+      // A textarea's own placeholder/aria-label/title are UI copy (r135);
+      // its value text stays protected. Same for a <pre data-empty-text>
+      // (content output): its attrs are UI copy, its text is generated
+      // content and stays protected (text nodes never equal the element).
+      return !(el === node && (el.tagName === "TEXTAREA"
+        || (el.getAttribute && el.getAttribute("data-empty-text") != null)));
+    }
+    if (el.closest(CHROME_SELECTOR)) return false;
+    return Boolean(el.closest(SKIP_SELECTOR));
   }
 
   function applyTo(root) {
@@ -155,13 +181,14 @@
         if (node.nodeValue !== next) node.nodeValue = next;
         lastApplied.set(node, node.nodeValue);
       });
-      var els = root.querySelectorAll ? root.querySelectorAll("[placeholder],[aria-label],[title]") : [];
+      var els = root.querySelectorAll ? root.querySelectorAll("[placeholder],[aria-label],[title],[data-empty-text]") : [];
       els.forEach(function (el) {
         // r135: a textarea's own placeholder/aria-label/title are UI copy,
         // not user content — the skip list protects its text value, but
         // self-skip left the composer aria/placeholder English forever.
-        var skipMatch = el.closest ? el.closest(SKIP_SELECTOR) : null;
-        if (skipMatch && !(skipMatch === el && el.tagName === "TEXTAREA")) return;
+        // r150: isSkipped() also re-enables known chat chrome attrs
+        // (Copy/Retry aria-labels) inside the message list.
+        if (isSkipped(el)) return;
         var stored = originalAttr.get(el) || {};
         ATTRS.forEach(function (attr) {
           var current = el.getAttribute(attr);
@@ -429,6 +456,10 @@
     getDirection: function () { return REGISTRY[active].dir; },
     t: t,
     applyTo: applyTo,
+    // r150: exposed so dynamic renderers/tests can mark chrome safely
+    // ([data-i18n-chrome]) and verify user/AI bodies stay untranslated.
+    skipSelector: SKIP_SELECTOR,
+    chromeSelector: CHROME_SELECTOR,
     missingKeys: missing,
     coverage: function () {
       return { language: active, keys: dict ? Object.keys(dict).length : 0, missing: missing.size };

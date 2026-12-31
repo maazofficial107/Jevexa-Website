@@ -1,7 +1,7 @@
 // The Worker and composer use this same function. Only a successful execution
 // supplies billable actions. Estimates never reserve or deduct credits.
 // Rates/add-ons derive from platform-config.mjs (single source of truth);
-// values: Jevexa Fast 1 / Pro 2.5 / Max 5 / Ultra 8 (activated 2026-12-25),
+// values: Jevexa Fast 1.0x / Smart 2.5x / Deep 5.0x / Expert 8.0x (renamed r149),
 // search +2, image ATTACHMENT (vision input) +2, document +1. Image
 // GENERATION is flat Standard 12 / Quality 45 (owner-approved 2026-12-26),
 // never the +2 attachment surcharge.
@@ -106,8 +106,8 @@ function tokenCredits(tokens, tier) {
  * - Add-ons: web search +2 per query (`queries` defaults to 1 when
  *   `webSearch` is true; queries > 0 implies search), image attachment
  *   +2, document attachment +1. `groundingTokens` are counted as input
- *   only when search is on. Multipliers: Fast 1 / Smart 2.5 / Deep 5 /
- *   Ultra 8 (from ACTIVE_ENGINES; `tier` accepts the internal tier
+ *   only when search is on. Multipliers: Fast 1.0x / Smart 2.5x / Deep 5.0x /
+ *   Expert 8.0x (from ACTIVE_ENGINES; `tier` accepts the internal tier
  *   key lite/pro/max/ultra, a current engine id, or a legacy id;
  *   unknown tiers throw — fail closed, never bill at Fast).
  */

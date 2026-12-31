@@ -30,7 +30,20 @@ const SURFACES = {
   support: ["AI ASSISTANT & HUMAN SUPPORT", "Contact Human Support (Maaz)",
     "Ask the AI assistant a question…", "Send & Notify Maaz"],
   toasts_worker: ["Copied to clipboard", "Your session expired. Please sign in again.",
-    "Insufficient credits. The hold was released.", "Authentication required."]
+    "Insufficient credits. The hold was released.", "Authentication required."],
+  // r150 dynamic-string surfaces (chatbot in-message chrome + content
+  // options/presets/history/processing/guest banner). Full extraction
+  // coverage is enforced by tests/i18n-dynamic-r150.test.mjs.
+  chat_chrome: ["Thinking...", "Sources", "{count} credits used", "Copy response",
+    "Retry failed prompt", "Regenerate response", "✓ Verified · sources below"],
+  content_dynamic: ["Short social post", "Workspace memo & reply draft",
+    "Describe the product, audience, key points, or idea.", "SaaS Launch",
+    "Content History", "Clear History", "Retry Generation",
+    "Your generated content will appear here.",
+    "Free guest preview: {remaining} of {total} tries remaining · Sign up for 100 free credits"],
+  thinking_subtitles: ["Instant — Ultra-Fast Responses", "Low — Efficient Reasoning",
+    "Medium — Balanced Performance", "High — Advanced Reasoning",
+    "Extended — Longest Reasoning"]
 };
 function load(code) {
   const sandbox = { window: {} };

@@ -17,7 +17,28 @@ export function guestGuard(hostname = "jevexa.test") {
   const buckets = new Map();
   return (url, options) => {
     if (url.hostname === "challenges.cloudflare.com") {
-      return Response.json({success: true, action: "chat", hostname});
+      // Realistic siteverify (r150 exact action binding): the token the
+      // frontend acquired is bound to its action — tests encode it in
+      // the token value ("token-content" / "token-auth", default chat,
+      // which is also the support action), hostname matches the site,
+      // and challenge_ts is fresh.
+      const token = String(options?.body?.get?.("response") || "");
+      const action = token.includes("content") ? "content"
+        : token.includes("auth") ? "auth" : "chat";
+      return Response.json({
+        success: true, action, hostname,
+        challenge_ts: new Date().toISOString()
+      });
+    }
+    // Migration #43 (guest device+IP claim v2) is prepared, NOT applied:
+    // PostgREST answers PGRST202 and the Worker must fall back to the
+    // IP-only v1 claim/release. Mocks reproduce that exact state.
+    if (url.pathname.endsWith("/jevexa_guest_limit_v2")
+      || url.pathname.endsWith("/jevexa_guest_release_v2")) {
+      return Response.json({
+        code: "PGRST202",
+        message: "Could not find the function public.jevexa_guest_limit_v2 in the schema cache"
+      }, { status: 404 });
     }
     if (url.pathname.endsWith("/jevexa_guest_release")) {
       const {p_hash, p_tool} = JSON.parse(options.body);

@@ -35,7 +35,11 @@ test("reserve hold: safety factor, grounding allowance, multi-query search hold"
   assert.match(workerCode, /RESERVE_SAFETY_FACTOR = 1\.15/);
   assert.match(workerCode, /SEARCH_RESERVE_QUERIES = 3/);
   assert.match(workerCode, /SEARCH_GROUNDING_TOKENS_PER_QUERY = 2000/);
-  assert.match(workerCode, /searchReserveExtraCredits\(parsed\.webSearch === true\)/);
+  // r150 H2: worst-case search queries held via searchReservePlan +
+  // p_search_count; grounding tokens held via reserveTokenHold webSearch.
+  assert.match(workerCode, /searchReservePlan\(\{/);
+  assert.match(workerCode, /worstCaseQueries: SEARCH_WORST_CASE_QUERIES/);
+  assert.match(workerCode, /\{ webSearch: parsed\.webSearch === true \}/);
   assert.match(workerCode, /reserveTokenHold\(parsed\.estimatedTokens\)/);
 });
 

@@ -40,7 +40,8 @@ test("subtitle visible: final CSS layer un-hides sub, auto row height, 280px men
   assert.match(layer, /@media\(max-width:767px\)\{[\s\S]*?height:auto!important/);
   assert.match(credits, /name === 'tier' \? 320 : 280/);
   // aria-label carries the subtitle (not erased by updateSelectorDisplay).
-  assert.match(credits, /optionSubtitle[\s\S]{0,200}?chat-option-sub/);
+  assert.match(credits, /THINKING_SUBTITLES[\s\S]{0,300}?chat-option-sub/);
+  assert.match(credits, /optionSubtitle[\s\S]{0,200}?aria-label/);
 });
 
 test("plan gating unchanged; forged locked level still 403", () => {

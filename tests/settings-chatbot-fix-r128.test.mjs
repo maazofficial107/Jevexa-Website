@@ -22,7 +22,7 @@ test("r128: security dialog + banner contrast both themes", () => {
 });
 
 // r128 (2) remaining untranslated Settings strings localized x7 parity.
-test("r128: settings strings localized x7 parity 1505", () => {
+test("r128: settings strings localized x7 parity 1536", () => {
   const files = {
     roman_urdu: "i18n-roman-urdu.js", urdu: "i18n-urdu.js",
     hindi: "i18n-hindi.js", es: "i18n-es.js", fr: "i18n-fr.js",
@@ -37,7 +37,7 @@ test("r128: settings strings localized x7 parity 1505", () => {
     const sandbox = { window: {} };
     vm.runInNewContext(read(file), sandbox);
     const dict = sandbox.window.JEVEXA_I18N_LOCALES[code];
-    assert.equal(Object.keys(dict).length, 1505, `${code} count`);
+    assert.equal(Object.keys(dict).length, 1536, `${code} count`);
     for (const key of keys) {
       assert.ok(key in dict, `${code} missing ${key}`);
       assert.notEqual(dict[key], key, `${code} untranslated ${key}`);

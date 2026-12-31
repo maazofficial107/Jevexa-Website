@@ -269,12 +269,17 @@ test("worker wiring: emit point schedules ledger, env/ctx threaded to cascades",
   const cascadeSites = worker.match(/execute(?:Gemini|Groq|OpenRouter)WithFallback\(\{ env, ctx,/g) || [];
   assert.equal(cascadeSites.length, 33);
   for (const handler of [
-    "handleContent", "handleGuestContent", "handleCrmScore",
+    "handleContent", "handleCrmScore",
     "handleOutreachGenerate", "handleSupportAi"
   ]) {
     assert.match(worker, new RegExp(`async function ${handler}\\(request, env, ctx\\)`));
     assert.match(worker, new RegExp(`return ${handler}\\(request, env, ctx\\);`));
   }
+  // Guest content (r150) is routed through the device-cookie wrapper,
+  // which must still thread env/ctx to the handler unchanged.
+  assert.match(worker, /async function handleGuestContent\(request, env, ctx\)/);
+  assert.match(worker,
+    /return withGuestDeviceCookie\(request, env, req => handleGuestContent\(req, env, ctx\)\);/);
 });
 
 test("migration #26: guard, RLS, grants, snapshot columns, no customer data columns", () => {

@@ -91,7 +91,13 @@ test("content acquires turnstile token before starting request timeout", () => {
 test("server turnstile verify allows apex/www and chat/content actions", () => {
   const worker = read("worker.js");
   assert.match(worker, /hostVariants/);
-  assert.match(worker, /guestToolActions = new Set\(\["chat", "content"\]\)/);
+  // r150: exact action binding — a token solved for one action must not
+  // serve another (no permissive chat/content set any more).
+  assert.match(worker, /const allowedAction = result\.action === action;/);
+  assert.doesNotMatch(worker, /guestToolActions/);
+  assert.match(worker, /verifyGuestTurnstile\(request, env, "chat", body\.turnstileToken\)/);
+  assert.match(worker, /verifyGuestTurnstile\(request, env, "content", body\.turnstileToken\)/);
+  assert.match(worker, /tool === "content" \? "content" : "chat"/);
 });
 
 test("cron sweeper result is checked and failures surface", () => {

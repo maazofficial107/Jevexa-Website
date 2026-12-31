@@ -121,12 +121,12 @@ test("r142 migration #41: currency columns, allowlist, KWD excluded, ledger", ()
   assert.match(readme, /20261231000100_boost_multi_currency\.rollback\.sql/);
 });
 
-test("r142 i18n: converter keys present x7, dictionary parity 1505", () => {
+test("r142 i18n: converter keys present x7, dictionary parity 1536", () => {
   const files = ["i18n-roman-urdu.js", "i18n-urdu.js", "i18n-hindi.js", "i18n-ar.js",
     "i18n-es.js", "i18n-fr.js", "i18n-de.js"];
   for (const file of files) {
     const src = read(file);
-    assert.equal((src.match(/^ "/gm) || []).length, 1505, file + " parity");
+    assert.equal((src.match(/^ "/gm) || []).length, 1536, file + " parity");
     assert.ok(src.includes('"Currency Converter"'), file);
     assert.ok(src.includes('"Prices in {code} are exact fixed charges'), file);
     assert.ok(src.includes('"KWD is display-only'), file);

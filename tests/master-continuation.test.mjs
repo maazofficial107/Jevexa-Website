@@ -204,19 +204,19 @@ test("grounded search (queries + sources) charges the +2 surcharge", async () =>
   });
 });
 
-test("ungrounded search (queries, no sources) charges no surcharge and degrades honestly", async () => {
+test("ungrounded executed search charges +2 per query and degrades honestly (r150 CB-M8)", async () => {
   const { fetchMock, captured } = proChatFetch(() => geminiReply({ webSearchQueries: ["query"] }));
   await withFetch(fetchMock, async () => {
     const res = await worker.fetch(
       makeChatReq({ message: "Search news", tier: "pro", thinkingLevel: "low", webSearch: true }), baseEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.webSearchSurcharge, 0);
-    assert.equal(data.creditsCharged, 1.25);
+    assert.equal(data.webSearchSurcharge, 2);
+    assert.equal(data.creditsCharged, 3.25);
     assert.notEqual(data.searchStatus.state, "grounded");
     assert.ok(data.degradedCapabilities.includes("web_search"));
     assert.match(data.notice, /may be outdated/);
-    assert.match(data.notice, /no search fee was charged/);
+    assert.match(data.notice, /search fee was charged per executed query/);
     assert.equal(captured.settleMetadata.search_grounded, false);
   });
 });

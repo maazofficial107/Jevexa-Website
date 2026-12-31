@@ -38,7 +38,7 @@ test("r126: settings descriptive strings localized in all 7 dictionaries", () =>
     const sandbox = { window: {} };
     vm.runInNewContext(read(file), sandbox);
     dicts[code] = sandbox.window.JEVEXA_I18N_LOCALES[code];
-    assert.equal(Object.keys(dicts[code]).length, 1505, `${code} count`);
+    assert.equal(Object.keys(dicts[code]).length, 1536, `${code} count`);
   }
   const keys = [
     "Settings categories", "Personalization & Memory",

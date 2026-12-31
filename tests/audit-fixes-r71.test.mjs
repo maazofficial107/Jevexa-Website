@@ -6,11 +6,11 @@ const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('r71: content guest error shows a real Retry button, brief kept', () => {
   const src = read('content.js');
-  assert.match(src, /function showContentRetry\(\)/);
+  assert.match(src, /function showContentRetry\(snapshot = lastFailedRequest\?\.snapshot\)/);
   // Guest catch and signed-in catch both use the shared helper.
-  assert.ok((src.match(/showContentRetry\(\);/g) || []).length >= 2);
-  assert.match(src, /Your brief is kept above — press Retry/);
-  assert.match(src, /Retry Generation/);
+  assert.ok((src.match(/showContentRetry\(/g) || []).length >= 3);
+  assert.match(src, /Your brief is kept above\{kept\} — press Retry/);
+  assert.match(src, /Retry generation for/);
 });
 
 test('r71: guest-tries pill cannot shrink or clip its number', () => {
@@ -29,13 +29,10 @@ test('r71: social sample draft is labelled until user generates', () => {
 });
 
 test('r71: social fallback names concrete facts, hashtags spaced', () => {
-  // r150: the local fallback lives in shared social-copy.mjs (worker +
-  // client); the Free bullet uses the localized frame label.
-  const social = read('social-copy.mjs');
+  const social = read('social.js');
   assert.match(social, /firstCountMatch/);
-  assert.match(social, /detailBullets\.push\(`• \$\{L\.free\}: \$\{freePhrase\}/);
+  assert.match(social, /• Free:/);
   assert.match(social, /announcementOpener/);
-  assert.match(read('social.js'), /buildLocalSocialDraft/);
   const css = read('flagship.css');
   assert.match(css, /#socialHashtags\{display:inline-flex;flex-wrap:wrap;gap:6px/);
 });

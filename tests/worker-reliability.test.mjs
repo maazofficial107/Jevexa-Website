@@ -146,7 +146,7 @@ test("parseAttemptLogExport surfaces telemetryLoss across all event types", () =
 
 /* ---------- unit: partial accounting / claim release decision ---------- */
 
-test("partial accounting records estimate but charges 0 and flags billing approval", () => {
+test("partial accounting defaults to 0 charged; r150 partial settlement needs no further billing approval", () => {
   const accounting = partialGenerationAccounting({
     emittedChars: 400, tokenEvents: 12,
     estimatedPartialCredits: 1.25, providerCostUsd: 0.004,
@@ -156,7 +156,7 @@ test("partial accounting records estimate but charges 0 and flags billing approv
   assert.equal(accounting.estimatedEmittedTokens, 100);
   assert.equal(accounting.chargedCredits, 0);
   assert.equal(accounting.reservationReleased, true);
-  assert.equal(accounting.billingChangeRequiresApproval, true);
+  assert.equal(accounting.billingChangeRequiresApproval, false);
 });
 
 test("search claim release only for exact claim on non-grounded outcomes", () => {
@@ -287,7 +287,7 @@ async function withFetch(fetchMock, run) {
 
 const searchBody = { message: "Search news", tier: "pro", thinkingLevel: "low", webSearch: true };
 
-test("degraded (non-grounded) search success releases the daily claim, charge unchanged", async () => {
+test("degraded (non-grounded) executed search charges +2 and keeps the daily claim (r150 CB-M8)", async () => {
   const { fetchMock, captured } = proSearchFetch(() => Response.json({
     candidates: [{
       groundingMetadata: { webSearchQueries: ["query"] },
@@ -299,12 +299,10 @@ test("degraded (non-grounded) search success releases the daily claim, charge un
     const res = await worker.fetch(makeChatReq(searchBody), baseEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.webSearchSurcharge, 0);
-    assert.equal(data.searchClaimReleased, true);
-    assert.equal(captured.releases.length, 1);
-    assert.equal(captured.releases[0].p_claim_id, claimId);
-    assert.equal(captured.releases[0].p_request_id, requestId);
-    assert.equal(captured.releases[0].p_user_id, userId);
+    assert.equal(data.webSearchSurcharge, 2);
+    assert.equal(data.searchClaimReleased, undefined);
+    assert.equal(captured.releases.length, 0);
+    assert.equal(captured.settleMetadata.search_count, 1);
   });
 });
 

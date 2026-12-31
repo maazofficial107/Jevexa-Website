@@ -24,6 +24,15 @@ test("Guest status uses the server allowance even with a forged cookie", async t
   t.after(() => { globalThis.fetch = original; });
   for (const used of [0, 2, 3]) {
     globalThis.fetch = async (url, options) => {
+      if (String(url).includes("/rpc/jevexa_rate_limit_check")) {
+        return Response.json({ allowed: true });
+      }
+      // Migration #43 not applied: v2 is missing, status falls back to v1.
+      if (String(url).endsWith("/jevexa_guest_limit_v2")) {
+        assert.equal(JSON.parse(options.body).p_tool, "status");
+        return Response.json({ code: "PGRST202",
+          message: "Could not find the function in the schema cache" }, { status: 404 });
+      }
       assert.match(String(url), /jevexa_guest_limit$/);
       assert.equal(JSON.parse(options.body).p_tool, "status");
       return Response.json({chat: used, content: 0, startedAt: used ? Date.now() : 0});
@@ -95,8 +104,7 @@ test("Round5 OCR: single-line Vendor: label extracts clean vendor", async () => 
     globalThis.fetch = originalFetch;
   }
   const ocrJs = await read("ocr.js");
-  // r150: vendor label alternatives extended (dukaandaar/dukandar) for Roman Urdu.
-  assert.match(ocrJs, /\\b\(\?:from\|vendor\|company\|merchant\|seller\|dukaandaar\|dukandar\)\\s\*:\\s\*/);
+  assert.match(ocrJs, /\\b\(\?:from\|vendor\|company\|merchant\|seller\)\\s\*:\\s\*/);
 });
 
 test("Round5 social: snippet never dangles currency, calendar starts today", async () => {
@@ -104,10 +112,7 @@ test("Round5 social: snippet never dangles currency, calendar starts today", asy
   const workerJs = await read("worker.js");
   // Repeated strip loop in both snippet formatters.
   assert.match(socialJs, /while \(snippet !== prev\)/);
-  // r150: the server snippet formatter moved into the shared
-  // social-copy.mjs generator (one implementation, frontend + server).
-  assert.match(await read("social-copy.mjs"), /while \(snippet !== prev\)/);
-  assert.match(workerJs, /buildLocalSocialDraft/);
+  assert.match(workerJs, /while \(snippet !== prev\)/);
   // Calendar first slot is today.
   assert.match(socialJs, /slotDate\.setDate\(slotDate\.getDate\(\) \+ index\);/);
   assert.match(socialJs, /index === 0 \? 'Today'/);

@@ -41,7 +41,8 @@ test("r135: first Escape clears search query, empty query closes Settings", () =
 
 // r135-5: Urdu/Roman Urdu English leftovers.
 test("r135: i18n leftovers translated, textarea own attrs translated", () => {
-  assert.match(i18n, /skipMatch === el && el\.tagName === "TEXTAREA"/);
+  assert.match(i18n, /el === node && \(el\.tagName === "TEXTAREA"/);
+  assert.match(i18n, /el\.closest\(HARD_SKIP_SELECTOR\)/);
   const roman = read("i18n-roman-urdu.js"), urdu = read("i18n-urdu.js");
   assert.match(roman, /"Instant": "Fori"/);
   assert.match(roman, /"Research": "Tehqeeq"/);

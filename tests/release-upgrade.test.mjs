@@ -175,7 +175,7 @@ test("Release 2: Bounded guest free tries on /api/guest/chat & /api/guest/conten
     // Guest content try succeeds
     const contentRes = await worker.fetch(new Request("https://jevexa.test/api/guest/content", {
       method: "POST",
-      headers: ipHeaders,
+      headers: { ...ipHeaders, "cf-turnstile-response": "token-content" },
       body: JSON.stringify({ topic: "Launch announcement", type: "blog", tone: "professional", length: "short" })
     }), { ...baseEnv, ...verification });
     assert.equal(contentRes.status, 200);

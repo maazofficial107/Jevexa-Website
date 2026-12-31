@@ -22,7 +22,7 @@ test('chat guest send: no verifying banner fast path, delayed pill only (QA-N06)
   const acquire = c.slice(c.indexOf('async function acquireChatTurnstileToken'), c.indexOf('const STREAM_READ_IDLE_TIMEOUT_MS'));
   assert.match(acquire, /TURNSTILE_VERIFYING_PILL_DELAY_MS/);
   assert.match(acquire, /setTimeout\(\(\) => \{[\s\S]*?typingEl\.dataset\.phase = 'verifying'/);
-  assert.match(acquire, /\} finally \{\s*clearVerifyingPillTimer\(\);/);
+  assert.match(acquire, /\} finally \{\s*if \(verifyingPillTimer !== null\) clearTimeout\(verifyingPillTimer\);/);
   // Token still acquired per send before dispatch; notice cleared on success.
   assert.ok(acquire.indexOf("window.JEVEXA_REQUEST_TURNSTILE('chat', watchdog.signal)") > -1);
   assert.match(acquire, /clearTurnstileNotice\(\);\n            return token;/);

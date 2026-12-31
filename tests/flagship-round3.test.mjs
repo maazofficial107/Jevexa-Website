@@ -60,7 +60,7 @@ test("Round3 content: guest output strips raw ** marks, facts preserved", async 
   try {
     const res = await worker.fetch(new Request("https://jevexa.test/api/guest/content", {
       method: "POST",
-      headers: { "cf-turnstile-response": "token", "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.201" },
+      headers: { "cf-turnstile-response": "token-content", "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.201" },
       body: JSON.stringify({ topic: "Noor Bakery Multan 20 December 2026 25% off sourdough", type: "social", tone: "friendly", length: "short" })
     }), { ...baseEnv, ...verification });
     assert.equal(res.status, 200);
@@ -96,8 +96,12 @@ test("Round3 guest counter: same IP cannot reset tries by clearing storage", asy
       method: "POST", headers: ip, body: JSON.stringify({ message: "Try 1" })
     }), { ...baseEnv, ...verification });
     assert.equal((await first.json()).triesUsed, 1);
-    const cookie = (first.headers.get("Set-Cookie") || "").split(";")[0];
-    assert.equal(cookie, "");
+    // r150: a signed HttpOnly device cookie is issued on success; it is
+    // an allowance key only, and clearing it must not reset the IP count.
+    const setCookie = first.headers.get("Set-Cookie") || "";
+    assert.match(setCookie, /jevexa_guest_device=v1\.[0-9a-f-]{36}\.[0-9a-f]{64}/);
+    assert.match(setCookie, /HttpOnly/);
+    const cookie = setCookie.split(";")[0];
     const second = await worker.fetch(new Request("https://jevexa.test/api/guest/chat", {
       method: "POST", headers: { ...ip, Cookie: cookie }, body: JSON.stringify({ message: "Try 2" })
     }), { ...baseEnv, ...verification });

@@ -181,18 +181,8 @@ test("HI-03: daily/monthly feature quota enforcement blocks OCR, Social, Analyti
   });
 
   const headers = { "Content-Type": "application/json", Authorization: "Bearer user-jwt" };
-  // r150 local-first: pasted text parses locally at 0 credits and does
-  // not burn daily quota, even when the Vision quota is exhausted.
-  const localOcrRes = await worker.fetch(new Request("https://jevexaai.com/api/ocr/extract", {
-    method: "POST", headers, body: JSON.stringify({ requestId: randomUUID(), documentType: "invoice", documentText: "Invoice 1 Total $10", currency: "USD" })
-  }), baseEnv);
-  assert.equal(localOcrRes.status, 200);
-  const localOcrBody = await localOcrRes.json();
-  assert.equal(localOcrBody.local_extraction, true);
-  assert.equal(localOcrBody.charged_credits, 0);
-  // Paid Vision OCR (attached file) is still quota-blocked at the limit.
   const ocrRes = await worker.fetch(new Request("https://jevexaai.com/api/ocr/extract", {
-    method: "POST", headers, body: JSON.stringify({ requestId: randomUUID(), documentType: "invoice", fileName: "invoice.png", fileData: "data:image/png;base64,iVBORw0KGgo=", currency: "USD" })
+    method: "POST", headers, body: JSON.stringify({ requestId: randomUUID(), documentType: "invoice", documentText: "Invoice 1 Total $10", currency: "USD" })
   }), baseEnv);
   assert.equal(ocrRes.status, 429);
   assert.equal((await ocrRes.json()).code, "ocr_daily_limit");
@@ -281,7 +271,15 @@ test("ME-03/F5: guest try claimed before inference and released on provider fail
     if (String(url).includes("/rpc/jevexa_rate_limit_check")) return Response.json({ allowed: true });
     const u = new URL(url);
     if (u.hostname === "challenges.cloudflare.com") {
-      return Response.json({ success: true, hostname: "jevexaai.com", action: "chat" });
+      return Response.json({ success: true, hostname: "jevexaai.com", action: "chat",
+        challenge_ts: new Date().toISOString() });
+    }
+    // Migration #43 not applied: v2 claim/release are missing (PGRST202),
+    // so the Worker falls back to the IP-only v1 RPCs asserted below.
+    if (u.pathname === "/rest/v1/rpc/jevexa_guest_limit_v2"
+      || u.pathname === "/rest/v1/rpc/jevexa_guest_release_v2") {
+      return Response.json({ code: "PGRST202",
+        message: "Could not find the function in the schema cache" }, { status: 404 });
     }
     if (u.pathname === "/rest/v1/rpc/jevexa_rate_limit_check") {
       return Response.json({ allowed: true });

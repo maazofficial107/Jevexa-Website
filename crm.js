@@ -67,6 +67,12 @@
         searchQuery: '',
         filterStage: 'all',
         filterScore: 'all',
+        filterReminder: 'all',
+        sortBy: 'newest',
+        tablePage: 1,
+        bulkSelected: new Set(),
+        totalContacts: null,
+        editingNoteId: null,
         maxFreeContacts: 50,
         isAiScoring: false,
         isLoadingContacts: false
@@ -83,6 +89,8 @@
     const searchInput = document.getElementById('crmSearchInput');
     const stageFilter = document.getElementById('crmFilterStage');
     const scoreFilter = document.getElementById('crmFilterScore');
+    const sortSelect = document.getElementById('crmSortSelect');
+    const reminderFilter = document.getElementById('crmFilterReminder');
     const addContactBtn = document.getElementById('crmAddContactBtn');
     const importCsvBtn = document.getElementById('crmImportCsvBtn');
     const csvFileInput = document.getElementById('crmCsvFileInput');
@@ -115,6 +123,8 @@
     const contactStageInput = document.getElementById('crmContactStage');
     const contactReminderInput = document.getElementById('crmContactReminder');
     const contactNotesInput = document.getElementById('crmContactNotes');
+    const contactTagsInput = document.getElementById('crmContactTags');
+    const contactSourceInput = document.getElementById('crmContactSource');
 
     // Drawer elements
     const contactDrawer = document.getElementById('crmContactDrawer');
@@ -246,14 +256,26 @@
             if (revision !== contactsRevision) return;
             state.userPlan = plan;
 
-            const res = await fetch('/api/crm/contacts', {
-                headers: { 'Authorization': `Bearer ${session.access_token}` }
-            });
-            if (!res.ok) throw new Error('Contact list unavailable');
-            const data = await res.json();
-            if (revision !== contactsRevision) return;
-            if (!Array.isArray(data?.contacts)) throw new Error('Invalid contact list');
-            state.contacts = data.contacts;
+            // Server-side pagination: page through 500 at a time so a
+            // 25,000-contact account never loads in one giant response.
+            const all = [];
+            let offset = 0;
+            let total = null;
+            for (let page = 0; page < 60; page++) {
+                const res = await fetch(`/api/crm/contacts?limit=500&offset=${offset}`, {
+                    headers: { 'Authorization': `Bearer ${session.access_token}` }
+                });
+                if (!res.ok) throw new Error('Contact list unavailable');
+                const data = await res.json();
+                if (revision !== contactsRevision) return;
+                if (!Array.isArray(data?.contacts)) throw new Error('Invalid contact list');
+                all.push(...data.contacts);
+                total = typeof data.total === 'number' ? data.total : all.length;
+                offset += data.contacts.length;
+                if (data.contacts.length === 0 || offset >= total) break;
+            }
+            state.contacts = all;
+            state.totalContacts = total;
             saveCachedContacts();
         } catch (err) {
             if (revision !== contactsRevision) return;
@@ -294,13 +316,20 @@
 
     function getFilteredContacts() {
         const q = state.searchQuery.trim().toLowerCase();
-        return state.contacts.filter(contact => {
+        const filtered = state.contacts.filter(contact => {
             if (q) {
-                const matchName = contact.name?.toLowerCase().includes(q);
-                const matchCompany = contact.company?.toLowerCase().includes(q);
-                const matchEmail = contact.email?.toLowerCase().includes(q);
-                const matchRole = contact.role?.toLowerCase().includes(q);
-                if (!matchName && !matchCompany && !matchEmail && !matchRole) return false;
+                const haystack = [contact.name, contact.company, contact.email, contact.role,
+                    contact.phone, contact.website, contact.notes, contact.lead_source,
+                    ...(Array.isArray(contact.tags) ? contact.tags : [])]
+                    .filter(Boolean).join(' ').toLowerCase();
+                if (!haystack.includes(q)) return false;
+            }
+            if (state.filterReminder !== 'all') {
+                const reminder = contact.reminder_at ? new Date(contact.reminder_at).getTime() : null;
+                const now = Date.now();
+                if (state.filterReminder === 'overdue' && !(reminder && reminder < now)) return false;
+                if (state.filterReminder === 'upcoming' && !(reminder && reminder >= now)) return false;
+                if (state.filterReminder === 'none' && reminder) return false;
             }
             if (state.filterStage !== 'all' && contact.stage !== state.filterStage) {
                 return false;
@@ -314,6 +343,15 @@
             }
             return true;
         });
+        const by = {
+            newest: (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')),
+            oldest: (a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')),
+            name: (a, b) => String(a.name || '').localeCompare(String(b.name || '')),
+            budget_desc: (a, b) => (Number(b.project_budget) || 0) - (Number(a.project_budget) || 0),
+            score_desc: (a, b) => (getContactScore(b) ?? -1) - (getContactScore(a) ?? -1),
+            reminder: (a, b) => String(a.reminder_at || '9999').localeCompare(String(b.reminder_at || '9999'))
+        }[state.sortBy] || null;
+        return by ? filtered.sort(by) : filtered;
     }
 
     function renderMetrics() {
@@ -323,8 +361,14 @@
         let totalScore = 0;
         let scoredCount = 0;
 
+        let overdueCount = 0;
         state.contacts.forEach(contact => {
-            scopeVal += Number(contact.project_budget) || 0;
+            // Pipeline value counts open stages only, not Completed/Archived.
+            if (!['Completed', 'Archived'].includes(contact.stage)) {
+                scopeVal += Number(contact.project_budget) || 0;
+            }
+            if (contact.reminder_at && new Date(contact.reminder_at).getTime() < Date.now()
+                && !['Completed', 'Archived'].includes(contact.stage)) overdueCount++;
             if (['Priority', 'Completed'].includes(contact.stage)) activeCount++;
             const score = getContactScore(contact);
             if (typeof score === 'number' && score >= 0) {
@@ -341,13 +385,21 @@
         if (metricAvgScore) metricAvgScore.textContent = scoredCount > 0 ? `${avgScore}/100` : '—';
 
         if (freeTierBar) {
+            const planCap = getMaxContactsForPlan();
+            const planLabel = state.userPlan === 'free' ? 'Free' : state.userPlan.toUpperCase();
+            const completedCount = state.contacts.filter(c => c.stage === 'Completed').length;
+            const conversion = total > 0 ? Math.round((completedCount / total) * 100) : 0;
+            const extra = ` · ${conversion}% completed${overdueCount ? ` · ${overdueCount} overdue` : ''}`;
             if (isPaidPlan()) {
+                const pct = Math.min(100, Math.round((total / planCap) * 100));
                 if (freeTierProgress) {
-                    freeTierProgress.style.width = '100%';
-                    freeTierProgress.className = 'crm-progress-fill is-unlimited';
+                    freeTierProgress.style.width = `${pct}%`;
+                    freeTierProgress.className = pct >= 90 ? 'crm-progress-fill is-danger' : 'crm-progress-fill';
+                    freeTierProgress.setAttribute('role', 'progressbar');
+                    freeTierProgress.setAttribute('aria-valuenow', String(pct));
                 }
-                if (freeTierText) freeTierText.innerHTML = `<strong>${total} Contacts</strong> <span class="badge-tier-unlimited"><i class="fas fa-crown"></i> Unlimited</span>`;
-                if (freeTierUpgradeBtn) freeTierUpgradeBtn.hidden = true;
+                if (freeTierText) freeTierText.innerHTML = `<strong>${total.toLocaleString()} / ${planCap.toLocaleString()}</strong> ${planLabel} Contacts${extra}`;
+                if (freeTierUpgradeBtn) freeTierUpgradeBtn.hidden = state.userPlan === 'ultra';
             } else {
                 const pct = Math.min(100, Math.round((total / state.maxFreeContacts) * 100));
                 if (freeTierProgress) {
@@ -355,7 +407,7 @@
                     freeTierProgress.className = pct >= 90 ? 'crm-progress-fill is-danger' : pct >= 70 ? 'crm-progress-fill is-warning' : 'crm-progress-fill';
                 }
                 if (freeTierText) {
-                    freeTierText.innerHTML = `<strong>${total} / ${state.maxFreeContacts}</strong> Free Contacts Used`;
+                    freeTierText.innerHTML = `<strong>${total} / ${state.maxFreeContacts}</strong> Free Contacts Used${extra}`;
                 }
                 if (freeTierUpgradeBtn) freeTierUpgradeBtn.hidden = false;
             }
@@ -370,14 +422,20 @@
             const stageContacts = filtered.filter(c => (c.stage || 'Inbox') === stage);
             const stageVal = stageContacts.reduce((acc, c) => acc + (Number(c.project_budget) || 0), 0);
 
-            const cardsHtml = stageContacts.map(contact => {
+            const visibleStageContacts = stageContacts.slice(0, 100);
+            const cardsHtml = visibleStageContacts.map(contact => {
                 const score = getContactScore(contact);
                 const scorePill = score !== null && score !== undefined
                     ? `<span class="crm-score-pill ${score >= 70 ? 'score-high' : score >= 40 ? 'score-med' : 'score-low'}"><i class="fas fa-bolt"></i> ${score}</span>`
                     : `<span class="crm-score-pill score-none">Unindexed</span>`;
 
+                const isOverdue = contact.reminder_at && new Date(contact.reminder_at).getTime() < Date.now()
+                    && !['Completed', 'Archived'].includes(contact.stage);
                 const reminderBadge = contact.reminder_at
-                    ? `<span class="crm-card-reminder"><i class="far fa-calendar-alt"></i> ${new Date(contact.reminder_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>`
+                    ? `<span class="crm-card-reminder${isOverdue ? ' is-overdue' : ''}"><i class="far fa-calendar-alt"></i> ${isOverdue ? 'Overdue ' : ''}${new Date(contact.reminder_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>`
+                    : '';
+                const tagChips = Array.isArray(contact.tags) && contact.tags.length
+                    ? contact.tags.slice(0, 3).map(t => `<span class="crm-tag-chip">${escapeHtml(t)}</span>`).join('')
                     : '';
 
                 return `
@@ -394,6 +452,7 @@
                         <div class="crm-card-meta">
                             ${scorePill}
                             ${reminderBadge}
+                            ${tagChips}
                         </div>
                         <div class="crm-card-actions">
                             <select class="crm-stage-mover" data-contact-id="${escapeHtml(contact.id)}" aria-label="Change stage for ${escapeHtml(contact.name)}">
@@ -416,6 +475,7 @@
                     </div>
                     <div class="crm-col-body">
                         ${cardsHtml.length > 0 ? cardsHtml : `<div class="crm-col-empty">No contacts in ${stage}</div>`}
+                        ${stageContacts.length > visibleStageContacts.length ? `<div class="crm-col-empty">Showing first 100 of ${stageContacts.length} — use search/filter to narrow.</div>` : ''}
                     </div>
                 </div>
             `;
@@ -453,7 +513,11 @@
             return;
         }
 
-        const rowsHtml = filtered.map(contact => {
+        const pageSize = 50;
+        const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+        if (state.tablePage > pageCount) state.tablePage = pageCount;
+        const pageRows = filtered.slice((state.tablePage - 1) * pageSize, state.tablePage * pageSize);
+        const rowsHtml = pageRows.map(contact => {
             const score = getContactScore(contact);
             const scoreBadge = score !== null && score !== undefined
                 ? `<span class="crm-score-pill ${score >= 70 ? 'score-high' : score >= 40 ? 'score-med' : 'score-low'}">${score}</span>`
@@ -466,9 +530,10 @@
             return `
                 <tr data-contact-id="${contact.id}">
                     <td>
+                        <label class="crm-bulk-check"><input type="checkbox" class="crm-bulk-checkbox" data-contact-id="${contact.id}" ${state.bulkSelected.has(contact.id) ? 'checked' : ''} aria-label="Select ${escapeHtml(contact.name)}"></label>
                         <div class="crm-table-name-cell">
                             <strong>${escapeHtml(contact.name)}</strong>
-                            <small>${escapeHtml(contact.role || 'No title')}</small>
+                            <small>${escapeHtml(contact.role || 'No title')}${Array.isArray(contact.tags) && contact.tags.length ? ' · ' + contact.tags.map(escapeHtml).join(', ') : ''}</small>
                         </div>
                     </td>
                     <td>
@@ -495,23 +560,58 @@
         }).join('');
 
         tableContainer.innerHTML = `
+            <div class="crm-bulk-bar" ${state.bulkSelected.size ? '' : 'hidden'}>
+                <span>${state.bulkSelected.size} selected</span>
+                <select class="crm-bulk-stage crm-select" aria-label="Bulk move to stage">
+                    <option value="">Move to stage…</option>
+                    ${STAGES.map(st => `<option value="${st}">${st}</option>`).join('')}
+                </select>
+                <input type="text" class="crm-bulk-tag-input crm-input" maxlength="30" placeholder="Tag name" aria-label="Tag to add to selected contacts">
+                <button type="button" class="btn btn-sm btn-outline crm-bulk-tag-btn">Add tag</button>
+                <button type="button" class="btn btn-sm btn-outline crm-bulk-delete-btn">Delete selected</button>
+                <button type="button" class="btn btn-sm btn-outline crm-bulk-clear-btn">Clear</button>
+            </div>
             <table class="crm-table" role="table">
                 <thead>
                     <tr>
-                        <th>Workspace Contact</th>
-                        <th>Organization</th>
-                        <th>Stage</th>
-                        <th>Project Budget</th>
-                        <th>Priority</th>
-                        <th>Next Check-in</th>
-                        <th>Actions</th>
+                        <th scope="col">Workspace Contact</th>
+                        <th scope="col">Organization</th>
+                        <th scope="col">Stage</th>
+                        <th scope="col">Project Budget</th>
+                        <th scope="col">Priority</th>
+                        <th scope="col">Next Check-in</th>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${rowsHtml}
                 </tbody>
             </table>
+            <div class="crm-table-pager">
+                <button type="button" class="btn btn-sm btn-outline crm-page-prev" ${state.tablePage <= 1 ? 'disabled' : ''}>Previous</button>
+                <span>Page ${state.tablePage} of ${pageCount} · ${filtered.length} contacts</span>
+                <button type="button" class="btn btn-sm btn-outline crm-page-next" ${state.tablePage >= pageCount ? 'disabled' : ''}>Next</button>
+            </div>
         `;
+        tableContainer.querySelectorAll('.crm-bulk-checkbox').forEach(box => {
+            box.addEventListener('change', () => {
+                if (box.checked) state.bulkSelected.add(box.dataset.contactId);
+                else state.bulkSelected.delete(box.dataset.contactId);
+                renderTable();
+            });
+        });
+        tableContainer.querySelector('.crm-page-prev')?.addEventListener('click', () => { state.tablePage--; renderTable(); });
+        tableContainer.querySelector('.crm-page-next')?.addEventListener('click', () => { state.tablePage++; renderTable(); });
+        tableContainer.querySelector('.crm-bulk-clear-btn')?.addEventListener('click', () => { state.bulkSelected.clear(); renderTable(); });
+        tableContainer.querySelector('.crm-bulk-stage')?.addEventListener('change', (e) => {
+            if (e.target.value) bulkAction('stage', { stage: e.target.value });
+        });
+        tableContainer.querySelector('.crm-bulk-delete-btn')?.addEventListener('click', () => bulkAction('delete', {}));
+        tableContainer.querySelector('.crm-bulk-tag-btn')?.addEventListener('click', async () => {
+            const tag = tableContainer.querySelector('.crm-bulk-tag-input')?.value?.trim() || '';
+            if (tag) bulkAction('tag', { tag });
+            else window.showToast?.('Type a tag name first.');
+        });
 
         tableContainer.querySelectorAll('.crm-view-btn').forEach(btn => {
             btn.addEventListener('click', () => openContactDrawer(btn.dataset.contactId));
@@ -537,6 +637,36 @@
             if (kanbanContainer) kanbanContainer.hidden = true;
             if (tableContainer) tableContainer.hidden = false;
             renderTable();
+        }
+    }
+
+    async function bulkAction(action, extra) {
+        const ids = [...state.bulkSelected];
+        if (!ids.length) return;
+        if (action === 'delete') {
+            const confirmed = typeof window.JEVEXA_CONFIRM === 'function'
+                ? await window.JEVEXA_CONFIRM({
+                    title: 'Delete selected contacts?',
+                    message: `Delete ${ids.length} selected contact(s)?`,
+                    confirmText: 'Delete', danger: true, iconClass: 'fa-trash-can'
+                }) : false;
+            if (!confirmed) return;
+        }
+        const session = await getSession();
+        if (!session?.user?.id) return;
+        try {
+            const res = await fetch('/api/crm/contacts/bulk', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                body: JSON.stringify({ ids, action, ...extra })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok && !data.succeeded) throw new Error(data.error || 'Bulk action failed.');
+            window.showToast?.(`Bulk ${action}: ${data.succeeded || 0} done${data.failed ? `, ${data.failed} failed` : ''}.`);
+            state.bulkSelected.clear();
+            await fetchContacts();
+        } catch (err) {
+            surfaceError(err.message || 'Bulk action failed.');
         }
     }
 
@@ -605,6 +735,13 @@
         }
     }
 
+    function showCrmUpgradeModal() {
+        const next = { free: 'Lite', lite: 'Pro', starter: 'Pro', pro: 'Max', max: 'Ultra', business: 'Ultra' }[state.userPlan];
+        if (!next || typeof window.JEVEXA_SHOW_UPGRADE_MODAL !== 'function') return;
+        const caps = { Lite: '250', Pro: '1,000', Max: '5,000', Ultra: '25,000' };
+        window.JEVEXA_SHOW_UPGRADE_MODAL(next, `expanded CRM contact limits (up to ${caps[next]} contacts)`);
+    }
+
     function getMaxContactsForPlan() {
         const limits = { free: 50, lite: 250, starter: 250, pro: 1000, max: 5000, business: 5000, ultra: 25000 };
         return limits[state.userPlan] || 50;
@@ -619,9 +756,7 @@
             if (typeof window.showToast === 'function') {
                 window.showToast(limitMsg);
             }
-            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)');
-            }
+            showCrmUpgradeModal();
             return;
         }
 
@@ -643,6 +778,8 @@
                 : '';
         }
         if (contactNotesInput) contactNotesInput.value = contactToEdit ? (contactToEdit.notes || '') : '';
+        if (contactTagsInput) contactTagsInput.value = contactToEdit && Array.isArray(contactToEdit.tags) ? contactToEdit.tags.join(', ') : '';
+        if (contactSourceInput) contactSourceInput.value = contactToEdit ? (contactToEdit.lead_source || '') : '';
 
         if (contactModal) {
             contactModal.hidden = false;
@@ -683,9 +820,7 @@
         const planCap = getMaxContactsForPlan();
         if (!id && state.contacts.length >= planCap) {
             closeContactModal();
-            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)');
-            }
+            showCrmUpgradeModal();
             return;
         }
 
@@ -701,7 +836,9 @@
             project_budget: Number(contactValueInput?.value) || 0,
             stage: contactStageInput?.value || 'Inbox',
             reminder_at: contactReminderInput?.value ? new Date(contactReminderInput.value).toISOString() : null,
-            notes: contactNotesInput?.value?.trim() || null
+            notes: contactNotesInput?.value?.trim() || null,
+            tags: (contactTagsInput?.value || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 10),
+            lead_source: contactSourceInput?.value?.trim() || null
         };
 
         try {
@@ -777,29 +914,66 @@
             });
             if (!res.ok) throw new Error('Delete failed');
 
+            const deletedContact = state.contacts.find(c => c.id === contactId);
             state.contacts = state.contacts.filter(c => c.id !== contactId);
             saveCachedContacts();
             if (state.selectedContactId === contactId) closeContactDrawer();
             renderAll();
-            if (typeof window.showToast === 'function') window.showToast('Contact deleted.');
+            const delData = await res.json().catch(() => ({}));
+            if (delData.undo_available && deletedContact) {
+                showUndoDelete(contactId, deletedContact);
+            } else if (typeof window.showToast === 'function') {
+                window.showToast('Contact deleted.');
+            }
         } catch (err) {
             console.error('Error deleting contact:', err);
             if (typeof window.showToast === 'function') window.showToast('Could not delete contact.');
         }
     }
 
+    function showUndoDelete(contactId, deletedContact) {
+        document.querySelector('.crm-undo-bar')?.remove();
+        const bar = document.createElement('div');
+        bar.className = 'crm-undo-bar';
+        bar.setAttribute('role', 'status');
+        bar.innerHTML = `<span>Contact deleted.</span> <button type="button" class="btn btn-sm btn-outline">Undo</button>`;
+        document.body.appendChild(bar);
+        const timer = setTimeout(() => bar.remove(), 10000);
+        bar.querySelector('button').addEventListener('click', async () => {
+            clearTimeout(timer);
+            bar.remove();
+            const session = await getSession();
+            if (!session?.user?.id) return;
+            try {
+                const res = await fetch(`/api/crm/contacts/${encodeURIComponent(contactId)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                    body: JSON.stringify({ restore: true })
+                });
+                if (!res.ok) throw new Error('restore failed');
+                state.contacts.unshift(deletedContact);
+                saveCachedContacts();
+                renderAll();
+                window.showToast?.('Contact restored.');
+            } catch (_) {
+                window.showToast?.('Could not restore contact.');
+            }
+        });
+    }
+
     function exportCsv() {
-        if (state.contacts.length === 0) {
-            if (typeof window.showToast === 'function') window.showToast('No contacts available to export.');
+        const exportList = getFilteredContacts();
+        if (exportList.length === 0) {
+            if (typeof window.showToast === 'function') window.showToast('No contacts match the current filters to export.');
             return;
         }
 
-        const headers = ['name', 'email', 'phone', 'company', 'role', 'website', 'project_budget', 'stage', 'priority_score', 'notes', 'reminder_at'];
+        const headers = ['name', 'email', 'phone', 'company', 'role', 'website', 'project_budget', 'stage', 'priority_score', 'tags', 'lead_source', 'notes', 'reminder_at'];
         const csvRows = [headers.join(',')];
 
-        state.contacts.forEach(contact => {
+        exportList.forEach(contact => {
             const row = headers.map(h => {
-                const t = String(contact[h] ?? '');
+                const t = h === 'tags' ? (Array.isArray(contact.tags) ? contact.tags.join('; ') : '') : String(contact[h] ?? '');
                 return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"';
             });
             csvRows.push(row.join(','));
@@ -817,7 +991,7 @@
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         void window.JEVEXA_ARCHIVE_EXPORT?.(exportFilename, csvContent, 'text/csv', 'mini_crm');
-        if (typeof window.showToast === 'function') window.showToast(`Exported ${state.contacts.length} contacts to CSV.`);
+        if (typeof window.showToast === 'function') window.showToast(`Exported ${exportList.length} contacts to CSV.`);
     }
 
     function parseCsvRows(rawText) {
@@ -857,11 +1031,12 @@
     async function handleCsvImport(file) {
         if (!file) return;
         if (file.size === 0) {
-            if (typeof window.showToast === 'function') window.showToast(`File "${file.name}" is empty (0 bytes).`);
+            window.showToast?.(`File "${file.name}" is empty (0 bytes).`);
             return;
         }
-        if (file.size > 5 * 1024 * 1024) {
-            if (typeof window.showToast === 'function') window.showToast('CSV file exceeds the 5 MB import limit.');
+        // Client and server agree: 2 MB file cap, chunked 200 rows/request.
+        if (file.size > 2 * 1024 * 1024) {
+            window.showToast?.('CSV file exceeds the 2 MB import limit.');
             return;
         }
         const session = await getSession();
@@ -869,123 +1044,150 @@
             if (typeof window.openAuthModal === 'function') window.openAuthModal('signup');
             return;
         }
-
         if (window.JEVEXA_CONNECTIVITY?.isOnline() === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
             window.showToast?.('⚠️ You are currently offline. Please reconnect to import contacts.');
             return;
         }
 
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            try {
-                const text = e.target.result;
-                const parsedRows = parseCsvRows(text);
-                if (parsedRows.length <= 1) {
-                    if (typeof window.showToast === 'function') window.showToast('CSV file is empty or missing headers.');
-                    return;
-                }
+        const text = await file.text();
+        const parsedRows = parseCsvRows(text);
+        if (parsedRows.length <= 1) {
+            window.showToast?.('CSV file is empty or missing headers.');
+            return;
+        }
+        const HEADER_ALIASES = {
+            name: ['name', 'full name', 'contact', 'contact name', 'lead name'],
+            email: ['email', 'email address', 'e-mail', 'mail'],
+            phone: ['phone', 'phone number', 'mobile', 'telephone', 'contact number'],
+            company: ['company', 'organization', 'organisation', 'business', 'account'],
+            role: ['role', 'title', 'job title', 'position'],
+            website: ['website', 'url', 'domain', 'site'],
+            project_budget: ['project_budget', 'budget', 'value', 'deal value', 'deal_value', 'amount'],
+            stage: ['stage', 'status', 'pipeline stage'],
+            notes: ['notes', 'note', 'background', 'comments'],
+            tags: ['tags', 'tag', 'labels'],
+            lead_source: ['lead_source', 'source', 'lead source'],
+            reminder_at: ['reminder_at', 'reminder', 'checkin', 'check-in', 'next check-in', 'follow-up', 'followup']
+        };
+        const headerMap = parsedRows[0].map(h => {
+            const clean = h.trim().toLowerCase();
+            for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
+                if (aliases.includes(clean)) return field;
+            }
+            return null;
+        });
+        if (!headerMap.includes('name')) {
+            window.showToast?.('CSV needs a name column (name / full name / contact name).');
+            return;
+        }
+        const DB_STAGE_LABELS = { New: 'Inbox', Contacted: 'Active', Replied: 'In Review', Qualified: 'Priority', Won: 'Completed', Lost: 'Archived' };
+        const existingKeys = new Set(state.contacts.map(c => c.email
+            ? `email:${c.email.trim().toLowerCase()}`
+            : `name:${(c.name || '').trim().toLowerCase()}|${(c.company || '').trim().toLowerCase()}`));
+        const seenKeys = new Set(existingKeys);
+        const newContacts = [];
+        const rowErrors = [];
+        let duplicateCount = 0;
+        for (let i = 1; i < parsedRows.length; i++) {
+            const values = parsedRows[i];
+            const contactObj = { project_budget: 0, stage: 'Inbox', lead_source: 'csv_import' };
+            headerMap.forEach((field, idx) => {
+                if (!field) return;
+                const val = (values[idx] || '').trim();
+                if (!val) return;
+                if (field === 'project_budget') contactObj.project_budget = Number(val.replace(/[^0-9.-]/g, '')) || 0;
+                else if (field === 'stage') contactObj.stage = STAGES.includes(val) ? val : (DB_STAGE_LABELS[val] || 'Inbox');
+                else if (field === 'tags') contactObj.tags = val.split(/[;,]/).map(t => t.trim()).filter(Boolean).slice(0, 10);
+                else if (field === 'reminder_at') {
+                    const parsedDate = new Date(val);
+                    contactObj.reminder_at = !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null;
+                } else contactObj[field] = val;
+            });
+            if (!contactObj.name) {
+                rowErrors.push(`Row ${i + 1}: missing name`);
+                continue;
+            }
+            if (contactObj.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contactObj.email)) {
+                rowErrors.push(`Row ${i + 1}: invalid email`);
+                continue;
+            }
+            const key = contactObj.email
+                ? `email:${contactObj.email.trim().toLowerCase()}`
+                : `name:${contactObj.name.trim().toLowerCase()}|${(contactObj.company || '').trim().toLowerCase()}`;
+            if (seenKeys.has(key)) {
+                duplicateCount++;
+                continue;
+            }
+            seenKeys.add(key);
+            newContacts.push(contactObj);
+        }
+        if (newContacts.length === 0) {
+            window.showToast?.(`No new contacts to import. ${duplicateCount} duplicate(s), ${rowErrors.length} invalid row(s) skipped.`);
+            return;
+        }
+        const planCap = getMaxContactsForPlan();
+        const availableSlots = Math.max(0, planCap - state.contacts.length);
+        const contactsToInsert = newContacts.slice(0, availableSlots);
+        const capSkipped = newContacts.length - contactsToInsert.length;
+        if (contactsToInsert.length === 0) {
+            window.showToast?.(`${state.userPlan.toUpperCase()} plan limit reached (${planCap.toLocaleString()} contacts). Upgrade to import more.`);
+            showCrmUpgradeModal();
+            return;
+        }
+        // Preview before anything is written.
+        const preview = `Import ${contactsToInsert.length} contact(s)?\n`
+            + `${duplicateCount} duplicate(s) will be skipped.\n`
+            + `${rowErrors.length} invalid row(s) will be skipped${rowErrors.length ? ` (${rowErrors.slice(0, 3).join('; ')})` : ''}.\n`
+            + (capSkipped ? `${capSkipped} contact(s) exceed your plan limit and will be skipped.\n` : '')
+            + `First contacts: ${contactsToInsert.slice(0, 3).map(c => c.name).join(', ')}`;
+        const confirmed = typeof window.JEVEXA_CONFIRM === 'function'
+            ? await window.JEVEXA_CONFIRM({
+                title: 'Import CSV contacts?',
+                message: preview,
+                confirmText: 'Import Contacts',
+                iconClass: 'fa-file-import'
+            })
+            : false;
+        if (!confirmed) return;
 
-                const headers = parsedRows[0].map(h => h.trim().toLowerCase());
-                const newContacts = [];
-
-                for (let i = 1; i < parsedRows.length; i++) {
-                    const cleanValues = parsedRows[i];
-
-                    const contactObj = {
-                        project_budget: 0,
-                        stage: 'Inbox'
-                    };
-
-                    headers.forEach((h, idx) => {
-                        const val = cleanValues[idx] || '';
-                        if (h === 'name') contactObj.name = val;
-                        else if (h === 'email') contactObj.email = val;
-                        else if (h === 'phone') contactObj.phone = val;
-                        else if (h === 'company') contactObj.company = val;
-                        else if (h === 'role') contactObj.role = val;
-                        else if (h === 'website') contactObj.website = val;
-                        else if (h.includes('value') || h.includes('budget')) contactObj.project_budget = Number(String(val).replace(/[^0-9.-]/g, '')) || 0;
-                        else if (h === 'stage' && STAGES.includes(val)) contactObj.stage = val;
-                        else if (h.includes('score')) contactObj.priority_score = val ? (Number(val) || null) : null;
-                        else if (h === 'notes') contactObj.notes = val;
-                        else if (h.includes('reminder') || h.includes('checkin')) {
-                            if (val) {
-                                const parsedDate = new Date(val);
-                                contactObj.reminder_at = !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : null;
-                            } else {
-                                contactObj.reminder_at = null;
-                            }
-                        }
-                    });
-
-                    if (contactObj.name) {
-                        newContacts.push(contactObj);
-                    }
-                }
-
-                if (newContacts.length === 0) {
-                    if (typeof window.showToast === 'function') window.showToast('No valid contacts found in CSV.');
-                    return;
-                }
-
-                const planCap = getMaxContactsForPlan();
-                let contactsToInsert = newContacts;
-                let capReached = false;
-                const availableSlots = Math.max(0, planCap - state.contacts.length);
-                if (newContacts.length > availableSlots) {
-                    capReached = true;
-                    contactsToInsert = newContacts.slice(0, availableSlots);
-                }
-
-                if (contactsToInsert.length === 0) {
-                    const importLimitMsg = state.userPlan === 'free'
-                        ? `Free plan limit reached (${planCap} contacts). Upgrade to import more.`
-                        : `${state.userPlan.toUpperCase()} plan limit reached (${planCap.toLocaleString()} contacts). Upgrade your plan to import more.`;
-                    if (typeof window.showToast === 'function') {
-                        window.showToast(importLimitMsg);
-                    }
-                    if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                        window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)');
-                    }
-                    return;
-                }
-
+        let insertedTotal = 0;
+        let rejectedTotal = 0;
+        try {
+            for (let start = 0; start < contactsToInsert.length; start += 200) {
+                const chunk = contactsToInsert.slice(start, start + 200);
                 const res = await fetch('/api/crm/contacts', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${session.access_token}`
                     },
-                    body: JSON.stringify({ contacts: contactsToInsert })
+                    body: JSON.stringify({ contacts: chunk })
                 });
                 const resJson = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(resJson?.error || 'Import failed');
-
+                if (!res.ok && !resJson.inserted_count) {
+                    throw new Error(resJson?.error || 'Import failed');
+                }
                 const inserted = Array.isArray(resJson?.contacts) ? resJson.contacts : [];
+                insertedTotal += typeof resJson.inserted_count === 'number' ? resJson.inserted_count : inserted.length;
+                rejectedTotal += typeof resJson.rejected_count === 'number' ? resJson.rejected_count : 0;
                 if (inserted.length > 0) {
                     state.contacts = [...inserted, ...state.contacts];
-                    saveCachedContacts();
-                    renderAll();
                 }
-
-                if (capReached) {
-                    if (typeof window.showToast === 'function') {
-                        window.showToast(`Imported ${contactsToInsert.length} contacts. ${newContacts.length - contactsToInsert.length} skipped due to ${planCap.toLocaleString()}-contact ${state.userPlan.toUpperCase()} tier limit.`);
-                    }
-                    if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                        setTimeout(() => window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)'), 800);
-                    }
-                } else {
-                    if (typeof window.showToast === 'function') {
-                        window.showToast(`Successfully imported ${contactsToInsert.length} contacts!`);
-                    }
-                }
-            } catch (err) {
-                console.error('Error importing CSV:', err);
-                if (typeof window.showToast === 'function') window.showToast('CSV import failed: ' + err.message);
             }
-        };
-        reader.readAsText(file);
+            saveCachedContacts();
+            renderAll();
+            window.showToast?.(`Imported ${insertedTotal} contact(s). ${duplicateCount + rejectedTotal} duplicate/rejected, ${rowErrors.length} invalid, ${capSkipped} over plan limit.`);
+            if (capSkipped) setTimeout(showCrmUpgradeModal, 800);
+        } catch (err) {
+            console.error('Error importing CSV:', err);
+            if (insertedTotal > 0) {
+                saveCachedContacts();
+                renderAll();
+                window.showToast?.(`Imported ${insertedTotal} contact(s) before an error: ${err.message}`);
+            } else {
+                window.showToast?.('CSV import failed: ' + err.message);
+            }
+        }
     }
 
     async function openContactDrawer(contactId) {
@@ -1080,11 +1282,17 @@
                 drawerAiLikelihood.textContent = priorityLabel;
                 drawerAiLikelihood.className = `crm-ai-likelihood ${score >= 70 ? 'high' : score >= 40 ? 'med' : 'low'}`;
             }
+            const aiTag = drawerAiScoreBox.querySelector('.crm-ai-tag');
+            if (aiTag) {
+                aiTag.innerHTML = contact.ai_generation_mode === 'deterministic'
+                    ? '<i class="fas fa-calculator"></i> DETERMINISTIC ESTIMATE (NOT AI)'
+                    : '<i class="fas fa-sparkles"></i> AI WORKSPACE SUMMARY';
+            }
             if (drawerAiSummary) {
-                drawerAiSummary.textContent = contact.ai_summary || 'AI workspace summary generated from available contact notes.';
+                drawerAiSummary.textContent = contact.ai_summary || 'No summary saved yet. Run AI Summary & Priority to generate one.';
             }
             if (drawerAiAction) {
-                drawerAiAction.textContent = contact.suggested_next_step || 'Review account notes and prepare next scheduled check-in.';
+                drawerAiAction.textContent = contact.ai_recommended_action || contact.suggested_next_step || 'Review account notes and prepare next scheduled check-in.';
             }
             if (contact.ai_score_credits !== null && contact.ai_score_credits !== undefined) {
                 window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(drawerAiScoreBox, contact.ai_score_credits, {
@@ -1136,18 +1344,47 @@
                             <span class="crm-timeline-date">${dateStr}</span>
                         </div>
                         <p class="crm-timeline-desc">${escapeHtml(act.description)}</p>
+                        ${act.type === 'note' ? `<div class="crm-timeline-actions">
+                            <button type="button" class="btn btn-sm btn-outline crm-note-edit-btn" data-activity-id="${escapeHtml(act.id)}">Edit</button>
+                            <button type="button" class="btn btn-sm btn-outline crm-note-delete-btn" data-activity-id="${escapeHtml(act.id)}">Delete</button>
+                        </div>` : ''}
                     </div>
                 </div>
             `;
         }).join('');
 
         drawerTimeline.innerHTML = timelineHtml;
+        drawerTimeline.querySelectorAll('.crm-note-edit-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const act = activities.find(a => a.id === btn.dataset.activityId);
+                if (!act || !drawerNoteInput) return;
+                state.editingNoteId = act.id;
+                drawerNoteInput.value = act.description || '';
+                drawerNoteInput.focus();
+                window.showToast?.('Editing note — change the text, then press Add Note to save.');
+            });
+        });
+        drawerTimeline.querySelectorAll('.crm-note-delete-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const session = await getSession();
+                if (!session?.user?.id) return;
+                try {
+                    const res = await fetch(`/api/crm/activities?id=${encodeURIComponent(btn.dataset.activityId)}`, {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${session.access_token}` }
+                    });
+                    if (!res.ok) throw new Error('delete failed');
+                    await renderDrawerTimeline(contactId);
+                    window.showToast?.('Note deleted.');
+                } catch (_) { window.showToast?.('Could not delete note.'); }
+            });
+        });
     }
 
     function formatActivityType(type) {
         switch (type) {
             case 'stage_change': return 'Stage Updated';
-            case 'ai_score': return 'AI Summary Generated';
+            case 'ai_score': return 'Priority Summary';
             case 'email_generated': return 'Memo Drafted';
             case 'email_sent': return 'Note Logged';
             default: return 'Note Added';
@@ -1173,23 +1410,23 @@
 
         if (drawerAddNoteBtn) drawerAddNoteBtn.disabled = true;
         try {
+            const editing = state.editingNoteId;
             const res = await fetch('/api/crm/activities', {
-                method: 'POST',
+                method: editing ? 'PATCH' : 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${session.access_token}`
                 },
-                body: JSON.stringify({
-                    contactId,
-                    type: 'note',
-                    description: note
-                })
+                body: JSON.stringify(editing
+                    ? { id: editing, description: note }
+                    : { contactId, type: 'note', description: note })
             });
             if (!res.ok) throw new Error('Could not save note');
 
+            state.editingNoteId = null;
             drawerNoteInput.value = '';
             await renderDrawerTimeline(contactId);
-            if (typeof window.showToast === 'function') window.showToast('Note added to timeline.');
+            if (typeof window.showToast === 'function') window.showToast(editing ? 'Note updated.' : 'Note added to timeline.');
         } catch (err) {
             console.error('Error adding note:', err);
             if (typeof window.showToast === 'function') window.showToast('Could not add note.');
@@ -1256,6 +1493,7 @@
             contact.suggested_next_step = offlineFallback.suggested_next_step;
             contact.ai_score_credits = 0;
             contact.ai_score_remaining = window.JEVEXA_GET_CREDITS_BALANCE?.() ?? undefined;
+            contact.ai_generation_mode = 'deterministic';
             contact.ai_score_note = 'Offline deterministic local estimate (not Cloud AI; no request sent, no charge)';
             renderAiStrategyBox(contact);
             renderAll();
@@ -1312,7 +1550,11 @@
 
             window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(data);
-            const scoreVal = typeof data.priority_score === 'number' ? data.priority_score : 75;
+            const scoreVal = typeof data.priority_score === 'number' ? data.priority_score : null;
+            if (scoreVal === null) throw new Error('Summary response was incomplete. Please try again.');
+            contact.ai_generation_mode = data.generation_mode || null;
+            contact.ai_recommended_action = data.recommended_action || null;
+            contact.ai_key_topics = Array.isArray(data.key_topics) ? data.key_topics : null;
             const levelVal = data.priority_level || (scoreVal >= 70 ? 'High' : scoreVal >= 40 ? 'Medium' : 'Low');
             contact.priority_score = scoreVal;
             contact.ai_summary = data.summary;
@@ -1338,7 +1580,9 @@
             await renderDrawerTimeline(contactId);
 
             if (typeof window.showToast === 'function') {
-                window.showToast(`AI Summary ready: ${scoreVal}/100 (${levelVal} Priority)`);
+                window.showToast(data.generation_mode === 'deterministic'
+                    ? `Deterministic estimate (not AI): ${scoreVal}/100 (${levelVal} Priority). 0 credits charged.`
+                    : `AI Summary ready: ${scoreVal}/100 (${levelVal} Priority)`);
             }
         } catch (err) {
             if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
@@ -1355,6 +1599,7 @@
             // (audit B36). Credits stay unknown until history reconciles.
             contact.ai_score_credits = null;
             contact.ai_score_remaining = undefined;
+            contact.ai_generation_mode = 'deterministic';
             contact.ai_score_note = 'Deterministic local estimate (not Cloud AI) — credit charge unconfirmed; check your credit history.';
 
             renderAiStrategyBox(contact);
@@ -1406,8 +1651,23 @@
             renderAll();
         });
 
+        let searchDebounce = null;
         bindSafe(searchInput, 'input', () => {
-            state.searchQuery = searchInput.value;
+            clearTimeout(searchDebounce);
+            searchDebounce = setTimeout(() => {
+                state.searchQuery = searchInput.value;
+                state.tablePage = 1;
+                renderAll();
+            }, 250);
+        });
+        bindSafe(sortSelect, 'change', () => {
+            state.sortBy = sortSelect.value;
+            state.tablePage = 1;
+            renderAll();
+        });
+        bindSafe(reminderFilter, 'change', () => {
+            state.filterReminder = reminderFilter.value;
+            state.tablePage = 1;
             renderAll();
         });
         bindSafe(stageFilter, 'change', () => {
@@ -1431,6 +1691,51 @@
         bindSafe(contactForm, 'submit', handleContactFormSubmit);
 
         bindSafe(exportCsvBtn, 'click', exportCsv);
+        // Saved views: remember search/filter/sort combo per account.
+        if (exportCsvBtn && !document.getElementById('crmSaveViewBtn')) {
+            const saveViewBtn = document.createElement('button');
+            saveViewBtn.type = 'button';
+            saveViewBtn.id = 'crmSaveViewBtn';
+            saveViewBtn.className = 'btn btn-sm btn-outline';
+            saveViewBtn.innerHTML = '<i class="fas fa-filter"></i> <span>Saved View</span>';
+            saveViewBtn.setAttribute('aria-label', 'Save or apply saved view');
+            exportCsvBtn.parentNode.insertBefore(saveViewBtn, exportCsvBtn);
+            saveViewBtn.addEventListener('click', async () => {
+                const key = `jevexa_crm_saved_view:${state.currentUserId || 'guest'}`;
+                let saved = null;
+                try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) {}
+                const applySaved = saved && typeof window.JEVEXA_CONFIRM === 'function'
+                    ? await window.JEVEXA_CONFIRM({
+                        title: 'Saved view',
+                        message: 'Apply your saved view? Cancel saves the current view instead.',
+                        confirmText: 'Apply saved view'
+                    }) : false;
+                if (applySaved) {
+                    state.searchQuery = saved.searchQuery || '';
+                    state.filterStage = saved.filterStage || 'all';
+                    state.filterScore = saved.filterScore || 'all';
+                    state.filterReminder = saved.filterReminder || 'all';
+                    state.sortBy = saved.sortBy || 'newest';
+                    if (searchInput) searchInput.value = state.searchQuery;
+                    if (stageFilter) stageFilter.value = state.filterStage;
+                    if (scoreFilter) scoreFilter.value = state.filterScore;
+                    if (reminderFilter) reminderFilter.value = state.filterReminder;
+                    if (sortSelect) sortSelect.value = state.sortBy;
+                    state.tablePage = 1;
+                    renderAll();
+                    window.showToast?.('Saved view applied.');
+                } else {
+                    try {
+                        localStorage.setItem(key, JSON.stringify({
+                            searchQuery: state.searchQuery, filterStage: state.filterStage,
+                            filterScore: state.filterScore, filterReminder: state.filterReminder,
+                            sortBy: state.sortBy
+                        }));
+                        window.showToast?.('Current view saved.');
+                    } catch (_) { window.showToast?.('Could not save view.'); }
+                }
+            });
+        }
         bindSafe(importCsvBtn, 'click', () => csvFileInput?.click());
         bindSafe(csvFileInput, 'change', (e) => {
             const file = e.target.files?.[0];
@@ -1439,9 +1744,7 @@
         });
 
         bindSafe(freeTierUpgradeBtn, 'click', () => {
-            if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
-                window.JEVEXA_SHOW_UPGRADE_MODAL('Pro', 'expanded CRM contact limits (up to 25,000)');
-            }
+            showCrmUpgradeModal();
         });
 
         bindSafe(drawerCloseBtn, 'click', closeContactDrawer);
@@ -1509,6 +1812,8 @@
             state.selectedContactId = null;
             state.isLoadingContacts = false;
             state.isAiScoring = false;
+            state.bulkSelected.clear();
+            state.tablePage = 1;
             try { sessionStorage.removeItem(CACHE_KEY); } catch (_) {}
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(drawerAiScoreBox, 'crmScoreCreditReceipt');
             closeContactModal();

@@ -787,9 +787,9 @@ async function runInboundHooks(deps, cfg, endpoint, eventRow, eventType, data, p
       actions.crm = "skipped_no_contact";
     } else {
       try {
-        if (eventType === "lead.updated" && validEmail) {
+        if (validEmail) {
           const existing = await sb(deps, cfg,
-            `/rest/v1/crm_leads?select=id&user_id=eq.${encodeURIComponent(endpoint.user_id)}&email=eq.${encodeURIComponent(validEmail)}&order=created_at.desc&limit=1`);
+            `/rest/v1/crm_leads?select=id&user_id=eq.${encodeURIComponent(endpoint.user_id)}&email=ilike.${encodeURIComponent(validEmail)}&order=created_at.desc&limit=1`);
           const found = Array.isArray(existing.body) ? existing.body[0] : null;
           if (found) {
             const patched = await sb(deps, cfg,
@@ -800,6 +800,8 @@ async function runInboundHooks(deps, cfg, endpoint, eventRow, eventType, data, p
                 body: JSON.stringify({
                   ...(name ? { name } : {}),
                   ...(phone ? { phone } : {}),
+                  ...(cleanText(data?.company, 120) ? { company: cleanText(data.company, 120) } : {}),
+                  ...(cleanText(data?.role, 120) ? { role: cleanText(data.role, 120) } : {}),
                   updated_at: new Date().toISOString()
                 })
               });
@@ -816,6 +818,9 @@ async function runInboundHooks(deps, cfg, endpoint, eventRow, eventType, data, p
               email: validEmail,
               phone,
               company: cleanText(data?.company, 120),
+              role: cleanText(data?.role, 120),
+              website: cleanText(data?.website, 300),
+              deal_value: Number.isFinite(Number(data?.budget ?? data?.deal_value)) ? Math.max(0, Number(data?.budget ?? data?.deal_value)) : 0,
               notes: cleanText(data?.message || data?.notes, 1000)
                 || `Created via webhook (${eventType})`,
               stage: "New"
@@ -824,6 +829,13 @@ async function runInboundHooks(deps, cfg, endpoint, eventRow, eventType, data, p
           if (inserted.ok && Array.isArray(inserted.body) && inserted.body[0]) {
             leadId = inserted.body[0].id;
             actions.crm = "created";
+            await sb(deps, cfg, "/rest/v1/crm_activities", {
+              method: "POST",
+              body: JSON.stringify({
+                user_id: endpoint.user_id, lead_id: leadId, type: "note",
+                description: `Lead captured via webhook (${eventType}).`
+              })
+            }).catch(() => {});
           } else {
             actions.crm = "failed";
           }
@@ -836,9 +848,17 @@ async function runInboundHooks(deps, cfg, endpoint, eventRow, eventType, data, p
 
   // Email draft: ONLY when the owner enabled it on this endpoint (default
   // off). Creates a Draft outreach sequence; never sends anything.
-  if (endpoint.email_draft_enabled === true) {
+  if (endpoint.email_draft_enabled === true && eventType === "lead.created") {
     if (!validEmail) {
       actions.emailDraft = "skipped_no_email";
+    } else if (leadId && await (async () => {
+      try {
+        const existingDraft = await sb(deps, cfg,
+          `/rest/v1/outreach_sequences?select=id&user_id=eq.${encodeURIComponent(endpoint.user_id)}&lead_id=eq.${encodeURIComponent(leadId)}&goal=eq.webhook_lead_followup&status=eq.Draft&limit=1`);
+        return existingDraft.ok && Array.isArray(existingDraft.body) && existingDraft.body.length > 0;
+      } catch { return false; }
+    })()) {
+      actions.emailDraft = "skipped_duplicate";
     } else {
       try {
         const draft = await sb(deps, cfg, "/rest/v1/outreach_sequences", {
@@ -1052,6 +1072,15 @@ async function handleInbound(request, env, deps, endpointId) {
   const actions = await runInboundHooks(
     deps, cfg, endpoint, eventRow, validated.eventType, validated.data, validated.payload
   );
+  if (actions.crm === "failed") {
+    // Do not ack a lost lead: remove the stored event so the sender's
+    // retry is not swallowed by idempotency dedupe, and ask for retry.
+    if (eventRow?.id) {
+      await sb(deps, cfg, `/rest/v1/webhook_events?id=eq.${encodeURIComponent(eventRow.id)}`,
+        { method: "DELETE" }).catch(() => {});
+    }
+    return json({ ok: false, error: "crm_lead_store_failed", retry: true, actions }, 503);
+  }
   return json({ ok: true, eventId: eventRow?.id || null, eventType: validated.eventType, actions }, 202);
 }
 

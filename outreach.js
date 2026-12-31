@@ -65,6 +65,16 @@
     const toneSelect = document.getElementById('outreachTone');
     const depthSelect = document.getElementById('outreachDepth');
     const complianceCheck = document.getElementById('outreachComplianceCheck');
+    const senderNameInput = document.getElementById('outreachSenderName');
+    const senderCompanyInput = document.getElementById('outreachSenderCompany');
+    const senderAddressInput = document.getElementById('outreachSenderAddress');
+    const languageSelect = document.getElementById('outreachLanguage');
+    const lengthSelect = document.getElementById('outreachLength');
+    const templateSelect = document.getElementById('outreachTemplateSelect');
+    const campaignNameInput = document.getElementById('outreachCampaignName');
+    const suppressEmailInput = document.getElementById('outreachSuppressEmail');
+    const suppressBtn = document.getElementById('outreachSuppressBtn');
+    const saveStatusEl = document.getElementById('outreachSaveStatus');
     const generateBtn = document.getElementById('outreachGenerateBtn');
     const statusEl = document.getElementById('outreachStatus');
 
@@ -309,9 +319,9 @@
         }
 
         const itemsHtml = state.savedSequences.map(seq => {
-            const title = seq.company
+            const title = seq.campaign_name || (seq.company
                 ? `${seq.recipient_name || 'Prospect'} (${seq.company})`
-                : (seq.recipient_name || seq.initial_subject || 'Outreach Campaign');
+                : (seq.recipient_name || seq.initial_subject || 'Outreach Campaign'));
 
             const dateStr = new Date(seq.created_at).toLocaleDateString(undefined, {
                 month: 'short', day: 'numeric', year: 'numeric'
@@ -328,7 +338,9 @@
                         <span><i class="far fa-clock"></i> ${dateStr}</span>
                         <div class="outreach-history-actions">
                             <button type="button" class="btn btn-sm btn-outline load-seq-btn" data-seq-id="${seq.id}">Load</button>
-                            <button type="button" class="btn btn-sm btn-icon-del del-seq-btn" data-seq-id="${seq.id}" title="Delete"><i class="fas fa-trash-alt"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline dup-seq-btn" data-seq-id="${seq.id}">Duplicate</button>
+                            <button type="button" class="btn btn-sm btn-outline rename-seq-btn" data-seq-id="${seq.id}">Rename</button>
+                            <button type="button" class="btn btn-sm btn-icon-del del-seq-btn" data-seq-id="${seq.id}" title="Delete" aria-label="Delete campaign"><i class="fas fa-trash-alt"></i></button>
                         </div>
                     </div>
                 </div>
@@ -363,37 +375,76 @@
                 await deleteSavedSequence(btn.dataset.seqId);
             });
         });
+        historyList.querySelectorAll('.dup-seq-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const session = await getSession();
+                if (!session?.user?.id) return;
+                try {
+                    const res = await fetch('/api/outreach/sequences', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                        body: JSON.stringify({ duplicate_id: btn.dataset.seqId })
+                    });
+                    if (!res.ok) throw new Error('duplicate failed');
+                    window.showToast?.('Campaign duplicated.');
+                    await loadSavedSequences();
+                } catch (_) { window.showToast?.('Could not duplicate campaign.'); }
+            });
+        });
+        historyList.querySelectorAll('.rename-seq-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const seq = state.savedSequences.find(x => x.id === btn.dataset.seqId);
+                const next = campaignNameInput?.value?.trim() || '';
+                if (!next) {
+                    if (campaignNameInput) { campaignNameInput.value = seq?.campaign_name || ''; campaignNameInput.focus(); }
+                    window.showToast?.('Type the new campaign name in the Campaign name field, then press Rename again.');
+                    return;
+                }
+                const session = await getSession();
+                if (!session?.user?.id) return;
+                try {
+                    const res = await fetch('/api/outreach/sequences', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                        body: JSON.stringify({ id: btn.dataset.seqId, campaign_name: next.trim().slice(0, 200) })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok || !data.ok) throw new Error(data.error || 'rename failed');
+                    if (data.full_persistence === false) {
+                        window.showToast?.('Rename needs the database upgrade; name was not saved.');
+                        return;
+                    }
+                    window.showToast?.('Campaign renamed.');
+                    await loadSavedSequences();
+                } catch (err) { window.showToast?.(err.message || 'Could not rename campaign.'); }
+            });
+        });
     }
 
+    // (duplicate/rename wiring is attached in renderSavedSequencesList below)
     async function deleteSavedSequence(seqId) {
         const session = await getSession();
         if (!session?.user?.id) {
-            state.savedSequences = state.savedSequences.filter(s => s.id !== seqId);
-            try {
-                sessionStorage.setItem(scopedKey('jevexa_outreach_sequences_cache'), JSON.stringify(state.savedSequences));
-            } catch (_) {}
-            renderSavedSequencesList();
-            if (typeof window.showToast === 'function') window.showToast('Sequence deleted.');
+            window.showToast?.('Sign in to delete saved campaigns.');
             return;
         }
         try {
-            let deleted = false;
-            try {
-                const res = await fetch(`/api/outreach/sequences?id=${encodeURIComponent(seqId)}`, {
-                    method: 'DELETE',
-                    headers: { 'Authorization': `Bearer ${session.access_token}` }
-                });
-                if (res.ok) deleted = true;
-            } catch (_) {}
-
-            if (!deleted && window.supabaseClient) {
-                const { error } = await window.supabaseClient
-                    .from('outreach_sequences')
-                    .delete()
-                    .eq('id', seqId)
-                    .eq('user_id', session.user.id);
-                if (error) throw error;
+            const res = await fetch(`/api/outreach/sequences?id=${encodeURIComponent(seqId)}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${session.access_token}` }
+            });
+            const delData = await res.json().catch(() => ({}));
+            if (res.status === 404) {
+                // Already gone on the server: drop the stale local copy.
+                state.savedSequences = state.savedSequences.filter(s => s.id !== seqId);
+                try {
+                    sessionStorage.setItem(scopedKey('jevexa_outreach_sequences_cache'), JSON.stringify(state.savedSequences));
+                } catch (_) {}
+                renderSavedSequencesList();
+                window.showToast?.('That campaign was already deleted.');
+                return;
             }
+            if (!res.ok || !delData.ok) throw new Error(delData.error || 'Delete failed.');
 
             state.savedSequences = state.savedSequences.filter(s => s.id !== seqId);
             try {
@@ -403,6 +454,7 @@
             if (typeof window.showToast === 'function') window.showToast('Sequence deleted.');
         } catch (err) {
             console.error('Delete sequence failed:', err);
+            window.showToast?.(err.message || 'Could not delete sequence.');
         }
     }
 
@@ -414,17 +466,17 @@
         state.currentSequence = {
             initial: {
                 subject: initSubject,
-                alternative_subject: steps?.initial?.alternative_subject || (initSubject ? `Alternative: ${initSubject}` : ''),
+                alternative_subject: seq.alternative_subject || steps?.initial?.alternative_subject || '',
                 body: seq.initial_body || steps?.initial?.body || ''
             },
             followup_1: {
                 day: 'Day 3',
-                subject: seq.followup_1_subject || steps?.followup_1?.subject || (initSubject ? `Re: ${initSubject}` : ''),
+                subject: seq.followup_1_subject || steps?.followup_1?.subject || '',
                 body: seq.followup_1_body || steps?.followup_1?.body || ''
             },
             followup_2: {
                 day: 'Day 7',
-                subject: seq.followup_2_subject || steps?.followup_2?.subject || (initSubject ? `Final note: ${initSubject}` : ''),
+                subject: seq.followup_2_subject || steps?.followup_2?.subject || '',
                 body: seq.followup_2_body || steps?.followup_2?.body || ''
             }
         };
@@ -435,6 +487,15 @@
         if (roleInput && seq.role) roleInput.value = seq.role;
         if (valuePropInput) valuePropInput.value = seq.goal || '';
         if (toneSelect && seq.tone) toneSelect.value = seq.tone;
+        if (campaignNameInput) campaignNameInput.value = seq.campaign_name || '';
+        if (senderNameInput) senderNameInput.value = seq.sender_name || '';
+        if (senderCompanyInput) senderCompanyInput.value = seq.sender_company || '';
+        if (senderAddressInput) senderAddressInput.value = seq.sender_address || '';
+        if (ctaSelect && seq.call_to_action) ctaSelect.value = seq.call_to_action;
+        if (depthSelect && seq.personalization_depth) depthSelect.value = seq.personalization_depth;
+        if (languageSelect && seq.language) languageSelect.value = seq.language;
+        if (lengthSelect && seq.length) lengthSelect.value = seq.length;
+        setSaveStatus(seq.archived_at ? 'Archived campaign loaded.' : 'Saved campaign loaded. Edits autosave.');
 
         if (seq.lead_id && leadSelect) {
             leadSelect.value = seq.lead_id;
@@ -513,34 +574,30 @@
     }
 
     function deterministicClientOutreach(name, company, role, website, goal, tone, cta) {
-        const pName = name || 'Alex Rivera';
-        const pComp = company || 'CloudScale Inc';
-        const pRole = role || 'VP of Operations';
+        const pName = name || '[Recipient Name]';
+        const firstName = String(pName).trim().split(/\s+/)[0] || pName;
+        const pComp = company || '[Company]';
         const pCta = cta || 'Book a 15-minute intro call';
-
-        const subject1 = `Quick question regarding ${pComp}'s growth`;
-        const altSubject = `Idea for ${pName} & ${pComp}`;
-        const body1 = `Hi ${pName},\n\nI noticed your work as ${pRole} at ${pComp}${website ? ' (' + website + ')' : ''} and wanted to reach out directly.\n\nManual workflows across CRM, outreach, and document extraction can eat up a team's week. JEVEXA unifies those tools in one workspace under one predictable credit wallet.\n\nHappy to share exactly how it would fit your current process — no invented metrics, just a walkthrough of the tools.\n\n${pCta} — would you have 10 minutes this Thursday afternoon?\n\nBest regards,\n[Your Name]`;
-
-        const subject2 = `Re: ${subject1}`;
-        const body2 = `Hi ${pName},\n\nFollowing up on my previous note. I know how busy scaling ${pComp} can be.\n\nTo be concrete: the workspace covers lead records, outreach drafts you review before sending, and document extraction in one place.\n\nWould you be open to a brief 10-minute preview this week?\n\nBest,\n[Your Name]`;
-
-        const subject3 = `Permission to close your file, ${pName}?`;
-        const body3 = `Hi ${pName},\n\nI realize you are likely heads-down scaling ${pComp}, so I will pause my outreach here.\n\nIf you ever look to streamline customer data extraction and automated outreach without managing multiple disjointed tools, feel free to reach out anytime at jevexaai.com.\n\nWishing you and ${pComp} continued growth!\n\nBest,\n[Your Name]`;
-
+        const offer = (goal || '[Your offer]').trim();
+        const senderName = senderNameInput?.value?.trim() || '[Your Name]';
+        const senderCompany = senderCompanyInput?.value?.trim() || '';
+        const senderAddress = senderAddressInput?.value?.trim() || '';
+        const signature = ['Best regards,', senderName, senderCompany, senderAddress].filter(Boolean).join('\n');
+        const optOut = 'If this is not relevant, reply "unsubscribe" and I will not contact you again.';
+        const subject1 = `Quick question for ${pComp}`;
         return {
             initial: {
                 subject: subject1,
-                alternative_subject: altSubject,
-                body: body1
+                alternative_subject: `Idea for ${firstName} at ${pComp}`,
+                body: `Hi ${firstName},\n\n${role ? `I am reaching out because of your role as ${role} at ${pComp}.` : `I am reaching out to ${pComp} directly.`}\n\n${offer}\n\n${pCta} — would a short conversation this week work?\n\n${signature}\n\n${optOut}`
             },
             followup_1: {
-                subject: subject2,
-                body: body2
+                subject: `Re: ${subject1}`,
+                body: `Hi ${firstName},\n\nFollowing up on my previous note. In short: ${offer}\n\n${pCta} — happy to keep it brief.\n\n${signature}\n\n${optOut}`
             },
             followup_2: {
-                subject: subject3,
-                body: body3
+                subject: 'Should I close the loop?',
+                body: `Hi ${firstName},\n\nI will pause here so I do not fill your inbox. If ${pComp} looks at this later, feel free to reply.\n\n${signature}\n\n${optOut}`
             }
         };
     }
@@ -575,90 +632,28 @@
 
         const session = await getSession();
         if (!session?.user?.id) {
-            // Local client generator for guests & offline testing
-            setTimeout(async () => {
-                const seq = deterministicClientOutreach(
-                    recipientNameInput?.value?.trim() || 'Alex Rivera',
-                    companyInput?.value?.trim() || 'CloudScale Inc',
-                    roleInput?.value?.trim() || 'VP of Operations',
-                    websiteInput?.value?.trim() || 'cloudscale.io',
-                    valueProp,
-                    toneSelect?.value || 'professional',
-                    ctaSelect?.value || 'Book a 15-minute intro call'
-                );
-                state.currentSequence = seq;
-                state.currentSequenceId = 'seq_' + Date.now();
-                state.useAlternativeSubject = false;
-
-                state.savedSequences.unshift({
-                    id: state.currentSequenceId,
-                    recipient_name: recipientNameInput?.value?.trim() || 'Alex Rivera',
-                    recipient_email: recipientEmailInput?.value?.trim() || '',
-                    company: companyInput?.value?.trim() || 'CloudScale Inc',
-                    role: roleInput?.value?.trim() || 'VP of Operations',
-                    goal: valueProp,
-                    tone: toneSelect?.value || 'professional',
-                    initial_subject: seq.initial.subject,
-                    initial_body: seq.initial.body,
-                    followup_1_subject: seq.followup_1?.subject || '',
-                    followup_1_body: seq.followup_1?.body || '',
-                    followup_2_subject: seq.followup_2?.subject || '',
-                    followup_2_body: seq.followup_2?.body || '',
-                    status: 'Draft',
-                    created_at: new Date().toISOString(),
-                    steps: seq
-                });
-                try {
-                    sessionStorage.setItem(scopedKey('jevexa_outreach_sequences_cache'), JSON.stringify(state.savedSequences.slice(0, 30)));
-                } catch (_) {}
-
-                updateSequenceStatusPill('Draft');
-                switchStep(1);
-                const outreachPreviewEl = document.querySelector('#outreachWorkspace .outreach-pane-preview');
-                window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(outreachPreviewEl, 0, {
-                    id: 'outreachCreditReceipt',
-                    allowZero: true,
-                    note: 'Local fallback engine'
-                });
-                setStatus('3-step outreach sequence generated successfully! (Sign in to sync with cloud CRM)', 'success');
-                renderSavedSequencesList();
-                state.requestInFlight = false;
-                if (generateBtn) {
-                    generateBtn.disabled = false;
-                    generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> <span>Generate 3-Step Sequence</span>';
-                }
-                window.showToast?.('Outreach sequence generated! Ready to review and send.');
-            }, 300);
-            return;
-        }
-
-        if (window.JEVEXA_CONNECTIVITY?.isOnline() === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-            const offlineSeq = deterministicClientOutreach(
-                recipientNameInput?.value?.trim() || 'Alex Rivera',
-                companyInput?.value?.trim() || 'CloudScale Inc',
-                roleInput?.value?.trim() || 'VP of Operations',
-                websiteInput?.value?.trim() || 'cloudscale.io',
-                valueProp,
-                toneSelect?.value || 'professional',
-                ctaSelect?.value || 'Book a 15-minute intro call'
-            );
-            state.currentSequence = offlineSeq;
-            state.currentSequenceId = 'seq_' + Date.now();
-            updateSequenceStatusPill('Draft');
-            switchStep(1);
-            const outreachPreviewEl = document.querySelector('#outreachWorkspace .outreach-pane-preview');
-            window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(outreachPreviewEl, 0, {
-                id: 'outreachCreditReceipt',
-                allowZero: true,
-                note: 'Offline local engine (no charge)'
-            });
-            setStatus('You are currently offline — sequence drafted locally (0 credits charged). Reconnect for Cloud AI.', 'info');
+            // Sign-in required tool: no free local generation bypass.
             state.requestInFlight = false;
             if (generateBtn) {
                 generateBtn.disabled = false;
                 generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> <span>Generate 3-Step Sequence</span>';
             }
-            window.showToast?.('⚠️ You are currently offline. Reconnect to use Cloud Outreach AI.');
+            setStatus('Please sign in to generate outreach sequences. Free accounts include 100 welcome credits.', 'error');
+            if (typeof window.openAuthModal === 'function') window.openAuthModal('signup');
+            else if (typeof window.openLogin === 'function') window.openLogin();
+            return;
+        }
+        if (!recipientNameInput?.value?.trim()) {
+            state.requestInFlight = false;
+            if (generateBtn) { generateBtn.disabled = false; generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> <span>Generate 3-Step Sequence</span>'; }
+            setStatus('Please enter the recipient name.', 'error');
+            recipientNameInput?.focus();
+            return;
+        }
+        if (window.JEVEXA_CONNECTIVITY?.isOnline() === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+            state.requestInFlight = false;
+            if (generateBtn) { generateBtn.disabled = false; generateBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> <span>Generate 3-Step Sequence</span>'; }
+            setStatus('You are currently offline. Reconnect to generate — no draft was created and no credits were charged.', 'error');
             return;
         }
 
@@ -666,7 +661,7 @@
 
         const payload = {
             lead_id: state.linkedLead?.id || leadSelect?.value || null,
-            recipient_name: recipientNameInput?.value?.trim() || 'Prospect',
+            recipient_name: recipientNameInput?.value?.trim() || '',
             recipient_email: recipientEmailInput?.value?.trim() || null,
             company: companyInput?.value?.trim() || null,
             role: roleInput?.value?.trim() || null,
@@ -675,7 +670,12 @@
             tone: toneSelect?.value || 'professional',
             call_to_action: ctaSelect?.value || 'Book a 15-minute intro call',
             personalization_depth: depthSelect?.value || 'standard',
-            compliance_confirmed: complianceCheck ? Boolean(complianceCheck.checked) : true,
+            language: languageSelect?.value || 'auto',
+            length: lengthSelect?.value || 'standard',
+            sender_name: senderNameInput?.value?.trim() || null,
+            sender_company: senderCompanyInput?.value?.trim() || null,
+            sender_address: senderAddressInput?.value?.trim() || null,
+            compliance_confirmed: complianceCheck ? Boolean(complianceCheck.checked) : false,
             requestId
         };
 
@@ -695,6 +695,17 @@
             });
 
             const data = await res.json().catch(() => ({}));
+            if (!res.ok && data?.code === 'persist_failed' && data.sequence) {
+                state.currentSequence = data.sequence;
+                state.currentSequenceId = null;
+                state.useAlternativeSubject = false;
+                updateSequenceStatusPill('Draft');
+                switchStep(1);
+                setStatus(data.error, 'error');
+                setSaveStatus('Not saved yet — use Save Draft to retry.');
+                window.showToast?.('Draft generated but not saved. Copy it or use Save Draft.');
+                return;
+            }
             if (!res.ok) {
                 if (res.status === 402) {
                     if (typeof window.JEVEXA_SHOW_UPGRADE_MODAL === 'function') {
@@ -737,11 +748,16 @@
             const costText = outreachCharged !== null && outreachRemaining !== undefined
                 ? ` (${engineLabel}   Used credit: ${outreachCharged}   Remaining credit: ${outreachRemaining})`
                 : (outreachCharged ? ` (${engineLabel}   Used credit: ${outreachCharged})` : '');
-            setStatus(`3-step outreach sequence generated successfully!${costText}`, 'success');
+            setStatus(data.generation_mode === 'deterministic'
+                ? `Template draft generated (AI unavailable — deterministic fallback, 0 credits). Review before sending.${costText}`
+                : `3-step outreach sequence generated successfully!${costText}`, 'success');
+            setSaveStatus('Saved to your account. Edits autosave.');
             await loadSavedSequences();
 
             if (typeof window.showToast === 'function') {
-                window.showToast('Outreach sequence generated! Ready to review and send.');
+                window.showToast(data.generation_mode === 'deterministic'
+                    ? 'Template draft ready (not AI). Review before sending.'
+                    : 'Outreach sequence generated! Ready to review and send.');
             }
         } catch (err) {
             if (err?.unconfirmedSettlement || (err?.status && err.status >= 400 && err.status < 500)) {
@@ -752,29 +768,9 @@
                 }
                 return;
             }
-            console.warn('Sequence generation notice, using deterministic fallback:', err);
-            const fallbackSeq = deterministicClientOutreach(
-                recipientNameInput?.value?.trim() || 'Alex Rivera',
-                companyInput?.value?.trim() || 'CloudScale Inc',
-                roleInput?.value?.trim() || 'VP of Operations',
-                websiteInput?.value?.trim() || 'cloudscale.io',
-                valueProp,
-                toneSelect?.value || 'professional',
-                ctaSelect?.value || 'Book a 15-minute intro call'
-            );
-            state.currentSequence = fallbackSeq;
-            state.currentSequenceId = 'seq_' + Date.now();
-            updateSequenceStatusPill('Draft');
-            switchStep(1);
-            window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(outreachPreview, 0, {
-                id: 'outreachCreditReceipt',
-                allowZero: true,
-                note: 'Local fallback engine'
-            });
-            setStatus('Cloud AI unavailable — outreach sequence drafted locally (local fallback).', 'info');
-            if (typeof window.showToast === 'function') {
-                window.showToast('Sequence drafted locally (local fallback).');
-            }
+            window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(outreachPreview, 'outreachCreditReceipt');
+            setStatus('Generation could not be confirmed. No local draft was substituted; check your credit history and saved campaigns before retrying.', 'error');
+            window.showToast?.('Generation unconfirmed — check credit history before retrying.');
         } finally {
             clearTimeout(outreachTimeoutId);
             state.requestInFlight = false;
@@ -785,11 +781,224 @@
         }
     }
 
+    function setSaveStatus(msg) {
+        if (saveStatusEl) saveStatusEl.textContent = msg;
+    }
+
+    function mergeVariables(text) {
+        const recipient = recipientNameInput?.value?.trim() || '';
+        const values = {
+            first_name: recipient.split(/\s+/)[0] || '',
+            recipient_name: recipient,
+            company: companyInput?.value?.trim() || '',
+            job_title: roleInput?.value?.trim() || '',
+            sender_name: senderNameInput?.value?.trim() || '',
+            sender_company: senderCompanyInput?.value?.trim() || ''
+        };
+        return String(text || '').replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (match, key) =>
+            Object.hasOwn(values, key) && values[key] ? values[key] : match);
+    }
+    function unresolvedVariables(text) {
+        return [...String(text || '').matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map(m => m[1]);
+    }
+    function guardUnresolved(subject, body) {
+        const missing = [...new Set([...unresolvedVariables(mergeVariables(subject)), ...unresolvedVariables(mergeVariables(body))])];
+        if (missing.length) {
+            setStatus(`Fill these merge variables before sending: ${missing.map(m => '{{' + m + '}}').join(', ')}`, 'error');
+            window.showToast?.('Unresolved merge variables — fill them before sending.');
+            return false;
+        }
+        return true;
+    }
+
+    function sequencePayload() {
+        const seq = state.currentSequence;
+        if (!seq) return null;
+        return {
+            lead_id: state.linkedLead?.id || leadSelect?.value || null,
+            recipient_name: recipientNameInput?.value?.trim() || null,
+            recipient_email: recipientEmailInput?.value?.trim() || null,
+            company: companyInput?.value?.trim() || null,
+            role: roleInput?.value?.trim() || null,
+            website: websiteInput?.value?.trim() || null,
+            goal: valuePropInput?.value?.trim() || null,
+            tone: toneSelect?.value || 'professional',
+            call_to_action: ctaSelect?.value || null,
+            personalization_depth: depthSelect?.value || 'standard',
+            language: languageSelect?.value || 'auto',
+            length: lengthSelect?.value || 'standard',
+            sender_name: senderNameInput?.value?.trim() || null,
+            sender_company: senderCompanyInput?.value?.trim() || null,
+            sender_address: senderAddressInput?.value?.trim() || null,
+            campaign_name: campaignNameInput?.value?.trim() || null,
+            initial_subject: seq.initial?.subject || '',
+            alternative_subject: seq.initial?.alternative_subject || null,
+            initial_body: seq.initial?.body || '',
+            followup_1_subject: seq.followup_1?.subject || '',
+            followup_1_body: seq.followup_1?.body || '',
+            followup_2_subject: seq.followup_2?.subject || '',
+            followup_2_body: seq.followup_2?.body || ''
+        };
+    }
+
+    let autosaveTimer = null;
+    let autosaveInFlight = false;
+    function scheduleAutosave() {
+        if (!state.currentSequence) return;
+        setSaveStatus(state.currentSequenceId ? 'Unsaved edits…' : 'Not saved yet — use Save Draft.');
+        clearTimeout(autosaveTimer);
+        autosaveTimer = setTimeout(() => { void saveSequenceEdits({ quiet: true }); }, 900);
+    }
+    async function saveSequenceEdits({ quiet = false } = {}) {
+        if (!state.currentSequence || autosaveInFlight) return false;
+        const session = await getSession();
+        if (!session?.user?.id) {
+            if (!quiet) setStatus('Sign in to save this draft.', 'error');
+            return false;
+        }
+        const payload = sequencePayload();
+        if (!payload?.initial_body) return false;
+        autosaveInFlight = true;
+        setSaveStatus('Saving…');
+        try {
+            const isNew = !state.currentSequenceId;
+            const res = await fetch('/api/outreach/sequences', {
+                method: isNew ? 'POST' : 'PATCH',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                body: JSON.stringify(isNew ? payload : { id: state.currentSequenceId, ...payload })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Save failed.');
+            if (data.sequence?.id) state.currentSequenceId = data.sequence.id;
+            setSaveStatus(data.full_persistence === false
+                ? 'Saved (core fields). Full persistence activates after the database upgrade.'
+                : `Saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Edits autosave.`);
+            if (!quiet) window.showToast?.('Draft saved.');
+            void loadSavedSequences();
+            return true;
+        } catch (err) {
+            setSaveStatus('Save failed — edits are still in the editor. Use Save Draft to retry.');
+            if (!quiet) setStatus(err.message || 'Save failed.', 'error');
+            return false;
+        } finally {
+            autosaveInFlight = false;
+        }
+    }
+
+    async function duplicateCurrentSequence() {
+        if (!state.currentSequenceId) {
+            window.showToast?.('Save this draft first, then duplicate it.');
+            return;
+        }
+        const session = await getSession();
+        if (!session?.user?.id) return;
+        try {
+            const res = await fetch('/api/outreach/sequences', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                body: JSON.stringify({ duplicate_id: state.currentSequenceId })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Duplicate failed.');
+            window.showToast?.('Campaign duplicated.');
+            await loadSavedSequences();
+        } catch (err) {
+            setStatus(err.message || 'Duplicate failed.', 'error');
+        }
+    }
+
+    async function archiveCurrentSequence() {
+        if (!state.currentSequenceId) {
+            window.showToast?.('Save this draft first, then archive it.');
+            return;
+        }
+        const session = await getSession();
+        if (!session?.user?.id) return;
+        try {
+            const res = await fetch('/api/outreach/sequences', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                body: JSON.stringify({ id: state.currentSequenceId, archive: true })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Archive failed.');
+            if (data.full_persistence === false) {
+                window.showToast?.('Archive needs the database upgrade; campaign was not archived.');
+                return;
+            }
+            setSaveStatus('Campaign archived.');
+            window.showToast?.('Campaign archived.');
+            await loadSavedSequences();
+        } catch (err) {
+            setStatus(err.message || 'Archive failed.', 'error');
+        }
+    }
+
+    async function addSuppression() {
+        const email = suppressEmailInput?.value?.trim().toLowerCase() || '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+            setStatus('Enter a valid email for the do-not-contact list.', 'error');
+            return;
+        }
+        const session = await getSession();
+        if (!session?.user?.id) {
+            setStatus('Sign in to manage your do-not-contact list.', 'error');
+            return;
+        }
+        try {
+            const res = await fetch('/api/outreach/suppressions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+                body: JSON.stringify({ email, reason: 'manual' })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Could not add suppression.');
+            if (suppressEmailInput) suppressEmailInput.value = '';
+            window.showToast?.(`${email} added to your do-not-contact list.`);
+            setStatus(`${email} will be blocked from future generation.`, 'success');
+        } catch (err) {
+            setStatus(err.message || 'Could not add suppression.', 'error');
+        }
+    }
+
+    const OUTREACH_TEMPLATES = {
+        intro: {
+            goal: 'We help teams like {{company}} save time on repetitive manual work. Happy to share a short, practical walkthrough tailored to your current process.',
+            cta: 'Book a 15-minute intro call', tone: 'professional'
+        },
+        audit: {
+            goal: 'We offer a free, no-obligation audit of your current workflow and share concrete findings you can use whether or not we work together.',
+            cta: 'Request a free personalized audit / demo', tone: 'consultative'
+        },
+        followup: {
+            goal: 'Following up briefly: if improving this workflow is on your roadmap this quarter, a short conversation could help you compare options with real numbers from your own process.',
+            cta: 'Quick reply with your thoughts', tone: 'friendly'
+        }
+    };
+    function applyTemplate(key) {
+        const tpl = OUTREACH_TEMPLATES[key];
+        if (!tpl) return;
+        if (valuePropInput) valuePropInput.value = tpl.goal;
+        if (ctaSelect) ctaSelect.value = tpl.cta;
+        if (toneSelect) toneSelect.value = tpl.tone;
+        setStatus('Template applied — edit the offer so it is true for your business before generating.', 'info');
+    }
+
     // 1-Click Open in Gmail
     function handleOpenInGmail() {
         const to = recipientEmailInput?.value?.trim() || '';
-        const subject = emailSubjectInput?.value?.trim() || '';
-        const body = emailBodyInput?.value || '';
+        const subject = mergeVariables(emailSubjectInput?.value?.trim() || '');
+        const body = mergeVariables(emailBodyInput?.value || '');
+        if (!state.currentSequence || !subject || !body.trim()) {
+            setStatus('Generate or load a sequence first.', 'error');
+            return;
+        }
+        if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) {
+            setStatus('Recipient email format is invalid.', 'error');
+            recipientEmailInput?.focus();
+            return;
+        }
+        if (!guardUnresolved(subject, body)) return;
 
         const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
         const fallbackMailto = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
@@ -811,8 +1020,13 @@
 
     // Copy to Clipboard
     async function handleCopyEmail() {
-        const subject = emailSubjectInput?.value?.trim() || '';
-        const body = emailBodyInput?.value || '';
+        const subject = mergeVariables(emailSubjectInput?.value?.trim() || '');
+        const body = mergeVariables(emailBodyInput?.value || '');
+        if (!subject || !body.trim()) {
+            setStatus('Generate or load a sequence first.', 'error');
+            return;
+        }
+        if (!guardUnresolved(subject, body)) return;
         const fullText = `Subject: ${subject}\n\n${body}`;
 
         if (typeof window.JEVEXA_COPY_TO_CLIPBOARD === 'function') {
@@ -847,10 +1061,18 @@
             return;
         }
 
+        const confirmed = typeof window.JEVEXA_CONFIRM === 'function'
+            ? await window.JEVEXA_CONFIRM({
+                title: 'Did you send this yourself?',
+                message: 'JEVEXA never sends email automatically. Only confirm if you personally sent this email from your own mailbox. The CRM contact will move to Active with a 3-day follow-up.',
+                confirmText: 'Yes, I sent it myself',
+                iconClass: 'fa-paper-plane'
+            }) : false;
+        if (!confirmed) return;
         const leadId = state.linkedLead?.id || leadSelect?.value || null;
         const saved = await updateSequenceStatus('Sent', leadId);
         if (saved) {
-            setStatus(leadId ? 'Marked as sent. The contact follow-up and activity are saved.' : 'Sequence marked as sent.', 'success');
+            setStatus(leadId ? 'Recorded as sent by you. Contact follow-up and activity are saved.' : 'Recorded as sent by you.', 'success');
             window.JEVEXA_CRM?.fetchContacts?.();
         }
     }
@@ -866,7 +1088,7 @@
             const response = await fetch('/api/outreach/sequences', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-                body: JSON.stringify({ id, status: newStatus, sync_crm: Boolean(leadId), lead_id: leadId })
+                body: JSON.stringify({ id, status: newStatus, sync_crm: Boolean(leadId), lead_id: leadId, manual_send_confirmed: newStatus === 'Sent' })
             });
             const result = await response.json();
             if (!response.ok || !result.ok) throw new Error(result.error || 'Could not save sequence status.');
@@ -975,6 +1197,52 @@
             }
         });
 
+        bindSafe(suppressBtn, 'click', addSuppression);
+        bindSafe(templateSelect, 'change', () => applyTemplate(templateSelect.value));
+        // Injected flagship actions next to Export.
+        if (exportSeqBtn && !document.getElementById('outreachSaveDraftBtn')) {
+            const bar = exportSeqBtn.parentNode;
+            const mkBtn = (id, label, handler) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.id = id;
+                btn.className = 'btn btn-outline';
+                btn.innerHTML = `<span>${label}</span>`;
+                btn.addEventListener('click', handler);
+                bar.appendChild(btn);
+                return btn;
+            };
+            mkBtn('outreachSaveDraftBtn', 'Save Draft', () => saveSequenceEdits());
+            mkBtn('outreachDuplicateBtn', 'Duplicate', duplicateCurrentSequence);
+            mkBtn('outreachArchiveBtn', 'Archive', archiveCurrentSequence);
+            mkBtn('outreachCopyAllBtn', 'Copy All Steps', async () => {
+                if (!state.currentSequence) { setStatus('Generate or load a sequence first.', 'error'); return; }
+                const seq = state.currentSequence;
+                const text = [seq.initial, seq.followup_1, seq.followup_2]
+                    .map((step, i) => `Step ${i + 1}\nSubject: ${mergeVariables(step?.subject || '')}\n\n${mergeVariables(step?.body || '')}`)
+                    .join('\n\n---\n\n');
+                if (!guardUnresolved('', text)) return;
+                try { await navigator.clipboard.writeText(text); window.showToast?.('All 3 steps copied.'); }
+                catch (_) { window.showToast?.('Copy failed — use Export instead.'); }
+            });
+            mkBtn('outreachExportEmlBtn', 'Export .eml', () => {
+                if (!state.currentSequence) { setStatus('Generate or load a sequence first.', 'error'); return; }
+                const subject = mergeVariables(emailSubjectInput?.value?.trim() || '');
+                const body = mergeVariables(emailBodyInput?.value || '');
+                if (!guardUnresolved(subject, body)) return;
+                const eml = `To: ${recipientEmailInput?.value?.trim() || ''}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${body}`;
+                const blob = new Blob([eml], { type: 'message/rfc822' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'jevexa-outreach-draft.eml';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            });
+        }
+
         // Update active sequence fields when user types in inputs
         if (emailSubjectInput) {
             emailSubjectInput.addEventListener('input', () => {
@@ -985,6 +1253,7 @@
                 }
                 else if (state.activeStep === 2) state.currentSequence.followup_1.subject = emailSubjectInput.value;
                 else state.currentSequence.followup_2.subject = emailSubjectInput.value;
+                scheduleAutosave();
             });
         }
         if (emailBodyInput) {
@@ -993,6 +1262,7 @@
                 if (state.activeStep === 1) state.currentSequence.initial.body = emailBodyInput.value;
                 else if (state.activeStep === 2) state.currentSequence.followup_1.body = emailBodyInput.value;
                 else state.currentSequence.followup_2.body = emailBodyInput.value;
+                scheduleAutosave();
             });
         }
     }
@@ -1045,17 +1315,26 @@
             state.requestInFlight = false;
             state.currentSequence = JSON.parse(JSON.stringify(DEFAULT_SEQUENCE));
             try {
-                sessionStorage.removeItem('jevexa_outreach_sequences_cache');
+                // Clear every scoped cache key, not just the unscoped one,
+                // so no campaign PII survives logout on a shared device.
+                for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                    const key = sessionStorage.key(i);
+                    if (key && key.startsWith('jevexa_outreach_sequences_cache')) sessionStorage.removeItem(key);
+                }
                 localStorage.removeItem('jevexa_cached_outreach_sequences');
             } catch (_) {}
             window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.querySelector('#outreachWorkspace .outreach-pane-preview'), 'outreachCreditReceipt');
             if (leadSelect) leadSelect.innerHTML = '<option value="">-- Manual Entry Mode --</option>';
-            if (recipientNameInput) recipientNameInput.value = 'Alex Rivera';
+            if (recipientNameInput) recipientNameInput.value = '';
             if (recipientEmailInput) recipientEmailInput.value = '';
-            if (companyInput) companyInput.value = 'CloudScale Inc';
-            if (roleInput) roleInput.value = 'VP of Operations';
+            if (companyInput) companyInput.value = '';
+            if (roleInput) roleInput.value = '';
             if (websiteInput) websiteInput.value = '';
-            if (valuePropInput) valuePropInput.value = 'Scale operational productivity and qualification speed with AI automation.';
+            if (valuePropInput) valuePropInput.value = '';
+            if (senderNameInput) senderNameInput.value = '';
+            if (senderCompanyInput) senderCompanyInput.value = '';
+            if (senderAddressInput) senderAddressInput.value = '';
+            setSaveStatus('');
             if (complianceCheck) complianceCheck.checked = false;
             closeHistoryDrawer();
             renderSavedSequencesList();
@@ -1064,21 +1343,9 @@
     };
 
     const DEFAULT_SEQUENCE = {
-        initial: {
-            subject: 'Scaling CloudScale Inc with AI workflows',
-            alternative_subject: 'Quick question regarding CloudScale Inc operations',
-            body: `Hi Alex,\n\nI noticed CloudScale Inc is scaling its infrastructure offerings. When rapidly growing B2B teams expand, outbound personalization and document workflows often create operational bottlenecks.\n\nAt JEVEXA, we built an integrated 10-tool AI studio that automates customer outreach, lead scoring, and document extraction with high reliability.\n\nWould you be open to a 10-minute chat this Thursday at 2 PM to explore how this fits into your current workflow?\n\nBest regards,\n[Your Name]`
-        },
-        followup_1: {
-            day: 'Day 3',
-            subject: 'Re: Scaling CloudScale Inc with AI workflows',
-            body: `Hi Alex,\n\nFollowing up on my note from earlier this week. We recently helped a similar B2B team streamline routine lead qualification and follow-up sequences so reps spend more time closing.\n\nHappy to share a short workflow breakdown if you are interested.\n\nBest,\n[Your Name]`
-        },
-        followup_2: {
-            day: 'Day 7',
-            subject: 'Final note: CloudScale Inc & AI automation',
-            body: `Hi Alex,\n\nI realize you are likely heads-down scaling the business, so I will pause my outreach here.\n\nIf you ever look to streamline customer data extraction and automated outreach without managing multiple disjointed tools, feel free to reach out anytime at jevexaai.com.\n\nWishing you and CloudScale Inc continued growth!\n\nBest,\n[Your Name]`
-        }
+        initial: { subject: '', alternative_subject: '', body: '' },
+        followup_1: { day: 'Day 3', subject: '', body: '' },
+        followup_2: { day: 'Day 7', subject: '', body: '' }
     };
 
     function checkAutoMount() {
@@ -1087,11 +1354,8 @@
         loadCrmLeads();
         if (!state.currentSequence) {
             state.currentSequence = JSON.parse(JSON.stringify(DEFAULT_SEQUENCE));
-            if (recipientNameInput && !recipientNameInput.value) recipientNameInput.value = 'Alex Rivera';
-            if (companyInput && !companyInput.value) companyInput.value = 'CloudScale Inc';
-            if (roleInput && !roleInput.value) roleInput.value = 'VP of Operations';
-            if (valuePropInput && !valuePropInput.value) valuePropInput.value = 'Scale operational productivity and qualification speed with AI automation.';
             switchStep(1);
+            setSaveStatus('Fill recipient + offer, confirm compliance, then Generate. Drafts are never sent automatically.');
         }
         if (workspace && (!workspace.hidden || workspace.classList.contains('open') || window.location.pathname.startsWith('/tools/outreach') || window.location.pathname === '/tools/email-outreach')) {
             loadSavedSequences();

@@ -15832,6 +15832,29 @@ async function recordWorkflowRun(cfg, { user, parsed, runResult, creditsUsed, so
   } catch { return null; }
 }
 
+// M1 (r161): the atomic feature-quota claim only counts a run while its
+// claim is fresh (~5 minutes) or a credit usage row exists, so successful
+// 0-credit deterministic runs stopped counting almost immediately and
+// scheduled workflows could far exceed the advertised monthly run limit
+// (Free 20/month vs ~2,880 at 15-minute intervals). Count the month's
+// recorded completed/partial runs directly — failed/aborted runs never
+// count, matching the disclosed rule. One indexed count query
+// (idx_workflow_runs_owner on owner_id + created_at, count=exact with
+// limit=1 so no rows are transferred). Fail-open: a count error falls
+// back to the atomic claim alone rather than blocking the run.
+async function countMonthlyWorkflowRuns(cfg, userId) {
+  try {
+    const sinceIso = getUtcMonthStartIso();
+    const res = await sbRequest(cfg,
+      `/rest/v1/workflow_runs?select=id&owner_id=eq.${encodeURIComponent(userId)}&status=in.(completed,partial)&created_at=gte.${encodeURIComponent(sinceIso)}&limit=1`,
+      { headers: { Prefer: "count=exact" } });
+    if (!res.ok) return null;
+    const range = res.headers?.get?.("content-range") || "";
+    const total = Number(range.split("/")[1]);
+    return Number.isInteger(total) && total >= 0 ? total : null;
+  } catch { return null; }
+}
+
 async function runWorkflowCore({ env, cfg, ctx, user, userTier, parsed, signal, source }) {
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
   const maxSteps = planCaps.workflowMaxSteps || 3;
@@ -15844,6 +15867,23 @@ async function runWorkflowCore({ env, cfg, ctx, user, userTier, parsed, signal, 
         code: "workflow_steps_exceeded", maxSteps, estimate: parsed.estimate
       }
     };
+  }
+  // M1 (r161): month-to-date completed/partial runs (incl. 0-credit
+  // deterministic runs) enforce the advertised monthly cap all month.
+  const monthlyRunLimit = planCaps.workflowMonthlyRuns;
+  if (Number.isInteger(monthlyRunLimit) && monthlyRunLimit > 0) {
+    const usedThisMonth = await countMonthlyWorkflowRuns(cfg, user.id);
+    if (usedThisMonth !== null && usedThisMonth >= monthlyRunLimit) {
+      return {
+        status: 429,
+        body: {
+          ok: false,
+          error: `Workflow run limit reached (${monthlyRunLimit} per month on your ${userTier.toUpperCase()} plan). Try again after reset or upgrade your plan.`,
+          code: "workflow_monthly_limit", monthlyLimit: monthlyRunLimit,
+          usedThisMonth, estimate: parsed.estimate
+        }
+      };
+    }
   }
   const wfQuota = await enforceFeatureQuota(cfg, user.id, "workflow_automation", planCaps.workflowMonthlyRuns, {
     window: "month", label: "Workflow run",
@@ -19692,7 +19732,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
     "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=", // pricing.html inline hydration r136
     "sha256-11vqPF92ECmg4aAOxRvR7voKXHYOrcYu9+kdEFBMnOk=", // admin.html inline MFA module r145 (matches _headers)
-    "sha256-ivulTy9LQZ5UssxGn5UhuGqwKFoPezLeNTSWr6rLRog=", // admin.html inline config r160 (matches _headers)
+    "sha256-n10goPuctbcy6R5PmNvyGD5LO46ucXTawjf5yhNIl/Q=", // admin.html inline config r160 (matches _headers)
     "sha256-+G7is4OKlCKq1aswfu0Y+R2DhjIs9io/2m/3ycnwcX0=", // CRM+Email r150 inline block (matches _headers)
     "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // CRM+Email r150 inline block (matches _headers)
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
@@ -20614,10 +20654,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r160-20261231" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r160-20261231">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r160-20261231" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r160-20261231" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r161-20270101" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r161-20270101">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r161-20270101" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r161-20270101" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -20641,7 +20681,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r160-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r161-20270101"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

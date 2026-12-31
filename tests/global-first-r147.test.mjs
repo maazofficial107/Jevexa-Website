@@ -42,7 +42,7 @@ test("r147 data: international E.164 default, regional presets explicit", () => 
 
   const pk = clean("Name,Email,Phone,Created_Date\nAli,ali@example.com,03001234567,01/12/2026",
     { phoneRegion: "pk", dateFormat: "eu" }, "Email");
-  assert.equal(pk.records[0].Phone, "+92 300 1234567");
+  assert.equal(pk.records[0].Phone, "+923001234567"); // strict E.164, no spaces (r150)
   assert.equal(pk.records[0].Created_Date, "01/12/2026");
 
   const uaeAu = clean([

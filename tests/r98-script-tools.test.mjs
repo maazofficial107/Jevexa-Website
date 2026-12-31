@@ -26,9 +26,8 @@ test("M2: chat CSS/JS are not eager in index.html", () => {
 
 test("M2: script.js lazy-loads chat assets on intent, gated until styled", () => {
   const loader = extractBlock(script, "chat-lazy-loader");
-  assert.match(loader, /\/assets\/chat-flagship\.min\.css\?v=r152-20261231&chat=5/);
-  assert.match(loader, /\/assets\/js\/credits\.min\.js\?v=r152-20261231&chat=4/);
-  // Intent preload: hover/focus/press of a chat entry.
+  assert.match(loader, /\/assets\/chat-flagship\.min\.css\?v=r153-20261231&chat=5/);
+  assert.match(loader, /\/assets\/js\/credits\.min\.js\?v=r153-20261231&chat=4/);  // Intent preload: hover/focus/press of a chat entry.
   assert.match(loader, /'pointerover', 'focusin', 'pointerdown'/);
   assert.match(loader, /#chatbotToggle/);
   assert.match(loader, /data-jv-nav="chatbot"/);
@@ -64,7 +63,7 @@ test("live defect + M5: gated prompt renders inside open workspace, never floati
   assert.match(fn, /getElementById\('toolSsrOverview'\)/);
   // Dismiss ("Not now") is always present.
   assert.match(fn, /gated-tool-prompt-dismiss/);
-  assert.match(fn, /dismiss\.addEventListener\('click', \(\) => prompt\.remove\(\)\)/);
+  assert.match(fn, /dismiss\.addEventListener\('click', \(\) => \{[\s\S]*?jevexa_gate_dismissed_[\s\S]*?prompt\.remove\(\); \}\)/);
   // Stale in-workspace prompt is cleaned up when workspaces close.
   assert.match(script, /querySelectorAll\('\.gated-tool-prompt--in-workspace'\)/);
   // All 4 gated tools still route through the prompt; 6 guest tools stay open.

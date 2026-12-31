@@ -57,7 +57,8 @@ const EXPECTED = [
   ["20261229210000", "supabase/migrations/20261229210000_username_uniqueness_and_chat_tombstones.sql"],
   ["20261231000100", "supabase/migrations/20261231000100_boost_multi_currency.sql"],
   ["20261231000200", "supabase/migrations/20261231000200_engine_display_rename.sql"],
-  ["20261231000300", "supabase/migrations/20261231000300_guest_device_ip_claim.sql"],
+  ["20261231000300", "supabase/migrations/20261231000300_crm_email_flagship.sql"],
+  ["20261231000400", "supabase/migrations/20261231000400_workflow_persistence.sql"],
 ];
 
 const BOOTSTRAP = "supabase/migrations/00000000000000_bootstrap_ledger.sql";
@@ -72,14 +73,15 @@ function documentedSequence() {
   return rows;
 }
 
-test("README documents exactly 43 numbered migrations in canonical order (42 applied, #43 prepared)", () => {
+test("README documents exactly 44 numbered migrations in canonical order (44 applied, guest prepared pending renumber)", () => {
   const rows = documentedSequence();
-  assert.equal(rows.length, 43, `expected 43 numbered rows, found ${rows.length}`);
+  assert.equal(rows.length, 44, `expected 44 numbered rows, found ${rows.length}`);
   assert.deepEqual(rows.map(r => r.n), EXPECTED.map((_, i) => i + 1));
   assert.deepEqual(rows.map(r => [r.version, r.file]), EXPECTED);
   const versions = rows.map(r => r.version);
   assert.deepEqual(versions, [...versions].sort(), "versions must ascend");
-  assert.equal(new Set(versions).size, 43, "versions must be unique");
+  assert.equal(new Set(versions).size, 44, "versions must be unique");
+  assert.match(readme, /20261231000300_guest_device_ip_claim\.sql` — \*\*PREPARED, NOT applied — pending renumber past #44/);
 });
 
 test("every documented migration file exists on disk", () => {

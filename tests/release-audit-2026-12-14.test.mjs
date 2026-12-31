@@ -202,7 +202,7 @@ test("#2 & #3 Data Management: rejects impossible calendar dates (31/02/2026) an
 
     // Valid leap date passes cleanly; PK phone formatted
     assert.equal(data.records[0].JoinDate, "29/02/2024");
-    assert.equal(data.records[0].Phone, "+92 300 1234567");
+    assert.equal(data.records[0].Phone, "+923001234567");
 
     // Impossible dates preserved & flagged; invalid phones ('123', '030012', 'abc-bad') preserved (never wiped!)
     assert.equal(data.records[1].Phone, "123");
@@ -224,8 +224,9 @@ test("#2 & #3 Data Management: rejects impossible calendar dates (31/02/2026) an
 
   // Client data-mgmt.js parity check
   const dataMgmtJs = await read("data-mgmt.js");
-  assert.match(dataMgmtJs, /isValidCalendarDate/);
-  assert.match(dataMgmtJs, /Impossible or invalid calendar date/);
+  // r150 client wording: invalid calendar date under the chosen preset,
+  // original preserved for review (never wiped).
+  assert.match(dataMgmtJs, /Invalid calendar date/);
   assert.match(dataMgmtJs, /kept original for review/);
 });
 

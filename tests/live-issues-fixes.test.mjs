@@ -221,12 +221,13 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
 test("Issue 3: Workflow Automation + Add Step persistence, action type editing, and Run/Export integration", async () => {
   const workflowsJs = await readAsset("workflows.js");
 
-  assert.match(workflowsJs, /const WORKFLOW_STATE_STORAGE_KEY = 'jevexa_workflow_state_cache'/);
-  assert.match(workflowsJs, /const STEP_ACTION_LABELS = \{/);
+  // r150: owner-scoped cache keys + typed step editor.
+  assert.match(workflowsJs, /const STATE_KEY = 'jevexa_workflow_state_cache'/);
+  assert.match(workflowsJs, /const STEP_ACTION_LABELS = Object\.fromEntries/);
   assert.match(workflowsJs, /function commitPendingStepEdit\(\)/);
   assert.match(workflowsJs, /edit-step-action/);
-  assert.match(workflowsJs, /saveCachedWorkflowState\(\)/);
-  assert.match(workflowsJs, /loadCachedWorkflowState\(\)/);
+  assert.match(workflowsJs, /saveCachedState\(\)/);
+  assert.match(workflowsJs, /loadCachedState\(\)/);
 });
 
 test("Issue 4: Workspace back navigation preserves prior scroll position without unwanted jump down", async () => {

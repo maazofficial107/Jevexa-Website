@@ -779,10 +779,11 @@ test("Client scripts wire R2 cloud archive, download, and delete helpers", async
   assert.match(creditsJs, /imageObjectKey/);
   assert.match(creditsJs, /JEVEXA_DOWNLOAD_CLOUD_FILE/);
   assert.match(ocrJs, /JEVEXA_ARCHIVE_EXPORT/);
-  assert.match(dataMgmtJs, /JEVEXA_ARCHIVE_EXPORT/);
+  // r150 local-first: data exports are never uploaded/archived.
+  assert.doesNotMatch(dataMgmtJs, /JEVEXA_ARCHIVE_EXPORT/);
   assert.match(analyticsJs, /JEVEXA_ARCHIVE_EXPORT/);
   assert.match(crmJs, /JEVEXA_ARCHIVE_EXPORT/);
   assert.match(outreachJs, /JEVEXA_ARCHIVE_EXPORT/);
-  assert.match(workflowsJs, /JEVEXA_ARCHIVE_EXPORT/);
+  assert.match(workflowsJs, /if \(ui\.archiveOptIn\?\.checked\) \{\s*void window\.JEVEXA_ARCHIVE_EXPORT/);
   assert.match(contentJs, /JEVEXA_ARCHIVE_EXPORT/);
 });

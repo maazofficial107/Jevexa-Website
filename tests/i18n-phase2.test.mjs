@@ -48,7 +48,7 @@ test("phase-2: sample strings from every surface present and translated in each 
       "Authenticator verification", "No support tickets yet.", "Enter admin email"],
     tools: ["Generate content", "Save Contact", "Extract Structured Data",
       "Generate Post Draft & Ideas", "Run Workflow", "Download Clean CSV",
-      "Generate 3-Step Sequence", "Generate Executive Forecast", "Save pending member",
+      "Generate 3-Step Sequence", "Generate Executive Forecast", "Create invite link",
       "Back to Studio", "Close workspace"],
     support: ["AI ASSISTANT & HUMAN SUPPORT", "Contact Human Support (Maaz)",
       "Ask the AI assistant a question…", "Send & Notify Maaz"],

@@ -160,10 +160,10 @@ test("Overhaul 4: Zero fake OCR/Social/Analytics/Workflow artifacts and single s
   const indexHtml = readProjectFile("index.html");
   const pricingHtml = readProjectFile("pricing.html");
   for (const html of [indexHtml, pricingHtml]) {
-    assert.match(html, /15(?:<\/strong>)? workspace roster entries/i);
-    assert.match(html, /50(?:<\/strong>)? workspace roster entries/i);
-    assert.match(html, /250(?:<\/strong>)? workspace roster entries/i);
-    assert.doesNotMatch(html, /\d+\s*(?:team|Team Admin) seats/i);
+    assert.match(html, /15(?:<\/strong>)? team seats \(owner included\)/i);
+    assert.match(html, /50(?:<\/strong>)? team seats \(owner included\)/i);
+    assert.match(html, /250(?:<\/strong>)? roster entries \(not 250 login accounts/i);
+    assert.doesNotMatch(html, /250\s*(?:team|Team Admin) seats/i);
   }
 
   // Minified bundles exist and are smaller than raw source

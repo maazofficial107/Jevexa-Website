@@ -178,16 +178,25 @@ test("Issue 2: User & Admin Management client state, seat availability, and work
     assert.equal(listData.members.length, 2);
     assert.equal(listData.members[1].email, "alex@partner.io");
 
-    // 4. PATCH role + status
+    // 4. r164: a Pending Invite member cannot be suspended (409
+    // pending_invite_status_locked); role change alone still works and
+    // the member stays Pending Invite until they accept.
+    const suspendRes = await worker.fetch(new Request("https://jevexaai.com/api/team/members", {
+      method: "PATCH",
+      headers: authHeaders,
+      body: JSON.stringify({ id: memberId, email: "alex@partner.io", status: "Suspended" })
+    }), env);
+    assert.equal(suspendRes.status, 409);
+    assert.equal((await suspendRes.json()).code, "pending_invite_status_locked");
     const patchRes = await worker.fetch(new Request("https://jevexaai.com/api/team/members", {
       method: "PATCH",
       headers: authHeaders,
-      body: JSON.stringify({ id: memberId, email: "alex@partner.io", role: "Viewer", status: "Suspended" })
+      body: JSON.stringify({ id: memberId, email: "alex@partner.io", role: "Viewer" })
     }), env);
     assert.equal(patchRes.status, 200);
     const patchData = await patchRes.json();
     assert.equal(patchData.member.role, "Viewer");
-    assert.equal(patchData.member.status, "Suspended");
+    assert.equal(patchData.member.status, "Pending Invite");
 
     // 5. GET /api/team/audit returns real recorded events
     const auditRes = await worker.fetch(new Request("https://jevexaai.com/api/team/audit", {

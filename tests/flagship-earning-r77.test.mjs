@@ -26,13 +26,13 @@ test("r77: support Boost+refund answer covers both policies (EN + Roman Urdu)", 
   assert.match(support, /Boost credits are non-refundable once delivered/);
 });
 
-test("r77: checkout summary shows workspace roster entries for plans and Boost", () => {
+test("r77/r164: checkout summary shows team seats for plans and Boost", () => {
   const html = read("checkout.html");
-  assert.match(html, /Team Roster/);
+  assert.match(html, /Team Seats/);
   assert.match(html, /id="summarySeats"/);
   const js = read("checkout.js");
-  assert.match(js, /text\('summarySeats', plan\.teamSeats \+ ' workspace roster entries \(not login accounts\)'\)/);
-  assert.match(js, /text\('summarySeats', 'Unchanged — current plan roster'\)/);
+  assert.match(js, /text\('summarySeats', key === 'ultra' \? '250 roster entries \(not 250 login accounts; credits stay in the owner wallet\)' : plan\.teamSeats \+ ' team seats \(owner included\)'\)/);
+  assert.match(js, /text\('summarySeats', 'Unchanged — current plan team seats'\)/);
 });
 
 test("r77: no 'all workspaces unlocked' overclaim; guest limits on homepage cards", () => {
@@ -69,13 +69,13 @@ test("r77: migration README counts/rates/production state corrected", () => {
   const readme = read("supabase/migrations/README.md");
   assert.match(readme, /\*\*47 numbered migrations\*\*/);
   assert.match(readme, /Canonical sequence \(47 migrations\)/);
-  assert.match(readme, /#1–#45 and #47 are applied live/);
+  assert.match(readme, /#1–#47 are all applied live/);
   assert.match(readme, /20261231000300_crm_email_flagship/);
   assert.match(readme, /20261231000400_workflow_persistence/);
   assert.match(readme, /#45 guest device\+IP claim\s+applied/);
   assert.match(readme, /renumbered\s+to #45/);
   assert.match(readme, /#46[\s\S]{0,160}20261231000600/);
-  assert.match(readme, /#46 team invites prepared, NOT applied[\s\S]{0,160}verified backup/);
+  assert.match(readme, /#46 team invites APPLIED 2027-01-01 in\s+r164[\s\S]{0,300}verified logical backup/);
   assert.match(readme, /active engine rates 1\.00\/2\.50\/5\.00\/8\.00/);
   assert.doesNotMatch(readme, /27 numbered|27 migrations|2\.50\/8\.00\/8\.00/);
   assert.match(readme, /#29[\s\S]{0,300}applied/i);
@@ -103,7 +103,7 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r161-20270101" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r164-20270101" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);

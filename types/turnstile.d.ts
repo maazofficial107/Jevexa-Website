@@ -11,7 +11,7 @@ interface Window {
     turnstile?: {
         render(target: HTMLElement, options: {
             sitekey: string;
-            action: "chat" | "auth";
+            action: "chat" | "content" | "auth";
             execution?: "render" | "execute";
             appearance?: "always" | "execute" | "interaction-only";
             size: "normal" | "compact";
@@ -32,7 +32,9 @@ interface Window {
         execute?(widgetId?: string): void;
         remove(widgetId: string): void;
     };
-    JEVEXA_REQUEST_TURNSTILE(action: "chat" | "auth", signal?: AbortSignal): Promise<string | undefined>;
+    JEVEXA_REQUEST_TURNSTILE(action: "chat" | "content" | "auth", signal?: AbortSignal): Promise<string | undefined>;
+    JEVEXA_PREWARM_TURNSTILE?: (action?: "chat" | "content") => Promise<void>;
+    JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?: (action?: "chat" | "content") => string | undefined;
     JEVEXA_IS_TURNSTILE_ACTIVE?: () => boolean;
     JEVEXA_RESET_TURNSTILE?: (options?: { remove?: boolean }) => void;
 }

@@ -19592,7 +19592,7 @@ const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-4DEHNi4iqXWeLqd09FL9bNb6YhjN5XyzPS/TxZL0MfA=", // pricing.html inline CTA r136
     "sha256-hkcPE2ho1I2ePsFpPAk0kicX1brX3X5ev2KQucQe0CQ=", // pricing.html inline hydration r136
     "sha256-11vqPF92ECmg4aAOxRvR7voKXHYOrcYu9+kdEFBMnOk=", // admin.html inline MFA module r145 (matches _headers)
-    "sha256-L+CKuD/c7hgc3vUXcerrj214al/Q6udgmMHERJVACUU=", // admin.html inline config r158 (matches _headers)
+    "sha256-z/E+bp+kKu6Yq+JBr0bUFUssLAqZTDHg3U97w1KxeRM=", // admin.html inline config r158 (matches _headers)
     "sha256-+G7is4OKlCKq1aswfu0Y+R2DhjIs9io/2m/3ycnwcX0=", // CRM+Email r150 inline block (matches _headers)
     "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // CRM+Email r150 inline block (matches _headers)
     "sha256-y0Q0It2Xn8XzTpZd4BW8uPGdlB+6c8oP/xuhmb/m5yc=", // admin.html inline block r155 (matches _headers)
@@ -20514,10 +20514,10 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // shell settles without unstyled lines or a late restyle. Other pages
   // keep chat assets lazy (script.js intent loader).
   const toolHeadAssets = seoMeta.canonical === "/tools/ai-chatbot"
-    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r158-20261231" fetchpriority="high">`
-      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r158-20261231">`
-      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r158-20261231" fetchpriority="high">`
-    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r158-20261231" fetchpriority="high">`;
+    ? `<link rel="preload" as="style" href="/assets/chat-flagship.min.css?v=r159-20261231" fetchpriority="high">`
+      + `<link rel="stylesheet" href="/assets/chat-flagship.min.css?v=r159-20261231">`
+      + `<link rel="preload" as="script" href="/assets/js/credits.min.js?v=r159-20261231" fetchpriority="high">`
+    : `<link rel="preload" as="script" href="/assets/js/script.min.js?v=r159-20261231" fetchpriority="high">`;
   updatedHtml = updatedHtml
     .replace(/<html([^>]*)>/i, `<html$1 data-jevexa-tool-route="${escapeHtml(seoMeta.canonical)}">`)
     .replace(/<head([^>]*)>/i, `<head$1>${TOOL_ROUTE_SHELL_STYLE}${TOOL_ROUTE_SHELL_SCRIPT}${toolHeadAssets}`);
@@ -20541,7 +20541,7 @@ async function applyToolSeoMetadata(response, seoMeta) {
   // Auto displayed in chat Settings, explicit Auto/English never cleared).
   if (!updatedHtml.includes("/assets/js/i18n.min.js")) {
     updatedHtml = updatedHtml.replace("</body>",
-      '<script defer src="/assets/js/i18n.min.js?v=r158-20261231"></script></body>');
+      '<script defer src="/assets/js/i18n.min.js?v=r159-20261231"></script></body>');
   }
   if (keep !== "contentTool") updatedHtml = updatedHtml.replace(/<script defer src="\/assets\/js\/content\.min\.js[^"]*"><\/script>/, "");
 

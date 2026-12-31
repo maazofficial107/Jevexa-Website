@@ -14397,6 +14397,23 @@ body #settingsPanel.flagship-settings {
 .ocr-file-badge-info {
     flex: 1 1 auto;
 }
+/* r159: global .btn-outline{width:100%} made the badge Clear button a
+   ~223px flex item, squeezing .ocr-file-badge-info until the filename
+   span collapsed to 0 width and wrapped letter-by-letter vertically.
+   Keep Clear content-sized inside the badge only. */
+.ocr-file-badge .ocr-clear-file-btn {
+    width: auto;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+/* Phone widths: let the meta label wrap under the filename instead of
+   squeezing it into a narrow multi-line column. */
+.ocr-file-badge-info {
+    flex-wrap: wrap;
+}
+.ocr-file-badge-info span {
+    flex: 1 1 120px;
+}
 .ocr-file-badge-info span {
     flex: 1 1 auto;
     min-width: 0;

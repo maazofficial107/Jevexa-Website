@@ -937,7 +937,7 @@ html[data-jevexa-theme="light"] .back-to-top { background: rgba(255, 255, 255, .
 .tilt-card { transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s ease; transform-style: preserve-3d; }
 .btn-magnetic { transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
 .btn { position: relative; overflow: hidden; }
-.px-ripple { position: absolute; border-radius: 50%; pointer-events: none; background: rgba(255, 255, 255, .35); transform: scale(0); animation: pxRipple .65s ease-out forwards; }
+.px-ripple { position: absolute !important; border-radius: 50%; pointer-events: none; background: rgba(255, 255, 255, .35); transform: scale(0); animation: pxRipple .65s ease-out forwards; }
 @keyframes pxRipple { to { transform: scale(3.2); opacity: 0; } }
 .price-card.popular { overflow: visible; }
 .price-card.popular::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; background: var(--jv-accent, #6A5AF9); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: pxBorderFlow 6s linear 1; pointer-events: none; }

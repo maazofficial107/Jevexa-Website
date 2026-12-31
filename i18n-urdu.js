@@ -1871,4 +1871,6 @@
  "Saved workflows, triggers & schedules": "محفوظ ورک فلوز، ٹرگرز اور شیڈولز",
  "Free deterministic steps; AI steps priced upfront": "مفت ڈیٹرمینسٹک اسٹیپس؛ AI اسٹیپس کی قیمت پیشگی واضح",
  "Signed webhooks with delivery logs": "ڈیلیوری لاگز کے ساتھ دستخط شدہ ویب ہکس",
- "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "آپ کے براؤزر میں مفت مقامی صفائی — CSV، JSON، XLSX، کوئی کریڈٹس نہیں",};
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "آپ کے براؤزر میں مفت مقامی صفائی — CSV، JSON، XLSX، کوئی کریڈٹس نہیں",
+ "Main calendar": "مرکزی کیلنڈر",
+ "Sample": "نمونہ",};

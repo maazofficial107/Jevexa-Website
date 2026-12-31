@@ -14394,11 +14394,17 @@ body #settingsPanel.flagship-settings {
 
 
 /* OCR r150: attach-only flow, honest limits, sample/stale guards */
+.ocr-file-badge-info {
+    flex: 1 1 auto;
+}
 .ocr-file-badge-info span {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: visible;
     text-overflow: clip;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 .ocr-file-preview {
     width: 44px;

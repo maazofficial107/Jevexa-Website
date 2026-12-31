@@ -1136,18 +1136,28 @@ function panelCalendar(panel) {
     const platform = selectInput(platforms().map(p => [p.id, p.label]), 'linkedin');
     const text = textArea('', 3, { placeholder: t('Post text') });
     const list = h('div');
+    const mainCalendarEntries = () => {
+        try {
+            const raw = localStorage.getItem(`jevexa_social_calendar_cache:${workspaceOwner}`);
+            const parsed = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(parsed)) return [];
+            const extraIds = new Set(state.calendarExtras.map(e => e.id));
+            return parsed.filter(e => e && typeof e === 'object' && !extraIds.has(e.id))
+                .map(e => ({ ...e, __mainCalendar: true }));
+        } catch (_) { return []; }
+    };
     const renderList = () => {
-        const sorted = [...state.calendarExtras].sort((a, b) =>
+        const sorted = [...state.calendarExtras, ...mainCalendarEntries()].sort((a, b) =>
             `${a.scheduledFor || a.date || ''} ${a.scheduledTime || ''}`
                 .localeCompare(`${b.scheduledFor || b.date || ''} ${b.scheduledTime || ''}`));
         list.replaceChildren(listRows(sorted, entry => add(h('div', 'ss-row'),
             add(h('div', 'ss-row-main'),
-                h('strong', '', `${entry.scheduledFor || entry.date || t('No date')} ${entry.scheduledTime || ''} · ${platformLabel(entry.platform)}`),
-                h('div', '', entry.content || entry.body || '')),
+                h('strong', '', `${entry.scheduledFor || entry.date || t('No date')} ${entry.scheduledTime || ''} · ${platformLabel(entry.platform)}${entry.__mainCalendar ? ` · ${t('Main calendar')}` : ''}${entry.is_sample ? ` · ${t('Sample')}` : ''}`),
+                h('div', '', entry.composed_content || entry.content || entry.body || '')),
             add(h('div', 'ss-actions'),
                 btn(t('Queue publish'), () => queueVariant(
                     { platform: entry.platform, text: entry.content || entry.body || '' }, status)),
-                btn(t('Delete'), () => {
+                entry.__mainCalendar ? null : btn(t('Delete'), () => {
                     state.calendarExtras = state.calendarExtras.filter(e => e.id !== entry.id);
                     saveState(); renderList();
                 }, 'ss-btn ss-btn-danger'))),
@@ -1521,7 +1531,7 @@ function panelAccounts(panel) {
         connect.setAttribute('aria-label',
             `${t('Connect')} ${provider.label} — ${t('disabled')}: ${provider.requirement}`);
         return card(provider.label,
-            add(h('div', 'ss-actions'), chip('BLOCKED', 'blocked'), chip(t('not connected'))),
+            add(h('div', 'ss-actions'), chip('BLOCKED', 'blocked'), ' ', chip(t('not connected'))),
             h('p', 'ss-muted', `${t('Requirement')}: ${provider.requirement}`),
             h('p', 'ss-muted', url
                 ? t('An authorize URL could be built, but connection stays disabled until the requirement above is approved.')

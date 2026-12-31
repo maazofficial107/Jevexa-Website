@@ -1867,4 +1867,6 @@
  "Saved workflows, triggers & schedules": "سير عمل محفوظ ومحفزات وجداول",
  "Free deterministic steps; AI steps priced upfront": "خطوات حتمية مجانية؛ خطوات الذكاء الاصطناعي مسعرة مسبقًا",
  "Signed webhooks with delivery logs": "خطافات ويب موقعة مع سجلات التسليم",
- "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "تنظيف محلي مجاني في متصفحك — CSV وJSON وXLSX، بدون أرصدة",};
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "تنظيف محلي مجاني في متصفحك — CSV وJSON وXLSX، بدون أرصدة",
+ "Main calendar": "التقويم الرئيسي",
+ "Sample": "عيّنة",};

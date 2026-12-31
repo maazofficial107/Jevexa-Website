@@ -1867,4 +1867,6 @@
  "Saved workflows, triggers & schedules": "सहेजे गए वर्कफ़्लो, ट्रिगर और शेड्यूल",
  "Free deterministic steps; AI steps priced upfront": "मुफ़्त डिटरमिनिस्टिक स्टेप्स; AI स्टेप्स की कीमत पहले से स्पष्ट",
  "Signed webhooks with delivery logs": "डिलीवरी लॉग के साथ हस्ताक्षरित वेबहुक",
- "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "आपके ब्राउज़र में मुफ़्त स्थानीय सफ़ाई — CSV, JSON, XLSX, कोई क्रेडिट नहीं",};
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "आपके ब्राउज़र में मुफ़्त स्थानीय सफ़ाई — CSV, JSON, XLSX, कोई क्रेडिट नहीं",
+ "Main calendar": "मुख्य कैलेंडर",
+ "Sample": "नमूना",};

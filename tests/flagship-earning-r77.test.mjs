@@ -45,7 +45,7 @@ test("r77: no 'all workspaces unlocked' overclaim; guest limits on homepage card
   assert.match(index, /Guest: paste text\/CSV\/JSON; image\/PDF OCR needs free sign-in/);
   assert.match(index, /Guest: local drafting; Cloud AI needs free sign-in/);
   assert.match(index, /Guest: local KPI calculator; AI narrative needs sign-in/);
-  assert.match(index, /Guest: local CSV\/JSON cleaning; AI classification needs sign-in/);
+  assert.match(index, /Free local cleaning in your browser — CSV, JSON, XLSX, no credits/);
   assert.doesNotMatch(index, /full plan detail is in Pricing below/);
   assert.match(index, /full plan detail is on the <a href="\/pricing">Pricing page<\/a>/);
 });
@@ -67,10 +67,10 @@ test("r77: privacy names Cloudflare Insights; media kit identity + dates fresh",
 
 test("r77: migration README counts/rates/production state corrected", () => {
   const readme = read("supabase/migrations/README.md");
-  assert.match(readme, /\*\*43 numbered migrations\*\*/);
-  assert.match(readme, /Canonical sequence \(43 migrations\)/);
-  assert.match(readme, /#1–#42 are all\napplied/);
-  assert.match(readme, /#43 is prepared, NOT applied, pending owner approval/);
+  assert.match(readme, /\*\*44 numbered migrations\*\*/);
+  assert.match(readme, /Canonical sequence \(44 migrations\)/);
+  assert.match(readme, /#1–#44 are all\napplied/);
+  assert.match(readme, /PREPARED, NOT applied — pending renumber past #44/);
   assert.match(readme, /active engine rates 1\.00\/2\.50\/5\.00\/8\.00/);
   assert.doesNotMatch(readme, /27 numbered|27 migrations|2\.50\/8\.00\/8\.00/);
   assert.match(readme, /#29[\s\S]{0,300}applied/i);
@@ -98,7 +98,7 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r152-20261231" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r153-20261231" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);

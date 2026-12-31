@@ -267,7 +267,7 @@ test("worker wiring: emit point schedules ledger, env/ctx threaded to cascades",
   assert.match(worker, /if \(env && financeLedgerEnabled\(env\)\) \{/);
   assert.match(worker, /scheduleFinanceLedgerWrite\(\{\s*env, ctx, config, trace/);
   const cascadeSites = worker.match(/execute(?:Gemini|Groq|OpenRouter)WithFallback\(\{ env, ctx,/g) || [];
-  assert.equal(cascadeSites.length, 33);
+  assert.equal(cascadeSites.length, 36); // +3 workflow AI-step provider cascades (r150), all env/ctx-threaded
   for (const handler of [
     "handleContent", "handleCrmScore",
     "handleOutreachGenerate", "handleSupportAi"

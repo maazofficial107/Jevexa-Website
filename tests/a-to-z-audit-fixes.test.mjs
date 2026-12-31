@@ -134,7 +134,8 @@ test("A-to-Z Audit 4: Client-side correctness fixes (credits, ocr, premium, turn
 
   const workflows = read("workflows.js");
   assert.ok(workflows.includes("flex-wrap:wrap;"));
-  assert.ok(workflows.includes("output.style.flexBasis = '100%';"));
+  // r150 flagship: per-step output is its own full-width block element.
+  assert.ok(workflows.includes("out.className = 'workflow-step-output';"));
 
   const navAuth = read("nav-auth.js");
   assert.ok(navAuth.includes("select=balance,monthly_credits,topup_credits,plan"));
@@ -178,7 +179,6 @@ test("A-to-Z Audit 5: All indexable HTML pages carry unified WebSite JSON-LD, co
     assert.ok(foundWebSite, `${rel} missing WebSite JSON-LD node`);
     assert.ok(!/WhatsApp\/Email|or WhatsApp\./i.test(html), `${rel} has stale WhatsApp support text`);
     if (html.includes("nav-auth.min.js")) {
-      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r152-20261231"), `${rel} nav-auth version mismatch`);
-    }
+      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r153-20261231"), `${rel} nav-auth version mismatch`);    }
   }
 });

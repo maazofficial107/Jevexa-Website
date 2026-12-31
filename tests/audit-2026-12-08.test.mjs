@@ -350,7 +350,7 @@ test("Test D: Business Analytics shows explicit formulas next to derived KPIs an
   }
 });
 
-test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY dates, and never outputs blank anomaly reasons", async () => {
+test("Test E: Data Management formats PK mobiles (strict E.164 +92300xxxxxxx), DD/MM/YYYY dates, and never outputs blank anomaly reasons", async () => {
   const authEnv = {
     SUPABASE_URL: "https://byopcuspgnhwsrmsxqvm.supabase.co",
     SUPABASE_ANON_KEY: "anon",
@@ -390,9 +390,9 @@ test("Test E: Data Management formats PK mobiles (+92 300 xxxxxxx), DD/MM/YYYY d
     }), authEnv);
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.records[0].Phone, "+92 300 1234567");
+    assert.equal(data.records[0].Phone, "+923001234567");
     assert.equal(data.records[0].Created_Date, "01/12/2026");
-    assert.equal(data.records[1].Phone, "+92 321 9876543");
+    assert.equal(data.records[1].Phone, "+923219876543");
     assert.equal(data.records[1].Created_Date, "05/12/2026");
     assert.doesNotMatch(JSON.stringify(data.records), /\+0300/);
     assert.ok(data.anomalies.length >= 4);

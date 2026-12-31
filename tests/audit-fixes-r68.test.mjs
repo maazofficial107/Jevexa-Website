@@ -58,7 +58,7 @@ test('r68: duplicate claims trimmed, headings have accessible spaces', () => {
 
 test('r68: data tool does not pre-render sample results; NANP phones normalize', () => {
   const data = read('data-mgmt.js');
-  assert.match(data, /renderEmptyState\('Sample dataset loaded/);
+  assert.match(data, /renderEmptyState\(`Sample dataset loaded — press Clean/);
   assert.doesNotMatch(data, /counters are never 0/);
   assert.match(data, /normalizePhoneE164/);
   const worker = read('worker.js');
@@ -76,6 +76,5 @@ test('r68: compact auth layout keeps signup button reachable', () => {
 });
 
 test('r68: asset version bumped', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r152-20261231"/);
-  assert.match(read('index.html'), /r152-20261231/);
-});
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r153-20261231"/);
+  assert.match(read('index.html'), /r153-20261231/);});

@@ -262,7 +262,8 @@ test('6. Workflow Automation Behavioral: template loading, adding steps, step re
     const workflowFile = fs.readFileSync('workflows.js', 'utf8');
 
     assert.ok(workflowFile.includes('loadTemplate'));
-    assert.ok(workflowFile.includes('addCustomStep'));
+    assert.ok(workflowFile.includes('addStepOfType')); // r150: step picker adds typed steps
+    assert.ok(workflowFile.includes('openStepPicker'));
     assert.ok(workflowFile.includes('runWorkflow'));
     assert.ok(workflowFile.includes('workflow-step-edit-form'));
 
@@ -562,8 +563,10 @@ test('15. Workflows Exports: JSON pipeline export and run history CSV export', (
     // 1. Workflows JSON & CSV export handlers
     assert.ok(workflowsCode.includes('exportWorkflowJson'), 'workflows.js defines exportWorkflowJson');
     assert.ok(workflowsCode.includes('exportRunsCsv'), 'workflows.js defines exportRunsCsv');
-    assert.ok(workflowsCode.includes("download = `Jevexa_Workflow_"), 'workflows.js names workflow JSON download correctly');
-    assert.ok(workflowsCode.includes("download = `Jevexa_Workflow_Runs_"), 'workflows.js names run history CSV download correctly');
+    // r150: shared downloadFile helper; archive only on explicit opt-in.
+    assert.ok(workflowsCode.includes('downloadFile(`Jevexa_Workflow_'), 'workflows.js names workflow JSON download correctly');
+    assert.ok(workflowsCode.includes('downloadFile(`Jevexa_Workflow_Runs_'), 'workflows.js names run history CSV download correctly');
+    assert.ok(workflowsCode.includes('if (ui.archiveOptIn?.checked)'), 'cloud archive is opt-in only');
 });
 
 test('16. Micro-Level Full-Platform Behavioral: Zero State Leakage, Drawer Backdrops, Fallback Scoring & Touch Ergonomics', () => {

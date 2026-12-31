@@ -59,9 +59,11 @@ test("Full Suite UI & Reset Contracts: zero native confirm/prompt dialogs, initi
   }
 
   // Re-initialization guards on tool modules
-  for (const name of ["ocrJs", "socialJs", "analyticsJs", "teamJs", "workflowsJs", "dataJs"]) {
+  for (const name of ["ocrJs", "socialJs", "analyticsJs", "teamJs", "dataJs"]) {
     assert.match(files[name], /if\s*\(initialized\)\s*return;/, `${name} must guard init() against duplicate bindings`);
   }
+  // r150 workflows: re-init only re-ensures the lazy webhooks panel.
+  assert.match(files.workflowsJs, /if \(initialized\) \{ ensureWebhooksPanel\(\); return; \}/);
 
   // All workspaces expose logout reset handlers and script.js invokes them
   for (const hook of [

@@ -210,7 +210,7 @@ test("HI-03: daily/monthly feature quota enforcement blocks OCR, Social, Analyti
   assert.equal((await analyticsRes.json()).code, "analytics_daily_limit");
 
   const wfRes = await worker.fetch(new Request("https://jevexaai.com/api/workflows/run", {
-    method: "POST", headers, body: JSON.stringify({ requestId: randomUUID(), steps: [{ action: "summarize" }], inputData: { text: "hello" } })
+    method: "POST", headers, body: JSON.stringify({ requestId: randomUUID(), steps: [{ type: "ai", name: "Summarize", config: { task: "summarize", instruction: "Summarize the input." } }], inputData: { text: "hello" } })
   }), baseEnv);
   assert.equal(wfRes.status, 429);
   assert.equal((await wfRes.json()).code, "workflow_monthly_limit");

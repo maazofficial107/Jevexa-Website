@@ -32,5 +32,4 @@ test("r63: llms.txt present, staged, and pricing-accurate", () => {
     assert.ok(llms.includes(s), `llms.txt missing ${s}`);
   assert.ok(!llms.includes("278.40") && !llms.includes("470.40"));
   assert.match(read("scripts/build-assets.mjs"), /"llms\.txt"/);
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r152-20261231"/);
-});
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r153-20261231"/);});

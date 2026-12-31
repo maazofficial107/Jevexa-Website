@@ -439,23 +439,28 @@ test('char counter: pageshow resync, single paste warning, shortening clears sta
   assert.equal(env.charWarn.hidden, true);
 });
 
-test('preset: dirty form needs confirmation; decline keeps brief+length, accept informs length change', async () => {
-  let confirmAnswer = false;
-  const env = loadContent({ fetch: guestOk(), confirm: async () => confirmAnswer });
+test('preset: dirty form needs confirmation; decline keeps brief+length, accept preserves length', async () => {
+  // Loop 2: self-contained confirm dialog (shared chat confirm modal is
+  // absent on the tool page); Yes applies preset but preserves user Length.
+  const env = loadContent({ fetch: guestOk() });
   await flush();
   env.topic.value = 'My own brief';
   env.length.value = 'long';
   env.chip.dispatchEvent({ type: 'click' });
   await flush();
+  assert.ok(env.doc.getElementById('contentConfirmDialog'), 'confirm dialog appears');
+  env.doc.getElementById('contentConfirmCancel').dispatchEvent({ type: 'click' });
+  await flush();
   assert.equal(env.topic.value, 'My own brief', 'declined preset does not overwrite');
   assert.equal(env.length.value, 'long', 'selected length preserved');
   assert.match(env.status.textContent, /unchanged/);
-  confirmAnswer = true;
   env.chip.dispatchEvent({ type: 'click' });
   await flush();
+  assert.ok(env.doc.getElementById('contentConfirmDialog'), 'confirm dialog appears again');
+  env.doc.getElementById('contentConfirmYes').dispatchEvent({ type: 'click' });
+  await flush();
   assert.equal(env.topic.value, 'Preset topic about launching');
-  assert.equal(env.length.value, 'short');
-  assert.match(env.status.textContent, /Length set to Short by the preset/);
+  assert.equal(env.length.value, 'long', 'preset never changes user Length');
   assert.equal(env.doc.getElementById('contentCharCount').textContent, `${env.topic.value.length} / 1000`);
 });
 

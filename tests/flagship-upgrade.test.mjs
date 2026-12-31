@@ -1,4 +1,5 @@
 import test from "node:test";
+import { findBrowserExecutable } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -20,35 +21,6 @@ const baseEnv = {
 };
 const userId = "33333333-3333-4333-8333-333333333333";
 
-function findChromeBinary() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class CdpClient {
   constructor(wsUrl) {
@@ -255,7 +227,7 @@ test("Phase 3: Chatbot user Copy/Edit actions, syntax highlighting, and XSS-safe
 });
 
 test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hydration, chatbot copy/edit & regenerate, mobile layout", async (t) => {
-  const chromeBin = findChromeBinary();
+  const chromeBin = findBrowserExecutable();
   if (!chromeBin) {
     t.skip("Chrome/Edge binary not found for headless E2E");
     return;
@@ -617,6 +589,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     await cdp.eval(`
       const inp = document.getElementById('chatInput');
       inp.value = 'Write a JS hello function';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
     `);
     await cdp.eval(`new Promise((r, rej) => {
@@ -643,6 +616,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
       webBtnLocked: document.getElementById('chatWebSearchBtn')?.dataset.locked,
       webBtnAriaDisabled: document.getElementById('chatWebSearchBtn')?.getAttribute('aria-disabled'),
       statusText: document.getElementById('chatCreditStatus')?.textContent.trim(),
+      usedLabel: document.querySelector('#chatMessages .message.bot:not([data-chat-welcome]) .chat-used-credits')?.textContent.trim(),
       botText: document.querySelector('#chatMessages .message.bot:not([data-chat-welcome]) .msg-body').textContent,
       credits: document.getElementById('creditsCount').textContent
     })`);
@@ -654,8 +628,9 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     assert.equal(firstChatState.webBtnLabel, "Web Search");
     assert.equal(firstChatState.webBtnLocked, "true");
     assert.equal(firstChatState.webBtnAriaDisabled, "true", "Batch C: locked Web Search aria-disabled is truthful");
-    assert.match(firstChatState.statusText, /Jevexa Fast\s+Used credit:\s*1\s+Remaining credit:\s*99/);
-    assert.doesNotMatch(firstChatState.statusText, /Token-weighted|Credits used:/);
+    assert.match(firstChatState.statusText, /^Jevexa Fast\s+Ready$/, "Footer status stays transient, no used/remaining duplication");
+    assert.equal(firstChatState.usedLabel, "1 credit used", "Exact settlement charge renders once under the reply");
+    assert.doesNotMatch(firstChatState.statusText, /Token-weighted|Used credit|Remaining credit/);
     assert.match(firstChatState.botText, /const hello/);
     assert.equal(firstChatState.credits, "99");
 
@@ -774,6 +749,7 @@ test("Phase 4 E2E (Headless Chrome): Auth modal triggers, validation, session hy
     await cdp.eval(`(() => {
       const inp = document.getElementById('chatInput');
       inp.value = 'Latest AI news';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
     })()`);
     await cdp.eval(`new Promise((r, rej) => {

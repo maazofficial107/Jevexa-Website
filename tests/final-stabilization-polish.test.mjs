@@ -1,4 +1,5 @@
 import test from "node:test";
+import { findBrowserExecutable } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { rm } from "node:fs/promises";
@@ -11,35 +12,6 @@ import worker from "../worker.js";
 const rootDir = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const readProjectFile = (rel) => fs.readFileSync(path.join(rootDir, rel), "utf8");
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class SimpleCdp {
   constructor(wsUrl) {
@@ -199,7 +171,7 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
       req.on("data", chunk => { raw += chunk; });
       req.on("end", () => {
         const valid = req.headers.authorization === "Bearer checkout-fixture" &&
-          raw === JSON.stringify({plan:"ultra",cycle:"annual"});
+          raw === JSON.stringify({plan:"ultra",cycle:"annual",currency:"USD"});
         res.writeHead(503, {"Content-Type":"application/json"});
         res.end(JSON.stringify({ error: valid ? "Test payment unavailable" : "Wrong checkout request" }));
       });
@@ -406,10 +378,10 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
       };
       tick();
     })`);
-    assert.equal(await cdp.eval("document.getElementById('summaryTotalPrice').textContent"), "$5.00");
+    assert.equal(await cdp.eval("document.getElementById('summaryTotalPrice').textContent"), "$5");
     await goto(baseUrl + "/checkout?pack=standard");
     assert.equal(await cdp.eval("document.getElementById('summaryCredits').textContent"), "2,000 credits");
-    assert.equal(await cdp.eval("document.getElementById('summaryTotalPrice').textContent"), "$10.00");
+    assert.equal(await cdp.eval("document.getElementById('summaryTotalPrice').textContent"), "$10");
     assert.equal(await cdp.eval("document.getElementById('checkoutProceedBtn').disabled"), false);
     assert.equal(await cdp.eval("document.querySelector('.checkout-plan-tabs').hidden"), true);
     await goto(baseUrl + "/checkout?plan=pro&cycle=monthly");
@@ -421,8 +393,8 @@ test("Final Polish 2: Headless Browser verification of standalone pages, auth na
     assert.equal(activeCheckout.freeHidden, true);
 
     for (const [plan, monthly, annual, credits] of [
-      ["lite", "5.00", "48.00", "1,000"], ["pro", "15.00", "144.00", "3,500"],
-      ["max", "29.00", "278.00", "7,500"], ["ultra", "49.00", "470.00", "15,000"]
+      ["lite", "5", "48", "1,000"], ["pro", "15", "144", "3,500"],
+      ["max", "29", "278", "7,500"], ["ultra", "49", "470", "15,000"]
     ]) {
       for (const cycle of ["monthly", "annual"]) {
         await cdp.eval(`document.querySelector('[data-checkout-plan="${plan}"]').click();document.querySelector('[data-checkout-cycle="${cycle}"]').click()`);

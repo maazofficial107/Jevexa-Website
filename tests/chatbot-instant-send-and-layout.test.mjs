@@ -1,4 +1,5 @@
 import test from "node:test";
+import { findBrowserExecutable } from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -10,35 +11,6 @@ import { spawn } from "node:child_process";
 const USER_ID = "55555555-5555-5555-5555-555555555555";
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class CdpClient {
   constructor(wsUrl) { this.wsUrl = wsUrl; this.id = 1; this.pending = new Map(); }
@@ -399,8 +371,8 @@ test("Chatbot instant optimistic send, guards, failed rollback/retry & responsiv
     assert.match(studio.research, /Research/);
     assert.equal(studio.anchored, true);
     assert.equal(studio.tier, 'pro');
-    assert.match(studio.selected, /Pro 2\.5x/);
-    assert.match(studio.mirror, /Pro/);
+    assert.match(studio.selected, /Smart 2\.5x/);
+    assert.match(studio.mirror, /Smart/);
 
     // 2. Signed-in instant optimistic send, Shift+Enter, IME guard, double-submit guard
     await loadChat(1366, 768, false);

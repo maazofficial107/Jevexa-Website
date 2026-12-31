@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdtemp, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { navigateLocal, prepareLocalBrowser, screenshotDirectory } from "./local-browser.mjs";
+import { navigateLocal, prepareLocalBrowser, screenshotDirectory, findBrowserExecutable} from "./local-browser.mjs";
 
 const USER_ID = "44444444-4444-4444-4444-444444444444";
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
@@ -14,35 +14,6 @@ const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace
 // by default, JEVEXA_TEST_ARTIFACTS/<suite> when retention is requested.
 let screenshotDir;
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class CdpClient {
   constructor(wsUrl) { this.wsUrl = wsUrl; this.id = 1; this.pending = new Map(); }
@@ -344,8 +315,13 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
     `);
 
     // --- PART A: Send message, test copy/code/TTS/feedback/citations/math ---
+    // Composer truth (r132): Send stays disabled for an empty composer and
+    // only re-enables on the 'input' event, so a programmatic .value fill
+    // must dispatch 'input' exactly like real typing or the click is a no-op.
     await pageCdp.eval(`
-      document.getElementById('chatInput').value = 'TRIGGER_TRUNC Explain Pythagoras';
+      const chatInpA = document.getElementById('chatInput');
+      chatInpA.value = 'TRIGGER_TRUNC Explain Pythagoras';
+      chatInpA.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
       new Promise(r => setTimeout(r, 450));
     `);
@@ -482,7 +458,8 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
     await pageCdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await pageCdp.eval(`document.getElementById('chatbotWindow').setAttribute('data-chat-theme', 'dark'); new Promise(r => setTimeout(r, 150))`);
 
-    // Open menu -> Pin
+    // Open menu -> Pin (poll: history row renders async after viewport loop)
+    await pageCdp.eval(`new Promise((r, rej) => { const dl = Date.now() + 10000; const tick = () => { if (document.querySelector('.chat-history-menu-btn')) r(); else if (Date.now() > dl) rej(new Error('history menu button timeout')); else setTimeout(tick, 40); }; tick(); })`);
     await pageCdp.eval(`document.querySelector('.chat-history-menu-btn').click()`);
     await pageCdp.eval(`document.querySelector('.chat-menu-pin').click(); new Promise(r => setTimeout(r, 120))`);
     assert.ok(await pageCdp.eval(`Array.from(document.querySelectorAll('.chat-history-group-label')).some(el => el.textContent === 'Pinned')`), "Pinned group must appear");
@@ -545,7 +522,9 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
 
     // --- PART D: Streaming Stop, Retry Error, Regenerate, Inline Edit ---
     await pageCdp.eval(`
-      document.getElementById('chatInput').value = 'TRIGGER_SLOW_STREAM test';
+      const chatInpSlow = document.getElementById('chatInput');
+      chatInpSlow.value = 'TRIGGER_SLOW_STREAM test';
+      chatInpSlow.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
       new Promise(r => setTimeout(r, 280));
     `);
@@ -564,7 +543,9 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
     // Retry on error bubble with 8,500-char prompt (> 6,000, <= 12,000) preserves full length
     await pageCdp.eval(`
       const longPrompt = 'TRIGGER_LONG_RETRY_ONCE ' + 'x'.repeat(8500 - 'TRIGGER_LONG_RETRY_ONCE '.length);
-      document.getElementById('chatInput').value = longPrompt;
+      const chatInpLong = document.getElementById('chatInput');
+      chatInpLong.value = longPrompt;
+      chatInpLong.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
       new Promise(r => setTimeout(r, 380));
     `);
@@ -573,13 +554,31 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
     await pageCdp.eval(`document.querySelector('[data-chat-action="retry"]').click(); new Promise(r => setTimeout(r, 380))`);
     assert.equal(lastChatMessageLen, 8500, "Retried /api/chat payload must contain all 8,500 chars");
 
-    // Regenerate
+    // Regenerate the LATEST reply. Every bot message now carries its own
+    // Regenerate button and regenerating an older one truncates the
+    // conversation back to that prompt (the first button here is the
+    // stopped slow-stream partial, whose resend replays the slow mock
+    // stream and holds the sending lock). The intent is the latest reply.
     const regenBefore = chatCallCount;
-    await pageCdp.eval(`document.querySelector('[data-chat-action="regenerate"]').click(); new Promise(r => setTimeout(r, 350))`);
+    await pageCdp.eval(`Array.from(document.querySelectorAll('[data-chat-action="regenerate"]')).pop().click(); new Promise(r => setTimeout(r, 350))`);
     assert.ok(chatCallCount > regenBefore, "Regenerate must re-invoke /api/chat");
+    // Wait for the regenerated reply to finish (sending lock released)
+    // before editing: Save & Submit during an in-flight reply is a
+    // deliberate no-op in handleSend, so editing mid-stream would test
+    // the lock, not the edit flow.
+    await pageCdp.eval(`new Promise((resolve, reject) => {
+      const deadline = Date.now() + 15000;
+      const check = () => {
+        if (!document.getElementById('chatSend').classList.contains('chat-stop-btn')) resolve();
+        else if (Date.now() > deadline) reject(new Error('Regenerate never released the sending lock: ' + (document.getElementById('chatMessages')?.innerText || '').slice(-300)));
+        else setTimeout(check, 50);
+      };
+      check();
+    })`);
 
-    // Inline Edit user prompt (edit text inside .chat-user-edit-textarea & click Save & Submit)
-    await pageCdp.eval(`document.querySelector('[data-chat-action="edit-user"]').click(); new Promise(r => setTimeout(r, 120))`);
+    // Inline Edit the latest user prompt (edit text inside
+    // .chat-user-edit-textarea & click Save & Submit)
+    await pageCdp.eval(`Array.from(document.querySelectorAll('[data-chat-action="edit-user"]')).pop().click(); new Promise(r => setTimeout(r, 120))`);
     const editTextareaPresent = await pageCdp.eval(`Boolean(document.querySelector('.chat-user-edit-textarea')?.value.length > 0)`);
     assert.equal(editTextareaPresent, true, "Edit must open inline .chat-user-edit-textarea with prompt");
     const editBefore = chatCallCount;
@@ -629,6 +628,7 @@ test("Flagship Matrix E2E: 11 viewports x dark/light layout + full interactive a
     await pageCdp.eval(`(() => {
       const chatInp = document.getElementById('chatInput');
       chatInp.value = 'Should not send on bare Enter';
+      chatInp.dispatchEvent(new Event('input', { bubbles: true }));
       chatInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
       return new Promise(r => setTimeout(r, 200));
     })()`);

@@ -1,4 +1,5 @@
 import { settledUsage } from "./credit-fixtures.mjs";
+import { findBrowserExecutable } from "./local-browser.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -12,35 +13,6 @@ import worker from "../worker.js";
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 const readAsset = (relPath) => readFile(new URL(`../${relPath}`, import.meta.url), "utf8");
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class SimpleCdp {
   constructor(wsUrl) {
@@ -440,6 +412,38 @@ test("4. Headless Browser E2E: Web Search Lock -> Upgrade Modal -> /checkout, Cl
     for (const key of ["ocr", "social", "analytics", "data"]) {
       assert.equal(await cdp.eval(`window.JEVEXA_LOAD_WORKSPACE_MODULE('${key}')`), true);
     }
+    // OCR opens on a labelled sample whose copy/export is intentionally
+    // blocked (r150 trust guard), so drive a real local extraction of the
+    // user's own pasted invoice first — copying the sample must stay blocked.
+    await cdp.eval(`
+      const ocrInput = document.getElementById('ocrTextInput');
+      ocrInput.value = [
+        'E2E SUPPLIES LTD',
+        'INVOICE #: INV-E2E-2026-1',
+        'Date: 2026-12-31',
+        'Billed To: E2E Client',
+        '',
+        'Items:',
+        '1. E2E Widget - Qty: 2 - Unit Price: $10.00 - Total: $20.00',
+        '',
+        'Subtotal: $20.00',
+        'Tax: $0.00',
+        'Grand Total: $20.00',
+        'Payment Status: Paid'
+      ].join('\\n');
+      ocrInput.dispatchEvent(new Event('input', { bubbles: true }));
+      document.getElementById('ocrExtractBtn').click();
+    `);
+    await cdp.eval(`new Promise((resolve, reject) => {
+      const deadline = Date.now() + 5000;
+      const check = () => {
+        const json = document.getElementById('ocrJsonView').textContent;
+        if (json.includes('INV-E2E-2026-1') && document.getElementById('ocrDemoBanner').hidden) resolve(true);
+        else if (Date.now() > deadline) reject(new Error('OCR local extraction did not render a non-sample result: ' + document.getElementById('ocrStatus').textContent));
+        else setTimeout(check, 25);
+      };
+      check();
+    })`);
     for (const [btnId, prepExpr] of [
       ["ocrCopyJsonBtn", ""],
       ["ocrCopyTextBtn", ""],

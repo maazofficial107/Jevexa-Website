@@ -1,4 +1,5 @@
 import { settledUsage, verification } from "./credit-fixtures.mjs";
+import { findBrowserExecutable } from "./local-browser.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -20,35 +21,6 @@ const baseEnv = {
   JEVEXA_ENVIRONMENT: "production"
 };
 
-function findChromeBinary() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class SimpleCdp {
   constructor(wsUrl) {
@@ -212,7 +184,7 @@ test("3. Worker chat responses always emit charged_credits, creditsUsed, credits
 });
 
 test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Offline->Online across all 10 workspaces, guaranteed Used Credits & clean Support AI", async (t) => {
-  const chromeBin = findChromeBinary();
+  const chromeBin = findBrowserExecutable();
   if (!chromeBin) {
     t.skip("Chrome/Edge binary not found");
     return;
@@ -233,6 +205,13 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     if (pathname === "/api/health") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+    if (pathname === "/api/mock-balance") {
+      // Live mock wallet: a real balance refresh after a charge must see the
+      // settled balance, not the value baked in when the mock script loaded.
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ balance }));
       return;
     }
     if (pathname === "/mock-supabase.js") {
@@ -267,7 +246,7 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
               from() {
                 return {
                   select() { return this; }, eq() { return this; }, in() { return this; }, order() { return this; }, limit() { return this; },
-                  async maybeSingle() { return { data: { balance: ${balance}, plan: "pro" }, error: null }; }
+                  async maybeSingle() { const r = await fetch('/api/mock-balance'); const d = await r.json(); return { data: { balance: d.balance, plan: "pro" }, error: null }; }
                 };
               }
             };
@@ -311,12 +290,15 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
       let body = "";
       for await (const c of req) body += c;
       const parsed = JSON.parse(body || "{}");
-      // Simulate response that omits creditsUsed to verify client fallback calculation still renders Used credit visibly!
+      // Mirror the real worker settlement contract (test 3 above: it always
+      // emits charged_credits/creditsUsed + remainingCredits). r150 CB-M1:
+      // the client renders used credits ONLY from that settlement record,
+      // never from a balance-delta inference.
       balance -= 2;
       const reply = "Spacious flagship reply.\n\n***Bold Emphasis*** without stray asterisks.";
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" });
       res.write(`event: token\ndata: ${JSON.stringify({ text: reply })}\n\n`);
-      res.write(`event: done\ndata: ${JSON.stringify({ reply, tier: parsed.tier || "lite", remainingCredits: balance, requestId: parsed.requestId })}\n\n`);
+      res.write(`event: done\ndata: ${JSON.stringify({ reply, tier: parsed.tier || "lite", creditsUsed: 2, charged_credits: 2, remainingCredits: balance, requestId: parsed.requestId })}\n\n`);
       res.end();
       return;
     }
@@ -567,7 +549,12 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.ok(mobileCheck.webBtnHeight >= 44 && mobileCheck.tierHeight >= 44 && mobileCheck.thinkHeight >= 44, `Mobile composer buttons must remain >= 44px tall (web=${mobileCheck.webBtnHeight} tier=${mobileCheck.tierHeight} think=${mobileCheck.thinkHeight})`);
     await cdp.eval(`document.getElementById('chatPlusButton').click()`);
 
-    // Exercise the same notice across breakpoints and a tall draft without sending it.
+    // Exercise the chatbot notice across breakpoints and a tall draft without
+    // sending it. Current product truth (r98 owner disclaimer + r125 in
+    // script.js activateWorkspace): the chatbot keeps its own stable
+    // .chat-disclaimer under the composer; the shared .ai-disclaimer template
+    // stays out of chat and serves the other tools. It wraps (no nowrap), so
+    // compact means visible within two lines including its bottom padding.
     for (const [width, height] of [[280,568], [320,568], [360,640], [430,932], [768,1024], [820,1180], [1280,720], [1440,900], [1920,1080]]) {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 768 });
       const layout = await cdp.eval(`(async () => {
@@ -575,13 +562,15 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
         const input = document.getElementById('chatInput');
         input.value = 'An expanding draft\\n'.repeat(30);
         input.dispatchEvent(new Event('input'));
-        const notice = document.querySelector('.chat-micro-footer > .ai-disclaimer');
+        const notice = document.querySelector('#chatbotWindow .chat-disclaimer');
         const title = document.getElementById('chatbotTitle');
         const main = document.querySelector('.chat-main');
         const dock = document.querySelector('.chat-composer-dock');
         return {
-          notices: document.querySelectorAll('.ai-disclaimer').length,
-          single: getComputedStyle(notice).whiteSpace === 'nowrap' && notice.clientHeight <= 21,
+          notices: document.querySelectorAll('#chatbotWindow .chat-disclaimer').length,
+          sharedInChat: document.querySelectorAll('#chatbotWindow .ai-disclaimer').length,
+          noticeText: notice.textContent.trim(),
+          compact: getComputedStyle(notice).display !== 'none' && notice.clientHeight > 0 && notice.clientHeight <= 44,
           full: notice.scrollWidth <= notice.clientWidth + 1,
           noticeWidth: notice.clientWidth,
           noticeScrollWidth: notice.scrollWidth,
@@ -592,9 +581,11 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
             dock.scrollWidth <= dock.clientWidth + 1 && notice.getBoundingClientRect().bottom <= innerHeight
         };
       })()`);
-      assert.equal(layout.notices, 1);
+      assert.equal(layout.notices, 1, 'Chatbot must show exactly one stable .chat-disclaimer at ' + width);
+      assert.equal(layout.sharedInChat, 0, 'Shared .ai-disclaimer must stay out of the chatbot (r98/r125) at ' + width);
+      assert.equal(layout.noticeText, 'JEVEXA can make mistakes. Check important information.');
       assert.ok(layout.full, 'Truncated notice at ' + width + ': ' + JSON.stringify(layout));
-      assert.ok(layout.single && layout.titleFits && layout.bounded && layout.fits, width + ' ' + JSON.stringify(layout));
+      assert.ok(layout.compact && layout.titleFits && layout.bounded && layout.fits, width + ' ' + JSON.stringify(layout));
     }
     await cdp.eval(`document.getElementById('chatInput').value = '';
       document.getElementById('chatInput').dispatchEvent(new Event('input'));`);
@@ -603,17 +594,29 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
     await cdp.eval(`new Promise(r => setTimeout(r, 80))`);
 
-    // B. Verify guaranteed Used Credits rendering in bottom status bar (NOT in per-message bubbles)
+    // B. Verify guaranteed Used Credits rendering at its current placement
+    // (r125 v3): tiny "N credits used" metadata under the reply + exact
+    // data-* values, remaining once in the balance counters, and the footer
+    // status stays a transient "engine Ready" line with no duplication.
     await cdp.eval(`
-      document.getElementById('chatInput').value = 'Test guaranteed credits';
+      const chatInputEl = document.getElementById('chatInput');
+      chatInputEl.value = 'Test guaranteed credits';
+      chatInputEl.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
     `);
     await cdp.eval(`new Promise((r, rej) => {
       const start = Date.now();
       const check = () => {
-        const statusEl = document.getElementById('chatCreditStatus');
-        if (statusEl && /Used credit/.test(statusEl.textContent)) return r();
-        if (Date.now() - start > 6000) return rej(new Error('Status bar credit timeout'));
+        const usedEl = document.querySelector('#chatMessages .message.bot:not([data-chat-welcome]) .chat-used-credits');
+        if (usedEl && /2 credits used/.test(usedEl.textContent)) return r();
+        if (Date.now() - start > 6000) return rej(new Error('Used-credits metadata timeout: ' + JSON.stringify({
+          status: document.getElementById('chatCreditStatus')?.textContent.trim(),
+          input: document.getElementById('chatInput')?.value,
+          userMsgs: Array.from(document.querySelectorAll('#chatMessages .message.user .msg-body')).map(el => el.textContent.trim()),
+          botMsgs: Array.from(document.querySelectorAll('#chatMessages .message.bot:not([data-chat-welcome]) .msg-body')).map(el => el.textContent.trim()),
+          toast: document.getElementById('toast')?.textContent.trim(),
+          turnstileNotice: document.getElementById('chatTurnstileNoticeText')?.textContent.trim()
+        })));
         setTimeout(check, 40);
       };
       check();
@@ -621,24 +624,27 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     const chatOutputState = await cdp.eval(`(() => {
       const bot = document.querySelector('#chatMessages .message.bot:not([data-chat-welcome])');
       const statusEl = document.getElementById('chatCreditStatus');
-      const statusParts = statusEl ? Array.from(statusEl.children).map(el => el.textContent.trim()) : [];
       return {
         noBubbleReceipt: !bot.querySelector('.chat-credit-receipt'),
         dataUsed: bot.querySelector('.msg-content')?.dataset.usedCredits || '',
+        dataRemaining: bot.querySelector('.msg-content')?.dataset.remainingCredits || '',
+        usedLabel: bot.querySelector('.chat-used-credits')?.textContent.trim() || '',
+        usedLabelCount: bot.querySelectorAll('.chat-used-credits').length,
         bodyHtml: bot.querySelector('.msg-body')?.innerHTML || '',
         bottomStatusText: statusEl?.textContent.trim() || '',
-        statusParts,
-        statusGap: statusEl ? getComputedStyle(statusEl).columnGap : ''
+        creditsCountText: document.getElementById('creditsCount')?.textContent.trim() || '',
+        headerCreditsText: document.querySelector('#chatWorkspaceCredits .workspace-credits-val')?.textContent.trim() || ''
       };
     })()`);
     assert.equal(chatOutputState.noBubbleReceipt, true, "No .chat-credit-receipt pill must appear inside assistant message bubbles");
     assert.match(chatOutputState.dataUsed, /^2$/, "Used credits stored in data-* attribute on content element");
-    assert.match(chatOutputState.bottomStatusText, /^Jevexa Fast\s+Used credit:\s*2\s+Remaining credit:\s*248$/);
-    assert.equal(chatOutputState.statusParts.length, 3, "Bottom credit line must render 3 distinct parts: engine, used credit, remaining credit");
-    assert.equal(chatOutputState.statusParts[0], "Jevexa Fast");
-    assert.match(chatOutputState.statusParts[1], /^Used credit:\s*2$/);
-    assert.match(chatOutputState.statusParts[2], /^Remaining credit:\s*248$/);
-    assert.notEqual(chatOutputState.statusGap, "0px", "Bottom credit line parts must have clean spacing gap");
+    assert.equal(chatOutputState.dataRemaining, "248", "Remaining credits stored in data-* attribute on content element");
+    assert.equal(chatOutputState.usedLabel, "2 credits used", "Exact settlement charge must render once under the reply");
+    assert.equal(chatOutputState.usedLabelCount, 1, "Used-credits metadata must render exactly once per reply");
+    assert.match(chatOutputState.bottomStatusText, /^Jevexa Fast\s+Ready$/, "Footer status stays transient (r125 v3), no used/remaining duplication");
+    assert.doesNotMatch(chatOutputState.bottomStatusText, /Used credit|Remaining credit/);
+    assert.equal(chatOutputState.creditsCountText, "248", "Remaining balance counter must show the settled remaining credits");
+    assert.equal(chatOutputState.headerCreditsText, "248", "Header credit badge must show the settled remaining credits once");
     assert.doesNotMatch(chatOutputState.bodyHtml, /\*\*\*/);
     assert.match(chatOutputState.bodyHtml, /<strong><em>Bold Emphasis<\/em><\/strong>/);
 
@@ -741,7 +747,9 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     `);
     await cdp.eval(`new Promise(r => setTimeout(r, 200))`);
     await cdp.eval(`
-      document.getElementById('chatInput').value = 'Should fail offline';
+      const offlineInputEl = document.getElementById('chatInput');
+      offlineInputEl.value = 'Should fail offline';
+      offlineInputEl.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
     `);
     await cdp.eval(`new Promise(r => setTimeout(r, 100))`);
@@ -779,16 +787,28 @@ test("4. E2E (Headless Chrome): Animated emblem, spacious chat, live Online->Off
     assert.equal(restoredState.allOnline, true, "All 9 workspaces must automatically switch back to Online");
 
     const placements = await cdp.eval(`(() => {
-      const notice = document.querySelector('.chat-micro-footer > .ai-disclaimer');
-      const check = (key, parent) => {
+      // r98/r125: the shared .ai-disclaimer moves between non-chat tools only;
+      // reopening the chatbot must not swap it in or remove the chatbot's own
+      // stable .chat-disclaimer (exactly one of each, shared one outside chat).
+      const chatNotice = document.querySelector('#chatbotWindow .chat-disclaimer');
+      let sharedNotice = null;
+      const checkTool = (key, parent) => {
         window.openExactServiceWorkspace(key, false);
-        return document.querySelectorAll('.ai-disclaimer').length === 1 &&
-          document.querySelector(parent + ' > .ai-disclaimer') === notice;
+        const current = document.querySelector(parent + ' > .ai-disclaimer');
+        if (!sharedNotice) sharedNotice = current;
+        return Boolean(current) && current === sharedNotice &&
+          document.querySelectorAll('.ai-disclaimer').length === 1;
       };
-      return Boolean(notice) && !document.querySelector('.message .ai-disclaimer') &&
-        check('content', '#contentTool') && check('ocr', '#ocrTool') && check('chatbot', '.chat-micro-footer');
+      const toolsOk = checkTool('content', '#contentTool') && checkTool('ocr', '#ocrTool');
+      window.openExactServiceWorkspace('chatbot', false);
+      return toolsOk && Boolean(chatNotice) &&
+        document.querySelector('#chatbotWindow .chat-disclaimer') === chatNotice &&
+        document.querySelectorAll('#chatbotWindow .chat-disclaimer').length === 1 &&
+        document.querySelectorAll('#chatbotWindow .ai-disclaimer').length === 0 &&
+        document.querySelectorAll('.ai-disclaimer').length === 1 &&
+        !document.querySelector('.message .ai-disclaimer, .message .chat-disclaimer');
     })()`);
-    assert.ok(placements, 'The same notice must move between tool and composer footers');
+    assert.ok(placements, 'Shared notice must move between non-chat tools; chatbot keeps its own stable disclaimer exactly once (r98/r125)');
 
     // D. Verify Support AI client sanitization strips raw *** artifacts
     await cdp.eval(`

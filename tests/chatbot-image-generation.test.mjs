@@ -1,6 +1,6 @@
 import { settledUsage } from "./credit-fixtures.mjs";
 import test from "node:test";
-import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
+import { navigateLocal, prepareLocalBrowser, findBrowserExecutable} from "./local-browser.mjs";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -45,35 +45,6 @@ function makeChatReq(body, headers = {}) {
   });
 }
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class SimpleCdp {
   constructor(wsUrl) {
@@ -830,6 +801,8 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     await cdp.eval(`(() => {
       const input = document.getElementById('chatInput');
       input.value = 'create a pic of sunset mountain';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (document.getElementById('chatSend').disabled) throw new Error('Send stayed disabled after input event');
       document.getElementById('chatSend').click();
       return true;
     })()`);
@@ -842,12 +815,16 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
         const card = document.getElementById('imageProgressMsg');
         const pct = document.getElementById('liveImageProgressPercent')?.textContent || '';
         const stage = document.getElementById('liveImageProgressStage')?.textContent || '';
-        return { exists: Boolean(card), pct, stage };
+        const barNow = document.getElementById('liveImageProgressBar')?.getAttribute('aria-valuenow') || '';
+        return { exists: Boolean(card), pct, stage, barNow };
       })()`);
       if (snap.exists && snap.pct) observedPcts.push(snap);
     }
     assert.ok(observedPcts.length >= 1, `Expected live progress loader observations, got ${JSON.stringify(observedPcts)}`);
     assert.ok(observedPcts.every(p => /^\d{1,3}%$/.test(p.pct)), "Percentage counter must format as N%");
+    assert.ok(observedPcts.every(p => p.stage.trim().length > 0), "Progress card must show a stage label");
+    assert.ok(observedPcts.every(p => p.barNow === p.pct.slice(0, -1)),
+      `Progressbar aria-valuenow must track the percent, got ${JSON.stringify(observedPcts)}`);
 
     // Wait for image bubble completion
     let finalState = null;
@@ -866,20 +843,32 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
           hasDlBtn: Boolean(dlBtn),
           statusText,
           noBubbleReceipt: !botMsg?.querySelector('.chat-credit-receipt'),
+          usedText: botMsg?.querySelector('.chat-used-credits')?.textContent || '',
+          usedData: botMsg?.dataset.usedCredits || '',
+          remainingData: botMsg?.dataset.remainingCredits || '',
+          creditsText: document.getElementById('creditsCount')?.textContent || '',
           inputDisabled: Boolean(document.getElementById('chatInput')?.disabled),
           sendDisabled: Boolean(document.getElementById('chatSend')?.disabled)
         };
       })()`);
-      if (finalState.loaderGone && finalState.hasImg) break;
+      if (finalState.loaderGone && finalState.hasImg && finalState.usedText) break;
     }
 
     assert.equal(finalState.hasImg, true, "Generated image must render inside chat bubble");
     assert.equal(finalState.imgSrc, samplePngDataUrl);
     assert.equal(finalState.hasDlBtn, true, "Download button must render below generated image");
     assert.equal(finalState.noBubbleReceipt, true, "No .chat-credit-receipt inside assistant bubble");
-    assert.match(finalState.statusText, /Jevexa Fast\s+Used credit:\s*3\s+Remaining credit:\s*97/);
+    // r125 v3 credit surface: footer status is the short transient line
+    // only; exact used credits sit under the reply and the remaining
+    // balance lives once in the header (no duplicated footer receipt).
+    assert.match(finalState.statusText, /^Jevexa Fast\s+Ready$/);
+    assert.equal(finalState.usedText, "3 credits used");
+    assert.equal(finalState.usedData, "3");
+    assert.equal(finalState.remainingData, "97");
+    assert.equal(finalState.creditsText, "97");
     assert.equal(finalState.inputDisabled, false);
-    assert.equal(finalState.sendDisabled, false);
+    // r132 QA-L04: empty composer => Send disabled until the next input.
+    assert.equal(finalState.sendDisabled, true);
 
     // Trigger failed image generation -> UI must recover with 0 freeze and 0 credit deduction (balance stays 97)
     failNextChat = true;
@@ -887,6 +876,8 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
       window.__jevexaMockBalance = 97;
       const input = document.getElementById('chatInput');
       input.value = 'tasveer banao ek lion ki';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (document.getElementById('chatSend').disabled) throw new Error('Send stayed disabled after input event');
       document.getElementById('chatSend').click();
       return true;
     })()`);
@@ -909,8 +900,11 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
     assert.equal(failState.creditsText, "97");
 
     failNextChat = "quota";
-    await cdp.eval(`document.getElementById('chatInput').value = '/image blue sky';
-      document.getElementById('chatSend').click(); true`);
+    await cdp.eval(`(() => { const input = document.getElementById('chatInput');
+      input.value = '/image blue sky';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (document.getElementById('chatSend').disabled) throw new Error('Send stayed disabled after input event');
+      document.getElementById('chatSend').click(); return true; })()`);
     let quotaShown = false;
     for (let attempt = 0; attempt < 30 && !quotaShown; attempt++) {
       await new Promise(r => setTimeout(r, 100));
@@ -931,6 +925,7 @@ test("Headless E2E: Rich 1%-100% progress loader, crisp generated image + Downlo
       window.JEVEXA_SUPABASE_CONFIG.imageGenerationEnabled = false;
       const draft = document.getElementById('chatInput');
       draft.value = '/image sunrise';
+      draft.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
       return document.getElementById('chatCreditStatus').textContent.includes('No credits were used')
         && draft.value === '/image sunrise' && !draft.disabled

@@ -10,7 +10,7 @@ import { deflateRawSync } from "node:zlib";
 import worker from "../worker.js";
 import { settledUsage } from "./credit-fixtures.mjs";
 import { resetD1ArchiveStateForTests } from "../d1-archive.mjs";
-import { navigateLocal, prepareLocalBrowser, screenshotDirectory } from "./local-browser.mjs";
+import { navigateLocal, prepareLocalBrowser, screenshotDirectory, findBrowserExecutable} from "./local-browser.mjs";
 
 const USER_ID = "33333333-3333-4333-8333-333333333333";
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
@@ -314,35 +314,6 @@ test("Flagship mission: Web search citations, truncation flag, XLSX/CSV extracti
   }
 });
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class CdpClient {
   constructor(wsUrl) { this.wsUrl = wsUrl; this.id = 1; this.pending = new Map(); }
@@ -441,6 +412,9 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
         reply: mdReply,
         tier: "pro",
         modelName: "Jevexa Smart",
+        // Mirror the real Worker settlement contract (buildCreditUsageFields):
+        // charged_credits/creditsUsed + remainingCredits on every done event.
+        charged_credits: 1.4,
         creditsUsed: 1.4,
         remainingCredits: 2498.6,
         webSearch: true,
@@ -549,8 +523,20 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
     await pageCdp.eval(`document.querySelector('[data-chat-view="active"]').click()`);
 
     // 3. Test sending real SSE mock message with Math, Table, Code, Citations, Truncated Continue, XSS defense
+    // r132: Send stays disabled while the composer is empty and only an
+    // 'input' event (real typing) re-enables it via updateSendButtonState.
+    // Setting .value alone leaves the button disabled, so click() is a
+    // no-op and no reply ever renders — dispatch input like a real user.
+    const sendEnabled = await pageCdp.eval(`
+      (() => {
+        const chatInputEl = document.getElementById('chatInput');
+        chatInputEl.value = 'Show me quadratic math, table, code, and sources';
+        chatInputEl.dispatchEvent(new Event('input', { bubbles: true }));
+        return !document.getElementById('chatSend').disabled;
+      })()
+    `);
+    assert.equal(sendEnabled, true, "Send must enable once the composer has a draft");
     await pageCdp.eval(`
-      document.getElementById('chatInput').value = 'Show me quadratic math, table, code, and sources';
       document.getElementById('chatSend').click();
       new Promise(r => setTimeout(r, 600));
     `);
@@ -566,6 +552,16 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
       hasSpeak: Boolean(document.querySelector('[data-chat-action="speak"]')),
       hasFeedback: document.querySelectorAll('.chat-feedback-btn').length,
       hasTimestamp: Boolean(document.querySelector('.chat-msg-timestamp')),
+      // Settlement-only credits (r150 CB-M1): exact charge/remaining come
+      // from the done-event settlement record, rendered under the reply.
+      usedCredits: document.querySelector('.message.bot .msg-content[data-used-credits]')?.dataset.usedCredits || '',
+      remainingCredits: document.querySelector('.message.bot .msg-content[data-used-credits]')?.dataset.remainingCredits || '',
+      usedLabel: document.querySelector('.message.bot .chat-used-credits')?.textContent.trim() || '',
+      // r98/r125: chatbot keeps exactly one stable .chat-disclaimer under
+      // the composer; the shared .ai-disclaimer stays out of chat.
+      disclaimerCount: document.querySelectorAll('#chatbotWindow .chat-disclaimer').length,
+      disclaimerText: document.querySelector('#chatbotWindow .chat-disclaimer')?.textContent.trim() || '',
+      sharedDisclaimerInChat: document.querySelectorAll('#chatbotWindow .ai-disclaimer').length,
       overflow: document.documentElement.scrollWidth > window.innerWidth + 1
     })`);
     assert.equal(msgChecks.xss, false, "XSS script must never execute");
@@ -579,6 +575,12 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
     assert.equal(msgChecks.hasSpeak, true);
     assert.equal(msgChecks.hasFeedback, 2);
     assert.equal(msgChecks.hasTimestamp, true);
+    assert.equal(msgChecks.usedCredits, "1.4", "settlement charged_credits must render exactly");
+    assert.equal(msgChecks.remainingCredits, "2498.6", "settlement remainingCredits must render exactly");
+    assert.equal(msgChecks.usedLabel, "1.4 credits used");
+    assert.equal(msgChecks.disclaimerCount, 1, "exactly one .chat-disclaimer in the chatbot");
+    assert.equal(msgChecks.disclaimerText, "JEVEXA can make mistakes. Check important information.");
+    assert.equal(msgChecks.sharedDisclaimerInChat, 0, "shared .ai-disclaimer must stay out of the chatbot");
     assert.equal(msgChecks.overflow, false);
     await pageCdp.shot("02-desktop-conversation-dark.png");
 
@@ -586,7 +588,16 @@ test("Flagship mission E2E: full UI, date grouping, archive, 12-tab settings, ma
     await pageCdp.eval(`document.querySelector('[data-chat-action="feedback-up"]').click()`);
     assert.equal(await pageCdp.eval(`document.querySelector('[data-chat-action="feedback-up"]').getAttribute('aria-pressed')`), "true");
     await pageCdp.eval(`document.getElementById('chatOpenCustomizationBtn').click(); new Promise(r => setTimeout(r, 250))`);
-    assert.equal(await pageCdp.eval(`document.querySelectorAll('#chatCustomizationModal .chat-custom-tab').length`), 12);
+    // Current Settings truth: exactly these 12 sections, in this order,
+    // each tab controlling its matching pane.
+    assert.deepEqual(
+      await pageCdp.eval(`Array.from(document.querySelectorAll('#chatCustomizationModal .chat-custom-tab')).map(el => el.dataset.tab)`),
+      ["general", "memory", "instructions", "language", "personality", "chat", "voice", "notifications", "display", "privacy", "accessibility", "about"]
+    );
+    assert.deepEqual(
+      await pageCdp.eval(`Array.from(document.querySelectorAll('#chatCustomizationModal .chat-custom-tab')).map(el => el.getAttribute('aria-controls'))`),
+      ["pane-general", "pane-memory", "pane-instructions", "pane-language", "pane-personality", "pane-chat", "pane-voice", "pane-notifications", "pane-display", "pane-privacy", "pane-accessibility", "pane-about"]
+    );
     await pageCdp.eval(`
       document.querySelector('[data-tab="voice"]').click();
       document.getElementById('chatModalThemeSelect').value = 'light';

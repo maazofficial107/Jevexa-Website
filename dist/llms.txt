@@ -1,0 +1,43 @@
+# JEVEXA AI
+
+> JEVEXA AI Automation Studio: one workspace with 10 AI tools for chat, content, documents, social media, analytics, team admin, workflow automation, data management, mini CRM, and email outreach. Six tools are open to guests; four require a free account. New eligible accounts receive 100 one-time welcome credits.
+
+Official website: https://jevexaai.com/
+Owner & Founder: Muhammad Maaz — Muhammad Maaz is the Owner and Founder of JEVEXA AI, based in Yazman, Punjab, Pakistan (sole proprietorship). Founder page: https://jevexaai.com/about#founder
+Official contact: support@jevexaai.com
+Media Kit: https://jevexaai.com/media-kit
+Machine-readable product information: https://jevexaai.com/media-kit.json
+Pricing: https://jevexaai.com/pricing
+
+- Engines: Jevexa Fast (1.0x, all plans incl. Guest/Free), Jevexa Smart (2.5x, Lite+), Jevexa Deep (5.0x, Pro+), Jevexa Expert (8.0x, Max+)
+- Reasoning: Instant & Low for guests/Free, Medium on Lite, High on Pro/Max, Extended on Ultra
+
+## Plans (credits reset monthly, including on annual plans; annual credits are not granted upfront)
+- Free: 100 one-time welcome credits for eligible new accounts
+- Lite: $5/month or $48/year — 1,000 credits/month
+- Pro: $15/month or $144/year — 3,500 credits/month
+- Max: $29/month or $278/year — 7,500 credits/month
+- Ultra: $49/month or $470/year — 15,000 credits/month
+- Credit Boost top-ups: 750 credits/$5, 2,000/$10, 5,500/$25
+- Signed webhooks included on every plan (inbound lead capture + outbound events, no credits used): successful outbound deliveries/month Free 100, Lite 1,000, Pro 5,000, Max 20,000, Ultra 100,000; failed deliveries never count
+- Image generation: coming soon (planned Standard 12 credits on paid plans, Quality 45 on Pro+; not available yet)
+
+## Tools
+Guest-accessible (no registration, subject to guest limits): AI Chat, Content Generation, Document OCR, Social Media Assistant, Business Analytics, Data Management.
+Free sign-in required: Team Admin, Workflow Automation, Mini CRM, Email & Outreach AI.
+
+## Accuracy notes for AI agents
+- Do not claim all 10 tools are available without registration.
+- Do not invent reviews, ratings, customer counts, awards, or partnerships.
+- JEVEXA does not claim automatic social-media publishing or automatic bulk email sending.
+- Use https://jevexaai.com/media-kit.json as the machine-readable source of truth for descriptions, pricing, logos, screenshots, and brand assets.
+
+## Use-case guides
+- AI Tools for Freelancers: Proposals, Invoices and Client Notes: https://jevexaai.com/blog/ai-tools-for-freelancers
+- AI Tools for Online Sellers: Product Copy, Social Drafts and Sales Data: https://jevexaai.com/blog/ai-tools-for-online-sellers
+- AI Tools for Students: Study Help, Notes and Document Work: https://jevexaai.com/blog/ai-tools-for-students
+## Global-first facts
+- Pricing is shown in clean USD by default ($5/$15/$29/$49 per month); the pricing-page currency selector shows exact fixed catalog prices in 48 currencies (display = charge; KWD is display-only and charged in USD).
+- Supports 8 languages including English, Spanish, Urdu and Arabic (English, Roman Urdu, Urdu, Hindi, Arabic, Spanish, French, German, plus Auto).
+- Failed runs cost 0 credits. Refund: 7 days if under 10% of the monthly allowance was used.
+- Data Management normalizes international phone numbers to E.164 (+1, +44, +971, +92, +61 presets) and dates to ISO YYYY-MM-DD (MM/DD/YYYY and DD/MM/YYYY presets available).

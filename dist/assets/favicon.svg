@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="jevFavRim" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="50%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#E879F9"/>
+    </linearGradient>
+    <linearGradient id="jevFavJ" x1="20" y1="16" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#A5F3FC"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#070815"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" stroke="url(#jevFavRim)" stroke-width="2.6"/>
+  <polygon points="32,9 52,20.5 52,43.5 32,55 12,43.5 12,20.5" stroke="url(#jevFavRim)" stroke-width="1.8" stroke-opacity="0.78" fill="rgba(16,18,40,0.8)"/>
+  <path d="M29.5 18.5H41.5V36.8C41.5 43.2 37.1 47 30.6 47C26.1 47 22.6 45 21 41.3L25.7 38.6C26.6 40.6 28.2 41.7 30.4 41.7C33.7 41.7 35.5 39.9 35.5 36.4V23.6H29.5V18.5Z" fill="url(#jevFavJ)"/>
+  <circle cx="44" cy="18.2" r="4" fill="#22D3EE"/>
+</svg>

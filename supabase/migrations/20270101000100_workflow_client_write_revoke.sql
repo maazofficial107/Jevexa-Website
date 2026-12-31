@@ -1,7 +1,7 @@
 -- =============================================================================
 -- JEVEXA workflow client-write revocation (r160 NEW-M2, prepared 2027-01-01).
--- PREPARED, NOT APPLIED — proposal pending owner approval and a verified
--- backup (Supabase Free has no PITR). Do not apply without both.
+-- Owner-approved 2027-01-01 (r161) for application after a fresh verified
+-- logical backup (Supabase Free has no PITR). Do not apply without it.
 --
 -- Problem: migration #44 (20261231000400_workflow_persistence.sql) grants
 -- authenticated INSERT/UPDATE/DELETE on public.workflows and
@@ -22,7 +22,9 @@
 -- No prices, credits, allowances or data change. Worker code is
 -- compatible before and after (it never relies on client writes).
 -- Idempotent: safe to re-run; the ledger insert is on-conflict-do-nothing.
--- Apply AFTER #45/#46 (sequence order) and a verified backup, then verify:
+-- Apply AFTER #45 and a verified backup. #46 (team invites) is NOT a
+-- prerequisite: it stays prepared for a bundled copy/UI release, and its
+-- guard was amended in r161 to permit this version. Then verify:
 --   select version from public.applied_migrations
 --    where version = '20270101000100';
 -- =============================================================================

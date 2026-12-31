@@ -69,10 +69,10 @@ test("r77: migration README counts/rates/production state corrected", () => {
   const readme = read("supabase/migrations/README.md");
   assert.match(readme, /\*\*47 numbered migrations\*\*/);
   assert.match(readme, /Canonical sequence \(47 migrations\)/);
-  assert.match(readme, /#1–#44 are all\s+applied/);
+  assert.match(readme, /#1–#45\s+are all applied/);
   assert.match(readme, /20261231000300_crm_email_flagship/);
   assert.match(readme, /20261231000400_workflow_persistence/);
-  assert.match(readme, /#45 guest device\+IP claim\s+and #46 team invites prepared, NOT applied/);
+  assert.match(readme, /#45 guest device\+IP claim applied/);
   assert.match(readme, /renumbered\s+to #45/);
   assert.match(readme, /#46[\s\S]{0,160}20261231000600/);
   assert.match(readme, /#46 team invites prepared, NOT applied[\s\S]{0,160}verified backup/);
@@ -103,7 +103,7 @@ test("r77: tool pages cross-link related tools + samples; perf fetchpriority; da
   assert.match(worker, /href="\/\#samples"/);
   const index = read("index.html");
   for (const name of ["boost", "content", "premium", "support", "flagship-anim"]) {
-    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r160-20261231" fetchpriority="low"`), name);
+    assert.match(index, new RegExp(`js/${name}\\.min\\.js\\?v=r161-20270101" fetchpriority="low"`), name);
   }
   const credits = read("blog/understanding-jevexa-credits.html");
   assert.match(credits, /article:modified_time" content="2026-12-24"/);

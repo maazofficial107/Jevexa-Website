@@ -215,10 +215,10 @@ test("NEW-M1 source contract: interval validator, cap, sweep fairness", () => {
 
 /* ---------------- NEW-M2: prepared migration ---------------- */
 
-test("NEW-M2: prepared migration revokes client writes, keeps select, not applied", () => {
+test("NEW-M2: migration revokes client writes, keeps select, owner-approved r161", () => {
   const sql = fs.readFileSync(
     path.join(repoRoot, "supabase/migrations/20270101000100_workflow_client_write_revoke.sql"), "utf8");
-  assert.match(sql, /PREPARED, NOT APPLIED/);
+  assert.match(sql, /Owner-approved 2027-01-01 \(r161\)/);
   assert.match(sql, /revoke all on public\.workflows from public, anon, authenticated;/);
   assert.match(sql, /revoke all on public\.workflow_schedules from public, anon, authenticated;/);
   assert.match(sql, /grant select \(id, owner_id, name, trigger, steps, version, created_at, updated_at\)\s+on public\.workflows to authenticated;/);
@@ -234,7 +234,7 @@ test("NEW-M2: prepared migration revokes client writes, keeps select, not applie
   // No money surface.
   assert.doesNotMatch(sql, /user_credits|credit_transactions|polar|pricing/i);
   const readme = fs.readFileSync(path.join(repoRoot, "supabase/migrations/README.md"), "utf8");
-  assert.match(readme, /\| 47 \| `20270101000100` \| `supabase\/migrations\/20270101000100_workflow_client_write_revoke\.sql` \| \*\*PREPARED, NOT applied/);
+  assert.match(readme, /\| 47 \| `20270101000100` \| `supabase\/migrations\/20270101000100_workflow_client_write_revoke\.sql` \| \*\*PREPARED, NOT applied yet — owner-approved/);
 });
 
 /* ---------------- NEW-L2: localhost CORS only outside production ---------------- */

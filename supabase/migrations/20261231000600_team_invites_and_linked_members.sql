@@ -11,7 +11,9 @@ set local statement_timeout = '60s';
 -- is applied: roster/invite-member flows keep working and invite-link
 -- endpoints return an honest 503 until the table exists.
 -- Apply gate: verified logical backup first, after #45. Idempotent;
--- re-running after a newer migration raises.
+-- re-running after a newer migration raises, except #47
+-- (20270101000100 workflow client-write revoke), which is independent
+-- of Team Admin and may legitimately be applied before #46 (r161).
 
 do $$
 begin
@@ -21,7 +23,9 @@ begin
   if not exists (select 1 from public.applied_migrations where version = '20261231000500') then
     raise exception 'Prerequisite 20261231000500 not applied';
   end if;
-  if exists (select 1 from public.applied_migrations where version > '20261231000600') then
+  if exists (select 1 from public.applied_migrations
+             where version > '20261231000600'
+               and version <> '20270101000100') then
     raise exception 'A newer migration is applied; do not re-run 20261231000600';
   end if;
   if pg_catalog.to_regclass('public.team_members') is null then

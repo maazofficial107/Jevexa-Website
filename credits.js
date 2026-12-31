@@ -12,90 +12,6 @@
             target?.addEventListener(type, handler, options?.listenerOptions);
         }
     };
-    // r150: dynamic strings go through the existing i18n mechanism
-    // (English source string = dictionary key, {param} substitution).
-    // English fallback is safe when i18n is absent/not yet loaded.
-    const chatT = (text, params) => {
-        try { return window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(text, params) : text; }
-        catch (_) { return text; }
-    };
-    /* r150-pure:start */
-    // Settlement-only credits: an exact "credits used" figure may come
-    // ONLY from a settlement record field, never from a balance delta
-    // (concurrent charge/refund/Boost/other-tab activity would be
-    // misattributed to this reply). Absent record -> null -> show nothing.
-    function settlementCreditsUsed(record) {
-        if (!record || typeof record !== 'object' || record.unconfirmedSettlement) return null;
-        for (const key of ['charged_credits', 'credits_used', 'creditsUsed', 'creditsCharged']) {
-            const value = record[key];
-            if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
-            if (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim())) return Number(value.trim());
-        }
-        return null;
-    }
-    function settlementRemainingCredits(record) {
-        if (!record || typeof record !== 'object') return null;
-        for (const key of ['remaining_credits', 'remainingCredits', 'creditsRemaining']) {
-            const value = record[key];
-            if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
-        }
-        return null;
-    }
-    const R150_TIER_ORDER = ['lite', 'pro', 'max', 'ultra'];
-    // Forged/over-plan engine selection is clamped to the known maximum
-    // at send time. When the plan is unknown (lookup failed) there is no
-    // clamp: the server gate decides instead of hard-locking a payer.
-    function clampTierToMaximum(selected, maximum, planUnknown) {
-        const sel = R150_TIER_ORDER.includes(selected) ? selected : 'lite';
-        if (planUnknown) return sel;
-        const maxIdx = Math.max(0, R150_TIER_ORDER.indexOf(maximum));
-        return R150_TIER_ORDER.indexOf(sel) > maxIdx ? R150_TIER_ORDER[maxIdx] : sel;
-    }
-    // Exact required-plan label: engines Smart=Lite+, Deep=Pro+,
-    // Expert=Max+; reasoning Medium=Lite+, High=Pro+, Extended=Ultra.
-    function requiredPlanLabel(kind, value) {
-        const engine = { pro: 'Lite+', max: 'Pro+', ultra: 'Max+' };
-        const thinking = { medium: 'Lite+', high: 'Pro+', maximum: 'Ultra' };
-        return (kind === 'thinking' ? thinking[value] : engine[value]) || 'Lite+';
-    }
-    const THINKING_SUBTITLES = {
-        instant: 'Ultra-Fast Responses',
-        low: 'Efficient Reasoning',
-        medium: 'Balanced Performance',
-        high: 'Advanced Reasoning',
-        maximum: 'Longest Reasoning'
-    };
-    // History download URLs are trusted only when same-origin under
-    // /api/files/ (or a blob: URL this page created). External,
-    // protocol-relative and javascript: URLs from stored history meta
-    // are rejected; the objectKey path remains available.
-    function isAllowedHistoryDownloadUrl(url, origin) {
-        const raw = String(url || '').trim();
-        if (!raw) return false;
-        if (raw.startsWith('blob:')) return true;
-        try {
-            const parsed = new URL(raw, origin || 'https://jevexaai.com');
-            const base = new URL(origin || 'https://jevexaai.com');
-            return parsed.origin === base.origin
-                && (parsed.pathname === '/api/files/download' || parsed.pathname.startsWith('/api/files/'));
-        } catch (_) { return false; }
-    }
-    function sanitizeHistoryDownloadUrl(url, origin) {
-        return isAllowedHistoryDownloadUrl(url, origin) ? String(url).trim() : '';
-    }
-    // Insufficient-credits copy distinguishes the ENGINE tier (rate)
-    // from the account PLAN and names Boost as a top-up route.
-    function insufficientCreditsMessage({ engineLabel, minimum, balance }) {
-        return 'Not enough credits for ' + engineLabel + '. This message needs at least '
-            + minimum + ' credits and your balance is ' + balance
-            + '. Add a Boost pack or upgrade your plan to continue — no credits were used.';
-    }
-    // Attachment caps are rechecked at push time against the live
-    // pending list, so overlapping intake can never exceed them.
-    function attachmentPushAllowance(pendingCount, preparedCount, maxFiles) {
-        return Math.max(0, Math.min(preparedCount, maxFiles - pendingCount));
-    }
-    /* r150-pure:end */
     const input = document.getElementById('chatInput');
     const sendButton = document.getElementById('chatSend');
     // r125: inline SVG send/stop icons (icon-font glyph was invisible
@@ -195,10 +111,11 @@
         else ensureTurnstileNoticeRetry();
         turnstileNotice.hidden = false;
     }
-    // r150 (QA-N06): the composer banner is NEVER used for a verifying
-    // state — terminal error + Retry only. A routine send shows no
-    // verifying text anywhere; only a token wait past ~4s (delayed
-    // fallback, owner spec) switches the single Thinking pill once.
+    // r132 (QA-N06, owner-strengthened): the composer banner is NEVER
+    // used for a verifying state — terminal error + Retry only. A fast
+    // send shows no "Verifying security check…" anywhere; only if token
+    // acquisition is still pending after ~4s does the single chat pill
+    // switch its text once (see acquireChatTurnstileToken).
     function clearTurnstileNotice() {
         if (turnstileNotice) turnstileNotice.hidden = true;
         if (turnstileNoticeText) turnstileNoticeText.textContent = '';
@@ -256,10 +173,11 @@
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
         const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
         if (cached) return cached;
-        // r150 (QA-N06): routine send (token within ~4s) NEVER shows
-        // verifying text anywhere — banner, pill, retry or resend. Only
-        // the delayed fallback past ~4s switches the one pill once;
-        // terminal failure surfaces as error + Retry with draft kept.
+        // r132 (QA-N06): no verifying text on the fast path and no
+        // composer banner ever. The pill already says Thinking; only a
+        // token wait past ~4s switches that one pill to Verifying once.
+        // Cleared on dispatch (showDispatch), cancel, fail and success
+        // via the finally below — acquisition settling ends the wait.
         let verifyingPillTimer = setTimeout(() => {
             verifyingPillTimer = null;
             if (signal?.aborted) return;
@@ -271,10 +189,16 @@
             if (textEl) textEl.textContent = 'Verifying security check…';
             if (iconEl) iconEl.className = 'fas fa-shield-halved';
         }, TURNSTILE_VERIFYING_PILL_DELAY_MS);
+        const clearVerifyingPillTimer = () => {
+            if (verifyingPillTimer !== null) {
+                clearTimeout(verifyingPillTimer);
+                verifyingPillTimer = null;
+            }
+        };
         try {
             return await acquireChatTurnstileTokenInner(signal);
         } finally {
-            if (verifyingPillTimer !== null) clearTimeout(verifyingPillTimer);
+            clearVerifyingPillTimer();
         }
     }
     async function acquireChatTurnstileTokenInner(signal) {
@@ -372,18 +296,8 @@
     let chatSessions = [];
     let activeChatId = null;
     const pendingAttachments = [];
-    // r150 (CB-M2): in-memory attachment draft per failed message
-    // (clientId -> snapshot). Never persisted (holds file data).
-    const retryAttachmentDrafts = new Map();
     let currentUserPlan = 'free';
     let currentPlanKnown = false;
-    // r150 (CB-M4): a signed-in user whose plan lookup has not succeeded
-    // is UNKNOWN, not Free. Gates defer to the server (which enforces
-    // plan/tier authoritatively) instead of hard-locking a paying user
-    // on a transient lookup error. Guests are known-Free via lockChatTiers.
-    function planLookupUnknown() {
-        return !currentPlanKnown && Boolean(activeAuthUserId || historyUserId);
-    }
     // Image creation (owner-approved flat pricing, unchanged): Standard
     // 12 credits on Lite+, Quality 45 credits on Pro+. Guest/Free: none.
     const IMAGE_QUALITY_OPTIONS = {
@@ -405,9 +319,7 @@
         return IMAGE_QUALITY_OPTIONS[quality] || IMAGE_QUALITY_OPTIONS.standard;
     }
     function imagePlanEligible(quality = imageQuality) {
-        if (!activeAuthUserId) return false;
-        if (planLookupUnknown()) return true; // server image gate decides
-        return imageQualityOption(quality).plans.includes(String(currentUserPlan || 'free').toLowerCase());
+        return Boolean(activeAuthUserId) && imageQualityOption(quality).plans.includes(String(currentUserPlan || 'free').toLowerCase());
     }
     function imagePriceLabel(quality = imageQuality) {
         const opt = imageQualityOption(quality);
@@ -652,9 +564,8 @@
     }
 
     function isWebSearchAllowed() {
-        if (!activeAuthUserId) return false;
-        if (planLookupUnknown()) return true; // server quota gate decides
-        return !['free', 'lite', 'starter'].includes(currentUserPlan)
+        return Boolean(activeAuthUserId)
+            && !['free', 'lite', 'starter'].includes(currentUserPlan)
             && ['pro', 'max', 'ultra'].includes(maximumChatTier);
     }
 
@@ -1053,18 +964,12 @@
             const locked = option.dataset.locked === 'true';
             option.setAttribute('aria-selected', String(isSelected));
             option.removeAttribute('aria-disabled');
-            // r150: thinking subtitles are the owner's exact spec,
-            // enforced here regardless of static markup drift.
-            if (name === 'thinking' && THINKING_SUBTITLES[option.dataset.value]) {
-                const subEl = option.querySelector('.chat-option-sub');
-                if (subEl) subEl.textContent = chatT(THINKING_SUBTITLES[option.dataset.value]);
-            }
             const optionSubtitle = name === 'thinking'
-                ? (THINKING_SUBTITLES[option.dataset.value] || '')
+                ? (option.querySelector('.chat-option-sub')?.textContent.trim() || '')
                 : '';
             option.setAttribute('aria-label', locked
-                ? `${option.dataset.label || option.textContent.trim()}${optionSubtitle ? ' — ' + chatT(optionSubtitle) : ''}${name === 'thinking' ? ' reasoning' : ''}, locked. Requires ${requiredPlanLabel(name === 'thinking' ? 'thinking' : 'engine', option.dataset.value)} plan.`
-                : `${option.dataset.label || option.textContent.trim()}${optionSubtitle ? ' — ' + chatT(optionSubtitle) : ''}`);
+                ? `${option.dataset.label || option.textContent.trim()}${optionSubtitle ? ' — ' + optionSubtitle : ''}${name === 'thinking' ? ' reasoning' : ''}, locked. Requires ${thinkingRequiredPlan[option.dataset.value] || 'a higher'} plan${option.dataset.value === 'maximum' ? '' : ' or higher'}.`
+                : `${option.dataset.label || option.textContent.trim()}${optionSubtitle ? ' — ' + optionSubtitle : ''}`);
             option.classList.toggle('is-locked', locked);
             const state = option.querySelector('.chat-option-state');
             // r96 menu polish: grey SVG lock / white SVG check, no emoji.
@@ -1413,8 +1318,6 @@
         lastTurnCreditUsage = null;
         currentUserPlan = 'free';
         currentPlanKnown = false;
-        planLookupAttempts = 0;
-        if (planLookupRetryTimer !== null) { clearTimeout(planLookupRetryTimer); planLookupRetryTimer = null; }
         imageMode = false;
         pendingImageRequest = null;
         renamingSessionId = null;
@@ -1697,8 +1600,6 @@
             // Guest: remove any legacy stored draft, start clean.
             try { localStorage.removeItem(draftKey(null)); } catch (_) {}
             input.value = '';
-            input.style.height = '';
-            input.closest('.chat-composer-dock')?.classList.remove('is-multiline');
             updateSendButtonState();
             return;
         }
@@ -2617,7 +2518,7 @@
                 console.warn('Chat storage unavailable; keeping session active in memory:', error?.message || error);
             }
             if (render) renderChatHistory();
-            return false; // r150: total persistence failure is not success
+            return true;
         }
     }
 
@@ -2729,11 +2630,6 @@
         updateChatHeaderTitle('Jevexa AI');
         setStatus(formatMinimalStatus());
         restoreChatDraft(undefined, true);
-        if (input && !input.value.trim()) {
-            input.style.height = '';
-            input.closest('.chat-composer-dock')?.classList.remove('is-multiline');
-        }
-        resizeChatInput();
         document.getElementById('chatInput')?.focus({ preventScroll: true });
     }
 
@@ -3028,56 +2924,23 @@
         }
     }
 
-    let planLookupRetryTimer = null;
-    let planLookupAttempts = 0;
-    function applyUnknownPlanState(session) {
-        // r150 (CB-M4): lookup failed / row missing / plan unrecognised.
-        // Keep the plan UNKNOWN: unlock the pickers and defer every gate
-        // to the server instead of presenting a paying user as Free.
-        currentPlanKnown = false;
-        maximumChatTier = 'ultra';
-        maximumThinkingLevel = 'maximum';
-        selectorOptions('tier').forEach(option => { option.dataset.locked = 'false'; });
-        selectorOptions('thinking').forEach(option => { option.dataset.locked = 'false'; });
-        updateSelectorDisplay('tier');
-        updateSelectorDisplay('thinking');
-        syncChatDefaults();
-        syncWebSearchUI();
-        syncImagePickerUI();
-        setStatus(chatT('Could not confirm your plan yet — your account limits will be checked when you send.'));
-        // Bounded retry while the same user stays signed in.
-        if (planLookupAttempts < 3 && session?.user?.id) {
-            planLookupAttempts += 1;
-            if (planLookupRetryTimer !== null) clearTimeout(planLookupRetryTimer);
-            planLookupRetryTimer = setTimeout(() => {
-                planLookupRetryTimer = null;
-                if (activeAuthUserId === session.user.id || historyUserId === session.user.id) {
-                    void refreshTierAccess(session);
-                }
-            }, planLookupAttempts * 2000);
-        }
-    }
     async function refreshTierAccess(session) {
         if (!tierSelect) return;
         try {
             const { data, error } = await supabaseClient.from('user_credits')
                 .select('plan,balance').eq('user_id', session.user.id).maybeSingle();
-            const planKey = (data?.plan || '').trim().toLowerCase();
-            // r150 (CB-M4): an error, a missing wallet row, or an
-            // unrecognised plan is NOT confirmed Free.
-            if (error || !data || !accountTiers[planKey]) {
-                console.warn('Chat plan lookup unconfirmed:', error?.message || planKey || 'missing row');
-                applyUnknownPlanState(session);
-                return;
-            }
-            planLookupAttempts = 0;
-            if (planLookupRetryTimer !== null) { clearTimeout(planLookupRetryTimer); planLookupRetryTimer = null; }
             let maximumTier = 'lite';
-            currentUserPlan = planKey;
+            const planKey = (data?.plan || '').trim().toLowerCase();
+
+            currentUserPlan = planKey || 'free';
             currentPlanKnown = true;
             renderMemoriesUI();
             updateSidebarProfile(session.user);
-            maximumTier = accountTiers[currentUserPlan];
+            if (accountTiers[currentUserPlan]) {
+                maximumTier = accountTiers[currentUserPlan];
+            } else {
+                maximumTier = 'lite';
+            }
             const maximumIndex = Math.max(0, tierOrder.indexOf(maximumTier));
             maximumChatTier = maximumTier;
             selectorOptions('tier').forEach(option => {
@@ -3117,8 +2980,25 @@
             syncImagePickerUI();
             setStatus(formatMinimalStatus());
         } catch (tierErr) {
-            console.warn('Chat plan lookup unconfirmed:', tierErr?.message || tierErr);
-            applyUnknownPlanState(session);
+            console.warn('Chat tier lookup notice, defaulting to lite:', tierErr?.message || tierErr);
+            maximumChatTier = 'lite';
+            currentTier = 'lite';
+            if (tierSelect) tierSelect.value = 'lite';
+            updateSelectorDisplay('tier');
+            maximumThinkingLevel = 'low';
+            if (thinkingSelect) {
+                const clamped = canonicalThinkingPref(thinkingSelect.value);
+                currentThinkingLevel = thinkingOrder.indexOf(clamped) <= thinkingOrder.indexOf('low') ? clamped : 'low';
+                thinkingSelect.value = currentThinkingLevel;
+                selectorOptions('thinking').forEach(option => {
+                    option.dataset.locked = String(thinkingOrder.indexOf(option.dataset.value) > thinkingOrder.indexOf('low'));
+                });
+                updateSelectorDisplay('thinking');
+            }
+            syncChatDefaults();
+            syncWebSearchUI();
+            syncImagePickerUI();
+            setStatus(formatMinimalStatus());
         }
     }
 
@@ -5128,13 +5008,11 @@
     }
 
     function isPaidPlanActive() {
-        if (planLookupUnknown()) return true; // server attachment gate decides
         const plan = (currentUserPlan || 'free').toLowerCase();
         return plan !== 'free' && plan !== '' && plan !== 'starter_free';
     }
 
     function getCurrentPlanConfig() {
-        if (planLookupUnknown()) return PLAN_UPLOAD_CONFIG.pro;
         const plan = (currentUserPlan || 'free').toLowerCase();
         return PLAN_UPLOAD_CONFIG[plan] || PLAN_UPLOAD_CONFIG.free;
     }
@@ -5149,32 +5027,7 @@
         if (typeof window.showToast === 'function') window.showToast(msg);
         return true;
     }
-    // r150 (CB-M3): attachment intake is serialized through one queue.
-    // Overlapping paste+drop can no longer both pass a stale cap check,
-    // and a send during a read waits for the queue (see handleSend).
-    let attachmentIntakeQueue = Promise.resolve();
-    let attachmentIntakePending = 0;
-    function addAttachments(files) {
-        const list = Array.from(files || []);
-        if (!list.length) return Promise.resolve();
-        attachmentIntakePending += 1;
-        const run = attachmentIntakeQueue.then(async () => {
-            try {
-                await addAttachmentsInner(list);
-            } catch (error) {
-                // Errors are surfaced, never silent (drop/paste callers
-                // previously had no catch at all).
-                console.error('Could not read chat attachment:', error);
-                setStatus(chatT('Could not read the selected attachment. Please try again.'), true);
-                window.showToast?.(chatT('Could not read the selected attachment. Please try again.'));
-            } finally {
-                attachmentIntakePending -= 1;
-            }
-        });
-        attachmentIntakeQueue = run.catch(() => {});
-        return run;
-    }
-    async function addAttachmentsInner(files) {
+    async function addAttachments(files) {
         if (files?.length && guestAttachmentBlocked()) return;
         const isPaid = isPaidPlanActive();
         const planConfig = getCurrentPlanConfig();
@@ -5293,27 +5146,6 @@
                 const normalizedType = (type === 'application/x-zip-compressed' || extension === 'zip')
                     ? 'application/zip'
                     : (extensionTypes[extension] || type || 'application/octet-stream');
-                // r150 (CB-M3): one unreadable file skips only itself;
-                // the rest of the batch is kept and the skip is named.
-                let fileData = '';
-                if (!needsStoredUpload({ type: normalizedType, size: file.size })) {
-                    try {
-                        fileData = await new Promise((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.onload = () => {
-                                const result = String(reader.result || '');
-                                const base64 = result.slice(result.indexOf(',') + 1);
-                                resolve(`data:${normalizedType};base64,${base64}`);
-                            };
-                            reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
-                            reader.onabort = () => reject(new Error(`Could not read ${file.name}.`));
-                            reader.readAsDataURL(file);
-                        });
-                    } catch (_) {
-                        skippedFiles.push(file.name || 'file');
-                        continue;
-                    }
-                }
                 prepared.push({
                     name: file.name,
                     size: file.size,
@@ -5321,25 +5153,25 @@
                     // Large image/PDF: keep the File for raw storage-backed
                     // upload at send time instead of a huge base64 string.
                     ...(needsStoredUpload({ type: normalizedType, size: file.size }) ? { file } : {}),
-                    data: fileData
+                    data: needsStoredUpload({ type: normalizedType, size: file.size }) ? '' : await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                            const result = String(reader.result || '');
+                            const base64 = result.slice(result.indexOf(',') + 1);
+                            resolve(`data:${normalizedType};base64,${base64}`);
+                        };
+                        reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+                        reader.readAsDataURL(file);
+                    })
                 });
             }
-        }
-        // r150 (CB-M3): recheck the file cap against the LIVE pending
-        // list at push time; excess files are named as skipped.
-        const allowance = attachmentPushAllowance(pendingAttachments.length, prepared.length, maxFiles);
-        if (allowance < prepared.length) {
-            skippedFiles.push(...prepared.slice(allowance).map(item => item.name || 'file'));
-            prepared.length = allowance;
         }
         pendingAttachments.push(...prepared);
         renderAttachments();
         if (skippedFiles.length && prepared.length) {
-            setStatus(chatT('{count} attachment(s) ready. Skipped: {files}.', { count: prepared.length, files: skippedFiles.join(', ') }));
-        } else if (skippedFiles.length) {
-            setStatus(chatT('Could not attach: {files}.', { files: skippedFiles.join(', ') }), true);
-        } else if (pendingAttachments.length) {
-            setStatus(chatT('{count} attachment(s) ready.', { count: pendingAttachments.length }));
+            setStatus(`${prepared.length} attachment${prepared.length === 1 ? '' : 's'} ready. Skipped: ${skippedFiles.join(', ')}.`);
+        } else if (pendingAttachments.length && !skippedFiles.length) {
+            setStatus(`${pendingAttachments.length} attachment${pendingAttachments.length === 1 ? '' : 's'} ready.`);
         }
     }
 
@@ -6090,10 +5922,24 @@
             content.append(route);
         }
 
-        // r150 (CB-M1): settlement record only — never a live-balance
-        // fallback presented as this reply's exact charge/remaining.
-        let used = settlementCreditsUsed(meta);
-        let remaining = settlementRemainingCredits(meta);
+        const extracted = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(meta, {
+            fallbackToLiveBalance: !meta._fromHistory
+        });
+        let used = extracted?.used ?? (
+            Number.isFinite(meta.creditsUsed) ? meta.creditsUsed
+                : (Number.isFinite(meta.credits_used) ? meta.credits_used
+                    : (Number.isFinite(meta.creditsCharged) ? meta.creditsCharged
+                        : (Number.isFinite(meta.charged_credits) ? meta.charged_credits : null)))
+        );
+        let remaining = extracted?.remaining ?? (
+            Number.isFinite(meta.remainingCredits) ? meta.remainingCredits
+                : (Number.isFinite(meta.remaining_credits) ? meta.remaining_credits
+                    : (Number.isFinite(meta.creditsRemaining) ? meta.creditsRemaining : null))
+        );
+        if (remaining === null && !meta._fromHistory) {
+            const liveBal = getCachedRemainingCredits();
+            if (Number.isFinite(liveBal) && liveBal >= 0) remaining = liveBal;
+        }
 
         const webGrounded = Boolean(meta.webSearch);
         const webSurcharge = Number(meta.webSearchSurcharge) || 2;
@@ -6148,10 +5994,6 @@
         // r125 v3: used credits render as tiny muted metadata under the
         // reply; remaining credits live once in the header. Exact values
         // are also stored as data-* attributes for test introspection.
-        if (used === null) {
-            content.querySelector('.chat-used-credits')?.remove();
-            delete content.dataset.usedCredits;
-        }
         if (used !== null && used >= 0) {
             content.dataset.usedCredits = String(used);
             if (remaining !== null && remaining >= 0) {
@@ -6164,7 +6006,7 @@
             // Exact settlement value as charged (decimals kept, e.g.
             // 0.1); never rounded up into a different charge.
             const exactUsed = String(Number(used.toFixed(4)));
-            const usedLabel = chatT(used === 1 ? '{count} credit used' : '{count} credits used', { count: exactUsed });
+            const usedLabel = exactUsed + (used === 1 ? ' credit used' : ' credits used');
             let usedEl = content.querySelector('.chat-used-credits');
             if (!usedEl) {
                 usedEl = document.createElement('small');
@@ -6379,7 +6221,6 @@
     }
 
     async function openChatImageLightbox({ src = '', name = 'image', downloadUrl = '', objectKey = '', mimeType = 'image/png', trigger = null } = {}) {
-        downloadUrl = sanitizeHistoryDownloadUrl(downloadUrl, window.location?.origin);
         const token = ++chatLightboxOpenToken;
         const lb = ensureChatImageLightbox();
         chatLightboxReturnFocus = trigger || document.activeElement;
@@ -6454,7 +6295,6 @@
 
     async function hydrateCloudImageThumb(imgEl, cardEl, { downloadUrl = '', objectKey = '', fileName = 'image' } = {}) {
         if (!imgEl || !cardEl) return;
-        downloadUrl = sanitizeHistoryDownloadUrl(downloadUrl, window.location?.origin);
         if (!downloadUrl && !objectKey) return;
         if (typeof window.JEVEXA_FETCH_CLOUD_FILE_BLOB !== 'function') return;
         cardEl.classList.add('is-loading');
@@ -6486,9 +6326,7 @@
             const fileName = String(att.fileName || att.name || 'attachment').slice(0, 120);
             const mimeType = String(att.mimeType || att.type || '').toLowerCase();
             const sizeBytes = Number(att.sizeBytes || att.size || 0);
-            const downloadUrl = sanitizeHistoryDownloadUrl(
-                att.downloadUrl || (att.id ? `/api/files/${encodeURIComponent(att.id)}/download` : (att.objectKey ? `/api/files/download?key=${encodeURIComponent(att.objectKey)}` : '')),
-                window.location?.origin);
+            const downloadUrl = String(att.downloadUrl || (att.id ? `/api/files/${encodeURIComponent(att.id)}/download` : (att.objectKey ? `/api/files/download?key=${encodeURIComponent(att.objectKey)}` : ''))).trim();
             const objectKey = String(att.objectKey || '').trim();
             const inlineSrc = isValidGeneratedImageDataUrl(att.previewUrl || att.previewDataUrl || att.data)
                 ? String(att.previewUrl || att.previewDataUrl || att.data).trim()
@@ -6684,7 +6522,7 @@
         if (meta?.imageDownloadUrl || meta?.imageObjectKey) {
             const thumbCard = document.createElement('div');
             thumbCard.className = 'chat-att-image-card chat-generated-thumb-card';
-            if (meta.imageDownloadUrl) thumbCard.dataset.downloadUrl = sanitizeHistoryDownloadUrl(meta.imageDownloadUrl, window.location?.origin);
+            if (meta.imageDownloadUrl) thumbCard.dataset.downloadUrl = String(meta.imageDownloadUrl);
             if (meta.imageObjectKey) thumbCard.dataset.objectKey = String(meta.imageObjectKey);
             const openBtn = document.createElement('button');
             openBtn.type = 'button';
@@ -6729,7 +6567,7 @@
             dlBtn.type = 'button';
             dlBtn.className = 'chat-image-download-btn';
             dlBtn.dataset.chatAction = 'download-image';
-            if (meta.imageDownloadUrl) dlBtn.dataset.downloadUrl = sanitizeHistoryDownloadUrl(meta.imageDownloadUrl, window.location?.origin);
+            if (meta.imageDownloadUrl) dlBtn.dataset.downloadUrl = String(meta.imageDownloadUrl);
             if (meta.imageObjectKey) dlBtn.dataset.objectKey = String(meta.imageObjectKey);
             dlBtn.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i><span>Download</span>';
             restoredActions.appendChild(dlBtn);
@@ -7045,16 +6883,9 @@
     function abortInFlightChatRequest() {
         const pendingIndex = conversation.findIndex(m => m.meta?.clientId && m.meta.clientId === activeChatRequestId && m.meta.sendStatus === 'sending');
         if (pendingIndex >= 0) {
-            const pendingMeta = conversation[pendingIndex].meta || {};
-            const prompt = typeof pendingMeta.retryPrompt === 'string'
-                ? pendingMeta.retryPrompt : conversation[pendingIndex].text;
+            const prompt = conversation[pendingIndex].text;
             setUserMessageSendStatus(pendingIndex, 'failed', { errorText: 'Cancelled', retryPrompt: prompt });
-            const draft = retryAttachmentDrafts.get(pendingMeta.clientId);
-            if (draft?.length && pendingAttachments.length === 0) {
-                pendingAttachments.push(...draft);
-                renderAttachments();
-            }
-            if (input && !input.value && prompt) input.value = prompt;
+            if (input && !input.value) input.value = prompt;
         }
         if (typeof activeStreamFinalizeFn === 'function') {
             try { activeStreamFinalizeFn(); } catch {}
@@ -7463,16 +7294,14 @@
         } catch (_) { return 0; }
     }
 
-    function setGuestChatTriesUsed(count, { resetWindow = false } = {}) {
+    function setGuestChatTriesUsed(count) {
         const clamped = Math.max(0, Math.min(GUEST_CHAT_MAX_TRIES, Number(count) || 0));
         try {
             let startedAt = Date.now();
-            if (!resetWindow) {
-                try {
-                    const prev = JSON.parse(localStorage.getItem(GUEST_CHAT_TRIES_KEY) || 'null');
-                    if (prev?.startedAt && Date.now() - Number(prev.startedAt) < GUEST_CHAT_WINDOW_MS) startedAt = Number(prev.startedAt);
-                } catch (_) {}
-            }
+            try {
+                const prev = JSON.parse(localStorage.getItem(GUEST_CHAT_TRIES_KEY) || 'null');
+                if (prev?.startedAt && Date.now() - Number(prev.startedAt) < GUEST_CHAT_WINDOW_MS) startedAt = Number(prev.startedAt);
+            } catch (_) {}
             localStorage.setItem(GUEST_CHAT_TRIES_KEY, JSON.stringify({ count: clamped, startedAt }));
         } catch (_) {}
         renderGuestChatIndicator();
@@ -7504,50 +7333,16 @@
                 })();
             const serverUsed = statusPayload?.chat?.triesUsed;
             if (Number.isFinite(serverUsed) && serverUsed !== getGuestChatTriesUsed()) {
-                // r150: a lower server count means the window reset —
-                // restart the local window so the indicator cannot
-                // under-report tries until reload.
-                setGuestChatTriesUsed(serverUsed, { resetWindow: serverUsed < getGuestChatTriesUsed() });
-            } else {
-                renderGuestChatIndicator();
+                setGuestChatTriesUsed(serverUsed);
             }
         } catch (_) { /* offline: keep local counter */ }
     }
     if (!getPersistedUserId()) void syncGuestChatIndicator();
-    // r150: refresh the guest indicator when returning to the tab and
-    // periodically, so a server-side reset shows without a reload.
-    const refreshGuestIndicatorIfGuest = () => {
-        if (!activeAuthUserId && !getPersistedUserId()
-            && (!document.visibilityState || document.visibilityState === 'visible')) {
-            void syncGuestChatIndicator();
-        }
-    };
-    window.addEventListener('focus', refreshGuestIndicatorIfGuest);
-    document.addEventListener('visibilitychange', refreshGuestIndicatorIfGuest);
-    setInterval(refreshGuestIndicatorIfGuest, 60000);
 
-    let sendWaitingForIntake = false;
     async function handleSend(options = {}) {
         const started = performance.now();
-        if (isSendingRef.current || sending || sendWaitingForIntake) {
+        if (isSendingRef.current || sending) {
             return;
-        }
-        // r150 (CB-M3): a send during attachment intake waits for the
-        // read to finish (honest status) instead of sending without the
-        // files and attaching them to the next message.
-        if (attachmentIntakePending > 0) {
-            sendWaitingForIntake = true;
-            setStatus(chatT('Attaching file(s)…'));
-            try { await attachmentIntakeQueue; } catch (_) {}
-            sendWaitingForIntake = false;
-            if (isSendingRef.current || sending) return;
-        }
-        // r150: guest tries refresh from the server before a limit block,
-        // so a reset window is honoured without a reload.
-        if (!getCachedFreshSession() && !getPersistedUserId()
-            && getGuestChatTriesUsed() >= GUEST_CHAT_MAX_TRIES) {
-            await syncGuestChatIndicator();
-            if (isSendingRef.current || sending) return;
         }
         const text = input?.value.trim();
         if (!text && pendingAttachments.length === 0) return;
@@ -7645,18 +7440,8 @@
         // --- SYNCHRONOUS OPTIMISTIC SEND COMMIT (same tick, zero awaits) ---
         const attachments = rawAttachments;
         const displayText = text || `Attached: ${attachments.map(item => item.name).join(', ')}`;
-        // r150 (CB-M2): retry resends the ORIGINAL text (empty for an
-        // attachment-only message) plus its attachments — never the
-        // literal "Attached: <filename>" display fallback.
-        const retryPromptText = text;
-        // r150: forged/over-plan tier is clamped at send (known plan);
-        // unknown plan defers to the server gate.
-        const selectedTier = clampTierToMaximum(tierSelect?.value || 'lite', maximumChatTier, planLookupUnknown());
-        if (tierSelect && tierSelect.value !== selectedTier) {
-            tierSelect.value = selectedTier;
-            currentTier = selectedTier;
-            updateSelectorDisplay('tier');
-        }
+        const retryPromptText = text || displayText;
+        const selectedTier = tierSelect?.value || 'lite';
         const storedAttMeta = attachments.map(att => ({
             fileName: att.name,
             mimeType: att.type,
@@ -7719,14 +7504,12 @@
         if (input) {
             input.value = '';
             input.style.height = '';
-            input.closest('.chat-composer-dock')?.classList.remove('is-multiline');
         }
         clearChatDraft();
         try { localStorage.removeItem(draftKey(historyUserId || activeAuthUserId || getPersistedUserId(), null)); } catch (_) {}
         // Final-master: snapshot attachments so a failed send restores
         // them instead of silently discarding the user's files.
         const attachmentsSnapshot = pendingAttachments.slice();
-        if (attachmentsSnapshot.length) retryAttachmentDrafts.set(requestId, attachmentsSnapshot.slice());
         pendingAttachments.length = 0;
         if (rawAttachments.length) renderAttachments();
         // setStatus below updates the estimate even for text-only messages.
@@ -7903,7 +7686,6 @@
                     ? 'Could not verify your sign-in (connection problem). Your message is saved — reconnect and tap send.'
                     : 'Your sign-in session expired. Sign in again — your message is saved and ready to send.';
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: promptMsg, retryPrompt: retryPromptText });
-                restoreImageDraft();
                 if (input && text) { input.value = text; resizeChatInput(); }
                 if (typeof window.showToast === 'function') window.showToast(promptMsg);
                 setStatus(promptMsg, true);
@@ -8180,7 +7962,6 @@
                 const turnstileFailure = isTurnstileError(err);
                 setStatus(recoveryMessage, !turnstileFailure);
                 if (turnstileFailure) {
-                    try { window.JEVEXA_RESET_TURNSTILE?.(); } catch (_) {}
                     // Diagnostic reason code only (e.g. timeout-or-duplicate,
                     // invalid-context) — never the token.
                     try { console.warn('[turnstile] guest chat failed', String(err?.payload?.reason || err?.turnstileErrorCode || err?.code || 'unknown').slice(0, 64)); } catch { /* ignore */ }
@@ -8298,6 +8079,7 @@
         const currentAbortController = new AbortController();
         activeChatAbortController = currentAbortController;
         activeChatRequestId = requestId;
+        const prevCreditsBeforeSend = getCachedRemainingCredits();
 
         // Storage-backed upload for large image/PDF attachments (P2-04).
         // Duplicate-click guard: handleSend's synchronous sending lock
@@ -8390,11 +8172,10 @@
             if (Number.isFinite(cachedBalance) && cachedBalance < minRequiredFallback) {
                 removeTyping();
                 removeImageProgressCard();
-                const requiredPlanName = currentPlanKnown && currentUserPlan === 'free' ? 'Lite' : 'Pro';
-                const warningMsg = chatT('Not enough credits for {engine}. This message needs at least {minimum} credits and your balance is {balance}. Add a Boost pack or upgrade your plan to continue — no credits were used.',
-                    { engine: getEngineLabelWithMultiplier(selectedTier), minimum: minRequiredFallback, balance: cachedBalance });
+                const requiredPlanName = selectedTier === 'lite' ? 'Lite' : selectedTier === 'pro' ? 'Pro' : selectedTier === 'max' ? 'Max' : 'Ultra';
+                const warningMsg = `Not enough credits for this ${selectedTier.toUpperCase()} message. Minimum cost is ~${minRequiredFallback} credits; your balance is ${cachedBalance}. [View Upgrade Plans](/pricing) to top up.`;
                 setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Insufficient credits.', retryPrompt: retryPromptText });
-                setStatus(warningMsg, true);
+                setStatus(`This ${selectedTier.toUpperCase()} message requires at least ${minRequiredFallback} credits; your available balance is ${cachedBalance}. Choose a plan to continue.`, true);
                 const shownWarning = isImageRequest
                     ? `${warningMsg} 0 credits charged — no credits were used.` : warningMsg;
                 conversation.push({ role: 'assistant', text: shownWarning, meta: { isError: true, failedPrompt: displayText, createdAt: Date.now() } });
@@ -8458,10 +8239,7 @@
                         const partialRem = getCachedRemainingCredits();
                         const partialMeta = {
                             tier: selectedTier,
-                            // r150: no settlement record exists for a
-                            // stopped partial here, so no credits-used
-                            // figure is shown or persisted (never a
-                            // hardcoded/inferred exact amount).
+                            creditsUsed: 0,
                             createdAt: Date.now(),
                             ...(Number.isFinite(partialRem) && partialRem >= 0 ? { remainingCredits: partialRem } : {}),
                             stoppedEarly: true
@@ -8572,24 +8350,33 @@
                 setUserMessageSendStatus(userMsgIndex, 'sent');
                 window.JEVEXA_CONNECTIVITY?.reportSuccess?.();
                 const replyText = String(result.reply || streamedText || '').trim();
-                // r150 (CB-M1): settlement record ONLY. No balance-delta
-                // inference is rendered or persisted as an exact charge;
-                // absent settlement -> no credits-used figure at all.
-                let remaining = settlementRemainingCredits(result);
-                let usedCreditsMeta = settlementCreditsUsed(result);
-                retryAttachmentDrafts.delete(requestId);
+                const creditUsage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result, { fallbackToLiveBalance: false });
+                let remaining = creditUsage?.remaining ?? (
+                    Number.isFinite(result.remainingCredits)
+                        ? result.remainingCredits
+                        : (Number.isFinite(result.remaining_credits)
+                            ? result.remaining_credits
+                            : (Number.isFinite(result.creditsRemaining) ? result.creditsRemaining : null))
+                );
+                let usedCreditsMeta = creditUsage?.used ?? (
+                    Number.isFinite(result?.creditsUsed)
+                        ? result.creditsUsed
+                        : (Number.isFinite(result?.credits_used)
+                            ? result.credits_used
+                            : (Number.isFinite(result?.creditsCharged)
+                                ? result.creditsCharged
+                                : (Number.isFinite(result?.charged_credits) ? result.charged_credits : null)))
+                );
+                if (usedCreditsMeta === null && Number.isFinite(remaining) && Number.isFinite(prevCreditsBeforeSend)
+                    && remaining < prevCreditsBeforeSend && !result.unconfirmedSettlement) {
+                    usedCreditsMeta = Number((prevCreditsBeforeSend - remaining).toFixed(2));
+                }
                 const resolvedMeta = {
                     ...result,
                     tier: String(result?.tier || selectedTier),
-                    ...(usedCreditsMeta !== null ? { creditsUsed: usedCreditsMeta } : {}),
+                    creditsUsed: usedCreditsMeta,
                     ...(Number.isFinite(remaining) && remaining >= 0 ? { remainingCredits: remaining } : {})
                 };
-                if (usedCreditsMeta === null) {
-                    delete resolvedMeta.creditsUsed;
-                    delete resolvedMeta.credits_used;
-                    delete resolvedMeta.creditsCharged;
-                    delete resolvedMeta.charged_credits;
-                }
                 const replyMeta = { createdAt: Date.now() };
                 if (usedCreditsMeta !== null && usedCreditsMeta >= 0) replyMeta.creditsUsed = usedCreditsMeta;
                 if (remaining !== null && remaining >= 0) replyMeta.remainingCredits = remaining;
@@ -8670,7 +8457,7 @@
                                 if (card) {
                                     if (f.id) card.dataset.fileId = String(f.id);
                                     if (f.objectKey) card.dataset.objectKey = String(f.objectKey);
-                                    if (f.downloadUrl) card.dataset.downloadUrl = sanitizeHistoryDownloadUrl(f.downloadUrl, window.location?.origin);
+                                    if (f.downloadUrl) card.dataset.downloadUrl = String(f.downloadUrl);
                                 }
                             });
                         }
@@ -8756,10 +8543,10 @@
                     ? remaining
                     : (Number.isFinite(postRefreshRemaining) && postRefreshRemaining >= 0 ? postRefreshRemaining : null);
                 if (remaining === null && finalRemaining !== null) {
-                    if (usedCreditsMeta !== null) resolvedMeta.creditsUsed = usedCreditsMeta;
+                    resolvedMeta.creditsUsed = usedCreditsMeta;
                     resolvedMeta.remainingCredits = finalRemaining;
                     if (conversation[assistantMsgIndex]?.meta) {
-                        if (usedCreditsMeta !== null) conversation[assistantMsgIndex].meta.creditsUsed = usedCreditsMeta;
+                        conversation[assistantMsgIndex].meta.creditsUsed = usedCreditsMeta;
                         conversation[assistantMsgIndex].meta.remainingCredits = finalRemaining;
                     }
                     if (renderedBotContent) {
@@ -8817,8 +8604,6 @@
                 if (error.payload?.unconfirmedSettlement) {
                     // P1: output is withheld until settlement confirms.
                     rememberPendingRequest(session, requestId);
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Credit settlement is pending. Please check your history before retrying.', retryPrompt: retryPromptText });
-                    restoreImageDraft();
                     setImageErrorStatus('Credit settlement is pending. Please check your history before retrying.', true);
                     await refreshDisplayedCredits();
                     return;
@@ -8845,10 +8630,6 @@
                         : (error.message || 'Security verification is temporarily unavailable. Please try again.');
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
                     setImageErrorStatus(message);
-                    // r150: discard any cached/failed token so Retry
-                    // always acquires a FRESH token; draft+attachments
-                    // are preserved and no credit was consumed client-side.
-                    try { window.JEVEXA_RESET_TURNSTILE?.(); } catch (_) {}
                     showTurnstileNotice(message);
                     restoreImageDraft();
                 } else if (!Number.isInteger(error.status)) {
@@ -8885,13 +8666,9 @@
                     appendImageError(error.message || 'Your session expired. Please sign in again.');
                     restoreImageDraft();
                 } else if (error.status === 402) {
-                    const balanceNow = getCachedRemainingCredits();
-                    const insufficientMsg = chatT('Not enough credits for {engine}. Your balance is {balance}. Add a Boost pack or upgrade your plan to continue — no credits were used.',
-                        { engine: getEngineLabelWithMultiplier(selectedTier), balance: Number.isFinite(balanceNow) ? balanceNow : '—' });
-                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: insufficientMsg, retryPrompt: retryPromptText });
-                    setImageErrorStatus(insufficientMsg, true);
-                    appendImageError(insufficientMsg, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
-                    restoreImageDraft();
+                    setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Insufficient credits.', retryPrompt: retryPromptText });
+                    setImageErrorStatus(error.message, true);
+                    appendImageError(error.message);
                 } else if (error.payload?.code === 'image_plan_required') {
                     const planQuality = error.payload.imageQuality === 'quality' ? 'quality' : imageRequestQuality;
                     const message = withImageChargeLine(publicChatNotice(error.message)
@@ -8905,7 +8682,6 @@
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: error.message || 'Plan upgrade required.', retryPrompt: retryPromptText });
                     setImageErrorStatus(error.message, true);
                     appendImageError(error.message);
-                    restoreImageDraft();
                 } else if (error.payload?.requestId && (error.payload.released === false || /reservation.*held/i.test(error.message))) {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: 'Request interrupted.', retryPrompt: retryPromptText });
                     rememberPendingRequest(session, requestId);
@@ -8917,7 +8693,6 @@
                     const message = `Your request is still processing. Do not submit it again.`;
                     setImageErrorStatus(message);
                     appendImageError(message, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
-                    restoreImageDraft();
                 } else if (error.payload?.code === 'image_generation_unavailable') {
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: IMAGE_COMING_SOON_NOTICE, retryPrompt: retryPromptText });
                     setImageErrorStatus(IMAGE_COMING_SOON_NOTICE, true);
@@ -8950,7 +8725,9 @@
                     setUserMessageSendStatus(userMsgIndex, 'failed', { errorText: message, retryPrompt: retryPromptText });
                     setImageErrorStatus(message, true);
                     appendImageError(message, false, -1, { isError: true, ephemeral: true, failedPrompt: displayText, createdAt: Date.now() });
-                    restoreImageDraft();
+                    if (error.status >= 500) {
+                        restoreImageDraft();
+                    }
                 }
             }
         } catch (error) {
@@ -9118,18 +8895,8 @@
     }
 
     function resizeChatInput() {
-        if (!input) return;
+        if (!input || !input.clientWidth) return;
         const dock = input.closest('.chat-composer-dock');
-        // r150: an empty composer is always the single-line bar (New Chat
-        // must not inherit the previous draft's tall height/multiline).
-        if (!input.value.trim()) {
-            dock?.classList.remove('is-multiline');
-            input.style.height = '';
-            input.style.setProperty('--chat-input-h', '');
-            updateSendButtonState();
-            return;
-        }
-        if (!input.clientWidth) return;
         // Measure in single-line layout first, then expand: multiline gets
         // the full dock width so no line is clipped in a narrow column.
         dock?.classList.remove('is-multiline');
@@ -9384,7 +9151,7 @@
         if (action === 'download-image') {
             const imgMeta = conversation[index]?.meta;
             const imgSrc = imgMeta?.imageDataUrl || row?.querySelector('.chat-generated-image')?.getAttribute('src') || '';
-            const cloudUrl = sanitizeHistoryDownloadUrl(button.dataset.downloadUrl || imgMeta?.imageDownloadUrl || '', window.location?.origin);
+            const cloudUrl = button.dataset.downloadUrl || imgMeta?.imageDownloadUrl || '';
             const cloudKey = button.dataset.objectKey || imgMeta?.imageObjectKey || '';
             try {
                 if (imgSrc) {
@@ -9489,87 +9256,56 @@
         }
         if (action === 'retry-user') {
             if (sending) { setStatus('Wait for the current reply to finish first.', true); return; }
-            const failedMeta = conversation[index]?.meta || null;
-            const promptToRetry = typeof failedMeta?.retryPrompt === 'string'
-                ? failedMeta.retryPrompt
-                : (button.dataset.retryPrompt || '');
-            // A draft restored by the failure itself is not a conflict.
-            if (input && input.value.trim() && input.value.trim() !== promptToRetry.trim()) {
-                setStatus('Your draft is kept — send or clear it before retrying.', true); input.focus(); return;
-            }
-            const draftAttachments = failedMeta?.clientId
-                ? (retryAttachmentDrafts.get(failedMeta.clientId) || []) : [];
-            const hadAttachments = draftAttachments.length > 0
-                || (Array.isArray(failedMeta?.attachments) && failedMeta.attachments.length > 0);
-            if (hadAttachments && !draftAttachments.length && pendingAttachments.length === 0) {
-                // File data is not persisted in history; never silently
-                // resend without the attachment or as "Attached: x".
-                setStatus(chatT('Please re-attach your file(s), then press Retry — your message is kept.'), true);
-                return;
-            }
-            if (!promptToRetry && !draftAttachments.length && pendingAttachments.length === 0) return;
-            if (failedMeta?.imageMode) {
-                pendingImageRequest = {
-                    quality: failedMeta.imageQuality === 'quality' ? 'quality' : 'standard',
-                    aspectRatio: IMAGE_ASPECT_RATIOS.includes(failedMeta.imageAspectRatio) ? failedMeta.imageAspectRatio : '1:1'
-                };
-            }
-            if (draftAttachments.length) {
-                pendingAttachments.length = 0;
-                pendingAttachments.push(...draftAttachments);
-                renderAttachments();
-            }
-            if (input) {
+            if (input && input.value.trim()) { setStatus('Your draft is kept — send or clear it before retrying.', true); input.focus(); return; }
+            const promptToRetry = button.dataset.retryPrompt || conversation[index]?.text || '';
+            const failedUserMeta = conversation[index]?.meta || null;
+            if (promptToRetry && input) {
+                // Remove trailing bot error bubble tied to this failed user message, if present
+                const nextMsg = conversation[index + 1];
+                const nextRow = row?.nextElementSibling;
+                let removedRows = 0;
+                if (nextMsg && nextMsg.role === 'assistant' && nextMsg.meta?.isError) {
+                    conversation.splice(index + 1, 1);
+                    removedRows++;
+                }
+                if (nextRow?.classList?.contains('bot') && nextRow.classList.contains('is-error')) {
+                    nextRow.remove();
+                }
+                if (Number.isInteger(index) && conversation[index]?.role === 'user') {
+                    conversation.splice(index, 1);
+                    removedRows++;
+                }
+                row?.remove();
+                // Keep remaining DOM message indices aligned with conversation
+                messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(el => {
+                    const idx = Number(el.dataset.messageIndex);
+                    if (Number.isInteger(idx) && idx > index) {
+                        el.dataset.messageIndex = String(idx - removedRows);
+                    }
+                });
+                const retryMeta = failedUserMeta;
+                if (retryMeta?.imageMode) {
+                    pendingImageRequest = {
+                        quality: retryMeta.imageQuality === 'quality' ? 'quality' : 'standard',
+                        aspectRatio: IMAGE_ASPECT_RATIOS.includes(retryMeta.imageAspectRatio) ? retryMeta.imageAspectRatio : '1:1'
+                    };
+                }
                 input.value = promptToRetry;
                 input.style.height = '';
                 resizeChatInput();
+                handleSend();
             }
-            // r150 (CB-M2): the failed message + its error bubble are
-            // removed ONLY once handleSend accepts the resend; a blocked
-            // retry leaves both fully intact.
-            handleSend({
-                onAccepted: () => {
-                    let removedRows = 0;
-                    const nextMsg = conversation[index + 1];
-                    if (nextMsg && nextMsg.role === 'assistant' && nextMsg.meta?.isError) {
-                        conversation.splice(index + 1, 1);
-                        removedRows++;
-                        row?.nextElementSibling?.classList?.contains('bot')
-                            && row.nextElementSibling.remove();
-                    }
-                    if (Number.isInteger(index) && conversation[index]?.role === 'user') {
-                        conversation.splice(index, 1);
-                        removedRows++;
-                    }
-                    row?.remove();
-                    messages?.querySelectorAll('.message:not([data-chat-welcome])').forEach(el => {
-                        const idx = Number(el.dataset.messageIndex);
-                        if (Number.isInteger(idx) && idx > index) {
-                            el.dataset.messageIndex = String(idx - removedRows);
-                        }
-                    });
-                }
-            });
             return;
         }
         if (action === 'retry') {
             if (sending) { setStatus('Wait for the current reply to finish first.', true); return; }
-            let promptToRetry = button.dataset.retryPrompt || '';
-            const attachmentOnly = /^Attached:\s+/i.test(promptToRetry.trim());
-            if (attachmentOnly) {
-                if (pendingAttachments.length === 0) {
-                    setStatus(chatT('Please re-attach your file(s), then press Retry — your message is kept.'), true);
-                    return;
-                }
-                promptToRetry = ''; // send the attachment, not the label
-            }
-            if (input && input.value.trim() && input.value.trim() !== promptToRetry.trim()) {
-                setStatus('Your draft is kept — send or clear it before retrying.', true); input.focus(); return;
-            }
-            if ((promptToRetry || pendingAttachments.length) && input) {
+            if (input && input.value.trim()) { setStatus('Your draft is kept — send or clear it before retrying.', true); input.focus(); return; }
+            const promptToRetry = button.dataset.retryPrompt || '';
+            if (promptToRetry && input) {
+                row?.remove();
                 input.value = promptToRetry;
                 resizeChatInput();
-                handleSend({ onAccepted: () => row?.remove() });
+                handleSend();
             }
             return;
         }
@@ -10016,10 +9752,6 @@
             collapseBtn.setAttribute('aria-expanded', String(!active));
             expandBtn.setAttribute('aria-expanded', String(!active));
             expandBtn.hidden = !active;
-            // r150: exactly one toggle icon — the in-sidebar collapse
-            // button is hidden (not just faded) while collapsed.
-            collapseBtn.hidden = active;
-            collapseBtn.tabIndex = active ? -1 : 0;
         };
 
         try {
@@ -10259,8 +9991,7 @@
         dropTarget.addEventListener('drop', async e => {
             const files = Array.from(e.dataTransfer?.files || []);
             if (files.length > 0) {
-                try { await addAttachments(files); }
-                catch (_) { setStatus(chatT('Could not read the selected attachment. Please try again.'), true); }
+                await addAttachments(files);
             }
         });
     }
@@ -10269,8 +10000,7 @@
         const files = Array.from(e.clipboardData?.files || []);
         if (files.length > 0) {
             e.preventDefault();
-            try { await addAttachments(files); }
-            catch (_) { setStatus(chatT('Could not read the selected attachment. Please try again.'), true); }
+            await addAttachments(files);
         }
     });
 
@@ -10279,24 +10009,6 @@
     });
 
     document.getElementById('chatHistorySearch')?.addEventListener('input', renderChatHistory);
-    // r150: Escape in Search Chats clears the query first, then closes
-    // the search/drawer — it never falls through to page navigation.
-    document.getElementById('chatHistorySearch')?.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        event.stopPropagation();
-        const searchInput = event.currentTarget;
-        if (searchInput.value) {
-            searchInput.value = '';
-            renderChatHistory();
-            return;
-        }
-        searchInput.blur();
-        if (window.innerWidth < 768) {
-            document.getElementById('chatSidebar')?.classList.remove('open');
-            document.getElementById('chatbotWindow')?.classList.remove('chat-history-open');
-        }
-    });
     bindSafe(document.getElementById('chatHistorySearchClear'), 'click', () => {
         const searchInput = document.getElementById('chatHistorySearch');
         if (searchInput) searchInput.value = '';

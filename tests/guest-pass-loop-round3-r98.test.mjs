@@ -9,9 +9,9 @@ const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const turnstile = read('turnstile.js');
 
 test('asset version bumped past r98c immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r159-20261231"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r160-20261231"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r159-20261231/, f);
+    assert.match(read(f), /r160-20261231/, f);
     assert.doesNotMatch(read(f), /r98c-20261227/, f);
   }
 });
@@ -53,7 +53,7 @@ test('widget error escalates once; visible failure is honest final error', () =>
 
 test('cancel/Escape restores focus and keeps request (draft preserved by callers)', () => {
   assert.match(turnstile, /dialog\.addEventListener\('cancel', event => \{/);
-  assert.match(turnstile, /const cancel = \(\) => \{[\s\S]*?settle\(reject, new Error\('Security check cancelled\.'\)\)/);
+  assert.match(turnstile, /const cancel = \(\) => \{[\s\S]*?settle\(reject, turnstileCancelledError\(\)\)/);
   assert.match(turnstile, /previousFocus\.focus\(\{ preventScroll: true \}\)/);
 });
 

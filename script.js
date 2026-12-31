@@ -141,8 +141,8 @@ window.JEVEXA_SAFE_INTERACTION = {
 // (hover/focus/press of a chat entry, direct chat route, confirm dialog,
 // settings transaction history, or a leftover pending-credit request).
 // Keep these URLs in step with the versioned asset tags on release bumps.
-const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r159-20261231&chat=5';
-const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r159-20261231&chat=4';
+const JEVEXA_CHAT_CSS_URL = '/assets/chat-flagship.min.css?v=r160-20261231&chat=5';
+const JEVEXA_CHAT_JS_URL = '/assets/js/credits.min.js?v=r160-20261231&chat=4';
 let chatCssPromise = null;
 let chatJsPromise = null;
 let chatCssReady = false;
@@ -905,7 +905,7 @@ const hasSupabaseConfig = Boolean(supabaseConfig?.url && supabaseConfig?.anonKey
 const isStaticPreview = location.port !== '8788' && !hasSupabaseConfig && (location.protocol === 'file:' || ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname));
 
 // Never download a verification module or widget while the relevant switch is off.
-const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r159-20261231';
+const TURNSTILE_MODULE_URL = '/assets/js/turnstile.min.js?v=r160-20261231';
 let loadedTurnstileModule = null;
 async function loadTurnstileModule(attemptOffset = 0) {
     if (loadedTurnstileModule) return loadedTurnstileModule;
@@ -934,6 +934,45 @@ async function loadTurnstileModule(attemptOffset = 0) {
     throw lastError || new Error('Security check unavailable. Please try again.');
 }
 
+// NEW-01 (r160): auth/checkout security-check copy names the actual
+// resubmit action (auth has no Retry button) and cancellation is a
+// neutral outcome (code 'turnstile_cancelled'), never a red error.
+// Strings match turnstile.js context copy and are i18n dictionary keys.
+const AUTH_TURNSTILE_COPY = Object.freeze({
+    login: Object.freeze({
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Login again.',
+        cancelled: "Security check cancelled — your details are kept. Press Login again when you're ready."
+    }),
+    signup: Object.freeze({
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Create Account again.',
+        cancelled: "Security check cancelled — your details are kept. Press Create Account again when you're ready."
+    }),
+    forgot: Object.freeze({
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Send Reset Link again.',
+        cancelled: "Security check cancelled — your details are kept. Press Send Reset Link again when you're ready."
+    }),
+    checkout: Object.freeze({
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then continue to checkout again.',
+        cancelled: "Security check cancelled — your details are kept. Continue to checkout again when you're ready."
+    }),
+    auth: Object.freeze({
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then try again.',
+        cancelled: "Security check cancelled — your details are kept. Try again when you're ready."
+    })
+});
+function authTurnstileCopy(context) {
+    return AUTH_TURNSTILE_COPY[context] || AUTH_TURNSTILE_COPY.auth;
+}
+function turnstileCancelledError() {
+    const err = new Error('Security check cancelled.');
+    err.code = 'turnstile_cancelled';
+    return err;
+}
+function isTurnstileCancelled(error) {
+    return error?.code === 'turnstile_cancelled'
+        || error?.message === 'Security check cancelled.';
+}
+
 // Round 4: module-import failure on an explicit guest send/generate
 // escalates to a VISIBLE dialog first (loading instruction + Cancel),
 // with fresh distinct-URL import attempts inside it — never a terminal
@@ -952,7 +991,7 @@ async function loadTurnstileModuleWithVisibleRecovery(signal) {
     document.body.appendChild(dialog);
     let rejectCancel;
     const cancelPromise = new Promise((_, reject) => { rejectCancel = reject; });
-    const cancel = () => rejectCancel(new Error('Security check cancelled.'));
+    const cancel = () => rejectCancel(turnstileCancelledError());
     dialog.addEventListener('cancel', event => { event.preventDefault(); cancel(); });
     dialog.addEventListener('keydown', event => event.stopPropagation());
     dialog.querySelector('button').addEventListener('click', cancel);
@@ -976,15 +1015,15 @@ async function loadTurnstileModuleWithVisibleRecovery(signal) {
 // call still gets its own fresh single-use token.
 let turnstileRequestQueue = Promise.resolve();
 /** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
-function requestTurnstileToken(action, signal) {
-    const run = () => requestTurnstileTokenInner(action, signal);
+function requestTurnstileToken(action, signal, options = {}) {
+    const run = () => requestTurnstileTokenInner(action, signal, options);
     const result = turnstileRequestQueue.then(run, run);
     turnstileRequestQueue = result.catch(() => {});
     return result;
 }
 
-async function requestTurnstileTokenInner(action, signal) {
-    if (signal?.aborted) throw new Error('Security check cancelled.');
+async function requestTurnstileTokenInner(action, signal, options = {}) {
+    if (signal?.aborted) throw turnstileCancelledError();
     const config = window.JEVEXA_SUPABASE_CONFIG;
     const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
@@ -994,14 +1033,14 @@ async function requestTurnstileTokenInner(action, signal) {
             ? await Promise.race([
                 loadTurnstileModule(),
                 new Promise((_, reject) => signal.addEventListener('abort',
-                    () => reject(new Error('Security check cancelled.')), { once: true }))
+                    () => reject(turnstileCancelledError()), { once: true }))
             ])
             : await loadTurnstileModule();
     } catch (moduleError) {
-        if (moduleError?.message === 'Security check cancelled.') throw moduleError;
-        if (signal?.aborted) throw new Error('Security check cancelled.');
+        if (isTurnstileCancelled(moduleError)) throw turnstileCancelledError();
+        if (signal?.aborted) throw turnstileCancelledError();
         if (action !== 'chat' && action !== 'content') {
-            const err = new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.');
+            const err = new Error(authTurnstileCopy(options?.context).loadFailed);
             err.code = 'turnstile_module_load';
             err.turnstileStage = 'module-load';
             throw err;
@@ -1009,8 +1048,8 @@ async function requestTurnstileTokenInner(action, signal) {
         try {
             challenge = await loadTurnstileModuleWithVisibleRecovery(signal);
         } catch (recoveryError) {
-            if (recoveryError?.message === 'Security check cancelled.' || signal?.aborted) {
-                throw new Error('Security check cancelled.');
+            if (isTurnstileCancelled(recoveryError) || signal?.aborted) {
+                throw turnstileCancelledError();
             }
             const err = new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.');
             err.code = 'turnstile_module_load';
@@ -1018,7 +1057,7 @@ async function requestTurnstileTokenInner(action, signal) {
             throw err;
         }
     }
-    return challenge.requestTurnstileToken(action, signal);
+    return challenge.requestTurnstileToken(action, signal, options);
 }
 window.JEVEXA_REQUEST_TURNSTILE = requestTurnstileToken;
 
@@ -1040,8 +1079,8 @@ window.JEVEXA_PREWARM_TURNSTILE = async (action = 'chat') => {
     }
 };
 
-async function authCaptchaOptions() {
-    const captchaToken = await requestTurnstileToken('auth');
+async function authCaptchaOptions(context) {
+    const captchaToken = await requestTurnstileToken('auth', undefined, { context });
     return captchaToken ? { captchaToken } : {};
 }
 
@@ -1195,7 +1234,7 @@ async function requestPasswordReset(email) {
         try { until = Math.max(until, Number(localStorage.getItem(key)) || 0); } catch (_) {}
         const wait = () => new ResetWaitError('Too many attempts. Wait at least ' + Math.ceil((until - Date.now()) / 1000) + ' seconds. Check your inbox for the newest link first.');
         if (until > Date.now()) throw wait();
-        const options = { redirectTo: getCanonicalAuthRedirectUrl(), ...await authCaptchaOptions() };
+        const options = { redirectTo: getCanonicalAuthRedirectUrl(), ...await authCaptchaOptions('forgot') };
         resetRetryAfter = 0;
         const pause = () => {
             until = Math.max(Date.now() + 60000, resetRetryAfter);
@@ -2038,6 +2077,9 @@ document.addEventListener('submit', event => {
 
 function getFriendlyAuthError(error, action = 'login') {
     if (error instanceof ResetWaitError) return error.message;
+    if (isTurnstileCancelled(error)) {
+        return authTurnstileCopy(action === 'reset' ? 'forgot' : action).cancelled;
+    }
     if (error?.message?.startsWith('Security check ')) return error.message;
     const message = String(error?.message || error?.description || '').toLowerCase();
     const code = String(error?.code || error?.errorCode || '').toLowerCase();
@@ -2131,7 +2173,9 @@ function clearAuthFields() {
 }
 
 function showAuthMessage(message, type = 'error') {
-    showToast(message);
+    // 'info' (e.g. security-check cancelled) is neutral inline only —
+    // no toast, no red error styling; typed details stay in the form.
+    if (type !== 'info') showToast(message);
 
     const formArea = document.querySelector('.login-form-area');
     if (!formArea) return;
@@ -2156,10 +2200,12 @@ function showAuthMessage(message, type = 'error') {
 
     box.textContent = message;
     box.dataset.type = type;
+    box.setAttribute('role', type === 'info' ? 'status' : 'alert');
     box.style.borderColor = type === 'success'
         ? 'rgba(52,211,153,.35)'
-        : 'rgba(248,113,113,.35)';
-    box.style.color = type === 'success' ? '#6ee7b7' : '#fca5a5';
+        : type === 'info' ? 'rgba(148,163,184,.4)' : 'rgba(248,113,113,.35)';
+    box.style.color = type === 'success' ? '#6ee7b7'
+        : type === 'info' ? 'inherit' : '#fca5a5';
 }
 
 function setFieldError(inputId, errorId, message) {
@@ -2412,7 +2458,7 @@ async function loginWithEmail() {
     setAuthButtonLoading(true, 'Signing in...');
 
     try {
-        const captcha = await authCaptchaOptions();
+        const captcha = await authCaptchaOptions('login');
         if (authStateRevision !== submitRev || logoutInFlightPromise) return;
         const { data, error } = await withTimeout(
             supabaseClient.auth.signInWithPassword({
@@ -2474,8 +2520,12 @@ async function loginWithEmail() {
         showToast(`✓ Welcome back${getUserFirstName(data?.user) ? `, ${getUserFirstName(data.user)}` : ''}!`);
         checkAndOpenPendingService();
     } catch (error) {
-        console.error('Email login request failed:', error);
-        showAuthMessage(getFriendlyAuthError(error, 'login'));
+        if (isTurnstileCancelled(error)) {
+            showAuthMessage(getFriendlyAuthError(error, 'login'), 'info');
+        } else {
+            console.error('Email login request failed:', error);
+            showAuthMessage(getFriendlyAuthError(error, 'login'));
+        }
     } finally {
         authBusy = false;
         setAuthButtonLoading(false);
@@ -2530,7 +2580,7 @@ async function createAccountWithEmail() {
     setAuthButtonLoading(true, 'Creating account...');
 
     try {
-        const captcha = await authCaptchaOptions();
+        const captcha = await authCaptchaOptions('signup');
         if (authStateRevision !== submitRev || logoutInFlightPromise) return;
         const { data, error } = await withTimeout(
             supabaseClient.auth.signUp({
@@ -2621,8 +2671,12 @@ async function createAccountWithEmail() {
             }
         }
     } catch (error) {
-        console.error('Signup request failed:', error);
-        showAuthMessage(getFriendlyAuthError(error, 'signup'));
+        if (isTurnstileCancelled(error)) {
+            showAuthMessage(getFriendlyAuthError(error, 'signup'), 'info');
+        } else {
+            console.error('Signup request failed:', error);
+            showAuthMessage(getFriendlyAuthError(error, 'signup'));
+        }
     } finally {
         authBusy = false;
         setAuthButtonLoading(false);
@@ -2873,7 +2927,7 @@ document.addEventListener('submit', async event => {
         } catch (err) {
             if (statusBox) {
                 statusBox.hidden = false;
-                statusBox.dataset.state = 'error';
+                statusBox.dataset.state = isTurnstileCancelled(err) ? 'info' : 'error';
                 statusBox.textContent = getFriendlyAuthError(err, 'reset') || 'Could not send reset email right now. Please try again shortly.';
             }
         } finally {
@@ -4916,7 +4970,7 @@ function openSettingsView(user) {
             </form>
             <p class="settings-muted">This opens your email app; it does not send anything automatically.</p>`)}
           ${card('About JEVEXA','Version and useful links.',`
-            <div class="settings-info-row"><span>Version</span><strong>r159-20261231</strong></div>
+            <div class="settings-info-row"><span>Version</span><strong>r160-20261231</strong></div>
             <div class="settings-info-row"><span>Owner &amp; Founder</span><strong>Muhammad Maaz</strong></div>
             <p class="settings-muted">Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.</p><div class="settings-inline-actions"><a class="settings-secondary-btn" href="/terms">Terms</a><a class="settings-secondary-btn" href="/privacy-policy">Privacy Policy</a><a class="settings-secondary-btn" href="/disclaimer">AI Disclaimer</a></div>`)}
           ${card('Keyboard shortcuts','Shortcuts that work in JEVEXA today.',`
@@ -8337,14 +8391,14 @@ const JEVEXA_PLANS = {
 
     // On-Demand Workspace Module Code-Splitting Loader
     const WORKSPACE_MODULE_MAP = {
-        crm: { src: '/assets/js/crm.min.js?v=r159-20261231', globalCheck: () => Boolean(window.JEVEXA_CRM) },
-        outreach: { src: '/assets/js/outreach.min.js?v=r159-20261231', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
-        ocr: { src: '/assets/js/ocr.min.js?v=r159-20261231', globalCheck: () => Boolean(window.JEVEXA_OCR) },
-        social: { src: '/assets/js/social.min.js?v=r159-20261231', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
-        analytics: { src: '/assets/js/analytics.min.js?v=r159-20261231', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
-        admin: { src: '/assets/js/team.min.js?v=r159-20261231', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
-        workflows: { src: '/assets/js/workflows.min.js?v=r159-20261231', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
-        data: { src: '/assets/js/data-mgmt.min.js?v=r159-20261231', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
+        crm: { src: '/assets/js/crm.min.js?v=r160-20261231', globalCheck: () => Boolean(window.JEVEXA_CRM) },
+        outreach: { src: '/assets/js/outreach.min.js?v=r160-20261231', globalCheck: () => Boolean(window.JEVEXA_OUTREACH) },
+        ocr: { src: '/assets/js/ocr.min.js?v=r160-20261231', globalCheck: () => Boolean(window.JEVEXA_OCR) },
+        social: { src: '/assets/js/social.min.js?v=r160-20261231', globalCheck: () => Boolean(window.JEVEXA_SOCIAL) },
+        analytics: { src: '/assets/js/analytics.min.js?v=r160-20261231', globalCheck: () => Boolean(window.JEVEXA_ANALYTICS) },
+        admin: { src: '/assets/js/team.min.js?v=r160-20261231', globalCheck: () => Boolean(window.JEVEXA_TEAM) },
+        workflows: { src: '/assets/js/workflows.min.js?v=r160-20261231', globalCheck: () => Boolean(window.JEVEXA_WORKFLOWS) },
+        data: { src: '/assets/js/data-mgmt.min.js?v=r160-20261231', globalCheck: () => Boolean(window.JEVEXA_DATA_MGMT || window.JEVEXA_DATA) }
     };
     document.addEventListener('keydown', event => {
         const tab = event.target.closest?.('.ocr-tabs [role="tab"]');
@@ -8493,7 +8547,7 @@ const JEVEXA_PLANS = {
         '/tools/ocr-extractor': { title: 'Invoice OCR Extractor | JEVEXA', desc: 'Invoice OCR that extracts line items, totals and JSON/CSV from invoices and receipts without inventing missing tax or subtotal fields.' },
         '/tools/social-media-assistant': { title: 'Social Media Caption Generator | JEVEXA', desc: 'Social media caption generator for LinkedIn, X, Instagram, Threads and Facebook with hooks, hashtags and a draft calendar. Try free.' },
         '/tools/business-analytics': { title: 'Business Analytics Dashboard | JEVEXA', desc: 'Business analytics dashboard for MRR, expenses, net margin and unit economics from CSV or manual inputs, with visible formulas.' },
-        '/tools/team-admin': { title: 'Team Directory & Roles | JEVEXA', desc: 'Manage workspace seats, secure copy-link invitations, enforced Admin/Member/Viewer roles and the activity history for your workspace.' },
+        '/tools/team-admin': { title: 'Team Directory & Roles | JEVEXA', desc: 'Manage your workspace roster, Admin/Member/Viewer role labels, plan seat limits and the activity history for your workspace.' },
         '/tools/workflow-automation': { title: 'AI Workflow Automation | JEVEXA', desc: 'AI workflow automation for small teams: chain triggers, AI summaries and analytics logging into repeatable multi-step routines.' },
         '/tools/data-management': { title: 'CSV Data Cleanup & Phone/Date Normalization | JEVEXA', desc: 'Clean messy Shopify, CRM, and spreadsheet exports — normalize international phone numbers (E.164), standardize dates, deduplicate rows, and flag anomalies.' },
         '/tools/mini-crm': { title: 'Mini CRM for Small Business | JEVEXA', desc: 'Organize client accounts, summarize workspace notes with AI, track pipeline stages, and keep follow-up check-ins.' },

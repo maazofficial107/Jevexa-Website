@@ -11,9 +11,9 @@ const turnstile = read('turnstile.js');
 const script = read('script.js');
 
 test('asset version bumped to r98e past immutable cache', () => {
-  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r159-20261231"/);
+  assert.match(read('scripts/build-assets.mjs'), /ASSET_VERSION = "r160-20261231"/);
   for (const f of ['index.html', 'script.js', 'credits.js']) {
-    assert.match(read(f), /r159-20261231/, f);
+    assert.match(read(f), /r160-20261231/, f);
     assert.doesNotMatch(read(f), /r98d-20261227/, f);
   }
 });
@@ -89,7 +89,7 @@ test('diagnostic codes distinguish script-load vs render vs token vs module', as
 test('cancel during recovery loading keeps request, restores focus', () => {
   const recovery = turnstile.slice(turnstile.indexOf('async function requestVisibleRecoveryToken'),
     turnstile.indexOf('export async function requestTurnstileToken'));
-  assert.match(recovery, /cancel: \(\) => rejectCancel\(new Error\('Security check cancelled\.'\)\)/);
+  assert.match(recovery, /cancel: \(\) => rejectCancel\(turnstileCancelledError\(\)\)/);
   assert.match(recovery, /Promise\.race\(\[\s*loadTurnstile/);
   assert.match(recovery, /hideDialogSafely\(state\.dialog, state\.previousFocus\)/);
   assert.match(script, /Security check cancelled\./);
@@ -124,5 +124,5 @@ test('residual gaps fixed: render-fail routing, escalation cap, queued abort', (
   assert.match(turnstile, /if \(!visibleEscalated\) state\.activeCallbacks\?\.hideInteractive\(\);/);
   const invalid = turnstile.slice(turnstile.indexOf('invalid-token-callback'));
   assert.match(invalid, /'visible-render-failed', 'render'\)/);
-  assert.match(script, /requestTurnstileTokenInner\(action, signal\) \{\n    if \(signal\?\.aborted\)/);
+  assert.match(script, /requestTurnstileTokenInner\(action, signal, options = \{\}\) \{\n    if \(signal\?\.aborted\)/);
 });

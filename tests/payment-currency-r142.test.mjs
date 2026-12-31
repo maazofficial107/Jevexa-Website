@@ -102,7 +102,7 @@ test("r142 Boost copy: exact fixed price, no USD-only claim, Free zero hook", ()
     assert.ok(!html.includes("Boost is charged in USD —"), file + " stale USD-only copy gone");
     assert.ok(!html.includes("charged in USD $5\""), file + " stale aria USD claim gone");
     assert.ok(html.includes("data-free-price"), file + " Free selected-currency zero");
-    assert.ok(html.includes("r159-20261231"), file + " asset version");
+    assert.ok(html.includes("r160-20261231"), file + " asset version");
   }
   const checkout = read("checkout.js");
   assert.ok(checkout.includes("boostCharge?.estimateOnly"), "compare line estimate only when declared");
@@ -121,7 +121,7 @@ test("r142 migration #41: currency columns, allowlist, KWD excluded, ledger", ()
   assert.match(readme, /20261231000100_boost_multi_currency\.rollback\.sql/);
 });
 
-test("r142 i18n: converter keys present x7, dictionary parity 1867", () => {
+test("r142 i18n: converter keys present x7, dictionary parity 1902", () => {
   const files = ["i18n-roman-urdu.js", "i18n-urdu.js", "i18n-hindi.js", "i18n-ar.js",
     "i18n-es.js", "i18n-fr.js", "i18n-de.js"];
   // Count actual unique dictionary keys (same method as the r132 parity
@@ -135,7 +135,7 @@ test("r142 i18n: converter keys present x7, dictionary parity 1867", () => {
     const keys = [...src.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
     return new Set(keys);
   });
-  for (const [i, s] of keySets.entries()) assert.equal(s.size, 1867, files[i] + " parity");
+  for (const [i, s] of keySets.entries()) assert.equal(s.size, 1902, files[i] + " parity");
   const [first, ...rest] = keySets;
   for (const s of rest) for (const k of first) assert.ok(s.has(k), k);
 });

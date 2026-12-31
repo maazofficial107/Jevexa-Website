@@ -3352,9 +3352,18 @@
                 window.supabaseClient.auth.updateUser({
                     data: { ...meta, language: personalization.language, personalization,
                         personalization_updated_at: Date.now() }
-                }).then(({ data }) => {
+                }).then(({ data, error }) => {
+                    // r160: Supabase resolves with {error} instead of
+                    // rejecting — inspect it so a failed account sync is
+                    // never silently presented as full success. The local
+                    // save already succeeded; only cross-device sync failed.
+                    if (error) throw error;
                     if (data?.user && window.currentUser?.id === userId) window.currentUser = data.user;
-                }).catch(() => {});
+                }).catch(() => {
+                    if (window.currentUser?.id === userId) {
+                        window.showToast?.(chatT('Saved on this device. Account sync failed — personalization may not follow you to other devices.'));
+                    }
+                });
             } catch (_) {}
         }, 1200);
     }
@@ -9096,7 +9105,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r159-20261231'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r160-20261231'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');

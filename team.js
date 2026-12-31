@@ -740,7 +740,7 @@ const TeamHelpers = (() => {
                 if (!res.ok || !data.ok) throw new Error(data.error || t('team.legacyImportFailed', 'Could not import the selected legacy entries.'));
                 const imported = Array.isArray(data.imported) ? data.imported.length : 0;
                 const skipped = Array.isArray(data.skipped) ? data.skipped.length : 0;
-                setAdminStatus(t('team.legacyImported', 'Imported {imported} legacy entries{skipped}. They are pending members now; use Resend to create an invite link.', {
+                setAdminStatus(t('team.legacyImported', 'Imported {imported} legacy entries{skipped}. They are pending roster entries now.', {
                     imported, skipped: skipped ? t('team.legacySkipped', ', skipped {count}', { count: skipped }) : ''
                 }), 'success');
                 await fetchTeamMembers();
@@ -1018,16 +1018,13 @@ const TeamHelpers = (() => {
                         <button type="button" class="team-status-toggle status-${statusClass}" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" title="${escapeHtml(nextStatus === 'Suspended' ? t('team.suspendHint', 'Suspend this member') : t('team.reactivateHint', 'Reactivate this member'))}" aria-label="${escapeHtml(t('team.statusAction', '{status} — activate to set {next}', { status: statusText, next: nextStatus }))}" style="cursor:pointer; padding:6px 10px; min-height:36px; border-radius:6px; font-size:11.5px; font-weight:700; background:${statusBg}; color:inherit; border:1px solid ${statusBorder};">
                             <i class="fas fa-${statusIcon}" aria-hidden="true"></i> ${escapeHtml(statusText)}
                         </button>` : `
-                        <span class="team-status-pill status-pending" title="${escapeHtml(t('team.pendingHint', 'Waiting for this colleague to accept. No invite email has been sent yet.'))}" style="display:inline-block; padding:6px 10px; border-radius:6px; font-size:11.5px; font-weight:700; background:${statusBg}; border:1px solid ${statusBorder};">
+                        <span class="team-status-pill status-pending" title="${escapeHtml(t('team.pendingHint', 'Pending roster entry. No invitation has been sent.'))}" style="display:inline-block; padding:6px 10px; border-radius:6px; font-size:11.5px; font-weight:700; background:${statusBg}; border:1px solid ${statusBorder};">
                             <i class="fas fa-${statusIcon}" aria-hidden="true"></i> ${escapeHtml(statusText)}
                         </span>`)}
                 </td>
                 <td><span class="team-last-active" style="font-size:12px;">${escapeHtml(H.lastActiveLabel(member))}</span></td>
                 <td>
                     ${isOwner ? `<span class="team-action-locked">${escapeHtml(t('team.primaryOwner', 'Primary Owner'))}</span>` : `
-                        ${isPending && workspaceOwner !== 'guest' && !H.isSampleMember(member) ? `
-                        <button type="button" class="btn btn-xs btn-outline team-invite-resend-btn" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" aria-label="${escapeHtml(t('team.resendInviteLabel', 'Create a new invite link for {email}', { email: member.email || '' }))}" style="font-size:12px; padding:6px 12px; min-height:36px;">${escapeHtml(t('team.resendInvite', 'Resend invite'))}</button>
-                        <button type="button" class="btn btn-xs btn-outline team-invite-revoke-btn" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" aria-label="${escapeHtml(t('team.revokeInviteLabel', 'Revoke invite for {email}', { email: member.email || '' }))}" style="font-size:12px; padding:6px 12px; min-height:36px;">${escapeHtml(t('team.revokeInvite', 'Revoke invite'))}</button>` : ''}
                         <button type="button" class="btn btn-xs btn-outline team-remove-btn" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" aria-label="${escapeHtml(t('team.removeLabel', 'Remove {email}', { email: member.email || '' }))}" style="font-size:12px; padding:6px 12px; min-height:36px;">${escapeHtml(t('team.remove', 'Remove'))}</button>
                     `}
                 </td>

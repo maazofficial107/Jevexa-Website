@@ -85,7 +85,7 @@ test("r98 D1 badges: no LIVE WORKSPACE / Live AI Tool repeats, tool titles un-gr
   assert.ok(count(index, /data-jevexa-conn-badge/g) >= 3);
 });
 
-test("r98 D7 sitemap: homepage, pricing and tool URLs bumped to 2026-12-27", () => {
+test("r98 D7 sitemap: homepage, pricing and tool URLs bumped (r160: 2026-12-31)", () => {
   for (const loc of ["/", "/pricing", "/tools/ai-chatbot", "/tools/content-generator",
     "/tools/ocr-extractor", "/tools/social-media-assistant", "/tools/business-analytics",
     "/tools/team-admin", "/tools/workflow-automation", "/tools/data-management",
@@ -93,7 +93,7 @@ test("r98 D7 sitemap: homepage, pricing and tool URLs bumped to 2026-12-27", () 
     const entry = sitemap.match(new RegExp(
       `<loc>https://jevexaai\\.com${loc.replace(/\//g, "\\/")}</loc>\\s*<lastmod>([^<]+)</lastmod>`));
     assert.ok(entry, loc);
-    assert.equal(entry[1], ["/", "/pricing"].includes(loc) ? "2026-12-28" : "2026-12-27", loc); // r98n changed pages
+    assert.equal(entry[1], "2026-12-31", loc); // r160 changed pages
   }
   assert.equal(count(sitemap, /<url>/g), 33);
 });

@@ -210,7 +210,11 @@ test("A7 every caller threads its exact server action", () => {
   assert.match(script, /challenge\.prewarmChatTurnstile\(action\)/);
   assert.match(script, /JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN = \(action = 'chat'\)/);
   assert.match(script, /consumeCachedTurnstileToken\?\.\(action\)/);
-  assert.match(script, /requestTurnstileToken\('auth'\)/);
+  // NEW-01: auth contexts thread through the wrapper (login/signup/forgot).
+  assert.match(script, /authCaptchaOptions\('login'\)/);
+  assert.match(script, /authCaptchaOptions\('signup'\)/);
+  assert.match(script, /authCaptchaOptions\('forgot'\)/);
+  assert.match(script, /requestTurnstileToken\('auth', undefined, \{ context \}\)/);
   // Chat surfaces: explicit 'chat' everywhere, no bare prewarm/consume.
   assert.doesNotMatch(credits, /JEVEXA_PREWARM_TURNSTILE\(\)/);
   assert.doesNotMatch(credits, /JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN\?\.\(\)/);
@@ -218,7 +222,7 @@ test("A7 every caller threads its exact server action", () => {
   assert.equal((credits.match(/JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN\?\.\('chat'\)/g) || []).length, 2);
   // Support verifies as 'chat' server-side (default action); auth exact.
   assert.match(support, /JEVEXA_REQUEST_TURNSTILE\?\.\('chat', controller\.signal\)/);
-  assert.match(checkout, /requestTurnstileToken\('auth'\)/);
+  assert.match(checkout, /requestTurnstileToken\('auth', undefined, \{ context: 'checkout' \}\)/);
 });
 
 // ---------- Blocker B: 304 CSP overwrite ----------

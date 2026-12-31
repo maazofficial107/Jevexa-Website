@@ -27,10 +27,10 @@ const nextUuid = () => `55555555-5555-4555-8555-${String(++uuidCounter).padStart
 
 function makeHarness({ plan = "free", auditFails = false } = {}) {
   const users = {
-    "owner-token": { id: OWNER, email: "owner@company.com", user_metadata: { jevexa_team: { members: [{ email: "ghost@legacy.com", role: "Admin" }], auditLogs: [{ action: "Forged", actor: "x", details: "y" }] } }, app_metadata: {} },
-    "colleague-token": { id: COLLEAGUE, email: "alex@partner.io", user_metadata: {}, app_metadata: {} },
-    "viewer-token": { id: VIEWER, email: "vera@partner.io", user_metadata: {}, app_metadata: {} },
-    "stranger-token": { id: STRANGER, email: "sam@elsewhere.io", user_metadata: {}, app_metadata: {} }
+    "owner-token": { id: OWNER, email: "owner@company.com", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: { jevexa_team: { members: [{ email: "ghost@legacy.com", role: "Admin" }], auditLogs: [{ action: "Forged", actor: "x", details: "y" }] } }, app_metadata: {} },
+    "colleague-token": { id: COLLEAGUE, email: "alex@partner.io", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: {}, app_metadata: {} },
+    "viewer-token": { id: VIEWER, email: "vera@partner.io", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: {}, app_metadata: {} },
+    "stranger-token": { id: STRANGER, email: "sam@elsewhere.io", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: {}, app_metadata: {} }
   };
   const members = [];
   const invites = [];

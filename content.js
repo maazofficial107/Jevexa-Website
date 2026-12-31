@@ -307,22 +307,46 @@
         throw new Error(t('Secure request IDs are unavailable. Please use a modern browser over HTTPS.'));
     }
 
-    async function getSession() {
-        if (typeof supabaseClient === 'undefined' || !supabaseClient?.auth?.getSession) {
+    async function getSessionOnce() {
+        const client = (typeof supabaseClient !== 'undefined' ? supabaseClient : null)
+            || window.supabaseClient;
+        if (!client?.auth?.getSession) {
             throw new Error(t('Sign-in is unavailable right now. Please refresh the page and try again.'));
         }
-        const { data, error } = await supabaseClient.auth.getSession();
+        const { data, error } = await client.auth.getSession();
         if (error) throw new Error(t('Could not verify your session. Please sign in again.'));
         return data?.session?.access_token ? data.session : null;
     }
 
-    function responseError(response, payload) {
-        if (response.status === 402) return payload?.error || t('You do not have enough credits to generate this content.');
-        if (response.status === 429) return payload?.error || t('Content generation is busy. Please wait a moment and try again.');
-        if (payload?.requestId && [502, 503, 504].includes(response.status)) {
-            return t('{message} Reference: {requestId}', { message: payload.error || t('The request outcome could not be confirmed.'), requestId: payload.requestId });
+    // NEW-02: a session/config init failure must not dead-end the tool.
+    // One Supabase recovery attempt (config + CDN reload, if the host
+    // page provides it), then getSession is retried exactly once; a
+    // guest with no session returns null above and never triggers this.
+    async function getSession() {
+        try {
+            return await getSessionOnce();
+        } catch (firstError) {
+            if (typeof window.JEVEXA_ATTEMPT_SUPABASE_RECOVERY !== 'function') {
+                throw firstError;
+            }
+            try { await window.JEVEXA_ATTEMPT_SUPABASE_RECOVERY(); } catch (_) { /* retry decides */ }
+            return getSessionOnce();
         }
-        return payload?.error || t('Content generation is temporarily unavailable. Please try again.');
+    }
+
+    // NEW-02: known server error strings (exact dictionary keys) are
+    // translated; unknown server text passes through unchanged.
+    function serverErrorText(message, fallback) {
+        return (typeof message === 'string' && message.trim()) ? t(message) : fallback;
+    }
+
+    function responseError(response, payload) {
+        if (response.status === 402) return serverErrorText(payload?.error, t('You do not have enough credits to generate this content.'));
+        if (response.status === 429) return serverErrorText(payload?.error, t('Content generation is busy. Please wait a moment and try again.'));
+        if (payload?.requestId && [502, 503, 504].includes(response.status)) {
+            return t('{message} Reference: {requestId}', { message: serverErrorText(payload.error, t('The request outcome could not be confirmed.')), requestId: payload.requestId });
+        }
+        return serverErrorText(payload?.error, t('Content generation is temporarily unavailable. Please try again.'));
     }
 
     let contentProcessingTimer = null;
@@ -692,6 +716,9 @@
             requestInFlight = false;
             generateButton.disabled = false;
             setStatus(error?.message || t('Could not verify your session.'), 'error');
+            // Still failing after the recovery retry: contextual Retry
+            // naming the kept brief, never a dead-end status line.
+            showContentRetry(formSnapshot());
             return;
         }
         if (!session) {
@@ -777,13 +804,13 @@
                         if (typeof window.storePendingServiceIntent === 'function') window.storePendingServiceIntent('content');
                         lastFailedRequest = null;
                         restorePreviousOutput(activePreviousOutput);
-                        setStatus(payload.error || t('Free guest tries used! Sign up free for 100 credits.'), 'info');
+                        setStatus(serverErrorText(payload.error, t('Free guest tries used! Sign up free for 100 credits.')), 'info');
                         window.openAuthModal?.('signup');
                         return;
                     }
                     throw new Error(payload?.code === 'turnstile_failed'
                         ? t('Security check failed. Please press Retry to run a fresh check, or sign in free to continue.')
-                        : (payload.error || t('Guest content preview could not be completed.')));
+                        : serverErrorText(payload.error, t('Guest content preview could not be completed.')));
                 }
                 if (!String(payload.content || '').trim()) {
                     throw new Error(t('Guest content preview returned an empty response. Please try again.'));

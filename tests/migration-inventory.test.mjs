@@ -5,10 +5,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // P2-07 + B-07: supabase/migrations/README.md must document every migration
-// file, in the correct order, through 20261231000600 (46 numbered
+// file, in the correct order, through 20270101000100 (47 numbered
 // migrations; #1-#44 applied incl. #43 CRM+Email and #44 Workflow, #45
-// guest device+IP claim and #46 team invites prepared, NOT applied,
-// pending owner approval + verified backup, #45 before #46),
+// guest device+IP claim, #46 team invites and #47 workflow client-write
+// revoke prepared, NOT applied, pending owner approval + verified
+// backup, #45 before #46 before #47),
 // with the fresh-install bootstrap documented before fractional_credits.
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -63,6 +64,7 @@ const EXPECTED = [
   ["20261231000400", "supabase/migrations/20261231000400_workflow_persistence.sql"],
   ["20261231000500", "supabase/migrations/20261231000500_guest_device_ip_claim.sql"],
   ["20261231000600", "supabase/migrations/20261231000600_team_invites_and_linked_members.sql"],
+  ["20270101000100", "supabase/migrations/20270101000100_workflow_client_write_revoke.sql"],
 ];
 
 const BOOTSTRAP = "supabase/migrations/00000000000000_bootstrap_ledger.sql";
@@ -77,16 +79,17 @@ function documentedSequence() {
   return rows;
 }
 
-test("README documents exactly 46 numbered migrations in canonical order (44 applied, #45/#46 prepared)", () => {
+test("README documents exactly 47 numbered migrations in canonical order (44 applied, #45/#46/#47 prepared)", () => {
   const rows = documentedSequence();
-  assert.equal(rows.length, 46, `expected 46 numbered rows, found ${rows.length}`);
+  assert.equal(rows.length, 47, `expected 47 numbered rows, found ${rows.length}`);
   assert.deepEqual(rows.map(r => r.n), EXPECTED.map((_, i) => i + 1));
   assert.deepEqual(rows.map(r => [r.version, r.file]), EXPECTED);
   const versions = rows.map(r => r.version);
   assert.deepEqual(versions, [...versions].sort(), "versions must ascend");
-  assert.equal(new Set(versions).size, 46, "versions must be unique");
+  assert.equal(new Set(versions).size, 47, "versions must be unique");
   assert.match(readme, /20261231000500_guest_device_ip_claim\.sql` \| \*\*PREPARED, NOT applied/);
   assert.match(readme, /20261231000600_team_invites_and_linked_members\.sql` \| \*\*PREPARED, NOT applied/);
+  assert.match(readme, /20270101000100_workflow_client_write_revoke\.sql` \| \*\*PREPARED, NOT applied/);
 });
 
 test("every documented migration file exists on disk", () => {

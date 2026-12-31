@@ -126,7 +126,7 @@ test("A-to-Z Audit 4: Client-side correctness fixes (credits, ocr, premium, turn
   assert.ok(errIdx > 0 && okIdx > 0 && errIdx < okIdx, "toast-error must be checked before toast-success");
 
   const turnstile = read("turnstile.js");
-  assert.ok(turnstile.includes("if (!dialog.open) return fail();"));
+  assert.ok(turnstile.includes("if (!dialog.open) return fail('dialog-not-open');")); // NEW-01 r160 diagnostic code
   assert.ok(turnstile.includes("if (dialog.open) dialog.close();"));
 
   const boost = read("boost.js");
@@ -179,7 +179,7 @@ test("A-to-Z Audit 5: All indexable HTML pages carry unified WebSite JSON-LD, co
     assert.ok(foundWebSite, `${rel} missing WebSite JSON-LD node`);
     assert.ok(!/WhatsApp\/Email|or WhatsApp\./i.test(html), `${rel} has stale WhatsApp support text`);
     if (html.includes("nav-auth.min.js")) {
-      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r159-20261231"), `${rel} nav-auth version mismatch`);
+      assert.ok(html.includes("/assets/js/nav-auth.min.js?v=r160-20261231"), `${rel} nav-auth version mismatch`);
     }
   }
 });

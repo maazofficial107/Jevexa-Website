@@ -164,8 +164,74 @@ export function logTurnstileDiagnostic(stage, code) {
     } catch { /* logging must never break the check */ }
 }
 
-export function turnstileLoadError(stage = 'script-load') {
-    const err = new Error('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.');
+// NEW-01 (r160): the single-shot auth/checkout dialog must never reuse
+// guest copy ("Sign in free to continue" / "press Retry" — auth has no
+// Retry button and the user is already signing in). Callers thread a
+// context ('login' | 'signup' | 'forgot' | 'checkout'); the default is
+// derived from the action so existing guest callers are unchanged
+// (chat/content = guest copy exactly as before). Every string below is
+// an i18n dictionary key in all 7 locales.
+const TURNSTILE_CONTEXT_COPY = Object.freeze({
+    guest: Object.freeze({
+        initial: 'Complete the check to continue.',
+        reloading: 'The security check hit a problem and is reloading. Your request is kept. Sign in free to continue if it keeps failing.',
+        terminal: 'Security check failed or expired. Please try again.',
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.'
+    }),
+    login: Object.freeze({
+        initial: 'Complete the security check below to log in. Your details are kept.',
+        reloading: 'The security check hit a problem and is reloading. Your details are kept — please wait, or cancel and press Login again.',
+        terminal: 'Security check failed or expired. Your details are kept — press Login again to retry.',
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Login again.'
+    }),
+    signup: Object.freeze({
+        initial: 'Complete the security check below to create your account. Your details are kept.',
+        reloading: 'The security check hit a problem and is reloading. Your details are kept — please wait, or cancel and press Create Account again.',
+        terminal: 'Security check failed or expired. Your details are kept — press Create Account again to retry.',
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Create Account again.'
+    }),
+    forgot: Object.freeze({
+        initial: 'Complete the security check below to send your reset link. Your details are kept.',
+        reloading: 'The security check hit a problem and is reloading. Your details are kept — please wait, or cancel and press Send Reset Link again.',
+        terminal: 'Security check failed or expired. Your details are kept — press Send Reset Link again to retry.',
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Send Reset Link again.'
+    }),
+    checkout: Object.freeze({
+        initial: 'Complete the security check below to continue to checkout. Your details are kept.',
+        reloading: 'The security check hit a problem and is reloading. Your details are kept — please wait, or cancel and continue to checkout again.',
+        terminal: 'Security check failed or expired. Your details are kept — continue to checkout again to retry.',
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then continue to checkout again.'
+    }),
+    auth: Object.freeze({
+        initial: 'Complete the security check below to continue. Your details are kept.',
+        reloading: 'The security check hit a problem and is reloading. Your details are kept — please wait, or cancel and try again.',
+        terminal: 'Security check failed or expired. Your details are kept — please try again.',
+        loadFailed: 'Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then try again.'
+    })
+});
+function resolveTurnstileContext(action, context) {
+    if (typeof context === 'string'
+        && Object.prototype.hasOwnProperty.call(TURNSTILE_CONTEXT_COPY, context)) {
+        return context;
+    }
+    return (action === 'chat' || action === 'content') ? 'guest' : 'auth';
+}
+// Cancellation is a first-class outcome, not an error: every cancel
+// path (dialog Cancel/Escape, abort signal, recovery dialog) rejects
+// with this code so callers can show neutral inline info, never a red
+// error toast. The message stays the long-standing dictionary string.
+function turnstileCancelledError() {
+    const err = new Error('Security check cancelled.');
+    err.code = 'turnstile_cancelled';
+    return err;
+}
+
+export function turnstileLoadError(stage = 'script-load', context) {
+    // No context = the long-standing guest wording (press Retry);
+    // auth/checkout callers pass their context for resubmit wording.
+    const copy = TURNSTILE_CONTEXT_COPY[context === undefined
+        ? 'guest' : resolveTurnstileContext('auth', context)];
+    const err = new Error(copy.loadFailed);
     err.code = stage === 'module-load' ? 'turnstile_module_load' : 'turnstile_script_load';
     err.turnstileStage = stage;
     return err;
@@ -543,7 +609,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         const cancel = () => {
             state.needsReset = true;
             resetWidgetQuietly();
-            settle(reject, new Error('Security check cancelled.'));
+            settle(reject, turnstileCancelledError());
         };
 
         const onToken = token => {
@@ -740,7 +806,8 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
     });
 }
 
-async function requestSingleShotToken(api, siteKey, action, signal) {
+async function requestSingleShotToken(api, siteKey, action, signal, context) {
+    const copy = TURNSTILE_CONTEXT_COPY[resolveTurnstileContext(action, context)];
     const dialog = document.createElement('dialog');
     dialog.id = 'securityCheckDialog';
     dialog.setAttribute('aria-labelledby', 'securityCheckTitle');
@@ -748,6 +815,8 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
         '<p role="status">Complete the check to continue.</p><div class="security-widget"></div>' +
         '<button type="button" class="btn btn-outline">Cancel</button>';
     const mount = dialog.querySelector('.security-widget');
+    const status = dialog.querySelector('p[role="status"]');
+    if (status) status.textContent = copy.initial;
     const previousFocus = document.activeElement;
     document.body.appendChild(dialog);
     let widgetId;
@@ -758,12 +827,23 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
         dialog.showModal();
         return await new Promise((resolve, reject) => {
             let settled = false;
+            // NEW-01: one bounded in-dialog recreation budget (2) shared
+            // by blank-widget, widget error/expired/timeout and invalid
+            // token, all inside the 120s overall bound below. The old
+            // flow terminal-failed on the first widget error/expired,
+            // defeating refresh-expired auto and dead-ending auth.
+            let recreations = 0;
+            let renderGeneration = 0;
             const fail = (code) => {
                 if (settled) return true;
                 settled = true;
                 clearPrewarmToken();
                 logTurnstileDiagnostic('widget-error', String(code ?? 'single-shot').slice(0, 32));
-                reject(new Error('Security check failed or expired. Please try again.'));
+                const err = new Error(copy.terminal);
+                err.code = 'turnstile_widget_error';
+                err.turnstileStage = 'widget';
+                if (code != null) err.turnstileErrorCode = String(code).slice(0, 32);
+                reject(err);
                 return true;
             };
             const succeed = (token) => {
@@ -771,16 +851,19 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
                 settled = true;
                 resolve(token);
             };
-            cancel = () => { if (!settled) { settled = true; reject(new Error('Security check cancelled.')); } };
+            cancel = () => { if (!settled) { settled = true; reject(turnstileCancelledError()); } };
             signal?.addEventListener('abort', cancel, { once: true });
             dialog.addEventListener('cancel', cancel, { once: true });
             dialog.addEventListener('keydown', event => event.stopPropagation());
             dialog.querySelector('button').addEventListener('click', cancel, { once: true });
             if (signal?.aborted) return cancel();
-            timer = setTimeout(fail, 120000);
-            if (!dialog.open) return fail();
-            let blankRecreations = 0;
+            // 120s overall bound for the whole dialog, recreations
+            // included — expiry is terminal, never another recreation.
+            timer = setTimeout(() => fail('single-shot-timeout'), 120000);
+            if (!dialog.open) return fail('dialog-not-open');
             const renderOnce = () => {
+                const generation = ++renderGeneration;
+                const live = () => generation === renderGeneration && !settled;
                 widgetId = api.render(mount, {
                     sitekey: siteKey,
                     action,
@@ -788,31 +871,49 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
                     theme: appWidgetTheme(),
                     retry: 'auto',
                     'refresh-expired': 'auto',
+                    'refresh-timeout': 'auto',
                     'response-field': false,
-                    callback: token => typeof token === 'string' && token.trim() && token.length <= 2048 ? succeed(token) : fail(),
-                    'error-callback': fail,
-                    'expired-callback': fail,
-                    'timeout-callback': fail,
-                    'unsupported-callback': fail
+                    callback: token => {
+                        if (!live()) return;
+                        if (typeof token === 'string' && token.trim() && token.length <= 2048) {
+                            succeed(token);
+                        } else {
+                            logTurnstileDiagnostic('token', 'invalid-token-callback');
+                            recreate('invalid-token');
+                        }
+                    },
+                    'error-callback': code => { if (live()) recreate(code ?? 'widget-error'); },
+                    'expired-callback': () => { if (live()) recreate('expired'); },
+                    'timeout-callback': () => { if (live()) recreate('timeout'); },
+                    // Unsupported browser: recreating cannot help.
+                    'unsupported-callback': () => { if (live()) fail('unsupported'); }
                 });
+                if (widgetId == null) throw new Error('render-null');
                 // r150 blank-widget recovery: destroy + freshly re-create
-                // once if no iframe paints; then honest failure, never a
-                // blank dialog until the 120s timer.
+                // if no iframe paints; bounded by the same budget, then
+                // honest terminal failure — never a blank dialog sitting
+                // until the 120s timer.
                 clearTimeout(blankTimer);
                 blankTimer = setTimeout(() => {
-                    if (settled || turnstileWidgetPainted(mount)) return;
+                    if (!live() || turnstileWidgetPainted(mount)) return;
                     logTurnstileDiagnostic('render', 'blank-widget-recreate');
-                    if (blankRecreations >= 1) return fail('blank-widget');
-                    blankRecreations += 1;
-                    const status = dialog.querySelector('p[role="status"]');
-                    if (status) status.textContent = 'The security check hit a problem and is reloading. Your request is kept. Sign in free to continue if it keeps failing.';
-                    try { if (widgetId != null) api.remove?.(widgetId); } catch { /* Ignore broken widget cleanup. */ }
-                    widgetId = null;
-                    mount.replaceChildren();
-                    try { renderOnce(); } catch { fail('blank-widget'); }
+                    recreate('blank-widget');
                 }, TURNSTILE_BLANK_WIDGET_MS);
             };
-            renderOnce();
+            const recreate = (code) => {
+                if (settled) return true;
+                clearPrewarmToken();
+                logTurnstileDiagnostic('widget-error', String(code ?? 'single-shot').slice(0, 32));
+                if (recreations >= 2) return fail(code);
+                recreations += 1;
+                if (status) status.textContent = copy.reloading;
+                try { if (widgetId != null) api.remove?.(widgetId); } catch { /* Ignore broken widget cleanup. */ }
+                widgetId = null;
+                mount.replaceChildren();
+                try { renderOnce(); } catch { return recreate('render-threw'); }
+                return true;
+            };
+            try { renderOnce(); } catch { recreate('render-threw'); }
         });
     } finally {
         clearTimeout(timer);
@@ -905,7 +1006,7 @@ async function requestVisibleRecoveryToken(action, signal, siteKey) {
     let rejectCancel;
     const cancelPromise = new Promise((_, reject) => { rejectCancel = reject; });
     const callbacks = {
-        cancel: () => rejectCancel(new Error('Security check cancelled.'))
+        cancel: () => rejectCancel(turnstileCancelledError())
     };
     const onAbort = () => callbacks.cancel();
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -914,7 +1015,7 @@ async function requestVisibleRecoveryToken(action, signal, siteKey) {
     logTurnstileDiagnostic('visible-recovery', 'dialog-shown');
     try {
         for (let cycle = 0; cycle < 2; cycle++) {
-            if (signal?.aborted) throw new Error('Security check cancelled.');
+            if (signal?.aborted) throw turnstileCancelledError();
             // Fresh load attempts inside the visible dialog. Cycle 2
             // reloads the script even if an api object exists (render
             // failure recovery), always with distinct retry URLs.
@@ -922,7 +1023,7 @@ async function requestVisibleRecoveryToken(action, signal, siteKey) {
                 loadTurnstile({ force: true, reload: cycle > 0 }),
                 cancelPromise
             ]);
-            if (signal?.aborted) throw new Error('Security check cancelled.');
+            if (signal?.aborted) throw turnstileCancelledError();
             // Hand the same open dialog to the persistent flow, which
             // renders the visible widget in it (startVisible).
             if (state.activeCallbacks === callbacks) state.activeCallbacks = null;
@@ -957,11 +1058,14 @@ async function requestVisibleRecoveryToken(action, signal, siteKey) {
  * or escalates) and call with the default explicit behaviour only for a
  * real send/generate, where failure may escalate to the visible check.
  * The caller's draft/request is never touched here — on failure the
- * caller keeps it and shows error + Retry.
+ * caller keeps it and shows error + Retry. Auth/checkout callers pass
+ * { context: 'login' | 'signup' | 'forgot' | 'checkout' } so dialog
+ * and failure copy names their resubmit action, never guest copy.
  * @type {Window['JEVEXA_REQUEST_TURNSTILE']}
  */
-export async function requestTurnstileToken(action, signal, { explicit = true } = {}) {
-    if (signal?.aborted) throw new Error('Security check cancelled.');
+export async function requestTurnstileToken(action, signal, { explicit = true, context } = {}) {
+    const resolvedContext = resolveTurnstileContext(action, context);
+    if (signal?.aborted) throw turnstileCancelledError();
     const config = window.JEVEXA_SUPABASE_CONFIG;
     const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
     if (enabled !== true) return undefined;
@@ -974,7 +1078,7 @@ export async function requestTurnstileToken(action, signal, { explicit = true } 
         if (cached) return cached;
         if (prewarmInFlight) {
             try { await prewarmInFlight; } catch { /* fall through */ }
-            if (signal?.aborted) throw new Error('Security check cancelled.');
+            if (signal?.aborted) throw turnstileCancelledError();
             const afterPrewarm = consumeCachedTurnstileToken(action);
             if (afterPrewarm) return afterPrewarm;
         }
@@ -997,20 +1101,22 @@ export async function requestTurnstileToken(action, signal, { explicit = true } 
                 ? await Promise.race([
                     loadTurnstile({ force: true }),
                     new Promise((_, reject) => signal.addEventListener('abort',
-                        () => reject(new Error('Security check cancelled.')), { once: true }))
+                        () => reject(turnstileCancelledError()), { once: true }))
                 ])
                 : await loadTurnstile({ force: true });
         } catch (loadError) {
-            if (signal?.aborted) throw new Error('Security check cancelled.');
+            if (signal?.aborted) throw turnstileCancelledError();
             // Script-load failure on an explicit guest send/generate:
             // visible dialog first, fresh attempts inside it — never a
             // terminal error with no dialog (round 4 root cause).
             if (action === 'chat' || action === 'content') {
                 return await requestVisibleRecoveryToken(action, signal, config.turnstileSiteKey);
             }
-            throw loadError;
+            // Auth/checkout have no Retry button: name the actual
+            // resubmit action for this context instead.
+            throw turnstileLoadError('script-load', resolvedContext);
         }
-        if (signal?.aborted) throw new Error('Security check cancelled.');
+        if (signal?.aborted) throw turnstileCancelledError();
         const usePersistentChat = (action === 'chat' || action === 'content')
             && typeof api.reset === 'function'
             && typeof api.execute === 'function';
@@ -1028,7 +1134,7 @@ export async function requestTurnstileToken(action, signal, { explicit = true } 
                 throw error;
             }
         }
-        return await requestSingleShotToken(api, config.turnstileSiteKey, action, signal);
+        return await requestSingleShotToken(api, config.turnstileSiteKey, action, signal, resolvedContext);
     } finally {
         turnstilePending = false;
     }

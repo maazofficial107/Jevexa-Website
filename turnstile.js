@@ -31,6 +31,22 @@ const TURNSTILE_INTERACTIVE_TIMEOUT_MS = 120000;
 // error + sign-in alternative. Protection is not weakened: the same
 // server-verified token is still required.
 const TURNSTILE_VISIBLE_TIMEOUT_MS = 60000;
+// r150 blank-widget recovery: api.render() can return a widget id while
+// the iframe never paints (live guest check: dialog + instruction +
+// Cancel, empty widget area for the full visible timeout). A visible
+// check that has not painted an iframe within this grace is destroyed
+// and freshly re-created (bounded by the escalation cap); if it still
+// cannot paint, the render-stage error routes into the fresh-script
+// recovery cycle — never a blank dialog sitting until timeout.
+const TURNSTILE_BLANK_WIDGET_MS = 5000;
+function turnstileWidgetPainted(mount) {
+    try {
+        if (!mount) return false;
+        // A painted managed widget always contains its iframe; an empty
+        // container div without one is exactly the blank-dialog failure.
+        return Boolean(mount.querySelector && mount.querySelector('iframe'));
+    } catch { return false; }
+}
 // r119: absolute deadline for one explicit request. Phase timers used to
 // reset each other uncapped (before-interactive replaced the 60s visible
 // watchdog with 120s; expired/timeout auto-refresh could loop), so a
@@ -53,6 +69,7 @@ export const TURNSTILE_TIMEOUTS = Object.freeze({
     passiveMs: TURNSTILE_PASSIVE_TIMEOUT_MS,
     interactiveMs: TURNSTILE_INTERACTIVE_TIMEOUT_MS,
     visibleMs: TURNSTILE_VISIBLE_TIMEOUT_MS,
+    blankWidgetMs: TURNSTILE_BLANK_WIDGET_MS,
     loadAttempts: 3,
     loadFailureCooldownMs: TURNSTILE_LOAD_FAILURE_COOLDOWN_MS
 });
@@ -358,7 +375,27 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
     let visibleRecoveryCount = 0;
     let visibleRefreshCount = 0;
     let timer;
+    let blankTimer = null;
     let deadlineTimer = null;
+    // r150: if the dialog is visible but the widget never paints an
+    // iframe, destroy + freshly re-create it (escalateToVisible removes
+    // the old widget first); exhausted recreations fail as a render
+    // error so the caller runs the fresh-script recovery cycle.
+    const scheduleBlankWatchdog = () => {
+        if (silentPrewarm) return;
+        clearTimeout(blankTimer);
+        const generation = state.renderGeneration;
+        blankTimer = setTimeout(() => {
+            if (!state.activeCallbacks || generation !== state.renderGeneration) return;
+            if (turnstileWidgetPainted(state.mount)) return;
+            logTurnstileDiagnostic('render', 'blank-widget-recreate');
+            if (state.instruction) {
+                state.instruction.textContent = 'The security check hit a problem and is reloading. Your request is kept. Sign in free to continue if it keeps failing.';
+            }
+            if (state.activeCallbacks.escalateToVisible?.()) return;
+            state.activeCallbacks.fail('Security check could not load. Allow challenges.cloudflare.com (disable ad-blocker for this site), check your connection, then press Retry.', 'blank-widget', 'render');
+        }, TURNSTILE_BLANK_WIDGET_MS);
+    };
     const deadlineAt = silentPrewarm ? 0 : Date.now() + TURNSTILE_EXPLICIT_DEADLINE_MS;
     const boundedMs = (ms) => silentPrewarm ? ms : Math.max(250, Math.min(ms, deadlineAt - Date.now()));
     const FINAL_TIMEOUT_MESSAGE = 'Security check timed out. Allow challenges.cloudflare.com (disable ad-blocker for this site) and try again.';
@@ -378,6 +415,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
         if (!state.dialog.open) {
             state.dialog.showModal();
         }
+        scheduleBlankWatchdog();
     };
 
     const hideInteractive = () => {
@@ -440,6 +478,7 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
             if (settled) return;
             settled = true;
             clearTimeout(timer);
+            clearTimeout(blankTimer);
             if (deadlineTimer !== null) { clearTimeout(deadlineTimer); deadlineTimer = null; }
             signal?.removeEventListener('abort', cancel);
             if (state.activeCallbacks === callbacks) state.activeCallbacks = null;
@@ -547,10 +586,14 @@ async function requestPersistentChatToken(api, siteKey, signal, { silentPrewarm 
                 return false;
             }
             timer = setTimeout(() => fail(FINAL_TIMEOUT_MESSAGE, 'visible-timeout', 'token'), boundedMs(TURNSTILE_VISIBLE_TIMEOUT_MS));
+            scheduleBlankWatchdog();
             return true;
         };
 
         const onWidgetError = (widgetCode) => {
+            // r150: any widget error/expiry/timeout invalidates a cached
+            // prewarm token too — a stale token is never sent or reused.
+            clearPrewarmToken();
             // Diagnostic only: error code, never a token/site key.
             logTurnstileDiagnostic('widget-error', `${String(widgetCode ?? 'unknown').slice(0, 32)} ${silentPrewarm ? '(prewarm)' : '(explicit)'}`);
             if (silentPrewarm || settled) {
@@ -678,16 +721,26 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
     document.body.appendChild(dialog);
     let widgetId;
     let timer;
+    let blankTimer;
     let cancel;
     try {
         dialog.showModal();
         return await new Promise((resolve, reject) => {
+            let settled = false;
             const fail = (code) => {
+                if (settled) return true;
+                settled = true;
+                clearPrewarmToken();
                 logTurnstileDiagnostic('widget-error', String(code ?? 'single-shot').slice(0, 32));
                 reject(new Error('Security check failed or expired. Please try again.'));
                 return true;
             };
-            cancel = () => reject(new Error('Security check cancelled.'));
+            const succeed = (token) => {
+                if (settled) return;
+                settled = true;
+                resolve(token);
+            };
+            cancel = () => { if (!settled) { settled = true; reject(new Error('Security check cancelled.')); } };
             signal?.addEventListener('abort', cancel, { once: true });
             dialog.addEventListener('cancel', cancel, { once: true });
             dialog.addEventListener('keydown', event => event.stopPropagation());
@@ -695,23 +748,44 @@ async function requestSingleShotToken(api, siteKey, action, signal) {
             if (signal?.aborted) return cancel();
             timer = setTimeout(fail, 120000);
             if (!dialog.open) return fail();
-            widgetId = api.render(mount, {
-                sitekey: siteKey,
-                action,
-                size: mount.clientWidth < 300 ? 'compact' : 'normal',
-                theme: appWidgetTheme(),
-                retry: 'auto',
-                'refresh-expired': 'auto',
-                'response-field': false,
-                callback: token => typeof token === 'string' && token.trim() && token.length <= 2048 ? resolve(token) : fail(),
-                'error-callback': fail,
-                'expired-callback': fail,
-                'timeout-callback': fail,
-                'unsupported-callback': fail
-            });
+            let blankRecreations = 0;
+            const renderOnce = () => {
+                widgetId = api.render(mount, {
+                    sitekey: siteKey,
+                    action,
+                    size: mount.clientWidth < 300 ? 'compact' : 'normal',
+                    theme: appWidgetTheme(),
+                    retry: 'auto',
+                    'refresh-expired': 'auto',
+                    'response-field': false,
+                    callback: token => typeof token === 'string' && token.trim() && token.length <= 2048 ? succeed(token) : fail(),
+                    'error-callback': fail,
+                    'expired-callback': fail,
+                    'timeout-callback': fail,
+                    'unsupported-callback': fail
+                });
+                // r150 blank-widget recovery: destroy + freshly re-create
+                // once if no iframe paints; then honest failure, never a
+                // blank dialog until the 120s timer.
+                clearTimeout(blankTimer);
+                blankTimer = setTimeout(() => {
+                    if (settled || turnstileWidgetPainted(mount)) return;
+                    logTurnstileDiagnostic('render', 'blank-widget-recreate');
+                    if (blankRecreations >= 1) return fail('blank-widget');
+                    blankRecreations += 1;
+                    const status = dialog.querySelector('p[role="status"]');
+                    if (status) status.textContent = 'The security check hit a problem and is reloading. Your request is kept. Sign in free to continue if it keeps failing.';
+                    try { if (widgetId != null) api.remove?.(widgetId); } catch { /* Ignore broken widget cleanup. */ }
+                    widgetId = null;
+                    mount.replaceChildren();
+                    try { renderOnce(); } catch { fail('blank-widget'); }
+                }, TURNSTILE_BLANK_WIDGET_MS);
+            };
+            renderOnce();
         });
     } finally {
         clearTimeout(timer);
+        clearTimeout(blankTimer);
         signal?.removeEventListener('abort', cancel);
         if (widgetId != null) {
             try { window.turnstile?.remove(widgetId); } catch { /* The dialog may already be closing. */ }
@@ -841,8 +915,17 @@ async function requestVisibleRecoveryToken(action, signal, siteKey) {
     }
 }
 
-/** @type {Window['JEVEXA_REQUEST_TURNSTILE']} */
-export async function requestTurnstileToken(action, signal) {
+/**
+ * QA-N06 contract (r150): routine sends must never show verifying text.
+ * Callers prewarm silently (prewarmChatTurnstile / { explicit: false },
+ * which only consumes a cached/prewarmed token and never opens a dialog
+ * or escalates) and call with the default explicit behaviour only for a
+ * real send/generate, where failure may escalate to the visible check.
+ * The caller's draft/request is never touched here — on failure the
+ * caller keeps it and shows error + Retry.
+ * @type {Window['JEVEXA_REQUEST_TURNSTILE']}
+ */
+export async function requestTurnstileToken(action, signal, { explicit = true } = {}) {
     if (signal?.aborted) throw new Error('Security check cancelled.');
     const config = window.JEVEXA_SUPABASE_CONFIG;
     const enabled = (action === 'chat' || action === 'content') ? config?.turnstileEnabled : config?.turnstileAuthEnabled;
@@ -859,6 +942,12 @@ export async function requestTurnstileToken(action, signal) {
             if (signal?.aborted) throw new Error('Security check cancelled.');
             const afterPrewarm = consumeCachedTurnstileToken();
             if (afterPrewarm) return afterPrewarm;
+        }
+        if (!explicit) {
+            // Silent attempt only: kick a background prewarm for the next
+            // send and report "no token yet" without any dialog/escalation.
+            void prewarmChatTurnstile();
+            return undefined;
         }
     }
     if (turnstilePending) {

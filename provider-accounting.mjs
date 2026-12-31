@@ -981,6 +981,13 @@ export function appliedCapabilities(trace, options = {}) {
       validResults: state === "grounded",
       queries,
       queryCount,
+      // r150 CB-M8: executed queries on the delivering attempt split
+      // by grounding, so the Worker can charge +2 per executed query
+      // (capped at the reserved amount) even when no usable sources
+      // came back — provider search cost was still incurred.
+      executedQueryCount: queryCount,
+      groundedQueryCount: grounded ? queryCount : 0,
+      ungroundedQueryCount: grounded ? 0 : queryCount,
       sources: deliveringEvidence?.sources ?? [],
       state
     },

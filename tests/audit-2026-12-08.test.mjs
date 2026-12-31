@@ -281,7 +281,7 @@ test("Test C: Social Media and Content Generation preserve exact facts without 3
     };
     const contRes = await worker.fetch(new Request("https://jevexaai.com/api/guest/content", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.204", "cf-turnstile-response": "token" },
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.204", "cf-turnstile-response": "token-content" },
       body: JSON.stringify({
         topic: "small bakery in Lahore launching fresh sourdough on Fridays for office workers",
         type: "social",

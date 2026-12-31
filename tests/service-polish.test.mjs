@@ -44,8 +44,10 @@ test("Copy & UI Context Cleanup across index.html", async () => {
     assert.doesNotMatch(html, /<span>Verification pending<\/span>/i);
     assert.doesNotMatch(html, /Requires configured provider access/i);
 
-    // OCR preview defaults match Apex Cloud Computing Inc. (Sample Preset) ($757.75)
-    assert.match(html, /<h3 id="ocrVendorName"[^>]*>Apex Cloud Computing Inc\. \(Sample Preset\)<\/h3>/);
+    // OCR preview defaults match the loaded sample (Demo Cloud, $757.75).
+    // r150: pre-JS placeholder previously disagreed with the loaded sample
+    // (Apex/INV-2026-0842 vs Demo Cloud/INV-2026-8842) — audit finding M-5.
+    assert.match(html, /<h3 id="ocrVendorName"[^>]*>Demo Cloud Computing Inc\. \(Sample\)<\/h3>/);
     assert.match(html, /<strong id="ocrTotal">\$757\.75<\/strong>/);
 
     // Restored Email & Outreach AI workspace with compliance safeguard
@@ -71,7 +73,10 @@ test("Service 03: Document OCR binary upload, multi-currency symbols, and Gemini
     assert.match(ocrJs, /function getCurrencySymbol\(/);
     assert.match(ocrJs, /PKR/);
     assert.match(ocrJs, /CA\$/);
-    assert.match(ocrJs, /if\s*\(!text && state\.uploadedFileData\)/);
+    // r150: guest file-only path is now the explicit useFile/sign-in branch
+    // (attach-only upload, no auto-extraction) instead of the old shape.
+    assert.match(ocrJs, /const useFile = hasBinary && state\.inputSource !== 'text';/);
+    assert.match(ocrJs, /Sign in to run Vision AI extraction/);
 
     // Worker Gemini Vision inlineData wiring & payload validation
     assert.match(workerJs, /inlineData:\s*parsed\.inlineFilePart/);
@@ -94,12 +99,15 @@ test("Service 04: Social Assistant Threads/Facebook support and calendar empty-p
     const socialJs = await readAsset("social.js");
     const workerJs = await readAsset("worker.js");
 
-    assert.match(socialJs, /normPlatform === 'threads'/);
-    assert.match(socialJs, /normPlatform === 'facebook'/);
+    // r150: platform copy branches live in shared social-copy.mjs;
+    // worker and client both consume it via canonicalSocialPlatform.
+    const socialCopy = await readAsset("social-copy.mjs");
+    assert.match(socialCopy, /normPlatform === 'threads'/);
+    assert.match(socialCopy, /normPlatform === 'facebook'/);
+    assert.match(socialJs, /canonicalSocialPlatform/);
     assert.match(socialJs, /const content = postBodyEl \? postBodyEl\.value\.trim\(\) : '';/);
-
-    assert.match(workerJs, /normPlatform === "threads"/);
-    assert.match(workerJs, /normPlatform === "facebook"/);
+    assert.match(workerJs, /canonicalSocialPlatform/);
+    assert.match(workerJs, /buildLocalSocialDraft/);
 });
 
 test("Service 05, 06, 07, 08: Fetch lock reset, Team PATCH/DELETE validation, Workflow logout key, Data row/export guards", async () => {

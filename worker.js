@@ -1,4 +1,8 @@
-import { cleanSocialPost, extractSocialCues } from "./social-copy.mjs";
+import {
+  cleanSocialPost, extractSocialCues, buildLocalSocialDraft,
+  canonicalSocialPlatform, socialPlatformLimit, socialHashtagCap,
+  SOCIAL_TONES, SOCIAL_GOALS, SOCIAL_CTA_MAX
+} from "./social-copy.mjs";
 import { FOUNDER_IMAGES } from "./founder-images.mjs";
 import { PLANS_TRUTH } from "./studio-truth.mjs";
 import { calculateUsageCredits, rates, addOns, estimateTokens, generationRange, isKnownTier } from "./credit-policy.mjs";
@@ -27,10 +31,7 @@ import {
   parseRetryAfterMs, retryBackoffMs, createCascadeDeadline,
   classifyProviderFailure, parseProviderStreamError, deltaContentText,
   creditReconciliationState, MAX_RETRY_WAIT_MS,
-  CHAT_CASCADE_DEADLINE_MS, GUEST_CASCADE_DEADLINE_MS, TOOL_CASCADE_DEADLINE_MS,
-  SERVER_DEADLINES_MS, SEARCH_WORST_CASE_QUERIES, searchReservePlan,
-  capExecutedSearchQueries, partialSettlementPlan, detectImageMimeType,
-  GUEST_DEVICE_COOKIE, parseGuestDeviceCookie
+  CHAT_CASCADE_DEADLINE_MS, GUEST_CASCADE_DEADLINE_MS, TOOL_CASCADE_DEADLINE_MS
 } from "./worker-reliability.mjs";
 
 // Per-isolate reliability state. Telemetry sequencing makes log loss
@@ -1973,19 +1974,10 @@ async function allowChatBurstRequest(env, request, userId) {
 }
 
 // Production needs an independent opt-in. Copying staging settings is insufficient.
-// CB-M6 (r150): once eligible (staging, or production with the explicit
-// production opt-in), a MISSING or typo'd TURNSTILE_ENABLED means
-// ENABLED — config drift must fail closed like the guest path, never
-// silently disable signed-in bot checks. The only disable is the
-// explicit documented kill switch TURNSTILE_ENABLED="false". The
-// auth action flag keeps its explicit opt-in semantics. Not eligible
-// at all (no production opt-in)
-// stays disabled so local/dev environments are not bricked; guest
-// surfaces still fail closed on skipped verification.
 function turnstileFlags(env) {
   const eligible = env?.JEVEXA_ENVIRONMENT === "staging" ||
     (env?.JEVEXA_ENVIRONMENT === "production" && env.TURNSTILE_PRODUCTION_ENABLED === "true");
-  const turnstileEnabled = eligible && env.TURNSTILE_ENABLED !== "false";
+  const turnstileEnabled = eligible && env.TURNSTILE_ENABLED === "true";
   const turnstileAuthEnabled = eligible && env.TURNSTILE_AUTH_ENABLED === "true";
   return {
     turnstileEnabled,
@@ -2040,22 +2032,15 @@ async function verifyTurnstileGraceful(request, env, token = "", action = "chat"
     // Apex and www are the same site (www canonical-redirects to apex); a
     // token solved on either hostname must verify on the other.
     const hostVariants = new Set([expectedHost, expectedHost.replace(/^www\./, ""), `www.${expectedHost.replace(/^www\./, "")}`]);
-    // r150: bind the token to its exact action — a token solved for
-    // chat must not serve content (or auth/support) and vice versa.
-    // Turnstile tokens are single-use and short-lived: Cloudflare
-    // siteverify enforces single-use (timeout-or-duplicate); we also
-    // reject a stale challenge_ts (>5 min, the token lifetime) or a
-    // future-dated one when Cloudflare reports it.
-    const allowedAction = result.action === action;
-    const challengeTs = Date.parse(result.challenge_ts || "");
-    const freshChallenge = !Number.isFinite(challengeTs)
-      || (Date.now() - challengeTs <= 5 * 60_000 && challengeTs - Date.now() <= 60_000);
-    if (!hostVariants.has(actualHost) || !allowedAction || !freshChallenge) {
+    const guestToolActions = new Set(["chat", "content"]);
+    const allowedAction = guestToolActions.has(action)
+      ? guestToolActions.has(result.action)
+      : result.action === action;
+    if (!hostVariants.has(actualHost) || !allowedAction) {
       logTurnstileFailure(action, [
         "invalid-context",
         hostVariants.has(actualHost) ? "hostname-ok" : "hostname-mismatch",
-        allowedAction ? "action-ok" : "action-mismatch",
-        freshChallenge ? "fresh-ok" : "stale-challenge"
+        allowedAction ? "action-ok" : "action-mismatch"
       ]);
       return { ok: false, codes: ["invalid-context"] };
     }
@@ -2083,10 +2068,13 @@ function reserveTokenHold(estimatedTokens, { webSearch = false } = {}) {
   const grounding = webSearch ? SEARCH_RESERVE_QUERIES * SEARCH_GROUNDING_TOKENS_PER_QUERY : 0;
   return Math.min(200000, Math.ceil((base + grounding) * RESERVE_SAFETY_FACTOR));
 }
-// H2 (r150): ALL reserved search queries are held via p_search_count
-// (worst case capped by quota headroom), which drives both the daily
-// quota check and the +2/query credit hold inside the reserve RPC.
-// Settlement caps executed queries to this reserved amount.
+// Extra hold credits for the additional reserved search queries beyond the
+// first (the first is held via p_search_count, which also drives the daily
+// search quota — extra queries are held as credits only so quota counting
+// stays per-request; settle still charges per completed query).
+function searchReserveExtraCredits(webSearch) {
+  return webSearch ? (SEARCH_RESERVE_QUERIES - 1) * addOns.search : 0;
+}
 
 /**
  * Reserve-fallback stranded-hold recovery (F10). When the primary
@@ -2287,20 +2275,15 @@ function searchQuotaError(requestId, released) {
   }, 429);
 }
 
-async function settleServiceCredits({ cfg, user, requestId, usage, signal, metadata = {}, allowSettleWhenAborted = false }) {
-  // r150 H1: when streamed tokens were already delivered, a client
-  // disconnect during settlement must not release the hold free —
-  // the caller sets allowSettleWhenAborted and settlement proceeds
-  // (atomic + idempotent by request id). Non-streamed output is
-  // withheld until settlement, so abort there still releases.
-  if ((signal?.aborted && !allowSettleWhenAborted) || !usage.credits) {
+async function settleServiceCredits({ cfg, user, requestId, usage, signal, metadata = {} }) {
+  if (signal?.aborted || !usage.credits) {
     const released = await releaseChatReservation(cfg, user.id, requestId, true);
     if (!released) return { errorResponse: json({ error: "Reservation release pending.", requestId }, 503) };
-    if (signal?.aborted && !allowSettleWhenAborted) return { errorResponse: json({ error: "Request canceled.", requestId }, 499) };
+    if (signal?.aborted) return { errorResponse: json({ error: "Request canceled.", requestId }, 499) };
     return { chargedCredits: 0, remainingCredits: released.balance };
   }
   const payload = {
-    p_user_id: user.id, p_request_id: requestId, p_usage_tokens: usage.settleTokens ?? usage.totalTokens,
+    p_user_id: user.id, p_request_id: requestId, p_usage_tokens: usage.totalTokens,
     p_metadata: { ...metadata, charged_credits: usage.credits, model_multiplier: usage.modelMultiplier,
       attachment_surcharge: usage.attachmentSurcharge, extra_surcharge: usage.extraSurcharge,
       config_version: CONFIG_VERSION, thinking_tokens: usage.thinkingTokens,
@@ -4746,16 +4729,9 @@ async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
     const trimmed = rawCandidate.trim();
     const dataMatch = trimmed.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
     if (dataMatch) {
+      const mimeType = normalizeImageMimeType(dataMatch[1]);
       const cleanB64 = dataMatch[2].replace(/\s+/g, "");
       if (cleanB64.length >= 16) {
-        // Magic-byte validation: declared mime is provider-controlled.
-        let headBytes;
-        try {
-          const head = atob(cleanB64.slice(0, 24));
-          headBytes = Uint8Array.from(head, ch => ch.charCodeAt(0));
-        } catch { return null; }
-        const mimeType = detectImageMimeType(headBytes);
-        if (!mimeType) return null;
         return { mimeType, base64: cleanB64, dataUrl: `data:${mimeType};base64,${cleanB64}` };
       }
     }
@@ -4768,6 +4744,7 @@ async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
         if (!res.ok) return null;
         const declaredLen = Number(res.headers.get("Content-Length") || 0);
         if (Number.isFinite(declaredLen) && declaredLen > maxBytes) return null;
+        const mimeType = normalizeImageMimeType(res.headers.get("Content-Type") || "image/png");
         let bytes;
         if (res.body && typeof res.body.getReader === "function") {
           const reader = res.body.getReader();
@@ -4800,11 +4777,6 @@ async function normalizeGeneratedImageCandidate(rawCandidate, signal = null) {
           if (!buf || buf.byteLength === 0 || buf.byteLength > maxBytes) return null;
           bytes = new Uint8Array(buf);
         }
-        // Magic-byte validation: a provider URL serving HTML/other
-        // bytes with an image Content-Type is rejected; the real
-        // signature decides the mime type.
-        const mimeType = detectImageMimeType(bytes);
-        if (!mimeType) return null;
         let bin = "";
         const chunkSize = 0x8000;
         for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -5506,13 +5478,16 @@ STRICT ZERO-FABRICATION RULES:
 - Extract ONLY data directly present in the provided document/image/text.
 - Missing string fields MUST be "Not found" (never guess vendor, invoice number, dates, due date, terms, or payment status).
 - Missing numeric amounts (subtotal, tax_amount, tax_rate, discount, total_amount) MUST be null (NEVER invent, estimate, or back-calculate subtotal or tax from the total; if tax or subtotal is not explicitly shown in the document, set it to null).
-- NEVER invent extra line items, match %, or payment terms.
+- NEVER invent extra line items, match %, or payment terms. Missing quantity/unit_price/total in a line item MUST be null (never invent quantity 1).
+- Discount, shipping/delivery, amount paid and balance due are summary fields, NEVER line items.
+- Documents may be in English, Roman Urdu, Urdu, Arabic or other languages/scripts: extract values as shown, convert Arabic-Indic/Urdu digits to Western digits in numeric fields, and keep raw_text in the original script.
 - Do NOT mutate extracted line items or totals to force agreement: if line items and stated total disagree, report the exact extracted numbers and set "arithmetic_status": "mismatch" and "arithmetic_warning": "Totals do not match — please verify".
 - List any uncertain or low-confidence fields in "low_confidence_fields".
 Return STRICTLY a valid, raw JSON object (without markdown code blocks, backticks, or extra commentary).
 JSON Schema:
 {
   "vendor_name": "string (exact vendor/company if present, else Not found)",
+  "customer_name": "string (exact customer/client/billed-to if present, else Not found)",
   "document_type": "Invoice" | "Receipt" | "Contract" | "Expense",
   "invoice_number": "string (if present, else Not found)",
   "date": "YYYY-MM-DD or exact date string, else Not found",
@@ -5521,6 +5496,10 @@ JSON Schema:
   "subtotal": null,
   "tax_rate": null,
   "tax_amount": null,
+  "discount": null,
+  "shipping": null,
+  "amount_paid": null,
+  "balance_due": null,
   "total_amount": null,
   "payment_status": "Paid" | "Pending" | "Due" | "Draft" | "Not found",
   "extraction_source": "Cloud Vision / AI Extractor",
@@ -5529,12 +5508,13 @@ JSON Schema:
   "low_confidence_fields": [],
   "line_items": [
     {
-      "description": "Item description",
-      "quantity": 1,
-      "unit_price": 0.00,
-      "total": 0.00
+      "description": "Item description (null if not readable)",
+      "quantity": null,
+      "unit_price": null,
+      "total": null
     }
   ],
+  "raw_text": "string (the complete document text exactly as read, preserving line breaks and original script/language; empty string only if no text is readable)",
   "notes": "string"
 }`;
 
@@ -5546,6 +5526,8 @@ STRICT RULES:
 - Never copy or echo raw prompt instructions (such as "Write a post", "preserve exact price", "keep details exact", "output format", or formatting directives) into the caption or hooks.
 - Hashtags MUST be relevant topic/industry tags (never meta-instruction words like #Price, #Preserve, #Prompt, #Write, or #Caption).
 - Use general local audience time windows (never invent fixed EST/timezone claims unless specified by the user).
+- Respect the platform character limit and hashtag maximum given in the request, counting post_body plus hashtags together. Canonical limits: LinkedIn 3000, X 280, Instagram 2200, Facebook 63206, Threads 500. Hashtag caps: LinkedIn 5, X 3, Instagram 30, Facebook 10, Threads 5.
+- If CTA is "none", do not add any closing line or question.
 Return STRICTLY a valid, raw JSON object (without markdown code blocks, backticks, or commentary).
 JSON Schema:
 {
@@ -5673,13 +5655,17 @@ function parseOcrPayload(body) {
   const fileData = typeof body?.fileData === "string" ? body.fileData.trim() : "";
   const fileId = typeof body?.fileId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(body.fileId.trim()) ? body.fileId.trim() : "";
   const fileName = typeof body?.fileName === "string" ? body.fileName.trim().slice(0, 200) : "document.pdf";
-  const documentType = typeof body?.documentType === "string" ? body.documentType.trim() : "auto";
+  const documentTypeRaw = typeof body?.documentType === "string" ? body.documentType.trim().toLowerCase() : "auto";
+  const documentType = ["auto", "invoice", "receipt", "contract", "expense"].includes(documentTypeRaw) ? documentTypeRaw : "auto";
   const currencyRaw = typeof body?.currency === "string" ? body.currency.trim().toUpperCase() : "USD";
   const currency = ["USD", "EUR", "GBP", "AED", "PKR", "AUD", "CAD"].includes(currencyRaw) ? currencyRaw : "USD";
   const fileSizeBytes = Math.max(Number(body?.fileSizeBytes) || 0, fileData ? base64ByteLength(fileData.split(",")[1] || "") : new TextEncoder().encode(documentText).length);
 
   if (!documentText && !fileData && !fileId) {
     return { error: "Document text or uploaded file content is required." };
+  }
+  if (documentText.length > 50000) {
+    return { error: "Document text exceeds the 50,000 character limit. Shorten it before extracting; nothing was cut automatically.", code: "text_too_long" };
   }
 
   const fileDataMatch = fileData
@@ -5694,15 +5680,21 @@ function parseOcrPayload(body) {
         data: fileDataMatch[2].replace(/\s+/g, "")
       }
     : null;
-  if (fileData && !inlineFilePart && !documentText) {
-    return { error: "Unsupported or invalid file format. Upload a valid PDF, PNG, JPG, WebP, or GIF file, or paste document text." };
+  // An invalid/unsupported file is rejected even when text is present:
+  // silently ignoring it would make the user believe the file was OCR'd.
+  if (fileData && !inlineFilePart) {
+    return { error: "Unsupported or invalid file format. Upload a valid PDF, PNG, JPG, WebP, or GIF file, or remove the file and paste document text.", code: "invalid_file" };
   }
 
-  const estimatedTokens = Math.max(4800, estimateTokens(documentText.slice(0, 50000))) + 1800;
+  // Reserve hold sized to a realistic extraction (prompt + file tokens +
+  // structured output incl. raw_text) instead of the old 6,600-token
+  // minimum that blocked low-balance users on tiny documents. Settlement
+  // still charges measured usage and is never capped to the hold.
+  const estimatedTokens = (inlineFilePart ? 2200 : estimateTokens(documentText)) + 1600;
 
   return {
     requestId: body.requestId,
-    documentText: documentText.slice(0, 50000),
+    documentText,
     fileData: inlineFilePart ? fileData : "",
     fileId,
     inlineFilePart,
@@ -5710,7 +5702,7 @@ function parseOcrPayload(body) {
     documentType,
     currency,
     fileSizeBytes,
-    maxTokens: 1800,
+    maxTokens: 2600,
     estimatedTokens
   };
 }
@@ -5723,10 +5715,18 @@ function parseSocialPayload(body) {
   if (!topic || topic.length > 2000 || !extractSocialCues(topic).clean) {
     return { error: "Topic/message must be between 1 and 2,000 characters." };
   }
-  const platform = typeof body?.platform === "string" ? body.platform.trim().toLowerCase() : "linkedin";
-  const tone = typeof body?.tone === "string" ? body.tone.trim() : "professional";
-  const goal = typeof body?.goal === "string" ? body.goal.trim() : "engagement";
-  const cta = typeof body?.cta === "string" ? body.cta.trim().slice(0, 300) : "";
+  // Allowlists (r150): only known platform/tone/goal values ever reach the
+  // prompt — unknown values normalize to defaults instead of being
+  // interpolated raw (prompt-injection surface closed, API stays compatible).
+  const platform = canonicalSocialPlatform(body?.platform);
+  const rawTone = typeof body?.tone === "string" ? body.tone.trim().toLowerCase() : "";
+  const tone = SOCIAL_TONES.includes(rawTone) ? rawTone : "professional";
+  const rawGoal = typeof body?.goal === "string" ? body.goal.trim().toLowerCase() : "";
+  const goal = SOCIAL_GOALS.includes(rawGoal) ? rawGoal : "engagement";
+  const cta = typeof body?.cta === "string" ? body.cta.trim() : "";
+  if (cta.length > SOCIAL_CTA_MAX) {
+    return { error: `Closing question/note must be ${SOCIAL_CTA_MAX} characters or fewer.` };
+  }
 
   const estimatedTokens = estimateTokens(topic, cta) + 1600;
 
@@ -6025,16 +6025,6 @@ async function handleCreditQuote(request, env) {
   if (!thinkingLevelIsAllowed(parsed.thinkingLevel, accountTier, userPlan)) {
     return thinkingTierError(parsed.thinkingLevel, accountTier);
   }
-  // r150: never quote a search surcharge to plans without web search
-  // (Free/Lite caps are 0) — execution would 403, so the quote must too.
-  if (parsed.webSearch && !(TIER_PLAN_LIMITS[userPlan]?.webSearchDailyLimit > 0)) {
-    return json({
-      error: "Real-Time Web Search Grounding requires Pro (15 searches/day), Max (50/day), or Ultra (150/day), +2 credits per search query (a reply may run several). Upgrade to unlock web search.",
-      code: "web_search_tier_required",
-      dailyLimit: 0,
-      dailyUsed: 0
-    }, 403);
-  }
 
   // C-01 (r120): quote the same content execution would inject —
   // plan-clamped, budget-trimmed memories + customSettings text.
@@ -6238,15 +6228,7 @@ async function handleChat(request, env, ctx) {
       return json({ error: safetyCheck.message, code: "safety_blocked" }, 400);
     }
   }
-  // Idempotency precedence (r150, mirrors Content Generation): the
-  // Idempotency-Key header and body requestId must agree when both
-  // are present — a mismatch is rejected, never silently overridden,
-  // so a retry can never settle/release a different reservation.
-  const idempotencyKey = request.headers.get("Idempotency-Key");
-  if (idempotencyKey && body.requestId && idempotencyKey !== body.requestId) {
-    return json({ error: "The request ID does not match the idempotency key." }, 400);
-  }
-  const requestId = idempotencyKey || body.requestId;
+  const requestId = request.headers.get("Idempotency-Key") || body.requestId;
   if (typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId)) {
     return json({ error: "A valid request ID is required. Please retry the message." }, 400);
   }
@@ -6440,10 +6422,6 @@ async function handleChat(request, env, ctx) {
     }
   }
 
-  // H2 (r150): reserve worst-case search queries capped by the
-  // remaining daily quota headroom BEFORE inference, so settlement
-  // can never reject a delivered reply into a free answer.
-  let searchReserve = { allowed: false, headroom: 0, reservedQueries: 0 };
   if (parsed.webSearch) {
     const searchQuota = await enforceWebSearchQuota(cfg, user.id, activePlanKey);
     if (!searchQuota.allowed) {
@@ -6454,11 +6432,6 @@ async function handleChat(request, env, ctx) {
         dailyUsed: searchQuota.usedToday
       }, searchQuota.status || 403);
     }
-    searchReserve = searchReservePlan({
-      dailyLimit: searchQuota.dailyLimit,
-      usedToday: searchQuota.usedToday,
-      worstCaseQueries: SEARCH_WORST_CASE_QUERIES
-    });
   }
 
 
@@ -6674,7 +6647,7 @@ async function handleChat(request, env, ctx) {
     ),
     { webSearch: parsed.webSearch === true }
   );
-  const reservedSearchCount = parsed.webSearch ? searchReserve.reservedQueries : 0;
+  const reservedSearchCount = parsed.webSearch ? 1 : 0;
   const imageReserveTokenComponent = imageRequest
     ? Math.floor((Math.round(rates[parsed.tier] * 10) + 50) / 100) / 100
     : 0;
@@ -6682,7 +6655,7 @@ async function handleChat(request, env, ctx) {
     ? imageRequest.credits - imageReserveTokenComponent
     : (Array.isArray(parsed.attachments)
       ? parsed.attachments.reduce((sum, f) => sum + (CHAT_IMAGE_TYPES.has(f?.type) ? addOns.image : addOns.document), 0)
-      : 0); // search queries are held via p_search_count (H2), not extra credits
+      : 0) + searchReserveExtraCredits(parsed.webSearch === true);
   const reserveEstimatedTokens = imageRequest ? 1 : estimatedChatTokens;
   try {
     if (fastReservePromise) {
@@ -7031,10 +7004,10 @@ async function handleChat(request, env, ctx) {
       partialTokenEvents += 1;
     }
   };
-  // Partial accounting record. r150: disconnect after delivered
-  // tokens partial-settles delivered output only; provider failure
-  // or nothing delivered charges 0 with a full release.
-  const buildPartialAccounting = (outcome, chargedCredits = 0) => {
+  // Metadata-only partial accounting. Charged amount behaviour is
+  // unchanged (full release, 0 charged); estimatedPartialCredits is
+  // recorded for an owner billing decision, never deducted here.
+  const buildPartialAccounting = (outcome) => {
     if (partialEmittedChars <= 0 && partialTokenEvents <= 0) return null;
     let estimatedPartialCredits = null;
     try {
@@ -7060,13 +7033,11 @@ async function handleChat(request, env, ctx) {
       tokenEvents: partialTokenEvents,
       estimatedPartialCredits,
       providerCostUsd,
-      outcome,
-      chargedCredits,
-      reservationReleased: chargedCredits <= 0
+      outcome
     });
   };
-  const logPartialAccounting = (outcome, chargedCredits = 0) => {
-    const accounting = buildPartialAccounting(outcome, chargedCredits);
+  const logPartialAccounting = (outcome) => {
+    const accounting = buildPartialAccounting(outcome);
     if (!accounting) return null;
     try {
       console.log(JSON.stringify({
@@ -7082,76 +7053,6 @@ async function handleChat(request, env, ctx) {
       }));
     } catch { telemetrySequencer.recordDropped("partial_generation"); }
     return accounting;
-  };
-  // H1 (r150) partial settlement policy: a client disconnect after
-  // streamed tokens were delivered charges ONLY the delivered output
-  // (estimated output tokens, capped at the reserved hold) plus any
-  // capped executed-search surcharge, through the existing atomic,
-  // idempotent jevexa_credit_settle RPC — no migration needed.
-  // Nothing delivered => null (caller full-releases, 0 charged).
-  // Provider failures never call this (failed runs charge 0).
-  const settlePartialDelivered = async (outcome) => {
-    if (imageIntent.isImageRequest || partialEmittedChars <= 0) return null;
-    // Unknown tier never bills at the 1x Core rate: no partial settle
-    // (caller full-releases the hold, 0 charged).
-    if (!isKnownTier(parsed.tier)) return null;
-    let executedSearchQueries = 0;
-    try {
-      executedSearchQueries = appliedCapabilities(chatTrace, {
-        requestedThinking: parsed.thinkingLevel,
-        authorizedThinking: effectiveThinkingLevel,
-        searchRequested: parsed.webSearch === true,
-        searchAuthorized: parsed.webSearch === true
-      }).searchStatus.executedQueryCount || 0;
-    } catch { executedSearchQueries = 0; }
-    const reservedCredits = Number(reservation?.reserved_credits) || 0;
-    const plan = partialSettlementPlan({
-      deliveredChars: partialEmittedChars,
-      tokenEvents: partialTokenEvents,
-      rate: rates[parsed.tier],
-      reservedCredits,
-      executedSearchQueries,
-      reservedSearchQueries: reservedSearchCount,
-      searchCreditPerQuery: addOns.search
-    });
-    if (!plan.shouldSettle) return null;
-    let settleTokens = plan.settleTokens;
-    let usage = calculateUsageCredits({
-      tier: parsed.tier, promptTokens: settleTokens, completionTokens: 0,
-      searches: plan.searchQueries
-    });
-    while (usage.credits > reservedCredits && settleTokens > 0) {
-      settleTokens -= 1;
-      usage = calculateUsageCredits({
-        tier: parsed.tier, promptTokens: settleTokens, completionTokens: 0,
-        searches: plan.searchQueries
-      });
-    }
-    const settlement = await settleServiceCredits({
-      cfg, user, requestId,
-      usage: { ...usage, settleTokens },
-      signal: chatAbortSignal,
-      allowSettleWhenAborted: true,
-      metadata: {
-        partial_settlement: true,
-        partial_outcome: outcome,
-        delivered_chars: partialEmittedChars,
-        delivered_tokens_estimate: plan.deliveredTokens,
-        web_search: plan.searchQueries > 0,
-        search_count: plan.searchQueries,
-        web_search_surcharge: plan.searchQueries * addOns.search,
-        provider: activeProviderName
-      }
-    });
-    if (settlement.errorResponse) {
-      // Capped settle still rejected (e.g. concurrent balance drain):
-      // release any remaining hold instead of locking it for 900s.
-      await releaseSearchClaim(outcome, false);
-      await releaseReservationSafe();
-      return { chargedCredits: 0, searchQueries: 0, failed: true };
-    }
-    if (plan.searchQueries === 0) await releaseSearchClaim(outcome, false);
-    return { chargedCredits: settlement.chargedCredits, searchQueries: plan.searchQueries };
   };
 
   const effectiveTaskProfile = classifyTaskProfile(parsed.message, {
@@ -7574,13 +7475,11 @@ async function handleChat(request, env, ctx) {
   let providerStart;
   const settleChatCredits = async () => {
     timing.generationMs = Date.now() - providerStart;
-    // Honest applied capabilities from the shared trace (P1-03/P1-04).
-    // r150 H2/CB-M8: executed search queries are charged +2 each
-    // (grounded or not — provider cost incurred, UI discloses per
-    // query) capped to the reserved/quota amount held before
-    // inference, so settlement can never reject into a free reply.
-    // Ungrounded execution still gets a degraded-capability notice.
-    // Reasoning reduced/unavailable is disclosed, never claimed.
+    // Honest applied capabilities from the shared trace (P1-03/P1-04):
+    // search is charged only when the delivering attempt is grounded
+    // (provider queries + valid sources); otherwise no surcharge and a
+    // degraded-capability notice. Reasoning reduced/unavailable is
+    // disclosed instead of claiming the selected level ran.
     const capabilities = appliedCapabilities(chatTrace, {
       requestedThinking: parsed.thinkingLevel,
       authorizedThinking: effectiveThinkingLevel,
@@ -7588,17 +7487,12 @@ async function handleChat(request, env, ctx) {
       searchAuthorized: parsed.webSearch === true
     });
     if (!generatedImageResult) {
-      if (parsed.webSearch) {
-        const executedQueries = capabilities.searchStatus.executedQueryCount
-          ?? capabilities.searchStatus.queryCount ?? 0;
-        searchCount = capExecutedSearchQueries({
-          executedQueries,
-          reservedQueries: reservedSearchCount
-        });
-        if (capabilities.searchStatus.state !== "grounded") {
-          groundingSources = [];
-          if (!degradedCapabilities.includes("web_search")) degradedCapabilities.push("web_search");
-        }
+      if (parsed.webSearch && capabilities.searchStatus.state !== "grounded") {
+        searchCount = 0;
+        groundingSources = [];
+        if (!degradedCapabilities.includes("web_search")) degradedCapabilities.push("web_search");
+      } else if (parsed.webSearch && capabilities.searchStatus.queryCount > 0) {
+        searchCount = capabilities.searchStatus.queryCount;
       }
       if ((capabilities.reasoningStatus === "reduced" || capabilities.reasoningStatus === "unavailable")
           && effectiveThinkingLevel !== "instant"
@@ -7628,38 +7522,9 @@ async function handleChat(request, env, ctx) {
     totalTokens = usage.totalTokens;
     tokenCountMeasured = usage.measured;
 
-    // H1/H2 safety net: a streamed reply already delivered to the
-    // client must never settle-reject into a free answer. Cap the
-    // charge at hold + balance-at-reserve (the SQL settle ceiling)
-    // by reducing settle tokens; surcharges stay exact. Non-streamed
-    // output is withheld until settlement, so it keeps exact usage.
-    const streamedDelivered = wantsStream && partialEmittedChars > 0 && !generatedImageResult;
-    let settleUsage = usage;
-    if (streamedDelivered && reservedCredits !== null) {
-      const ceiling = reservedCredits + Math.max(0, Number(reservation?.balance) || 0);
-      if (usage.credits > ceiling && ceiling >= 0.1) {
-        const surcharges = usage.attachmentSurcharge + usage.extraSurcharge;
-        let settleTokens = Math.max(0, Math.floor(
-          ((ceiling - surcharges) * 1000) / rates[parsed.tier]));
-        let capped = calculateUsageCredits({
-          tier: parsed.tier, promptTokens: settleTokens, completionTokens: 0,
-          attachments: parsed.attachments, searches: searchCount
-        });
-        while (capped.credits > ceiling && settleTokens > 0) {
-          settleTokens -= 1;
-          capped = calculateUsageCredits({
-            tier: parsed.tier, promptTokens: settleTokens, completionTokens: 0,
-            attachments: parsed.attachments, searches: searchCount
-          });
-        }
-        settleUsage = { ...usage, credits: capped.credits, settleTokens };
-      }
-    }
-
     const settleStart = Date.now();
     const settlement = await settleServiceCredits({
-      cfg, user, requestId, usage: settleUsage, signal: chatAbortSignal,
-      allowSettleWhenAborted: streamedDelivered,
+      cfg, user, requestId, usage, signal: chatAbortSignal,
       metadata: {
         web_search: appliedWebSearch,
         web_search_surcharge: webSearchSurcharge,
@@ -7689,7 +7554,7 @@ async function handleChat(request, env, ctx) {
         retry_budget_max: retryBudget.max,
         reserved_credits: reservedCredits,
         released_credits: reservedCredits !== null
-          ? Math.max(0, Number((reservedCredits - settleUsage.credits).toFixed(2))) : null,
+          ? Math.max(0, Number((reservedCredits - usage.credits).toFixed(2))) : null,
         ...(degradedCapabilities.length ? { degraded_capabilities: degradedCapabilities } : {})
       }
     });
@@ -7698,9 +7563,7 @@ async function handleChat(request, env, ctx) {
       // the daily claim. The RPC guard refuses if this request's
       // settled search row actually exists (unconfirmed-settlement
       // race), so this cannot create a free extra slot.
-      // SQL claim-release refuses if a settled search row exists for
-      // this request, so releasing here cannot free a charged slot.
-      await releaseSearchClaim("settlement_failed", false);
+      await releaseSearchClaim("settlement_failed", appliedWebSearch);
       emitProviderAttemptEvents(chatTrace, {        requestId, service: parsed.service, tier: parsed.tier, creditsCharged: null
       });
       const payload = await settlement.errorResponse.json();
@@ -7768,9 +7631,7 @@ async function handleChat(request, env, ctx) {
 
     const capabilityNoticeParts = [];
     if (degradedCapabilities.includes("web_search")) {
-      capabilityNoticeParts.push(searchCount > 0
-        ? "Live Web Search ran for this reply but returned no usable sources, so the answer may be outdated; the search fee was charged per executed query."
-        : "Live Web Search was unavailable for this reply, so the answer may be outdated; no search fee was charged.");
+      capabilityNoticeParts.push("Live Web Search was unavailable for this reply, so the answer may be outdated; no search fee was charged.");
     }
     if (degradedCapabilities.includes("thinking")) {
       const labelFor = level => ACTIVE_THINKING.find(l => l.id === level)?.label || level;
@@ -7832,8 +7693,7 @@ async function handleChat(request, env, ctx) {
         webSearchSurcharge,
         ...(searchClaimWasReleased ? { searchClaimReleased: true } : {}),
         ...(appliedWebSearch && groundingSources.length > 0 ? { sources: groundingSources } : {}),
-        truncated: Boolean(replyTruncated),
-        maxOutputTokens: parsed.maxOutputTokens,
+        ...(replyTruncated ? { truncated: true } : {}),
         ...(fallbackUsed ? { fallbackUsed: true } : {}),
         ...(degradedCapabilities.length ? { degradedCapabilities } : {}),
         ...(capabilityNotice ? { notice: capabilityNotice } : {}),
@@ -7913,8 +7773,7 @@ async function handleChat(request, env, ctx) {
     const writeEvent = async (eventName, payload) => {
       try {
         await writeRaw(formatSseEvent(eventName, payload));
-        return true;
-      } catch { markDisconnected(); return false; }
+      } catch { markDisconnected(); }
     };
     // Heartbeat for every chat stream (stored-media transfer and slow
     // first token included), not only image generation. SSE comments
@@ -7937,8 +7796,8 @@ async function handleChat(request, env, ctx) {
             stream: true,
             onToken: async (delta) => {
               timing.providerFirstMs ??= Date.now() - providerStart;
-              // H1: count only tokens actually written to the client.
-              if (await writeEvent("token", { text: delta })) trackPartialToken(delta);
+              trackPartialToken(delta);
+              await writeEvent("token", { text: delta });
             }
           });
         } else if (imageIntent.isImageRequest) {
@@ -7966,25 +7825,19 @@ async function handleChat(request, env, ctx) {
             },
             onToken: async (delta) => {
               timing.providerFirstMs ??= Date.now() - providerStart;
-              // H1: count only tokens actually written to the client.
-              if (await writeEvent("token", { text: delta })) trackPartialToken(delta);
+              trackPartialToken(delta);
+              await writeEvent("token", { text: delta });
             }
           });
         }
 
         if (disconnected || cascadeStatus === "aborted" || chatAbortSignal?.aborted || request.signal?.aborted) {
-          // H1 (r150): delivered streamed output partial-settles
-          // (output tokens only, capped at reserve); nothing
-          // delivered full-releases at 0. Repeatable free replies
-          // via disconnect-before-done are closed.
-          const outcome = disconnected ? "disconnected" : "aborted";
-          const partial = await settlePartialDelivered(outcome);
-          logPartialAccounting(outcome, partial?.chargedCredits || 0);
-          emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: partial?.chargedCredits || 0 });
-          if (!partial) {
-            await releaseSearchClaim(outcome, false);
-            await releaseReservationSafe();
-          }
+          // Full release preserved (no partial charge without billing
+          // approval); partial accounting + search-claim release make
+          // the incurred provider cost and quota effect visible/fair.
+          logPartialAccounting(disconnected ? "disconnected" : "aborted");
+          emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
+          await releaseSearchClaim(disconnected ? "disconnected" : "aborted", false);          await releaseReservationSafe();
           return;
         }
 
@@ -8039,14 +7892,9 @@ async function handleChat(request, env, ctx) {
         await writeEvent("done", { ...settled.payload, timing });
       } catch {
         console.error("Chat SSE stream failure:", requestId);
-        // Disconnect-driven pump failure with delivered tokens
-        // partial-settles; a genuine provider/pump failure with the
-        // client still connected charges 0 (failed run).
-        const partial = disconnected ? await settlePartialDelivered("disconnected") : null;
-        logPartialAccounting(disconnected ? "disconnected" : "failed", partial?.chargedCredits || 0);
-        emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: partial?.chargedCredits || 0 });
-        if (!partial) await releaseSearchClaim("failed", false);
-        const released = partial ? true : await releaseReservationSafe();
+        logPartialAccounting("failed");
+        emitProviderAttemptEvents(chatTrace, { env, ctx, requestId, service: parsed.service, tier: parsed.tier, creditsCharged: 0 });
+        await releaseSearchClaim("failed", false);        const released = await releaseReservationSafe();
         await writeEvent("error", {
           error: released
             ? "Streaming interrupted. Reserved credits were released."
@@ -8104,11 +7952,12 @@ async function handleChat(request, env, ctx) {
 
   if (!executionSuccess) {
     logPartialAccounting(cascadeOutcome || "failed");
-    // CB-M7 (r150): non-stream output was never delivered, so every
-    // failure — timeout/502/504 included — releases the reservation
-    // and search claim immediately like the streamed path, instead
-    // of locking the hold for the 900s TTL. Failed runs charge 0.
-    await releaseSearchClaim(cascadeOutcome || "failed", false);
+    // Confirmed failure releases the search claim; timeout/network
+    // outcomes are unconfirmed (reservation held for reconciliation),
+    // so the claim is kept there — the search may have executed.
+    if (!lastProviderError?.timedOut && !lastProviderError?.networkError) {
+      await releaseSearchClaim(cascadeOutcome || "failed", false);
+    }
     logProviderCostEvent({      requestId,
       service: parsed.service,
       tier: parsed.tier,
@@ -8140,10 +7989,16 @@ async function handleChat(request, env, ctx) {
       return releaseWithError("Image generation failed. Reserved credits were released.", 502);
     }
     if (lastProviderError?.timedOut) {
-      return releaseWithError("The AI request timed out. Reserved credits were released; please try again.", 504);
+      return json({
+        error: "The AI request timed out and its outcome could not be confirmed. The reservation remains held; do not retry with a new request ID.",
+        requestId
+      }, 504);
     }
     if (lastProviderError?.networkError) {
-      return releaseWithError("The AI connection failed. Reserved credits were released; please try again.", 502);
+      return json({
+        error: "The AI connection failed and its outcome could not be confirmed. The reservation remains held; do not retry with a new request ID.",
+        requestId
+      }, 502);
     }
     if (lastProviderError?.isRateLimit) {
       return releaseWithError("AI is busy right now. Reserved credits were released; please try again shortly.", 429);
@@ -8197,9 +8052,7 @@ async function handleContent(request, env, ctx) {
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
-  // r150: OpenRouter is a full cascade route — an OpenRouter-only
-  // deployment must not be dead for signed-in content.
-  if (!geminiApiKey && !groqApiKey && !openRouterApiKey) {
+  if (!geminiApiKey && !groqApiKey) {
     return json({
       error: "Content generation is being configured. Please use the AI chat or JEVEXA Support meanwhile."
     }, 503);
@@ -8333,10 +8186,6 @@ async function handleContent(request, env, ctx) {
       error: released
         ? message
         : "Content generation failed and its credit reservation is being held for safe reconciliation.",
-      released,
-      creditState: creditReconciliationState({
-        outcome: released ? "released" : "held_unconfirmed", released: Boolean(released)
-      }),
       requestId: parsed.requestId
     }, status);
   };
@@ -8347,7 +8196,6 @@ async function handleContent(request, env, ctx) {
   let completionTokens = null;
   let tokenCountMeasured = false;
   let executionSuccess = false;
-  let contentTruncated = false;
   /** @type {{ok: boolean, aborted?: boolean, message?: string, timedOut?: boolean, status?: number, isRateLimit?: boolean, isAuthError?: boolean, networkError?: boolean} | null} */
   let lastProviderError = null;
   let activeContentProvider = "Groq";
@@ -8386,7 +8234,6 @@ async function handleContent(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
-      contentTruncated = Boolean(groqResult.truncated);
       activeContentProvider = "Groq";
       toolCascade.track("Groq", groqResult);
       return true;
@@ -8428,7 +8275,6 @@ async function handleContent(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
-      contentTruncated = Boolean(geminiResult.truncated);
       activeContentProvider = "Gemini";
       toolCascade.track("Gemini", geminiResult);
       return true;
@@ -8468,7 +8314,6 @@ async function handleContent(request, env, ctx) {
         tokenCountMeasured = true;
       }
       executionSuccess = true;
-      contentTruncated = Boolean(orResult.truncated);
       activeContentProvider = "OpenRouter";
       toolCascade.track("OpenRouter", orResult);
       return true;
@@ -8500,13 +8345,19 @@ async function handleContent(request, env, ctx) {
   }
 
   if (!executionSuccess) {
-    // CB-M7 (r150): nothing was delivered — release immediately on
-    // timeout/network too, never lock the hold for the 900s TTL.
     if (lastProviderError?.timedOut) {
-      return releaseWithError("Content generation timed out. Reserved credits were released; please try again.", 504);
+      return json({
+        error: "Content generation timed out and its outcome could not be confirmed. The reservation remains held; check your balance before retrying.",
+        requestId: parsed.requestId,
+        creditState: creditReconciliationState({ outcome: "timeout_held" })
+      }, 504);
     }
     if (lastProviderError?.networkError) {
-      return releaseWithError("The content connection failed. Reserved credits were released; please try again.", 502);
+      return json({
+        error: "The content connection failed and its outcome could not be confirmed. The reservation remains held; check your balance before retrying.",
+        requestId: parsed.requestId,
+        creditState: creditReconciliationState({ outcome: "timeout_held" })
+      }, 502);
     }
     if (lastProviderError?.isRateLimit) {
       return releaseWithError("Content generation is busy right now. Reserved credits were released; please try again shortly.", 429);
@@ -8553,12 +8404,6 @@ async function handleContent(request, env, ctx) {
     tokensUsed: totalTokens,
     providerUsed: activeContentProvider || "Groq",
     ...toolCascade.fields(true),
-    // CG-M3/CG-M1 (r150): truncation is surfaced, never silent, with
-    // the actual output-token cap and the server deadline the
-    // client timer must exceed.
-    truncated: contentTruncated,
-    maxOutputTokens: parsed.maxTokens,
-    serverDeadlineMs: SERVER_DEADLINES_MS.content,
     totalTokens,
     promptTokens: usage.promptTokens,
     completionTokens: usage.completionTokens,
@@ -8574,77 +8419,6 @@ const GUEST_FREE_TRIES_LIMIT = 3;
 const GUEST_TRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const GUEST_CHAT_FAST_MODEL = "openai/gpt-oss-20b"; // was llama-3.1-8b-instant (Enterprise-only on Groq)
 const GUEST_CHAT_FIRST_BYTE_TIMEOUT_MS = 1350;
-
-// CB-M5 (r150): guest allowance is per-device + per-IP, not IP-only.
-// A signed HttpOnly device cookie (random id, HMAC with the Turnstile
-// secret, Path=/api/guest, 24h) gives shared-NAT users their own
-// 3-try allowance, while the atomic v2 claim also caps each IP at
-// GUEST_IP_DAILY_CAP tries/tool/24h so cookie clearing / IP rotation
-// stays bounded. No fingerprinting or tracking: the id is only an
-// allowance key, stored hashed server-side. Until migration
-// 20261231000300 (jevexa_guest_limit_v2) is owner-applied, the claim
-// safely falls back to the existing IP-only RPC.
-const GUEST_IP_DAILY_CAP = 30;
-async function sha256Hex(text) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-}
-async function signGuestDeviceId(env, id) {
-  const secret = String(env?.TURNSTILE_SECRET_KEY || "");
-  if (!secret) return null;
-  const key = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign(
-    "HMAC", key, new TextEncoder().encode(`guest-device:${id}`));
-  return Array.from(new Uint8Array(sig), byte => byte.toString(16).padStart(2, "0")).join("");
-}
-async function verifiedGuestDevice(request, env) {
-  const parsed = parseGuestDeviceCookie(request.headers.get("cookie"));
-  if (parsed) {
-    const expected = await signGuestDeviceId(env, parsed.id);
-    if (expected && expected.length === parsed.signature.length) {
-      let diff = 0;
-      for (let i = 0; i < expected.length; i++) {
-        diff |= expected.charCodeAt(i) ^ parsed.signature.charCodeAt(i);
-      }
-      if (diff === 0) return { id: parsed.id, isNew: false };
-    }
-  }
-  if (!String(env?.TURNSTILE_SECRET_KEY || "")) return null;
-  const id = crypto.randomUUID();
-  const signature = await signGuestDeviceId(env, id);
-  return signature ? { id, isNew: true, cookieValue: `v1.${id}.${signature}` } : null;
-}
-async function guestIdentityHashes(request, env) {
-  const ip = request.headers.get("CF-Connecting-IP");
-  if (!ip) return null;
-  const ipHash = await sha256Hex(env.TURNSTILE_SECRET_KEY + ":guest:" + ip);
-  const device = await verifiedGuestDevice(request, env);
-  const deviceHash = device
-    ? await sha256Hex(env.TURNSTILE_SECRET_KEY + ":guest-device:" + device.id)
-    : ipHash;
-  return { ip, ipHash, deviceHash };
-}
-// Issue the device cookie on successful guest responses and inject
-// it into the request first, so status/claim/release within one
-// request all use the same device identity.
-async function withGuestDeviceCookie(request, env, handler) {
-  const device = await verifiedGuestDevice(request, env).catch(() => null);
-  if (!device?.isNew) return handler(request);
-  const headers = new Headers(request.headers);
-  const existing = headers.get("cookie");
-  headers.set("cookie",
-    `${existing ? `${existing}; ` : ""}${GUEST_DEVICE_COOKIE}=${device.cookieValue}`);
-  const response = await handler(new Request(request, { headers }));
-  if (response.status < 200 || response.status >= 300) return response;
-  const outHeaders = new Headers(response.headers);
-  outHeaders.append("Set-Cookie",
-    `${GUEST_DEVICE_COOKIE}=${device.cookieValue}; Path=/api/guest; Max-Age=86400; HttpOnly; Secure; SameSite=Lax`);
-  return new Response(response.body, {
-    status: response.status, statusText: response.statusText, headers: outHeaders
-  });
-}
 
 async function guestAllowance(request, env, tool, token, { skipTurnstile = false } = {}) {
   const ip = request.headers.get("CF-Connecting-IP");
@@ -8674,23 +8448,10 @@ async function guestAllowance(request, env, tool, token, { skipTurnstile = false
   try {
     if (!ip) throw new Error("Missing client address");
     const cfg = getSupabaseConfig(env);
-    const identity = await guestIdentityHashes(request, env);
-    if (!identity) throw new Error("Missing client address");
-    // Atomic device+IP claim (v2); pre-migration fallback is the
-    // existing IP-only claim — safe, never a bypass.
-    let res = await callCreditRpc(cfg, "jevexa_guest_limit_v2", {
-      p_device_hash: identity.deviceHash,
-      p_ip_hash: identity.ipHash,
-      p_tool: tool,
-      p_device_limit: GUEST_FREE_TRIES_LIMIT,
-      p_ip_limit: GUEST_IP_DAILY_CAP
-    });
-    let counts = await readJsonResponse(res);
-    if (!res.ok && isMissingRpcResponse(res.status, counts)) {
-      res = await callCreditRpc(cfg, "jevexa_guest_limit",
-        { p_hash: identity.ipHash, p_tool: tool });
-      counts = await readJsonResponse(res);
-    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.TURNSTILE_SECRET_KEY + ":guest:" + ip));
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    const res = await callCreditRpc(cfg, "jevexa_guest_limit", { p_hash: hash, p_tool: tool });
+    const counts = await readJsonResponse(res);
     if (!res.ok || (!counts?.denied && ![counts?.chat, counts?.content].every(Number.isInteger))) throw new Error("Guest limit unavailable");
     return counts;
   } catch {
@@ -8704,19 +8465,12 @@ async function guestAllowance(request, env, tool, token, { skipTurnstile = false
 // the claimed try simply stays counted — never a bypass.
 async function guestReleaseTry(request, env, tool) {
   try {
-    const identity = await guestIdentityHashes(request, env);
-    if (!identity) return;
+    const ip = request.headers.get("CF-Connecting-IP");
+    if (!ip) return;
     const cfg = getSupabaseConfig(env);
-    const res = await callCreditRpc(cfg, "jevexa_guest_release_v2", {
-      p_device_hash: identity.deviceHash, p_ip_hash: identity.ipHash, p_tool: tool
-    });
-    if (!res.ok) {
-      const body = await readJsonResponse(res).catch(() => null);
-      if (isMissingRpcResponse(res.status, body)) {
-        await callCreditRpc(cfg, "jevexa_guest_release",
-          { p_hash: identity.ipHash, p_tool: tool });
-      }
-    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.TURNSTILE_SECRET_KEY + ":guest:" + ip));
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    await callCreditRpc(cfg, "jevexa_guest_release", { p_hash: hash, p_tool: tool });
   } catch { /* release is best-effort; claim-before-inference is the guard */ }
 }
 
@@ -8842,8 +8596,7 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
   // itself with the same request id must not claim a second guest try
   // or dispatch a second provider cascade. Cross-isolate duplicates
   // remain bounded by the atomic guest-try claim.
-  const guestDeviceId = parseGuestDeviceCookie(request.headers.get("cookie"))?.id || ip;
-  const releaseInFlight = guestInFlightGuard.acquire(`guest-chat:${guestDeviceId}:${requestId}`);
+  const releaseInFlight = guestInFlightGuard.acquire(`guest-chat:${requestId}`);
   if (!releaseInFlight) {
     return json({
       error: "This request is already processing. Please wait before retrying.",
@@ -9097,9 +8850,6 @@ async function handleGuestChatStream(request, env, ctx, body, parsed, startedAt)
         ...guestCaps.fields,
         generation_mode: "ai",
         modelMismatch: Boolean(providerResult.modelMismatch),
-        truncated: Boolean(providerResult.truncated),
-        maxOutputTokens: 550,
-        serverDeadlineMs: SERVER_DEADLINES_MS.guest,
         creditsCharged: 0,
         creditsUsed: 0,
         credits_used: 0,
@@ -9206,7 +8956,6 @@ async function handleGuestChat(request, env, ctx) {
 
   let reply = "";
   let activeProvider = "Groq";
-  let guestChatTruncated = false;
   const providerStart = Date.now();
   const guestTrace = attemptTrace({ plan: "guest", requestId, service: "ai_chat" });
   const toolCascade = createToolCascade({ budget: GUEST_RETRY_BUDGET, deadlineMs: GUEST_CASCADE_DEADLINE_MS });
@@ -9238,7 +8987,6 @@ async function handleGuestChat(request, env, ctx) {
       toolCascade.track("Groq", groqRes);
       if (groqRes?.ok && groqRes.reply) {
         reply = groqRes.reply;
-        guestChatTruncated = Boolean(groqRes.truncated);
         activeProvider = "Groq";
       }
     } catch (_) {}
@@ -9268,7 +9016,6 @@ async function handleGuestChat(request, env, ctx) {
       toolCascade.track("Gemini", geminiRes);
       if (geminiRes?.ok && geminiRes.reply) {
         reply = geminiRes.reply;
-        guestChatTruncated = Boolean(geminiRes.truncated);
         activeProvider = "Gemini";
       }
     } catch (_) {}
@@ -9298,7 +9045,6 @@ async function handleGuestChat(request, env, ctx) {
       toolCascade.track("OpenRouter", orRes);
       if (orRes?.ok && orRes.reply) {
         reply = orRes.reply;
-        guestChatTruncated = Boolean(orRes.truncated);
         activeProvider = "OpenRouter";
       }
     } catch (_) {}
@@ -9332,11 +9078,10 @@ async function handleGuestChat(request, env, ctx) {
     modelName: "Jevexa Fast",
     thinkingLevel: guestCaps.degraded ? guestCaps.capabilities.appliedReasoning : parsed.thinkingLevel,
     ...guestCaps.fields,
-    // r150: guest responses never leak provider/model internals.
+    providerUsed: activeProvider,
     generation_mode: "ai",
-    truncated: guestChatTruncated,
-    maxOutputTokens: 550,
-    serverDeadlineMs: SERVER_DEADLINES_MS.guest,
+    provider: activeProvider,
+    actualModelUsed: toolCascade.model,
     creditsCharged: 0,
     creditsUsed: 0,
     credits_used: 0,
@@ -9371,21 +9116,6 @@ async function handleGuestContent(request, env, ctx) {
   const parsed = parseContentPayload({ ...body, requestId: fallbackReqId });
   if (parsed.error) return json({ error: parsed.error }, 400);
 
-  // Same-isolate duplicate suppression (mirrors guest chat stream):
-  // a double-submit with the same request id must not claim a second
-  // try. Cross-isolate duplicates stay bounded by the atomic claim.
-  const guestContentDeviceId = parseGuestDeviceCookie(request.headers.get("cookie"))?.id
-    || request.headers.get("CF-Connecting-IP") || "unknown";
-  const releaseGuestContentInFlight = guestInFlightGuard.acquire(
-    `guest-content:${guestContentDeviceId}:${parsed.requestId}`);
-  if (!releaseGuestContentInFlight) {
-    return json({
-      error: "This request is already processing. Please wait before retrying.",
-      code: "duplicate_request",
-      requestId: parsed.requestId
-    }, 409);
-  }
-  try {
   // Verify Turnstile, then claim the guest try atomically BEFORE
   // inference so parallel requests cannot bypass the 3-try limit.
   const turnstileErr = await verifyGuestTurnstile(request, env, "content", body.turnstileToken);
@@ -9413,7 +9143,6 @@ async function handleGuestContent(request, env, ctx) {
 
   let content = "";
   let activeProvider = "Groq";
-  let guestContentTruncated = false;
   const toolCascade = createToolCascade({ budget: GUEST_RETRY_BUDGET, deadlineMs: GUEST_CASCADE_DEADLINE_MS });
 
   if (groqApiKey) {
@@ -9433,7 +9162,6 @@ async function handleGuestContent(request, env, ctx) {
       toolCascade.track("Groq", groqRes);
       if (groqRes?.ok && groqRes.reply) {
         content = groqRes.reply;
-        guestContentTruncated = Boolean(groqRes.truncated);
         activeProvider = "Groq";
       }
     } catch (_) {}
@@ -9455,7 +9183,6 @@ async function handleGuestContent(request, env, ctx) {
       toolCascade.track("Gemini", geminiRes);
       if (geminiRes?.ok && geminiRes.reply) {
         content = geminiRes.reply;
-        guestContentTruncated = Boolean(geminiRes.truncated);
         activeProvider = "Gemini";
       }
     } catch (_) {}
@@ -9480,7 +9207,6 @@ async function handleGuestContent(request, env, ctx) {
       toolCascade.track("OpenRouter", orRes);
       if (orRes?.ok && orRes.reply) {
         content = orRes.reply;
-        guestContentTruncated = Boolean(orRes.truncated);
         activeProvider = "OpenRouter";
       }
     } catch (_) {}
@@ -9506,22 +9232,13 @@ async function handleGuestContent(request, env, ctx) {
     triesUsed,
     triesLimit: GUEST_FREE_TRIES_LIMIT,
     remainingTries,
-    // r150: no provider/model leak; truncation + guest cap disclosed
-    // (guest Long is capped at 750 vs 1,200 signed-in).
-    generation_mode: "ai",
-    truncated: guestContentTruncated,
-    maxOutputTokens: guestMaxTokens,
-    guestOutputTokenCap: 750,
-    requestedMaxOutputTokens: parsed.maxTokens,
-    serverDeadlineMs: SERVER_DEADLINES_MS.guestContent,
+    providerUsed: activeProvider,
+    ...toolCascade.fields(true),
     creditsCharged: 0,
     creditsUsed: 0,
     credits_used: 0,
     requestId: parsed.requestId
   });
-  } finally {
-    releaseGuestContentInFlight();
-  }
 }
 
 async function checkOwnedLead(cfg, userId, leadId) {
@@ -10913,417 +10630,715 @@ function deterministicOutreachGenerate({ goal, recipient_name, company, tone, of
   };
 }
 
-function cleanOcrNum(val) {
-  if (val === null || val === undefined || val === "" || val === "Not found" || val === "Not specified") return null;
-  const n = typeof val === "number" ? val : parseFloat(String(val).replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
-}
-
-function normalizeOcrStr(val, fallback = "Not found") {
-  if (val === null || val === undefined) return fallback;
-  const s = String(val).trim();
-  if (!s || /^(?:n\/?a|none|null|undefined|not specified|unknown)$/i.test(s)) return fallback;
-  return s;
-}
-
-function verifyOcrArithmeticAndFields(result, sourceText = "") {
-  const items = Array.isArray(result.line_items) ? result.line_items : [];
-  const subtotal = cleanOcrNum(result.subtotal);
-  const taxAmount = cleanOcrNum(result.tax_amount);
-  const discount = cleanOcrNum(result.discount);
-  const total = cleanOcrNum(result.total_amount);
-
-  const warnings = [];
-  const lowConfidence = [];
-  if (normalizeOcrStr(result.vendor_name) === "Not found") lowConfidence.push("vendor_name");
-  if (normalizeOcrStr(result.invoice_number) === "Not found") lowConfidence.push("invoice_number");
-  if (normalizeOcrStr(result.date) === "Not found") lowConfidence.push("date");
-
-  let arithmeticStatus = "unverified";
-  let arithmeticWarning = "Could not verify totals — line items or total missing";
-  const pricedItems = items.filter(it => cleanOcrNum(it.total) !== null || (cleanOcrNum(it.quantity) !== null && cleanOcrNum(it.unit_price) !== null));
-  const allItemsPriced = items.length > 0 && pricedItems.length === items.length;
-  if (allItemsPriced) {
-    const itemsSum = Math.round(items.reduce((acc, it) => acc + (cleanOcrNum(it.total) ?? ((cleanOcrNum(it.quantity) || 0) * (cleanOcrNum(it.unit_price) || 0))), 0) * 100) / 100;
-    if (subtotal !== null && Math.abs(itemsSum - subtotal) > 0.02) {
-      arithmeticStatus = "mismatch";
-      arithmeticWarning = "Totals do not match — please verify";
-      warnings.push(`Totals do not match — please verify (line items sum to ${itemsSum.toFixed(2)}, stated subtotal is ${subtotal.toFixed(2)}).`);
-    } else if (total !== null) {
-      const base = subtotal !== null ? subtotal : itemsSum;
-      const expectedTotal = Math.round((base + (taxAmount || 0) - (discount || 0)) * 100) / 100;
-      if (Math.abs(expectedTotal - total) > 0.02) {
-        arithmeticStatus = "mismatch";
-        arithmeticWarning = "Totals do not match — please verify";
-        warnings.push(`Totals do not match — please verify (expected ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
-      } else {
-        arithmeticStatus = expectedTotal > 0 ? "ok" : "unverified";
-        arithmeticWarning = arithmeticStatus === "ok" ? null : "Could not verify totals — line items or total missing";
-      }
+function parseDelimitedRow(line, delimiter = ',') {
+    const out = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+            else inQuotes = !inQuotes;
+        } else if (ch === delimiter && !inQuotes) {
+            out.push(cur.trim()); cur = '';
+        } else cur += ch;
     }
-  } else if (subtotal !== null && total !== null) {
-    const expectedTotal = Math.round((subtotal + (taxAmount || 0) - (discount || 0)) * 100) / 100;
-    if (Math.abs(expectedTotal - total) > 0.02) {
-      arithmeticStatus = "mismatch";
-      arithmeticWarning = "Totals do not match — please verify";
-      warnings.push(`Totals do not match — please verify (subtotal${taxAmount !== null ? " + tax" : ""} = ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
-    } else if (items.length > 0) {
-      arithmeticStatus = expectedTotal > 0 ? "ok" : "unverified";
-      arithmeticWarning = arithmeticStatus === "ok" ? null : "Could not verify totals — line items or total missing";
-    }
-  }
-
-  if (lowConfidence.length > 0 && sourceText) {
-    warnings.push(`Missing or unconfirmed fields (${lowConfidence.join(", ")}) marked as "Not found" — please verify.`);
-  }
-
-  return {
-    arithmetic_status: arithmeticStatus,
-    arithmetic_message: arithmeticStatus === "ok"
-      ? "Arithmetic verified — line items sum to the stated total."
-      : arithmeticWarning,
-    arithmetic_warning: arithmeticStatus === "ok" ? null : arithmeticWarning,
-    low_confidence_fields: lowConfidence,
-    verification_warning: warnings.length ? warnings.join(" ") : null
-  };
+    out.push(cur.trim());
+    return out;
 }
 
-function sanitizeOcrLlmResult(raw, sourceText = "", currency = "USD") {
-  const obj = (raw && typeof raw === "object") ? { ...raw } : {};
-  const trimmed = String(sourceText || "").trim();
-  const hasExplicitSubtotal = trimmed ? /\bsubtotal\b/i.test(trimmed) : true;
-  const hasExplicitTax = trimmed ? /\b(?:tax|vat|gst|hst)\b/i.test(trimmed) : true;
+// ---- OCR core parser (r150): identical logic in ocr.js (browser) and
+// worker.js (server) so guest, signed-in local and API results agree.
+// Keep this block self-contained: regression tests slice it out.
 
-  const subtotal = hasExplicitSubtotal ? cleanOcrNum(obj.subtotal) : null;
-  const taxAmount = hasExplicitTax ? cleanOcrNum(obj.tax_amount) : null;
-  const taxRate = hasExplicitTax ? cleanOcrNum(obj.tax_rate) : null;
-  const totalAmount = cleanOcrNum(obj.total_amount);
+function cleanOcrNumber(val) {
+    if (val === null || val === undefined || val === '' || val === 'Not found' || val === 'Not specified') return null;
+    return parseOcrAmount(val);
+}
+function cleanOcrNum(val) { return cleanOcrNumber(val); }
 
-  const items = Array.isArray(obj.line_items)
-    ? obj.line_items.map((it) => ({
-        description: normalizeOcrStr(it?.description, "Item"),
-        quantity: cleanOcrNum(it?.quantity) ?? 1,
-        unit_price: cleanOcrNum(it?.unit_price),
-        total: cleanOcrNum(it?.total)
-      }))
-    : [];
+const OCR_TEXT_LIMIT = 50000;
+const OCR_AMOUNT_PATTERN = '(?:\\d{1,3}(?:[.,\\s]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
+const OCR_CURRENCY_PATTERN = '(?:Rs\\.?|PKR|rupay|rupees?|روپے|روپیہ|[$€£]|AED|SAR|درهم|ريال)';
 
-  const rawVendor = normalizeOcrStr(obj.vendor_name);
-  const vendorEcho = trimmed && rawVendor !== "Not found"
-    && (rawVendor.length > 80 || trimmed.toLowerCase().includes(rawVendor.toLowerCase()) && /\b(?:invoice|grand total|items?)\b/i.test(rawVendor));
-  // Deterministic parse of the supplied text is authoritative for amounts:
-  // an LLM result must never override labelled line items / grand total.
-  const det = trimmed ? deterministicOcrExtract(trimmed, "auto", currency) : null;
-  const detAuthoritative = Boolean(det && (det.line_items.length > 0 || det.total_amount !== null));
-  const sanitized = {
-    vendor_name: vendorEcho ? "Not found" : rawVendor,
-    document_type: normalizeOcrStr(obj.document_type, "Document"),
-    invoice_number: normalizeOcrStr(obj.invoice_number),
-    date: normalizeOcrStr(obj.date),
-    due_date: normalizeOcrStr(obj.due_date),
-    currency: detAuthoritative ? det.currency : normalizeOcrStr(obj.currency, currency || "USD"),
-    subtotal: detAuthoritative ? det.subtotal : subtotal,
-    tax_rate: detAuthoritative ? det.tax_rate : taxRate,
-    tax_amount: detAuthoritative ? det.tax_amount : taxAmount,
-    total_amount: detAuthoritative ? det.total_amount : totalAmount,
-    payment_status: normalizeOcrStr(obj.payment_status),
-    extraction_source: normalizeOcrStr(obj.extraction_source, "Cloud Vision / AI Extractor"),
-    line_items: detAuthoritative && det.line_items.length ? det.line_items : items,
-    notes: typeof obj.notes === "string" ? obj.notes : ""
-  };
-  return { ...sanitized, ...verifyOcrArithmeticAndFields(sanitized, trimmed) };
+function normalizeOcrDigits(value) {
+    return String(value ?? '')
+        .replace(/[٠-٩]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+        .replace(/[۰-۹]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
+        .replace(/[०-९]/g, ch => String(ch.charCodeAt(0) - 0x0966))
+        .replace(/[０-９]/g, ch => String(ch.charCodeAt(0) - 0xFF10))
+        .replace(/٫/g, '.')
+        .replace(/٬/g, ',');
+}
+
+// Locale-aware amount parsing: 1,234.56 (US), 1.234,56 (European),
+// 1 234,56, 1.234 (European thousands), 1234,56 (decimal comma).
+function parseOcrAmount(value) {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+    let s = normalizeOcrDigits(String(value)).trim()
+        .replace(/(?:Rs\.?|PKR|rupay|rupees?|روپے|روپیہ|[$€£]|AED|SAR|درهم|ريال)/gi, '')
+        .replace(/[\s  ]/g, '')
+        .replace(/[^0-9.,-]/g, '');
+    if (!s || !/\d/.test(s)) return null;
+    const negative = s.startsWith('-');
+    s = s.replace(/-/g, '');
+    let normalized;
+    if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(s)) {
+        normalized = s.replace(/\./g, '').replace(',', '.');
+    } else if (/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(s)) {
+        normalized = s.replace(/,/g, '');
+    } else if (/^\d+,\d{1,2}$/.test(s)) {
+        normalized = s.replace(',', '.');
+    } else if (/^\d+(?:\.\d+)?$/.test(s)) {
+        normalized = s;
+    } else {
+        normalized = s.replace(/,/g, '');
+    }
+    const n = parseFloat(normalized);
+    if (!Number.isFinite(n)) return null;
+    return Math.round((negative ? -n : n) * 100) / 100;
+}
+
+
+function normalizeOcrField(val, fallback = 'Not found') {
+    if (val === null || val === undefined) return fallback;
+    const s = String(val).trim();
+    if (!s || /^(?:n\/?a|none|null|undefined|not specified|unknown)$/i.test(s)) return fallback;
+    return s;
+}
+function normalizeOcrStr(val, fallback = 'Not found') { return normalizeOcrField(val, fallback); }
+
+function computeOcrVerification(result, rawText = '') {
+    const items = Array.isArray(result.line_items) ? result.line_items : [];
+    const subtotal = cleanOcrNumber(result.subtotal);
+    const taxAmount = cleanOcrNumber(result.tax_amount);
+    const discount = cleanOcrNumber(result.discount);
+    const shipping = cleanOcrNumber(result.shipping);
+    const total = cleanOcrNumber(result.total_amount);
+    const amountPaid = cleanOcrNumber(result.amount_paid);
+    const balanceDue = cleanOcrNumber(result.balance_due);
+    const warnings = [];
+    const lowConfidenceFields = [];
+    if (normalizeOcrField(result.vendor_name) === 'Not found') lowConfidenceFields.push('vendor_name');
+    if (normalizeOcrField(result.invoice_number) === 'Not found') lowConfidenceFields.push('invoice_number');
+    if (normalizeOcrField(result.date) === 'Not found') lowConfidenceFields.push('date');
+
+    let arithmeticStatus = 'unverified';
+    let arithmeticMessage = 'Could not verify totals — line items or total missing';
+    const adjustments = (taxAmount || 0) + (shipping || 0) - (discount || 0);
+    const pricedItems = items.filter(it => cleanOcrNumber(it.total) !== null
+        || (cleanOcrNumber(it.quantity) !== null && cleanOcrNumber(it.unit_price) !== null));
+    const allItemsPriced = items.length > 0 && pricedItems.length === items.length;
+    const checkExpected = (base) => {
+        const expectedTotal = Math.round((base + adjustments) * 100) / 100;
+        if (Math.abs(expectedTotal - total) > 0.02) {
+            arithmeticStatus = 'mismatch';
+            arithmeticMessage = 'Totals do not match — please verify';
+            warnings.push(`Totals do not match — please verify (expected ${expectedTotal.toFixed(2)}, stated total is ${total.toFixed(2)}).`);
+        } else {
+            arithmeticStatus = expectedTotal > 0 ? 'ok' : 'unverified';
+            arithmeticMessage = arithmeticStatus === 'ok' ? '' : 'Could not verify totals — line items or total missing';
+        }
+    };
+    if (allItemsPriced) {
+        const itemsSum = Math.round(items.reduce((acc, it) => acc
+            + (cleanOcrNumber(it.total) ?? ((cleanOcrNumber(it.quantity) || 0) * (cleanOcrNumber(it.unit_price) || 0))), 0) * 100) / 100;
+        if (subtotal !== null && Math.abs(itemsSum - subtotal) > 0.02) {
+            arithmeticStatus = 'mismatch';
+            arithmeticMessage = 'Totals do not match — please verify';
+            warnings.push(`Totals do not match — please verify (line items sum to ${itemsSum.toFixed(2)}, stated subtotal is ${subtotal.toFixed(2)}).`);
+        } else if (total !== null) {
+            checkExpected(subtotal !== null ? subtotal : itemsSum);
+        }
+    } else if (subtotal !== null && total !== null && items.length > 0) {
+        checkExpected(subtotal);
+    }
+    if (total !== null && amountPaid !== null && balanceDue !== null
+        && Math.abs(amountPaid + balanceDue - total) > 0.02) {
+        warnings.push(`Paid amount plus balance due (${(amountPaid + balanceDue).toFixed(2)}) does not equal the stated total (${total.toFixed(2)}) — please verify.`);
+        if (arithmeticStatus === 'ok') {
+            arithmeticStatus = 'mismatch';
+            arithmeticMessage = 'Totals do not match — please verify';
+        }
+    }
+    if (lowConfidenceFields.length > 0 && rawText && !result.is_sample) {
+        warnings.push(`Missing or unconfirmed fields (${lowConfidenceFields.join(', ')}) marked as "Not found" — please verify against the source document.`);
+    }
+    return {
+        arithmetic_status: arithmeticStatus,
+        arithmetic_message: arithmeticStatus === 'ok'
+            ? 'Arithmetic verified — line items sum to the stated total.'
+            : (arithmeticMessage || null),
+        arithmetic_warning: arithmeticStatus === 'ok' ? null : (arithmeticMessage || null),
+        low_confidence_fields: lowConfidenceFields,
+        verification_warning: warnings.length ? warnings.join(' ') : null
+    };
+}
+function verifyOcrArithmeticAndFields(result, sourceText = '') {
+    return computeOcrVerification(result, sourceText);
+}
+
+const OCR_SUMMARY_KEYWORDS = {
+    discount: '(?:discount|riayat|رعایت|خصم|rabatt|remise|descuento|sconto)',
+    shipping: '(?:shipping(?:\\s+charges?)?|delivery(?:\\s+charges?)?|freight|ڈیلیوری(?:\\s*چارجز)?|الشحن|versand(?:kosten)?|livraison|env[ií]o)',
+    subtotal: '(?:sub\\s*-?\\s*total|zeeli\\s+kul|ذیلی\\s*کل|المجموع\\s+الفرعي|zwischensumme|sous-total|subtotal)',
+    tax: '(?:sales\\s+tax|tax|vat|gst|hst|ٹیکس|ضريبة(?:\\s+القيمة\\s+المضافة)?|mwst\\.?|tva|iva)',
+    paid: '(?:amount\\s+paid|paid\\s+amount|total\\s+paid|adaigi|ادائیگی|المبلغ\\s+المدفوع|bezahlt|payé|pagado)',
+    balance: '(?:balance\\s+due|balance|remaining(?:\\s+amount)?|baqaya|baqi\\s+raqam|بقایا|باقی\\s*رقم|الرصيد(?:\\s+المستحق)?|restbetrag|solde|saldo)'
+};
+const OCR_TOTAL_KEYWORDS = '(?:grand\\s+total|total\\s+(?:due|amount|payable|paid)|kul\\s+raqam|total\\s+raqam|majmooa|کل\\s*رقم|مجموعہ|المجموع\\s+الإجمالي|الإجمالي|gesamtbetrag|montant\\s+total|importe\\s+total|totale)';
+const OCR_PLAIN_TOTAL_KEYWORDS = '(?:total|kul|کل|المجموع|gesamt|summe)';
+
+function ocrLineAmountAfter(line, keywordPattern) {
+    const rx = new RegExp(keywordPattern + '\\s*(?:\\([^)]*\\))?\\s*[:\\-]?\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(-?' + OCR_AMOUNT_PATTERN + ')\\s*(?:' + OCR_CURRENCY_PATTERN + ')?', 'i');
+    const m = String(line).match(rx);
+    if (!m) return null;
+    // A lone percentage (e.g. "Discount: 10%") is a rate, not an amount.
+    const after = String(line).slice(m.index + m[0].length);
+    if (/^\s*%/.test(after) && !/[.,]\d/.test(m[1])) return null;
+    return parseOcrAmount(m[1]);
+}
+
+function ocrSummaryAmount(lines, keywordPattern, excludePattern) {
+    for (const line of lines) {
+        if (excludePattern && excludePattern.test(line)) continue;
+        const amount = ocrLineAmountAfter(line, keywordPattern);
+        if (amount !== null) return amount;
+    }
+    return null;
+}
+
+function ocrIsSummaryDescription(desc) {
+    const d = String(desc || '').trim();
+    return new RegExp('^(?:' + OCR_TOTAL_KEYWORDS + '|' + OCR_PLAIN_TOTAL_KEYWORDS + '|'
+        + OCR_SUMMARY_KEYWORDS.discount + '|' + OCR_SUMMARY_KEYWORDS.shipping + '|'
+        + OCR_SUMMARY_KEYWORDS.subtotal + '|' + OCR_SUMMARY_KEYWORDS.tax + '|'
+        + OCR_SUMMARY_KEYWORDS.paid + '|' + OCR_SUMMARY_KEYWORDS.balance
+        + '|invoice|receipt|vendor|customer|client|date|due|store|cashier|phone|address|tax\\s*id)(?:\\b|(?=[\\s:：\\-]|$))', 'i').test(d);
+}
+
+function deterministicOcrCore(text, docType, currency, sourceLabel) {
+    const rawOriginal = String(text || '');
+    const trimmedRaw = rawOriginal.trim();
+    const trimmed = normalizeOcrDigits(trimmedRaw);
+    const rawLines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const docTypeLabel = (value) => {
+        const v = String(value || '').trim().toLowerCase();
+        if (v === 'invoice') return 'Invoice';
+        if (v === 'receipt') return 'Receipt';
+        if (v === 'contract' || v === 'sow' || v === 'contract / sow') return 'Contract';
+        if (v === 'expense') return 'Expense';
+        return null;
+    };
+    const requestedType = docTypeLabel(docType);
+    const detectedCurrency = /\b(?:Rs\.?|PKR|rupay|rupees?)\b|روپے|روپیہ/i.test(trimmed) ? 'PKR'
+        : (/€/.test(trimmed) ? 'EUR'
+        : (/£/.test(trimmed) ? 'GBP'
+        : (/\bAED\b|درهم/i.test(trimmed) ? 'AED'
+        : (/\bSAR\b|ريال/i.test(trimmed) ? 'SAR'
+        : (/\$/.test(trimmed) ? 'USD' : (currency || 'USD'))))));
+    const finish = (obj) => {
+        const out = {
+            customer_name: 'Not found', discount: null, shipping: null,
+            amount_paid: null, balance_due: null, notes: '', raw_text: trimmedRaw,
+            ...obj
+        };
+        Object.assign(out, computeOcrVerification(out, trimmedRaw));
+        return out;
+    };
+
+    // Structured JSON document parsing (never fabricate missing fields)
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+            const rawJson = JSON.parse(trimmed);
+            const obj = Array.isArray(rawJson) ? (rawJson[0] || {}) : rawJson;
+            const rawItems = Array.isArray(obj.line_items || obj.items) ? (obj.line_items || obj.items) : [];
+            const lineItems = rawItems
+                .filter(it => it && typeof it === 'object' && !Array.isArray(it))
+                .map((it) => {
+                    const qty = cleanOcrNumber(it.quantity ?? it.qty);
+                    const price = cleanOcrNumber(it.unit_price ?? it.price ?? it.rate);
+                    const rowTotal = cleanOcrNumber(it.total ?? it.amount)
+                        ?? (price !== null && qty !== null ? Math.round(qty * price * 100) / 100 : price);
+                    const desc = normalizeOcrField(it.description || it.name || it.item, '');
+                    return { description: desc || null, quantity: qty, unit_price: price, total: rowTotal };
+                });
+            return finish({
+                vendor_name: normalizeOcrField(obj.vendor_name || obj.vendor || obj.company || obj.merchant || obj.seller),
+                customer_name: normalizeOcrField(obj.customer_name || obj.customer || obj.client || obj.buyer),
+                document_type: requestedType || docTypeLabel(obj.document_type || obj.type) || 'Document',
+                invoice_number: normalizeOcrField(obj.invoice_number || obj.invoice_id || obj.id),
+                date: normalizeOcrField(obj.date || obj.issued_at),
+                due_date: normalizeOcrField(obj.due_date || obj.terms),
+                payment_status: normalizeOcrField(obj.payment_status || obj.status),
+                currency: normalizeOcrField(obj.currency, detectedCurrency),
+                line_items: lineItems,
+                subtotal: cleanOcrNumber(obj.subtotal),
+                tax_amount: cleanOcrNumber(obj.tax_amount ?? obj.tax),
+                tax_rate: cleanOcrNumber(obj.tax_rate),
+                discount: cleanOcrNumber(obj.discount),
+                shipping: cleanOcrNumber(obj.shipping ?? obj.delivery),
+                amount_paid: cleanOcrNumber(obj.amount_paid ?? obj.paid),
+                balance_due: cleanOcrNumber(obj.balance_due ?? obj.balance),
+                total_amount: cleanOcrNumber(obj.total_amount ?? obj.total),
+                extraction_source: sourceLabel === 'server' ? 'Deterministic JSON Parser (Strict)' : 'Local JSON Parser (Strict)'
+            });
+        } catch (_) { /* fall through to text parsing */ }
+    }
+
+    // Structured CSV document parsing
+    if (rawLines.length >= 2 && rawLines[0].includes(',')
+        && !/^(?:INVOICE|RECEIPT|STATEMENT|SOW)/i.test(rawLines[0])
+        && typeof parseDelimitedRow === 'function') {
+        const headers = parseDelimitedRow(rawLines[0]).map(h => h.toLowerCase());
+        const descIdx = headers.findIndex(h => /desc|item|service|product|name/.test(h));
+        const qtyIdx = headers.findIndex(h => /qty|quantity|hours|count/.test(h));
+        const priceIdx = headers.findIndex(h => /unit|price|rate/.test(h));
+        const totalIdx = headers.findIndex(h => /total|amount|subtotal/.test(h));
+        const vendorIdx = headers.findIndex(h => /vendor|merchant|company|supplier/.test(h));
+        const customerIdx = headers.findIndex(h => /customer|client|buyer/.test(h));
+        if (descIdx !== -1 || totalIdx !== -1 || priceIdx !== -1) {
+            const csvItems = [];
+            const summary = { subtotal: null, tax_amount: null, discount: null, shipping: null, total_amount: null, amount_paid: null, balance_due: null };
+            let detectedVendor = '';
+            let detectedCustomer = '';
+            for (let i = 1; i < rawLines.length; i++) {
+                const cols = parseDelimitedRow(rawLines[i]);
+                if (!cols.length) continue;
+                if (!detectedVendor && vendorIdx !== -1 && cols[vendorIdx]) detectedVendor = cols[vendorIdx];
+                if (!detectedCustomer && customerIdx !== -1 && cols[customerIdx]) detectedCustomer = cols[customerIdx];
+                const desc = (descIdx !== -1 ? cols[descIdx] : cols[0]) || '';
+                const stated = totalIdx !== -1 ? cleanOcrNumber(cols[totalIdx]) : null;
+                const descTrim = String(desc).trim();
+                if (new RegExp('^' + OCR_SUMMARY_KEYWORDS.discount + '\\b', 'i').test(descTrim)) { summary.discount = stated; continue; }
+                if (new RegExp('^' + OCR_SUMMARY_KEYWORDS.shipping + '\\b', 'i').test(descTrim)) { summary.shipping = stated; continue; }
+                if (new RegExp('^' + OCR_SUMMARY_KEYWORDS.subtotal + '\\b', 'i').test(descTrim)) { summary.subtotal = stated; continue; }
+                if (new RegExp('^' + OCR_SUMMARY_KEYWORDS.tax + '\\b', 'i').test(descTrim)) { summary.tax_amount = stated; continue; }
+                if (new RegExp('^' + OCR_SUMMARY_KEYWORDS.paid + '\\b', 'i').test(descTrim)) { summary.amount_paid = stated; continue; }
+                if (new RegExp('^' + OCR_SUMMARY_KEYWORDS.balance + '\\b', 'i').test(descTrim)) { summary.balance_due = stated; continue; }
+                if (new RegExp('^(?:' + OCR_TOTAL_KEYWORDS + '|' + OCR_PLAIN_TOTAL_KEYWORDS + ')\\b', 'i').test(descTrim)) { summary.total_amount = stated; continue; }
+                if (!descTrim) continue;
+                const qty = qtyIdx !== -1 ? cleanOcrNumber(cols[qtyIdx]) : null;
+                const unit = priceIdx !== -1 ? cleanOcrNumber(cols[priceIdx]) : null;
+                const rowTot = stated ?? (unit !== null && qty !== null ? Math.round(qty * unit * 100) / 100 : unit);
+                csvItems.push({
+                    description: descTrim, quantity: qty,
+                    unit_price: unit !== null ? unit : (rowTot !== null && qty ? Math.round((rowTot / qty) * 100) / 100 : null),
+                    total: rowTot
+                });
+            }
+            if (csvItems.length > 0) {
+                const sumTotal = summary.total_amount !== null ? summary.total_amount
+                    : Math.round(csvItems.reduce((sum, it) => sum + (Number(it.total) || 0), 0) * 100) / 100;
+                return finish({
+                    vendor_name: normalizeOcrField(detectedVendor),
+                    customer_name: normalizeOcrField(detectedCustomer),
+                    document_type: requestedType || 'Document',
+                    invoice_number: 'Not found', date: 'Not found', due_date: 'Not found',
+                    payment_status: 'Not found', currency: detectedCurrency,
+                    line_items: csvItems, subtotal: summary.subtotal,
+                    tax_amount: summary.tax_amount, tax_rate: null,
+                    discount: summary.discount, shipping: summary.shipping,
+                    amount_paid: summary.amount_paid, balance_due: summary.balance_due,
+                    total_amount: sumTotal,
+                    extraction_source: sourceLabel === 'server' ? 'Deterministic CSV Parser (Strict)' : 'Local CSV Parser (Strict)'
+                });
+            }
+        }
+    }
+
+    const lines = rawLines;
+    const looksLikeVendor = (candidate) => {
+        const v = String(candidate || '').trim();
+        return Boolean(v) && v.length <= 80
+            && !/^(?:invoice|receipt|date|total|subtotal|tax|grand total|description|item)\b/i.test(v)
+            && !/^[A-Za-z]{1,6}-\d{2,}/.test(v)
+            && !/^\d{4}-\d{2}-\d{2}$/.test(v)
+            && !/^\d+\s*[x×]\s*/i.test(v)
+            && !/[$€£]/.test(v)
+            && !/\b(?:grand\s+total|subtotal|invoice\s*(?:#|no\.?|:)|unit\s+price)\b/i.test(v)
+            && !/\d+(?:\.\d+)?\s*[x×]\s*[$€£]?\s*\d/i.test(v)
+            && !/\d\s*(?:rupay|rupees?|روپے|€|\$|£)/i.test(v)
+            && !/(?:Rs\.?|PKR)\s*\d/i.test(v)
+            && !/^(?:رسید|فاتورة|انوائس|بل)$/.test(v)
+            && !ocrIsSummaryDescription(v);
+    };
+    const labelledName = (pattern) => {
+        const m = trimmed.match(pattern);
+        if (!m) return 'Not found';
+        const value = m[1].trim().replace(/^[#*\s]+/, '').replace(/[,;]+$/, '').trim();
+        return value && value.length <= 80 ? value : 'Not found';
+    };
+    let vendor = labelledName(/\b(?:from|vendor|company|merchant|seller|dukaandaar|dukandar)\s*:\s*([^\n,;]+?)(?=\s+(?:date|dated|invoice|receipt|grand\s+total|subtotal|tax|total|due|customer|client)\b|[,;\n]|$)/i);
+    if (vendor === 'Not found') vendor = labelledName(/\bvendor\s+([A-Za-z][^,;\n]*?)(?=\s+(?:date|dated|invoice|receipt|total|due)\b|[,;]|$)/i);
+    if (vendor === 'Not found') vendor = labelledName(/(?:دکاندار|فروخت کنندہ|البائع|المتجر)\s*[:：]\s*([^\n,;]+)/);
+    if (vendor === 'Not found') {
+        const invoiceVendor = trimmed.match(/^(.{2,40}?)\s+(?:Invoice|Receipt)\b/i);
+        if (invoiceVendor && looksLikeVendor(invoiceVendor[1])) {
+            vendor = invoiceVendor[1].trim().replace(/^[#*\s]+/, '').replace(/[,;]+$/, '');
+        }
+    }
+    if (vendor === 'Not found' && lines.length === 1 && trimmed.includes(',')) {
+        const firstSeg = trimmed.split(',')[0].trim().replace(/^[#*\s]+/, '');
+        if (looksLikeVendor(firstSeg)) vendor = firstSeg;
+    } else if (vendor === 'Not found' && lines.length > 0) {
+        const firstLine = lines[0].replace(/^[#*\s]+/, '').replace(/^(?:from|vendor|company):\s*/i, '').trim();
+        const singleLineEcho = lines.length === 1 && firstLine.split(/\s+/).length > 5;
+        if (!singleLineEcho && looksLikeVendor(firstLine)) vendor = firstLine;
+    }
+
+    let customer = labelledName(/\b(?:customer|client|billed\s+to|bill\s+to|buyer|gahak|grahak)\s*:\s*([^\n,;]+?)(?=\s+(?:date|dated|invoice|receipt|grand\s+total|subtotal|tax|total|due)\b|[,;\n]|$)/i);
+    if (customer === 'Not found') customer = labelledName(/(?:گاہک|خریدار|کلائنٹ|العميل|المشتري)\s*[:：]\s*([^\n,;]+)/);
+
+    let invoiceNumber = 'Not found';
+    const labeledInv = trimmed.match(/(?:INVOICE|RECEIPT|STATEMENT|SOW|ORDER|REC|BILL|DOC)\s*(?:#|No\.?|Number)?\s*:?\s*([A-Za-z0-9][A-Za-z0-9\-_]{1,24})/i)
+        || trimmed.match(/(?:رسید|انوائس|بل)\s*(?:نمبر|#)?\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9\-_]{1,24})/)
+        || trimmed.match(/(?:رقم\s+الفاتورة|فاتورة)\s*(?:#)?\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9\-_]{1,24})/);
+    if (labeledInv && /\d/.test(labeledInv[1])
+        && !/^(?:date|dated|total|subtotal|tax|paid|due|amount|invoice|receipt)$/i.test(labeledInv[1].trim())) {
+        invoiceNumber = labeledInv[1].trim();
+    } else {
+        const codeInv = trimmed.match(/\b([A-Za-z]{1,6}-\d{2,10}(?:-\d+)?)\b/);
+        if (codeInv) invoiceNumber = codeInv[1].trim();
+    }
+
+    const datePattern = '([0-9]{4}[-/.](?:1[0-2]|0?[1-9])[-/.](?:3[01]|[12]\\d|0?[1-9])|[0-9]{1,2}[\\/\\-][0-9]{1,2}[\\/\\-][0-9]{4})';
+    let date = 'Not found';
+    const labeledDate = trimmed.match(new RegExp('(?:Date|Dated|Tareekh|تاریخ|التاريخ)\\s*[:：]\\s*' + datePattern, 'i'));
+    if (labeledDate) date = labeledDate[1].replace(/[/.]/g, '-');
+    else {
+        const isoDate = trimmed.match(/\b([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4})\b/);
+        if (isoDate) date = isoDate[1].trim();
+    }
+
+    let dueDate = 'Not found';
+    const dueMatch = trimmed.match(/(?:Due\s+Date|Payment\s+Terms|Terms|Adaigi\s+ki\s+Tareekh|آخری\s+تاریخ|ادائیگی\s+کی\s+تاریخ|تاريخ\s+الاستحقاق)\s*[:：]\s*([^\n\r,]+)/i);
+    if (dueMatch) dueDate = dueMatch[1].trim();
+
+    const discount = ocrSummaryAmount(lines, OCR_SUMMARY_KEYWORDS.discount);
+    const shipping = ocrSummaryAmount(lines, OCR_SUMMARY_KEYWORDS.shipping);
+    const subtotal = ocrSummaryAmount(lines, OCR_SUMMARY_KEYWORDS.subtotal);
+    let tax = ocrSummaryAmount(lines, OCR_SUMMARY_KEYWORDS.tax);
+    let taxRate = null;
+    const taxRateMatch = trimmed.match(new RegExp(OCR_SUMMARY_KEYWORDS.tax + '\\s*\\(?\\s*([0-9]+(?:[.,][0-9]+)?)\\s*%', 'i'));
+    if (taxRateMatch) taxRate = parseOcrAmount(taxRateMatch[1]);
+    const amountPaid = ocrSummaryAmount(lines, OCR_SUMMARY_KEYWORDS.paid);
+    const balanceDue = ocrSummaryAmount(lines, OCR_SUMMARY_KEYWORDS.balance);
+    let total = ocrSummaryAmount(lines, OCR_TOTAL_KEYWORDS);
+    if (total === null) {
+        total = ocrSummaryAmount(lines, OCR_PLAIN_TOTAL_KEYWORDS,
+            new RegExp('(?:' + OCR_SUMMARY_KEYWORDS.subtotal + '|' + OCR_SUMMARY_KEYWORDS.discount + '|'
+                + OCR_SUMMARY_KEYWORDS.shipping + '|' + OCR_SUMMARY_KEYWORDS.tax + '|'
+                + OCR_SUMMARY_KEYWORDS.paid + '|' + OCR_SUMMARY_KEYWORDS.balance
+                + '|\\bqty\\b|\\bquantity\\b|unit\\s+price)', 'i'));
+    }
+    if (total === null) {
+        const trailing = trimmed.match(new RegExp('(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(?:total|kul|کل)\\b', 'i'));
+        if (trailing) total = parseOcrAmount(trailing[1]);
+    }
+
+    let paymentStatus = 'Not found';
+    const statusExplicit = trimmed.match(/(?:Payment\s*Status|Status)\s*:\s*(Paid|Pending|Unpaid|Due|Overdue|Cancelled|Draft)/i);
+    if (statusExplicit) {
+        paymentStatus = statusExplicit[1].charAt(0).toUpperCase() + statusExplicit[1].slice(1).toLowerCase();
+    } else if (amountPaid !== null && total !== null && amountPaid > 0 && amountPaid < total) {
+        paymentStatus = 'Partially Paid';
+    } else if (/\b(?:total\s+paid|payment\s+received|paid\s+in\s+full)\b/i.test(trimmed)
+        || (amountPaid !== null && total !== null && amountPaid >= total)) {
+        paymentStatus = 'Paid';
+    } else if (balanceDue !== null && balanceDue > 0) {
+        paymentStatus = 'Pending';
+    }
+
+    const items = [];
+    const pushItem = (description, quantity, unitPrice, rowTotal) => {
+        const desc = String(description || '').trim().replace(/[-–:\s]+$/, '');
+        if (!desc || desc.length < 2 || ocrIsSummaryDescription(desc)) return;
+        if (rowTotal === null && quantity !== null && unitPrice !== null) {
+            rowTotal = Math.round(quantity * unitPrice * 100) / 100;
+        }
+        if (rowTotal === null && unitPrice !== null && quantity === null) rowTotal = unitPrice;
+        items.push({ description: desc, quantity, unit_price: unitPrice, total: rowTotal });
+    };
+
+    // Column-table invoices: "Description Qty Unit Price Total" header + rows.
+    const headerIdx = lines.findIndex(l => /\b(?:description|item|product|service)\b/i.test(l)
+        && /\b(?:qty|quantity)\b/i.test(l)
+        && /\b(?:total|amount|unit\s+price|price|rate)\b/i.test(l));
+    if (headerIdx !== -1) {
+        for (let i = headerIdx + 1; i < lines.length; i++) {
+            const line = lines[i];
+            if (ocrIsSummaryDescription(line)) break;
+            const cells = line.split(/\s*(?:\||\t)\s*/).filter(Boolean);
+            const rowText = cells.length >= 3 ? cells.join(' ') : line;
+            let m = rowText.match(new RegExp('^(.+?)\\s+(\\d+(?:[.,]\\d+)?)\\s+(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')\\s+(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')(?:\\s*' + OCR_CURRENCY_PATTERN + ')?$', 'i'));
+            if (m) {
+                pushItem(m[1], parseOcrAmount(m[2]), parseOcrAmount(m[3]), parseOcrAmount(m[4]));
+                continue;
+            }
+            m = rowText.match(new RegExp('^(.+?)\\s+(\\d+(?:[.,]\\d+)?)\\s+(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')(?:\\s*' + OCR_CURRENCY_PATTERN + ')?$', 'i'));
+            if (m) pushItem(m[1], parseOcrAmount(m[2]), null, parseOcrAmount(m[3]));
+        }
+    }
+
+    // Labelled rows: "1. Blue Notebook - Qty: 1 - Unit Price: Rs 900 - Total: Rs 900"
+    // (labels: Qty|Quantity, Unit\s*Price|Price|Rate, Total)
+    if (items.length === 0) lines.forEach(l => {
+        const lm = l.match(new RegExp('^\\s*(?:\\d+[.)]\\s*|[-•*]\\s*)?(.+?)\\s*[-–|,;]?\\s*(?:Qty|Quantity|Miqdaar|مقدار|الكمية)\\s*:?\\s*(\\d+(?:[.,]\\d+)?)\\s*[-–|,;]?\\s*(?:Unit\\s*Price|Price|Rate|Qeemat|قیمت|السعر)\\s*:?\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')\\s*[-–|,;]?\\s*(?:Line\\s*)?(?:Total|Kul|کل)\\s*:?\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')', 'i'));
+        if (!lm) return;
+        pushItem(lm[1], parseOcrAmount(lm[2]), parseOcrAmount(lm[3]), parseOcrAmount(lm[4]));
+    });
+
+    if (items.length === 0) lines.forEach(l => {
+        const itemMatch = l.match(new RegExp('^(?:\\d+[.)]|[-•*])\\s*([^@\\$\\-]+?)\\s*(?:[-–]|@|\\(Qty:|:)\\s*(?:Qty:\\s*(\\d+(?:[.,]\\d+)?)|(\\d+(?:[.,]\\d+)?)\\s*@)?\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')\\s*(?:=|Total:)?\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')?', 'i'));
+        if (!itemMatch) return;
+        const qty = itemMatch[2] || itemMatch[3] ? parseOcrAmount(itemMatch[2] || itemMatch[3]) : null;
+        const rate = parseOcrAmount(itemMatch[4]);
+        const rowTot = itemMatch[5] ? parseOcrAmount(itemMatch[5])
+            : (qty !== null && rate !== null ? Math.round(qty * rate * 100) / 100 : rate);
+        pushItem(itemMatch[1], qty, rate, rowTot);
+    });
+
+    if (items.length === 0) {
+        const inlineRegex = new RegExp('\\b(\\d+(?:[.,]\\d+)?)\\s*[x×]\\s*([^$€£,\\n\\r=]*?)\\s*(?:@\\s*)?(?:' + OCR_CURRENCY_PATTERN + '\\s*)(' + OCR_AMOUNT_PATTERN + ')(?:\\s*=\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + '))?', 'gi');
+        let m;
+        while ((m = inlineRegex.exec(trimmed)) !== null) {
+            const qty = parseOcrAmount(m[1]);
+            const unitPrice = parseOcrAmount(m[3]);
+            const lineTotal = m[4] ? parseOcrAmount(m[4])
+                : (qty !== null && unitPrice !== null ? Math.round(qty * unitPrice * 100) / 100 : null);
+            if (m[2].trim()) pushItem(m[2], qty, unitPrice, lineTotal);
+        }
+    }
+
+    if (items.length === 0) {
+        const descFirstRegex = new RegExp('(?:^|[,;\\n])\\s*([^$€£,;\\n=]*?)\\s+(?:(\\d+(?:[.,]\\d+)?)\\s*[x×]\\s*|[x×]\\s*(\\d+(?:[.,]\\d+)?)\\s*@?\\s*)(?:' + OCR_CURRENCY_PATTERN + '\\s*)(' + OCR_AMOUNT_PATTERN + ')(?:\\s*=\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + '))?', 'gi');
+        let dm;
+        while ((dm = descFirstRegex.exec(trimmed)) !== null) {
+            const desc = dm[1].trim().replace(/^(?:\d+[.)]|[-•*])\s*/, '');
+            const qty = parseOcrAmount(dm[2] || dm[3]);
+            const unitPrice = parseOcrAmount(dm[4]);
+            const lineTotal = dm[5] ? parseOcrAmount(dm[5])
+                : (qty !== null && unitPrice !== null ? Math.round(qty * unitPrice * 100) / 100 : null);
+            pushItem(desc, qty, unitPrice, lineTotal);
+        }
+    }
+
+    if (items.length === 0) {
+        const qtyFirstRegex = new RegExp('(?:^|[,;]|\\bItems?:)\\s*([^,;:=]*?)\\s+(?:Qty:?\\s*)?(\\d+(?:[.,]\\d+)?)\\s*[x×]\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + ')(?:\\s*=\\s*(?:' + OCR_CURRENCY_PATTERN + '\\s*)?(' + OCR_AMOUNT_PATTERN + '))?', 'gi');
+        let qm;
+        while ((qm = qtyFirstRegex.exec(trimmed)) !== null) {
+            const desc = qm[1].trim().replace(/^(?:\d+[.)]|[-•*])\s*/, '');
+            const qty = parseOcrAmount(qm[2]);
+            const unitPrice = parseOcrAmount(qm[3]);
+            const lineTotal = qm[4] ? parseOcrAmount(qm[4])
+                : (qty !== null && unitPrice !== null ? Math.round(qty * unitPrice * 100) / 100 : null);
+            const arithmeticOk = !qm[4] || (qty !== null && unitPrice !== null && lineTotal !== null
+                && Math.abs(qty * unitPrice - lineTotal) < 0.01);
+            if (arithmeticOk) pushItem(desc, qty, unitPrice, lineTotal);
+        }
+    }
+
+    if (items.length === 0) {
+        // Plain amount lines with an explicit currency marker, e.g.
+        // "Item A Rs 900", "Aata 900 rupay", "آٹا 900 روپے", "Beratung 1.234,56 €".
+        lines.forEach(l => {
+            let m = l.match(new RegExp('^\\s*(?:\\d+[.)]\\s*|[-•*]\\s*)?(.+?)\\s*[:\\-]?\\s*(?:' + OCR_CURRENCY_PATTERN + ')\\s*(' + OCR_AMOUNT_PATTERN + ')\\s*$', 'i'));
+            if (!m) {
+                m = l.match(new RegExp('^\\s*(?:\\d+[.)]\\s*|[-•*]\\s*)?(.+?)\\s*[:\\-]?\\s*(' + OCR_AMOUNT_PATTERN + ')\\s*(?:' + OCR_CURRENCY_PATTERN + ')\\s*$', 'i'));
+            }
+            if (!m) return;
+            const desc = m[1].trim();
+            if (/[:：]$/.test(desc) || /\b(?:qty|quantity|unit\s+price)\b/i.test(desc)) return;
+            pushItem(desc, null, null, parseOcrAmount(m[2]));
+        });
+    }
+
+    return finish({
+        vendor_name: vendor,
+        customer_name: customer,
+        document_type: requestedType
+            || (/receipt|رسید/i.test(trimmed) ? 'Receipt'
+                : (/statement|sow|contract/i.test(trimmed) ? 'Contract' : 'Invoice')),
+        invoice_number: invoiceNumber,
+        date, due_date: dueDate,
+        payment_status: paymentStatus,
+        currency: detectedCurrency,
+        line_items: items,
+        subtotal, tax_amount: tax, tax_rate: taxRate,
+        discount, shipping, amount_paid: amountPaid, balance_due: balanceDue,
+        total_amount: total,
+        extraction_source: sourceLabel === 'server' ? 'Deterministic Parser (Strict)' : 'Local Parser (Strict)'
+    });
+}
+
+function sanitizeOcrLlmResult(raw, sourceText = '', currency = 'USD') {
+    const obj = (raw && typeof raw === 'object') ? { ...raw } : {};
+    const trimmed = String(sourceText || '').trim();
+    const hasExplicitSubtotal = trimmed ? new RegExp(OCR_SUMMARY_KEYWORDS.subtotal, 'i').test(normalizeOcrDigits(trimmed)) : true;
+    const hasExplicitTax = trimmed ? new RegExp(OCR_SUMMARY_KEYWORDS.tax, 'i').test(normalizeOcrDigits(trimmed)) : true;
+    const items = Array.isArray(obj.line_items)
+        ? obj.line_items.filter(it => it && typeof it === 'object').map((it) => {
+            const desc = normalizeOcrField(it.description, '');
+            return {
+                description: desc || null,
+                quantity: cleanOcrNumber(it.quantity),
+                unit_price: cleanOcrNumber(it.unit_price),
+                total: cleanOcrNumber(it.total)
+            };
+        })
+        : [];
+    const rawVendor = normalizeOcrField(obj.vendor_name);
+    const vendorEcho = trimmed && rawVendor !== 'Not found'
+        && (rawVendor.length > 80
+            || (trimmed.toLowerCase().includes(rawVendor.toLowerCase())
+                && /\b(?:invoice|grand total|items?)\b/i.test(rawVendor)));
+    const sanitized = {
+        vendor_name: vendorEcho ? 'Not found' : rawVendor,
+        customer_name: normalizeOcrField(obj.customer_name || obj.customer || obj.client),
+        document_type: normalizeOcrField(obj.document_type, 'Document'),
+        invoice_number: normalizeOcrField(obj.invoice_number),
+        date: normalizeOcrField(obj.date),
+        due_date: normalizeOcrField(obj.due_date),
+        currency: normalizeOcrField(obj.currency, currency || 'USD'),
+        subtotal: hasExplicitSubtotal ? cleanOcrNumber(obj.subtotal) : null,
+        tax_rate: hasExplicitTax ? cleanOcrNumber(obj.tax_rate) : null,
+        tax_amount: hasExplicitTax ? cleanOcrNumber(obj.tax_amount) : null,
+        discount: cleanOcrNumber(obj.discount),
+        shipping: cleanOcrNumber(obj.shipping),
+        amount_paid: cleanOcrNumber(obj.amount_paid),
+        balance_due: cleanOcrNumber(obj.balance_due),
+        total_amount: cleanOcrNumber(obj.total_amount),
+        payment_status: normalizeOcrField(obj.payment_status),
+        extraction_source: normalizeOcrField(obj.extraction_source, 'Cloud Vision / AI Extractor'),
+        line_items: items,
+        notes: typeof obj.notes === 'string' ? obj.notes.slice(0, 2000) : '',
+        raw_text: typeof obj.raw_text === 'string' && obj.raw_text.trim()
+            ? obj.raw_text.slice(0, OCR_TEXT_LIMIT)
+            : trimmed
+    };
+    // Deterministic amounts override the AI ONLY when the parser's own
+    // arithmetic verifies; otherwise AI amounts stand and the parser
+    // only fills fields the AI left empty (r150 H-3).
+    const det = trimmed ? deterministicOcrCore(trimmed, 'auto', currency, 'server') : null;
+    if (det) {
+        const fill = (key) => {
+            if ((sanitized[key] === null || sanitized[key] === 'Not found')
+                && det[key] !== null && det[key] !== 'Not found' && det[key] !== undefined) {
+                sanitized[key] = det[key];
+            }
+        };
+        ['vendor_name', 'customer_name', 'invoice_number', 'date', 'due_date',
+            'payment_status', 'subtotal', 'tax_amount', 'tax_rate', 'discount',
+            'shipping', 'amount_paid', 'balance_due', 'total_amount'].forEach(fill);
+        if (!sanitized.line_items.length && det.line_items.length) {
+            sanitized.line_items = det.line_items;
+        }
+        if (det.arithmetic_status === 'ok' && det.line_items.length) {
+            sanitized.line_items = det.line_items;
+            sanitized.subtotal = det.subtotal;
+            sanitized.tax_amount = det.tax_amount;
+            sanitized.tax_rate = det.tax_rate;
+            sanitized.discount = det.discount;
+            sanitized.shipping = det.shipping;
+            sanitized.amount_paid = det.amount_paid;
+            sanitized.balance_due = det.balance_due;
+            sanitized.total_amount = det.total_amount;
+            sanitized.currency = det.currency;
+        }
+    }
+    return { ...sanitized, ...computeOcrVerification(sanitized, trimmed) };
+}
+
+// ---- Pure UI-state helpers (unit-tested) ----
+function getOcrExportBlockReason(result, flags = {}) {
+    if (!result) return 'no-result';
+    if (result.is_sample || flags.isSample) return 'sample';
+    if (flags.isStale) return 'stale';
+    return null;
+}
+
+function ocrCurrencyChangeDecision(result, nextCurrency, flags = {}) {
+    if (!result || flags.isStale) return { allowed: true, reason: 'next-extraction' };
+    if (!nextCurrency || nextCurrency === result.currency) return { allowed: true, reason: 'same' };
+    return { allowed: false, reason: 'no-conversion', keepCurrency: result.currency };
+}
+
+function ocrTextLimitWarning(text) {
+    const length = String(text || '').length;
+    if (length <= OCR_TEXT_LIMIT) return null;
+    return `Document text is ${length.toLocaleString('en-US')} characters — over the ${OCR_TEXT_LIMIT.toLocaleString('en-US')} character limit. Shorten it before extracting; nothing was cut automatically.`;
+}
+
+function ocrIntentKey(parts) {
+    const joined = (Array.isArray(parts) ? parts : [parts]).join('|');
+    let hash = 5381;
+    for (let i = 0; i < joined.length; i++) hash = ((hash << 5) + hash + joined.charCodeAt(i)) >>> 0;
+    return 'ocr-' + hash.toString(36) + '-' + joined.length;
+}
+
+function getOrCreateOcrRequestId(intentKey, existing, generate) {
+    if (existing && existing.key === intentKey && existing.requestId) {
+        return { key: intentKey, requestId: existing.requestId, reused: true };
+    }
+    return { key: intentKey, requestId: generate(), reused: false };
+}
+
+function csvOcrCell(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    let s = value === null || value === undefined ? '' : String(value);
+    if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+}
+
+function buildOcrSummaryText(result, symbol = '$') {
+    const money = (val) => {
+        const n = cleanOcrNumber(val);
+        return n === null ? 'Not found' : `${symbol}${n.toFixed(2)}`;
+    };
+    const lines = [
+        `Vendor: ${normalizeOcrField(result.vendor_name)}`,
+        `Customer: ${normalizeOcrField(result.customer_name)}`,
+        `Doc #: ${normalizeOcrField(result.invoice_number)}`,
+        `Date: ${normalizeOcrField(result.date)}`,
+        `Due Date: ${normalizeOcrField(result.due_date)}`,
+        `Currency: ${normalizeOcrField(result.currency, 'USD')}`,
+        '',
+        'Line Items:'
+    ];
+    const items = Array.isArray(result.line_items) ? result.line_items : [];
+    if (!items.length) lines.push('- No line items found');
+    items.forEach(it => {
+        const qty = cleanOcrNumber(it.quantity);
+        const unit = cleanOcrNumber(it.unit_price);
+        lines.push(`- ${it.description || '—'}${qty !== null ? ` × ${qty}` : ''}${unit !== null ? ` @ ${money(unit)}` : ''} = ${money(it.total)}`);
+    });
+    lines.push(
+        '',
+        `Subtotal: ${money(result.subtotal)}`,
+        `Tax: ${money(result.tax_amount)}`,
+        `Discount: ${money(result.discount)}`,
+        `Shipping: ${money(result.shipping)}`,
+        `Total: ${money(result.total_amount)}`,
+        `Amount Paid: ${money(result.amount_paid)}`,
+        `Balance Due: ${money(result.balance_due)}`,
+        `Payment Status: ${normalizeOcrField(result.payment_status)}`
+    );
+    return lines.join('\n');
 }
 
 function deterministicOcrExtract(text, docType, currency) {
-  const normType = docType === "auto" ? (/receipt/i.test(text || "") ? "Receipt" : (/statement|sow|contract/i.test(text || "") ? "Contract" : "Invoice")) : (docType ? docType.charAt(0).toUpperCase() + docType.slice(1).toLowerCase() : "Invoice");
-  const normCurr = currency || "USD";
-  const trimmed = String(text || "").trim();
-
-  let vendorName = "Not found";
-  let invoiceNum = "Not found";
-  let totalAmount = null;
-  let subtotal = null;
-  let taxAmount = null;
-  let taxRate = null;
-  let paymentStatus = "Not found";
-  let invoiceDate = "Not found";
-  let dueDate = "Not found";
-  const items = [];
-
-  if (trimmed) {
-    const labeledInv = trimmed.match(/(?:Invoice|Receipt|Statement|SOW|Order|REC|Bill|Doc)\s*(?:#|No\.?|Number)?\s*:?\s*([A-Za-z0-9][A-Za-z0-9\-_]{1,24})/i);
-    if (labeledInv && /\d/.test(labeledInv[1]) && !/^(?:date|dated|total|subtotal|tax|paid|due|amount|invoice|receipt)$/i.test(labeledInv[1].trim())) {
-      invoiceNum = labeledInv[1].trim();
-    } else {
-      const codeInv = trimmed.match(/\b([A-Za-z]{1,6}-\d{2,10}(?:-\d+)?)\b/);
-      if (codeInv) invoiceNum = codeInv[1].trim();
-    }
-
-    const labeledDate = trimmed.match(/(?:Date|Dated)\s*:\s*([0-9]{4}[-/.](?:1[0-2]|0?[1-9])[-/.](?:3[01]|[12]\d|0?[1-9])|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})/i);
-    if (labeledDate) {
-      invoiceDate = labeledDate[1].replace(/[/.]/g, "-");
-    } else {
-      const isoDate = trimmed.match(/\b([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{4})\b/);
-      if (isoDate) invoiceDate = isoDate[1].trim();
-    }
-
-    const dueMatch = trimmed.match(/(?:Due Date|Payment Terms|Terms)\s*:\s*([^\n\r,]+)/i);
-    if (dueMatch) dueDate = dueMatch[1].trim();
-
-    const explicitStatus = trimmed.match(/(?:Payment\s*Status|Status)\s*:\s*(Paid|Pending|Unpaid|Due|Overdue|Cancelled|Draft)/i);
-    if (explicitStatus) {
-      paymentStatus = explicitStatus[1].charAt(0).toUpperCase() + explicitStatus[1].slice(1).toLowerCase();
-    } else if (/\b(?:total\s+paid|payment\s+received|paid\s+in\s+full)\b/i.test(trimmed)) {
-      paymentStatus = "Paid";
-    }
-
-    const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    // Labelled invoice rows first (common real format):
-    // "1. Blue Notebook - Qty: 1 - Unit Price: Rs 900 - Total: Rs 900"
-    lines.forEach(l => {
-      const lm = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?(.+?)\s*[-–|,;]?\s*(?:Qty|Quantity)\s*:?\s*(\d+(?:\.\d+)?)\s*[-–|,;]?\s*(?:Unit\s*Price|Price|Rate)\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)\s*[-–|,;]?\s*(?:Line\s*)?Total\s*:?\s*(?:Rs\.?|PKR|[$€£])?\s*([\d,]+(?:\.\d{1,2})?)/i);
-      if (!lm) return;
-      const desc = lm[1].trim().replace(/[-–:\s]+$/, "");
-      const qty = Number(lm[2]);
-      const unitPrice = parseFloat(lm[3].replace(/,/g, ""));
-      const lineTotal = parseFloat(lm[4].replace(/,/g, ""));
-      if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt)\b/i.test(desc)
-          && Number.isFinite(qty) && Number.isFinite(unitPrice) && Number.isFinite(lineTotal)) {
-        items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
-      }
-    });
-    if (items.length === 0) lines.forEach(l => {
-      const itemMatch = l.match(/^(?:\d+\.|[\-•*])\s*([^@\$\-]+?)\s*(?:[-–]|@|\(Qty:|\:)\s*(?:Qty:\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*@)?\s*[\$€£]?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:=|Total:)?\s*[\$€£]?\s*([\d,]+(?:\.\d{1,2})?)?/i);
-      if (itemMatch) {
-        const desc = itemMatch[1].trim();
-        const qty = Number(itemMatch[2] || itemMatch[3] || 1);
-        const rate = parseFloat((itemMatch[4] || "0").replace(/,/g, ""));
-        const rowTot = itemMatch[5] ? parseFloat(itemMatch[5].replace(/,/g, "")) : (Number.isFinite(rate) ? Math.round(qty * rate * 100) / 100 : null);
-        if (desc.length > 1) items.push({ description: desc, quantity: qty, unit_price: Number.isFinite(rate) ? rate : null, total: rowTot });
-      }
-    });
-    if (items.length === 0) {
-      const inlineRegex = /\b(\d+(?:\.\d+)?)\s*[x×]\s*([A-Za-z0-9][^$€£,\n\r=]*?)\s*(?:@\s*)?[$€£]\s*([\d,]+(?:\.\d{1,2})?)(?:\s*=\s*[$€£]\s*([\d,]+(?:\.\d{1,2})?))?/gi;
-      let m;
-      while ((m = inlineRegex.exec(trimmed)) !== null) {
-        const qty = Number(m[1]);
-        const desc = m[2].trim().replace(/[-–:\s]+$/, "");
-        const unitPrice = parseFloat(m[3].replace(/,/g, ""));
-        const lineTotal = m[4] ? parseFloat(m[4].replace(/,/g, "")) : Math.round(qty * unitPrice * 100) / 100;
-        if (desc && Number.isFinite(qty) && Number.isFinite(unitPrice)) {
-          items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
-        }
-      }
-    }
-
-    if (items.length === 0) {
-      const descFirstRegex = /(?:^|[,;\n])\s*([A-Za-z][^$€£,;\n=]*?)\s+(?:(\d+(?:\.\d+)?)\s*[x×]\s*|[x×]\s*(\d+(?:\.\d+)?)\s*@?\s*)[$€£]\s*([\d,]+(?:\.\d{1,2})?)(?:\s*=\s*[$€£]\s*([\d,]+(?:\.\d{1,2})?))?/gi;
-      let dm;
-      while ((dm = descFirstRegex.exec(trimmed)) !== null) {
-        const desc = dm[1].trim().replace(/^(?:\d+\.|[-•*])\s*/, "").replace(/[-–:\s]+$/, "");
-        const qty = Number(dm[2] || dm[3]);
-        const unitPrice = parseFloat(dm[4].replace(/,/g, ""));
-        const lineTotal = dm[5] ? parseFloat(dm[5].replace(/,/g, "")) : Math.round(qty * unitPrice * 100) / 100;
-        if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt)\b/i.test(desc)
-            && Number.isFinite(qty) && Number.isFinite(unitPrice)) {
-          items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
-        }
-      }
-    }
-    if (items.length === 0) {
-      const qtyFirstRegex = /(?:^|[,;]|\bItems?:)\s*([A-Za-z][^,;:=]*?)\s+(?:Qty:?\s*)?(\d+(?:\.\d+)?)\s*[x×]\s*[$€£]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?:\s*=\s*[$€£]?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?))?/gi;
-      let qm;
-      while ((qm = qtyFirstRegex.exec(trimmed)) !== null) {
-        const desc = qm[1].trim().replace(/^(?:\d+\.|[-•*])\s*/, "").replace(/[-–:\s]+$/, "");
-        const qty = Number(qm[2]);
-        const unitPrice = parseFloat(qm[3].replace(/,/g, ""));
-        const lineTotal = qm[4] ? parseFloat(qm[4].replace(/,/g, "")) : Math.round(qty * unitPrice * 100) / 100;
-        const arithmeticOk = !qm[4] || Math.abs(qty * unitPrice - lineTotal) < 0.01;
-        if (desc && !/^(?:grand\s+total|total|subtotal|tax|invoice|receipt|items?)\b/i.test(desc)
-            && Number.isFinite(qty) && Number.isFinite(unitPrice) && arithmeticOk) {
-          items.push({ description: desc, quantity: qty, unit_price: unitPrice, total: lineTotal });
-        }
-      }
-    }
-
-    if (items.length === 0) {
-      lines.forEach(l => {
-        const m = l.match(/^\s*(?:\d+[.)]\s*|[-•*]\s*)?([A-Za-z][^:]*?)\s*[:\-]?\s*(?:Rs\.?|PKR)\s*([\d,]+(?:\.\d{1,2})?)\s*$/i);
-        if (!m) return;
-        const desc = m[1].trim().replace(/[-–:\s]+$/, "");
-        if (!desc || /^(?:grand\s+total|total|subtotal|tax|vat|gst|invoice|receipt|vendor|date)\b/i.test(desc)) return;
-        const amt = parseFloat(m[2].replace(/,/g, ""));
-        if (Number.isFinite(amt)) items.push({ description: desc, quantity: 1, unit_price: amt, total: amt });
-      });
-    }
-
-    const totalMatch = trimmed.match(/\bGrand\s+Total(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i)
-          || trimmed.match(/\b(?:Total\s+Paid|Total\s+Due|Total\s+Amount)(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i)
-          || trimmed.split(/\r?\n/).filter(l => !/\b(?:qty|quantity|unit\s*price)\b/i.test(l)).join('\n')
-              .match(/\b(?<!Sub)Total(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i);
-    if (totalMatch) {
-      totalAmount = parseFloat(totalMatch[1].replace(/,/g, ""));
-    } else {
-      const trailingTotal = trimmed.match(/(?:[$€£]|Rs\.?|PKR)\s*([0-9,]+(?:\.[0-9]{1,2})?)\s*total\b/i);
-      if (trailingTotal) totalAmount = parseFloat(trailingTotal[1].replace(/,/g, ""));
-    }
-    if (totalAmount !== null && !Number.isFinite(totalAmount)) totalAmount = null;
-
-    const subMatch = trimmed.match(/\bSubtotal(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i);
-    if (subMatch) {
-      const parsedSub = parseFloat(subMatch[1].replace(/,/g, ""));
-      if (Number.isFinite(parsedSub)) subtotal = parsedSub;
-    }
-
-    const taxMatch = trimmed.match(/\b(?:Sales\s+Tax|Tax|VAT|GST)(?:\s*\(([\d.]+)%\))?(?:\s*:\s*(?:[$€£]|Rs\.?|PKR)?\s*|\s+(?:[$€£]|Rs\.?|PKR)\s*)([0-9,]+(?:\.[0-9]{1,2})?)/i);
-    if (taxMatch) {
-      if (taxMatch[1]) {
-        const parsedRate = parseFloat(taxMatch[1]);
-        if (Number.isFinite(parsedRate)) taxRate = parsedRate;
-      }
-      const parsedTax = parseFloat(taxMatch[2].replace(/,/g, ""));
-      if (Number.isFinite(parsedTax)) taxAmount = parsedTax;
-    }
-
-    const invoiceVendor = trimmed.match(/^(.{2,40}?)\s+(?:Invoice|Receipt)\b/i);
-    const labeledVendor = trimmed.match(/\b(?:from|vendor|company|merchant|seller)\s*:\s*([^\n,;]+?)(?=\s+(?:date|dated|invoice|receipt|grand\s+total|subtotal|tax|total|due)\b|[,;\n]|$)/i)
-      || trimmed.match(/\bvendor\s+([A-Za-z][^,;\n]*?)(?=\s+(?:date|invoice|total)\b|[,;]|$)/i);
-    const looksLikeVendor = (candidate) => {
-      const v = String(candidate || "").trim();
-      return Boolean(v) && v.length <= 80
-        && !/^(?:invoice|receipt|date|total|subtotal|tax|grand total)\b/i.test(v)
-        && !/^[A-Za-z]{1,6}-\d{2,}/.test(v)
-        && !/^\d{4}-\d{2}-\d{2}$/.test(v)
-        && !/[$€£]/.test(v)
-        && !/\b(?:grand\s+total|subtotal|invoice\s*(?:#|no\.?|:))\b/i.test(v)
-        && !/\d+(?:\.\d+)?\s*[x×]\s*[$€£]?\s*\d/i.test(v);
-    };
-    if (labeledVendor && looksLikeVendor(labeledVendor[1])) {
-      vendorName = labeledVendor[1].trim().replace(/^[#\*\s]+/, "").replace(/^(?:from|vendor|company|merchant|seller)\s*:\s*/i, "").replace(/[,;]+$/, "");
-    } else if (invoiceVendor && looksLikeVendor(invoiceVendor[1])) {
-      vendorName = invoiceVendor[1].trim().replace(/^[#\*\s]+/, "").replace(/^(?:from|vendor|company|merchant|seller)\s*:\s*/i, "").replace(/[,;]+$/, "");
-    } else if (lines.length === 1 && trimmed.includes(",")) {
-      const firstSeg = trimmed.split(",")[0].trim().replace(/^[#\*\s]+/, "");
-      if (looksLikeVendor(firstSeg)) vendorName = firstSeg;
-    } else if (lines.length > 0) {
-      const candidate = lines[0].replace(/^[#\*\s]+/, "").replace(/^(?:from|vendor|company):\s*/i, "").trim();
-      const singleLineEcho = lines.length === 1 && candidate.split(/\s+/).length > 5;
-      if (!singleLineEcho && looksLikeVendor(candidate)) vendorName = candidate;
-    }
-  }
-
-  const out = {
-    vendor_name: vendorName,
-    document_type: normType,
-    invoice_number: invoiceNum,
-    date: invoiceDate,
-    due_date: dueDate,
-    currency: /\b(?:Rs\.?|PKR)\b/i.test(trimmed) ? "PKR" : normCurr,
-    subtotal,
-    tax_rate: taxRate,
-    tax_amount: taxAmount,
-    total_amount: totalAmount,
-    payment_status: paymentStatus,
-    extraction_source: "Deterministic Parser (Strict)",
-    line_items: items,
-    notes: "Parsed deterministically from supplied document text without fabricated values."
-  };
-  return { ...out, ...verifyOcrArithmeticAndFields(out, trimmed) };
+  return deterministicOcrCore(text, docType, currency, "server");
 }
-
-function formatSocialTopicSnippet(topic = "", maxLen = 48) {
-  const clean = String(topic || "").replace(/\s+/g, " ").trim();
-  if (!clean || clean.length <= maxLen) return clean;
-  const sliced = clean.slice(0, maxLen);
-  const lastSpace = sliced.lastIndexOf(" ");
-  if (lastSpace >= Math.floor(maxLen * 0.5)) {
-    let snippet = sliced.slice(0, lastSpace);
-    let prev;
-    do {
-      prev = snippet;
-      snippet = snippet.replace(/[,:;.\-]+$/, "")
-        .replace(/\s+\d[\d,]*$/, "")
-        .replace(/\s+(?:Rs\.?|PKR|[$€£])\s*$/i, "")
-        .replace(/\s+(?:on|in|at|for|with|and|or|to)$/i, "");
-    } while (snippet !== prev);
-    return snippet;
-  }
-  return sliced;
+function deterministicClientOcr(text, docType, currency) {
+  return deterministicOcrExtract(text, docType, currency);
 }
 
 function deterministicSocialGenerate(topic, platform, tone, goal, cta) {
-  const normPlatform = (platform || "linkedin").toLowerCase();
-  const normTone = (tone || "professional").toLowerCase();
-  const normCta = (cta || "").trim() || "Let us know what you think in the comments!";
-  const cues = extractSocialCues(topic);
-  const cleanTopic = cues.clean;
-  const capTopic = cleanTopic ? cleanTopic.charAt(0).toUpperCase() + cleanTopic.slice(1) : "";
-  const topicSnippet = formatSocialTopicSnippet(cleanTopic, 54);
-  const isCasual = normTone === "casual" || normTone === "storytelling";
-
-  const hookList = [
-    {
-      text: cues.dayPhrase && cues.location ? `${cues.dayPhrase} in ${cues.location}: ${capTopic}.` : `${capTopic}.`,
-      label: "Direct Announcement"
-    },
-    {
-      text: cues.audience
-        ? `Made for ${cues.audience}${cues.location ? ` in ${cues.location}` : ""} — ${cleanTopic}.`
-        : `Here is what is happening: ${cleanTopic}.`,
-      label: "Audience Focus"
-    },
-    {
-      text: isCasual
-        ? `Quick update${cues.location ? ` from ${cues.location}` : ""}: ${cleanTopic}!`
-        : `Spotlight on ${topicSnippet}:`,
-      label: "Conversation Starter"
-    }
-  ];
-
-  const detailBullets = [];
-  if (cues.location) detailBullets.push(`• Local to ${cues.location}`);
-  if (cues.dayPhrase) detailBullets.push(`• Available on ${cues.dayPhrase}`);
-  if (cues.audience) detailBullets.push(`• Crafted for ${cues.audience}`);
-  if (!detailBullets.length) {
-    detailBullets.push(`• Focus: ${topicSnippet}`);
-    detailBullets.push(`• Tailored for ${normPlatform === "twitter" ? "X" : normPlatform.charAt(0).toUpperCase() + normPlatform.slice(1)} readers`);
-  }
-
-  let postBody = "";
-  let platformLimit = 3000;
-  let hashtags = cues.hashtags;
-
-  if (normPlatform === "twitter" || normPlatform === "x") {
-    platformLimit = 280;
-    const shortBody = `${capTopic}.\n\n${normCta}`;
-    postBody = shortBody.length <= 280 ? shortBody : `${formatSocialTopicSnippet(capTopic, 190)}.\n\n${formatSocialTopicSnippet(normCta, 75)}`;
-    hashtags = hashtags.slice(0, 3);
-  } else if (normPlatform === "threads") {
-    platformLimit = 500;
-    postBody = `${capTopic}.\n\n${detailBullets.join("\n")}\n\n${normCta}`;
-    hashtags = hashtags.slice(0, 3);
-  } else if (normPlatform === "facebook") {
-    platformLimit = 2500;
-    postBody = `${capTopic}.\n\nHere are the details:\n${detailBullets.join("\n")}\n\n${normCta}`;
-  } else if (normPlatform === "instagram") {
-    platformLimit = 2200;
-    const opener = isCasual ? `✨ ${capTopic}!` : `📣 ${capTopic}.`;
-    postBody = `${opener}\n\n${detailBullets.join("\n")}\n\nSave or share this post with someone who would enjoy it.\n\n💬 ${normCta}`;
-  } else {
-    postBody = `${capTopic}.\n\nKey highlights:\n${detailBullets.join("\n")}\n\n${normCta}`;
-  }
-
-  return {
-    platform: normPlatform,
-    hooks: hookList,
-    post_body: postBody,
-    hashtags,
-    best_time: normPlatform === "linkedin" ? "Tue & Thu mornings (audience local time)" : (normPlatform === "twitter" ? "Weekdays around midday (audience local time)" : "Mid-week early evening (audience local time)"),
-    char_count: postBody.length,
-    platform_limit: platformLimit,
-    call_to_action: normCta,
-    strategy_tip: "Review the draft against your exact offer, schedule, and location before posting. No metrics or discounts were added beyond your prompt."
-  };
+  // Shared with the frontend (social-copy.mjs): one tone/goal/language/limit
+  // implementation, always labelled Basic local template (is_local_fallback).
+  return buildLocalSocialDraft(topic, platform, tone, goal, cta);
 }
 
 function deterministicAnalyticsReport(metrics = {}, businessType, timeframe, currency = "USD") {
@@ -11699,6 +11714,22 @@ async function handleOcrExtract(request, env, ctx) {
 
   const userTier = await getUserAccountTier(user.id, cfg);
   const planCaps = TIER_PLAN_LIMITS[userTier] || TIER_PLAN_LIMITS.free;
+
+  // Local-first text extraction (r150 H-2): pasted/uploaded text, CSV and
+  // JSON parse deterministically at 0 credits with no daily-quota burn,
+  // exactly like the guest path. Credits + daily quota apply only to
+  // paid Vision AI extraction of an image/PDF file.
+  if (!parsed.inlineFilePart && !parsed.fileId) {
+    const localResult = deterministicOcrExtract(parsed.documentText, parsed.documentType, parsed.currency);
+    return json({
+      ok: true,
+      data: localResult,
+      tier: "lite",
+      requestId: parsed.requestId,
+      local_extraction: true,
+      ...buildCreditUsageFields(0, null, 0)
+    });
+  }
   const maxMb = planCaps.ocrMaxFileMb || 2;
   if (parsed.fileSizeBytes > maxMb * 1024 * 1024) {
     return json({
@@ -11811,6 +11842,10 @@ async function handleOcrExtract(request, env, ctx) {
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
+  // Model quality follows the plan tier (Free/Lite: Smart-tier models,
+  // Pro: Deep-tier, Max/Ultra: Expert-tier). The billing tier stays
+  // "lite" (2.5x) for every plan — credit rates/packages are unchanged.
+  const ocrModelTier = { pro: "pro", max: "max", business: "max", ultra: "ultra" }[userTier] || "lite";
   const promptText = `Document Type: ${parsed.documentType}\nCurrency: ${parsed.currency}\nDocument File: ${storedOcrFile?.fileName || parsed.fileName}\nDocument Text Content:\n${parsed.documentText || "(Extract all fields directly from the attached document file.)"}`;
   const geminiParts = parsed.inlineFilePart
     ? [{ text: promptText }, { inlineData: parsed.inlineFilePart }]
@@ -11832,7 +11867,7 @@ async function handleOcrExtract(request, env, ctx) {
         serviceName: "DocumentOCR",
         retryBudget: toolCascade.retryBudget,
         cascadeDeadline: toolCascade.cascadeDeadline,
-        models: getGeminiModelsForTier("lite", env)
+        models: getGeminiModelsForTier(ocrModelTier, env)
       });
       toolCascade.track("Gemini", geminiRes);
       if (geminiRes?.ok && geminiRes?.reply) {
@@ -11881,8 +11916,8 @@ async function handleOcrExtract(request, env, ctx) {
         serviceName: "DocumentOCR",
         retryBudget: toolCascade.retryBudget,
         cascadeDeadline: toolCascade.cascadeDeadline,
-        model: DEFAULT_OPENROUTER_MODELS.lite,
-        fallbackModel: DEFAULT_OPENROUTER_FALLBACKS.pro
+        model: DEFAULT_OPENROUTER_MODELS[ocrModelTier],
+        fallbackModel: DEFAULT_OPENROUTER_FALLBACKS[ocrModelTier]
       });
       toolCascade.track("OpenRouter", orRes);
       if (orRes?.ok && orRes?.reply) {
@@ -11905,6 +11940,8 @@ async function handleOcrExtract(request, env, ctx) {
     return json({ error: "No text was extracted. Try a clearer file or paste the text." }, 502);
   }
   if (!ranOcr) {
+    // Deterministic fallback is a local parse: no daily quota may burn.
+    await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota);
     extractedResult = deterministicOcrExtract(parsed.documentText, parsed.documentType, parsed.currency);
   } else {
     extractedResult = sanitizeOcrLlmResult(extractedResult, parsed.documentText, parsed.currency);
@@ -11927,7 +11964,17 @@ async function handleOcrExtract(request, env, ctx) {
     requestId: parsed.requestId,
     usage, signal: request.signal
   });
-  if (settlement.errorResponse) return settlement.errorResponse;
+  if (settlement.errorResponse) {
+    // Release the daily quota unless settlement is unconfirmed (the
+    // charge may have landed, so the document counts as processed).
+    let unconfirmed = false;
+    try {
+      const body = await settlement.errorResponse.clone().json();
+      unconfirmed = body?.unconfirmedSettlement === true;
+    } catch (_) {}
+    if (!unconfirmed) await releaseFeatureQuotaClaim(cfg, user.id, ocrQuota);
+    return settlement.errorResponse;
+  }
 
   scheduleD1Activity(ctx, env, {
     userId: user.id,
@@ -11948,6 +11995,7 @@ async function handleOcrExtract(request, env, ctx) {
     data: extractedResult,
     ...toolCascade.fields(ranOcr),
     tier: "lite",
+    model_tier: ocrModelTier,
     requestId: parsed.requestId,
     ...(storedOcrFile ? { file: storedOcrFile } : {}),
     ...buildCreditUsageFields(settlement.chargedCredits, settlement.remainingCredits, usage.totalTokens)
@@ -11995,6 +12043,20 @@ async function handleSocialGenerate(request, env, ctx) {
   if (!socialQuota.allowed) {
     return json({ error: socialQuota.error, code: socialQuota.code, dailyLimit: socialQuota.limit, usedToday: socialQuota.used }, socialQuota.status);
   }
+  // H2 (r150): the daily quota claim is released on EVERY unsuccessful exit
+  // (reserve failure, safety block, AI failure, settlement error where the
+  // charge did not land, Basic local fallback) — mirroring the OCR handler.
+  // Only a delivered Cloud AI draft consumes the day's quota.
+  let socialQuotaReleased = false;
+  const releaseSocialQuota = async () => {
+    if (socialQuotaReleased) return;
+    socialQuotaReleased = true;
+    await releaseFeatureQuotaClaim(cfg, user.id, socialQuota);
+  };
+  // Plan-appropriate engine routing (M4): model tier follows the plan;
+  // the credit RATE is unchanged (billing tier stays "lite" below).
+  const routingTier = { free: "lite", lite: "lite", starter: "lite", pro: "pro",
+    max: "max", business: "max", ultra: "ultra" }[userTier] || "lite";
 
   const reserveResult = await reserveServiceCredits({
     cfg,
@@ -12006,7 +12068,7 @@ async function handleSocialGenerate(request, env, ctx) {
     serviceName: "Social Media Assistant",
     userTier
   });
-  if (reserveResult.errorResponse) { await releaseFeatureQuotaClaim(cfg, user.id, socialQuota); return reserveResult.errorResponse; }
+  if (reserveResult.errorResponse) { await releaseSocialQuota(); return reserveResult.errorResponse; }
 
   let socialResult = null;
   let measuredPromptTokens = null;
@@ -12015,7 +12077,7 @@ async function handleSocialGenerate(request, env, ctx) {
   const geminiApiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
   const groqApiKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
   const openRouterApiKey = typeof env.OPENROUTER_API_KEY === "string" ? env.OPENROUTER_API_KEY.trim() : "";
-  const promptText = `Platform: ${parsed.platform}\nTone: ${parsed.tone}\nGoal: ${parsed.goal}\nCTA: ${parsed.cta || "N/A"}\nTopic / Message:\n${parsed.topic}`;
+  const promptText = `Platform: ${parsed.platform} (hard limit ${socialPlatformLimit(parsed.platform)} characters including hashtags; maximum ${socialHashtagCap(parsed.platform)} hashtags)\nTone: ${parsed.tone}\nGoal: ${parsed.goal}\nCTA: ${parsed.cta || "none — do not add a closing line"}\nTopic / Message:\n${parsed.topic}`;
   const socialSystemPrompt = SOCIAL_SYSTEM_PROMPT
     + buildToolPreferenceDirective(mergeCustomSettings(parsedBody.body?.customSettings, user));
 
@@ -12056,7 +12118,7 @@ async function handleSocialGenerate(request, env, ctx) {
         serviceName: "SocialMediaAI",
         retryBudget: toolCascade.retryBudget,
         cascadeDeadline: toolCascade.cascadeDeadline,
-        models: getGeminiModelsForTier("lite", env)
+        models: getGeminiModelsForTier(routingTier, env)
       });
       toolCascade.track("Gemini", geminiRes);
       if (geminiRes?.ok && geminiRes?.reply) {
@@ -12081,8 +12143,8 @@ async function handleSocialGenerate(request, env, ctx) {
         serviceName: "SocialMediaAI",
         retryBudget: toolCascade.retryBudget,
         cascadeDeadline: toolCascade.cascadeDeadline,
-        model: DEFAULT_OPENROUTER_MODELS.lite,
-        fallbackModel: DEFAULT_OPENROUTER_FALLBACKS.pro
+        model: DEFAULT_OPENROUTER_MODELS[routingTier],
+        fallbackModel: DEFAULT_OPENROUTER_FALLBACKS[routingTier]
       });
       toolCascade.track("OpenRouter", orRes);
       if (orRes?.ok && orRes?.reply) {
@@ -12096,12 +12158,14 @@ async function handleSocialGenerate(request, env, ctx) {
 
   const hasAiProvider = Boolean(groqApiKey || geminiApiKey || openRouterApiKey);
   if (toolCascade.safetyBlocked && !socialResult) {
+    await releaseSocialQuota();
     return safetyToolResponse(cfg, user, parsed.requestId);
   }
   const aiRan = Boolean(socialResult);
-  socialResult = cleanSocialPost(socialResult, parsed.topic);
+  socialResult = cleanSocialPost(socialResult, parsed.topic, { platform: parsed.platform });
   if (!socialResult) {
     if (hasAiProvider) {
+      await releaseSocialQuota();
       const released = await releaseChatReservation(cfg, user.id, parsed.requestId);
       if (!released) {
         return json({
@@ -12123,7 +12187,10 @@ async function handleSocialGenerate(request, env, ctx) {
         error: "Social Media AI generation failed or timed out — no credits were deducted. Please try again."
       }, 503);
     }
+    // M12: server fallback is a Basic local template — labelled as such in
+    // the payload (is_local_fallback) and never presented as Cloud AI.
     socialResult = deterministicSocialGenerate(parsed.topic, parsed.platform, parsed.tone, parsed.goal, parsed.cta);
+    await releaseSocialQuota();
   }
 
   const usage = calculateUsageCredits({
@@ -12142,7 +12209,22 @@ async function handleSocialGenerate(request, env, ctx) {
     requestId: parsed.requestId,
     usage, signal: request.signal
   });
-  if (settlement.errorResponse) return settlement.errorResponse;
+  if (settlement.errorResponse) {
+    // Release the quota only when the charge definitively did not land
+    // (insufficient credits / expired reservation / cancelled). An
+    // unconfirmed settlement may have charged, so the quota stays consumed
+    // until reconciliation — releasing it would double-count the day.
+    try {
+      const errBody = await settlement.errorResponse.clone().json().catch(() => ({}));
+      if (errBody?.unconfirmedSettlement !== true
+          && ["insufficient_credits", "reservation_released"].includes(errBody?.code)) {
+        await releaseSocialQuota();
+      } else if (settlement.errorResponse.status === 499) {
+        await releaseSocialQuota();
+      }
+    } catch (_) { /* quota claim expires on its own if unreadable */ }
+    return settlement.errorResponse;
+  }
 
   scheduleD1Activity(ctx, env, {
     userId: user.id,
@@ -12160,7 +12242,8 @@ async function handleSocialGenerate(request, env, ctx) {
     ok: true,
     ...toolCascade.fields(aiRan),
     data: socialResult,
-    tier: "lite",
+    tier: aiRan ? routingTier : "lite",
+    generation_mode: aiRan ? "cloud_ai" : "local_fallback",
     requestId: parsed.requestId,
     ...buildCreditUsageFields(settlement.chargedCredits, settlement.remainingCredits, usage.totalTokens)
   });
@@ -14143,28 +14226,6 @@ async function allowEdgeRateLimit(env, bucket, ip, windowMs, limit, memoryStore)
       // induce: downstream service-role calls fail the same way, and
       // the per-isolate memory limit still applies. Transport errors
       // and 5xx are outages and fail closed for sensitive buckets.
-      // r150 exception: for Chatbot/Content buckets a MISSING limiter
-      // RPC (404/PGRST202) fails closed — falling back to per-isolate
-      // memory would multiply guest/chat limits across isolates while
-      // every other RPC still works. 401/403 keep the fallback
-      // because downstream service-role calls fail identically.
-      const chatContentBucket = ["guest_chat", "guest_content", "chat_burst",
-        "quote_user", "metered_content"].includes(bucket);
-      // Stricter than isMissingRpcResponse (any 404): only a real
-      // PostgREST missing-function body proves the RPC is absent.
-      const limiterErrorBody = chatContentBucket && res.status === 404
-        ? await res.clone().json().catch(() => null) : null;
-      const missingLimiterRpc = Boolean(limiterErrorBody)
-        && (limiterErrorBody.code === "PGRST202"
-          || /could not find the function|function .* does not exist/i
-            .test(String(limiterErrorBody.message || "")));
-      if (missingLimiterRpc) {
-        console.warn(JSON.stringify({
-          type: "rate_limit_fail_closed", bucket, status: res.status,
-          reason: "rate_limit_rpc_missing"
-        }));
-        return false;
-      }
       if ([401, 403, 404].includes(res.status) || res.ok) {
         console.warn(JSON.stringify({
           type: "rate_limit_config_absent", bucket, status: res.status
@@ -15501,74 +15562,6 @@ async function handleCreditReconcile(request, env) {
   return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
 }
 
-// r150: /api/credits/release actually releases the caller's own
-// reserved hold (idempotent, owner-scoped) instead of aliasing the
-// read-only reconcile. Settled reservations cannot release (409);
-// already-released is an idempotent success; missing is honest 404.
-async function handleCreditRelease(request, env) {
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: JSON_HEADERS });
-  }
-  if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
-  let cfg;
-  try {
-    cfg = getSupabaseConfig(env);
-  } catch {
-    return json({ error: "Service configuration error." }, 503);
-  }
-  let user;
-  try {
-    user = await getAuthenticatedUser(request, cfg);
-  } catch {
-    return json({ error: "Could not verify your session. Please sign in again." }, 503);
-  }
-  if (!user) return json({ error: "Please sign in before releasing credits." }, 401);
-  const parsedBody = await readRequestJson(request, 2048);
-  const requestId = typeof parsedBody.body?.requestId === "string" ? parsedBody.body.requestId.trim() : "";
-  if (!requestId || !REQUEST_ID_PATTERN.test(requestId)) {
-    return json({ error: "Valid requestId is required for release." }, 400);
-  }
-  try {
-    const res = await sbRequest(cfg, `/rest/v1/credit_reservations?select=status,charged_credits&user_id=eq.${encodeURIComponent(user.id)}&request_id=eq.${encodeURIComponent(requestId)}&limit=1`);
-    const rows = await readJsonResponse(res);
-    if (!res.ok || !Array.isArray(rows)) {
-      return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
-    }
-    if (rows.length === 0) {
-      return json({ ok: false, requestId, status: "missing", released: false }, 404);
-    }
-    const { status, charged_credits: charged } = rows[0];
-    if (status === "settled") {
-      return json({
-        ok: false, requestId, status, released: false,
-        chargedCredits: Number.isFinite(charged) ? charged : null,
-        error: "This request has already been settled and cannot be released."
-      }, 409);
-    }
-    if (status === "released") {
-      return json({ ok: true, requestId, status, released: true, chargedCredits: 0 });
-    }
-    if (status !== "reserved") {
-      return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
-    }
-    const receipt = await releaseChatReservation(cfg, user.id, requestId, true);
-    if (!receipt) {
-      return json({
-        error: "The credit reservation release could not be confirmed. Check your history before retrying.",
-        requestId, released: false,
-        creditState: creditReconciliationState({ outcome: "held_unconfirmed" })
-      }, 503);
-    }
-    return json({
-      ok: true, requestId, status: "released", released: true,
-      chargedCredits: 0, balance: receipt.balance,
-      creditState: creditReconciliationState({ outcome: "released", released: true })
-    });
-  } catch {
-    return json({ error: "Credit history is temporarily unavailable.", requestId }, 503);
-  }
-}
-
 // C-05 (r120): server deletion tombstones. Schema assumed (migration
 // 20261229210000, owner-applied after fresh backup; D owns that file):
 //   public.chat_tombstones   (user_id uuid, session_id text,
@@ -16484,7 +16477,7 @@ const CSP_INLINE_HANDLER_HASHES = Object.freeze([
 ].map(h => `'${h}'`));
 const CSP_INLINE_SCRIPT_HASHES = Object.freeze([
     "sha256-hnuMvTq54WzuYWVsZPu5sbTfgJ+q5vGTzL1a/ZPxmRM=",
-    "sha256-eXf1Zajl55LKQj12SWrXei4vegKmGY59I3Sq3pUwPtM=", // admin.html inline Supabase config (matches _headers)
+    "sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=", // admin.html inline Supabase config (matches _headers)
     "sha256-E5lO1Xl3uZsQ0U1WDDJZL0cIfm7nX/0yTwUjrbnmUqc=",
     "sha256-1B60yxWGq1ogZ94Qvq7k9ZP0ZZxLzvOsTKEbl2wlaYw=",
     "sha256-rcQYSJscr7O4MXn2SoEmN2qtis6TjW25aagmujhXUz0=",
@@ -16608,7 +16601,7 @@ function buildContentSecurityPolicy({ upgradeInsecure = true, strictAttrs = fals
   const styleAttrPolicy = strictAttrs ? "'none'" : "'unsafe-inline'";
   const directives = [
     "default-src 'self'",
-    `script-src 'self' 'sha256-/t8vuU5oyKlfbuJLRa+pqdWF+0RORahocZe22yFg2LE=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
+    `script-src 'self' 'sha256-+kXCjlJGJtFpYOnI9FEn+s1djPYpb/w1U2uRvLXp4II=' 'sha256-M4i8yV0lk8fJOxXefeuvGmU3wcUe5rYp6wy+VKUKbDM=' 'sha256-/x3rUu2QUYGpQFePTxJe5Bz76LrFyaITGkyVAhVMSZU=' 'sha256-xWeeDp09aMOTKuWYSHpE2z/bhiM2ffL8YLVXRcHCKB8=' 'sha256-mlWjO/4QjgcxslkXImhYF1+VZKP3ya/q3rpkZS6Slug=' 'sha256-0epK4kRJ2LOHHA2uNSiHI6fobwy4bXwelPn6jtg6Vc8=' 'sha256-hOIcPuYHpUiFGnb/zEPuOJE0Fgt9CbspVavpRSztXi0=' 'sha256-oaAGHcf7WR/ZQ3/8riRhP4gxPzfFgPH7zYfAioo/QZc=' 'sha256-AzuSCTIvFeehZXqs7EXBzDtcewuVgqvGUW6FeZ+phao=' 'sha256-6kZ7IBTvleE87HOo41xddnR6rGvQMBZ3vX7bXYfWDmM=' ${CSP_INLINE_SCRIPT_HASHES.join(" ")} https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     `script-src-attr 'unsafe-hashes' ${CSP_INLINE_HANDLER_HASHES.join(" ")}`,
     `style-src 'self' ${CSP_INLINE_STYLE_HASHES.join(" ")} https://fonts.googleapis.com`,
     `style-src-attr ${styleAttrPolicy}`,
@@ -17790,15 +17783,15 @@ export default {
     }
 
     if (url.pathname === "/api/guest/status") {
-      return withGuestDeviceCookie(request, env, req => handleGuestStatus(req, env));
+      return handleGuestStatus(request, env);
     }
 
     if (url.pathname === "/api/guest/chat") {
-      return withGuestDeviceCookie(request, env, req => handleGuestChat(req, env, ctx));
+      return handleGuestChat(request, env, ctx);
     }
 
     if (url.pathname === "/api/guest/content") {
-      return withGuestDeviceCookie(request, env, req => handleGuestContent(req, env, ctx));
+      return handleGuestContent(request, env, ctx);
     }
 
     if (url.pathname === "/api/chat/sessions") {
@@ -17813,11 +17806,8 @@ export default {
       return handleChatFeedback(request, env, ctx);
     }
 
-    if (url.pathname === "/api/credits/reconcile") {
+    if (url.pathname === "/api/credits/reconcile" || url.pathname === "/api/credits/release") {
       return handleCreditReconcile(request, env);
-    }
-    if (url.pathname === "/api/credits/release") {
-      return handleCreditRelease(request, env);
     }
 
     if (url.pathname === "/api/content") {

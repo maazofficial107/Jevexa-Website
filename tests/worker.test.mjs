@@ -159,12 +159,10 @@ test("content generation requires a valid Supabase bearer session", async () => 
   }
 });
 
-test("content generation reports missing provider configuration without reserving credits (OpenRouter-only works, r150)", async () => {
+test("content generation reports missing Groq configuration without reserving credits", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
-  const noProviderEnv = { ...env };
-  delete noProviderEnv.OPENROUTER_API_KEY;
   try {
-    const response = await worker.fetch(makeContentRequest(), noProviderEnv);
+    const response = await worker.fetch(makeContentRequest(), env);
     const payload = await response.json();
     assert.equal(response.status, 503);
     assert.match(payload.error, /being configured/i);
@@ -373,7 +371,7 @@ test("duplicate content reservations never call Groq again", async () => {
   }
 });
 
-test("content provider timeouts release reservations immediately (r150 CB-M7)", async () => {
+test("content provider timeouts keep reservations held for reconciliation", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 97 });
@@ -383,9 +381,6 @@ test("content provider timeouts release reservations immediately (r150 CB-M7)", 
       error.name = "AbortError";
       throw error;
     }
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
-      return Response.json({ ok: true, released: true, balance: 100 });
-    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -393,8 +388,8 @@ test("content provider timeouts release reservations immediately (r150 CB-M7)", 
     const payload = await response.json();
     assert.equal(response.status, 504);
     assert.equal(payload.requestId, requestId);
-    assert.match(payload.error, /released/i);
-    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), true);
+    assert.match(payload.error, /reservation remains held/i);
+    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_settle"), false);
   } finally {
     mock.restore();
@@ -1996,7 +1991,7 @@ test("failed release RPC does not report reserved credits as released", async ()
   }
 });
 
-test("provider timeouts release reservations immediately (r150 CB-M7)", async () => {
+test("provider timeouts keep reservations held when provider completion is uncertain", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
@@ -2006,9 +2001,6 @@ test("provider timeouts release reservations immediately (r150 CB-M7)", async ()
       error.name = "AbortError";
       throw error;
     }
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
-      return Response.json({ ok: true, released: true, balance: 100 });
-    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -2016,8 +2008,8 @@ test("provider timeouts release reservations immediately (r150 CB-M7)", async ()
     const payload = await response.json();
     assert.equal(response.status, 504);
     assert.equal(payload.requestId, requestId);
-    assert.match(payload.error, /released/i);
-    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), true);
+    assert.match(payload.error, /reservation remains held/i);
+    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_settle"), false);
   } finally {
     mock.restore();
@@ -2175,7 +2167,7 @@ test("nonpositive database pricing quotes fall back safely to tier default prici
   }
 });
 
-test("provider timeouts release the reservation, nothing delivered (r150 CB-M7)", async () => {
+test("provider timeouts retain the reservation because provider completion is uncertain", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
@@ -2185,9 +2177,6 @@ test("provider timeouts release the reservation, nothing delivered (r150 CB-M7)"
       error.name = "AbortError";
       throw error;
     }
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
-      return Response.json({ ok: true, released: true, balance: 100 });
-    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -2195,22 +2184,19 @@ test("provider timeouts release the reservation, nothing delivered (r150 CB-M7)"
     const payload = await response.json();
     assert.equal(response.status, 504);
     assert.equal(payload.requestId, requestId);
-    assert.match(payload.error, /released/i);
-    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), true);
+    assert.match(payload.error, /outcome could not be confirmed.*reservation remains held/i);
+    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
   } finally {
     mock.restore();
   }
 });
 
-test("provider transport errors release the reservation (r150 CB-M7)", async () => {
+test("provider transport errors retain the reservation for reconciliation", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") throw new TypeError("network connection lost");
-    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
-      return Response.json({ ok: true, released: true, balance: 100 });
-    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -2218,8 +2204,8 @@ test("provider transport errors release the reservation (r150 CB-M7)", async () 
     const payload = await response.json();
     assert.equal(response.status, 502);
     assert.equal(payload.requestId, requestId);
-    assert.match(payload.error, /released/i);
-    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), true);
+    assert.match(payload.error, /outcome could not be confirmed.*reservation remains held/i);
+    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
   } finally {
     mock.restore();
   }
@@ -4429,7 +4415,7 @@ test("upgrade 1: rapid chatbot requests with Groq timeout fail over seamlessly t
   try {
     for (let i = 0; i < 3; i++) {
       const burstId = `00000000-0000-4000-8000-00000000009${i}`;
-      const req = makeRequest("/api/chat", { body: { message: `Burst test ${i}`, tier: "lite", requestId: burstId }, headers: { "Idempotency-Key": burstId } });
+      const req = makeRequest("/api/chat", { body: { message: `Burst test ${i}`, tier: "lite", requestId: burstId } });
       const res = await worker.fetch(req, tripleEnv);
       assert.equal(res.status, 200);
       const data = await res.json();
@@ -4531,10 +4517,7 @@ test("upgrade 2: animated Thinking/Generating UI states exist and clean up prope
   // Content generator live states & shimmer
   assert.match(contentCode, /content-processing-container/);
   assert.match(contentCode, /live-status-indicator/);
-  // r150 CG-M2: content generation does no web search; honest states only.
-  assert.match(contentCode, /Preparing your brief/);
-  assert.match(contentCode, /Generating your content/);
-  assert.doesNotMatch(contentCode, /Searching the web/);
+  assert.match(contentCode, /Searching the web\.\.\./);
   assert.match(contentCode, /content-skeleton-lines/);
   assert.match(contentCode, /content-skeleton-bar/);
   assert.match(contentCode, /clearContentProcessing\(\)/);
@@ -6847,13 +6830,17 @@ test("Credit system uses shared input estimates and measured settlement paramete
   const workerJs = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 
   assert.doesNotMatch(workerJs, /workloadFactor|cappedTokens/);
-  assert.match(workerJs, /p_usage_tokens: usage\.settleTokens \?\? usage\.totalTokens/);
+  assert.match(workerJs, /p_usage_tokens: usage\.totalTokens/);
   assert.match(workerJs, /charged_credits: usage\.credits/);
 
-  for (const parser of ["Ocr", "Social", "Analytics", "Workflow", "DataClean"]) {
+  for (const parser of ["Social", "Analytics", "Workflow", "DataClean"]) {
     const body = workerJs.split("function parse" + parser + "Payload(")[1].split("\n}")[0];
     assert.match(body, /estimatedTokens = (?:Math\.max\(\d+, )?estimateTokens\(/);
   }
+  // r150 OCR hold: Vision file = 2200 input tokens, text = measured
+  // estimate; both + 1600 output allowance (hold only, settle actual).
+  const ocrBody = workerJs.split("function parseOcrPayload(")[1].split("\n}")[0];
+  assert.match(ocrBody, /estimatedTokens = \(inlineFilePart \? 2200 : estimateTokens\(documentText\)\) \+ 1600;/);
   assert.doesNotMatch(workerJs, /platformWeight|timeframeMultiplier|stepFactor|opMultiplier/);
 
   // Helper functions reserveServiceCredits and settleServiceCredits exist and handle fallback
@@ -6870,8 +6857,11 @@ test("OCR reports the same weighted token count to the ledger and the user", asy
     if (url.pathname.endsWith("/jevexa_credit_reserve")) {
       return Response.json({ ok: true, status: "reserved", reserved_credits: 1000, balance: 98 });
     }
-    if (url.hostname === "openrouter.ai") {
-      return Response.json({ choices: [{message:{content: '{"total":25}'}}], usage:{total_tokens:1600} });
+    if (url.hostname === "generativelanguage.googleapis.com") {
+      return Response.json({
+        candidates: [{ content: { parts: [{ text: '{"vendor_name":"Acme","document_type":"Invoice","currency":"USD","total_amount":25,"line_items":[]}' }] } }],
+        usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 600, totalTokenCount: 1600 }
+      });
     }
     if (url.pathname.endsWith("/jevexa_credit_settle")) {
       recorded = JSON.parse(options.body).p_usage_tokens;
@@ -6879,13 +6869,16 @@ test("OCR reports the same weighted token count to the ledger and the user", asy
     }
   });
   try {
+    // r150: paid Vision OCR (attached image) settles measured tokens;
+    // pasted text is local-first at 0 credits and never reaches settle.
     const response = await worker.fetch(makeRequest("/api/ocr/extract", {
-      body: { requestId, documentType: "invoice", documentText: "Invoice 1234, total due USD 25.00", currency: "USD" }
-    }), env);
+      body: { requestId, documentType: "invoice", documentText: "Invoice 1234, total due USD 25.00", fileName: "invoice.png", fileData: "data:image/png;base64,iVBORw0KGgo=", currency: "USD" }
+    }), { ...env, GEMINI_API_KEY: "gemini-fixture" });
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.equal(result.tokensUsed, 1600);
-    assert.equal(result.creditsUsed, 2.6);
+    // 1600 tokens at the lite rate + image attachment surcharge.
+    assert.equal(result.creditsUsed, 3.6);
     assert.equal(recorded, result.tokensUsed);
   } finally { mock.restore(); }
 });
@@ -6946,7 +6939,10 @@ test("End-to-End API Handlers: Unlocked tools enforce reservations, release soci
     const ocrData = await ocrRes.json();
     assert.equal(ocrData.ok, true);
     assert.equal(typeof ocrData.charged_credits, "number");
-    assert.equal(ocrData.remaining_credits, 500);
+    // r150 local-first text: no reservation/settlement, so no balance is
+    // reported (null) and nothing is charged.
+    assert.equal(ocrData.local_extraction, true);
+    assert.equal(ocrData.remaining_credits, null);
     assert.equal(ocrData.charged_credits, 0);
     assert.equal(settledUsageTokens, null);
 
@@ -7100,7 +7096,10 @@ test("Frontend Integration: credit managers, workspace synchronization, and moda
   // Social supports week/month toggle and upgrade modal
   assert.match(socialJs, /calendarViewWeekBtn/);
   assert.match(socialJs, /calendarViewMonthBtn/);
-  assert.match(socialJs, /window\.JEVEXA_SHOW_UPGRADE_MODAL/);
+  // r150 (M10): Social 402 is a balance problem — Boost top-up messaging,
+  // never a forced Pro upgrade modal.
+  assert.match(socialJs, /Add a Boost top-up or upgrade your plan/);
+  assert.doesNotMatch(socialJs, /JEVEXA_SHOW_UPGRADE_MODAL\?\.\('Pro', 'Social Media Assistant credits'\)/);
 
   // Analytics triggers upgrade modal on 402 and syncs balance
   assert.match(analyticsJs, /window\.JEVEXA_SHOW_UPGRADE_MODAL/);
@@ -8065,6 +8064,12 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
       reservedEstimates.push({ service: args.p_service, tokens: args.p_estimated_tokens });
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 98 });
     }
+    if (url.hostname === "generativelanguage.googleapis.com") {
+      return Response.json({
+        candidates: [{ content: { parts: [{ text: '{"vendor_name":"Lahore Mills","document_type":"Invoice","currency":"PKR","total_amount":4800,"line_items":[]}' }] } }],
+        usageMetadata: { promptTokenCount: 1800, candidatesTokenCount: 600, totalTokenCount: 2400 }
+      });
+    }
     if (url.hostname === "openrouter.ai") {
       return Response.json({
         choices: [{ message: { content: '{"vendor":"Lahore Mills","total":4800,"post_body":"Launch fast.","executive_summary":"Summary"}' } }],
@@ -8081,9 +8086,11 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
     }
   });
   try {
+    // r150: settlement-error leg uses paid Vision OCR (attached image);
+    // pasted text is local-first and never reserves/settles.
     const ocrRes = await worker.fetch(makeRequest("/api/ocr/extract", {
-      body: { requestId, documentType: "invoice", documentText: "Invoice 100 Total 4800", currency: "PKR" }
-    }), env);
+      body: { requestId, documentType: "invoice", documentText: "Invoice 100 Total 4800", fileName: "invoice.png", fileData: "data:image/png;base64,iVBORw0KGgo=", currency: "PKR" }
+    }), { ...env, GEMINI_API_KEY: "gemini-fixture" });
     assert.equal(ocrRes.status, 503);
     assert.deepEqual(settleCalls, [2400]);
 
@@ -8099,7 +8106,7 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
 
     // Reserve holds carry the 15% safety factor (hold only, settle actual).
     assert.deepEqual(reservedEstimates, [
-      { service: "document_ocr", tokens: Math.ceil(6600 * 1.15) },
+      { service: "document_ocr", tokens: Math.ceil(3800 * 1.15) }, // r150 Vision hold: 2200 file + 1600 output
       { service: "social_assistant", tokens: Math.ceil(1603 * 1.15) },
       { service: "business_analytics", tokens: Math.ceil((Math.ceil(JSON.stringify({revenue:1000, expenses:400}).length / 4) + 1800) * 1.15) }
     ]);

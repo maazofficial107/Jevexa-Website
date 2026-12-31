@@ -33,7 +33,11 @@ test("r146 social selects: option values/labels unchanged, placeholder fits", ()
   // Values and full labels are the product truth — display fix only.
   assert.match(html, /<option value="professional">Professional &amp; Authoritative<\/option>/);
   assert.match(html, /<option value="engagement">Max Comments &amp; Discussion<\/option>/);
-  assert.match(html, /<option value="product_launch" selected>Product Launch Announcement<\/option>/);
+  // r150 (M3 preset trap fix): no preset is pre-selected — the placeholder
+  // is the default so choosing any preset (incl. re-choosing) always fires.
+  assert.match(html, /<option value="">-- Choose a preset --<\/option>/);
+  assert.match(html, /<option value="product_launch">Product Launch Announcement<\/option>/);
+  assert.doesNotMatch(html, /<option value="product_launch" selected>/);
   // Placeholder shortened so it is never cut mid-word in the narrow column.
   assert.match(html, /id="socialCta" placeholder="e\.g\. Your thoughts\?"/);
   assert.doesNotMatch(html, /placeholder="e\.g\. Drop your thoughts below!"/);

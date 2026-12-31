@@ -2938,7 +2938,8 @@ html[data-jevexa-theme="light"] .forgot-link:hover {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
 }
-#contentGenerate { min-height: 48px; }
+/* r150: never stretch/balloon in the flex-column form during loading. */
+#contentGenerate { min-height: 48px; flex: 0 0 auto; }
 #contentGenerate:disabled,
 .content-output-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
 #contentStatus {
@@ -2982,7 +2983,9 @@ html[data-jevexa-theme="light"] .forgot-link:hover {
     overflow-wrap: anywhere;
 }
 #contentOutput:empty::before {
-    content: "Your generated content will appear here.";
+    /* r150: text comes from data-empty-text so i18n.js can translate it
+       (CSS content strings are invisible to the dictionary engine). */
+    content: attr(data-empty-text, "Your generated content will appear here.");
     color: var(--text-muted);
 }
 /* Continuous Color-Changing Animation for all 'Try ... ->' Action Links */

@@ -159,10 +159,12 @@ test("content generation requires a valid Supabase bearer session", async () => 
   }
 });
 
-test("content generation reports missing Groq configuration without reserving credits", async () => {
+test("content generation reports missing provider configuration without reserving credits (OpenRouter-only works, r150)", async () => {
   const mock = mockFetch(url => assert.fail(`Unexpected request to ${url.pathname}`));
+  const noProviderEnv = { ...env };
+  delete noProviderEnv.OPENROUTER_API_KEY;
   try {
-    const response = await worker.fetch(makeContentRequest(), env);
+    const response = await worker.fetch(makeContentRequest(), noProviderEnv);
     const payload = await response.json();
     assert.equal(response.status, 503);
     assert.match(payload.error, /being configured/i);
@@ -371,7 +373,7 @@ test("duplicate content reservations never call Groq again", async () => {
   }
 });
 
-test("content provider timeouts keep reservations held for reconciliation", async () => {
+test("content provider timeouts release reservations immediately (r150 CB-M7)", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 97 });
@@ -381,6 +383,9 @@ test("content provider timeouts keep reservations held for reconciliation", asyn
       error.name = "AbortError";
       throw error;
     }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
+      return Response.json({ ok: true, released: true, balance: 100 });
+    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -388,8 +393,8 @@ test("content provider timeouts keep reservations held for reconciliation", asyn
     const payload = await response.json();
     assert.equal(response.status, 504);
     assert.equal(payload.requestId, requestId);
-    assert.match(payload.error, /reservation remains held/i);
-    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
+    assert.match(payload.error, /released/i);
+    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), true);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_settle"), false);
   } finally {
     mock.restore();
@@ -675,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r149-20261231">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r150-20261231">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -1991,7 +1996,7 @@ test("failed release RPC does not report reserved credits as released", async ()
   }
 });
 
-test("provider timeouts keep reservations held when provider completion is uncertain", async () => {
+test("provider timeouts release reservations immediately (r150 CB-M7)", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
@@ -2001,6 +2006,9 @@ test("provider timeouts keep reservations held when provider completion is uncer
       error.name = "AbortError";
       throw error;
     }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
+      return Response.json({ ok: true, released: true, balance: 100 });
+    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -2008,8 +2016,8 @@ test("provider timeouts keep reservations held when provider completion is uncer
     const payload = await response.json();
     assert.equal(response.status, 504);
     assert.equal(payload.requestId, requestId);
-    assert.match(payload.error, /reservation remains held/i);
-    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
+    assert.match(payload.error, /released/i);
+    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), true);
     assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_settle"), false);
   } finally {
     mock.restore();
@@ -2167,7 +2175,7 @@ test("nonpositive database pricing quotes fall back safely to tier default prici
   }
 });
 
-test("provider timeouts retain the reservation because provider completion is uncertain", async () => {
+test("provider timeouts release the reservation, nothing delivered (r150 CB-M7)", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
@@ -2177,6 +2185,9 @@ test("provider timeouts retain the reservation because provider completion is un
       error.name = "AbortError";
       throw error;
     }
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
+      return Response.json({ ok: true, released: true, balance: 100 });
+    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -2184,19 +2195,22 @@ test("provider timeouts retain the reservation because provider completion is un
     const payload = await response.json();
     assert.equal(response.status, 504);
     assert.equal(payload.requestId, requestId);
-    assert.match(payload.error, /outcome could not be confirmed.*reservation remains held/i);
-    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
+    assert.match(payload.error, /released/i);
+    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), true);
   } finally {
     mock.restore();
   }
 });
 
-test("provider transport errors retain the reservation for reconciliation", async () => {
+test("provider transport errors release the reservation (r150 CB-M7)", async () => {
   const mock = mockFetch(url => {
     if (url.pathname === "/rest/v1/rpc/jevexa_credit_reserve") {
       return Response.json({ ok: true, duplicate: false, status: "reserved", reserved_credits: 1000, balance: 99 });
     }
     if (url.hostname === "openrouter.ai") throw new TypeError("network connection lost");
+    if (url.pathname === "/rest/v1/rpc/jevexa_credit_release") {
+      return Response.json({ ok: true, released: true, balance: 100 });
+    }
     assert.fail(`Unexpected request to ${url.pathname}`);
   });
   try {
@@ -2204,8 +2218,8 @@ test("provider transport errors retain the reservation for reconciliation", asyn
     const payload = await response.json();
     assert.equal(response.status, 502);
     assert.equal(payload.requestId, requestId);
-    assert.match(payload.error, /outcome could not be confirmed.*reservation remains held/i);
-    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), false);
+    assert.match(payload.error, /released/i);
+    assert.equal(mock.calls.some(call => call.url.pathname === "/rest/v1/rpc/jevexa_credit_release"), true);
   } finally {
     mock.restore();
   }
@@ -4415,7 +4429,7 @@ test("upgrade 1: rapid chatbot requests with Groq timeout fail over seamlessly t
   try {
     for (let i = 0; i < 3; i++) {
       const burstId = `00000000-0000-4000-8000-00000000009${i}`;
-      const req = makeRequest("/api/chat", { body: { message: `Burst test ${i}`, tier: "lite", requestId: burstId } });
+      const req = makeRequest("/api/chat", { body: { message: `Burst test ${i}`, tier: "lite", requestId: burstId }, headers: { "Idempotency-Key": burstId } });
       const res = await worker.fetch(req, tripleEnv);
       assert.equal(res.status, 200);
       const data = await res.json();
@@ -4517,7 +4531,10 @@ test("upgrade 2: animated Thinking/Generating UI states exist and clean up prope
   // Content generator live states & shimmer
   assert.match(contentCode, /content-processing-container/);
   assert.match(contentCode, /live-status-indicator/);
-  assert.match(contentCode, /Searching the web\.\.\./);
+  // r150 CG-M2: content generation does no web search; honest states only.
+  assert.match(contentCode, /Preparing your brief/);
+  assert.match(contentCode, /Generating your content/);
+  assert.doesNotMatch(contentCode, /Searching the web/);
   assert.match(contentCode, /content-skeleton-lines/);
   assert.match(contentCode, /content-skeleton-bar/);
   assert.match(contentCode, /clearContentProcessing\(\)/);
@@ -6830,7 +6847,7 @@ test("Credit system uses shared input estimates and measured settlement paramete
   const workerJs = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 
   assert.doesNotMatch(workerJs, /workloadFactor|cappedTokens/);
-  assert.match(workerJs, /p_usage_tokens: usage\.totalTokens/);
+  assert.match(workerJs, /p_usage_tokens: usage\.settleTokens \?\? usage\.totalTokens/);
   assert.match(workerJs, /charged_credits: usage\.credits/);
 
   for (const parser of ["Ocr", "Social", "Analytics", "Workflow", "DataClean"]) {

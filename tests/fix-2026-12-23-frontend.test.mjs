@@ -168,11 +168,11 @@ test("FIX5a: sitemap core pages refreshed, blog dates not fabricated", () => {
     assert.ok(m, `sitemap entry for ${loc}`);
     return m[1];
   };
-  assert.equal(lastmod("https://jevexaai.com/"), "2026-12-28"); // r98n earning update
-  assert.equal(lastmod("https://jevexaai.com/pricing"), "2026-12-28"); // r98n
+  assert.equal(lastmod("https://jevexaai.com/"), "2026-12-31"); // r160 roster/analytics/i18n update
+  assert.equal(lastmod("https://jevexaai.com/pricing"), "2026-12-31"); // r160
   for (const tool of ["ai-chatbot", "content-generator", "ocr-extractor", "social-media-assistant",
     "business-analytics", "team-admin", "workflow-automation", "data-management", "mini-crm", "outreach-generator"]) {
-    assert.equal(lastmod(`https://jevexaai.com/tools/${tool}`), "2026-12-27", tool);
+    assert.equal(lastmod(`https://jevexaai.com/tools/${tool}`), "2026-12-31", tool); // r160
   }
   // Blog lastmod = article dateModified (r54 F13), not fabricated.
   assert.equal(lastmod("https://jevexaai.com/blog/invoice-ocr-without-invented-totals"), "2026-12-10");

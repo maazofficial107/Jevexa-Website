@@ -645,7 +645,7 @@ test("signed-in content works OpenRouter-only and surfaces truncated + cap + dea
 
 test("/api/credits/release actually releases, idempotent and owner-scoped; settled cannot release", async () => {
   const requestId = crypto.randomUUID();
-  const h = harness({ reservationRow: { status: "reserved", charged_credits: null } });
+  const h = harness({ reservationRow: { status: "reserved", charged_credits: null, created_at: new Date(Date.now() - 11 * 60_000).toISOString() } });
   try {
     const res = await worker.fetch(new Request("https://jevexa.test/api/credits/release", {
       method: "POST",

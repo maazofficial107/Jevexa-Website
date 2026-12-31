@@ -27,6 +27,12 @@
         }
     };
 
+    // r160: dynamic disclosure strings via existing i18n (English = key).
+    const analyticsT = (text, params) => {
+        try { return window.JEVEXA_I18N?.t ? window.JEVEXA_I18N.t(text, params) : text; }
+        catch (_) { return text; }
+    };
+
     function generateUuid() {
         if (typeof window.crypto?.randomUUID === 'function') {
             try { return window.crypto.randomUUID(); } catch (_) {}
@@ -1318,7 +1324,12 @@
             const preset = PRESETS[state.activePreset] || PRESETS.saas_50k;
             const b = preset.baseMetrics;
             const ltvCac = b.cac ? Math.round((b.ltv / b.cac) * 10) / 10 : '—';
-            demoBanner.textContent = `Sample data preview: ${preset.name} — ${formatCurrency(b.mrr, state.activeCurrency)} MRR · ${ltvCac}x LTV/CAC. This is demo data, not your business. Upload your data or use Manual Metrics for real KPIs.`;
+            demoBanner.textContent = `Sample data preview: ${preset.name} — ${formatCurrency(b.mrr, state.activeCurrency)} MRR · ${ltvCac}x LTV/CAC. This is demo data, not your business. Upload your data or use Manual Metrics for real KPIs.`
+                // r160: sample amounts are USD-based; a non-USD label does
+                // not convert them — say so in the banner itself.
+                + (state.activeCurrency !== 'USD'
+                    ? ` ${analyticsT('Warning: sample amounts are USD sample values shown with the {currency} label — they have not been converted.', { currency: state.activeCurrency })}`
+                    : '');
         }
     }
 
@@ -3188,6 +3199,7 @@
                     datasetName: state.activeDatasetName || null,
                     timeHorizon: state.kpis?.timeframe,
                     currency: state.activeCurrency,
+                    currencyNote: 'Label only — amounts not converted',
                     generatedAt: new Date().toISOString()
                 },
                 kpis: state.kpis,

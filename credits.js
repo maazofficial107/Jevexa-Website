@@ -58,6 +58,12 @@
         const thinking = { medium: 'Lite+', high: 'Pro+', maximum: 'Ultra' };
         return (kind === 'thinking' ? thinking[value] : engine[value]) || 'Lite+';
     }
+    // Visible plan pill on each engine row: Fast=Free, Smart=Lite+,
+    // Deep=Pro+, Expert=Max+ (never the internal tier key, e.g. the
+    // Expert row must not read 'Ultra' — that is Extended thinking).
+    function enginePlanPillLabel(value) {
+        return value === 'lite' ? 'Free' : requiredPlanLabel('engine', value);
+    }
     const THINKING_SUBTITLES = {
         instant: 'Ultra-Fast Responses',
         low: 'Efficient Reasoning',
@@ -202,6 +208,7 @@
     function clearTurnstileNotice() {
         if (turnstileNotice) turnstileNotice.hidden = true;
         if (turnstileNoticeText) turnstileNoticeText.textContent = '';
+        if (typeof turnstileRetryButton !== 'undefined' && turnstileRetryButton) turnstileRetryButton.hidden = true;
     }
     // r131: terminal states (cancel/fail/success) must never leave the
     // stale "Verifying security check…" banner behind (live r130: banner
@@ -243,7 +250,7 @@
             if (!chatOpen || !composerActive) return;
             if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled === true
                 && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
-                void window.JEVEXA_PREWARM_TURNSTILE();
+                void window.JEVEXA_PREWARM_TURNSTILE('chat');
             }
             scheduleTurnstilePrewarmRefresh();
         }, TURNSTILE_PREWARM_REFRESH_MS);
@@ -254,7 +261,7 @@
     const TURNSTILE_ACQUIRE_WATCHDOG_MS = 100000;
     async function acquireChatTurnstileToken(signal) {
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return undefined;
-        const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
+        const cached = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.('chat');
         if (cached) return cached;
         // r150 (QA-N06): routine send (token within ~4s) NEVER shows
         // verifying text anywhere — banner, pill, retry or resend. Only
@@ -282,14 +289,14 @@
             let timer = null;
             try {
                 await Promise.race([
-                    Promise.resolve(window.JEVEXA_PREWARM_TURNSTILE()).catch(() => {}),
+                    Promise.resolve(window.JEVEXA_PREWARM_TURNSTILE('chat')).catch(() => {}),
                     new Promise(resolve => { timer = setTimeout(resolve, TURNSTILE_PREWARM_AWAIT_MS); })
                 ]);
             } finally {
                 if (timer !== null) clearTimeout(timer);
             }
             if (signal?.aborted) { clearTurnstileNotice(); throw new Error('Security check cancelled.'); }
-            const afterPrewarm = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.();
+            const afterPrewarm = window.JEVEXA_CONSUME_CACHED_TURNSTILE_TOKEN?.('chat');
             if (afterPrewarm) { clearTurnstileNotice(); return afterPrewarm; }
         }
         if (typeof window.JEVEXA_REQUEST_TURNSTILE !== 'function') {
@@ -1059,6 +1066,17 @@
                 const subEl = option.querySelector('.chat-option-sub');
                 if (subEl) subEl.textContent = chatT(THINKING_SUBTITLES[option.dataset.value]);
             }
+            // Loop2: engine plan pill is owner truth (Expert=Max+),
+            // enforced on every render so stale markup / a one-time
+            // relocation write can never leave 'Ultra' on the Expert
+            // row. Extended thinking keeps its correct 'Ultra' pill.
+            if (name === 'tier') {
+                const planEl = option.querySelector('.chat-option-plan');
+                if (planEl) {
+                    const pill = enginePlanPillLabel(option.dataset.value);
+                    planEl.textContent = pill === 'Free' ? chatT(pill) : pill;
+                }
+            }
             const optionSubtitle = name === 'thinking'
                 ? (THINKING_SUBTITLES[option.dataset.value] || '')
                 : '';
@@ -1441,6 +1459,7 @@
         if (welcome) welcome.hidden = false;
         const emptyState = document.getElementById('chatEmptyState');
         if (emptyState) emptyState.hidden = false;
+        clearTurnstileNotice();
         pendingAttachments.length = 0;
         renderAttachments();
         lockChatTiers();
@@ -2658,6 +2677,7 @@
     function hydrateChatSessionToCanvas(session) {
         if (!session) return;
         if (activeChatId !== session.id) saveChatDraft();
+        clearTurnstileNotice();
         stopSpeechPlayback();
         stopVoiceRecognition();
         revokeAllChatBlobUrls();
@@ -2696,6 +2716,11 @@
         saveChatDraft();
         abortInFlightChatRequest();
         saveChatDraft(); // cancelled prompt returns to its own chat bucket
+        // Loop2: a security-error banner belongs to the previous chat.
+        // New Chat clears banner + Retry so the composer shell returns
+        // to the single-line bar; failed-send draft/tries preservation
+        // inside the same chat is untouched (only leaving it clears).
+        clearTurnstileNotice();
         stopSpeechPlayback();
         stopVoiceRecognition();
         revokeAllChatBlobUrls();
@@ -8096,7 +8121,7 @@
                     }
                 }
                 if (needsCheck && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
-                    void window.JEVEXA_PREWARM_TURNSTILE();
+                    void window.JEVEXA_PREWARM_TURNSTILE('chat');
                     scheduleTurnstilePrewarmRefresh();
                 }
                 if (activeChatRequestId !== requestId) return;
@@ -8547,7 +8572,7 @@
                     }
                 } finally {
                     if (turnstileEnabledNow && typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
-                        void window.JEVEXA_PREWARM_TURNSTILE();
+                        void window.JEVEXA_PREWARM_TURNSTILE('chat');
                         scheduleTurnstilePrewarmRefresh();
                     }
                 }
@@ -9065,13 +9090,13 @@
         if (window.JEVEXA_SUPABASE_CONFIG?.turnstileEnabled !== true) return;
         scheduleTurnstilePrewarmRefresh();
         if (typeof window.JEVEXA_PREWARM_TURNSTILE === 'function') {
-            void window.JEVEXA_PREWARM_TURNSTILE();
+            void window.JEVEXA_PREWARM_TURNSTILE('chat');
             return;
         }
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r151-20261231'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r152-20261231'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -9690,7 +9715,7 @@
             // r98 (M8): menu plan labels derive from the shared
             // required-plan maps so labels and upgrade modal can never
             // disagree (engine Pro=Lite+, Max=Pro+, Ultra=Max+).
-            const enginePlan = { lite: 'Free', pro: `${engineRequiredPlan.pro}+`, max: `${engineRequiredPlan.max}+`, ultra: `${engineRequiredPlan.ultra}+` };
+            const enginePlan = { lite: enginePlanPillLabel('lite'), pro: enginePlanPillLabel('pro'), max: enginePlanPillLabel('max'), ultra: enginePlanPillLabel('ultra') };
             const thinkingPlan = { instant: '', low: '', medium: `${thinkingRequiredPlan.medium}+`, high: `${thinkingRequiredPlan.high}+`, maximum: thinkingRequiredPlan.maximum };
             tierMenu.classList.add('chat-kimi-menu');
             tierMenu.querySelectorAll('[role="option"]').forEach(o => {

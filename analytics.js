@@ -1,9 +1,13 @@
 /**
  * JEVEXA AI Studio - Business Analytics & Intelligence Engine Controller
- * 100% Real, Data-Driven BI Engine with Multi-Source Ingestion:
- * - File Uploads (CSV / TSV / JSON / XLSX) with smart column auto-detection
+ * Data-honest BI engine: demo, imported, manual, website-audit, empty and
+ * unknown states are tracked separately and never blended. A public website
+ * audit cannot provide actual sales/financial data, so those metrics stay
+ * unknown there instead of being filled from a demo preset.
+ * - File Uploads (CSV / TSV / JSON) with smart column auto-detection.
+ *   Binary Excel (.xlsx/.xls) is NOT decoded: save as CSV/TSV/JSON first.
  * - Website & Public Google Sheets URL Live Ingestion & Conversion
- * - Deep Website & Store Intelligence Audit (Tech Stack, Ad Pixels, Checkout Signals, Latency, Catalog Extraction)
+ * - Website & Store Signal Audit (Tech Stack, Ad Pixels, Checkout Signals, Latency, Catalog Extraction)
  * - Manual Business Metrics Entry (Quick Calculator Mode)
  * - Real Mathematical KPI Engine (MRR, ARR, Margin, CAC, LTV, LTV:CAC, Churn, AOV)
  * - Interactive Multi-Series Time-Series SVG Charts with hover tooltips
@@ -63,14 +67,317 @@
         EUR: { symbol: '€', code: 'EUR', position: 'prefix' },
         GBP: { symbol: '£', code: 'GBP', position: 'prefix' },
         AED: { symbol: 'د.إ ', code: 'AED', position: 'prefix' },
-        PKR: { symbol: 'Rs ', code: 'PKR', position: 'prefix' }
+        PKR: { symbol: 'Rs ', code: 'PKR', position: 'prefix' },
+        INR: { symbol: '₹', code: 'INR', position: 'prefix' }
     };
 
     function formatCurrency(num, currCode = 'USD') {
-        if (num === null || num === undefined || isNaN(num)) return '—';
+        if (num === null || num === undefined || num === '—' || isNaN(Number(num))) return '—';
         const curr = CURRENCIES[currCode] || CURRENCIES.USD;
-        const val = Math.round(Number(num)).toLocaleString();
-        return `${curr.symbol}${val}`;
+        const value = Number(num);
+        const sign = value < 0 ? '-' : '';
+        const abs = Math.abs(value);
+        // Compact notation for very large values so KPI cards never clip.
+        if (abs >= 10000000) {
+            const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(abs);
+            return `${sign}${curr.symbol}${compact}`;
+        }
+        return `${sign}${curr.symbol}${Math.round(abs).toLocaleString('en-US')}`;
+    }
+
+    // ---- Pure helpers (also exported for Node regression tests) ----
+    // Strict numeric parsing: returns null for text/garbage instead of
+    // silently inventing 0. Handles accounting negatives "(500)" -> -500,
+    // European decimals "1.234,56" -> 1234.56, thousands "1,234.56",
+    // decimal comma "12,5" -> 12.5, currency/percent symbols, scientific
+    // notation "1e21". Rejects malformed strings like "12-34" or "abc".
+    function parseNumStrict(val) {
+        if (val === null || val === undefined) return null;
+        if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+        let s = String(val).trim();
+        if (!s) return null;
+        let negative = false;
+        if (/^\(.*\)$/.test(s)) { negative = true; s = s.slice(1, -1).trim(); }
+        s = s.replace(/[\s ]/g, '').replace(/[$€£₹%]/g, '').replace(/^(Rs\.?|AED|USD|EUR|GBP|PKR|INR)/i, '');
+        if (!s) return null;
+        if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s)) {
+            const n = Number(s);
+            return Number.isFinite(n) ? (negative ? -Math.abs(n) : n) : null;
+        }
+        const hasDot = s.includes('.');
+        const hasComma = s.includes(',');
+        if (hasDot && hasComma) {
+            // Last separator is the decimal separator.
+            if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
+            else s = s.replace(/,/g, '');
+        } else if (hasComma) {
+            if (/^[+-]?\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, ''); // thousands
+            else if (/^[+-]?\d+,\d+$/.test(s)) s = s.replace(',', '.'); // decimal comma
+            else return null;
+        }
+        if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+        const n = Number(s);
+        return Number.isFinite(n) ? (negative ? -Math.abs(n) : n) : null;
+    }
+
+    // Lenient wrapper kept for record aggregation: unknown cells count as 0
+    // in sums, but validation paths use parseNumStrict and surface errors.
+    function parseNum(val) {
+        const n = parseNumStrict(val);
+        return n === null ? 0 : n;
+    }
+
+    function parseRecordDate(val) {
+        if (val === null || val === undefined || val === '') return null;
+        if (val instanceof Date) return isNaN(val) ? null : val;
+        const s = String(val).trim();
+        let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (m) {
+            const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+            return isNaN(d) ? null : d;
+        }
+        m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+        if (m) {
+            // Ambiguous slash dates: treat as DD/MM/YYYY only when the first
+            // part cannot be a month; otherwise MM/DD/YYYY.
+            const a = +m[1], b = +m[2], y = +m[3];
+            const d = a > 12 ? new Date(Date.UTC(y, b - 1, a)) : new Date(Date.UTC(y, a - 1, b));
+            return isNaN(d) ? null : d;
+        }
+        const d = new Date(s);
+        return isNaN(d) ? null : d;
+    }
+
+    const TIMEFRAME_DAYS = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 };
+
+    // Genuine timeframe filtering by record date. The window is anchored to
+    // the latest date present in the dataset (not "today"), so an older CSV
+    // still yields its own last 7/30/90 days. Also returns the immediately
+    // preceding window of the same length for period comparison.
+    function filterRecordsByTimeframe(records, cols, timeframe) {
+        const days = TIMEFRAME_DAYS[timeframe] || 90;
+        const list = Array.isArray(records) ? records : [];
+        if (!cols || !cols.date) {
+            return { records: list, previous: [], filtered: false, days, anchor: null, undated: list.length };
+        }
+        const dated = list.map(r => ({ r, d: parseRecordDate(r[cols.date]) }));
+        const valid = dated.filter(x => x.d);
+        if (!valid.length) {
+            return { records: list, previous: [], filtered: false, days, anchor: null, undated: list.length };
+        }
+        const anchor = new Date(Math.max(...valid.map(x => x.d.getTime())));
+        const start = new Date(anchor.getTime() - (days - 1) * 86400000);
+        const prevStart = new Date(start.getTime() - days * 86400000);
+        const inWindow = dated.filter(x => x.d && x.d >= start && x.d <= anchor).map(x => x.r);
+        const previous = dated.filter(x => x.d && x.d >= prevStart && x.d < start).map(x => x.r);
+        return {
+            records: inWindow,
+            previous,
+            filtered: true,
+            days,
+            anchor,
+            start,
+            undated: dated.length - valid.length
+        };
+    }
+
+    function isoWeekKey(date) {
+        // Monday-start week key: YYYY-MM-DD of that week's Monday (UTC).
+        const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+        const dow = (d.getUTCDay() + 6) % 7; // Mon=0
+        d.setUTCDate(d.getUTCDate() - dow);
+        return d.toISOString().slice(0, 10);
+    }
+
+    // Group records daily / weekly / monthly / channel / raw. Expenses in
+    // every row include ad spend and the fee rate, so row profit/margin use
+    // exactly the same definition as the KPI cards (B3).
+    function groupRecords(records, cols, groupBy, feeRatePct = 0) {
+        const list = Array.isArray(records) ? records : [];
+        const feeRate = (Number(feeRatePct) || 0) / 100;
+        const rowOf = (r) => {
+            const revenue = cols.revenue ? parseNum(r[cols.revenue]) : 0;
+            const expenses = (cols.expenses ? parseNum(r[cols.expenses]) : 0)
+                + (cols.adSpend ? parseNum(r[cols.adSpend]) : 0)
+                + Math.round(revenue * feeRate);
+            return {
+                revenue,
+                expenses,
+                orders: cols.orders ? parseNum(r[cols.orders]) : 1,
+                date: cols.date ? parseRecordDate(r[cols.date]) : null,
+                channel: cols.channel ? String(r[cols.channel] || 'General').trim() : 'Direct'
+            };
+        };
+        const finish = (rows) => rows.map((g, idx, arr) => {
+            const profit = g.revenue - g.expenses;
+            const margin = g.revenue > 0 ? Math.round((profit / g.revenue) * 1000) / 10 : (profit < 0 ? -100 : 0);
+            const prev = idx > 0 ? arr[idx - 1].revenue : null;
+            const growth = (prev !== null && prev > 0)
+                ? Math.round(((g.revenue - prev) / prev) * 1000) / 10 : null;
+            return { period: g.period, orders: g.orders, revenue: g.revenue, expenses: g.expenses, profit, margin, growth };
+        });
+        if (groupBy === 'raw' || groupBy === 'daily' && !cols.date) {
+            const sorted = list.map(rowOf).sort((a, b) => (a.date?.getTime() || 0) - (b.date?.getTime() || 0));
+            if (groupBy === 'raw') {
+                return finish(sorted.map((x, i) => ({
+                    period: x.date ? x.date.toISOString().slice(0, 10) : (cols.channel ? x.channel : `Item #${i + 1}`),
+                    orders: x.orders, revenue: x.revenue, expenses: x.expenses
+                })));
+            }
+        }
+        const buckets = new Map();
+        list.map(rowOf).forEach((x, i) => {
+            let key;
+            if (groupBy === 'channel') key = x.channel;
+            else if (!x.date) key = `Undated ${Math.floor(i / 30) + 1}`;
+            else if (groupBy === 'weekly') key = `Week of ${isoWeekKey(x.date)}`;
+            else if (groupBy === 'daily') key = x.date.toISOString().slice(0, 10);
+            else key = x.date.toISOString().slice(0, 7); // monthly
+            if (!buckets.has(key)) buckets.set(key, { period: key, orders: 0, revenue: 0, expenses: 0 });
+            const b = buckets.get(key);
+            b.orders += x.orders; b.revenue += x.revenue; b.expenses += x.expenses;
+        });
+        const rows = [...buckets.values()];
+        if (groupBy !== 'channel') rows.sort((a, b) => String(a.period).localeCompare(String(b.period)));
+        else rows.sort((a, b) => b.revenue - a.revenue);
+        return finish(rows);
+    }
+
+    // Data-driven forecast from a revenue history series (oldest first).
+    // Linear trend + residual spread; scenarios are projection -/+ spread,
+    // never fixed percentages. Fewer than 3 points = insufficient data.
+    function forecastFromSeries(values, periodsAhead = 1) {
+        const series = (Array.isArray(values) ? values : []).filter(v => Number.isFinite(Number(v))).map(Number);
+        if (series.length < 3) {
+            return { sufficient: false, conservative: null, expected: null, aggressive: null, points: series.length };
+        }
+        const n = series.length;
+        const meanX = (n - 1) / 2;
+        const meanY = series.reduce((a, b) => a + b, 0) / n;
+        let num = 0, den = 0;
+        series.forEach((y, x) => { num += (x - meanX) * (y - meanY); den += (x - meanX) ** 2; });
+        const slope = den ? num / den : 0;
+        const intercept = meanY - slope * meanX;
+        const residuals = series.map((y, x) => y - (intercept + slope * x));
+        const spread = Math.sqrt(residuals.reduce((a, r) => a + r * r, 0) / n);
+        let expected = 0;
+        for (let p = 0; p < periodsAhead; p++) expected += Math.max(0, intercept + slope * (n + p));
+        const band = spread * Math.sqrt(periodsAhead);
+        return {
+            sufficient: true,
+            conservative: Math.max(0, Math.round(expected - band)),
+            expected: Math.round(expected),
+            aggressive: Math.round(expected + band),
+            slopePerPeriod: Math.round(slope),
+            spread: Math.round(spread),
+            points: n
+        };
+    }
+
+    const SOURCE_LABELS = {
+        demo: 'Sample/demo dataset (not your real business data)',
+        imported: 'Your imported data',
+        manual: 'Your manually entered data',
+        'website-audit': 'Public website audit (no actual sales/financial data)',
+        empty: 'No data loaded',
+        unknown: 'Unknown data source'
+    };
+    function sourceLabelFor(source) {
+        return SOURCE_LABELS[source] || SOURCE_LABELS.unknown;
+    }
+
+    // Manual-input validation. Returns { errors: [...], warnings: [...] }.
+    function validateManualMetrics(m) {
+        const errors = [];
+        const warnings = [];
+        const fields = [
+            ['revenue', 'Monthly Revenue'], ['expenses', 'Operating Expenses'],
+            ['adSpend', 'Growth/Marketing Spend'], ['customers', 'Active Customers'],
+            ['newCustomers', 'New Customers'], ['churned', 'Churned Customers'],
+            ['aov', 'Average Order Value']
+        ];
+        const v = {};
+        fields.forEach(([key, label]) => {
+            const raw = m ? m[key] : undefined;
+            const n = parseNumStrict(raw === '' ? null : raw);
+            v[key] = n;
+            if (raw !== undefined && raw !== '' && raw !== null && n === null) {
+                errors.push(`${label} is not a valid number.`);
+            } else if (n !== null && n < 0) {
+                errors.push(`${label} cannot be negative.`);
+            }
+        });
+        if (!v.revenue && !v.expenses && !v.adSpend && !v.customers) {
+            errors.push('Enter at least your monthly revenue (and expenses) to calculate KPIs.');
+        }
+        if (v.customers > 0 && v.churned > v.customers) {
+            errors.push('Churned Customers cannot exceed Active Customers (churn would be over 100%).');
+        }
+        if (v.customers > 0 && v.newCustomers > v.customers) {
+            warnings.push('New Customers exceed Active Customers — check whether Active is the end-of-period total.');
+        }
+        ['customers', 'newCustomers', 'churned'].forEach(k => {
+            if (v[k] !== null && v[k] !== undefined && !Number.isInteger(v[k])) {
+                warnings.push('Customer counts should be whole numbers.');
+            }
+        });
+        return { errors, warnings, values: v };
+    }
+
+    // Plan-cap honesty: only caps actually known client-side are warned
+    // about before Generate (Free forecast cap is 30 days server-side);
+    // unknown caps are never invented — the server response is the truth.
+    function timeframeDays(timeframe) {
+        return TIMEFRAME_DAYS[timeframe] || null;
+    }
+    function knownForecastCapDays(tier) {
+        return String(tier || '').toLowerCase() === 'free' ? 30 : null;
+    }
+    function preGenerateCapWarning(tier, timeframe) {
+        const cap = knownForecastCapDays(tier);
+        const days = timeframeDays(timeframe);
+        if (!cap || !days || days <= cap) return null;
+        return `Your Free plan forecast limit is ${cap} days, but ${days} days is selected. `
+            + `Choose ${cap} days or upgrade for a longer forecast. Nothing has been charged.`;
+    }
+    // Map a worker plan-cap error to a clear, honest message using the
+    // real limit/plan from the response when present. Returns null for
+    // non-cap errors so normal error handling applies.
+    function planCapMessage(data) {
+        if (!data || typeof data !== 'object') return null;
+        const code = typeof data.code === 'string' ? data.code : '';
+        if (code !== 'analytics_forecast_days_exceeded' && code !== 'analytics_rows_exceeded') return null;
+        const limitRaw = code === 'analytics_forecast_days_exceeded'
+            ? (data.limit ?? data.maxForecastDays ?? data.forecastDays ?? data.maxDays)
+            : (data.limit ?? data.maxRows ?? data.rowLimit);
+        const limit = Number.isFinite(Number(limitRaw)) && Number(limitRaw) > 0 ? Number(limitRaw) : null;
+        const planRaw = typeof (data.plan || data.tier) === 'string' ? (data.plan || data.tier) : '';
+        const plan = planRaw ? planRaw.charAt(0).toUpperCase() + planRaw.slice(1).toLowerCase() : null;
+        const serverError = typeof data.error === 'string' && data.error ? data.error : null;
+        let message;
+        if (code === 'analytics_forecast_days_exceeded') {
+            message = limit
+                ? `Forecast limit reached: your ${plan ? `${plan} ` : ''}plan allows up to ${limit} forecast days. Choose a shorter timeframe or upgrade for a longer forecast.`
+                : (serverError || 'Forecast limit reached for your plan. Choose a shorter timeframe or upgrade.');
+        } else {
+            message = limit
+                ? `Dataset limit reached: your ${plan ? `${plan} ` : ''}plan allows up to ${limit.toLocaleString('en-US')} rows per analysis. Trim the dataset or upgrade for larger imports.`
+                : (serverError || 'Dataset row limit reached for your plan. Trim the dataset or upgrade.');
+        }
+        return { code, limit, plan, message: `${message} No credits were charged for this blocked request.` };
+    }
+
+    // Node test export: in the browser `document` exists and execution
+    // continues into the DOM controller below.
+    if (typeof document === 'undefined') {
+        // ESM package: expose helpers on globalThis for Node tests.
+        globalThis.__JEVEXA_ANALYTICS_HELPERS__ = {
+            parseNum, parseNumStrict, parseRecordDate, formatCurrency,
+            filterRecordsByTimeframe, groupRecords, forecastFromSeries,
+            sourceLabelFor, validateManualMetrics, isoWeekKey,
+            timeframeDays, knownForecastCapDays, preGenerateCapWarning, planCapMessage
+        };
+        return;
     }
 
     // Realistic Demo Presets
@@ -200,7 +507,11 @@
         cleanedRecords: [],
         detectedColumns: {},
         activeDatasetName: null,
-        isDemoLoaded: false,
+        // The workspace opens on the labelled demo preset, so demo state is
+        // true from first load (exports/banners must say "sample").
+        isDemoLoaded: true,
+        // 'demo' | 'imported' | 'manual' | 'website-audit' | 'empty'
+        source: 'demo',
 
         // Website Audit State
         websiteAudit: null,
@@ -284,13 +595,19 @@
         if (row.some(cell => cell !== '')) rows.push(row);
         if (rows.length < 2) return [];
 
-        const headers = rows[0];
+        // Duplicate headers get a suffix instead of silently overwriting.
+        const seen = {};
+        const headers = rows[0].map((h, idx) => {
+            const base = h || `Column_${idx + 1}`;
+            seen[base] = (seen[base] || 0) + 1;
+            return seen[base] > 1 ? `${base}_${seen[base]}` : base;
+        });
         const records = [];
         for (let r = 1; r < rows.length; r++) {
             const cols = rows[r];
             const obj = {};
             headers.forEach((h, idx) => {
-                obj[h || `Column_${idx + 1}`] = cols[idx] !== undefined ? cols[idx] : '';
+                obj[h] = cols[idx] !== undefined ? cols[idx] : '';
             });
             records.push(obj);
         }
@@ -307,6 +624,7 @@
             expenses: null,
             orders: null,
             customers: null,
+            newCustomers: null,
             adSpend: null,
             churn: null,
             channel: null
@@ -314,12 +632,15 @@
 
         headers.forEach(h => {
             const norm = h.toLowerCase().replace(/[^a-z0-9]/g, '');
-            if (!mapping.date && /(date|timestamp|day|time|period|createdat|orderdate)/.test(norm)) mapping.date = h;
-            if (!mapping.revenue && /(revenue|sales|gross|gmv|amount|price|subtotal|totalrevenue|incometotal)/.test(norm)) mapping.revenue = h;
+            // Avoid false positives: "Lifetime Value" is not a date, unit
+            // "Price" is not revenue.
+            if (!mapping.date && /(^date|date$|timestamp|orderdate|createdat|^period$|^day$|datetime)/.test(norm)) mapping.date = h;
+            if (!mapping.revenue && /(revenue|sales|gross|gmv|amount|subtotal|totalrevenue|incometotal|^total$)/.test(norm)) mapping.revenue = h;
             if (!mapping.adSpend && /(adspend|adcost|marketing|advertising|adbudget|fbads|gads)/.test(norm)) mapping.adSpend = h;
             if (!mapping.expenses && h !== mapping.adSpend && /(expense|cogs|cost|spend|fees|costofgoods|operationalcost)/.test(norm)) mapping.expenses = h;
             if (!mapping.orders && /(order|orders|transactions|salescount|quantity|units)/.test(norm)) mapping.orders = h;
-            if (!mapping.customers && /(customer|customers|users|clients|accounts|subscribers)/.test(norm)) mapping.customers = h;
+            if (!mapping.newCustomers && /(newcustomer|newcustomers|newusers|newclients|signups|acquisitions)/.test(norm)) mapping.newCustomers = h;
+            if (!mapping.customers && h !== mapping.newCustomers && /(customer|customers|users|clients|accounts|subscribers)/.test(norm)) mapping.customers = h;
             if (!mapping.churn && /(churn|churned|cancellations)/.test(norm)) mapping.churn = h;
             if (!mapping.channel && /(channel|source|medium|initiative|category|product|item|brand|segment)/.test(norm)) mapping.channel = h;
         });
@@ -327,34 +648,81 @@
         return mapping;
     }
 
-    // Helper: Parse Numeric Value Safely
-    function parseNum(val) {
-        if (val === null || val === undefined) return 0;
-        if (typeof val === 'number') return isNaN(val) ? 0 : val;
-        const cleaned = String(val).replace(/[^0-9.-]/g, '');
-        const n = parseFloat(cleaned);
-        return isNaN(n) ? 0 : n;
-    }
-
     function getForecastHorizonLabel(timeframe) {
         if (timeframe === '7d') return 'Next 7-Day Projected Revenue';
         if (timeframe === '30d') return 'Next 30-Day Projected Revenue';
         if (timeframe === '1y') return 'Next 12-Month Projected Revenue';
-        return '30 / 60 / 90-Day Projected Revenue';
+        return 'Next 90-Day Projected Revenue';
+    }
+
+    // Single source of truth for where the numbers on screen come from.
+    function currentSource() {
+        if (state.activeTab === 'manual') return 'manual';
+        if (state.cleanedRecords && state.cleanedRecords.length > 0) return 'imported';
+        if (state.websiteAudit) return 'website-audit';
+        if (state.activeTab === 'demo' || state.isDemoLoaded) return 'demo';
+        return 'empty';
+    }
+
+    // Unknown-metrics result: every financial KPI is —, never invented.
+    // Used after a public website audit and for the empty state (C1).
+    function unknownMetricsResult(timeframe, source) {
+        const tfLabel = { '7d': 'Last 7 Days', '30d': 'Last 30 Days', '1y': 'Trailing 12 Months' }[timeframe] || 'Last 90 Days';
+        const note = source === 'website-audit'
+            ? 'Actual sales and financial data are unavailable from this public website audit.'
+            : 'No data loaded yet — upload a CSV/TSV/JSON file or enter manual metrics.';
+        const unknown = 'Unknown — no actual financial data for this source';
+        const kpis = {
+            mrr: null, arr: null, revenue: null, expenses: null,
+            fee_deduction: null, growth_spend: null, net_profit: null,
+            net_margin: null, customers: null, cac: '—', ltv: '—',
+            ltv_cac_ratio: '—', churn_rate: '—', mom_growth: null,
+            aov: null, total_orders: null,
+            timeframe: tfLabel, currency: state.activeCurrency,
+            source, isLoss: false,
+            formulas: {
+                mrr: unknown, arr: unknown, revenue: unknown, net_margin: unknown,
+                cac: unknown, ltv: unknown, ltv_cac_ratio: unknown, churn_rate: unknown,
+                health_score: 'Not scored without actual financial data',
+                forecast_conservative: 'Insufficient data — no forecast',
+                forecast_expected: 'Insufficient data — no forecast',
+                forecast_aggressive: 'Insufficient data — no forecast'
+            }
+        };
+        const report = {
+            health_score: null,
+            executive_summary: note + ' Upload your sales data (CSV/TSV/JSON) or enter manual metrics to calculate real KPIs.',
+            top_strengths: [],
+            top_risks: [note],
+            forecast: {
+                conservative: null, expected: null, aggressive: null,
+                time_horizon: 'Forecast unavailable — insufficient data'
+            },
+            strategic_actions: [
+                'Upload a CSV/TSV/JSON export with date, revenue and expense columns.',
+                'Or open Manual Metrics and enter your real monthly figures.'
+            ]
+        };
+        return { kpis, report };
     }
 
     // Mathematical KPI Engine
     function calculateMetrics(presetKey, timeframe) {
+        state.source = currentSource();
         // Manual mode wins: the user explicitly entered these numbers, so a
         // previous upload/URL audit must not silently override them.
-        if (state.activeTab === 'manual') {
+        if (state.source === 'manual') {
             return calculateFromManual(state.manualMetrics, timeframe);
         }
-
-        // If user has uploaded or imported real records, compute from dataset!
-        if (state.cleanedRecords && state.cleanedRecords.length > 0) {
+        if (state.source === 'imported') {
             return calculateFromRecords(state.cleanedRecords, timeframe, state.detectedColumns);
         }
+        // C1: a website audit / empty state must NEVER fall through to the
+        // demo preset. Financial metrics stay unknown.
+        if (state.source === 'website-audit' || state.source === 'empty') {
+            return unknownMetricsResult(timeframe, state.source);
+        }
+        // Demo preset (explicitly labelled sample data).
 
         // Otherwise use designated preset (for demo / fallback)
         const preset = PRESETS[presetKey] || PRESETS.saas_50k;
@@ -384,9 +752,12 @@
         const netMargin = Math.round((netProfit / (revenue || 1)) * 1000) / 10;
         const ltvCac = Math.round((b.ltv / (b.cac || 1)) * 10) / 10;
 
-        const conservative = Math.round(revenue * 1.06);
-        const expected = Math.round(revenue * 1.15);
-        const aggressive = Math.round(revenue * 1.25);
+        // Sample scenarios derive from the preset's own stated sample growth
+        // rate (labelled sample), not generic fixed percentages.
+        const sampleGrowth = (Number(b.growth) || 0) / 100;
+        const expected = Math.round(revenue * (1 + sampleGrowth));
+        const conservative = Math.round(revenue * (1 + sampleGrowth / 2));
+        const aggressive = Math.round(revenue * (1 + sampleGrowth * 1.5));
 
         const totalChannelOrders = Array.isArray(preset.channels)
             ? preset.channels.reduce((acc, ch) => acc + (Number(ch.orders) || 0), 0)
@@ -425,10 +796,11 @@
                 ltv_cac_ratio: `LTV (${formatCurrency(b.ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(b.cac, state.activeCurrency)})`,
                 churn_rate: `Preset monthly logo churn (${b.churn}%)`,
                 health_score: `Score from LTV/CAC (${ltvCac}x) & Net Margin (${netMargin}%)`,
-                forecast_conservative: `Period Revenue × 1.06 (+6%)`,
-                forecast_expected: `Period Revenue × 1.15 (+15%)`,
-                forecast_aggressive: `Period Revenue × 1.25 (+25%)`
+                forecast_conservative: `Sample scenario: period revenue × (1 + sample growth ${b.growth}% ÷ 2)`,
+                forecast_expected: `Sample scenario: period revenue × (1 + sample growth ${b.growth}%)`,
+                forecast_aggressive: `Sample scenario: period revenue × (1 + sample growth ${b.growth}% × 1.5)`
             },
+            source: 'demo',
             isLoss: netProfit < 0 || netMargin < 0
         };
 
@@ -450,6 +822,11 @@
     }
 
     function calculateFromManual(m, timeframe) {
+        // All-empty manual input is the empty state, not a $0 business with
+        // a health score and "Key Positives".
+        if (!parseNum(m.revenue) && !parseNum(m.expenses) && !parseNum(m.adSpend) && !parseNum(m.customers)) {
+            return unknownMetricsResult(timeframe, 'empty');
+        }
         const mrr = Math.max(0, parseNum(m.revenue));
         const arr = mrr * 12;
 
@@ -483,19 +860,34 @@
         const churned = Math.max(0, parseNum(m.churned));
 
         const cac = newCust > 0 ? Math.round(adSpend / newCust) : null;
-        const churnRate = totalCust > 0 ? Math.round((churned / totalCust) * 1000) / 10 : null;
+        // Churn can never exceed 100%; validation flags churned > active.
+        const churnRate = totalCust > 0 ? Math.min(100, Math.round((churned / totalCust) * 1000) / 10) : null;
         const arpu = totalCust > 0 ? (mrr / totalCust) : 0;
+        const aovInput = Math.max(0, parseNum(m.aov));
+        // AOV is wired: it implies monthly order volume, and it is the
+        // per-order profit base when no customer count is given.
+        const impliedOrders = aovInput > 0 ? Math.round(mrr / aovInput) : null;
         // Use the actual margin: flooring it at 10% invented a positive LTV
         // for loss-making inputs. Non-positive margin => LTV not meaningful.
         const grossMarginPct = revenue > 0 ? (revenue - expenses - growthSpend) / revenue : 0;
-        const ltv = (churnRate && churnRate > 0 && grossMarginPct > 0) ? Math.round((arpu * grossMarginPct) / (churnRate / 100)) : null;
+        // Zero churn is the best case, not a penalty: lifetime is capped at
+        // 24 months (labelled) instead of returning unknown.
+        const lifetimeMonths = churnRate === null ? null
+            : (churnRate > 0 ? Math.min(24, 100 / churnRate) : 24);
+        const monthlyProfitPerCustomer = arpu > 0 ? arpu * grossMarginPct
+            : (aovInput > 0 ? aovInput * grossMarginPct : 0);
+        const ltv = (lifetimeMonths !== null && grossMarginPct > 0 && monthlyProfitPerCustomer > 0)
+            ? Math.round(monthlyProfitPerCustomer * lifetimeMonths) : null;
         const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
 
         const isLoss = netProfit < 0 || netMargin < 0;
         const growth = null; // No prior-month input: MoM is unknown, never invent a proxy number.
-        const conservative = isLoss ? Math.round(revenue * 0.96) : Math.round(revenue * 1.06);
-        const expected = isLoss ? Math.round(revenue * 1.02) : Math.round(revenue * 1.15);
-        const aggressive = isLoss ? Math.round(revenue * 1.10) : Math.round(revenue * 1.25);
+        // Manual input is a single period: no history exists to forecast
+        // from. Expected = flat run-rate (assumption, labelled); a range
+        // would be invented, so conservative/aggressive stay unknown.
+        const conservative = null;
+        const expected = revenue;
+        const aggressive = null;
 
         const kpis = {
             mrr,
@@ -513,9 +905,11 @@
             churn_rate: churnRate !== null ? churnRate : '—',
             mom_growth: growth,
             mom_growth_is_proxy: false,
-            aov: parseNum(m.aov) || (totalCust > 0 ? Math.round(revenue / totalCust) : 0),
+            aov: aovInput || null,
+            total_orders: impliedOrders,
             timeframe: tfLabel,
             currency: state.activeCurrency,
+            source: 'manual',
             isLoss,
             formulas: {
                 mrr: `Monthly revenue input (${formatCurrency(mrr, state.activeCurrency)}); MoM growth needs a prior-month input, so it is shown as —`,
@@ -523,17 +917,17 @@
                 revenue: `MRR × ${multiplier} (${tfLabel})`,
                 net_margin: `(Rev ${formatCurrency(revenue, state.activeCurrency)} - Exp ${formatCurrency(expenses, state.activeCurrency)} - Growth ${formatCurrency(growthSpend, state.activeCurrency)}${feeDeduction ? ` - Fees ${formatCurrency(feeDeduction, state.activeCurrency)}` : ''}) ÷ Rev`,
                 cac: newCust > 0 ? `Ad Spend (${formatCurrency(adSpend, state.activeCurrency)}) ÷ New Cust (${newCust})` : 'Needs New Customers > 0',
-                ltv: (churnRate && churnRate > 0)
-                    ? `(ARPU ${formatCurrency(arpu, state.activeCurrency)} × Margin ${Math.round(grossMarginPct * 100)}%) ÷ Churn ${churnRate}%`
-                    : (m.aov ? `AOV (${formatCurrency(m.aov, state.activeCurrency)}) × 4 (0% churn)` : 'Needs Churn % or AOV'),
+                ltv: ltv !== null
+                    ? `Monthly profit/customer (${formatCurrency(monthlyProfitPerCustomer, state.activeCurrency)}) × lifetime ${Math.round(lifetimeMonths * 10) / 10} mo${churnRate === 0 ? ' (0% churn, capped at 24 mo)' : ` (100 ÷ churn ${churnRate}%, capped 24 mo)`}${impliedOrders !== null ? `; AOV implies ~${impliedOrders} orders/mo` : ''}`
+                    : 'Needs positive margin and churn/customer data',
                 ltv_cac_ratio: (ltv !== null && cac && cac > 0) ? `LTV (${formatCurrency(ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(cac, state.activeCurrency)})` : 'Needs both LTV & CAC',
                 churn_rate: totalCust > 0 ? `Churned (${churned}) ÷ Active (${totalCust}) × 100` : 'Needs Active Customers > 0',
                 health_score: isLoss
                     ? `Deficit score: max(18, 45 + max(-35, ${netMargin}%))`
                     : `Profit score from Net Margin (${netMargin}%) & LTV/CAC (${ltvCac ?? '—'}x)`,
-                forecast_conservative: isLoss ? 'Period Revenue × 0.96 (-4%)' : 'Period Revenue × 1.06 (+6%)',
-                forecast_expected: isLoss ? 'Period Revenue × 1.02 (+2%)' : 'Period Revenue × 1.15 (+15%)',
-                forecast_aggressive: isLoss ? 'Period Revenue × 1.10 (+10%)' : 'Period Revenue × 1.25 (+25%)'
+                forecast_conservative: 'Insufficient history — upload dated records for a range',
+                forecast_expected: 'Assumption-based: flat run-rate (single-period input, no history)',
+                forecast_aggressive: 'Insufficient history — upload dated records for a range'
             }
         };
 
@@ -589,7 +983,7 @@
                 conservative,
                 expected,
                 aggressive,
-                time_horizon: getForecastHorizonLabel(timeframe)
+                time_horizon: 'Assumption-based flat run-rate (no history)'
             },
             strategic_actions: strategicActions
         };
@@ -597,12 +991,22 @@
         return { kpis, report };
     }
 
-    function calculateFromRecords(records, timeframe, cols) {
+    function calculateFromRecords(allRecords, timeframe, cols) {
+        // B2: genuinely filter by record date for the selected timeframe.
+        const win = filterRecordsByTimeframe(allRecords, cols, timeframe);
+        const records = win.records;
+        if (!records.length) {
+            const empty = unknownMetricsResult(timeframe, 'empty');
+            empty.report.executive_summary = 'No records fall inside the selected timeframe. Widen the timeframe or upload newer data.';
+            return empty;
+        }
         let totalRev = 0;
         let totalExp = 0;
         let totalAdSpend = 0;
         let totalOrders = 0;
         let totalChurn = 0;
+        let totalCustomers = 0;
+        let totalNewCustomers = 0;
         const channelBuckets = {};
 
         records.forEach(r => {
@@ -618,9 +1022,14 @@
             totalAdSpend += ads;
             totalOrders += ord;
             totalChurn += chn;
+            if (cols.customers) totalCustomers += parseNum(r[cols.customers]);
+            if (cols.newCustomers) totalNewCustomers += parseNum(r[cols.newCustomers]);
 
             channelBuckets[chan] = (channelBuckets[chan] || 0) + rev;
         });
+        const prevRev = win.previous.reduce((acc, r) => acc + (cols.revenue ? parseNum(r[cols.revenue]) : 0), 0);
+        const periodGrowth = (win.filtered && prevRev > 0)
+            ? Math.round(((totalRev - prevRev) / prevRev) * 1000) / 10 : null;
 
         // Timeframe normalization
         let tfDays = 90;
@@ -630,7 +1039,8 @@
         else if (timeframe === '90d') { tfDays = 90; tfLabel = 'Last 90 Days'; }
         else if (timeframe === '1y') { tfDays = 365; tfLabel = 'Trailing 12 Months'; }
 
-        const approxMonths = Math.max(1, Math.round(records.length / 30) || (tfDays / 30));
+        // MRR from the actual date window, never from row count (M3).
+        const approxMonths = Math.max(0.25, (win.filtered ? win.days : tfDays) / 30.44);
         const mrr = Math.round(totalRev / approxMonths);
         const arr = mrr * 12;
 
@@ -639,29 +1049,38 @@
         const netMargin = totalRev > 0 ? Math.round((netProfit / totalRev) * 1000) / 10 : 0;
         const aov = totalOrders > 0 ? Math.round(totalRev / totalOrders) : Math.round(totalRev / Math.max(1, records.length));
 
-        // Growth: compare second half of rows with first half
+        // MoM from real calendar months (date-sorted), never file halves (M4).
+        const monthlyAll = groupRecords(allRecords, cols, 'monthly', 0);
         let momGrowth = null;
-        let momGrowthIsProxy = false;
-        if (records.length >= 4) {
-            const mid = Math.floor(records.length / 2);
-            const firstHalfRev = records.slice(0, mid).reduce((acc, r) => acc + (cols.revenue ? parseNum(r[cols.revenue]) : 0), 0);
-            const secondHalfRev = records.slice(mid).reduce((acc, r) => acc + (cols.revenue ? parseNum(r[cols.revenue]) : 0), 0);
-            if (firstHalfRev > 0) {
-                momGrowth = Math.round(((secondHalfRev - firstHalfRev) / firstHalfRev) * 1000) / 10;
-                momGrowthIsProxy = false;
-            }
+        if (monthlyAll.length >= 2) {
+            const last = monthlyAll[monthlyAll.length - 1].revenue;
+            const prev = monthlyAll[monthlyAll.length - 2].revenue;
+            if (prev > 0) momGrowth = Math.round(((last - prev) / prev) * 1000) / 10;
         }
+        const momGrowthIsProxy = false;
 
-        const cac = (totalAdSpend > 0 && totalOrders > 0) ? Math.round(totalAdSpend / (totalOrders * 0.4 || 1)) : null;
-        const churnRateRaw = (totalChurn > 0 && totalOrders > 0) ? Math.round((totalChurn / totalOrders) * 1000) / 10 : null;
-        const churnRate = churnRateRaw !== null && churnRateRaw <= 100 ? churnRateRaw : null;
+        // Honest unit economics: no invented 40%-new-buyers or ×2.8 factors.
+        const cac = (totalAdSpend > 0 && totalNewCustomers > 0)
+            ? Math.round(totalAdSpend / totalNewCustomers) : null;
+        const churnBase = totalCustomers > 0 ? totalCustomers : totalOrders;
+        const churnRateRaw = (cols.churn && churnBase > 0)
+            ? Math.round((totalChurn / churnBase) * 1000) / 10 : null;
+        const churnRate = churnRateRaw !== null ? Math.min(100, churnRateRaw) : null;
         const isLoss = netProfit < 0 || netMargin < 0;
-        // Loss-making dataset: LTV is not meaningful, show a dash instead.
-        const ltv = (aov && !isLoss) ? Math.round(aov * 2.8) : null;
+        const grossMarginPct = totalRev > 0 ? netProfit / totalRev : 0;
+        const arpuMonthly = totalCustomers > 0 ? (totalRev / approxMonths) / totalCustomers : 0;
+        const lifetimeMonths = churnRate === null ? null
+            : (churnRate > 0 ? Math.min(24, 100 / churnRate) : 24);
+        const ltv = (!isLoss && lifetimeMonths !== null && arpuMonthly > 0 && grossMarginPct > 0)
+            ? Math.round(arpuMonthly * grossMarginPct * lifetimeMonths) : null;
         const ltvCac = (ltv && cac && cac > 0) ? Math.round((ltv / cac) * 10) / 10 : null;
-        const conservative = Math.round(totalRev * (isLoss ? 0.96 : 1.06));
-        const expected = Math.round(totalRev * (isLoss ? 1.02 : 1.15));
-        const aggressive = Math.round(totalRev * (isLoss ? 1.10 : 1.25));
+        // Data-driven forecast from monthly history; horizon = selected
+        // timeframe length. Insufficient history => unknown, not fixed %.
+        const monthsAhead = Math.max(1, Math.round(tfDays / 30.44));
+        const fc = forecastFromSeries(monthlyAll.map(r => r.revenue), monthsAhead);
+        const conservative = fc.conservative;
+        const expected = fc.expected;
+        const aggressive = fc.aggressive;
 
         const kpis = {
             mrr,
@@ -672,7 +1091,12 @@
             growth_spend: totalAdSpend,
             net_profit: netProfit,
             net_margin: netMargin,
-            customers: totalOrders,
+            // Orders are not unique customers; customers unknown without a
+            // customers column.
+            customers: totalCustomers > 0 ? totalCustomers : null,
+            total_orders: totalOrders,
+            previous_period_revenue: win.filtered ? prevRev : null,
+            period_growth: periodGrowth,
             cac: cac !== null ? cac : '—',
             ltv: ltv !== null ? ltv : '—',
             ltv_cac_ratio: ltvCac !== null ? ltvCac : '—',
@@ -682,22 +1106,23 @@
             aov,
             timeframe: tfLabel,
             currency: state.activeCurrency,
+            source: 'imported',
             isLoss,
             formulas: {
-                mrr: `Total Rev (${formatCurrency(totalRev, state.activeCurrency)}) ÷ ${approxMonths} mo; Growth = 2nd half vs 1st half`,
+                mrr: `Window revenue (${formatCurrency(totalRev, state.activeCurrency)}) ÷ ${Math.round(approxMonths * 100) / 100} mo (${win.filtered ? `last ${win.days} days of dataset` : 'no date column — whole dataset'}); MoM = last calendar month vs previous`,
                 arr: `MRR (${formatCurrency(mrr, state.activeCurrency)}) × 12`,
-                revenue: `Sum of ${records.length} ingested rows`,
+                revenue: `Sum of ${records.length} rows in ${tfLabel.toLowerCase()}${periodGrowth !== null ? `; previous period ${formatCurrency(prevRev, state.activeCurrency)} (${periodGrowth >= 0 ? '+' : ''}${periodGrowth}%)` : ''}${win.undated ? `; ${win.undated} undated rows excluded` : ''}`,
                 net_margin: `(Rev ${formatCurrency(totalRev, state.activeCurrency)} - Exp ${formatCurrency(totalExp, state.activeCurrency)} - Growth ${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ Rev`,
-                cac: cac !== null ? `Ad Spend (${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ est. new buyers (assumes 40% of orders are new buyers)` : 'No ad spend column detected',
-                ltv: ltv !== null ? `AOV (${formatCurrency(aov, state.activeCurrency)}) × 2.8 repeat factor` : 'Needs AOV > 0',
+                cac: cac !== null ? `Ad Spend (${formatCurrency(totalAdSpend, state.activeCurrency)}) ÷ New Customers (${totalNewCustomers})` : 'Needs ad-spend and new-customers columns',
+                ltv: ltv !== null ? `Monthly ARPU (${formatCurrency(arpuMonthly, state.activeCurrency)}) × margin × lifetime ${Math.round(lifetimeMonths * 10) / 10} mo (capped 24)` : 'Needs customers + churn columns and positive margin',
                 ltv_cac_ratio: ltvCac !== null ? `LTV (${formatCurrency(ltv, state.activeCurrency)}) ÷ CAC (${formatCurrency(cac, state.activeCurrency)})` : 'Needs both LTV & CAC',
-                churn_rate: churnRate !== null ? `Churn (${totalChurn}) ÷ Orders (${totalOrders}) × 100` : 'No churn column detected',
+                churn_rate: churnRate !== null ? `Churn (${totalChurn}) ÷ ${totalCustomers > 0 ? 'Customers' : 'Orders'} (${churnBase}) × 100` : 'No churn column detected',
                 health_score: isLoss
                     ? `Deficit score: max(20, 45 + max(-35, ${netMargin}%))`
                     : `Profit score from Net Margin (${netMargin}%)`,
-                forecast_conservative: isLoss ? 'Period Revenue × 0.96 (-4%)' : 'Period Revenue × 1.06 (+6%)',
-                forecast_expected: isLoss ? 'Period Revenue × 1.02 (+2%)' : 'Period Revenue × 1.15 (+15%)',
-                forecast_aggressive: isLoss ? 'Period Revenue × 1.10 (+10%)' : 'Period Revenue × 1.25 (+25%)'
+                forecast_conservative: fc.sufficient ? `Trend projection − residual spread (${fc.points} monthly points)` : 'Insufficient history (need 3+ months) — no forecast',
+                forecast_expected: fc.sufficient ? `Linear trend of ${fc.points} monthly revenue points, ${monthsAhead} mo ahead` : 'Insufficient history (need 3+ months) — no forecast',
+                forecast_aggressive: fc.sufficient ? `Trend projection + residual spread (${fc.points} monthly points)` : 'Insufficient history (need 3+ months) — no forecast'
             }
         };
 
@@ -879,9 +1304,7 @@
     }
 
     function isSampleData() {
-        return !(state.cleanedRecords && state.cleanedRecords.length > 0)
-            && state.activeTab !== 'manual'
-            && !state.websiteAudit;
+        return currentSource() === 'demo';
     }
 
     function syncDemoBanner() {
@@ -890,6 +1313,13 @@
         const show = isSampleData();
         demoBanner.hidden = !show;
         demoBanner.style.display = show ? '' : 'none';
+        if (show) {
+            // Banner text must match the preset actually loaded (M7).
+            const preset = PRESETS[state.activePreset] || PRESETS.saas_50k;
+            const b = preset.baseMetrics;
+            const ltvCac = b.cac ? Math.round((b.ltv / b.cac) * 10) / 10 : '—';
+            demoBanner.textContent = `Sample data preview: ${preset.name} — ${formatCurrency(b.mrr, state.activeCurrency)} MRR · ${ltvCac}x LTV/CAC. This is demo data, not your business. Upload your data or use Manual Metrics for real KPIs.`;
+        }
     }
 
     // Table notice is only for scraped catalog rows or labelled sample rows.
@@ -906,6 +1336,10 @@
             }
         } else if (source === 'sample') {
             text = 'Sample data: simulated monthly rows from the demo preset — not your recorded history.';
+        } else if (source === 'website-audit') {
+            text = 'Actual sales and financial data are unavailable from this public website audit.';
+        } else if (source === 'empty') {
+            text = 'No data loaded yet — upload records or enter manual metrics.';
         }
         if (el.noticeText) el.noticeText.textContent = text;
         el.tableNotice.hidden = !text;
@@ -916,6 +1350,12 @@
     function renderKpiCards(kpis) {
         syncDemoBanner();
         state.kpis = kpis;
+        // Guest/local disclosure if the page provides the element
+        // (index.html integration: #analyticsGuestTries).
+        const guestEl = document.getElementById('analyticsGuestTries');
+        if (guestEl) {
+            guestEl.textContent = `Data source: ${sourceLabelFor(kpis.source || currentSource())} · Local calculation: 0 credits`;
+        }
         const curr = state.activeCurrency;
         const f = kpis.formulas || {};
 
@@ -938,9 +1378,14 @@
         // 2. ARR
         if (el.metricArr) el.metricArr.textContent = formatCurrency(kpis.arr, curr);
         if (el.trendArr) {
-            const isProfitable = (kpis.net_profit || 0) > 0;
-            el.trendArr.innerHTML = `<i class="fas fa-${isProfitable ? 'check' : 'triangle-exclamation'}"></i> ${isProfitable ? 'Profitable run-rate' : 'Run-rate at a loss'}`;
-            el.trendArr.className = `kpi-trend ${isProfitable ? 'positive' : 'negative'}`;
+            if (kpis.net_profit === null || kpis.net_profit === undefined) {
+                el.trendArr.innerHTML = '— Unknown (no actual financial data)';
+                el.trendArr.className = 'kpi-trend';
+            } else {
+                const isProfitable = kpis.net_profit > 0;
+                el.trendArr.innerHTML = `<i class="fas fa-${isProfitable ? 'check' : 'triangle-exclamation'}"></i> ${isProfitable ? 'Profitable run-rate' : 'Run-rate at a loss'}`;
+                el.trendArr.className = `kpi-trend ${isProfitable ? 'positive' : 'negative'}`;
+            }
         }
         setFormulaNote(el.metricArr, 'analyticsFormulaArr', f.arr);
 
@@ -950,9 +1395,13 @@
         setFormulaNote(el.metricRevenue, 'analyticsFormulaRevenue', f.revenue);
 
         // 4. Net Margin
-        const margin = kpis.net_margin !== null && kpis.net_margin !== undefined ? Number(kpis.net_margin) : 0;
-        if (el.metricMargin) el.metricMargin.textContent = `${margin}%`;
-        if (el.trendMargin) {
+        const marginKnown = kpis.net_margin !== null && kpis.net_margin !== undefined;
+        const margin = marginKnown ? Number(kpis.net_margin) : 0;
+        if (el.metricMargin) el.metricMargin.textContent = marginKnown ? `${margin}%` : '—';
+        if (el.trendMargin && !marginKnown) {
+            el.trendMargin.innerHTML = '— Unknown (no actual financial data)';
+            el.trendMargin.className = 'kpi-trend';
+        } else if (el.trendMargin) {
             if (margin >= 20) {
                 el.trendMargin.innerHTML = `<i class="fas fa-shield"></i> Healthy (≥20%)`;
                 el.trendMargin.className = 'kpi-trend positive';
@@ -1010,8 +1459,8 @@
         if (el.trendChurn) {
             const churn = typeof kpis.churn_rate === 'number' ? kpis.churn_rate : null;
             if (churn === null) {
-                el.trendChurn.innerHTML = `<i class="fas fa-circle-check"></i> Zero Recorded`;
-                el.trendChurn.className = 'kpi-trend positive';
+                el.trendChurn.innerHTML = `<i class="fas fa-circle-info"></i> Not provided`;
+                el.trendChurn.className = 'kpi-trend neutral';
             } else if (churn <= 3.0) {
                 el.trendChurn.innerHTML = `<i class="fas fa-circle-check"></i> Low Risk (≤3%)`;
                 el.trendChurn.className = 'kpi-trend positive';
@@ -1032,24 +1481,26 @@
 
         const curr = state.activeCurrency;
         let points = [];
+        const source = kpis.source || currentSource();
 
-        // Check if we have real time series records
-        if (state.cleanedRecords && state.cleanedRecords.length >= 2) {
-            const records = state.cleanedRecords;
-            const cols = state.detectedColumns;
-            const step = Math.max(1, Math.floor(records.length / 8));
-            for (let i = 0; i < records.length; i += step) {
-                const r = records[i];
-                const rev = cols.revenue ? parseNum(r[cols.revenue]) : 0;
-                const exp = (cols.expenses ? parseNum(r[cols.expenses]) : 0) + (cols.adSpend ? parseNum(r[cols.adSpend]) : 0); // expenses + growth spend, matching KPI cards; missing stays 0
-                const dateLabel = cols.date ? String(r[cols.date]).slice(0, 10) : `P${i + 1}`;
-                points.push({
-                    revenue: rev,
-                    expenses: exp,
-                    profit: rev - exp,
-                    label: dateLabel
-                });
-            }
+        // Unknown/empty: no chart of invented numbers.
+        if (source === 'website-audit' || source === 'empty') {
+            el.chartRevenue.innerHTML = `<div class="analytics-simulated-note" role="note" style="font-size:0.85rem; padding:12px;">${source === 'website-audit'
+                ? 'Actual sales and financial data are unavailable from this public website audit.'
+                : 'No data loaded yet — upload records or enter manual metrics to see a chart.'}</div>`;
+            renderChannelBreakdown(kpis);
+            return;
+        }
+
+        // Real time series only in imported mode (B6: manual/demo must not
+        // show a stale uploaded dataset), aggregated by day, timeframe-filtered.
+        if (source === 'imported' && state.cleanedRecords && state.cleanedRecords.length >= 1) {
+            const win = filterRecordsByTimeframe(state.cleanedRecords, state.detectedColumns, state.activeTimeframe);
+            const daily = groupRecords(win.records, state.detectedColumns, state.detectedColumns.date ? 'daily' : 'raw', state.activeFeeRate);
+            const step = Math.max(1, Math.ceil(daily.length / 12));
+            points = daily.filter((_, i) => i % step === 0 || i === daily.length - 1).map(g => ({
+                revenue: g.revenue, expenses: g.expenses, profit: g.profit, label: String(g.period).slice(0, 10)
+            }));
         }
 
         // Fallback synthetic trajectory based on active KPIs. This is
@@ -1104,7 +1555,7 @@
         const revAreaPath = `M ${revCoords[0].x},${padTop + chartH} L ${revCoords.map(c => `${c.x},${c.y}`).join(' L ')} L ${revCoords[revCoords.length - 1].x},${padTop + chartH} Z`;
 
         el.chartRevenue.innerHTML = `
-            ${isSimulatedHistory ? '<div class="analytics-simulated-note" role="note" style="font-size:0.78rem; color:#fbbf24; margin-bottom:6px;">Simulated history (estimated from current inputs — not recorded past data)</div>' : ''}
+            ${isSimulatedHistory ? '<div class="analytics-simulated-note" role="note" style="font-size:0.78rem; color:#fbbf24; margin-bottom:6px;">Sample data: simulated history from the demo preset — not recorded past data</div>' : ''}
             <div class="analytics-chart-legend">
                 <span class="legend-item"><span class="legend-color-dot" style="background:#22d3ee;"></span> Gross Revenue</span>
                 <span class="legend-item"><span class="legend-color-dot" style="background:#a78bfa;"></span> Expenses</span>
@@ -1154,15 +1605,22 @@
 
         const curr = state.activeCurrency;
         let channels = [];
+        const source = kpis.source || currentSource();
+        if (source === 'website-audit' || source === 'empty') {
+            el.chartFunnel.innerHTML = `<div style="font-size:0.85rem; padding:12px;">${source === 'website-audit'
+                ? 'Channel revenue is unknown — a public website audit has no actual sales data.'
+                : 'No channel data loaded yet.'}</div>`;
+            return;
+        }
 
-        // Check if we have dataset channel columns
-        if (state.cleanedRecords && state.cleanedRecords.length > 0 && state.detectedColumns.channel) {
+        // Dataset channels only in imported mode, timeframe-filtered (B6).
+        if (source === 'imported' && state.cleanedRecords && state.cleanedRecords.length > 0 && state.detectedColumns.channel) {
             const channelMap = {};
             const col = state.detectedColumns.channel;
             const revCol = state.detectedColumns.revenue;
             const ordCol = state.detectedColumns.orders;
 
-            state.cleanedRecords.forEach(r => {
+            filterRecordsByTimeframe(state.cleanedRecords, state.detectedColumns, state.activeTimeframe).records.forEach(r => {
                 const name = String(r[col] || 'Other').trim();
                 const rev = revCol ? parseNum(r[revCol]) : 0;
                 const ord = ordCol ? parseNum(r[ordCol]) : 1;
@@ -1180,16 +1638,17 @@
             })).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
         }
 
-        // Fallback for manual mode vs active preset channels
+        // Fallback by source: manual/imported show their own total, only
+        // demo shows preset channels.
         if (!channels.length) {
-            if (state.activeTab === 'manual') {
+            if (source === 'manual' || source === 'imported') {
                 const rev = Math.max(0, Number(kpis.revenue) || 0);
                 channels = [
                     {
-                        name: 'Manual Calculator Revenue',
+                        name: source === 'manual' ? 'Manual Calculator Revenue' : 'Imported Revenue (no channel column)',
                         revenue: rev,
                         share: rev > 0 ? 100 : 0,
-                        orders: Number(kpis.customers) || 0
+                        orders: Number(kpis.total_orders) || Number(kpis.customers) || 0
                     }
                 ];
             } else {
@@ -1267,15 +1726,20 @@
             });
         }
         // 2. Ingested Time-Series Records Mode
-        else if (state.cleanedRecords && state.cleanedRecords.length > 0) {
+        else if (state.cleanedRecords && state.cleanedRecords.length > 0 && currentSource() === 'imported') {
             tableSource = 'records';
-            const records = state.cleanedRecords;
             const cols = state.detectedColumns;
-
-            // Apply Grouping
-            if (state.tableGroupBy === 'channel' && cols.channel) {
+            // B2/B3/B4: timeframe-filtered, real daily/weekly/monthly
+            // grouping, expenses incl. ad spend + fees (same as KPI cards).
+            const win = filterRecordsByTimeframe(state.cleanedRecords, cols, state.activeTimeframe);
+            const groupBy = state.tableGroupBy === 'auto'
+                ? (win.records.length > 40 ? 'monthly' : 'daily')
+                : state.tableGroupBy;
+            rows = groupRecords(win.records, cols, groupBy, state.activeFeeRate);
+            if (false) {
+            } else if (false && state.tableGroupBy === 'channel' && cols.channel) {
                 const groupMap = {};
-                records.forEach(r => {
+                [].forEach(r => {
                     const key = String(r[cols.channel] || 'General').trim();
                     if (!groupMap[key]) groupMap[key] = { period: key, orders: 0, revenue: 0, expenses: 0 };
                     groupMap[key].revenue += cols.revenue ? parseNum(r[cols.revenue]) : 0;
@@ -1295,9 +1759,9 @@
                         growth: null
                     };
                 });
-            } else if (state.tableGroupBy === 'monthly' || state.tableGroupBy === 'weekly' || (state.tableGroupBy === 'auto' && records.length > 40)) {
+            } else if (false && (state.tableGroupBy === 'monthly' || state.tableGroupBy === 'weekly')) {
                 const groupMap = {};
-                records.forEach((r, i) => {
+                [].forEach((r, i) => {
                     let key = cols.date ? String(r[cols.date]).slice(0, 7) : `Month ${Math.floor(i / 30) + 1}`;
                     if (!key || key.length < 3) key = `Period ${Math.floor(i / 15) + 1}`;
                     if (!groupMap[key]) groupMap[key] = { period: key, orders: 0, revenue: 0, expenses: 0 };
@@ -1320,8 +1784,8 @@
                         growth
                     };
                 });
-            } else {
-                rows = records.map((r, i, arr) => {
+            } else if (false) {
+                rows = [].map((r, i, arr) => {
                     const rev = cols.revenue ? parseNum(r[cols.revenue]) : 0;
                     const exp = cols.expenses ? parseNum(r[cols.expenses]) : 0;
                     const ord = cols.orders ? parseNum(r[cols.orders]) : 1;
@@ -1353,8 +1817,12 @@
                 growth: state.kpis.mom_growth ?? null,
                 growthIsProxy: Boolean(state.kpis.mom_growth_is_proxy)
             }];
+        } else if (currentSource() !== 'demo') {
+            // Website-audit / empty: no invented financial rows.
+            tableSource = currentSource();
+            rows = [];
         } else {
-            // 3. Synthetic dataset rows from active preset
+            // 3. Synthetic dataset rows from active preset (demo only)
             const preset = PRESETS[state.activePreset] || PRESETS.saas_50k;
             const b = preset.baseMetrics;
             const rev = b.mrr;
@@ -1492,7 +1960,8 @@
 
         if (el.execSummary) el.execSummary.textContent = report.executive_summary || 'Performance analysis complete.';
         if (el.healthScore) {
-            el.healthScore.textContent = `${report.health_score ?? 0}/100`;
+            el.healthScore.textContent = (report.health_score === null || report.health_score === undefined)
+                ? '—' : `${report.health_score}/100`;
             setFormulaNote(el.healthScore, 'analyticsFormulaHealth', state.kpis?.formulas?.health_score || `Derived from net margin (${state.kpis?.net_margin ?? 0}%) & LTV/CAC (${state.kpis?.ltv_cac_ratio ?? '—'})`);
         }
 
@@ -1503,9 +1972,9 @@
         }
 
         if (el.strengthsList && Array.isArray(report.top_strengths)) {
-            el.strengthsList.innerHTML = report.top_strengths.map(s => `
+            el.strengthsList.innerHTML = report.top_strengths.length ? report.top_strengths.map(s => `
                 <li><i class="fas fa-check-circle" style="color:#4ade80; margin-right:8px;"></i> <span>${escapeHtml(s)}</span></li>
-            `).join('');
+            `).join('') : '<li><span>Not available without actual financial data.</span></li>';
         }
 
         if (el.risksList && Array.isArray(report.top_risks)) {
@@ -1519,25 +1988,24 @@
             if (forecastHeading && report.forecast.time_horizon) {
                 forecastHeading.innerHTML = `<i class="fas fa-calculator"></i> ${escapeHtml(report.forecast.time_horizon)}`;
             }
-            const isDeficit = Boolean(state.kpis && (Number(state.kpis.net_profit) < 0 || Number(state.kpis.net_margin) < 0));
             const f = state.kpis?.formulas || {};
             if (el.forecastConservative) {
                 el.forecastConservative.textContent = formatCurrency(report.forecast.conservative, curr);
                 const lbl = el.forecastConservative.parentElement?.querySelector('.scen-label');
-                if (lbl) lbl.textContent = isDeficit ? 'Conservative (-4%)' : 'Conservative (+6%)';
-                setFormulaNote(el.forecastConservative, 'analyticsFormulaForecastCons', f.forecast_conservative || (isDeficit ? 'Period Revenue × 0.96' : 'Period Revenue × 1.06'));
+                if (lbl) lbl.textContent = 'Conservative';
+                setFormulaNote(el.forecastConservative, 'analyticsFormulaForecastCons', f.forecast_conservative || '');
             }
             if (el.forecastExpected) {
                 el.forecastExpected.textContent = formatCurrency(report.forecast.expected, curr);
                 const lbl = el.forecastExpected.parentElement?.querySelector('.scen-label');
-                if (lbl) lbl.textContent = isDeficit ? 'Expected (+2%)' : 'Expected (+15%)';
-                setFormulaNote(el.forecastExpected, 'analyticsFormulaForecastExp', f.forecast_expected || (isDeficit ? 'Period Revenue × 1.02' : 'Period Revenue × 1.15'));
+                if (lbl) lbl.textContent = 'Expected';
+                setFormulaNote(el.forecastExpected, 'analyticsFormulaForecastExp', f.forecast_expected || '');
             }
             if (el.forecastAggressive) {
                 el.forecastAggressive.textContent = formatCurrency(report.forecast.aggressive, curr);
                 const lbl = el.forecastAggressive.parentElement?.querySelector('.scen-label');
-                if (lbl) lbl.textContent = isDeficit ? 'Aggressive (+10%)' : 'Aggressive (+25%)';
-                setFormulaNote(el.forecastAggressive, 'analyticsFormulaForecastAgg', f.forecast_aggressive || (isDeficit ? 'Period Revenue × 1.10' : 'Period Revenue × 1.25'));
+                if (lbl) lbl.textContent = 'Aggressive';
+                setFormulaNote(el.forecastAggressive, 'analyticsFormulaForecastAgg', f.forecast_aggressive || '');
             }
         }
 
@@ -1564,6 +2032,11 @@
             if (state.activeTableMode === 'scraped_products') state.activeTableMode = 'records';
             state.isDemoLoaded = false;
         }
+        if (state.websiteAudit && !(state.cleanedRecords && state.cleanedRecords.length > 0) && state.activeTab !== 'manual') {
+            state.isDemoLoaded = false;
+        }
+        if (state.activeTab === 'demo') state.isDemoLoaded = true;
+        state.source = currentSource();
         syncDemoBanner();
 
         const calculated = calculateMetrics(presetKey, timeframe);
@@ -1627,8 +2100,10 @@
                     records = parseDelimitedText(text);
                 }
 
+                // Validate record shape before mutating state (M19).
+                records = records.filter(r => r && typeof r === 'object' && !Array.isArray(r) && Object.keys(r).length > 0);
                 if (!records.length) {
-                    throw new Error('The uploaded file does not contain valid data rows.');
+                    throw new Error('The uploaded file does not contain valid data rows (expected objects with named columns).');
                 }
 
                 state.websiteAudit = null;
@@ -1810,12 +2285,12 @@
                     const pr = d.pricing || {};
                     el.previewStats.innerHTML = `
                         <div class="preview-stat-item">
-                            <span class="label">Server Response (TTFB):</span>
-                            <strong>${d.latencyMs || 150} ms</strong>
+                            <span class="label">Server Response Time:</span>
+                            <strong>${Number.isFinite(Number(d.latencyMs)) ? `${d.latencyMs} ms` : '—'}</strong>
                         </div>
                         <div class="preview-stat-item">
                             <span class="label">HTML Page Payload:</span>
-                            <strong>${d.htmlSizeKb || 42} KB</strong>
+                            <strong>${Number.isFinite(Number(d.htmlSizeKb)) ? `${d.htmlSizeKb} KB` : '—'}</strong>
                         </div>
                         <div class="preview-stat-item">
                             <span class="label">Extracted Catalog Items:</span>
@@ -1823,11 +2298,11 @@
                         </div>
                         <div class="preview-stat-item">
                             <span class="label">Catalog Price Range:</span>
-                            <strong>${formatCurrency(pr.min || d.estimatedAov, d.currency)} – ${formatCurrency(pr.max || d.estimatedAov, d.currency)}</strong>
+                            <strong>${pr.count ? `${formatCurrency(pr.min, d.currency)} – ${formatCurrency(pr.max, d.currency)}` : '— (no public prices found)'}</strong>
                         </div>
                         <div class="preview-stat-item">
                             <span class="label">Average Catalog Price:</span>
-                            <strong>${formatCurrency(pr.average || d.estimatedAov, d.currency)}</strong>
+                            <strong>${pr.count ? formatCurrency(pr.average, d.currency) : '—'}</strong>
                         </div>
                         <div class="preview-stat-item">
                             <span class="label">Average Discount Rate:</span>
@@ -1866,18 +2341,14 @@
                     }
                 }
 
-                // Populate manual calculator with synthesized store signals
-                const estAov = d.pricing?.average || d.estimatedAov || 65;
-                state.manualMetrics.aov = Math.round(estAov);
-                state.manualMetrics.revenue = Math.round(estAov * 450);
-                state.manualMetrics.expenses = Math.round(state.manualMetrics.revenue * 0.45);
-                state.manualMetrics.customers = 380;
-                syncManualInputs();
-
+                // B1/C1: never write invented store metrics into Manual
+                // inputs. Catalog price signals stay in the audit preview,
+                // labelled as public storefront metadata only.
+                state.isDemoLoaded = false;
                 updateAllViews();
 
                 if (el.status) {
-                    el.status.textContent = `Audit complete! Stack: ${(d.techStack || []).join(', ')} • ${(d.pixels || []).length} pixels • TTFB: ${d.latencyMs}ms • Readiness: ${d.readinessScore}/100`;
+                    el.status.textContent = `Audit complete! Stack: ${(d.techStack || []).join(', ')} • ${(d.pixels || []).length} pixels • Response: ${d.latencyMs}ms • Readiness: ${d.readinessScore}/100. Actual sales and financial data are unavailable from this public website audit.`;
                     el.status.className = 'analytics-status-msg success';
                 }
                 window.showToast?.('Website & Store Intelligence Audit complete!');
@@ -1979,6 +2450,110 @@
         }
     }
 
+    // Last plan tier the server actually reported (never guessed). Used
+    // only to warn before Generate when a known cap would block it.
+    let lastKnownAnalyticsTier = null;
+    function knownAnalyticsTier(session) {
+        return lastKnownAnalyticsTier
+            || window.JEVEXA_USER_TIER || window.JEVEXA_CURRENT_PLAN
+            || session?.user?.app_metadata?.tier || session?.user?.user_metadata?.tier || null;
+    }
+
+    // In-app confirmation modal (no native browser dialogs). Resolves true
+    // only when the action button is chosen; Cancel, Escape, backdrop click
+    // and logout/account-switch dismissal all resolve false, so a cancelled
+    // Generate makes no request and charges no credits. Cancel is focused
+    // first so an accidental Enter can never spend credits on sample data.
+    let confirmModalState = null;
+    function dismissConfirmModal() {
+        if (!confirmModalState) return;
+        const { overlay, resolve, previouslyFocused, onKeydown } = confirmModalState;
+        confirmModalState = null;
+        document.removeEventListener('keydown', onKeydown, true);
+        overlay.remove();
+        if (previouslyFocused && previouslyFocused.isConnected) {
+            setTimeout(() => { try { previouslyFocused.focus(); } catch (_) {} }, 0);
+        }
+        resolve(false);
+    }
+    function askConfirm({ title, message, actionLabel, cancelLabel, danger = false }) {
+        if (confirmModalState) return Promise.resolve(false);
+        return new Promise(resolve => {
+            const previouslyFocused = document.activeElement;
+            const overlay = document.createElement('div');
+            overlay.className = 'jevexa-confirm-backdrop analytics-confirm-backdrop';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,0.55);';
+            const panel = document.createElement('div');
+            panel.className = 'jevexa-confirm-panel analytics-confirm-panel';
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-modal', 'true');
+            panel.setAttribute('aria-labelledby', 'analyticsConfirmTitle');
+            panel.setAttribute('aria-describedby', 'analyticsConfirmMessage');
+            panel.style.cssText = 'width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;padding:22px;border-radius:14px;border:1px solid var(--jv-border, rgba(127,127,127,0.45));background:var(--jv-surface, Canvas);color:var(--jv-text, CanvasText);box-shadow:0 24px 60px rgba(0,0,0,0.45);';
+            const heading = document.createElement('h2');
+            heading.id = 'analyticsConfirmTitle';
+            heading.textContent = title;
+            heading.style.cssText = 'margin:0 0 10px;font-size:18px;line-height:1.3;';
+            const body = document.createElement('p');
+            body.id = 'analyticsConfirmMessage';
+            body.textContent = message;
+            body.style.cssText = 'margin:0 0 20px;font-size:14px;line-height:1.55;overflow-wrap:anywhere;';
+            const actions = document.createElement('div');
+            actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;';
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'btn btn-outline analytics-confirm-cancel';
+            cancelBtn.textContent = cancelLabel;
+            cancelBtn.style.cssText = 'min-height:44px;padding:8px 18px;';
+            const actionBtn = document.createElement('button');
+            actionBtn.type = 'button';
+            actionBtn.className = 'btn analytics-confirm-action';
+            actionBtn.textContent = actionLabel;
+            actionBtn.style.cssText = danger
+                ? 'min-height:44px;padding:8px 18px;border:1px solid rgba(220,38,38,0.65);color:#f87171;background:rgba(220,38,38,0.12);'
+                : 'min-height:44px;padding:8px 18px;';
+            actions.append(cancelBtn, actionBtn);
+            panel.append(heading, body, actions);
+            overlay.appendChild(panel);
+
+            const finish = (result) => {
+                if (!confirmModalState || confirmModalState.overlay !== overlay) return;
+                confirmModalState = null;
+                document.removeEventListener('keydown', onKeydown, true);
+                overlay.remove();
+                if (previouslyFocused && previouslyFocused.isConnected) {
+                    setTimeout(() => { try { previouslyFocused.focus(); } catch (_) {} }, 0);
+                }
+                resolve(result);
+            };
+            const onKeydown = (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    finish(false);
+                } else if (e.key === 'Tab') {
+                    const focusable = [cancelBtn, actionBtn];
+                    const idx = focusable.indexOf(document.activeElement);
+                    e.preventDefault();
+                    const next = e.shiftKey
+                        ? focusable[(idx <= 0 ? focusable.length : idx) - 1]
+                        : focusable[(idx + 1) % focusable.length];
+                    next.focus();
+                }
+            };
+            confirmModalState = { overlay, resolve, previouslyFocused, onKeydown };
+            document.addEventListener('keydown', onKeydown, true);
+            overlay.addEventListener('click', (e) => { if (e.target === overlay) finish(false); });
+            cancelBtn.addEventListener('click', () => finish(false));
+            actionBtn.addEventListener('click', () => finish(true));
+            document.body.appendChild(overlay);
+            cancelBtn.focus();
+        });
+    }
+    // Account switch / sign-out must never leave a stale modal (or a pending
+    // credit-spending action) behind for the next identity.
+    window.addEventListener('jevexa:auth-changed', dismissConfirmModal);
+
     // AI Executive Forecast Call
     async function runAnalyticsReport() {
         if (state.isAnalyzing) return;
@@ -2010,8 +2585,64 @@
         const presetKey = el.presetSelect ? el.presetSelect.value : state.activePreset;
         const timeframe = el.timeframeSelect ? el.timeframeSelect.value : state.activeTimeframe;
 
+        if (state.activeTab === 'manual') readManualInputs();
         updateAllViews();
+        const source = currentSource();
+        // Empty/website-audit: nothing real to analyse — block before any
+        // credit charge instead of narrating invented numbers.
+        if (source === 'empty' || source === 'website-audit') {
+            const msg = source === 'website-audit'
+                ? 'Actual sales and financial data are unavailable from this public website audit. Upload sales data or enter manual metrics first — no credits were charged.'
+                : 'No data loaded yet. Upload a CSV/TSV/JSON file or enter manual metrics first — no credits were charged.';
+            if (el.status) { el.status.textContent = msg; el.status.className = 'analytics-status-msg danger'; }
+            window.showToast?.(msg);
+            return;
+        }
+        if (source === 'manual') {
+            const raw = {
+                revenue: el.inputRevenue?.value, expenses: el.inputExpenses?.value,
+                adSpend: el.inputAdSpend?.value, customers: el.inputCustomers?.value,
+                newCustomers: el.inputNewCustomers?.value, churned: el.inputChurned?.value,
+                aov: el.inputAov?.value
+            };
+            const check = validateManualMetrics(raw);
+            if (check.errors.length) {
+                const msg = check.errors.join(' ');
+                if (el.status) { el.status.textContent = msg; el.status.className = 'analytics-status-msg danger'; }
+                window.showToast?.(msg);
+                return;
+            }
+            if (check.warnings.length && el.status) {
+                el.status.textContent = check.warnings.join(' ');
+                el.status.className = 'analytics-status-msg info';
+            }
+        }
+        // B10: sample data must never silently charge credits.
+        if (source === 'demo') {
+            const ok = await askConfirm({
+                title: 'Generate with sample data?',
+                message: 'This is SAMPLE/demo data, not your real business data. The sample data report is free — no credits will be charged. Continue?',
+                actionLabel: 'Continue',
+                cancelLabel: 'Cancel'
+            });
+            if (!ok) {
+                if (el.status) {
+                    el.status.textContent = 'Cancelled — sample data was not analysed and no credits were charged.';
+                    el.status.className = 'analytics-status-msg info';
+                }
+                return;
+            }
+        }
         const session = await Promise.race([getSession(), new Promise(resolve => setTimeout(() => resolve(null), 4000))]);
+        // Known plan cap (e.g. Free 30 forecast days) vs selected horizon:
+        // warn and stop before any request/charge instead of failing after.
+        const capWarning = session ? preGenerateCapWarning(knownAnalyticsTier(session), timeframe) : null;
+        if (capWarning) {
+            if (el.status) { el.status.textContent = capWarning; el.status.className = 'analytics-status-msg danger'; }
+            window.showToast?.(capWarning);
+            window.JEVEXA_SHOW_UPGRADE_MODAL?.('Lite', 'Longer Business Analytics forecasts');
+            return;
+        }
         if (!session) {
             // Local calculation for guest demo
             {
@@ -2050,13 +2681,17 @@
         const requestId = generateUuid();
         const payload = {
             requestId,
-            metrics: state.kpis || (PRESETS[presetKey] || PRESETS.saas_50k).baseMetrics,
-            businessType: (PRESETS[presetKey] || PRESETS.saas_50k).businessType,
+            metrics: state.kpis,
+            businessType: source === 'demo'
+                ? (PRESETS[presetKey] || PRESETS.saas_50k).businessType
+                : source,
             currency: state.activeCurrency,
             timeframe,
             datasetSummary: {
                 totalRows: state.cleanedRecords.length,
-                datasetName: state.activeDatasetName || 'Active Workspace Engine'
+                datasetName: state.activeDatasetName || sourceLabelFor(source),
+                source,
+                isSampleData: source === 'demo'
             }
         };
 
@@ -2075,7 +2710,20 @@
             });
 
             const result = await res.json().catch(() => ({}));
+            if (typeof result.tier === 'string' && result.tier) lastKnownAnalyticsTier = result.tier;
             if (!res.ok) {
+                const cap = planCapMessage(result);
+                if (cap) {
+                    if (cap.plan) lastKnownAnalyticsTier = cap.plan.toLowerCase();
+                    const err = new Error(cap.message);
+                    err.status = res.status;
+                    err.planCap = cap;
+                    window.JEVEXA_SHOW_UPGRADE_MODAL?.(
+                        cap.code === 'analytics_rows_exceeded' ? 'Pro' : 'Lite',
+                        cap.code === 'analytics_rows_exceeded' ? 'Larger Business Analytics datasets' : 'Longer Business Analytics forecasts'
+                    );
+                    throw err;
+                }
                 if (res.status === 402) {
                     window.JEVEXA_SHOW_UPGRADE_MODAL?.('Pro', 'Business Analytics credits');
                 }
@@ -2270,13 +2918,15 @@
                 state.detectedColumns = {};
                 state.activeDatasetName = null;
                 state.scrapedProducts = [];
+                state.websiteAudit = null;
+                state.isDemoLoaded = false; // cleared = empty state, not demo
                 state.activeTableMode = 'records';
                 if (el.datasetBanner) el.datasetBanner.hidden = true;
                 if (el.tableNotice) { el.tableNotice.hidden = true; el.tableNotice.style.display = 'none'; if (el.noticeText) el.noticeText.textContent = ''; }
                 if (el.fileInput) el.fileInput.value = '';
                 updateAllViews();
                 if (el.status) {
-                    el.status.textContent = 'Dataset cleared. Reverted to default views.';
+                    el.status.textContent = 'Dataset cleared. No data loaded — upload records or enter manual metrics.';
                     el.status.className = 'analytics-status-msg info';
                 }
             });
@@ -2316,6 +2966,10 @@
                 inp.addEventListener('input', () => {
                     state.activeTab = 'manual';
                     state.isDemoLoaded = false;
+                    if (inp.value !== '' && parseNumStrict(inp.value) === null && el.status) {
+                        el.status.textContent = 'That field is not a valid number — please enter digits only.';
+                        el.status.className = 'analytics-status-msg danger';
+                    }
                     readManualInputs();
                     updateAllViews();
                 });
@@ -2344,6 +2998,8 @@
                 state.activePreset = el.presetSelect.value;
                 state.cleanedRecords = [];
                 state.scrapedProducts = [];
+                state.websiteAudit = null;
+                state.isDemoLoaded = true;
                 state.activeTableMode = 'records';
                 if (el.datasetBanner) el.datasetBanner.hidden = true;
                 if (el.tableNotice) { el.tableNotice.hidden = true; el.tableNotice.style.display = 'none'; if (el.noticeText) el.noticeText.textContent = ''; }
@@ -2359,6 +3015,8 @@
                 state.activePreset = el.presetSelect ? el.presetSelect.value : 'saas_50k';
                 state.cleanedRecords = [];
                 state.scrapedProducts = [];
+                state.websiteAudit = null;
+                state.isDemoLoaded = true;
                 state.activeTableMode = 'records';
                 if (el.datasetBanner) el.datasetBanner.hidden = true;
                 if (el.tableNotice) { el.tableNotice.hidden = true; el.tableNotice.style.display = 'none'; if (el.noticeText) el.noticeText.textContent = ''; }
@@ -2441,7 +3099,9 @@
                     ? `Jevexa_Store_Catalog_${new Date().toISOString().split('T')[0]}.csv`
                     : `Jevexa_Analytical_Breakdown_${new Date().toISOString().split('T')[0]}.csv`;
 
-                const csv = [headers.join(','), ...csvLines].join('\n');
+                const csv = [headers.join(','), ...csvLines,
+                    ['Data Source', sourceLabelFor(isProd ? 'website-audit' : currentSource()), '', '', '', '', ''].map(escCsv).join(',')
+                ].join('\n');
                 downloadFile(filename, '\uFEFF' + csv, 'text/csv;charset=utf-8;');
                 window.showToast?.('Table data exported to CSV!');
             });
@@ -2449,9 +3109,12 @@
 
         // Copy Report Action
         bindSafe(el.copyReportBtn, 'click', async () => {
-            if (!state.report || !state.kpis) updateAllViews();
+            updateAllViews(); // exports always reflect one consistent state
             const curr = state.activeCurrency;
-            const text = `JEVEXA EXECUTIVE REPORT\nBusiness Model: ${PRESETS[state.activePreset]?.name || 'Active Data Engine'}\nTime Horizon: ${state.kpis?.timeframe || 'Last 90 Days'}\nHealth Score: ${state.report?.health_score}/100\n\nExecutive Summary:\n${state.report?.executive_summary}\n\nKey Metrics:\n• MRR: ${formatCurrency(state.kpis?.mrr, curr)}\n• ARR: ${formatCurrency(state.kpis?.arr, curr)}\n• Trailing Revenue: ${formatCurrency(state.kpis?.revenue, curr)}\n• Net Margin: ${state.kpis?.net_margin}%\n• LTV/CAC Ratio: ${state.kpis?.ltv_cac_ratio}x\n• Logo Churn: ${state.kpis?.churn_rate}%\n\nRevenue Scenarios (30/60/90-Day):\n• Conservative: ${formatCurrency(state.report?.forecast?.conservative, curr)}\n• Expected: ${formatCurrency(state.report?.forecast?.expected, curr)}\n• Aggressive: ${formatCurrency(state.report?.forecast?.aggressive, curr)}\n\nCore Strengths:\n${(state.report?.top_strengths || []).map(s => '• ' + s).join('\n')}\n\nRisks & Bottlenecks:\n${(state.report?.top_risks || []).map(r => '• ' + r).join('\n')}\n\nStrategic Actions:\n${(state.report?.strategic_actions || []).map((a, i) => `P${i + 1}: ${a}`).join('\n')}`;
+            const source = currentSource();
+            const pct = v => (v === null || v === undefined || v === '—') ? '—' : `${v}%`;
+            const ratio = v => (typeof v === 'number') ? `${v}x` : '—';
+            const text = `JEVEXA EXECUTIVE REPORT\nData Source: ${sourceLabelFor(source)}${source === 'demo' ? ` (${PRESETS[state.activePreset]?.name || 'demo preset'})` : ''}\nTime Horizon: ${state.kpis?.timeframe || 'Last 90 Days'}\nHealth Score: ${state.report?.health_score ?? '—'}/100\n\nExecutive Summary:\n${state.report?.executive_summary}\n\nKey Metrics:\n• MRR: ${formatCurrency(state.kpis?.mrr, curr)}\n• ARR: ${formatCurrency(state.kpis?.arr, curr)}\n• Trailing Revenue: ${formatCurrency(state.kpis?.revenue, curr)}\n• Net Margin: ${pct(state.kpis?.net_margin)}\n• LTV: ${formatCurrency(typeof state.kpis?.ltv === 'number' ? state.kpis.ltv : null, curr)}\n• LTV/CAC Ratio: ${ratio(state.kpis?.ltv_cac_ratio)}\n• Logo Churn: ${pct(state.kpis?.churn_rate)}\n\nRevenue Scenarios (${state.report?.forecast?.time_horizon || 'forecast'}):\n• Conservative: ${formatCurrency(state.report?.forecast?.conservative, curr)}\n• Expected: ${formatCurrency(state.report?.forecast?.expected, curr)}\n• Aggressive: ${formatCurrency(state.report?.forecast?.aggressive, curr)}\n\nCore Strengths:\n${(state.report?.top_strengths || []).map(s => '• ' + s).join('\n') || '• Not available without actual financial data.'}\n\nRisks & Bottlenecks:\n${(state.report?.top_risks || []).map(r => '• ' + r).join('\n')}\n\nStrategic Actions:\n${(state.report?.strategic_actions || []).map((a, i) => `P${i + 1}: ${a}`).join('\n')}`;
 
             const ok = typeof window.JEVEXA_COPY_TO_CLIPBOARD === 'function'
                 ? await window.JEVEXA_COPY_TO_CLIPBOARD(text, {
@@ -2476,7 +3139,7 @@
 
         // Export KPIs CSV
         bindSafe(el.exportCsvBtn, 'click', () => {
-            if (!state.kpis) updateAllViews();
+            updateAllViews(); // same state as JSON export — values cannot disagree
             const headers = ['KPI Metric', 'Value', 'Time Horizon'];
             const tf = state.kpis?.timeframe || 'Last 90 Days';
             const curr = state.activeCurrency;
@@ -2490,8 +3153,9 @@
                 ['Growth / Operations Spend', formatCurrency(state.kpis?.growth_spend, curr), tf],
                 ['Fee Deduction', formatCurrency(state.kpis?.fee_deduction, curr), tf],
                 ['Net Profit (revenue - expenses - growth - fees)', formatCurrency(state.kpis?.net_profit, curr), tf],
-                ['Net Profit Margin', `${state.kpis?.net_margin}%`, tf],
-                ['Active Paying Customers', state.kpis?.customers || '—', tf],
+                ['Net Profit Margin', (state.kpis?.net_margin === null || state.kpis?.net_margin === undefined) ? '—' : `${state.kpis.net_margin}%`, tf],
+                ['Active Paying Customers', state.kpis?.customers ?? '—', tf],
+                ['Total Orders', state.kpis?.total_orders ?? '—', tf],
                 ['Customer Acquisition Cost (CAC)', typeof state.kpis?.cac === 'number' ? formatCurrency(state.kpis.cac, curr) : '—', tf],
                 ['Customer Lifetime Value (LTV)', typeof state.kpis?.ltv === 'number' ? formatCurrency(state.kpis.ltv, curr) : '—', tf],
                 ['LTV / CAC Ratio', typeof state.kpis?.ltv_cac_ratio === 'number' ? `${state.kpis.ltv_cac_ratio}x` : '—', tf],
@@ -2502,7 +3166,7 @@
                 ['Scenario: Aggressive', formatCurrency(state.report?.forecast?.aggressive, curr), tf]
             ].map(r => r.map(escCsv).join(','));
 
-            const sourceStamp = state.isDemoLoaded || state.activeTab === 'demo' ? 'Source: sample/demo dataset (not your real business data)' : 'Source: your entered/imported data';
+            const sourceStamp = `Source: ${sourceLabelFor(currentSource())}`;
             const csv = [headers.join(','), ...rows, ['Data Source', sourceStamp, tf].map(escCsv).join(',')].join('\n');
             downloadFile(`Jevexa_KPI_Export_${new Date().toISOString().split('T')[0]}.csv`, '\uFEFF' + csv, 'text/csv;charset=utf-8;');
             window.showToast?.('KPI metrics exported to CSV!');
@@ -2514,10 +3178,14 @@
 
         // Export Report JSON
         bindSafe(el.exportJsonBtn, 'click', () => {
-            if (!state.kpis || !state.report) updateAllViews();
+            updateAllViews(); // same state as CSV export
+            const source = currentSource();
             const payload = {
                 metadata: {
-                    businessModel: PRESETS[state.activePreset]?.name || 'Active Data Engine',
+                    source,
+                    dataSource: sourceLabelFor(source),
+                    businessModel: source === 'demo' ? (PRESETS[state.activePreset]?.name || 'Demo preset') : null,
+                    datasetName: state.activeDatasetName || null,
                     timeHorizon: state.kpis?.timeframe,
                     currency: state.activeCurrency,
                     generatedAt: new Date().toISOString()
@@ -2550,6 +3218,8 @@
                 state.activePreset = key;
                 state.cleanedRecords = [];
                 state.scrapedProducts = [];
+                state.websiteAudit = null;
+                state.isDemoLoaded = true;
                 state.activeTableMode = 'records';
                 window.JEVEXA_CLEAR_USED_CREDITS_FOOTER?.(document.getElementById('analyticsReportCard'), 'analyticsCreditReceipt');
                 updateAllViews();
@@ -2557,8 +3227,16 @@
         },
         ingestFile: handleIngestFile,
         fetchUrl: handleFetchUrl,
+        currentSource,
+        helpers: {
+            parseNum, parseNumStrict, parseRecordDate, formatCurrency,
+            filterRecordsByTimeframe, groupRecords, forecastFromSeries,
+            sourceLabelFor, validateManualMetrics
+        },
         downloadSampleCsv,
+        dismissConfirmModal,
         resetOnLogout: () => {
+            dismissConfirmModal();
             state.isAnalyzing = false;
             state.isFetchingUrl = false;
             state.rawRows = [];

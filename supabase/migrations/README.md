@@ -1,11 +1,11 @@
 # JEVEXA Ordered Supabase Migrations
 
 The database is built by **47 numbered migrations** in strict order
-(**#1–#45 applied** on production, #45 guest device+IP claim applied
-2026-12-31; **#46 team invites prepared, NOT applied** — pending a bundled
+(**#1–#45 and #47 applied** on production, #45 guest device+IP claim
+applied 2026-12-31 and #47 applied 2027-01-01 r161; **#46 team invites prepared, NOT applied** — pending a bundled
 copy/UI release, owner approval and a verified backup; **#47 workflow
-client-write revoke owner-approved 2027-01-01**, applying in r161 after a
-fresh verified backup, before #46 — its guard exception is in #46), plus one fresh-install bootstrap
+client-write revoke applied 2027-01-01** in r161 after a fresh verified
+backup, before #46 — its guard exception is in #46), plus one fresh-install bootstrap
 file that is **not** a numbered migration. The guest claim was renumbered
 to #45 / `20261231000500` because its original 00300 slot was taken by the
 applied CRM+Email #43 and 00400 by the applied Workflow #44; team invites
@@ -42,8 +42,8 @@ device + 30/tool/24h per IP); **#46 team invites prepared, NOT applied**
 (`20261231000600_team_invites_and_linked_members.sql`) — apply only bundled
 with the copy/UI/i18n release, after owner approval and a verified logical
 backup (below); **#47 (workflow client-write revoke,
-`20270101000100_workflow_client_write_revoke.sql`) is owner-approved
-2027-01-01 and applying in r161 after a fresh verified backup** (r160
+`20270101000100_workflow_client_write_revoke.sql`) APPLIED 2027-01-01
+in r161 after a fresh verified backup** (r160
 NEW-M2; #46 is not a prerequisite and its guard permits #47). The applied set
 includes #29 (`20261225000200_feature_quota_release.sql`, applied
 2026-12-29 after a fresh verified backup) and #40
@@ -102,7 +102,7 @@ data are preserved.
 | 44 | `20261231000400` | `supabase/migrations/20261231000400_workflow_persistence.sql` | **APPLIED on production 2026-12-31** (owner-approved Workflow flagship round, after fresh logical backup 49 tables; ledger row inserted, tables+RLS verified); never re-apply: additive `workflows`/`workflow_runs`/`workflow_schedules` with RLS owner policies |
 | 45 | `20261231000500` | `supabase/migrations/20261231000500_guest_device_ip_claim.sql` | **APPLIED on production 2026-12-31** (ledger verified 2027-01-01, 45 rows top `20261231000500`); never re-apply (r150 CB-M5): guest device+IP allowance claim/release v2 (`jevexa_guest_limit_v2`/`jevexa_guest_release_v2`, device 3/tool/24h + IP cap 30/tool/24h, hashed ids only, reuses `jevexa_guest_limits`); Worker backward-compatible before/after via IP-only fallback. No balance/price/credit change. Renumbered from #43/`20261231000300` (that slot is the applied CRM+Email #43); do not apply under the old 00300 version |
 | 46 | `20261231000600` | `supabase/migrations/20261231000600_team_invites_and_linked_members.sql` | **PREPARED, NOT applied — verified logical backup first, after #45**: Team Admin flagship invites, additive/idempotent — `team_invites` table (hash-only copy-link tokens, expiry, single-use status lifecycle, one-pending-per-email, RLS owner-read/service-write), `team_members.linked_user_id`/`activity_verified`/`invited_at`/`accepted_at`, email bounds constraint, seat trigger re-assert. No price/credit/seat/billing change (seats Free 3 / Lite 5 / Pro 15 / Max 50 / Ultra 250, owner included); Worker backward-compatible before applying (invite-link endpoints honest 503 until table exists). Renumbered from #44/`20261231000400` (that slot is the applied Workflow #44, and #45/`20261231000500` is the guest claim); do not apply under the old 00400 version |
-| 47 | `20270101000100` | `supabase/migrations/20270101000100_workflow_client_write_revoke.sql` | **PREPARED, NOT applied yet — owner-approved 2027-01-01, applying in r161 after a fresh verified backup, before #46** (r160 NEW-M2): revokes authenticated INSERT/UPDATE/DELETE on `workflows`/`workflow_schedules` (direct PostgREST writes bypass Worker plan caps + 15-minute schedule floor), keeps owner SELECT (lock columns stay Worker-only), drops insert/update/delete policies, service_role keeps full access; pattern of #33. No price/credit/data change; Worker compatible before/after |
+| 47 | `20270101000100` | `supabase/migrations/20270101000100_workflow_client_write_revoke.sql` | **APPLIED on production 2027-01-01** (r161, owner-approved, after fresh verified logical backup 53 tables/748 rows; ledger 46 rows top `20270101000100`, client write grants 0, SELECT-only policies verified); never re-apply (r160 NEW-M2): revokes authenticated INSERT/UPDATE/DELETE on `workflows`/`workflow_schedules` (direct PostgREST writes bypass Worker plan caps + 15-minute schedule floor), keeps owner SELECT (lock columns stay Worker-only), drops insert/update/delete policies, service_role keeps full access; pattern of #33. No price/credit/data change; Worker compatible before/after |
 
 Plan/credit values are unchanged by every migration above: Lite 1,000 /
 Pro 3,500 / Max 7,500 / Ultra 15,000 credits per month (annual plans reset
@@ -131,7 +131,7 @@ created by #16. On a brand-new database that reference fails
 bootstrap file creates the empty ledger with exactly the DDL, RLS and
 grants of #16 and inserts no rows; #16 then registers the baseline
 versions as usual, so the final ledger (45 rows through the applied #45;
-47 once the prepared #46/#47 are approved and applied) is identical to an
+47 once the prepared #46 is approved and applied; #47 applied 2027-01-01) is identical to an
 upgraded database. The bootstrap is idempotent and is **not** recorded in
 `applied_migrations`. Run it before #1 (in any case before #11), and only
 on a fresh/restored database — never use it to paper over a missing ledger
@@ -139,9 +139,9 @@ on a database that has already applied migrations.
 
 Then apply #1 → #45 from the table above, in order, one file at a time
 (Supabase SQL Editor or `psql -v ON_ERROR_STOP=1 -f <file>`), stopping on
-the first error. #46 and #47 are prepared, NOT applied on production yet;
-#47 is owner-approved for r161 after a verified backup and may precede
-#46 (guard exception); #46 applies only with its bundled release. Most files wrap themselves in `begin; … commit;`; the
+the first error. #47 was applied 2027-01-01 (r161, after verified backup, before #46 via
+the guard exception); #46 is prepared, NOT applied on production yet and
+applies only with its bundled release. Most files wrap themselves in `begin; … commit;`; the
 early baseline files (#1–#9) are idempotent `create … if not exists`
 scripts. Note that #2 only seeds legacy pricing keys; #20 idempotently
 upserts all 12 canonical `public.jevexa_service_pricing` keys expected by
@@ -215,11 +215,11 @@ Before applying any migration to production:
 ## Verification after applying
 
 ```sql
--- Ledger: expect 45 rows ending at 20261231000500 on production before
--- r161 applies #47 (production reached #45 / 20261231000500 on
--- 2026-12-31; #29 was applied 2026-12-29 after a fresh verified backup).
--- #46 is prepared, NOT applied (no 20261231000600 row); #47
--- (20270101000100) is owner-approved and applying in r161 after backup.
+-- Ledger: expect 46 rows ending at 20270101000100 on production
+-- (production reached #45 / 20261231000500 on 2026-12-31 and #47 /
+-- 20270101000100 on 2027-01-01 r161 after a fresh verified backup;
+-- #29 was applied 2026-12-29 after a fresh verified backup).
+-- #46 is prepared, NOT applied (no 20261231000600 row).
 select version, filename, applied_at, notes
 from public.applied_migrations order by version asc;
 
@@ -317,7 +317,7 @@ balance).
 This README is the canonical sequence, not a record of production.
 Production state must be read from `public.applied_migrations` on the
 production project before applying anything. Verified on production
-2027-01-01: migrations **#1–#45 are all applied live**, including #29
+2027-01-01: migrations **#1–#45 and #47 are applied live**, including #29
 (`20261225000200`, applied 2026-12-29 after a fresh verified backup),
 #40 (`20261229210000`, applied 2026-12-30 after a logical backup),
 #41/#42 (applied 2026-12-31), #43 (`20261231000300`, CRM+Email flagship,
@@ -326,9 +326,9 @@ applied 2026-12-31) and #45 (`20261231000500`, guest device+IP claim,
 applied 2026-12-31; ledger 45 rows verified 2027-01-01). **#46
 (`20261231000600`, team invites) is prepared, NOT yet applied** — bundled
 copy/UI release, owner approval and a verified logical backup first.
-**#47 (`20270101000100`, workflow client-write revoke) is owner-approved
-2027-01-01 and applying in r161** after a fresh verified backup, before
-#46 (guard exception in #46).
+**#47 (`20270101000100`, workflow client-write revoke) was APPLIED
+2027-01-01 in r161** after a fresh verified backup, before #46 (guard
+exception in #46); ledger 46 rows, client write grants verified 0.
 #37/#38 were applied once each on 2026-12-28; never re-apply #37/#38 or any
 applied migration. Nothing in this paragraph authorises applying anything.
 Do not apply the full historical sequence to production.

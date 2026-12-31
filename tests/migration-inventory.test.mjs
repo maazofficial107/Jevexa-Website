@@ -89,7 +89,7 @@ test("README documents exactly 47 numbered migrations in canonical order (45 app
   assert.equal(new Set(versions).size, 47, "versions must be unique");
   assert.match(readme, /20261231000500_guest_device_ip_claim\.sql` \| \*\*APPLIED on production/);
   assert.match(readme, /20261231000600_team_invites_and_linked_members\.sql` \| \*\*PREPARED, NOT applied/);
-  assert.match(readme, /20270101000100_workflow_client_write_revoke\.sql` \| \*\*PREPARED, NOT applied yet — owner-approved/);
+  assert.match(readme, /20270101000100_workflow_client_write_revoke\.sql` \| \*\*APPLIED on production 2027-01-01/);
 });
 
 test("every documented migration file exists on disk", () => {

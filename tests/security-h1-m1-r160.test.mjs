@@ -234,7 +234,7 @@ test("NEW-M2: migration revokes client writes, keeps select, owner-approved r161
   // No money surface.
   assert.doesNotMatch(sql, /user_credits|credit_transactions|polar|pricing/i);
   const readme = fs.readFileSync(path.join(repoRoot, "supabase/migrations/README.md"), "utf8");
-  assert.match(readme, /\| 47 \| `20270101000100` \| `supabase\/migrations\/20270101000100_workflow_client_write_revoke\.sql` \| \*\*PREPARED, NOT applied yet — owner-approved/);
+  assert.match(readme, /\| 47 \| `20270101000100` \| `supabase\/migrations\/20270101000100_workflow_client_write_revoke\.sql` \| \*\*APPLIED on production 2027-01-01/);
 });
 
 /* ---------------- NEW-L2: localhost CORS only outside production ---------------- */

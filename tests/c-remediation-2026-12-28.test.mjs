@@ -17,7 +17,7 @@ import {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
 
-test("migrations README tells the truth: 47 sequence, #1-#45 applied, #46 prepared, #47 applied", () => {
+test("migrations README tells the truth: 47 sequence, #1-#47 applied (#46 r164)", () => {
   const readme = read("supabase/migrations/README.md");
   assert.doesNotMatch(readme, /#1–#36 are applied on production/);
   assert.match(readme, /#29[\s\S]{0,160}applied/);
@@ -25,10 +25,10 @@ test("migrations README tells the truth: 47 sequence, #1-#45 applied, #46 prepar
   assert.match(readme, /never re-apply/);
   assert.match(readme, /Admin MFA recovery codes/);
   assert.match(readme, /47 numbered migrations/);
-  assert.match(readme, /#1–#45 and #47 applied/);
+  assert.match(readme, /#1–#47 all applied/);
   assert.match(readme, /#45 guest device\+IP claim/);
-  assert.match(readme, /#46 team invites prepared, NOT applied/);
-  assert.match(readme, /46 rows ending at 20270101000100/);
+  assert.match(readme, /#46 team invites APPLIED 2027-01-01 in\s+r164/);
+  assert.match(readme, /47 rows ending at 20270101000100/);
 });
 
 test("#29 file is the original idempotent, service-role-only RPC", () => {

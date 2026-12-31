@@ -1,6 +1,6 @@
 /**
  * JEVEXA AI Studio - Team Admin Workspace Controller
- * Roster/directory management: members, role labels, status, audit log, CSV export.
+ * Team management: copy-link invites, enforced Admin/Member/Viewer roles, status, audit log, CSV export.
  * Honesty rules: sample data is labelled sample, pending members are never
  * auto-activated, no invite email is claimed sent, unknown plan/seat values
  * are shown as unknown (never as a cached FREE PLAN fact), and "Last Active"
@@ -149,8 +149,14 @@ const TeamHelpers = (() => {
     // token/accept_path. email_sent is never claimed true by this UI.
     function inviteLinkFromResponse(data, origin) {
         const invite = data && typeof data === 'object' ? data.invite : null;
-        if (!invite || typeof invite !== 'object') return null;
         const base = typeof origin === 'string' && /^https?:\/\//.test(origin) ? origin.replace(/\/$/, '') : '';
+        // Audit-failure responses carry the one-time link at top level
+        // (accept_path) so it is never lost; honour that shape too.
+        if ((!invite || typeof invite !== 'object')
+            && typeof data?.accept_path === 'string' && data.accept_path.startsWith('/')) {
+            return base + data.accept_path;
+        }
+        if (!invite || typeof invite !== 'object') return null;
         if (typeof invite.accept_path === 'string' && invite.accept_path.startsWith('/')) {
             return base + invite.accept_path;
         }
@@ -360,7 +366,46 @@ const TeamHelpers = (() => {
 
     const MEMBERS_STORAGE_KEY = 'jevexa_team_members_cache';
     const AUDIT_STORAGE_KEY = 'jevexa_team_audit_cache';
+    const WORKSPACE_SELECTION_KEY = 'jevexa_team_selected_workspace';
     const AUDIT_RENDER_CAP = 200;
+
+    // H1: selected workspace (own id or a linked workspace id),
+    // persisted per signed-in account so a linked member returns to
+    // the workspace they were viewing. Server re-checks access on
+    // every call; this value alone grants nothing.
+    function readSelectedWorkspaceId(owner) {
+        if (!owner || owner === 'guest') return null;
+        try {
+            const raw = localStorage.getItem(`${WORKSPACE_SELECTION_KEY}:${owner}`);
+            return raw && /^[A-Za-z0-9_-]{3,80}$/.test(raw) ? raw : null;
+        } catch (_) { return null; }
+    }
+    function persistSelectedWorkspaceId() {
+        if (workspaceOwner === 'guest') return;
+        try {
+            if (state.selectedWorkspaceId) {
+                localStorage.setItem(scopedKey(WORKSPACE_SELECTION_KEY), state.selectedWorkspaceId);
+            } else {
+                localStorage.removeItem(scopedKey(WORKSPACE_SELECTION_KEY));
+            }
+        } catch (_) {}
+    }
+    // Workspace id to send on API calls; null means "my own workspace"
+    // (the server defaults to the actor), so own-workspace calls keep
+    // their previous shape.
+    function activeWorkspaceParam() {
+        return state.selectedWorkspaceId && state.selectedWorkspaceId !== workspaceOwner
+            ? state.selectedWorkspaceId : null;
+    }
+    function withWorkspaceQuery(path) {
+        const workspaceId = activeWorkspaceParam();
+        if (!workspaceId) return path;
+        return `${path}${path.includes('?') ? '&' : '?'}workspace_user_id=${encodeURIComponent(workspaceId)}`;
+    }
+    function withWorkspaceBody(payload) {
+        const workspaceId = activeWorkspaceParam();
+        return workspaceId ? { ...(payload || {}), workspace_user_id: workspaceId } : (payload || {});
+    }
 
     function readCache(key) {
         try {
@@ -368,7 +413,7 @@ const TeamHelpers = (() => {
             return raw ? JSON.parse(raw) : null;
         } catch (_) { return null; }
     }
-    // Cache payload carries plan facts + timestamp so a cached roster never
+    // Cache payload carries plan facts + timestamp so a cached team list never
     // masquerades as FREE PLAN / 3 seats. Legacy array caches load with
     // unknown plan (maxSeats null) until the server confirms.
     function loadCachedTeam() {
@@ -379,6 +424,12 @@ const TeamHelpers = (() => {
         const auditLogs = Array.isArray(auditPayload) ? auditPayload
             : (Array.isArray(auditPayload?.auditLogs) ? auditPayload.auditLogs : null);
         if (!members && !auditLogs) return null;
+        // A cached team list belongs to one workspace only; never show
+        // the own-workspace cache inside a linked workspace (or back).
+        const cachedWorkspaceId = membersPayload?.workspace_user_id || null;
+        const selectedId = readSelectedWorkspaceId(workspaceOwner);
+        const wantedId = selectedId && selectedId !== workspaceOwner ? selectedId : null;
+        if ((cachedWorkspaceId || null) !== wantedId) return null;
         return {
             members: members || [],
             auditLogs: auditLogs || [],
@@ -392,7 +443,8 @@ const TeamHelpers = (() => {
         try {
             const savedAt = new Date().toISOString();
             localStorage.setItem(scopedKey(MEMBERS_STORAGE_KEY), JSON.stringify({
-                members: state.members, maxSeats: state.maxSeats, userTier: state.userTier, savedAt
+                members: state.members, maxSeats: state.maxSeats, userTier: state.userTier, savedAt,
+                workspace_user_id: activeWorkspaceParam()
             }));
             localStorage.setItem(scopedKey(AUDIT_STORAGE_KEY), JSON.stringify({
                 auditLogs: state.auditLogs.slice(0, AUDIT_RENDER_CAP), savedAt
@@ -401,12 +453,17 @@ const TeamHelpers = (() => {
     }
     // Privacy: remove EVERY account-scoped team cache key (any user suffix),
     // plus the legacy unscoped keys. Called on logout and account switch.
-    function clearAllTeamCaches() {
+    function clearAllTeamCaches(keepSelectionForOwner = null) {
         try {
             const doomed = [];
             for (let i = 0; i < localStorage.length; i += 1) {
                 const key = localStorage.key(i);
-                if (key && (key.startsWith(MEMBERS_STORAGE_KEY) || key.startsWith(AUDIT_STORAGE_KEY))) doomed.push(key);
+                if (!key) continue;
+                if (key.startsWith(MEMBERS_STORAGE_KEY) || key.startsWith(AUDIT_STORAGE_KEY)) doomed.push(key);
+                // Workspace selection is account-scoped too; only the
+                // incoming account's own selection survives a switch.
+                if (key.startsWith(WORKSPACE_SELECTION_KEY)
+                    && key !== `${WORKSPACE_SELECTION_KEY}:${keepSelectionForOwner}`) doomed.push(key);
             }
             doomed.forEach(key => localStorage.removeItem(key));
         } catch (_) {}
@@ -423,6 +480,8 @@ const TeamHelpers = (() => {
         serverConfirmed: false,
         legacyUnverified: [],
         actorRole: null,
+        workspaces: [],
+        selectedWorkspaceId: readSelectedWorkspaceId(workspaceOwner),
         auditPagination: null,
         auditLoadingMore: false,
         filters: { query: '', role: 'All', status: 'All', sort: 'name', page: 1, pageSize: 25 }
@@ -450,8 +509,11 @@ const TeamHelpers = (() => {
     const auditTableBody = document.getElementById('teamAuditTableBody');
     const exportAuditCsvBtn = document.getElementById('teamExportAuditCsvBtn');
     const refreshAuditBtn = document.getElementById('teamRefreshAuditBtn');
+    const workspaceSwitcherEl = document.getElementById('teamWorkspaceSwitcher');
+    const workspaceSelectEl = document.getElementById('teamWorkspaceSelect');
+    const actorRoleBadgeEl = document.getElementById('teamActorRoleBadge');
 
-    // H1: sample banner ONLY for guest/sample state, never for a signed-in roster.
+    // H1: sample banner ONLY for guest/sample state, never for a signed-in team.
     function syncDemoBanner() {
         const show = H.isSampleState(workspaceOwner, state.members);
         const banner = demoBannerEl || document.getElementById('teamDemoBanner');
@@ -471,6 +533,92 @@ const TeamHelpers = (() => {
         inviteErrorEl.textContent = message || '';
         inviteErrorEl.hidden = !message;
         if (message) inviteErrorEl.removeAttribute('hidden'); else inviteErrorEl.setAttribute('hidden', '');
+    }
+
+    // H1 role-aware rendering. Server enforces the same matrix; this
+    // only avoids showing controls the actor cannot use. Guest/sample
+    // mode keeps its local demo controls. A linked workspace whose
+    // role is not confirmed yet renders read-only (Viewer) until the
+    // server answers.
+    function effectiveActorRole() {
+        if (workspaceOwner === 'guest') return 'Owner';
+        if (state.actorRole) return state.actorRole;
+        const workspaceId = activeWorkspaceParam();
+        if (!workspaceId) return 'Owner';
+        const entry = state.workspaces.find(w => w.workspace_user_id === workspaceId);
+        return entry?.role || 'Viewer';
+    }
+    function actorCan(action) {
+        const role = effectiveActorRole();
+        if (action === 'invite' || action === 'manage') return role === 'Owner' || role === 'Admin';
+        if (action === 'manage_admin') return role === 'Owner';
+        if (action === 'audit') return role === 'Owner' || role === 'Admin' || role === 'Member';
+        return true;
+    }
+    function roleLabel(role) {
+        return t(role, role);
+    }
+    let workspaceSwitcherSignature = '';
+    function renderWorkspaceSwitcher() {
+        const show = workspaceOwner !== 'guest' && state.workspaces.length > 1;
+        if (workspaceSwitcherEl) {
+            workspaceSwitcherEl.hidden = !show;
+            workspaceSwitcherEl.style.display = show ? 'flex' : 'none';
+        }
+        if (workspaceSelectEl && show) {
+            const currentValue = state.selectedWorkspaceId || workspaceOwner;
+            // Rebuilding options on every render would drop focus /
+            // close an open dropdown; only rebuild when they change.
+            const signature = `${currentValue}|${state.workspaces.map(w => `${w.workspace_user_id}:${w.role}:${w.owner_email || ''}`).join('|')}`;
+            if (signature !== workspaceSwitcherSignature) {
+                workspaceSwitcherSignature = signature;
+                workspaceSelectEl.innerHTML = state.workspaces.map(entry => {
+                    const label = entry.is_own
+                        ? `${t('My workspace', 'My workspace')} (${roleLabel('Owner')})`
+                        : `${entry.owner_email || t('Workspace', 'Workspace')} (${roleLabel(entry.role)})`;
+                    return `<option value="${escapeHtml(entry.workspace_user_id)}"${entry.workspace_user_id === currentValue ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+                }).join('');
+                workspaceSelectEl.value = currentValue;
+            }
+        }
+        if (actorRoleBadgeEl) {
+            const role = effectiveActorRole();
+            const showBadge = workspaceOwner !== 'guest' && Boolean(activeWorkspaceParam());
+            actorRoleBadgeEl.hidden = !showBadge;
+            actorRoleBadgeEl.style.display = showBadge ? '' : 'none';
+            if (showBadge) {
+                actorRoleBadgeEl.textContent = `${t('Your role', 'Your role')}: ${roleLabel(role)}`;
+            }
+        }
+    }
+    // Hide controls the actor's role cannot use: invite for
+    // Member/Viewer, the audit card for Viewer, and the Admin invite
+    // option for anyone but the Owner.
+    function applyRoleVisibility() {
+        renderWorkspaceSwitcher();
+        const canInvite = actorCan('invite');
+        if (inviteBtn) {
+            inviteBtn.hidden = !canInvite;
+            inviteBtn.style.display = canInvite ? '' : 'none';
+            if (!canInvite && inviteModal && !inviteModal.hidden) closeInviteModal();
+        }
+        const auditCard = workspace?.querySelector('.team-audit-card');
+        if (auditCard) {
+            const canAudit = workspaceOwner === 'guest' || actorCan('audit');
+            auditCard.hidden = !canAudit;
+            auditCard.style.display = canAudit ? '' : 'none';
+        }
+        if (inviteRoleSelect) {
+            const adminOption = inviteRoleSelect.querySelector('option[value="Admin"]');
+            if (adminOption) {
+                const canPromoteAdmin = actorCan('manage_admin');
+                adminOption.disabled = !canPromoteAdmin;
+                adminOption.hidden = !canPromoteAdmin;
+                if (!canPromoteAdmin && inviteRoleSelect.value === 'Admin') {
+                    inviteRoleSelect.value = 'Member';
+                }
+            }
+        }
     }
 
     async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
@@ -493,9 +641,79 @@ const TeamHelpers = (() => {
     function markStale(message) {
         state.isStale = true;
         state.isLoading = false;
-        setAdminStatus(message || t('team.stale', 'Could not refresh from the server — showing the last saved roster, which may be out of date.'), 'error');
+        setAdminStatus(message || t('team.stale', 'Could not refresh from the server — showing the last saved team list, which may be out of date.'), 'error');
         renderMembers();
         renderAuditLogs();
+    }
+
+    // H1: own + linked workspaces for the switcher. A failure here
+    // never blocks the team list; the switcher simply stays hidden.
+    async function fetchWorkspaces() {
+        const session = await getSession();
+        if (!session || workspaceOwner !== session.user.id) return false;
+        try {
+            const res = await fetchWithTimeout('/api/team/workspaces', {
+                headers: { 'Authorization': `Bearer ${session.access_token}` }
+            });
+            const data = await res.json().catch(() => ({}));
+            if (workspaceOwner !== session.user.id) return false;
+            if (res.ok && Array.isArray(data.workspaces)) {
+                state.workspaces = data.workspaces.filter(w => w && w.workspace_user_id);
+                // Selection pointing at a workspace we no longer have
+                // access to falls back to the own workspace.
+                if (state.selectedWorkspaceId
+                    && !state.workspaces.some(w => w.workspace_user_id === state.selectedWorkspaceId)) {
+                    state.selectedWorkspaceId = null;
+                    state.actorRole = null;
+                    persistSelectedWorkspaceId();
+                }
+                renderWorkspaceSwitcher();
+                return true;
+            }
+            return false;
+        } catch (err) {
+            console.warn('Failed to load team workspaces from API:', err);
+            return false;
+        }
+    }
+
+    // Workspaces first (so role-aware rendering and the audit fetch
+    // know the actor's role), then team list, then audit when allowed.
+    async function loadTeamData() {
+        await fetchWorkspaces();
+        const roster = await fetchTeamMembers();
+        const audit = actorCan('audit') ? await fetchAuditLogs() : false;
+        if (!actorCan('audit')) {
+            state.auditLogs = [];
+            state.auditPagination = null;
+            renderAuditLogs();
+        }
+        applyRoleVisibility();
+        return { roster, audit };
+    }
+
+    async function switchWorkspace(workspaceId) {
+        const nextId = workspaceId && workspaceId !== workspaceOwner ? workspaceId : null;
+        if ((state.selectedWorkspaceId || null) === nextId && nextId !== null) return;
+        state.selectedWorkspaceId = nextId;
+        persistSelectedWorkspaceId();
+        // Never carry one workspace's team list/audit into another.
+        state.members = [];
+        state.auditLogs = [];
+        state.legacyUnverified = [];
+        state.actorRole = null;
+        state.maxSeats = null;
+        state.userTier = null;
+        state.isLoading = true;
+        state.isStale = false;
+        state.serverConfirmed = false;
+        state.auditPagination = null;
+        state.filters.page = 1;
+        hideInvitePanel();
+        renderLegacyPrompt();
+        renderMembers();
+        renderAuditLogs();
+        await loadTeamData();
     }
 
     async function fetchTeamMembers() {
@@ -504,11 +722,21 @@ const TeamHelpers = (() => {
         state.isLoading = true;
         renderMembers();
         try {
-            const res = await fetchWithTimeout('/api/team/members', {
+            const res = await fetchWithTimeout(withWorkspaceQuery('/api/team/members'), {
                 headers: { 'Authorization': `Bearer ${session.access_token}` }
             });
             const data = await res.json().catch(() => ({}));
             if (workspaceOwner !== session.user.id) return false;
+            if (res.status === 403 && activeWorkspaceParam()) {
+                // Linked access was removed/suspended: fall back to the
+                // own workspace instead of showing a dead team list.
+                state.selectedWorkspaceId = null;
+                state.actorRole = null;
+                persistSelectedWorkspaceId();
+                setAdminStatus(t('team.workspaceAccessRemoved', 'You no longer have access to that workspace. Showing your own workspace.'), 'error');
+                void fetchWorkspaces();
+                return fetchTeamMembers();
+            }
             if (res.ok && Array.isArray(data.members)) {
                 state.members = data.members;
                 // Seat facts come from the server response only.
@@ -531,7 +759,7 @@ const TeamHelpers = (() => {
                 );
                 return true;
             }
-            markStale(data.error || t('team.loadFailed', 'Could not load team members from server. Showing the last saved roster.'));
+            markStale(data.error || t('team.loadFailed', 'Could not load team members from server. Showing the last saved team list.'));
             return false;
         } catch (err) {
             console.warn('Failed to load team members from API:', err);
@@ -541,6 +769,14 @@ const TeamHelpers = (() => {
     }
 
     async function fetchAuditLogs(append = false) {
+        // Viewer is read-only without audit access; don't fire a
+        // request the server must 403.
+        if (workspaceOwner !== 'guest' && !actorCan('audit')) {
+            state.auditLogs = [];
+            state.auditPagination = null;
+            renderAuditLogs();
+            return false;
+        }
         const session = await getSession();
         if (!session) return false;
         if (append && state.auditLoadingMore) return false;
@@ -548,7 +784,7 @@ const TeamHelpers = (() => {
             ? (state.auditPagination.offset || 0) + (state.auditPagination.returned || 0) : 0;
         if (append) state.auditLoadingMore = true;
         try {
-            const res = await fetchWithTimeout(`/api/team/audit?limit=50&offset=${offset}`, {
+            const res = await fetchWithTimeout(withWorkspaceQuery(`/api/team/audit?limit=50&offset=${offset}`), {
                 headers: { 'Authorization': `Bearer ${session.access_token}` }
             });
             const data = await res.json().catch(() => ({}));
@@ -575,17 +811,17 @@ const TeamHelpers = (() => {
         const session = await getSession();
         if (owner !== workspaceOwner) return { error: 'The active account changed.', status: 409 };
         if (!session && workspaceOwner === 'guest') return { localOnly: true };
-        if (!session || workspaceOwner !== session.user.id) return { error: 'Sign in again to update this directory.', status: 401 };
+        if (!session || workspaceOwner !== session.user.id) return { error: 'Sign in again to update this team.', status: 401 };
         try {
-            const res = await fetchWithTimeout(`/api/team/members${query}`, {
+            const res = await fetchWithTimeout(withWorkspaceQuery(`/api/team/members${query}`), {
                 method,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                body: payload ? JSON.stringify(payload) : undefined
+                body: payload ? JSON.stringify(withWorkspaceBody(payload)) : undefined
             });
             const data = await res.json().catch(() => ({}));
             if (workspaceOwner !== session.user.id) return { error: 'The active account changed.', status: 409 };
             if (!res.ok || !data.ok) {
-                return { error: data.error || 'Could not confirm this directory change.', status: res.ok ? 503 : res.status };
+                return { error: data.error || 'Could not confirm this team change.', status: res.ok ? 503 : res.status };
             }
             return { ok: true, data };
         } catch (err) {
@@ -677,7 +913,7 @@ const TeamHelpers = (() => {
             const res = await fetchWithTimeout(`/api/team/invite/${action}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                body: JSON.stringify(payload || {})
+                body: JSON.stringify(withWorkspaceBody(payload || {}))
             });
             const data = await res.json().catch(() => ({}));
             if (workspaceOwner !== session.user.id) return { error: 'The active account changed.', status: 409 };
@@ -740,7 +976,7 @@ const TeamHelpers = (() => {
                 if (!res.ok || !data.ok) throw new Error(data.error || t('team.legacyImportFailed', 'Could not import the selected legacy entries.'));
                 const imported = Array.isArray(data.imported) ? data.imported.length : 0;
                 const skipped = Array.isArray(data.skipped) ? data.skipped.length : 0;
-                setAdminStatus(t('team.legacyImported', 'Imported {imported} legacy entries{skipped}. They are pending roster entries now.', {
+                setAdminStatus(t('team.legacyImported', 'Imported {imported} legacy entries{skipped}. They are pending members now — use Resend to create an invite link for each.', {
                     imported, skipped: skipped ? t('team.legacySkipped', ', skipped {count}', { count: skipped }) : ''
                 }), 'success');
                 await fetchTeamMembers();
@@ -823,7 +1059,12 @@ const TeamHelpers = (() => {
                     body: JSON.stringify({ token: stored })
                 });
                 const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.ok) {
+                // Audit-failure 503 means the response WAS applied;
+                // only the audit write is unconfirmed.
+                const appliedDespiteAuditFailure = !res.ok
+                    && data.code === 'audit_write_failed'
+                    && (data.member?.id || data.declined === true);
+                if ((!res.ok || !data.ok) && !appliedDespiteAuditFailure) {
                     const msg = H.inviteErrorMessage(res.status, data.code, data.error);
                     if (errorEl) { errorEl.textContent = msg; errorEl.hidden = false; }
                     // Terminal states: the link can never work again.
@@ -837,8 +1078,18 @@ const TeamHelpers = (() => {
                 setAdminStatus(action === 'accept'
                     ? t('team.inviteAccepted', 'Invitation accepted. Your account is now linked to this workspace.')
                     : t('team.inviteDeclined', 'Invitation declined.'), 'success');
-                await fetchTeamMembers();
-                void fetchAuditLogs();
+                if (action === 'accept' && data.workspace_user_id
+                    && data.workspace_user_id !== workspaceOwner) {
+                    // Land in the workspace just joined; the switcher
+                    // now lists it alongside the own workspace.
+                    state.selectedWorkspaceId = data.workspace_user_id;
+                    state.actorRole = data.actor_role || null;
+                    persistSelectedWorkspaceId();
+                    state.members = [];
+                    state.auditLogs = [];
+                    state.legacyUnverified = [];
+                }
+                await loadTeamData();
             } catch (_) {
                 if (errorEl) {
                     errorEl.textContent = t('team.inviteActionNetwork', 'Network error — the invitation was not changed. Please retry.');
@@ -914,6 +1165,7 @@ const TeamHelpers = (() => {
 
     function renderMembers() {
         syncDemoBanner();
+        applyRoleVisibility();
         const seats = H.seatSummary(state.members, state.maxSeats);
         const planName = H.planDisplayName(state.userTier);
         if (seatCounterEl) {
@@ -992,6 +1244,11 @@ const TeamHelpers = (() => {
             const statusBorder = isSuspended ? 'rgba(239,68,68,0.45)' : (isPending ? 'rgba(234,179,8,0.5)' : 'rgba(34,197,94,0.45)');
             const statusIcon = isSuspended ? 'ban' : (isPending ? 'clock' : 'check-circle');
             const nextStatus = H.nextStatusAction(statusText);
+            // H1: Member/Viewer are read-only; an Admin manages only
+            // Member/Viewer rows (Admin rows are Owner-managed).
+            const canManageRow = !isOwner && actorCan('manage')
+                && !(member.role === 'Admin' && !actorCan('manage_admin'));
+            const canPromoteAdmin = actorCan('manage_admin');
             if (isSuspended) tr.style.opacity = '0.72';
             // H2: no hardcoded dark-theme text colours — theme CSS owns row text.
             tr.innerHTML = `
@@ -1005,28 +1262,38 @@ const TeamHelpers = (() => {
                     </div>
                 </td>
                 <td>
-                    ${isOwner ? '<span class="team-role-pill role-owner" style="padding:3px 8px; border-radius:6px; font-size:11.5px; font-weight:700; background:rgba(234,179,8,0.18); border:1px solid rgba(234,179,8,0.5);">Owner</span>' : `
+                    ${isOwner ? '<span class="team-role-pill role-owner" style="padding:3px 8px; border-radius:6px; font-size:11.5px; font-weight:700; background:rgba(234,179,8,0.18); border:1px solid rgba(234,179,8,0.5);">Owner</span>' : (!canManageRow ? `
+                        <span class="team-role-pill" style="padding:3px 8px; border-radius:6px; font-size:11.5px; font-weight:700; border:1px solid rgba(127,127,127,0.45);">${escapeHtml(roleLabel(member.role || 'Member'))}</span>
+                    ` : `
                         <select class="team-role-select crm-select" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" aria-label="Change role for ${escapeHtml(member.email)}" ${isSuspended ? 'disabled title="' + escapeHtml(t('team.suspendedRoleLocked', 'Reactivate this member before changing their role')) + '"' : ''} style="padding:6px 8px; font-size:12px; min-height:36px;">
-                            <option value="Admin"${member.role === 'Admin' ? ' selected' : ''}>Admin</option>
+                            <option value="Admin"${member.role === 'Admin' ? ' selected' : ''}${canPromoteAdmin ? '' : ' disabled'}>Admin</option>
                             <option value="Member"${member.role === 'Member' ? ' selected' : ''}>Member</option>
                             <option value="Viewer"${member.role === 'Viewer' ? ' selected' : ''}>Viewer</option>
                         </select>
-                    `}
+                    `)}
                 </td>
                 <td>
-                    ${isOwner ? '<span class="team-status-pill status-active" style="padding:3px 8px; border-radius:6px; font-size:11.5px; font-weight:700; background:rgba(34,197,94,0.16); border:1px solid rgba(34,197,94,0.45);">Active</span>' : (nextStatus ? `
+                    ${isOwner ? '<span class="team-status-pill status-active" style="padding:3px 8px; border-radius:6px; font-size:11.5px; font-weight:700; background:rgba(34,197,94,0.16); border:1px solid rgba(34,197,94,0.45);">Active</span>' : (nextStatus && canManageRow ? `
                         <button type="button" class="team-status-toggle status-${statusClass}" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" title="${escapeHtml(nextStatus === 'Suspended' ? t('team.suspendHint', 'Suspend this member') : t('team.reactivateHint', 'Reactivate this member'))}" aria-label="${escapeHtml(t('team.statusAction', '{status} — activate to set {next}', { status: statusText, next: nextStatus }))}" style="cursor:pointer; padding:6px 10px; min-height:36px; border-radius:6px; font-size:11.5px; font-weight:700; background:${statusBg}; color:inherit; border:1px solid ${statusBorder};">
                             <i class="fas fa-${statusIcon}" aria-hidden="true"></i> ${escapeHtml(statusText)}
                         </button>` : `
-                        <span class="team-status-pill status-pending" title="${escapeHtml(t('team.pendingHint', 'Pending roster entry. No invitation has been sent.'))}" style="display:inline-block; padding:6px 10px; border-radius:6px; font-size:11.5px; font-weight:700; background:${statusBg}; border:1px solid ${statusBorder};">
+                        <span class="team-status-pill status-${statusClass}" ${isPending ? `title="${escapeHtml(t('team.pendingHint', 'Waiting for this colleague to accept. Copy-link invite — no email was sent.'))}"` : ''} style="display:inline-block; padding:6px 10px; border-radius:6px; font-size:11.5px; font-weight:700; background:${statusBg}; border:1px solid ${statusBorder};">
                             <i class="fas fa-${statusIcon}" aria-hidden="true"></i> ${escapeHtml(statusText)}
                         </span>`)}
                 </td>
                 <td><span class="team-last-active" style="font-size:12px;">${escapeHtml(H.lastActiveLabel(member))}</span></td>
                 <td>
-                    ${isOwner ? `<span class="team-action-locked">${escapeHtml(t('team.primaryOwner', 'Primary Owner'))}</span>` : `
-                        <button type="button" class="btn btn-xs btn-outline team-remove-btn" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" aria-label="${escapeHtml(t('team.removeLabel', 'Remove {email}', { email: member.email || '' }))}" style="font-size:12px; padding:6px 12px; min-height:36px;">${escapeHtml(t('team.remove', 'Remove'))}</button>
-                    `}
+                    ${isOwner ? `<span class="team-action-locked">${escapeHtml(t('team.primaryOwner', 'Primary Owner'))}</span>` : (!canManageRow ? `
+                        <span class="team-action-locked" aria-hidden="true">—</span>
+                    ` : `
+                        <span class="team-row-actions" style="display:flex;flex-wrap:wrap;gap:6px;">
+                            ${isPending ? `
+                            <button type="button" class="btn btn-xs btn-outline team-invite-resend-btn" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" aria-label="${escapeHtml(t('Resend invite', 'Resend invite'))} — ${escapeHtml(member.email || '')}" style="font-size:12px; padding:6px 12px; min-height:36px;">${escapeHtml(t('Resend invite', 'Resend invite'))}</button>
+                            <button type="button" class="btn btn-xs btn-outline team-invite-revoke-btn" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" aria-label="${escapeHtml(t('Revoke invite', 'Revoke invite'))} — ${escapeHtml(member.email || '')}" style="font-size:12px; padding:6px 12px; min-height:36px;">${escapeHtml(t('Revoke invite', 'Revoke invite'))}</button>
+                            ` : ''}
+                            <button type="button" class="btn btn-xs btn-outline team-remove-btn" data-member-id="${escapeHtml(member.id || '')}" data-email="${escapeHtml(member.email)}" aria-label="${escapeHtml(t('team.removeLabel', 'Remove {email}', { email: member.email || '' }))}" style="font-size:12px; padding:6px 12px; min-height:36px;">${escapeHtml(t('team.remove', 'Remove'))}</button>
+                        </span>
+                    `)}
                 </td>
             `;
             memberTableBody.appendChild(tr);
@@ -1069,7 +1336,7 @@ const TeamHelpers = (() => {
                 if (!nextStatus) return; // Pending never activates by click.
                 if (nextStatus === 'Suspended' && !(await askConfirm({
                     title: t('team.confirmSuspendTitle', 'Suspend member?'),
-                    message: t('team.confirmSuspend', 'Suspend {email}? They will be marked suspended in this directory.', { email: targetMember.email }),
+                    message: t('team.confirmSuspend', 'Suspend {email}? They will lose access to this workspace until restored.', { email: targetMember.email }),
                     actionLabel: t('team.suspend', 'Suspend'),
                     cancelLabel: t('team.cancel', 'Cancel')
                 }))) return;
@@ -1100,7 +1367,7 @@ const TeamHelpers = (() => {
                 const snapshot = { ...targetMember };
                 if (!(await askConfirm({
                     title: t('team.confirmRemoveTitle', 'Remove member?'),
-                    message: t('team.confirmRemove', 'Remove {email} from this team directory? This frees one seat.', { email: snapshot.email }),
+                    message: t('team.confirmRemove', 'Remove {email} from this team? This revokes their access and frees one seat.', { email: snapshot.email }),
                     actionLabel: t('team.remove', 'Remove'),
                     cancelLabel: t('team.cancel', 'Cancel')
                 }))) return;
@@ -1118,7 +1385,7 @@ const TeamHelpers = (() => {
                 state.members = state.members.filter(m =>
                     snapshot.id ? String(m.id) !== String(snapshot.id) : m.email.toLowerCase() !== snapshot.email.toLowerCase()
                 );
-                addLocalAudit('Member Removed', `Removed directory entry for ${snapshot.email}`);
+                addLocalAudit('Member Removed', `Removed team member ${snapshot.email}`);
                 saveCachedTeam();
                 renderMembers();
                 renderAuditLogs();
@@ -1139,7 +1406,7 @@ const TeamHelpers = (() => {
                 const isResend = btnEl.classList.contains('team-invite-resend-btn');
                 if (!isResend && !(await askConfirm({
                     title: t('team.confirmRevokeInviteTitle', 'Revoke invite link?'),
-                    message: t('team.confirmRevokeInvite', 'Revoke the pending invite link for {email}? The old link will stop working. The pending member stays on the roster.', { email: targetMember.email }),
+                    message: t('team.confirmRevokeInvite', 'Revoke the pending invite link for {email}? The old link will stop working. They stay as a pending member until removed.', { email: targetMember.email }),
                     actionLabel: t('team.revokeInvite', 'Revoke invite'),
                     cancelLabel: t('team.cancel', 'Cancel')
                 }))) return;
@@ -1147,8 +1414,22 @@ const TeamHelpers = (() => {
                 const res = await callInviteAction(isResend ? 'resend' : 'revoke', { email: targetMember.email });
                 btnEl.disabled = false;
                 if (res.error) {
+                    // M1: an audit-failure response still carries the
+                    // one-time copy-link; show it instead of losing it.
+                    if (isResend && res.data && H.inviteLinkFromResponse(res.data, window.location.origin)) {
+                        showInviteLink(res.data, targetMember.email);
+                    }
                     setAdminStatus(res.error, 'error');
                     window.showToast?.(res.error);
+                    return;
+                }
+                if (!isResend && res.data?.revoked === false) {
+                    // Honest no-op: there was no live link to revoke.
+                    hideInvitePanel();
+                    const msg = res.data.message
+                        || t('team.inviteNoneToRevoke', 'No active invite link exists for {email}, so nothing was revoked.', { email: targetMember.email });
+                    setAdminStatus(msg, 'info');
+                    window.showToast?.(msg);
                     return;
                 }
                 addLocalAudit(isResend ? 'Invite Resent' : 'Invite Revoked',
@@ -1159,7 +1440,7 @@ const TeamHelpers = (() => {
                     setAdminStatus(t('team.inviteResent', 'New invite link created for {email}. Copy and send it yourself — no email was sent.', { email: targetMember.email }), 'success');
                 } else {
                     hideInvitePanel();
-                    setAdminStatus(t('team.inviteRevoked', 'Invite link for {email} revoked. The pending member stays on the roster until removed.', { email: targetMember.email }), 'info');
+                    setAdminStatus(t('team.inviteRevoked', 'Invite link for {email} revoked. They stay as a pending member until removed.', { email: targetMember.email }), 'info');
                 }
                 void fetchAuditLogs();
             });
@@ -1180,7 +1461,7 @@ const TeamHelpers = (() => {
             const session = await getSession();
             if (!session && workspaceOwner === 'guest') {
                 state.members.push({ ...snapshot, status: snapshot.status || 'Pending Invite' });
-                addLocalAudit('Member Restored', `Restored directory entry for ${snapshot.email} (local)`);
+                addLocalAudit('Member Restored', `Restored team member ${snapshot.email} (local)`);
                 renderMembers(); renderAuditLogs();
                 setAdminStatus(t('team.restoredLocal', 'Restored {email} on this device.', { email: snapshot.email }), 'success');
                 return;
@@ -1190,10 +1471,11 @@ const TeamHelpers = (() => {
                 const res = await fetchWithTimeout('/api/team/invite', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                    body: JSON.stringify({ email: snapshot.email, role: ['Admin', 'Member', 'Viewer'].includes(snapshot.role) ? snapshot.role : 'Member' })
+                    body: JSON.stringify(withWorkspaceBody({ email: snapshot.email, role: ['Admin', 'Member', 'Viewer'].includes(snapshot.role) ? snapshot.role : 'Member' }))
                 });
                 const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.member?.id) throw new Error(data.error || 'Could not restore this member.');
+                // Audit-failure 503 still saved the member + link (M1).
+                if ((!res.ok && !data.member?.id) || !data.member?.id) throw new Error(data.error || 'Could not restore this member.');
                 if (workspaceOwner !== session.user.id) return;
                 state.members.push(data.member);
                 addLocalAudit('Member Restored', `Re-added ${snapshot.email} as a pending member`);
@@ -1258,6 +1540,13 @@ const TeamHelpers = (() => {
 
     function openInviteModal() {
         setInviteError('');
+        applyRoleVisibility();
+        if (workspaceOwner !== 'guest' && !actorCan('invite')) {
+            const msg = t('team.inviteForbidden', 'Your workspace role cannot invite members.');
+            setAdminStatus(msg, 'error');
+            window.showToast?.(msg);
+            return;
+        }
         const seats = H.seatSummary(state.members, state.maxSeats);
         if (workspaceOwner !== 'guest' && !seats.known) {
             const msg = t('team.planLoadingWait', 'Your plan and seats are still loading — please wait a moment and try again.');
@@ -1376,10 +1665,15 @@ const TeamHelpers = (() => {
                 const res = await fetchWithTimeout('/api/team/invite', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                    body: JSON.stringify({ email, role })
+                    body: JSON.stringify(withWorkspaceBody({ email, role }))
                 });
                 const data = await res.json().catch(() => ({}));
-                if (!res.ok) {
+                // M1: audit-failure 503 after the member + copy-link
+                // were created still returns both; treat it as saved
+                // (with the audit warning) so the link is not lost.
+                const savedDespiteAuditFailure = !res.ok
+                    && data.code === 'audit_write_failed' && data.member?.id;
+                if (!res.ok && !savedDespiteAuditFailure) {
                     if (res.status === 402 || res.status === 403) {
                         const next = H.nextPlanName(state.userTier);
                         if (next) window.JEVEXA_SHOW_UPGRADE_MODAL?.(next, 'Team seat expansion');
@@ -1388,7 +1682,7 @@ const TeamHelpers = (() => {
                     err.status = res.status;
                     throw err;
                 }
-                if (!data.member?.id) throw new Error('Could not confirm the saved member. Refresh your roster.');
+                if (!data.member?.id) throw new Error('Could not confirm the saved member. Refresh your team list.');
                 if (workspaceOwner !== session.user.id) return;
                 state.members.push(data.member);
                 addLocalAudit('Member Added', `Recorded pending membership for ${email} as ${role}`);
@@ -1403,14 +1697,16 @@ const TeamHelpers = (() => {
                     { id: 'teamCreditReceipt', allowZero: true, tier: state.userTier, remaining: inviteUsage?.remaining, note: 'Included in plan' }
                 );
                 const seatsNow = H.seatSummary(state.members, state.maxSeats);
-                setAdminStatus(t('team.savedPending', 'Pending member saved for {email} as {role} ({used}/{total} seats used). No invite email was sent.', {
-                    email, role, used: seatsNow.used, total: seatsNow.known ? seatsNow.total : '—'
-                }), 'success');
+                setAdminStatus(savedDespiteAuditFailure
+                    ? (data.error || t('team.auditWriteFailedSaved', 'Pending member saved for {email}, but the audit log write could not be confirmed. Copy the invite link below before refreshing.', { email }))
+                    : t('team.savedPending', 'Pending member saved for {email} as {role} ({used}/{total} seats used). No invite email was sent.', {
+                        email, role, used: seatsNow.used, total: seatsNow.known ? seatsNow.total : '—'
+                    }), savedDespiteAuditFailure ? 'error' : 'success');
                 showInviteLink(data, email);
                 window.showToast?.(t('team.savedPendingShort', 'Pending member saved for {email} as {role}.', { email, role }));
             } catch (err) {
-                setInviteError(err.message || t('team.saveFailed', 'Could not confirm this change. Refresh the roster before trying again.'));
-                window.showToast?.(err.message || t('team.saveFailed', 'Could not confirm this change. Refresh the roster before trying again.'));
+                setInviteError(err.message || t('team.saveFailed', 'Could not confirm this change. Refresh the team list before trying again.'));
+                window.showToast?.(err.message || t('team.saveFailed', 'Could not confirm this change. Refresh the team list before trying again.'));
             }
         } finally {
             inviteInFlight = false;
@@ -1430,6 +1726,7 @@ const TeamHelpers = (() => {
         bindSafe(backBtn, 'click', () => window.JEVEXA_STUDIO?.closeWorkspaces?.());
         bindSafe(closeBtn, 'click', () => window.JEVEXA_STUDIO?.closeWorkspaces?.());
         bindSafe(inviteBtn, 'click', openInviteModal);
+        bindSafe(workspaceSelectEl, 'change', () => { void switchWorkspace(workspaceSelectEl.value); });
         bindSafe(inviteModalClose, 'click', closeInviteModal);
         bindSafe(inviteModalCancel, 'click', closeInviteModal);
         bindSafe(inviteForm, 'submit', handleInviteSubmit);
@@ -1445,13 +1742,13 @@ const TeamHelpers = (() => {
         bindSafe(refreshAuditBtn, 'click', async () => {
             const icon = refreshAuditBtn.querySelector('i');
             if (icon) icon.classList.add('fa-spin');
-            const [roster, audit] = await Promise.all([fetchTeamMembers(), fetchAuditLogs()]);
+            const { roster, audit } = await loadTeamData();
             setTimeout(() => {
                 if (icon) icon.classList.remove('fa-spin');
                 const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                window.showToast?.(roster && audit
-                    ? t('team.refreshed', 'Team directory refreshed at {time}.', { time: nowTime })
-                    : t('team.refreshFailed', 'Could not refresh the full directory. Check your connection and sign-in.'));
+                window.showToast?.(roster && (audit || !actorCan('audit'))
+                    ? t('team.refreshed', 'Team refreshed at {time}.', { time: nowTime })
+                    : t('team.refreshFailed', 'Could not refresh the team. Check your connection and sign-in.'));
             }, 300);
         });
         bindSafe(exportAuditCsvBtn, 'click', () => {
@@ -1469,7 +1766,7 @@ const TeamHelpers = (() => {
         renderMembers();
         renderAuditLogs();
         void renderAcceptPanel();
-        if (workspaceOwner !== 'guest') { void fetchTeamMembers(); void fetchAuditLogs(); }
+        if (workspaceOwner !== 'guest') { void loadTeamData(); }
     }
 
     function resetToGuestState() {
@@ -1485,6 +1782,8 @@ const TeamHelpers = (() => {
         state.serverConfirmed = false;
         state.legacyUnverified = [];
         state.actorRole = null;
+        state.workspaces = [];
+        state.selectedWorkspaceId = null;
         state.auditPagination = null;
         hideInvitePanel();
         renderLegacyPrompt();
@@ -1509,6 +1808,9 @@ const TeamHelpers = (() => {
         init,
         fetchTeamMembers,
         fetchAuditLogs,
+        fetchWorkspaces,
+        loadTeamData,
+        switchWorkspace,
         openInvite: openInviteModal,
         closeInvite: closeInviteModal,
         renderMembers,
@@ -1524,8 +1826,9 @@ const TeamHelpers = (() => {
         const next = event.detail?.user?.id || 'guest';
         if (next === workspaceOwner) return;
         dismissConfirmModal();
-        // Account switch: previous identity's cached roster must not persist.
-        clearAllTeamCaches();
+        // Account switch: previous identity's cached team list must not
+        // persist; only the incoming account's workspace selection is kept.
+        clearAllTeamCaches(next === 'guest' ? null : next);
         if (next === 'guest') { resetToGuestState(); return; }
         workspaceOwner = next;
         state.members = [];
@@ -1537,6 +1840,8 @@ const TeamHelpers = (() => {
         state.serverConfirmed = false;
         state.legacyUnverified = [];
         state.actorRole = null;
+        state.workspaces = [];
+        state.selectedWorkspaceId = readSelectedWorkspaceId(next);
         state.auditPagination = null;
         state.filters.page = 1;
         hideInvitePanel();
@@ -1544,8 +1849,7 @@ const TeamHelpers = (() => {
         renderMembers();
         renderAuditLogs();
         void renderAcceptPanel();
-        void fetchTeamMembers();
-        void fetchAuditLogs();
+        void loadTeamData();
     });
 
     if (document.readyState === 'loading') {

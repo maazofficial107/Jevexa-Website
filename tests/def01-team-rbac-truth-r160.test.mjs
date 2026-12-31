@@ -4,29 +4,34 @@ import { readFile } from "node:fs/promises";
 
 const readAsset = (relPath) => readFile(new URL(`../${relPath}`, import.meta.url), "utf8");
 
-// DEF-01 (r160): team invites (migration #46) are NOT applied. Roster entries
-// are not login accounts, Admin/Member/Viewer are role labels only, no invite
-// email/link is sent, and only the signed-in owner accesses the workspace.
-// Public copy must say exactly that. Dormant invite endpoints/code paths may
-// remain, so banned-claim assertions are scoped to the specific public-copy
-// claims below (which the dormant code does not contain).
+// DEF-01 INVERTED (r164): migration #46 is applied — Team Admin invites are
+// real. Members join by copy-link (no email sent), link their own account,
+// and Admin/Member/Viewer roles are enforced on the server in Team Admin.
+// The r160 "roster-only / role labels" copy is now the banned stale claim.
+// Ultra keeps its qualifier: 250 roster entries, not 250 login accounts.
 const BANNED_CLAIMS = [
-  /secure expiring/i,
-  /secure copy-link/i,
-  /enforced by the server/i,
-  /roles enforced on the server/i,
-  /server-enforced role/i,
-  /enforce server-side Admin\/Member\/Viewer/i,
-  /link their own account/i,
-  /link their own JEVEXA account/i,
-  /separate linked/i,
-  /linked Admin\/Member\/Viewer accounts/i,
-  /secure invite link to share yourself/i,
-  /Each colleague keeps a separate account/i,
+  /role labels recorded/i,
+  /Admin\/Member\/Viewer role labels/i,
+  /not separate login accounts/i,
+  /not login accounts/i,
+  /no invitation email or invite link is sent/i,
+  /directory roles/i,
+  /directory records/i,
+  /Pending roster entry/i,
+  /pending roster seat/i,
+  /does not give anyone sign-in access/i,
+  /only the signed-in workspace owner can view or change the roster/i,
+  /Does adding a member invite them or give them access\?/i,
 ];
 
-test("DEF-01: no stale invite/RBAC claims in team public copy surfaces", async () => {
-  for (const file of ["worker.js", "index.html", "script.js", "team.js"]) {
+const PUBLIC_COPY_FILES = [
+  "worker.js", "index.html", "script.js", "team.js", "pricing.html",
+  "checkout.js", "checkout.html", "support.js", "support-knowledge.mjs",
+  "about.html", "terms.html", "media-kit.html",
+];
+
+test("DEF-01 r164: no stale roster-only claims in team public copy surfaces", async () => {
+  for (const file of PUBLIC_COPY_FILES) {
     const src = await readAsset(file);
     for (const banned of BANNED_CLAIMS) {
       assert.doesNotMatch(src, banned, `${file} must not claim ${banned}`);
@@ -34,53 +39,65 @@ test("DEF-01: no stale invite/RBAC claims in team public copy surfaces", async (
   }
 });
 
-test("DEF-01: honest roster wording present on index, SEO, route meta and chatbot facts", async () => {
+test("DEF-01 r164: copy-link / no-email / enforced-roles wording present on index, SEO, route meta and chatbot facts", async () => {
   const [html, worker, script] = await Promise.all([
     readAsset("index.html"),
     readAsset("worker.js"),
     readAsset("script.js"),
   ]);
 
-  // index.html RBAC card
-  assert.match(html, /Admin, Member and Viewer are role labels recorded on roster entries; they do not give anyone sign-in access to this workspace\./);
-  assert.match(html, /Saving an entry records a pending roster seat — no invitation email or invite link is sent, and the entry is not a separate login account\./);
+  // index.html RBAC card + invite surfaces
+  assert.match(html, /Invite members by copy-link — no email is sent, so share the 7-day, single-use link yourself\. An accepted member links their own account, and Admin, Member and Viewer roles are enforced on the server in Team Admin/);
+  assert.match(html, /Invite members by copy-link \(no email sent\) with enforced Admin\/Member\/Viewer roles; credits stay in the owner wallet\./);
+  assert.match(html, /No email is sent — you'll get a copy-link to share yourself\./);
+  // Ultra qualifier kept, other tiers are team seats
+  assert.match(html, /Team seats by plan \(owner included\): Free \(3\), Lite \(5\), Pro \(15\), Max \(50\); Ultra \(250 roster entries, not 250 login accounts\)\./);
+  assert.match(html, /Members join by copy-link invite \(no email sent\) with their own account; credits stay in the owner wallet\. Ultra's 250 are roster entries, not 250 login accounts\./);
 
-  // worker.js tools SEO + script.js route meta share the description
-  const desc = /Manage your workspace roster, Admin\/Member\/Viewer role labels, plan seat limits and the activity history for your workspace\./;
+  // Workspace switcher present in the page (rendered/shown by team.js)
+  assert.match(html, /id="teamWorkspaceSwitcher"/);
+  assert.match(html, /id="teamWorkspaceSelect"/);
+
+  // worker.js tools SEO + script.js route meta share the description/title
+  assert.match(worker, /title: "Team Admin & Roles \| JEVEXA"/);
+  assert.match(script, /'\/tools\/team-admin': \{ title: 'Team Admin & Roles \| JEVEXA'/);
+  const desc = /Invite members by copy-link \(no email sent\) with enforced Admin\/Member\/Viewer roles, plan seat limits and audit logs for your workspace\./;
   assert.match(worker, desc);
   assert.match(script, desc);
-  assert.match(worker, /Record colleagues in a workspace roster with Admin\/Member\/Viewer role labels, respect tier seat allowances, and review paginated audit history\. Roster entries are not separate login accounts, and credits stay in the owner wallet\./);
-  assert.match(worker, /Admin, Member, or Viewer role labels recorded on each roster entry; only the signed-in workspace owner can view or change the roster\./);
-  assert.match(worker, /Add a colleague's email and role label to record a pending roster entry — no invitation email or invite link is sent, and the entry does not create a login account\./);
+  assert.match(worker, /Invite colleagues by copy-link — no email is sent, you share the link yourself \(7-day, single-use\)\. Accepted members link their own account with an enforced Admin, Member or Viewer role in Team Admin/);
+  assert.match(worker, /Admin, Member and Viewer roles are enforced on the server for Team Admin: the owner and Admins manage members, Members can read the team list and audit log, and Viewers are read-only\./);
+  assert.match(worker, /Add a colleague's email and role to create a copy-link invite — no email is sent, so share the link yourself; it expires in 7 days and is single-use\./);
+  assert.match(worker, /Your colleague accepts with their own account to link it to your workspace/);
 
   // FAQs
-  assert.match(worker, /Does adding a member invite them or give them access\?/);
-  assert.match(worker, /No\. Adding a member only records a pending roster entry in your workspace\. No invitation email or invite link is sent, and the entry does not give anyone sign-in access\./);
-  assert.match(worker, /Only the signed-in workspace owner\. Roster entries are directory records, not login accounts, and do not grant access to the workspace\./);
-  assert.doesNotMatch(worker, /Does JEVEXA email the invitation\?/);
+  assert.match(worker, /Does JEVEXA email the invitation\?/);
+  assert.match(worker, /No\. JEVEXA creates a copy-link invite and you share it yourself — no email is sent\. The link expires in 7 days, is single-use, and your colleague accepts with their own account\./);
+  assert.match(worker, /Role-based access is enforced on the server in Team Admin: the owner and Admins can manage members, Members can read the team list and audit log, and Viewers are read-only\./);
 
-  // Seat numbers unchanged (Free 3 / Lite 5 / Pro 15 / Max 50 / Ultra 250)
-  assert.match(worker, /Free 3, Lite 5, Pro 15, Max 50, and Ultra 250\. Roster entries are not separate login accounts/);
-  assert.match(worker, /Enforced seat caps per tier, owner included \(Free: 3, Lite: 5, Pro: 15, Max: 50, Ultra: 250\)\./);
+  // Seat numbers unchanged (Free 3 / Lite 5 / Pro 15 / Max 50 / Ultra 250 roster entries)
+  assert.match(worker, /Team seats, owner included, scale by plan: Free 3, Lite 5, Pro 15 and Max 50; Ultra includes 250 roster entries \(not 250 login accounts\)\./);
+  assert.match(worker, /Enforced seat caps per tier, owner included \(Free: 3, Lite: 5, Pro: 15, Max: 50; Ultra: 250 roster entries, not 250 login accounts\)\./);
 
-  // Chatbot fact + plan facts
-  assert.match(worker, /Team Admin roster entries include the owner, are not separate login accounts, and the owner's credit wallet is never shared/);
-  for (const n of [3, 5, 15, 50, 250]) {
-    assert.match(worker, new RegExp(`, ${n} Team Admin roster entries\\.`));
+  // Chatbot plan facts: team seats (Ultra roster qualifier)
+  assert.match(worker, /team seats include the owner, Ultra's 250 are roster entries \(not 250 login accounts\), and the owner's credit wallet is never shared/);
+  for (const n of [3, 5, 15, 50]) {
+    assert.match(worker, new RegExp(`${n} team seats \\(owner included\\)`));
   }
-  assert.equal((worker.match(/roster entries, not login accounts; wallet not shared/g) || []).length, 2);
+  assert.match(worker, /250 roster entries \(not 250 login accounts; credits stay in the owner wallet\)/);
 });
 
-test("DEF-01: team.js hides Resend/Revoke on pending rows and uses honest hints", async () => {
+test("DEF-01 r164: team.js renders Resend/Revoke on pending rows, switcher, honest hints", async () => {
   const team = await readAsset("team.js");
-  // Buttons are not rendered (dormant handlers/endpoints may stay).
-  assert.doesNotMatch(team, /<button[^>]*team-invite-resend-btn/);
-  assert.doesNotMatch(team, /<button[^>]*team-invite-revoke-btn/);
-  // Honest pending + legacy-import copy
-  assert.match(team, /Pending roster entry\. No invitation has been sent\./);
-  assert.doesNotMatch(team, /Waiting for this colleague to accept/);
-  assert.match(team, /Imported \{imported\} legacy entries\{skipped\}\. They are pending roster entries now\./);
-  assert.doesNotMatch(team, /use Resend to create an invite link/);
+  // Buttons ARE rendered for pending members.
+  assert.match(team, /<button[^>]*team-invite-resend-btn/);
+  assert.match(team, /<button[^>]*team-invite-revoke-btn/);
+  // Workspace switcher wiring + workspaces endpoint
+  assert.match(team, /teamWorkspaceSwitcher/);
+  assert.match(team, /\/api\/team\/workspaces/);
+  // Honest pending + legacy-import copy (copy-link, no email)
+  assert.match(team, /Waiting for this colleague to accept\. Copy-link invite — no email was sent\./);
+  assert.match(team, /Imported \{imported\} legacy entries\{skipped\}\. They are pending members now — use Resend to create an invite link for each\./);
+  assert.match(team, /No invite email was sent — share this link yourself\. Link expires in 7 days, single use\./);
 });
 
 test("DEF-01: legacy import route is not shadowed by the members prefix route", async () => {
@@ -93,18 +110,18 @@ test("DEF-01: legacy import route is not shadowed by the members prefix route", 
   assert.match(worker, /async function handleTeamLegacyImport\(/);
 });
 
-test("DEF-01: i18n dictionaries carry the new keys, not the stale ones", async () => {
+test("DEF-01 r164: i18n dictionaries carry the new keys, not the stale ones", async () => {
   const files = [
     "i18n-roman-urdu.js", "i18n-urdu.js", "i18n-hindi.js", "i18n-es.js",
     "i18n-fr.js", "i18n-de.js", "i18n-ar.js",
   ];
   for (const file of files) {
     const src = await readAsset(file);
-    assert.match(src, /Admin, Member and Viewer are role labels recorded on roster entries/, `${file} new RBAC key`);
-    assert.match(src, /"Pending roster entry\. No invitation has been sent\.":/, `${file} new pending hint key`);
-    assert.match(src, /"Imported \{imported\} legacy entries\{skipped\}\. They are pending roster entries now\.":/, `${file} new legacy key`);
-    assert.doesNotMatch(src, /organize colleagues and their workspace access/, `${file} stale RBAC key`);
-    assert.doesNotMatch(src, /"Waiting for this colleague to accept/, `${file} stale pending hint key`);
-    assert.doesNotMatch(src, /use Resend to create an invite link/, `${file} stale legacy key`);
+    assert.match(src, /"Invite members by copy-link — no email is sent, so share the 7-day, single-use link yourself\. An accepted member links their own account, and Admin, Member and Viewer roles are enforced on the server in Team Admin:/, `${file} new RBAC key`);
+    assert.match(src, /"Waiting for this colleague to accept\. Copy-link invite — no email was sent\.":/, `${file} new pending hint key`);
+    assert.match(src, /"Imported \{imported\} legacy entries\{skipped\}\. They are pending members now — use Resend to create an invite link for each\.":/, `${file} new legacy key`);
+    assert.doesNotMatch(src, /role labels recorded on roster entries/, `${file} stale RBAC key`);
+    assert.doesNotMatch(src, /"Pending roster entry\. No invitation has been sent\.":/, `${file} stale pending hint key`);
+    assert.doesNotMatch(src, /They are pending roster entries now/, `${file} stale legacy key`);
   }
 });

@@ -93,16 +93,16 @@ test("batch D: POLAR.md states 8 subscription + 3 Boost = 11 products", () => {
   }
 });
 
-test("batch D: migrations README states 47 numbered, #1-#45 applied, #46 prepared, #47 applied", () => {
+test("batch D: migrations README states 47 numbered, #1-#47 applied (#46 r164)", () => {
   const readme = read("supabase/migrations/README.md");
   assert.match(readme, /\*\*47 numbered migrations\*\*/);
-  assert.match(readme, /#1–#45 and #47 are applied live/);
+  assert.match(readme, /#1–#47 are all applied live/);
   assert.match(readme, /20261231000300_crm_email_flagship/);
   assert.match(readme, /20261231000400_workflow_persistence/);
   assert.match(readme, /#45 guest device\+IP claim\s+applied/);
   assert.match(readme, /renumbered\s+to #45/);
   assert.match(readme, /#46[\s\S]{0,160}20261231000600/);
-  assert.match(readme, /#46 team invites prepared, NOT applied[\s\S]{0,160}verified backup/);
+  assert.match(readme, /#46 team invites APPLIED 2027-01-01 in\s+r164[\s\S]{0,300}verified logical backup/);
   assert.match(readme, /#29[\s\S]{0,160}applied/);
   assert.match(readme, /never re-apply/);
   assert.match(readme, /Admin MFA recovery codes: hash-only/);

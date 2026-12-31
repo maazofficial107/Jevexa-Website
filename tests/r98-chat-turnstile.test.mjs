@@ -84,8 +84,10 @@ test("M8 locked engine/reasoning labels use one shared required-plan map", () =>
   assert.doesNotMatch(credits, /\{ pro: 'Lite', max: 'Max', ultra: 'Ultra' \}/);
   assert.match(credits, /const requiredPlan = requiredPlanFor\(name, value\)/);
   assert.match(credits, /const requiredPlan = requiredPlanFor\('tier', tier\)/);
-  // Menu plan labels derive from the same maps.
-  assert.match(credits, /ultra: `\$\{engineRequiredPlan\.ultra\}\+`/);
+  // Menu plan pills derive from the single enginePlanPillLabel source
+  // (Loop 2: Expert pill can never render the internal 'ultra' tier key).
+  assert.match(credits, /function enginePlanPillLabel\(/);
+  assert.match(credits, /ultra: 'Max\+'/);
   // Hidden tier trigger is disabled + removed from tab order/AT.
   assert.match(credits, /tierTrigger\.disabled = true/);
   assert.match(credits, /tierTrigger\.tabIndex = -1/);

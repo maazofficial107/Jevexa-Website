@@ -2938,8 +2938,45 @@ html[data-jevexa-theme="light"] .forgot-link:hover {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
 }
-/* r150: never stretch/balloon in the flex-column form during loading. */
-#contentGenerate { min-height: 48px; flex: 0 0 auto; }
+/* Loop2: Generate can never balloon into a huge purple block. Height
+   is fixed (not just min-height) in every state incl. the first
+   generation, when the output skeleton grows the grid row and stretches
+   the flex-column form; flex none + nowrap stop stretch/label resize.
+   content.js additionally pins the captured width/height inline. */
+#contentGenerate {
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+    flex: 0 0 auto;
+    flex-grow: 0;
+    flex-shrink: 0;
+    align-self: flex-start;
+    box-sizing: border-box;
+    white-space: nowrap;
+    justify-content: center;
+}
+#contentForm[aria-busy="true"] #contentGenerate {
+    height: 48px;
+    min-height: 48px;
+    max-height: 48px;
+    flex: 0 0 auto;
+    flex-grow: 0;
+    flex-shrink: 0;
+}
+@media (max-width: 767px) {
+    #contentGenerate { align-self: stretch; }
+}
+/* Retry prompt sits below the output <pre>, outside its padding:
+   inset it to match the panel text so it is not flush/clipped left. */
+.content-retry-action {
+    padding: 4px 16px;
+    box-sizing: border-box;
+    max-width: 100%;
+}
+.content-retry-context {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
 #contentGenerate:disabled,
 .content-output-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
 #contentStatus {

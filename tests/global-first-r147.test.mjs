@@ -94,7 +94,8 @@ test("r147 footer one clean legal line with exact Rapid location on public pages
 test("r147 analytics/OCR currency allowlists include AED, worker threads currency", () => {
   assert.match(read("analytics.js"), /AED: \{ symbol:/);
   assert.match(read("analytics.js"), /currency: state\.activeCurrency/);
-  assert.match(worker, /\["USD", "EUR", "GBP", "AED", "PKR"\]\.includes\(currencyRaw\)/);
+  assert.match(worker, /\["USD", "EUR", "GBP", "AED", "PKR", "INR"\]\.includes\(currencyRaw\)/);
+  assert.match(read("analytics.js"), /INR: \{ symbol: '₹'/);
   assert.match(worker, /\["USD", "EUR", "GBP", "AED", "PKR", "AUD", "CAD"\]\.includes\(currencyRaw\)/);
   assert.match(worker, /deterministicAnalyticsReport\(parsed\.metrics, parsed\.businessType, parsed\.timeframe, parsed\.currency\)/);
 });

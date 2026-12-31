@@ -278,9 +278,13 @@ test("M6: Social labels + dynamic strings exist in all 7 dictionaries (parity)",
     for (const key of required) {
       assert.ok(src.includes(JSON.stringify(key) + ":"), `${file} missing ${key}`);
     }
-    return (src.match(/^ "/gm) || []).length;
+    // Unique keys, not raw /^ "/ lines: later round blocks re-declare
+    // some keys, so line counts differ per file while key sets match.
+    const keys = [...src.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
+    return new Set(keys).size;
   });
   assert.equal(new Set(counts).size, 1, `dictionary parity counts: ${counts}`);
+  assert.equal(counts[0], 1865, `dictionary parity counts: ${counts}`);
 });
 
 test("Low: Use Hook blank line, export empty/platform filename, mobile 16px", () => {

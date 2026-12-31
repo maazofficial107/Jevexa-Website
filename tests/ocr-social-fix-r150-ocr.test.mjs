@@ -307,7 +307,11 @@ test("r150 OCR i18n parity: new OCR strings present in all 7 dictionaries", asyn
     for (const key of required) {
       assert.ok(src.includes(JSON.stringify(key) + ":"), `${dict} missing ${key.slice(0, 40)}`);
     }
-    counts.push((src.match(/^\s*"(?:[^"\\]|\\.)*"\s*:/gm) || []).length);
+    // Unique keys: duplicate key lines re-declared by later round
+    // blocks must not inflate the parity count.
+    const keys = [...src.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
+    counts.push(new Set(keys).size);
   }
   assert.ok(counts.every(c => c === counts[0]), `dictionary parity counts: ${counts.join(",")}`);
+  assert.equal(counts[0], 1865, `dictionary parity counts: ${counts.join(",")}`);
 });

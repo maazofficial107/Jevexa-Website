@@ -241,10 +241,15 @@ test("Release 4: Auth UI isolation, forgot password flow, scroll preservation, /
   assert.doesNotMatch(indexHtml, /7776107/);
   assert.doesNotMatch(supportJs, /setTimeout\(async[\s\S]*?2000\)/);
 
-  // 4. Analytics math (+6% / +15% / +25%), Social word-boundary snippet & no fake 96% Impact, Data Management cleanup
-  assert.match(analyticsJs, /Math\.round\(revenue \* 1\.06\)/);
-  assert.match(analyticsJs, /Math\.round\(revenue \* 1\.15\)/);
-  assert.match(analyticsJs, /Math\.round\(revenue \* 1\.25\)/);
+  // 4. Analytics honest forecast (data-driven, no fixed-% scenarios),
+  // Social word-boundary snippet & no fake 96% Impact, Data Management cleanup
+  assert.doesNotMatch(analyticsJs, /revenue \* 1\.06/);
+  assert.doesNotMatch(analyticsJs, /revenue \* 1\.15/);
+  assert.doesNotMatch(analyticsJs, /revenue \* 1\.25/);
+  assert.doesNotMatch(analyticsJs, /Conservative \(\+6%\)/);
+  assert.match(analyticsJs, /Data-driven forecast from a revenue history series/);
+  assert.match(analyticsJs, /never fixed percentages\. Fewer than 3 points = insufficient data/);
+  assert.match(analyticsJs, /Insufficient data — no forecast/);
   assert.doesNotMatch(socialJs, /% Impact/);
   assert.match(socialJs, /formatTopicSnippet/);
   assert.match(dataMgmtJs, /Invalid email — kept for review/);

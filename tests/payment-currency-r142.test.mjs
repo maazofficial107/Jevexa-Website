@@ -102,7 +102,8 @@ test("r142 Boost copy: exact fixed price, no USD-only claim, Free zero hook", ()
     assert.ok(!html.includes("Boost is charged in USD —"), file + " stale USD-only copy gone");
     assert.ok(!html.includes("charged in USD $5\""), file + " stale aria USD claim gone");
     assert.ok(html.includes("data-free-price"), file + " Free selected-currency zero");
-    assert.ok(html.includes("r154-20261231"), file + " asset version");  }
+    assert.ok(html.includes("r155-20261231"), file + " asset version");
+  }
   const checkout = read("checkout.js");
   assert.ok(checkout.includes("boostCharge?.estimateOnly"), "compare line estimate only when declared");
   assert.ok(!checkout.includes("charged in USD $5) vs. Lite"), "compare line no hard USD claim");
@@ -120,16 +121,23 @@ test("r142 migration #41: currency columns, allowlist, KWD excluded, ledger", ()
   assert.match(readme, /20261231000100_boost_multi_currency\.rollback\.sql/);
 });
 
-test("r142 i18n: converter keys present x7, dictionary parity 1722", () => {
+test("r142 i18n: converter keys present x7, dictionary parity 1865", () => {
   const files = ["i18n-roman-urdu.js", "i18n-urdu.js", "i18n-hindi.js", "i18n-ar.js",
     "i18n-es.js", "i18n-fr.js", "i18n-de.js"];
-  for (const file of files) {
+  // Count actual unique dictionary keys (same method as the r132 parity
+  // test): a raw /^ "/ line count also counts duplicate key lines that
+  // later round blocks re-declare, so it is not the dictionary size.
+  const keySets = files.map((file) => {
     const src = read(file);
-    assert.equal((src.match(/^ "/gm) || []).length, 1722, file + " parity");
     assert.ok(src.includes('"Currency Converter"'), file);
     assert.ok(src.includes('"Prices in {code} are exact fixed charges'), file);
     assert.ok(src.includes('"KWD is display-only'), file);
-  }
+    const keys = [...src.matchAll(/^\s*"((?:[^"\\]|\\.)*)"\s*:/gm)].map((m) => m[1]);
+    return new Set(keys);
+  });
+  for (const [i, s] of keySets.entries()) assert.equal(s.size, 1865, files[i] + " parity");
+  const [first, ...rest] = keySets;
+  for (const s of rest) for (const k of first) assert.ok(s.has(k), k);
 });
 
 test("r142 audit fix: checkout fallback shows USD truth, never stuck skeleton", () => {

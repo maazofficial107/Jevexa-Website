@@ -19,7 +19,7 @@ const build = read("scripts/build-assets.mjs");
 
 test("previous design intact: no design-a layer, previous hero restored", () => {
   assert.ok(!build.includes("design-a"), "build must not stage design-a");
-  assert.match(build, /ASSET_VERSION = "r153-20261231"/);  assert.ok(!fs.existsSync(path.join(root, "design-a.css")), "design-a.css removed");
+  assert.match(build, /ASSET_VERSION = "r154-20261231"/);  assert.ok(!fs.existsSync(path.join(root, "design-a.css")), "design-a.css removed");
   for (const page of ["index.html", "pricing.html", "about.html", "contact.html", "blog.html", "terms.html", "checkout.html"]) {
     assert.ok(!read(page).includes("design-a"), `${page} must not link design-a`);
   }

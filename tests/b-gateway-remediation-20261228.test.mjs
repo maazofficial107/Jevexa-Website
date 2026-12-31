@@ -79,6 +79,14 @@ function makeMock(providerHandler, {
         return Response.json([{ plan, balance: 900 }]);
       }
       if (url.pathname === "/rest/v1/credit_transactions") return Response.json([]);
+      if (url.pathname === "/rest/v1/outreach_sequences") {
+        if ((options.method || "GET") === "POST") {
+          const row = JSON.parse(options.body);
+          return Response.json([{ id: "44444444-4444-4444-8444-444444444444", ...row }], { status: 201 });
+        }
+        return Response.json([]);
+      }
+      if (url.pathname === "/rest/v1/outreach_suppressions") return Response.json([]);
       if (url.pathname === "/rest/v1/jevexa_service_pricing") {
         return Response.json([{ fixed_credits: 3, enabled: true, integration_status: "available" }]);
       }
@@ -643,7 +651,7 @@ test("outreach reserve: primary commit-then-500 + fallback duplicate adopts the 
         "Idempotency-Key": requestId
       },
       body: JSON.stringify({
-        goal: "Automate client onboarding", requestId, compliance_confirmed: true
+        goal: "Automate client onboarding", recipient_name: "Sara", requestId, compliance_confirmed: true
       })
     }), baseEnv);
     const data = await res.json();

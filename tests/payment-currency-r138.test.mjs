@@ -363,7 +363,7 @@ test("r138: worker route + rate-limit wiring; truth unchanged", () => {
   const worker = read("worker.js");
   assert.ok(worker.includes('"/api/billing/charge-quote": "GET, OPTIONS"'));
   assert.ok(worker.includes('"billing_charge_quote"'));
-  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r153-20261231"/);  assert.deepEqual(["lite", "pro", "max", "ultra"].map(k =>
+  assert.match(read("scripts/build-assets.mjs"), /ASSET_VERSION = "r154-20261231"/);  assert.deepEqual(["lite", "pro", "max", "ultra"].map(k =>
     [PLANS_TRUTH[k].monthlyPrice, PLANS_TRUTH[k].annualPrice, PLANS_TRUTH[k].monthlyCredits]),
     [[5, 48, 1000], [15, 144, 3500], [29, 278, 7500], [49, 470, 15000]]);
   assert.deepEqual(Object.values(BOOST_PACKS).map(b => [b.cents, b.credits]),

@@ -64,7 +64,7 @@ test("r135 signed-in: username hint under input, not label column", () => {
 });
 
 test("r135: asset version bumped", () => {
-  assert.match(build, /ASSET_VERSION = "r153-20261231"/);});
+  assert.match(build, /ASSET_VERSION = "r154-20261231"/);});
 
 test("r135 signed-in audit: Light inputs readable, search hidden-safe, failure guards", () => {
   assert.match(script, /data-jevexa-theme="light"\] #settingsPanel\.flagship-settings input:not\(\[type=checkbox\]\)[^}]*background:#FFFFFF!important/);

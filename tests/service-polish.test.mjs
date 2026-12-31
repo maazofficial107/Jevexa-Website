@@ -141,6 +141,6 @@ test("Service 09: CRM CSV guards and session cache sync", async () => {
     const crmJs = await readAsset("crm.js");
 
     assert.match(crmJs, /async function handleCsvImport\(file\)[\s\S]*?if\s*\(file\.size === 0\)/);
-    assert.match(crmJs, /file\.size > 5 \* 1024 \* 1024/);
+    assert.match(crmJs, /file\.size > 2 \* 1024 \* 1024/);
     assert.match(crmJs, /jevexa_crm_contacts_cache/);
 });

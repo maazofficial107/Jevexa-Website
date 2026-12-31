@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r161-20270101" fetchpriority="high">
+    <link rel="preload" as="style" href="/assets/bundle.min.css?v=r164-20270101" fetchpriority="high">
 
     <title>JEVEXA | AI Automation Tools &amp; Workflow Studio</title>
 
@@ -97,10 +97,10 @@
         } catch (_) {}
     })();
     </script>
-<link rel="stylesheet" href="/assets/bundle.min.css?v=r161-20270101">
-    <link rel="stylesheet" href="/assets/icons.min.css?v=r161-20270101" media="print" fetchpriority="low" onload="this.media='all'">
-    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r161-20270101"></noscript>
-<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r161-20270101">
+<link rel="stylesheet" href="/assets/bundle.min.css?v=r164-20270101">
+    <link rel="stylesheet" href="/assets/icons.min.css?v=r164-20270101" media="print" fetchpriority="low" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/assets/icons.min.css?v=r164-20270101"></noscript>
+<link rel="stylesheet" href="/assets/flagship-anim.min.css?v=r164-20270101">
 <!-- r98 M2: chat-flagship CSS + credits.js lazy-load on first chat intent (script.js loader), not eager here. -->
 </head>
 
@@ -600,7 +600,7 @@
                         </div>
                         <div class="tool-card-content">
                             <h3 class="tool-card-title">Team Admin</h3>
-                            <p class="tool-card-desc">Manage your team roster, roles, seat caps, and audit exports after free sign-in.</p>
+                            <p class="tool-card-desc">Invite team members by copy-link, with enforced roles, seat caps, and audit exports after free sign-in.</p>
                             <ul class="feature-list">
                                 <li><i class="fas fa-check"></i> Saved workspace history</li>
                                 <li><i class="fas fa-check"></i> Plan seat limits &amp; team roles</li>
@@ -2267,7 +2267,7 @@
                 </div>
                 <div class="workspace-title-group">
                     <h2 class="workspace-tool-name">Team Admin</h2>
-                    <span class="workspace-tool-tagline">Team roster, seat limits, and audit logs</span>
+                    <span class="workspace-tool-tagline">Copy-link team invites, enforced Admin/Member/Viewer roles, seat limits, and audit logs</span>
                 </div>
             </div>
             <div class="workspace-top-right">
@@ -2275,7 +2275,7 @@
                     <span class="conn-dot" aria-hidden="true"></span>
                     <span class="conn-label"></span>
                 </span>
-                <button type="button" class="btn btn-primary btn-sm" id="teamInviteModalBtn"><i class="fas fa-user-plus"></i> Add Member</button>
+                <button type="button" class="btn btn-primary btn-sm" id="teamInviteModalBtn"><i class="fas fa-user-plus"></i> Invite Member</button>
                 <button type="button" class="workspace-close-btn" id="teamAdminWorkspaceClose" aria-label="Close workspace">
                     <i class="fas fa-xmark"></i>
                 </button>
@@ -2290,13 +2290,13 @@
                     </div>
 
                     <div class="gated-tool-prompt team-guest-gate" id="teamGuestGate" role="note">
-                        <p><strong>Sign in to manage your team.</strong> Team Admin is free with sign-in. Roster entries are not separate login accounts, and credits stay in the owner wallet.</p>
+                        <p><strong>Sign in to manage your team.</strong> Team Admin is free with sign-in. Invite members by copy-link (no email sent) with enforced Admin/Member/Viewer roles; credits stay in the owner wallet.</p>
                         <button type="button" class="btn btn-primary team-guest-signin-btn" data-team-signin>Sign in</button>
                     </div>
 
                     <div class="demo-preview-banner" id="teamDemoBanner" role="note" hidden>
                         <span class="demo-badge">SAMPLE DATA (PREVIEW)</span>
-                        <span>Showing sample workspace roster entries (Demo Owner, Demo Collaborator) in preview mode while signed out. Sign in to manage your account's workspace roster.</span>
+                        <span>Showing sample team members (Demo Owner, Demo Collaborator) in preview mode while signed out. Sign in to manage your account's team.</span>
                     </div>
 
                     <!-- Seat Counter Bar -->
@@ -2305,11 +2305,22 @@
                             <span id="teamSeatCounter"><strong>2 / 3</strong> Seats Used</span>
                             <span class="team-plan-pill" id="teamPlanBadge">FREE PLAN</span>
                         </div>
-                        <div class="team-seat-hint" id="teamRoleSummary">Workspace roster limits by plan: Free (3), Lite (5), Pro (15), Max (50), Ultra (250 roster entries); roster entries are not separate login accounts.</div>
+                        <div class="team-seat-hint" id="teamRoleSummary">Team seats by plan (owner included): Free (3), Lite (5), Pro (15), Max (50); Ultra (250 roster entries, not 250 login accounts).</div>
+                    </div>
+                    <!-- Workspace switcher: shown by team.js only when the
+                         signed-in account can open more than one workspace
+                         (own + linked). Options are rendered by team.js. -->
+                    <div id="teamWorkspaceSwitcher" class="team-workspace-switcher glass" hidden
+                         style="display:none;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0;padding:10px 14px;border-radius:10px;">
+                        <label for="teamWorkspaceSelect" style="font-size:13px;font-weight:600;">Workspace</label>
+                        <select id="teamWorkspaceSelect" class="crm-select"
+                                style="flex:1 1 220px;max-width:100%;min-height:44px;padding:8px 10px;font-size:13px;"></select>
+                        <span id="teamActorRoleBadge" class="team-actor-role-badge" hidden
+                              style="font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid rgba(127,127,127,0.45);"></span>
                     </div>
                     <p id="teamAdminStatus" class="team-status-msg" role="status" aria-live="polite"></p>
 
-                    <!-- Member Roster Table -->
+                    <!-- Team Members Table -->
                     <div class="team-roster-card glass">
                         <div class="pane-head">
                             <div>
@@ -2317,7 +2328,7 @@
                                 <span class="pane-sub" id="teamMemberCount">2 Members</span>
                             </div>
                         </div>
-                        <div class="table-responsive" role="region" aria-label="Team roster" tabindex="0">
+                        <div class="table-responsive" role="region" aria-label="Team members" tabindex="0">
                             <table class="crm-table">
                                 <thead>
                                     <tr>
@@ -2335,7 +2346,7 @@
 
                     <div class="team-rbac-card glass">
                         <div class="pane-head"><h3>Team roles</h3></div>
-                        <p>The owner manages this workspace roster. Admin, Member and Viewer are role labels recorded on roster entries; they do not give anyone sign-in access to this workspace. Saving an entry records a pending roster seat — no invitation email or invite link is sent, and the entry is not a separate login account. Credits stay in the owner wallet.</p>
+                        <p>Invite members by copy-link — no email is sent, so share the 7-day, single-use link yourself. An accepted member links their own account, and Admin, Member and Viewer roles are enforced on the server in Team Admin: the owner and Admins manage members, Members can read the team list and audit log, and Viewers are read-only. Credits stay in the owner wallet and are never shared.</p>
                     </div>
 
                     <!-- Workspace Audit Log -->
@@ -2343,7 +2354,7 @@
                         <div class="pane-head">
                             <div>
                                 <h3>Workspace Audit &amp; Activity Log</h3>
-                                <span class="pane-sub">Recent changes to your team directory</span>
+                                <span class="pane-sub">Recent changes to your team</span>
                             </div>
                             <div class="audit-actions">
                                 <button type="button" class="btn btn-xs btn-outline" id="teamRefreshAuditBtn"><i class="fas fa-sync"></i> Refresh</button>
@@ -2373,7 +2384,7 @@
         <div class="crm-modal-backdrop" id="teamInviteModal" hidden>
             <div class="crm-modal-card glass" role="dialog" aria-modal="true" aria-labelledby="teamInviteTitle">
                 <div class="crm-modal-header">
-                    <h3 id="teamInviteTitle"><i class="fas fa-user-plus"></i> Add Pending Member</h3>
+                    <h3 id="teamInviteTitle"><i class="fas fa-user-plus"></i> Invite Member</h3>
                     <button type="button" class="crm-modal-close" id="teamInviteClose" aria-label="Close modal">×</button>
                 </div>
                 <form id="teamInviteForm" class="crm-modal-form" novalidate>
@@ -2389,10 +2400,11 @@
                             <option value="Viewer">Viewer</option>
                         </select>
                     </div>
+                    <p class="team-invite-note" style="margin:0 0 12px;font-size:13px;line-height:1.5;opacity:.85;">No email is sent — you'll get a copy-link to share yourself.</p>
                     <p id="teamInviteError" class="team-invite-error" role="alert" hidden></p>
                     <div class="crm-modal-actions">
                         <button type="button" class="btn btn-outline" id="teamInviteCancel">Cancel</button>
-                        <button type="submit" class="btn btn-primary" id="teamInviteSubmitBtn">Save pending member</button>
+                        <button type="submit" class="btn btn-primary" id="teamInviteSubmitBtn">Create invite link</button>
                     </div>
                 </form>
             </div>
@@ -2875,10 +2887,10 @@
                             <span class="jv-sample-badge">Free sign-in</span>
                         </div>
                         <p class="jv-sample-label">You give</p>
-                        <p class="jv-sample-in">&ldquo;Add 4 team members: 1 admin, 2 members, 1 viewer. Keep billing owner-only.&rdquo;</p>
+                        <p class="jv-sample-in">&ldquo;Invite 4 team members: 1 admin, 2 members, 1 viewer. Keep billing owner-only.&rdquo;</p>
                         <p class="jv-sample-label">JEVEXA produces</p>
-                        <p class="jv-sample-out">Roster ready: Admin x1, Member x2, Viewer x1 recorded as workspace roster entries. Billing and credits stay with the owner wallet. Seat usage is shown before you add anyone.</p>
-                        <p class="jv-sample-why">Roster entries are not separate login accounts, and seat quota is clear before you add anyone.</p>
+                        <p class="jv-sample-out">Team ready: Admin x1, Member x2, Viewer x1 invited by copy-link with enforced roles. Billing and credits stay with the owner wallet. Seat usage is shown before you invite anyone.</p>
+                        <p class="jv-sample-why">Accepted members link their own account, and seat quota is clear before you invite anyone.</p>
                     </article>
                     <article class="jv-sample-card" data-sample-category="Grow" data-sample-tool="workflow-automation">
                         <div class="jv-sample-top">
@@ -3009,7 +3021,7 @@
                     <ul class="price-features">
 
                         <li><i class="fas fa-check"></i> 100 one-time welcome credits (no monthly reset)</li>
-                        <li><i class="fas fa-check"></i> Jevexa Fast (1.0x) · 3 workspace roster entries · 50 CRM contacts</li>
+                        <li><i class="fas fa-check"></i> Jevexa Fast (1.0x) · 3 team seats (owner included) · 50 CRM contacts</li>
                         <li><i class="fas fa-check"></i> Up to 5 image uploads per chat (5 MB)</li>
                         <li><i class="fas fa-check"></i> Jevexa Fast workspaces included</li>
                         <li class="disabled"><i class="fas fa-lock"></i> Jevexa Smart, Deep &amp; Expert engines locked</li>
@@ -3054,7 +3066,7 @@
                         <li><i class="fas fa-check"></i> <span data-plan-credits>1,000 credits/month, reset monthly (12,000 over a year)</span></li>
                         <li><i class="fas fa-check"></i> Jevexa Fast &amp; Smart engines unlocked</li>
                         <li><i class="fas fa-check"></i> Images, PDF (25 pgs) &amp; ZIP archives (15 MB)</li>
-                        <li><i class="fas fa-check"></i> 5 files/chat (10 MB/file) · 5 workspace roster entries · 250 CRM contacts</li>
+                        <li><i class="fas fa-check"></i> 5 files/chat (10 MB/file) · 5 team seats (owner included) · 250 CRM contacts</li>
                         <li><i class="fas fa-check"></i> All 10 workspaces · 100 workflow runs/month</li>
                         <li><i class="fas fa-check"></i> Instant, Low &amp; Medium reasoning</li>
                         <li class="disabled"><i class="fas fa-lock"></i> High+ reasoning &amp; Live Web Search locked</li>
@@ -3105,7 +3117,7 @@
                         <li><i class="fas fa-check"></i> Instant to High reasoning enabled</li>
                         <li><i class="fas fa-check"></i> Real-Time Web Search (15 searches/day)</li>
                         <li><i class="fas fa-check"></i> 8 files/chat (25 MB/file) · PDF (60 pgs) &amp; ZIP (50 MB)</li>
-                        <li><i class="fas fa-check"></i> 15 workspace roster entries · 1,000 CRM contacts · 1,000 workflow runs/month</li>
+                        <li><i class="fas fa-check"></i> 15 team seats (owner included) · 1,000 CRM contacts · 1,000 workflow runs/month</li>
 
                     </ul>
 
@@ -3147,7 +3159,7 @@
                         <li><i class="fas fa-check"></i> Instant to High reasoning</li>
                         <li><i class="fas fa-check"></i> Real-Time Web Search (50 searches/day)</li>
                         <li><i class="fas fa-check"></i> 12 files/chat (50 MB/file) · PDF (150 pgs) &amp; ZIP (120 MB) · workflows 20 steps / 10,000 runs per month</li>
-                        <li><i class="fas fa-check"></i> 50 workspace roster entries · 5,000 CRM contacts · 500 reports/day</li>
+                        <li><i class="fas fa-check"></i> 50 team seats (owner included) · 5,000 CRM contacts · 500 reports/day</li>
 
                     </ul>
 
@@ -3179,7 +3191,7 @@
                         <li><i class="fas fa-check"></i> Extended reasoning depth (Ultra exclusive) &amp; longest context memory</li>
                         <li><i class="fas fa-check"></i> Highest Live Web Search quota (150 searches/day)</li>
                         <li><i class="fas fa-check"></i> 20 files/chat (100 MB/file) · PDF (400 pgs, processing up to 50 MB) &amp; ZIP (300 MB cap; inline chat transport ~24 MB/message) · workflows 50 steps / 50,000 runs per month</li>
-                        <li><i class="fas fa-check"></i> 250 workspace roster entries (not separate login accounts; credits stay in the owner wallet) · 25,000 CRM contacts · expanded limits</li>
+                        <li><i class="fas fa-check"></i> 250 roster entries (not 250 login accounts; credits stay in the owner wallet) · 25,000 CRM contacts · expanded limits</li>
                     </ul>
 
                     <a class="btn btn-outline" data-plan="ultra" data-checkout-plan-link="ultra" href="/checkout?plan=ultra&amp;cycle=monthly" data-price-usd-monthly="49" data-price-usd-annual="470" data-price-template-monthly="Choose Ultra — {price}/mo" data-price-template-annual="Choose Ultra — {price}/yr billed yearly" data-price-aria-template-monthly="Choose Ultra plan, {price}/mo monthly billing" data-price-aria-template-annual="Choose Ultra plan, {price}/yr annual billing" aria-label="Choose Ultra plan, $49/mo monthly, or annual billing at checkout" data-charge-plan="ultra">Choose Ultra — $49/mo</a>
@@ -3188,7 +3200,7 @@
 
             </div>
 
-            <script defer src="/assets/js/boost.min.js?v=r161-20270101" fetchpriority="low"></script>
+            <script defer src="/assets/js/boost.min.js?v=r164-20270101" fetchpriority="low"></script>
             <!-- Tool routes strip the pricing section up to its first closing section tag. -->
             <div class="boost-packs" role="region" aria-label="One-time credit packs">
                 <h2 dir="auto">Need Extra Credits? One-Time Top-Up Packs</h2>
@@ -3213,8 +3225,8 @@
                 <p>One-time purchase · Never expires while your account is active · No auto-renewal</p>
                 <p>Monthly plan credits are always used first; top-up credits are used only after your monthly balance reaches 0.</p>
                 <p>Top-up credits add extra balance only and use the engines unlocked by your current plan.</p>
-                                <p class="roster-note">Workspace roster entries are a recorded team directory — not separate login accounts; credits stay in the owner wallet.</p>
-<p class="boost-vs-lite"><strong>Boost vs. Lite:</strong> Boost tops up balance only — 750 credits for $5, 2,000 credits for $10, or 5,500 credits for $25, one-time, no renewal, no expiry while your account stays active; it unlocks no engines, reasoning, web search, roster entries or quotas. Lite renews monthly with plan features unlocked. Boost is charged at the exact fixed price in your selected currency — checkout confirms it before you pay (KWD is display-only and charged in USD). Full comparison on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.</p>
+                                <p class="roster-note">Team seats include the owner. Members join by copy-link invite (no email sent) with their own account; credits stay in the owner wallet. Ultra's 250 are roster entries, not 250 login accounts.</p>
+<p class="boost-vs-lite"><strong>Boost vs. Lite:</strong> Boost tops up balance only — 750 credits for $5, 2,000 credits for $10, or 5,500 credits for $25, one-time, no renewal, no expiry while your account stays active; it unlocks no engines, reasoning, web search, team seats or quotas. Lite renews monthly with plan features unlocked. Boost is charged at the exact fixed price in your selected currency — checkout confirms it before you pay (KWD is display-only and charged in USD). Full comparison on the <a href="/pricing" style="color:var(--cyan); text-decoration:underline;">Pricing page</a>.</p>
                     <div class="boost-toast" role="status" hidden></div>
             </div>
 
@@ -4607,11 +4619,11 @@
      window.__JEVEXA_IS_HOSTED = (location.port === '8788' || location.hostname === 'jevexaai.com' || location.hostname === 'www.jevexaai.com' || location.hostname.endsWith('.workers.dev') || location.protocol.startsWith('http'));
  </script>
  <script defer src="/config.js" onerror="this.remove()"></script>
- <script defer src="/assets/js/i18n.min.js?v=r161-20270101"></script>
-<script defer src="/assets/js/studio-truth.min.js?v=r161-20270101"></script>
- <script defer src="/assets/js/script.min.js?v=r161-20270101"></script>
-<script defer src="/assets/js/currency.min.js?v=r161-20270101"></script>
- <script defer src="/assets/js/content.min.js?v=r161-20270101" fetchpriority="low"></script>
+ <script defer src="/assets/js/i18n.min.js?v=r164-20270101"></script>
+<script defer src="/assets/js/studio-truth.min.js?v=r164-20270101"></script>
+ <script defer src="/assets/js/script.min.js?v=r164-20270101"></script>
+<script defer src="/assets/js/currency.min.js?v=r164-20270101"></script>
+ <script defer src="/assets/js/content.min.js?v=r164-20270101" fetchpriority="low"></script>
  <button id="backToTop" class="back-to-top" type="button" aria-label="Back to top"><i class="fas fa-arrow-up"></i></button>
 <!-- ===============================
 
@@ -4967,7 +4979,7 @@
 
 </div>
 
-<script defer src="/assets/js/premium.min.js?v=r161-20270101" fetchpriority="low"></script>
+<script defer src="/assets/js/premium.min.js?v=r164-20270101" fetchpriority="low"></script>
 <div id="upgradeModal" class="upgrade-modal" role="dialog" aria-modal="true" aria-labelledby="upgradeModalTitle" aria-describedby="upgradeModalMessage" hidden>
     <div class="upgrade-modal-card">
         <button type="button" class="upgrade-modal-close" id="upgradeModalClose" aria-label="Close upgrade dialog">×</button>
@@ -5023,8 +5035,8 @@
         <p id="supportSuccess" class="support-success" role="status" hidden>✅ Sent! Maaz replies within 24 hours (Mon–Sat) via support@jevexaai.com.</p>
     </div>
 </div>
-<script defer src="/assets/js/flagship-anim.min.js?v=r161-20270101" fetchpriority="low"></script>
-<script defer src="/assets/js/support.min.js?v=r161-20270101" fetchpriority="low"></script>
+<script defer src="/assets/js/flagship-anim.min.js?v=r164-20270101" fetchpriority="low"></script>
+<script defer src="/assets/js/support.min.js?v=r164-20270101" fetchpriority="low"></script>
 <button id="jevexaSupportBtn" class="jevexa-support-btn" type="button" aria-label="Contact JEVEXA support" aria-haspopup="dialog" aria-controls="supportModal">
     <span class="support-icon"><i class="fas fa-headset" aria-hidden="true"></i></span>
     <span class="support-label">Support</span>

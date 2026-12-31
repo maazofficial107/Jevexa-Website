@@ -1867,4 +1867,6 @@
  "Saved workflows, triggers & schedules": "Gespeicherte Workflows, Auslöser und Zeitpläne",
  "Free deterministic steps; AI steps priced upfront": "Kostenlose deterministische Schritte; KI-Schritte mit Preis im Voraus",
  "Signed webhooks with delivery logs": "Signierte Webhooks mit Zustellprotokollen",
- "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "Kostenlose lokale Bereinigung in Ihrem Browser — CSV, JSON, XLSX, keine Credits",};
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "Kostenlose lokale Bereinigung in Ihrem Browser — CSV, JSON, XLSX, keine Credits",
+ "Main calendar": "Hauptkalender",
+ "Sample": "Beispiel",};

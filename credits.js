@@ -9096,7 +9096,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r157-20261231'],
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r158-20261231'],
             ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
@@ -9196,7 +9196,7 @@
     }
 
     async function copyButtonWithFeedback(button, text, statusMsg, copiedHtml = '<i class="fas fa-check" aria-hidden="true"></i><span>Copied!</span>') {
-        const originalHtml = button.dataset.origHtml || button.innerHTML;
+        const originalHtml = (button.dataset.origHtml || button.innerHTML).replace(/<span class="px-ripple"[^>]*><\/span>/g, '');
         button.dataset.origHtml = originalHtml;
         await writeClipboardText(text);
         button.innerHTML = copiedHtml;

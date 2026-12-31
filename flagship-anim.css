@@ -46,7 +46,7 @@ circle.jv-flow-pulse,.jv-flow-pulse circle{fill:#A5F3FC;stroke:none;filter:drop-
 .jv-flow-node{fill:#121831;stroke:rgba(139,92,246,.75);stroke-width:1.5;transform-box:fill-box;transform-origin:center;animation:jvNode 3s ease-in-out 1}
 .flagship-hero .hero-title .gradient-text{background:none;color:#A99CFF;-webkit-text-fill-color:#A99CFF}
 .btn-primary{position:relative;overflow:hidden;isolation:isolate;transition:transform .28s var(--e),box-shadow .28s}
-.btn-primary>*{position:relative;z-index:1}
+.btn-primary>*:not(.px-ripple){position:relative;z-index:1}
 .btn-primary::before{content:"";position:absolute;top:0;left:0;width:45%;height:100%;z-index:0;pointer-events:none;
 background:linear-gradient(105deg,transparent,rgba(255,255,255,.38),transparent);
 transform:translate3d(-190%,0,0) skewX(-20deg);transition:none;animation:jvShine 4.6s ease-in-out 1}

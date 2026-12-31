@@ -1867,4 +1867,6 @@
  "Saved workflows, triggers & schedules": "Saved workflows, triggers aur schedules",
  "Free deterministic steps; AI steps priced upfront": "Free deterministic steps; AI steps ki qeemat pehle se wazeh",
  "Signed webhooks with delivery logs": "Signed webhooks delivery logs ke saath",
- "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "Apne browser mein free local cleaning — CSV, JSON, XLSX, koi credits nahi",};
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "Apne browser mein free local cleaning — CSV, JSON, XLSX, koi credits nahi",
+ "Main calendar": "Main calendar",
+ "Sample": "Sample",};

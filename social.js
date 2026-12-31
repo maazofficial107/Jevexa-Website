@@ -620,7 +620,7 @@ import { initSocialStudio } from './social-studio.js';
         window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, 0, {
             id: 'socialCreditReceipt',
             allowZero: true,
-            note: 'Local fallback (basic template)'
+            engineLabel: 'Local fallback (basic template)'
         });
         finishGenerating();
         setStatus(statusMessage, kind);
@@ -721,11 +721,13 @@ import { initSocialStudio } from './social-studio.js';
             const usage = window.JEVEXA_EXTRACT_CREDIT_USAGE?.(result);
             const socialCharged = usage?.used ?? (Number.isFinite(result.charged_credits) ? result.charged_credits : (Number.isFinite(result.credits_used) ? result.credits_used : null));
             const socialRemaining = usage?.remaining ?? result.remaining_credits;
+            const isBasicResult = result.data?.is_local_fallback === true || result.generation_mode === 'local_fallback';
             window.JEVEXA_RENDER_USED_CREDITS_FOOTER?.(previewContainer, socialCharged, {
                 id: 'socialCreditReceipt',
                 remaining: socialRemaining,
                 allowZero: true,
-                tier: usage?.tier || result.tier
+                tier: usage?.tier || result.tier,
+                engineLabel: isBasicResult ? 'Local fallback (basic template)' : undefined
             });
             if (typeof socialRemaining === 'number') {
                 window.JEVEXA_UPDATE_CREDIT_BALANCE?.(socialRemaining);

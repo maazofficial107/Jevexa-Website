@@ -98,10 +98,58 @@
 
     // Lock every generation parameter while a request runs so the brief
     // on screen always matches the request in flight. The Generate
-    // button's box is pinned (flex 0 0 auto + captured height) so it can
-    // never balloon into a tall block when the stretched flex-column
-    // form / grid panel grows during loading.
-    let pinnedGenerateHeight = '';
+    // button's whole box is pinned (flex none + captured width/height as
+    // min AND max) so it can never balloon into a tall purple block.
+    // First-attempt difference: only the first generation inserts the
+    // skeleton into the output panel (a retry keeps the previous result
+    // + a note), which grows the grid row and stretches the flex-column
+    // form; pinning height alone left width/min-height free and, worse,
+    // captured an already-stretched offsetHeight verbatim. So the
+    // captured height is clamped to the design height (48px, mirrored
+    // as height/min/max in styles.css) and the pin is re-applied when
+    // the skeleton is inserted (showContentProcessing). The label never
+    // changes during loading and white-space:nowrap keeps it one line,
+    // so no label change can resize the button either.
+    const GENERATE_BUTTON_MAX_HEIGHT_PX = 48;
+    let pinnedGenerateBox = null;
+    function pinGenerateButton() {
+        if (!pinnedGenerateBox) {
+            const h = generateButton.offsetHeight || 0;
+            const w = generateButton.offsetWidth || 0;
+            pinnedGenerateBox = {
+                height: h > 0 ? Math.min(h, GENERATE_BUTTON_MAX_HEIGHT_PX) : GENERATE_BUTTON_MAX_HEIGHT_PX,
+                width: w > 0 ? w : 0
+            };
+        }
+        const { height, width } = pinnedGenerateBox;
+        generateButton.style.flex = '0 0 auto'; // flex: none
+        generateButton.style.flexGrow = '0';
+        generateButton.style.flexShrink = '0';
+        generateButton.style.boxSizing = 'border-box';
+        generateButton.style.whiteSpace = 'nowrap';
+        generateButton.style.height = `${height}px`;
+        generateButton.style.minHeight = `${height}px`;
+        generateButton.style.maxHeight = `${height}px`;
+        if (width > 0) {
+            generateButton.style.width = `${width}px`;
+            generateButton.style.minWidth = `${width}px`;
+            generateButton.style.maxWidth = `${width}px`;
+        }
+    }
+    function unpinGenerateButton() {
+        pinnedGenerateBox = null;
+        generateButton.style.flex = '';
+        generateButton.style.flexGrow = '';
+        generateButton.style.flexShrink = '';
+        generateButton.style.boxSizing = '';
+        generateButton.style.whiteSpace = '';
+        generateButton.style.height = '';
+        generateButton.style.minHeight = '';
+        generateButton.style.maxHeight = '';
+        generateButton.style.width = '';
+        generateButton.style.minWidth = '';
+        generateButton.style.maxWidth = '';
+    }
     function setGeneratingUI(active) {
         generateButton.disabled = active;
         topicInput.disabled = active;
@@ -111,20 +159,8 @@
         presetsRow?.querySelectorAll('.content-preset-chip').forEach(chip => { chip.disabled = active; });
         form.setAttribute('aria-busy', String(active));
         output.setAttribute('aria-busy', String(active));
-        generateButton.style.flex = '0 0 auto';
-        generateButton.style.flexShrink = '0';
-        if (active) {
-            const h = generateButton.offsetHeight;
-            pinnedGenerateHeight = h > 0 ? `${h}px` : '';
-            if (pinnedGenerateHeight) {
-                generateButton.style.height = pinnedGenerateHeight;
-                generateButton.style.maxHeight = pinnedGenerateHeight;
-            }
-        } else {
-            generateButton.style.height = '';
-            generateButton.style.maxHeight = '';
-            pinnedGenerateHeight = '';
-        }
+        if (active) pinGenerateButton();
+        else unpinGenerateButton();
     }
 
     function capturePreviousOutput() {
@@ -297,6 +333,10 @@
     // it) instead of being replaced by the placeholder.
     function showContentProcessing(previousText = '') {
         if (!output) return;
+        // Re-apply the Generate pin at the exact moment the first-attempt
+        // skeleton grows the panel (idempotent: keeps the dims captured
+        // at submit, never re-captures a stretched box).
+        if (requestInFlight) pinGenerateButton();
         const liveStates = [
             { text: t('Preparing your brief…'), icon: 'fa-pen-nib' },
             { text: t('Generating your content…'), icon: 'fa-wand-magic-sparkles' },
@@ -514,15 +554,19 @@
         const retryContainer = document.createElement('div');
         retryContainer.id = 'contentRetryAction';
         retryContainer.className = 'content-retry-action';
-        retryContainer.style.cssText = 'margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
+        // padding-inline matches the output panel's text inset (16px) so
+        // the prompt is not flush/clipped at the panel's left edge; the
+        // container sits below the <pre>, outside its padding.
+        retryContainer.style.cssText = 'margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:4px 16px;box-sizing:border-box;max-width:100%;';
         const context = document.createElement('span');
         context.className = 'content-retry-context';
-        context.style.cssText = 'font-size:13px;color:var(--text-muted);';
+        context.style.cssText = 'font-size:13px;color:var(--text-muted);min-width:0;overflow-wrap:anywhere;';
         const topicPreview = snapshot.topic.length > 60 ? `${snapshot.topic.slice(0, 60)}…` : snapshot.topic;
         context.textContent = t('Retry generation for “{topic}”?', { topic: topicPreview });
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn btn-secondary retry-btn';
+        button.style.cssText = 'flex:0 0 auto;flex-shrink:0;';
         button.innerHTML = '<i class="fas fa-rotate-right" aria-hidden="true"></i> ';
         button.appendChild(document.createTextNode(t('Retry Generation')));
         button.setAttribute('aria-label', t('Retry generation for “{topic}”', { topic: topicPreview }));
@@ -555,11 +599,21 @@
         describedBy.push('contentTopicError');
         topicInput.setAttribute('aria-describedby', describedBy.join(' '));
     }
+    // Single inline message ONLY. This used to also setStatus() the same
+    // text, duplicating it below the guest-preview bar, and the input
+    // handler cleared only the inline copy so the status copy went
+    // stale after valid text was typed. clearTopicError now also drops
+    // a status line that is exactly this validation message.
+    let lastTopicValidationMessage = '';
     function clearTopicError() {
         topicError.textContent = '';
         topicError.style.display = 'none';
         topicError.hidden = true;
         topicInput.removeAttribute('aria-invalid');
+        if (lastTopicValidationMessage && status.textContent === lastTopicValidationMessage) {
+            setStatus('', 'info');
+        }
+        lastTopicValidationMessage = '';
     }
     function validateTopic() {
         if (topicInput.value.trim()) {
@@ -567,11 +621,12 @@
             return true;
         }
         const message = t('Please enter a topic or brief before generating content.');
+        lastTopicValidationMessage = message;
         topicError.textContent = message;
         topicError.hidden = false;
         topicError.style.display = 'block';
         topicInput.setAttribute('aria-invalid', 'true');
-        setStatus(message, 'error');
+        if (status.textContent === message) setStatus('', 'info');
         topicInput.focus({ preventScroll: true });
         return false;
     }
@@ -657,7 +712,7 @@
                 requestInFlight = false;
                 generateButton.disabled = false;
                 if (window.matchMedia('(pointer:fine)').matches) topicInput.focus({preventScroll:true});
-                setStatus(t('Please enter a topic or brief before generating content.'), 'error');
+                validateTopic(); // single inline message, never duplicated into status
                 return;
             }
             const guestSnapshot = formSnapshot();
@@ -819,7 +874,7 @@
             requestInFlight = false;
             generateButton.disabled = false;
             if (window.matchMedia('(pointer:fine)').matches) topicInput.focus({preventScroll:true});
-            setStatus(t('Please enter a topic or brief before generating content.'), 'error');
+            validateTopic(); // single inline message, never duplicated into status
             return;
         }
 
@@ -1141,11 +1196,101 @@
         });
     }
 
+    // Self-contained accessible confirm. Root cause of the broken
+    // preset flow: the shared window.JEVEXA_CONFIRM (script.js) delegates
+    // to openChatConfirmModal in the lazy-loaded credits.js, which needs
+    // #chatConfirmModal inside the chatbot markup; on the tool page that
+    // modal is unavailable, so it toasted "Confirmation is unavailable
+    // right now. Nothing was changed." and cancelled. Content therefore
+    // renders its own dialog (no shared-file edit): role=alertdialog,
+    // aria-modal, labelled/described, focus trapped between the two
+    // buttons, Escape/backdrop = No, focus returns to the trigger.
+    let contentConfirmOpen = false;
+    function contentConfirm({ title, message, confirmText, danger = false, trigger = null }) {
+        if (contentConfirmOpen) return Promise.resolve(false);
+        contentConfirmOpen = true;
+        return new Promise(resolve => {
+            const returnFocus = trigger || document.activeElement;
+            const overlay = document.createElement('div');
+            overlay.id = 'contentConfirmOverlay';
+            overlay.className = 'content-confirm-overlay';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:rgba(4,6,18,0.66);';
+            const dialog = document.createElement('div');
+            dialog.id = 'contentConfirmDialog';
+            dialog.className = 'content-confirm-dialog';
+            dialog.setAttribute('role', 'alertdialog');
+            dialog.setAttribute('aria-modal', 'true');
+            dialog.setAttribute('aria-labelledby', 'contentConfirmTitle');
+            dialog.setAttribute('aria-describedby', 'contentConfirmMessage');
+            dialog.style.cssText = 'max-width:420px;width:100%;box-sizing:border-box;padding:22px;border-radius:16px;border:1px solid var(--border,rgba(148,163,184,0.35));background:var(--surface,#12162e);color:var(--text,#f1f5f9);box-shadow:0 24px 60px rgba(0,0,0,0.5);';
+            const titleEl = document.createElement('h3');
+            titleEl.id = 'contentConfirmTitle';
+            titleEl.style.cssText = 'margin:0 0 8px;font-size:17px;';
+            titleEl.textContent = title;
+            const messageEl = document.createElement('p');
+            messageEl.id = 'contentConfirmMessage';
+            messageEl.style.cssText = 'margin:0 0 18px;font-size:14px;line-height:1.55;color:var(--text-muted,#a8b0c8);overflow-wrap:anywhere;';
+            messageEl.textContent = message;
+            const actions = document.createElement('div');
+            actions.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;';
+            const cancelButton = document.createElement('button');
+            cancelButton.type = 'button';
+            cancelButton.id = 'contentConfirmCancel';
+            cancelButton.className = 'btn btn-secondary content-confirm-cancel';
+            cancelButton.textContent = t('Cancel');
+            const confirmButton = document.createElement('button');
+            confirmButton.type = 'button';
+            confirmButton.id = 'contentConfirmYes';
+            confirmButton.className = danger ? 'btn content-confirm-yes' : 'btn btn-primary content-confirm-yes';
+            if (danger) confirmButton.style.cssText = 'background:#dc2626;color:#fff;';
+            confirmButton.textContent = confirmText;
+            actions.appendChild(cancelButton);
+            actions.appendChild(confirmButton);
+            dialog.appendChild(titleEl);
+            dialog.appendChild(messageEl);
+            dialog.appendChild(actions);
+            overlay.appendChild(dialog);
+            let settled = false;
+            const settle = value => {
+                if (settled) return;
+                settled = true;
+                contentConfirmOpen = false;
+                overlay.remove();
+                if (returnFocus?.focus) returnFocus.focus({ preventScroll: true });
+                resolve(value);
+            };
+            bindSafe(confirmButton, 'click', () => settle(true));
+            bindSafe(cancelButton, 'click', () => settle(false));
+            bindSafe(overlay, 'click', event => { if (event.target === overlay) settle(false); });
+            bindSafe(overlay, 'keydown', event => {
+                if (event.key === 'Escape' || event.key === 'Esc') {
+                    event.preventDefault();
+                    settle(false);
+                } else if (event.key === 'Tab') {
+                    const first = cancelButton;
+                    const last = confirmButton;
+                    if (event.shiftKey && document.activeElement === first) {
+                        event.preventDefault();
+                        last.focus({ preventScroll: true });
+                    } else if (!event.shiftKey && document.activeElement === last) {
+                        event.preventDefault();
+                        first.focus({ preventScroll: true });
+                    }
+                }
+            });
+            document.body.appendChild(overlay);
+            // Destructive actions start on Cancel; a preset replace
+            // starts on the confirm button the user just asked for.
+            (danger ? cancelButton : confirmButton).focus({ preventScroll: true });
+        });
+    }
+
     // Quick Presets. A preset must never silently overwrite what the
-    // user typed or selected: when the form differs from the last
-    // baseline (initial / preset / history restore), applying a preset
-    // needs explicit confirmation. The preset's Length is applied only
-    // because the preset defines it, and the status line says so.
+    // user typed or selected: when the brief/type/tone differ from the
+    // last baseline (initial / preset / history restore), applying a
+    // preset needs explicit confirmation (dialog above). The user's
+    // Length selection is always preserved: a preset never overwrites
+    // it, so length alone never triggers the confirm either.
     let presetBaseline = null;
     function markFormBaseline() {
         presetBaseline = {
@@ -1156,51 +1301,34 @@
         };
     }
     markFormBaseline();
-    let pendingPresetChip = null;
     if (presetsRow) {
         presetsRow.querySelectorAll('.content-preset-chip').forEach(chip => {
             chip.setAttribute('aria-pressed', 'false');
             bindSafe(chip, 'click', async () => {
-                if (requestInFlight) return;
+                if (requestInFlight || contentConfirmOpen) return;
                 const presetName = chip.textContent.trim();
                 const wouldChange = [];
                 if (chip.dataset.topic && chip.dataset.topic !== topicInput.value) wouldChange.push('topic');
                 if (chip.dataset.type && chip.dataset.type !== typeInput.value) wouldChange.push('type');
                 if (chip.dataset.tone && chip.dataset.tone !== toneInput.value) wouldChange.push('tone');
-                if (chip.dataset.length && chip.dataset.length !== lengthInput.value) wouldChange.push('length');
                 const userModified = Boolean(presetBaseline) && (
                     topicInput.value !== presetBaseline.topic
                     || typeInput.value !== presetBaseline.type
                     || toneInput.value !== presetBaseline.tone
-                    || lengthInput.value !== presetBaseline.length
                 );
-                const lengthNote = wouldChange.includes('length')
-                    ? t(' Length will be set to {length}.', { length: chip.dataset.length })
-                    : '';
                 if (userModified && wouldChange.length) {
-                    const message = t('Replace your current brief and settings with the “{preset}” preset?{lengthNote}', { preset: presetName, lengthNote });
-                    let confirmed = false;
-                    if (typeof window.JEVEXA_CONFIRM === 'function') {
-                        confirmed = await window.JEVEXA_CONFIRM({
-                            title: t('Replace your brief?'),
-                            message,
-                            confirmText: t('Replace with preset'),
-                            danger: false,
-                            iconClass: 'fa-wand-magic-sparkles'
-                        });
-                    } else if (pendingPresetChip === chip) {
-                        confirmed = true;
-                    } else {
-                        pendingPresetChip = chip;
-                        setStatus(t('Your brief is unchanged. Click “{preset}” again to replace it with the preset.{lengthNote}', { preset: presetName, lengthNote }), 'info');
-                        return;
-                    }
+                    const confirmed = await contentConfirm({
+                        title: t('Replace your brief?'),
+                        message: t('Replace your current brief and settings with the “{preset}” preset?{lengthNote}', { preset: presetName, lengthNote: '' }),
+                        confirmText: t('Replace with preset'),
+                        danger: false,
+                        trigger: chip
+                    });
                     if (!confirmed) {
                         setStatus(t('Preset not applied — your brief is unchanged.'), 'info');
                         return;
                     }
                 }
-                pendingPresetChip = null;
                 presetsRow.querySelectorAll('.content-preset-chip').forEach(c => {
                     c.classList.toggle('active', c === chip);
                     c.setAttribute('aria-pressed', String(c === chip));
@@ -1208,15 +1336,12 @@
                 if (chip.dataset.topic) topicInput.value = chip.dataset.topic;
                 if (chip.dataset.type) typeInput.value = chip.dataset.type;
                 if (chip.dataset.tone) toneInput.value = chip.dataset.tone;
-                if (chip.dataset.length) lengthInput.value = chip.dataset.length;
+                // Length preserved: chip.dataset.length is not applied.
                 markFormBaseline();
                 clearTopicError();
                 updateContentCharFeedback();
                 updateLengthHelp();
-                const appliedLengthNote = wouldChange.includes('length')
-                    ? t(' Length set to {length} by the preset.', { length: lengthInput.selectedOptions?.[0]?.textContent?.trim() || chip.dataset.length })
-                    : '';
-                setStatus(t('Loaded preset: “{preset}”.{lengthNote} Ready to generate.', { preset: presetName, lengthNote: appliedLengthNote }), 'info');
+                setStatus(t('Loaded preset: “{preset}”.{lengthNote} Ready to generate.', { preset: presetName, lengthNote: '' }), 'info');
                 window.showToast?.(t('Loaded {preset} preset!', { preset: presetName }));
             });
         });
@@ -1266,7 +1391,7 @@
     }
     // r98: pre-warm the security check while the guest types so the token is
     // ready before Generate is clicked (same shared widget as chat).
-    const prewarmContentTurnstile = () => { try { void window.JEVEXA_PREWARM_TURNSTILE?.(); } catch { /* send path surfaces errors */ } };
+    const prewarmContentTurnstile = () => { try { void window.JEVEXA_PREWARM_TURNSTILE?.('content'); } catch { /* send path surfaces errors */ } };
     bindSafe(topicInput, 'focus', prewarmContentTurnstile);
     bindSafe(topicInput, 'input', () => {
         if (topicInput.value.trim()) clearTopicError();
@@ -1333,15 +1458,15 @@
     }
 
     async function clearContentHistory() {
-        const confirmed = typeof window.JEVEXA_CONFIRM === 'function'
-            ? await window.JEVEXA_CONFIRM({
-                title: t('Clear content history?'),
-                message: t('Clear all saved content generation history?'),
-                confirmText: t('Clear History'),
-                danger: true,
-                iconClass: 'fa-trash-can'
-            })
-            : false;
+        // Same self-contained dialog as presets: the shared confirm is
+        // unavailable on the tool page (see contentConfirm above).
+        const confirmed = await contentConfirm({
+            title: t('Clear content history?'),
+            message: t('Clear all saved content generation history?'),
+            confirmText: t('Clear History'),
+            danger: true,
+            trigger: historyClearBtn
+        });
         if (!confirmed) return;
         try {
             localStorage.removeItem(HISTORY_STORAGE_KEY);

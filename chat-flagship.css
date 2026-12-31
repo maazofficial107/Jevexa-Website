@@ -4726,3 +4726,18 @@ html.is-scrolling .chat-sidebar,
 html.is-scrolling .chat-header,
 html.is-scrolling .chat-composer{
  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* r150: light-theme credits-used contrast >= 4.5:1 (#595959 on white
+   is ~7:1; the dark-theme #8e8e8e was ~3.3:1 on light). */
+#chatbotWindow[data-chat-theme="light"] .chat-used-credits { color: #595959; }
+@media (prefers-color-scheme: light) {
+  #chatbotWindow[data-chat-theme="system"] .chat-used-credits { color: #595959; }
+}
+/* r150: collapsed sidebar shows exactly ONE toggle icon — the expand
+   button; the drawer ("Chats") button and in-sidebar collapse button
+   are hidden while minimized on desktop. */
+@media (min-width: 768px) {
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-sidebar-drawer-btn { display: none !important; }
+  #chatbotWindow[data-sidebar-minimized="true"] .chat-sidebar-collapse-btn { display: none !important; }
+}
+.chat-sidebar-collapse-btn[hidden] { display: none !important; }

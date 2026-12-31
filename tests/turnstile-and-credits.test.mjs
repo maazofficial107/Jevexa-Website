@@ -7,39 +7,10 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import worker from "../worker.js";
-import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
+import { navigateLocal, prepareLocalBrowser, findBrowserExecutable} from "./local-browser.mjs";
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class SimpleCdp {
   constructor(wsUrl) {
@@ -213,7 +184,7 @@ test("Controlled Credit Pricing Audit: Fast (1.0x) vs Smart (2.5x) quote metadat
   }
 });
 
-test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser CDP)", async t => {
+test("Persistent Interaction-Only Turnstile UX & Settlement Credits (Browser CDP)", async t => {
   const browserBin = findBrowserExecutable();
   if (!browserBin) {
     t.skip("No Chromium/Edge executable available for headless verification");
@@ -471,13 +442,26 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         document.getElementById('chatSend').click();
       })()`);
+      // r125 v3 credit surfaces: the footer status is a short transient
+      // line only ("Jevexa Fast   Ready" — no Used/Remaining duplication);
+      // the exact settlement charge renders once under the reply
+      // (.chat-used-credits + data-used-credits/data-remaining-credits
+      // from the settlement record only, never a balance delta).
       await cdp.eval(`new Promise((r, rej) => {
         const deadline = Date.now() + 5000;
         const tick = () => {
           const el = document.getElementById('chatCreditStatus');
           const sendBtn = document.getElementById('chatSend');
-          if (el && el.textContent.includes('Remaining credit: ${150 - i * 0.1}') && sendBtn && !sendBtn.classList.contains('chat-stop-btn')) return r();
-          if (Date.now() > deadline) return rej(new Error('Timeout waiting for reply ${i}: status=' + (el?.textContent || '') + ' events=' + JSON.stringify(window.__tsEvents) + ' active=' + window.JEVEXA_IS_TURNSTILE_ACTIVE?.()));
+          const receipts = [...document.querySelectorAll('.message.bot .msg-content[data-used-credits]')];
+          const last = receipts[receipts.length - 1];
+          if (el && /^Jevexa Fast\\s+Ready$/.test(el.textContent.trim())
+            && receipts.length === ${i}
+            && last?.dataset.usedCredits === '0.1'
+            && last?.dataset.remainingCredits === '${150 - i * 0.1}'
+            && last?.querySelector('.chat-used-credits')?.textContent.trim() === '0.1 credits used'
+            && last?.textContent.includes('Reply ${i}')
+            && sendBtn && !sendBtn.classList.contains('chat-stop-btn')) return r();
+          if (Date.now() > deadline) return rej(new Error('Timeout waiting for reply ${i}: status=' + (el?.textContent || '') + ' receipts=' + receipts.length + ' lastUsed=' + (last?.dataset.usedCredits || '') + ' lastRemaining=' + (last?.dataset.remainingCredits || '') + ' lastText=' + (last?.textContent || '').slice(0, 120) + ' events=' + JSON.stringify(window.__tsEvents) + ' active=' + window.JEVEXA_IS_TURNSTILE_ACTIVE?.()));
           setTimeout(tick, 25);
         };
         tick();
@@ -488,7 +472,12 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
       events: window.__tsEvents,
       dialogOpen: Boolean(document.getElementById('jevexaTurnstileDialog')?.open),
       isStealth: Boolean(document.getElementById('jevexaTurnstileDialog')?.classList.contains('is-turnstile-stealth')),
-      statusText: document.getElementById('chatCreditStatus')?.textContent.trim() || ''
+      statusText: document.getElementById('chatCreditStatus')?.textContent.trim() || '',
+      receipts: [...document.querySelectorAll('.message.bot .msg-content[data-used-credits]')].map(el => ({
+        used: el.dataset.usedCredits,
+        remaining: el.dataset.remainingCredits,
+        label: el.querySelector('.chat-used-credits')?.textContent.trim() || ''
+      }))
     })`);
     assert.equal(afterThree.events.renders, 1, "Persistent widget renders once instead of tearing down on every chat turn");
     assert.equal(afterThree.events.execution, "execute");
@@ -498,7 +487,15 @@ test("Persistent Interaction-Only Turnstile UX & Live Composer Estimate (Browser
     assert.equal(afterThree.events.openedInteractively, 0, "Passive checks never trigger interactive security modal");
     assert.equal(afterThree.dialogOpen, false);
     assert.equal(afterThree.isStealth, true);
-    assert.match(afterThree.statusText, /^Jevexa Fast\s+Used credit:\s*0\.1\s+Remaining credit:\s*149\.7$/);
+    // Footer stays the short Ready line (credits are not duplicated
+    // there); exact settlement figures live once under each reply.
+    assert.match(afterThree.statusText, /^Jevexa Fast\s+Ready$/);
+    assert.doesNotMatch(afterThree.statusText, /Used credit|Remaining credit/);
+    assert.deepEqual(afterThree.receipts, [
+      { used: "0.1", remaining: "149.9", label: "0.1 credits used" },
+      { used: "0.1", remaining: "149.8", label: "0.1 credits used" },
+      { used: "0.1", remaining: "149.7", label: "0.1 credits used" }
+    ]);
     assert.deepEqual(sentTokens, ["fresh-tok-1", "fresh-tok-2", "fresh-tok-3"]);
 
     const delayedToken = await cdp.eval(`(async () => {

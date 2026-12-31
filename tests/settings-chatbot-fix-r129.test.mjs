@@ -31,5 +31,5 @@ test("r129: Data Controls controls localized x7 parity 1865",()=>{
     assert.equal(Object.keys(dict).length,1865,`${code} count`);
     for(const k of keys){assert.ok(k in dict,`${code} ${k}`);assert.notEqual(dict[k],k,`${code} untranslated ${k}`);}
   }
-  assert.match(index,/r155-20261231/);
+  assert.match(index,/r156-20261231/);
 });

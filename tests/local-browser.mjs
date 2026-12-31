@@ -1,6 +1,7 @@
 // Shared helpers for the headless-browser suites. The fixture servers supply
 // the SDK, styles and app scripts on loopback; keep third-party fonts and
 // scripts out of the page-load timing for these tests.
+import fs from "node:fs";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -127,3 +128,64 @@ export async function navigateLocal(cdp, url, ready = "true") {
     await navigateOnce(cdp, url, ready, 12000);
   }
 }
+
+// Single shared browser finder for every headless E2E suite. Resolution
+// order: explicit env (CHROME_PATH / CHROME_BIN / PUPPETEER_EXECUTABLE_PATH),
+// standard install locations, PATH lookup, then Playwright browser caches
+// (chromium / chromium_headless_shell) so a machine whose only browser is
+// the Playwright download still runs the suites instead of skipping them.
+export function findBrowserExecutable() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    process.env.CHROME_BIN,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  ].filter(Boolean);
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
+  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
+    for (const dir of pathDirs) {
+      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
+      if (fs.existsSync(full)) return full;
+    }
+  }
+  const cacheRoots = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    path.join(os.homedir(), ".cache", "ms-playwright"),
+    path.join(os.homedir(), "Library", "Caches", "ms-playwright"),
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "ms-playwright") : null
+  ].filter(Boolean);
+  const relCandidates = [
+    ["chrome-headless-shell-linux64", "chrome-headless-shell"],
+    ["chrome-linux", "chrome"],
+    ["chrome-linux64", "chrome"],
+    ["chrome-mac", "Chromium.app", "Contents", "MacOS", "Chromium"],
+    ["chrome-win", "chrome.exe"]
+  ];
+  for (const cacheRoot of cacheRoots) {
+    let entries = [];
+    try { entries = fs.readdirSync(cacheRoot); } catch { continue; }
+    const browserDirs = entries
+      .filter(e => /^chromium(_headless_shell)?-\d+$/.test(e))
+      .sort((a, b) => Number(b.split("-").pop()) - Number(a.split("-").pop()));
+    for (const dir of browserDirs) {
+      for (const rel of relCandidates) {
+        const full = path.join(cacheRoot, dir, ...rel);
+        if (fs.existsSync(full)) return full;
+      }
+    }
+  }
+  return null;
+}
+export const findChromeBinary = findBrowserExecutable;

@@ -118,12 +118,17 @@ test("model-aware guidance uses complexity, uncertainty and tool selection", () 
 });
 
 test("browser finders: Linux paths, env vars, PATH lookup; CI fails loudly without Chrome", () => {
+  // One shared finder (tests/local-browser.mjs) for every browser suite:
+  // env vars, Linux paths, PATH lookup and Playwright-cache discovery.
+  const shared = read("tests/local-browser.mjs");
+  assert.match(shared, /google-chrome-stable/);
+  assert.match(shared, /CHROME_BIN/);
+  assert.match(shared, /PUPPETEER_EXECUTABLE_PATH/);
+  assert.match(shared, /ms-playwright/);
   for (const rel of ["tests/flagship-polish-and-resilience.test.mjs",
     "tests/chatbot-image-generation.test.mjs", "tests/launcher-e2e.test.mjs"]) {
     const code = read(rel);
-    assert.match(code, /google-chrome-stable/, rel);
-    assert.match(code, /CHROME_BIN/, rel);
-    assert.match(code, /PUPPETEER_EXECUTABLE_PATH/, rel);
+    assert.match(code, /findBrowserExecutable/, rel);
     assert.match(code, /--no-sandbox/, rel);
   }
   const ci = read("docs/ci-workflow.yml");

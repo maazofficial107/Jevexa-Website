@@ -858,7 +858,8 @@
                         let turnstileToken = '';
                         if (cfg.turnstileAuthEnabled === true) {
                             show('Verifying security check…');
-                            const mod = await import('/assets/js/turnstile.min.js?v=r154-20261231');                            turnstileToken = await mod.requestTurnstileToken('auth');
+                            const mod = await import('/assets/js/turnstile.min.js?v=r155-20261231');
+                            turnstileToken = await mod.requestTurnstileToken('auth');
                             show('Creating your secure guest checkout…');
                         }
                         const guestRes = await fetch('/api/billing/guest-checkout', {

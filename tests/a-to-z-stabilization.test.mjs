@@ -7,40 +7,11 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import worker from "../worker.js";
-import { navigateLocal, prepareLocalBrowser } from "./local-browser.mjs";
+import { navigateLocal, prepareLocalBrowser, findBrowserExecutable} from "./local-browser.mjs";
 
 const projectRoot = path.resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 const readAsset = (relPath) => readFile(new URL(`../${relPath}`, import.meta.url), "utf8");
 
-function findBrowserExecutable() {
-  const candidates = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  ].filter(Boolean);
-  for (const p of candidates) {
-    if (fs.existsSync(p)) return p;
-  }
-  // PATH lookup (Linux CI images often expose google-chrome-stable on PATH).
-  const pathDirs = String(process.env.PATH || "").split(process.platform === "win32" ? ";" : ":").filter(Boolean);
-  for (const name of ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "chrome"]) {
-    for (const dir of pathDirs) {
-      const full = dir + (process.platform === "win32" ? "\\" : "/") + name + (process.platform === "win32" ? ".exe" : "");
-      if (fs.existsSync(full)) return full;
-    }
-  }
-  return null;
-}
 
 class SimpleCdp {
   constructor(wsUrl) {
@@ -665,6 +636,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       const cancelled = await window.JEVEXA_REQUEST_TURNSTILE('chat').catch(e => /cancelled/.test(e.message));
       const input = document.getElementById('chatInput');
       input.value = 'Keep this draft';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
       for (let i = 0; i < 100 && window.__checks.length < 4; i++) await new Promise(r => setTimeout(r, 25));
       // Failed bubble + Retry keep the message; composer stays empty so
@@ -686,18 +658,20 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     assert.deepEqual(chatProofs, []);
     await cdp.eval('new Promise(r => setTimeout(r, 400))');
     await cdp.eval(`
-      document.getElementById('chatInput').value = 'Test clean response';
+      const cleanInput = document.getElementById('chatInput');
+      cleanInput.value = 'Test clean response';
+      cleanInput.dispatchEvent(new Event('input', { bubbles: true }));
       document.getElementById('chatSend').click();
     `);
     await cdp.eval(`new Promise((r, rej) => {
       const start = Date.now();
       const check = () => {
-        // Credit usage is now ONLY on bottom status bar, not in per-message bubbles.
-        // Wait for the bot message to finish streaming (no longer streaming class).
+        // Exact settlement charge renders once under the reply as
+        // "N credits used"; the footer status stays transient.
         const bot = document.querySelector('#chatMessages .message.bot:not([data-chat-welcome]):not(.is-streaming)');
-        const statusEl = document.getElementById('chatCreditStatus');
-        if (bot && statusEl && /Used credit/.test(statusEl.textContent)) return r();
-        if (Date.now() - start > 6000) return rej(new Error('Status bar credit timeout'));
+        const usedEl = bot?.querySelector('.chat-used-credits');
+        if (bot && usedEl && /3 credits used/.test(usedEl.textContent)) return r();
+        if (Date.now() - start > 6000) return rej(new Error('Used-credits metadata timeout'));
         setTimeout(check, 40);
       };
       check();
@@ -711,6 +685,8 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       return {
         noBubbleReceipt: !botMsg.querySelector('.chat-credit-receipt'),
         statusText: statusEl?.textContent.trim() || '',
+        usedLabel: botMsg.querySelector('.chat-used-credits')?.textContent.trim() || '',
+        usedLabelCount: botMsg.querySelectorAll('.chat-used-credits').length,
         msgWidth,
         contentWidth,
         copied: window.__COPIED
@@ -721,10 +697,11 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     // 860px column; the actual .msg-content reading column stays <= 845px.
     assert.ok(chatState.msgWidth > 0 && chatState.msgWidth <= 860, `Full chat message row should be <= 860px (got ${chatState.msgWidth})`);
     assert.ok(chatState.contentWidth > 0 && chatState.contentWidth <= 845, `Centered chat reading column should be <= 845px (got ${chatState.contentWidth})`);
-    // Credit usage shown exclusively on bottom status bar
-    assert.match(chatState.statusText, /Jevexa Fast/, "Bottom status bar must show engine label");
-    assert.match(chatState.statusText, /Used credit/, "Bottom status bar must show used credit");
-    assert.match(chatState.statusText, /Remaining credit/, "Bottom status bar must show remaining credit");
+    // Exact settlement charge once under the reply; footer transient only
+    assert.equal(chatState.usedLabel, "3 credits used", "Exact settlement charge must render under the reply");
+    assert.equal(chatState.usedLabelCount, 1, "Used-credits metadata must render exactly once per reply");
+    assert.match(chatState.statusText, /^Jevexa Fast\s+Ready$/, "Bottom status bar stays transient engine Ready");
+    assert.doesNotMatch(chatState.statusText, /Used credit|Remaining credit/);
     assert.equal(chatState.copied, "Clean AI response without footer pollution.");
     assert.doesNotMatch(chatState.copied, /Used credit/);
     assert.deepEqual(chatProofs, ["chat-proof"]);
@@ -796,7 +773,8 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       "document.getElementById('ocrTextInput').value='Invoice INV-99 Total $100'; document.getElementById('ocrExtractBtn').click();",
       "ocrCreditReceipt"
     );
-    assertUsedBeforeRemaining(ocrFooter, 4, 9941, "OCR");
+    assertUsedBeforeRemaining(ocrFooter, 0, 9950, "OCR");
+    assert.match(ocrFooter, /Local extraction — 0 credits/, "Typed-text OCR is local at verified 0 credits (r150)");
 
     const socialFooterText = await runLazyServiceAndAwaitFooter(
       "social",
@@ -811,7 +789,9 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     const analyticsFooter = await runLazyServiceAndAwaitFooter(
       "analytics",
       "Boolean(window.JEVEXA_ANALYTICS)",
-      "document.getElementById('analyticsGenerateBtn').click();",
+      `(async () => { document.getElementById('analyticsGenerateBtn').click();
+         for (let i = 0; i < 100; i++) { const b = document.querySelector('.analytics-confirm-action');
+           if (b) { b.click(); return; } await new Promise(r => setTimeout(r, 25)); } })()`,
       "analyticsCreditReceipt"
     );
     assertUsedBeforeRemaining(analyticsFooter, 3, 9936, "Analytics");
@@ -830,7 +810,8 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       "document.getElementById('dataProcessBtn').click();",
       "dataCreditReceipt"
     );
-    assertUsedBeforeRemaining(dataFooter, 2, 9932, "Data Management");
+    assertUsedBeforeRemaining(dataFooter, 0, 9950, "Data Management");
+    assert.match(dataFooter, /Runs in your browser — free/, "Data processing is local/free at verified 0 credits");
 
     const crmFooter = await runLazyServiceAndAwaitFooter(
       "crm",
@@ -855,7 +836,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     const outreachFooter = await runLazyServiceAndAwaitFooter(
       "outreach",
       "Boolean(window.JEVEXA_OUTREACH)",
-      "document.getElementById('outreachComplianceCheck').checked=true; document.getElementById('outreachValueProp').value='Automated lead scoring and CRM outreach in one studio'; document.getElementById('outreachForm').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));",
+      "document.getElementById('outreachRecipientName').value='Alex Rivera'; document.getElementById('outreachComplianceCheck').checked=true; document.getElementById('outreachValueProp').value='Automated lead scoring and CRM outreach in one studio'; document.getElementById('outreachForm').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));",
       "outreachCreditReceipt"
     );
     assertUsedBeforeRemaining(outreachFooter, 3, 9927, "Outreach");
@@ -897,10 +878,19 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
     // Settings lives outside the studio closure and must use the public launcher.
     await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`);
     const openedSettings = await cdp.eval(`(async () => {
-      document.querySelector('.jevexa-account-toggle').click();
-      document.querySelector('[data-account-action="settings"]').click();
-      document.querySelector('[data-settings-section="personalization"]').click();
-      document.getElementById('openChatbotSettingsModalBtn').click();
+      const waitFor = async (sel) => {
+        const dl = Date.now() + 10000;
+        while (Date.now() < dl) {
+          const el = document.querySelector(sel);
+          if (el) return el;
+          await new Promise(resolve => setTimeout(resolve, 40));
+        }
+        throw new Error('Settings launcher timeout: ' + sel);
+      };
+      (await waitFor('.jevexa-account-toggle')).click();
+      (await waitFor('[data-account-action="settings"]')).click();
+      (await waitFor('[data-settings-section="personalization"]')).click();
+      (await waitFor('#openChatbotSettingsModalBtn')).click();
       const deadline = Date.now() + 10000;
       while (Date.now() < deadline) {
         if (document.querySelector('#chatbotWindow.open #chatCustomizationModal.open[aria-hidden="false"]:not([hidden])')
@@ -925,7 +915,7 @@ test("A-to-Z 3: Headless Browser Full Verification across Desktop & Mobile viewp
       const pending = new Promise(resolve => { release = resolve; });
       let waiting = false;
       window.fetch = (resource, init) => {
-        if (resource === '/api/crm/contacts') { waiting = true; return pending; }
+        if (String(resource).startsWith('/api/crm/contacts')) { waiting = true; return pending; }
         return original(resource, init);
       };
       try {

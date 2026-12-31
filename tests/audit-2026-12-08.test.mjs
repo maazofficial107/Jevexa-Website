@@ -1,4 +1,5 @@
 import { settledUsage, guestGuard, verification } from "./credit-fixtures.mjs";
+import { findBrowserExecutable } from "./local-browser.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -522,17 +523,7 @@ test("Test L: Quick Workspace Launcher renders all 10 cards with visible titles,
     assert.match(indexHtml, new RegExp(`<span class="tool-card-num">${num}</span>[\\s\\S]{0,600}<p class="tool-card-desc">[^<]+</p>`));
   }
 
-  const chromeBin = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium"
-  ].filter(Boolean).find((p) => fs.existsSync(p));
+  const chromeBin = findBrowserExecutable();
 
   if (!chromeBin) {
     t.skip("No headless Chrome/Edge binary found");
@@ -736,17 +727,7 @@ test("Test M: Flagship SVG Neural Prism emblem, hero stage, cursor spotlight, re
   assert.match(premiumJs, /--mouse-y/);
   assert.match(premiumJs, /IntersectionObserver/);
 
-  const chromeBin = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium"
-  ].filter(Boolean).find((p) => fs.existsSync(p));
+  const chromeBin = findBrowserExecutable();
 
   if (!chromeBin) {
     t.skip("No headless Chrome/Edge binary found");
@@ -916,17 +897,7 @@ test("Test N: Floating Support button never overlaps Back-to-Top or Hero telemet
   assert.equal((indexHtml.match(/class="[^"]*tool-card-cta[^"]*locked"/g) || []).length, 4);
   assert.equal((indexHtml.match(/tool-cta-arrow/g) || []).length, 4);
 
-  const chromeBin = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium"
-  ].filter(Boolean).find((p) => fs.existsSync(p));
+  const chromeBin = findBrowserExecutable();
 
   if (!chromeBin) {
     t.skip("No headless Chrome/Edge binary found");
@@ -1169,17 +1140,7 @@ test("Test O: Scroll-to-explore indicator sits cleanly below Unified Credit Wall
   assert.match(premiumCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.scroll-indicator/);
   assert.match(premiumCss, /html\.jevexa-reduce-motion[\s\S]*?\.scroll-indicator/);
 
-  const chromeBin = [
-    process.env.CHROME_PATH,
-    process.env.CHROME_BIN,
-    process.env.PUPPETEER_EXECUTABLE_PATH,
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium"
-  ].filter(Boolean).find((p) => fs.existsSync(p));
+  const chromeBin = findBrowserExecutable();
 
   if (!chromeBin) {
     t.skip("No headless Chrome/Edge binary found");

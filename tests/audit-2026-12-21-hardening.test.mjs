@@ -273,12 +273,30 @@ test("HI-10: scheduled cleanup runs reservation sweep, R2 deletes, and rate-limi
       batch: async () => { d1Batched = true; return []; }
     }
   };
-  await assert.rejects(() => worker.scheduled({}, scheduledEnv), /Polar credit refresh failed/);
+  // r162 D1 quota fix: the D1 prune is hourly-gated (UTC minute 0), so
+  // this tick uses a minute-0 scheduledTime; cleanup isolation from a
+  // Polar failure is unchanged.
+  const onHour = new Date();
+  onHour.setUTCSeconds(0, 0);
+  onHour.setUTCMinutes(0);
+  await assert.rejects(
+    () => worker.scheduled({ scheduledTime: onHour.getTime() }, scheduledEnv),
+    /Polar credit refresh failed/
+  );
   assert.ok(called.some(p => p.endsWith("/jevexa_polar")));
   assert.ok(called.some(p => p.endsWith("/jevexa_credit_sweep_expired")));
   assert.ok(called.some(p => p.endsWith("/jevexa_user_files_pending_deletes")));
   assert.ok(called.some(p => p.endsWith("/jevexa_rate_limits_prune")));
   assert.equal(d1Batched, true);
+  // Off-hour tick: other cleanup still runs, D1 prune is gated out.
+  d1Batched = false;
+  const offHour = new Date(onHour);
+  offHour.setUTCMinutes(37);
+  await assert.rejects(
+    () => worker.scheduled({ scheduledTime: offHour.getTime() }, scheduledEnv),
+    /Polar credit refresh failed/
+  );
+  assert.equal(d1Batched, false, "off-hour tick must not run the D1 prune (r162)");
 });
 
 test("ME-03/F5: guest try claimed before inference and released on provider failure (net zero)", async t => {

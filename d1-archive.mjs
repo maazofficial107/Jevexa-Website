@@ -92,8 +92,11 @@ export function hasD1Binding(env) {
 // telemetry_archive are nulled after ~2 days (privacy retention), which
 // used to make weekly unique-human counts unrecoverable. This summary
 // keeps only aggregate counts per UTC day/event/path — no hashes, no raw
-// IPs, no personal data — refreshed from the archive before hashes are
-// purged and on every telemetry write. The '__all__' row (path '') holds
+// IPs, no personal data — refreshed from the archive by the hourly cron
+// maintenance (pruneD1Archive), always before hashes are purged. It is
+// deliberately NOT refreshed on every telemetry write: that per-batch
+// refresh rescanned recent archive days and burned D1 read quota (r162).
+// The '__all__' row (path '') holds
 // the day's total unique sessions across all events. unique_sessions is
 // NULL for days whose hashes were already purged before this table
 // existed (unknown, never reported as a fake 0). Rows follow the same
@@ -163,9 +166,9 @@ export async function refreshTelemetryDailySummary(db, { sinceDay = null, untilD
     return { ok: true, sinceDay: safeSince };
   } catch (err) {
     // quiet: a summary-refresh failure must never cooldown-block the
-    // primary telemetry write path that just succeeded.
+    // hourly maintenance / privacy purge that follows it.
     if (quiet) {
-      try { console.warn("[d1-archive] telemetry summary refresh failed (write path unaffected)"); } catch { /* ignore */ }
+      try { console.warn("[d1-archive] telemetry summary refresh failed (purge unaffected)"); } catch { /* ignore */ }
       return { ok: false, reason: "summary_refresh_failed" };
     }
     return { ok: false, reason: recordFailure(err, "refreshTelemetryDailySummary") };
@@ -355,15 +358,15 @@ export async function writeTelemetryBatch(db, rows) {
       r.created_at
     ));
     await db.batch(batch);
-    // Keep the durable daily aggregate current so today's unique-human
-    // count survives the ~2-day session-hash purge. Best-effort: a
-    // summary failure never fails the telemetry write itself, and the
-    // scheduled prune refreshes again before nulling hashes.
-    const minDay = rows.reduce((min, r) => (r.day_utc < min ? r.day_utc : min), rows[0].day_utc);
-    const maxDay = rows.reduce((max, r) => (r.day_utc > max ? r.day_utc : max), rows[0].day_utc);
-    const untilDay = new Date(Date.parse(`${maxDay}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const summary = await refreshTelemetryDailySummary(db, { sinceDay: minDay, untilDay, quiet: true });
-    return { ok: true, written: rows.length, summaryRefreshed: summary.ok };
+    // r162 D1 quota fix: no per-batch daily-summary refresh here. That
+    // refresh rescanned recent telemetry_archive days on every write
+    // batch and was a major D1 rows_read drain. The durable daily
+    // aggregate is refreshed hourly by the cron maintenance
+    // (pruneD1Archive), always before session hashes are nulled, so
+    // unique-human counts still survive the ~2-day hash purge; today's
+    // summary row can lag the archive by up to an hour. summaryRefreshed
+    // stays in the return shape (honestly false) for caller compatibility.
+    return { ok: true, written: rows.length, summaryRefreshed: false };
   } catch (err) {
     const reason = recordFailure(err, "writeTelemetryBatch");
     return { ok: false, written: 0, reason };
@@ -490,18 +493,24 @@ export async function pruneD1Archive(db, { keepDays = D1_DEFAULT_KEEP_DAYS } = {
   // yesterday, so a day-D hash is gone by D+2). Aggregate counts in the
   // retained rows are unaffected.
   const sessionHashCutoffDay = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  // Refresh the durable daily aggregate for the window about to lose its
-  // session hashes BEFORE nulling them. Cron runs every minute, so this
-  // refresh is windowed (14 days before the hash cutoff) and runs once
-  // per cutoff day per isolate; the upsert guard skips unchanged rows.
-  // It is a separate best-effort batch: a summary failure is logged but
-  // must never block the privacy purge below.
+  // Refresh the durable daily aggregate BEFORE nulling any session
+  // hashes, covering only the days that can still change: from two days
+  // before the hash cutoff (the day about to lose its hashes, plus a
+  // safety margin) through today (untilDay is exclusive, so tomorrow).
+  // Older days are already final in the summary and the MAX-guarded
+  // upsert keeps counts monotonic, so rescanning them only burned D1
+  // read quota (r162: the old 14-day window ran far too often). The
+  // worker cron gates this maintenance to hourly — that gate is the
+  // real bound; the once-per-cutoff-day isolate check below only avoids
+  // repeat refreshes inside one isolate. Separate best-effort batch: a
+  // summary failure is logged but must never block the privacy purge.
   if (lastPruneSummaryCutoffDay !== sessionHashCutoffDay) {
-    const refreshSince = new Date(Date.parse(`${sessionHashCutoffDay}T00:00:00Z`) - 14 * 24 * 60 * 60 * 1000)
-      .toISOString().slice(0, 10);
+    const cutoffMs = Date.parse(`${sessionHashCutoffDay}T00:00:00Z`);
+    const refreshSince = new Date(cutoffMs - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const refreshUntil = new Date(cutoffMs + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const refreshed = await refreshTelemetryDailySummary(db, {
-      sinceDay: refreshSince > cutoffDay ? refreshSince : cutoffDay,
-      untilDay: sessionHashCutoffDay,
+      sinceDay: refreshSince,
+      untilDay: refreshUntil,
       quiet: true
     });
     if (refreshed.ok) lastPruneSummaryCutoffDay = sessionHashCutoffDay;

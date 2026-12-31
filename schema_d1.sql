@@ -59,6 +59,15 @@ CREATE INDEX IF NOT EXISTS idx_telemetry_archive_path_day
 CREATE INDEX IF NOT EXISTS idx_telemetry_archive_created
   ON telemetry_archive (created_at DESC);
 
+-- Partial index for the session-hash purge (r162 D1 quota fix): the hourly
+-- prune nulls hashes with `WHERE session_hash IS NOT NULL AND day_utc < ?`.
+-- Without this index that UPDATE scanned every already-nulled row on each
+-- run (millions of wasted D1 rows_read/day); the partial index only holds
+-- rows that still carry a hash, so the purge touches just those.
+CREATE INDEX IF NOT EXISTS idx_telemetry_archive_hash_purge
+  ON telemetry_archive (day_utc)
+  WHERE session_hash IS NOT NULL;
+
 -- Durable daily aggregate (r143): aggregate counts only, no hashes/IPs/PII.
 -- Written idempotently in code (d1-archive.mjs) before session hashes are
 -- purged; '__all__' row holds the day's total unique sessions.

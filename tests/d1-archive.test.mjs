@@ -12,6 +12,7 @@ import {
   logActivityToD1,
   logTelemetryToD1,
   flushArchiveQueues,
+  writeTelemetryBatch,
   pruneD1Archive,
   refreshTelemetryDailySummary,
   queryD1TelemetrySummary
@@ -128,6 +129,9 @@ test("schema_d1.sql defines idempotent activity_logs and telemetry_archive table
   assert.match(sql, /CREATE INDEX IF NOT EXISTS idx_activity_logs_user_created/i);
   assert.match(sql, /CREATE INDEX IF NOT EXISTS idx_telemetry_archive_day_event/i);
   assert.match(sql, /CREATE INDEX IF NOT EXISTS idx_telemetry_archive_path_day/i);
+  // r162 D1 quota fix: partial index so the hash purge only touches rows
+  // that still carry a session hash.
+  assert.match(sql, /CREATE INDEX IF NOT EXISTS idx_telemetry_archive_hash_purge\s+ON telemetry_archive \(day_utc\)\s+WHERE session_hash IS NOT NULL/i);
   const tableBlocks = [...sql.matchAll(/CREATE TABLE IF NOT EXISTS[\s\S]*?\);/gi)].map(m => m[0]).join("\n");
   assert.doesNotMatch(tableBlocks, /\b(email|password|raw_ip|api_key|file_bytes|age|gender|ethnicity)\b/i);
 });
@@ -177,8 +181,10 @@ test("D1 archive sanitizes sensitive metadata, samples accurately, batches write
   for (let i = 0; i < D1_BATCH_SIZE - 1; i++) {
     await logTelemetryToD1(env, { event: "route_impression", path: "/" }, { rng: () => 0.01 });
   }
-  // 1 telemetry batch + 1 r143 daily-summary refresh batch
-  assert.equal(db.batchCalls.length, 2, "Queue should flush automatically at D1_BATCH_SIZE");
+  // Exactly 1 telemetry batch. r162 removed the per-batch r143
+  // daily-summary refresh (it rescanned archive days on every write and
+  // drained D1 read quota); the summary now refreshes hourly in cron.
+  assert.equal(db.batchCalls.length, 1, "Queue should flush automatically at D1_BATCH_SIZE");
   assert.equal(db.telemetryRows.length, D1_BATCH_SIZE);
 
   // 4. Buffer stays bounded when never flushed
@@ -343,7 +349,19 @@ test("worker.scheduled flushes buffered D1 writes and prunes expired archive row
       source: "test"
     }, { flushImmediately: false });
 
-    await worker.scheduled({}, env);
+    // r162 hourly gate: a non-zero-minute cron tick flushes buffered
+    // writes but must NOT prune (the every-minute prune drained D1
+    // read quota). The minute-0 tick prunes as before.
+    const offHour = new Date();
+    offHour.setUTCSeconds(0, 0);
+    offHour.setUTCMinutes(37);
+    await worker.scheduled({ scheduledTime: offHour.getTime() }, env);
+    assert.equal(db.activityRows.length, 2, "off-hour tick still flushes buffered writes");
+    assert.equal(db.deleteCalls.length, 0, "off-hour tick must not prune");
+
+    const onHour = new Date(offHour);
+    onHour.setUTCMinutes(0);
+    await worker.scheduled({ scheduledTime: onHour.getTime() }, env);
     assert.ok(db.deleteCalls.some(d => d.table === "activity_logs"));
     assert.ok(db.deleteCalls.some(d => d.table === "telemetry_archive"));
     assert.equal(db.activityRows.length, 1);
@@ -435,15 +453,75 @@ test("r143 daily summary: unique humans survive session-hash purge (real SQLite)
   assert.ok(oldSummary, "dailySummary carries the purged day");
   assert.equal(oldSummary.uniqueSessions, 2);
 
-  // Live write path increments today's summary; same session dedupes.
+  // Live writes land in the archive immediately; today's summary row is
+  // refreshed by the hourly cron maintenance (r162 removed the per-batch
+  // refresh that drained D1 read quota), same session dedupes.
   resetD1ArchiveStateForTests();
   const today = day(0);
   await logTelemetryToD1({ DB: db }, { event: "page_view", path: "/", session_hash: "c".repeat(32) }, { flushImmediately: true });
   await logTelemetryToD1({ DB: db }, { event: "page_view", path: "/pricing", session_hash: "c".repeat(32) }, { flushImmediately: true });
+  const beforeMaintenance = sqlite.prepare(
+    "SELECT hits FROM telemetry_daily_summary WHERE day_utc = ? AND event_type = '__all__'"
+  ).get(today);
+  assert.equal(beforeMaintenance, undefined, "write path must not refresh the daily summary (r162)");
+  const maintenance = await pruneD1Archive(db, { keepDays: 90 });
+  assert.equal(maintenance.ok, true);
   const todayAll = sqlite.prepare(
     "SELECT hits, unique_sessions FROM telemetry_daily_summary WHERE day_utc = ? AND event_type = '__all__'"
   ).get(today);
   assert.equal(todayAll.hits, 2);
   assert.equal(todayAll.unique_sessions, 1);
+  resetD1ArchiveStateForTests();
+});
+
+test("r162 D1 quota: write batch issues no summary statements; prune refresh window is narrow and precedes hash nulling", async () => {
+  resetD1ArchiveStateForTests();
+  const statements = [];
+  const db = {
+    prepare: sql => ({ bind: (...args) => ({ sql, args }) }),
+    batch: async stmts => { statements.push(...stmts); return stmts.map(() => ({ success: true })); }
+  };
+
+  // 1. writeTelemetryBatch: archive INSERTs only, zero summary SQL.
+  const write = await writeTelemetryBatch(db, [
+    buildTelemetryRow({ event: "page_view", path: "/", session_hash: "d".repeat(32) })
+  ]);
+  assert.equal(write.ok, true);
+  assert.equal(write.written, 1);
+  assert.equal(write.summaryRefreshed, false, "summary refresh moved to hourly cron (r162)");
+  assert.ok(statements.length > 0);
+  assert.ok(
+    statements.every(s => !s.sql.includes("telemetry_daily_summary")),
+    "write batch must not touch telemetry_daily_summary"
+  );
+
+  // 2. pruneD1Archive: one narrow refresh (hash-cutoff-2d .. tomorrow,
+  // exclusive) issued BEFORE the hash-nulling UPDATE.
+  statements.length = 0;
+  const res = await pruneD1Archive(db, { keepDays: 90 });
+  assert.equal(res.ok, true);
+  const cutoffMs = Date.parse(`${res.sessionHashCutoffDay}T00:00:00Z`);
+  const expectedSince = new Date(cutoffMs - 2 * 86400000).toISOString().slice(0, 10);
+  const expectedUntil = new Date(cutoffMs + 2 * 86400000).toISOString().slice(0, 10);
+  const summaryInserts = statements.filter(s => s.sql.includes("INSERT INTO telemetry_daily_summary"));
+  assert.equal(summaryInserts.length, 2, "detail + '__all__' summary refresh statements");
+  for (const s of summaryInserts) {
+    assert.equal(s.args[1], expectedSince, "refresh sinceDay = hash cutoff minus 2 days");
+    assert.equal(s.args[2], expectedUntil, "refresh untilDay = tomorrow (exclusive)");
+  }
+  const lastSummaryIdx = statements.map(s => s.sql).lastIndexOf(summaryInserts[1].sql);
+  const nullIdx = statements.findIndex(s => s.sql.includes("UPDATE telemetry_archive SET session_hash = NULL"));
+  assert.ok(nullIdx > lastSummaryIdx, "summary refresh must run before hashes are nulled");
+
+  // 3. Worker cron source: prune gated to UTC minute 0, flush ungated.
+  const workerSrc = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+  const maintenance = workerSrc.slice(workerSrc.indexOf('"d1_archive_maintenance"'));
+  const flushIdx = maintenance.indexOf("flushArchiveQueues(env.DB");
+  const gateIdx = maintenance.indexOf("getUTCMinutes() === 0");
+  const pruneIdx = maintenance.indexOf("pruneD1Archive(env.DB");
+  assert.ok(flushIdx >= 0 && gateIdx > flushIdx && pruneIdx > gateIdx,
+    "flush every minute, prune only behind the hourly gate");
+  assert.match(maintenance.slice(0, pruneIdx), /reason: "hourly_gate"/,
+    "gated-out prune is logged honestly as skipped, never as ok");
   resetD1ArchiveStateForTests();
 });

@@ -20906,13 +20906,29 @@ export default {
 
     if (hasD1Binding(env)) {
       await runTask("d1_archive_maintenance", async () => {
+        // Buffered archive writes flush every minute (cheap, bounded).
         await flushArchiveQueues(env.DB, { force: true });
-        // Archive rows: 90 days (policy). Session hashes inside
-        // telemetry_archive are nulled after 2 days by pruneD1Archive
-        // (S-14 r120) so the hash retention matches the policy too.
+        // r162 D1 quota fix: the prune (90-day row retention + session
+        // hashes nulled after 2 days, S-14 r120) runs HOURLY, not every
+        // minute. The every-minute prune rescanned already-nulled rows
+        // and refreshed the daily summary constantly, draining ~92% of
+        // the D1 daily read quota. An hourly gate delays the hash purge
+        // by at most 1h, so a day-D hash is still gone by D+2 and the
+        // 2-day privacy policy holds.
+        const d1ScheduledMs = Number(_controller?.scheduledTime);
+        const pruneDue = Number.isFinite(d1ScheduledMs)
+          && new Date(d1ScheduledMs).getUTCMinutes() === 0;
+        if (!pruneDue) {
+          console.log(JSON.stringify({
+            type: "d1_archive_prune", ok: null, skipped: true,
+            cutoffDay: null, sessionHashCutoffDay: null,
+            reason: "hourly_gate"
+          }));
+          return;
+        }
         const prune = await pruneD1Archive(env.DB, { keepDays: 90 });
         console.log(JSON.stringify({
-          type: "d1_archive_prune", ok: prune.ok,
+          type: "d1_archive_prune", ok: prune.ok, skipped: false,
           cutoffDay: prune.cutoffDay || null,
           sessionHashCutoffDay: prune.sessionHashCutoffDay || null,
           reason: prune.reason || null

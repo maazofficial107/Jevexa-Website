@@ -9096,8 +9096,7 @@
         if (window.turnstile?.render || turnstilePreloadLinksAdded) return;
         turnstilePreloadLinksAdded = true;
         for (const [rel, href] of [
-            ['modulepreload', '/assets/js/turnstile.min.js?v=r152-20261231'],
-            ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
+            ['modulepreload', '/assets/js/turnstile.min.js?v=r153-20261231'],            ['preload', 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit']
         ]) {
             const link = document.createElement('link');
             link.rel = rel;

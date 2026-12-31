@@ -41,7 +41,7 @@ test("r127: settings tabs/labels localized, sidebar immediate", () => {
     const sandbox = { window: {} };
     vm.runInNewContext(read(file), sandbox);
     const dict = sandbox.window.JEVEXA_I18N_LOCALES[code];
-    assert.equal(Object.keys(dict).length, 1722, `${code} count`);
+    assert.equal(Object.keys(dict).length, 1865, `${code} count`);
     for (const key of tabKeys) {
       assert.ok(key in dict, `${code} missing ${key}`);
       // Spanish "General" is genuinely identical; all else translated.

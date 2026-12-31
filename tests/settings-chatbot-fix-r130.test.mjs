@@ -16,21 +16,25 @@ test("r130: Roman Urdu privacy fully localized",()=>{
   assert.equal(dicts.roman_urdu["Privacy & Data Controls"],"Razdaari aur Data Controls");
   assert.equal(dicts.roman_urdu["Privacy Policy"],"Razdaari Policy");
 });
-test("r130: username hint truth + legal notice x7 parity 1722",()=>{
+test("r130: username hint truth + legal notice x7 parity 1865",()=>{
   const hint="Display label shown on your profile. Usernames are unique — if yours is taken, you will be asked to choose another.";
   const notice="Legal pages (Terms, Privacy Policy, AI Disclaimer) are currently available in English only. The English version is the official version.";
   assert.ok(script.includes(hint)); assert.ok(script.includes(notice));
   assert.doesNotMatch(script,/Usernames are not unique yet/);
   for(const [code,d] of Object.entries(dicts)){
-    assert.equal(Object.keys(d).length,1722,`${code} count`);
+    assert.equal(Object.keys(d).length,1865,`${code} count`);
     assert.ok(d[hint] && d[hint]!==hint,`${code} hint`);
     assert.ok(d[notice] && d[notice]!==notice,`${code} notice`);
   }
 });
-test("r130: migration docs truth 44 numbered, #1-#44 applied, guest claim prepared not applied",()=>{
-  assert.match(mig,/\*\*44 numbered migrations\*\*/);
-  assert.match(mig,/#1–#44 are all\napplied/);
-  assert.match(mig,/prepared, NOT applied, pending renumber/);
-  assert.match(mig,/PREPARED, NOT applied — pending renumber past #44/);
+test("r130: migration docs truth 46 numbered, #1-#44 applied, #45/#46 prepared not applied",()=>{
+  assert.match(mig,/\*\*46 numbered migrations\*\*/);
+  assert.match(mig,/#1–#44 are all\s+applied/);
+  assert.match(mig,/20261231000300_crm_email_flagship/);
+  assert.match(mig,/20261231000400_workflow_persistence/);
+  assert.match(mig,/#45 guest device\+IP claim\s+and #46 team invites prepared, NOT applied/);
+  assert.match(mig,/renumbered\s+to #45/);
+  assert.match(mig,/#46[\s\S]{0,160}20261231000600/);
+  assert.match(mig,/#46 team invites prepared, NOT applied[\s\S]{0,160}verified backup/);
   assert.doesNotMatch(mig,/was never applied/);
 });

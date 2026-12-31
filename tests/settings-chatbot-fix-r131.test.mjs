@@ -55,4 +55,5 @@ test("r131: memories empty strip contrast both themes + system",()=>{
   assert.ok(ratio("#1a1a1a","#f7f7f7")>=4.5);
   // old broken pair really was failing (regression guard documentation)
   assert.ok(ratio("#4d4d4d","#2a2a2a")<4.5);
-  assert.match(index,/r154-20261231/);});
+  assert.match(index,/r155-20261231/);
+});

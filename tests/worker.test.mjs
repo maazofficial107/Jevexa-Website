@@ -680,7 +680,7 @@ test("r147: no invisible preloader; first paint is layout-final", async () => {
   const styles = await readFile(new URL("../styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(styles, /#preloader\s*\{/);
   // Render-blocking bundle + async icons, no async-bundle flash.
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r154-20261231">/);
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/bundle\.min\.css\?v=r155-20261231">/);
   assert.doesNotMatch(html, /bundle\.min\.css[^>]*media="print"/);
 });
 
@@ -7244,8 +7244,8 @@ test("Ultra Max Layout, Workspace Stability, Scrollbars & Interactive Controls",
   // 4. Team Management Interactive Controls (Role select, Status toggle, Audit logging)
   assert.match(teamJs, /class="[^"]*team-role-select[^"]*"/);
   assert.match(teamJs, /class="[^"]*team-status-toggle[^"]*"/);
-  assert.match(teamJs, /action:\s*['"]Role Changed['"]/);
-  assert.match(teamJs, /action:\s*['"]Status Changed['"]/);
+  assert.match(teamJs, /addLocalAudit\('Role Changed'/);
+  assert.match(teamJs, /addLocalAudit\('Status Changed'/);
 
   // 5. Workflow Automation Step Controls (Reorder up/down, configure step, delete step)
   assert.match(workflowsJs, /class="[^"]*workflow-move-up-btn[^"]*"/);
@@ -7416,8 +7416,10 @@ test("Service 06 Dedicated: User & Admin Management member provisioning, role se
   assert.match(teamJs, /team-status-toggle/);
   assert.match(teamJs, /renderAuditLogs/);
 
-  // Directory labels describe the account boundary accurately.
-  assert.match(html, /Admin, Member and Viewer are labels/);
+  // Role copy describes the account boundary accurately (r151: roles are
+  // server-enforced, invite is a copy-link, never an email).
+  assert.match(html, /Admin, Member and Viewer roles are enforced by the server/);
+  assert.match(html, /secure invite link to share yourself; no invite email is sent/);
   assert.match(html, /Each colleague keeps a separate account and private data/);
 
   // Seat enforcement in worker
@@ -8108,7 +8110,7 @@ test("OCR, Social and Analytics use input estimates and never cap measured settl
     }
     if (url.hostname === "openrouter.ai") {
       return Response.json({
-        choices: [{ message: { content: '{"vendor":"Lahore Mills","total":4800,"post_body":"Launch fast.","executive_summary":"Summary"}' } }],
+        choices: [{ message: { content: '{"vendor":"Lahore Mills","total":4800,"post_body":"Launch fast.","executive_summary":"Revenue is healthy with a strong margin this period.","top_strengths":["Strong margin"],"top_risks":["Churn watch"],"strategic_actions":["Keep acquiring"]}' } }],
         usage: { total_tokens: 2400 }
       });
     }

@@ -1698,5 +1698,9 @@
  "Pasted text exceeded 1,000 characters — {dropped} character(s) were trimmed. Review your brief before generating.": "چسپاں کردہ متن 1,000 حروف سے زیادہ تھا — {dropped} حرف تراش دیے گئے۔ جنریٹ کرنے سے پہلے اپنا بریف دیکھیں۔",
  "Restore history item: {topic}": "تاریخ کا آئٹم بحال کریں: {topic}",
  "Delete history item: {topic}": "تاریخ کا آئٹم حذف کریں: {topic}",
- "Restored generation “{topic}…” from history.": "تاریخ سے جنریشن “{topic}…” بحال کر دی گئی۔"
-};
+ "Restored generation “{topic}…” from history.": "تاریخ سے جنریشن “{topic}…” بحال کر دی گئی۔",
+ "Build real multi-step routines — free deterministic steps, optional AI steps with upfront credit estimates, signed webhooks and scheduling.": "اصل ملٹی اسٹیپ روٹینز بنائیں — مفت ڈیٹرمینسٹک اسٹیپس، اختیاری AI اسٹیپس پیشگی کریڈٹ تخمینوں کے ساتھ، دستخط شدہ ویب ہکس اور شیڈولنگ۔",
+ "Saved workflows, triggers & schedules": "محفوظ ورک فلوز، ٹرگرز اور شیڈولز",
+ "Free deterministic steps; AI steps priced upfront": "مفت ڈیٹرمینسٹک اسٹیپس؛ AI اسٹیپس کی قیمت پیشگی واضح",
+ "Signed webhooks with delivery logs": "ڈیلیوری لاگز کے ساتھ دستخط شدہ ویب ہکس",
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "آپ کے براؤزر میں مفت مقامی صفائی — CSV، JSON، XLSX، کوئی کریڈٹس نہیں",};

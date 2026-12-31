@@ -1694,5 +1694,9 @@
  "Pasted text exceeded 1,000 characters — {dropped} character(s) were trimmed. Review your brief before generating.": "El texto pegado superó los 1,000 caracteres: se recortaron {dropped} carácter(es). Revisa tu brief antes de generar.",
  "Restore history item: {topic}": "Restaurar elemento del historial: {topic}",
  "Delete history item: {topic}": "Eliminar elemento del historial: {topic}",
- "Restored generation “{topic}…” from history.": "Generación “{topic}…” restaurada del historial."
-};
+ "Restored generation “{topic}…” from history.": "Generación “{topic}…” restaurada del historial.",
+ "Build real multi-step routines — free deterministic steps, optional AI steps with upfront credit estimates, signed webhooks and scheduling.": "Crea rutinas reales de varios pasos: pasos deterministas gratuitos, pasos de IA opcionales con estimaciones de créditos por adelantado, webhooks firmados y programación.",
+ "Saved workflows, triggers & schedules": "Flujos de trabajo guardados, activadores y programaciones",
+ "Free deterministic steps; AI steps priced upfront": "Pasos deterministas gratuitos; pasos de IA con precio por adelantado",
+ "Signed webhooks with delivery logs": "Webhooks firmados con registros de entrega",
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "Limpieza local gratuita en tu navegador: CSV, JSON, XLSX, sin créditos",};

@@ -1694,5 +1694,9 @@
  "Pasted text exceeded 1,000 characters — {dropped} character(s) were trimmed. Review your brief before generating.": "Paste kiya gaya text 1,000 characters se zyada tha — {dropped} character(s) trim kar diye gaye. Generate karne se pehle apna brief check karen.",
  "Restore history item: {topic}": "History item bahal karen: {topic}",
  "Delete history item: {topic}": "History item delete karen: {topic}",
- "Restored generation “{topic}…” from history.": "History se generation “{topic}…” bahal kar di gayi."
-};
+ "Restored generation “{topic}…” from history.": "History se generation “{topic}…” bahal kar di gayi.",
+ "Build real multi-step routines — free deterministic steps, optional AI steps with upfront credit estimates, signed webhooks and scheduling.": "Asal multi-step routines banayein — free deterministic steps, optional AI steps pehle se wazeh credit estimates ke saath, signed webhooks aur scheduling.",
+ "Saved workflows, triggers & schedules": "Saved workflows, triggers aur schedules",
+ "Free deterministic steps; AI steps priced upfront": "Free deterministic steps; AI steps ki qeemat pehle se wazeh",
+ "Signed webhooks with delivery logs": "Signed webhooks delivery logs ke saath",
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "Apne browser mein free local cleaning — CSV, JSON, XLSX, koi credits nahi",};

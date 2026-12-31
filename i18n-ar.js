@@ -1694,5 +1694,9 @@
  "Pasted text exceeded 1,000 characters — {dropped} character(s) were trimmed. Review your brief before generating.": "تجاوز النص الملصق 1,000 حرف — تم قص {dropped} حرف. راجع موجزك قبل التوليد.",
  "Restore history item: {topic}": "استعادة عنصر السجل: {topic}",
  "Delete history item: {topic}": "حذف عنصر السجل: {topic}",
- "Restored generation “{topic}…” from history.": "تمت استعادة التوليد “{topic}…” من السجل."
-};
+ "Restored generation “{topic}…” from history.": "تمت استعادة التوليد “{topic}…” من السجل.",
+ "Build real multi-step routines — free deterministic steps, optional AI steps with upfront credit estimates, signed webhooks and scheduling.": "أنشئ إجراءات حقيقية متعددة الخطوات — خطوات حتمية مجانية، وخطوات ذكاء اصطناعي اختيارية مع تقديرات ائتمان مسبقة، وخطافات ويب موقعة وجدولة.",
+ "Saved workflows, triggers & schedules": "سير عمل محفوظ ومحفزات وجداول",
+ "Free deterministic steps; AI steps priced upfront": "خطوات حتمية مجانية؛ خطوات الذكاء الاصطناعي مسعرة مسبقًا",
+ "Signed webhooks with delivery logs": "خطافات ويب موقعة مع سجلات التسليم",
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "تنظيف محلي مجاني في متصفحك — CSV وJSON وXLSX، بدون أرصدة",};

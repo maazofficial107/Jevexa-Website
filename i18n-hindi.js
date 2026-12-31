@@ -1694,5 +1694,9 @@
  "Pasted text exceeded 1,000 characters — {dropped} character(s) were trimmed. Review your brief before generating.": "पेस्ट किया गया टेक्स्ट 1,000 अक्षरों से अधिक था — {dropped} अक्षर काट दिए गए। जनरेट करने से पहले अपना ब्रीफ जांचें।",
  "Restore history item: {topic}": "हिस्ट्री आइटम पुनर्स्थापित करें: {topic}",
  "Delete history item: {topic}": "हिस्ट्री आइटम हटाएं: {topic}",
- "Restored generation “{topic}…” from history.": "हिस्ट्री से जनरेशन “{topic}…” पुनर्स्थापित किया गया।"
-};
+ "Restored generation “{topic}…” from history.": "हिस्ट्री से जनरेशन “{topic}…” पुनर्स्थापित किया गया।",
+ "Build real multi-step routines — free deterministic steps, optional AI steps with upfront credit estimates, signed webhooks and scheduling.": "वास्तविक मल्टी-स्टेप रूटीन बनाएं — मुफ़्त डिटरमिनिस्टिक स्टेप्स, वैकल्पिक AI स्टेप्स अग्रिम क्रेडिट अनुमानों के साथ, हस्ताक्षरित वेबहुक और शेड्यूलिंग।",
+ "Saved workflows, triggers & schedules": "सहेजे गए वर्कफ़्लो, ट्रिगर और शेड्यूल",
+ "Free deterministic steps; AI steps priced upfront": "मुफ़्त डिटरमिनिस्टिक स्टेप्स; AI स्टेप्स की कीमत पहले से स्पष्ट",
+ "Signed webhooks with delivery logs": "डिलीवरी लॉग के साथ हस्ताक्षरित वेबहुक",
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "आपके ब्राउज़र में मुफ़्त स्थानीय सफ़ाई — CSV, JSON, XLSX, कोई क्रेडिट नहीं",};

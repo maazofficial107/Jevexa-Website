@@ -1694,5 +1694,9 @@
  "Pasted text exceeded 1,000 characters — {dropped} character(s) were trimmed. Review your brief before generating.": "Der eingefügte Text überschritt 1,000 Zeichen — {dropped} Zeichen wurden gekürzt. Prüfen Sie Ihr Briefing vor dem Generieren.",
  "Restore history item: {topic}": "Verlaufselement wiederherstellen: {topic}",
  "Delete history item: {topic}": "Verlaufselement löschen: {topic}",
- "Restored generation “{topic}…” from history.": "Generierung „{topic}…“ aus dem Verlauf wiederhergestellt."
-};
+ "Restored generation “{topic}…” from history.": "Generierung „{topic}…“ aus dem Verlauf wiederhergestellt.",
+ "Build real multi-step routines — free deterministic steps, optional AI steps with upfront credit estimates, signed webhooks and scheduling.": "Erstellen Sie echte mehrstufige Routinen — kostenlose deterministische Schritte, optionale KI-Schritte mit Kredit-Schätzungen im Voraus, signierte Webhooks und Zeitplanung.",
+ "Saved workflows, triggers & schedules": "Gespeicherte Workflows, Auslöser und Zeitpläne",
+ "Free deterministic steps; AI steps priced upfront": "Kostenlose deterministische Schritte; KI-Schritte mit Preis im Voraus",
+ "Signed webhooks with delivery logs": "Signierte Webhooks mit Zustellprotokollen",
+ "Free local cleaning in your browser — CSV, JSON, XLSX, no credits": "Kostenlose lokale Bereinigung in Ihrem Browser — CSV, JSON, XLSX, keine Credits",};
